@@ -1,7 +1,7 @@
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
-import { builtTicketsOf, projectIndexOf, projectRefOf, projectsNamed, stampProjects, ticketRefOf, type Project, type ProjectIndex, type ProjectRef, type TicketKey } from "./lib/projects"
+import { builtTicketsOf, projectIndexOf, projectRefOf, projectsNamed, stampProjects, type Project, type ProjectRef, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
@@ -256,7 +256,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let wallUntil = 0
   let budget: Budget | null = initial.budget ?? null
   let filing: PrFiling = NO_FILING
-  let hasReadBacklog = false
   let stackWatches = new Map<number, StackWatch>()
   let pushApprovals = new Map<number, PushApproval>()
   let preparedPushes = new Map<number, PreparedPush>()
@@ -343,8 +342,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const projectOf = (pr: PullRequest): ProjectRef | null => {
-    const ticket = prWornTicketOf(filing, pr.gh)
-    return ticket === null ? null : projectRefOf(filing.index, ticket, outer.backlogStation)
+    return projectRefOf(filing.index, prWornTicketOf(filing, pr.gh), outer.backlogStation)
   }
   const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, projectOf, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
@@ -631,13 +629,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, filing, departures.get(pr.gh.number) ?? null))
   }
   const projectsOf = (rows: readonly Row[]): Project[] => projectsNamed(filing.index.projects, rows)
-  const projectIndex = (): ProjectIndex | null => (hasReadBacklog ? filing.index : null)
   const tick = async () => {
     await reconcileSelfReviews()
     const [published, sessions] = await Promise.all([io.backlog(), io.sessions.list()])
     filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
-    hasReadBacklog = true
-    await stampProjects(io.sessions, sessions, filing.index, io.backlogStation, (session) => ticketRefOf(session) ?? laneTicketOf(session.id))
+    await stampProjects(io.sessions, sessions, filing.index, io.backlogStation, (session) => laneTicketOf(session.id))
     await settleDepartures()
     await syncFilings()
     try { await core.tick() }
@@ -1130,7 +1126,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     flakeFilings = readFlakeFilings(await io.file.read(flakeFilingsPath(io.settings.statePath)))
     await core.load()
   }
-  return { read, rows, explain, projectsOf, projectIndex, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, reportAdmission, actions }
+  return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, reportAdmission, actions }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

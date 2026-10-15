@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { loadDurableFile, saveDurableFile } from "./durable-file";
 import { boundedItems, decodeItems, encodeItems, ITEMS_FILE, NO_ITEMS, type Items } from "./item-shapes";
 import { stateRoot } from "./private-state";
+import { projectIndexOf, type ProjectIndex } from "./projects";
 import { boundedSpecs, decodeSpecs, NO_SPECS, SPECS_FILE, type Specs } from "./spec-shapes";
 
 export * from "./item-shapes";
@@ -19,6 +20,8 @@ export const readItems = async (path: string): Promise<Items> => {
 };
 
 export const readBacklogItems = (environment: Readonly<Record<string, string | undefined>>): Promise<Items> => readItems(itemsPath(environment, "backlog"));
+
+export const readProjectIndex = async (environment: Readonly<Record<string, string | undefined>>): Promise<ProjectIndex> => projectIndexOf(await readBacklogItems(environment));
 
 export const specsPath = (environment: Readonly<Record<string, string | undefined>>, publisher: string): string => join(stateRoot(environment, publisher), SPECS_FILE);
 

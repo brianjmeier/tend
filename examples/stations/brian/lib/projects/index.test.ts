@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
-import { builtTicketsOf, NO_PROJECTS, projectCellsOf, projectFiled, projectIndexOf, projectIndexOfTickets, projectOfSession, projectRefOf, projectsNamed, stampProjects, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
+import { builtTicketsOf, NO_PROJECTS, projectCellsOf, projectFiled, projectIndexOf, projectIndexOfTickets, projectOfSession, projectRefOf, projectsNamed, NO_OTHER_TICKET, stampProjects, ticketKeyOf, wearingProject } from "./index";
 import { createLead } from "../lead";
 import type { SessionRef } from "tend";
 
@@ -144,7 +144,7 @@ describe("wearingProject", () => {
 
 describe("stampProjects", () => {
 	const index = projectIndexOf(indexed);
-	const stamp = async (sessions: { id: string; displayName: string; refs?: SessionRef[] }[], ticketOf: (session: { id: string; refs?: readonly SessionRef[] }) => string | null = ticketRefOf) => {
+	const stamp = async (sessions: { id: string; displayName: string; refs?: SessionRef[] }[], ticketOf: (session: { id: string; refs?: readonly SessionRef[] }) => string | null = NO_OTHER_TICKET) => {
 		const renamed: { id: string; identity: unknown }[] = [];
 		await stampProjects({ rename: async (id, identity) => { renamed.push({ id, identity }); } }, sessions, index, "backlog", ticketOf);
 		return renamed;
@@ -174,7 +174,7 @@ describe("stampProjects", () => {
 	test("a rename the daemon refuses leaves the others stamped", async () => {
 		const renamed: string[] = [];
 		const sessions = { rename: async (id: string) => { if (id === "gone") throw new Error("left the board"); renamed.push(id); } };
-		await stampProjects(sessions, [{ id: "gone", displayName: "Gone", refs: [{ kind: "ticket", id: "THE-1" }] }, { id: "here", displayName: "Here", refs: [{ kind: "ticket", id: "THE-3" }] }], index, "backlog", ticketRefOf);
+		await stampProjects(sessions, [{ id: "gone", displayName: "Gone", refs: [{ kind: "ticket", id: "THE-1" }] }, { id: "here", displayName: "Here", refs: [{ kind: "ticket", id: "THE-3" }] }], index, "backlog", NO_OTHER_TICKET);
 		expect(renamed).toEqual(["here"]);
 	});
 });

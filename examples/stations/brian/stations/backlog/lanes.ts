@@ -38,8 +38,8 @@ export type Io = LaneIo<Report> & {
 
 export type Lane = LaneOf<Subject, Proposal, Io, SwitchName, LaneName>
 
-const ticketRefOf = (subject: Subject): Ref => ({ kind: "ticket", id: subject.ticket.id, ...(subject.ticket.url === null ? {} : { url: subject.ticket.url }) })
-const refsOf = (subject: Subject, io: Io): WornRef[] => wearingProject<WornRef>([ticketRefOf(subject)], ticketProjectRef(subject.ticket.project, io.station))
+const ticketWornBy = (subject: Subject): Ref => ({ kind: "ticket", id: subject.ticket.id, ...(subject.ticket.url === null ? {} : { url: subject.ticket.url }) })
+const refsOf = (subject: Subject, io: Io): WornRef[] => wearingProject<WornRef>([ticketWornBy(subject)], ticketProjectRef(subject.ticket.project, io.station))
 
 const assignmentIdOf = (execution: Execution): string => {
   if (execution.kind !== "assignment") throw new Error("Backlog work needs a captured assignment")

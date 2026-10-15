@@ -85,8 +85,8 @@ import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
-import { projectIndexOf, projectRefOf, stampProjects, ticketKeyOf, ticketOfRefs, ticketRefOf, wearingProject, type ProjectIndex } from "./lib/projects";
-import { readBacklogItems } from "./lib/published-items";
+import { projectRefOf, stampArrival, stampProjects, ticketKeyOf, ticketOfRefs, wearingProject } from "./lib/projects";
+import { readProjectIndex } from "./lib/published-items";
 import { workersFiled } from "./worker-filing";
 
 const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
@@ -243,24 +243,18 @@ export const createWorkersStation = (
 	const carryConflicts = carryConflictsRecord({ path: carryConflictsPath(environment) });
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, askIdFor: () => `ask:${profile.execution.newId()}`, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }), conflicts: carryConflicts });
 	const backlogId = profile.state.stationId("backlog");
-	let standingIndex: ProjectIndex | null = null;
-	const readIndex = async (): Promise<ProjectIndex> => {
-		standingIndex = projectIndexOf(await readBacklogItems(environment));
-		return standingIndex;
-	};
-	const indexNow = async (): Promise<ProjectIndex> => standingIndex ?? readIndex();
+	const readIndex = () => readProjectIndex(environment);
 	const withTicketProject = async (input: DelegateWorkerInput): Promise<DelegateWorkerInput> => {
 		if (input.role === "background" && input.origin.kind === "session") return input;
-		const index = await indexNow();
+		const index = await readIndex();
 		const refs = input.refs ?? [];
-		const ticket = ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace));
-		const worn = wearingProject<WorkerLaunchRef>(refs, ticket === null ? null : projectRefOf(index, ticket, backlogId));
+		const worn = wearingProject<WorkerLaunchRef>(refs, projectRefOf(index, ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace)), backlogId));
 		return worn.length === refs.length ? input : { ...input, refs: worn };
 	};
 	const stampWorkers = async (tend: Tend<WorkerRegion, WorkerCard>, sessions: StationProps["sessions"]) => {
 		const index = await readIndex();
 		const branches = new Map((await roster.entries()).flatMap((entry) => (entry.sessionId === undefined ? [] : [[entry.sessionId, branchOf(entry.workspace)] as const])));
-		await stampProjects(tend.sessions, sessions, index, backlogId, (session) => ticketRefOf(session) ?? ticketKeyOf(index.prefixes, branches.get(session.id)));
+		await stampProjects(tend.sessions, sessions, index, backlogId, (session) => ticketKeyOf(index.prefixes, branches.get(session.id)));
 	};
 	const enqueue = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput, selected?: Parameters<typeof workerController.enqueue>[3]) =>
 		workerController.enqueue(tend, ctx, await withTicketProject(input), selected);
@@ -626,7 +620,7 @@ export const createWorkersStation = (
 		},
 		arrival: {
 			run: async (tend, session, ctx) => {
-				await quietly(indexNow().then((index) => stampProjects(tend.sessions, [session], index, backlogId, ticketRefOf)));
+				await stampArrival(tend.sessions, session, readIndex, backlogId);
 				const arrived = await quietly(peers().then((siblings) => registerArrival(roster, siblings, session.id)));
 				await workerController.adopt(session);
 				if (arrived != null) await quietly(tend.sessions.send({ id: session.id, body: arrivalBrief({ workers: id, prs: prsId }, arrived.goal), delivery: "queue", tags: ["moved-in"], requestId: `moved-in-${session.id}-${stamp()}` }));
