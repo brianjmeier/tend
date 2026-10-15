@@ -10,10 +10,11 @@ export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
 export const READS = [
 	"overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors",
 ] as const;
-export const PRESSES = ["messageWorker", "answer", "closeDone", "archive", "delete", "to-prs", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
+export const SPEAKS = ["messageWorker"] as const;
+export const PRESSES = ["answer", "closeDone", "archive", "delete", "to-prs", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
 export const STARTS = ["delegate"] as const;
 export const ORGANIZING = ["rename", "folders", "groupWorkers", "fileWorker", "fileWorkers", "newFolder", "newFolders", "renameFolder", "removeFolder", "orderFolders", "sortFolder"] as const;
-export const LEAD_ACTIONS = [...READS, ...PRESSES, ...STARTS, ...ORGANIZING] as const;
+export const LEAD_ACTIONS = [...READS, ...SPEAKS, ...PRESSES, ...STARTS, ...ORGANIZING] as const;
 
 export type Named = {
 	sessionId: string | null;
@@ -66,7 +67,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	presses: [
 		`Create work in Backlog when Brian asks: \`${BACKLOG_COLLABORATE}\` with \`{title, body?, notes?, priority?, startWhenSpecced?}\`. It files the ticket, starts Backlog's spec worker, and when \`startWhenSpecced\` is not false a green landed spec can delegate a Worker and reach PRs without another person press.`,
 		`Start a Worker when Brian asks: \`actions.${station}.delegate\` with the same input as New worker — a goal, role, and workspace/model choices as needed. Do not use shell commands or subagents to start Workers.`,
-		`Words to a Worker: \`actions.${station}.messageWorker\` with \`{workerId, text}\` — it reaches the Worker as a coordination message that names you as its sender, not as the person's own prompt. "Push it" is words too. Its answer's \`delivery\` says how the Worker's program took them: \`queue\` waits for a running turn to finish, and a resting Worker is revived.`,
+		`Words to a Worker: \`actions.${station}.messageWorker\` with \`{workerId, text}\` — it reaches the Worker as a coordination message that names you as its sender, not as the person's own prompt. "Push it" is words too. Its answer's \`delivery\` says how the Worker's program took them: \`queue\` waits for a running turn to finish, and a resting Worker is revived. When that Worker next rests, Tend mails you its last message (tagged \`lead-carry\`): wait for that mail instead of reading its transcript.`,
 		`Its open question or dialog: \`actions.${station}.answer\` with \`{sessionId, requestId, answer}\` as its row names them.`,
 		`Archive one Worker or many in one call: \`actions.${station}.archive\` \`{workers: [{by: "sessionId", id, reach: "worker" | "tree"}]}\`. \`reach: "worker"\` takes that row and the sub-Workers it delegated; \`reach: "tree"\` takes every Worker under it, frontline Workers included — so a parent Brian wants retired goes in one call rather than its children one by one.`,
 		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.to-prs\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`, \`actions.${station}.stopTree\` \`{root}\` to stop a Worker and the Workers it delegated.`,

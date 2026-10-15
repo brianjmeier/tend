@@ -512,16 +512,9 @@ export const createWorkersStation = (
 	type Input = Record<string, unknown>;
 	const field = (name: string) => (input: Input): string => String(input[name] ?? "");
 	const PRESS_KEYS: Record<(typeof PRESSES)[number], (input: Input) => string | Promise<string>> = {
-		messageWorker: field("workerId"), answer: field("sessionId"), closeDone: field("sessionId"), archive: (input) => (input.workers as Array<{ id?: string }> | undefined)?.[0]?.id ?? "", delete: field("workerId"),
+		answer: field("sessionId"), closeDone: field("sessionId"), archive: (input) => (input.workers as Array<{ id?: string }> | undefined)?.[0]?.id ?? "", delete: field("workerId"),
 		"to-prs": field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
 		setMonitor: (input) => monitorSlotOf(String(input.monitorId)), removeMonitor: (input) => monitorSlotOf(String(input.monitorId)),
-	};
-	const textAnswered = (input: Input, say: (text: string) => string): Input => {
-		const answer = input.answer as { kind?: unknown; text?: unknown } | undefined;
-		return answer?.kind === "text" && typeof answer.text === "string" ? { ...input, answer: { ...answer, text: say(answer.text) } } : input;
-	};
-	const PRESS_WORDS: Readonly<Record<string, (input: Input, say: (text: string) => string) => Input>> = {
-		answer: textAnswered,
 	};
 	const isPress = (name: string): name is (typeof PRESSES)[number] => (PRESSES as readonly string[]).includes(name);
 	const isPersonal = (name: string): boolean => (READS as readonly string[]).includes(name) || (STARTS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name);
@@ -531,13 +524,7 @@ export const createWorkersStation = (
 		const run = section.run as Run;
 		if (isPress(name)) {
 			const key = PRESS_KEYS[name];
-			const pressed = lead.press(run, async (input: Input, ctx: ActionProps) => subjectFor(await key(input), ctx), PRESS_WORDS[name]);
-			if (name !== "messageWorker") return [name, { ...section, run: pressed } as Section];
-			return [name, { ...section, run: async (tend: Handle, input: Input, ctx: ActionProps) => {
-				const answered = await pressed(tend, input, ctx);
-				if (lead.leadOf(ctx.caller, ctx.sessions) !== null) await workerController.leadRelays.note(String(input.workerId ?? ""));
-				return answered;
-			} } as Section];
+			return [name, { ...section, run: lead.press(run, async (input: Input, ctx: ActionProps) => subjectFor(await key(input), ctx)) } as Section];
 		}
 		return [name, isPersonal(name) ? ({ ...section, run: lead.asPerson(run) } as Section) : section];
 	}));
@@ -732,8 +719,10 @@ export const createWorkersStation = (
 				description: "Message a Worker: it receives the words as a coordination message that names its sender and the action it came through, and a resting Worker is revived to take them. The answer's delivery says how its program took them: queue waits for a running turn to finish.",
 				input: messageWorkerInput,
 				access: "all",
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof messageWorkerInput>, ctx) =>
-					interactionFor(ctx).message(tend, input),
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof messageWorkerInput>, ctx) => {
+					if (!ctx.sessions.some((session) => session.id === input.workerId)) throw new Error("That Worker session is not on Workers' board.");
+					return lead.message(tend, ctx, await subjectFor(input.workerId, ctx), input.workerId, input.text);
+				},
 			},
 			newWorker: {
 				description: "New worker: the draft the person stepped away from, its program standing again, or else a new one on the chosen workspace. Answers the draft's slot, and its session once one stands. User only.",

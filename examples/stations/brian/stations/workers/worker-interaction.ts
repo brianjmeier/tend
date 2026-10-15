@@ -1,13 +1,12 @@
-import type { ActionProps, ConversationPromptAnswer, InferActionInput, SessionSendAnswer, Tend } from "tend"
+import type { ActionProps, ConversationPromptAnswer, InferActionInput, Tend } from "tend"
 
 import { openAskFrom, type Ask } from "./lib/asks"
 import { answerAudienceFor, type AnswerAudience } from "./lib/asks-actions"
 import type { WorkerCard, WorkerRegion } from "./controller"
-import type { messageWorkerInput, replyToWorkerInput, workerTranscriptInput } from "./action-inputs"
+import type { replyToWorkerInput, workerTranscriptInput } from "./action-inputs"
 
 type TranscriptInput = InferActionInput<typeof workerTranscriptInput>
 type ReplyInput = InferActionInput<typeof replyToWorkerInput>
-type MessageInput = InferActionInput<typeof messageWorkerInput>
 
 type Ports = {
   openAsks(): readonly Ask[]
@@ -17,7 +16,6 @@ export type WorkerInteraction = {
   answers: AnswerAudience
   read(tend: Tend<WorkerRegion, WorkerCard>, input: TranscriptInput): Promise<unknown>
   reply(tend: Tend<WorkerRegion, WorkerCard>, input: ReplyInput): Promise<ConversationPromptAnswer>
-  message(tend: Tend<WorkerRegion, WorkerCard>, input: MessageInput): Promise<SessionSendAnswer>
 }
 
 const workerOnBoard = (ctx: ActionProps, workerId: string): void => {
@@ -62,9 +60,5 @@ export const workerInteractionFor = (ctx: ActionProps, ports: Ports): WorkerInte
       ...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
       delivery: input.delivery ?? "queue",
     })
-  },
-  message: async (tend, input) => {
-    workerOnBoard(ctx, input.workerId)
-    return await tend.sessions.send({ id: input.workerId, body: requiredWords(input.text, false), delivery: "queue" })
   },
 })
