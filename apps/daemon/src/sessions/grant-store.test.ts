@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { openSessionGrantStore } from "./grant-store"
+import { openGrantJournal } from "./grant-journal"
 
 const directories: string[] = []
 const setup = async () => {
@@ -358,4 +359,60 @@ test("compaction comes due as records outgrow twice what the last compaction kep
   await store.compact({ isDeclaredHeld: () => true, isReferenced: () => false })
   expect(store.isCompactionDue()).toBe(false)
   expect(recordFiles(path)).toHaveLength(1)
+})
+
+test("a call admitted while a compaction writes never leaves the journal naming a grant the store dropped", async () => {
+  const path = await setup()
+  const journalPath = join(path, "..", "calls.json")
+  let next = 0
+  let calls = 0
+  const writing = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  let isCompacting = false
+  const store = await openSessionGrantStore({ path, id: () => `grant-${++next}`, write: async (target, text, mode) => {
+    if (isCompacting) {
+      writing.resolve()
+      await resume.promise
+    }
+    await writeOwnerFile(target, text, mode)
+  } })
+  const journal = await openGrantJournal({ path: journalPath, id: () => `call-${++calls}` })
+  journal.indexIssuers(store.identity)
+  await store.mint({ issuer: "workers", sessionId: "live", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: "declared:live" })
+  const ending = await store.mint({ issuer: "workers", sessionId: "ending", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: "declared:ending" })
+  isCompacting = true
+  const compaction = store.compact({ isDeclaredHeld: (grant) => grant.sessionId === "live", isReferenced: journal.references })
+  await writing.promise
+  isCompacting = false
+  await Promise.allSettled([journal.admit({ grantId: ending.id, sessionId: "ending", operation: "actions.workers.ask", resource: "@action", input: {}, at: "instant" })])
+  resume.resolve()
+  await compaction
+  const reopenedStore = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  const reopenedJournal = await openGrantJournal({ path: journalPath, id: () => `call-${++calls}` })
+  expect(() => reopenedJournal.indexIssuers(reopenedStore.identity)).not.toThrow()
+})
+
+test("a compaction that runs while a call is being written keeps the grant that call names", async () => {
+  const path = await setup()
+  const journalPath = join(path, "..", "calls.json")
+  let next = 0
+  let calls = 0
+  const writing = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const store = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  const journal = await openGrantJournal({ path: journalPath, id: () => `call-${++calls}`, write: async (target, text, mode) => {
+    writing.resolve()
+    await resume.promise
+    await writeOwnerFile(target, text, mode)
+  } })
+  journal.indexIssuers(store.identity)
+  const ending = await store.mint({ issuer: "workers", sessionId: "ending", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: "declared:ending" })
+  const admitted = journal.admit({ grantId: ending.id, sessionId: "ending", operation: "actions.workers.ask", resource: "@action", input: {}, at: "instant" })
+  await writing.promise
+  await store.compact({ isDeclaredHeld: () => false, isReferenced: journal.references })
+  resume.resolve()
+  await admitted
+  const reopenedStore = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  const reopenedJournal = await openGrantJournal({ path: journalPath, id: () => `call-${++calls}` })
+  expect(() => reopenedJournal.indexIssuers(reopenedStore.identity)).not.toThrow()
 })

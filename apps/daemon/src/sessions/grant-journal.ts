@@ -321,6 +321,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
   const commit = async (entry: JournalEntry, identity?: { issuer: string; epoch: string }): Promise<void> => {
     const text = JSON.stringify(onDisk(entry))
     if (Buffer.byteLength(text, "utf8") > MAX_CALL_BYTES) throw new Error("Invalid grant invocation.")
+    indexReference(entry)
     try {
       if (!await privateDirectory(directory)) {
         await mkdir(directory, { mode: 0o700 })
@@ -337,7 +338,6 @@ export const openGrantJournal = async (options: JournalOptions) => {
     positionById.set(entry.id, history.length - 1)
     indexStation(entry, history.length - 1)
     indexCaller(entry, history.length - 1)
-    indexReference(entry)
     if (positionsByIssuer !== undefined) indexCall(entry, history.length - 1, identity)
     await pruneIfDue()
   }

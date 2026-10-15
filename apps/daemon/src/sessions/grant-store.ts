@@ -255,6 +255,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
     const isKept = (grant: SessionGrant): boolean => retention.isReferenced(grant.id) ||
       (grant.state === "active" && (!isDeclaredEpoch(grant) || retention.isDeclaredHeld(grant)))
     const kept = recorded.filter(isKept)
+    for (const grant of recorded) if (!isKept(grant)) identityById.delete(grant.id)
     const tombstones = recorded
       .filter((grant) => !isKept(grant) && grant.state === "revoked" && !isDeclaredEpoch(grant))
       .map((grant): GrantEpoch => ({ issuer: grant.issuer, sessionId: grant.sessionId, epoch: grant.epoch }))
