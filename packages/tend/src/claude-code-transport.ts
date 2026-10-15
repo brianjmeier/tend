@@ -23,6 +23,7 @@ import type { CodeModeRun, CountedCall } from "../../protocol/src/code-mode-run"
 
 const CATALOG_REQUEST_ID = "tend-model-catalog"
 const CATALOG_ROWS_MAX = 512
+const PREVIEWED_INPUT_MAX_CHARS = 16 * 1024
 const catalogText = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
 
@@ -880,6 +881,7 @@ const inputWritten = (memo: ClaudeMemo, index: number, piece: string): Fold => {
   const draft = memo.inputs[key]
   if (draft === undefined || piece === "") return nothing(memo)
   const json = draft.json + piece
+  if (json.length > PREVIEWED_INPUT_MAX_CHARS) return nothing({ ...memo, inputs: withoutKey(memo.inputs, key) })
   const next = { ...memo, inputs: { ...memo.inputs, [key]: { ...draft, json } } }
   const input = partialJsonOf(json)
   if (!isRecord(input)) return nothing(next)
