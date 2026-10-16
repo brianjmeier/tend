@@ -24,7 +24,7 @@ import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from 
 
 import { isManagedRepository } from "./lib/managed-repositories"
 import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, readItems, RESOLVE_NAME, SPECS_FILE, type FiledAndSpeccing, type Items, type Speccing, type SpecFlow, type TicketIndex } from "./lib/published-items"
-import { findOrCreateSession } from "./lib/find-or-create-session"
+import { findOrCreateSession, isOnBoard } from "./lib/find-or-create-session"
 import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
@@ -349,11 +349,29 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   })
 
   const leadLives = leadLivesFile(join(dirname(settings.statePath), LEAD_LIVES_FILE))
-  const leadLifeOf = (tend: BacklogTend): LeadLife => ({
+  const leadTurns = new Map<string, Promise<unknown>>()
+  const spawnedLeads = new Map<string, string>()
+  const inLeadTurn = <T>(project: string, work: () => Promise<T>): Promise<T> => {
+    const turn = (leadTurns.get(project) ?? Promise.resolve()).then(work, work)
+    const settled = turn.catch(() => undefined)
+    leadTurns.set(project, settled)
+    void settled.then(() => { if (leadTurns.get(project) === settled) leadTurns.delete(project) })
+    return turn
+  }
+  const leadOnBoard = async (tend: BacklogTend, project: string, sessions: StationProps["sessions"]): Promise<string | null> => {
+    const standing = projectLeadOf(sessions, project)
+    if (standing !== null) return standing.id
+    const spawned = spawnedLeads.get(project)
+    return spawned !== undefined && (await isOnBoard(tend.sessions, spawned)) ? spawned : null
+  }
+  const spawnLead = (tend: BacklogTend, sessions: StationProps["sessions"]) => (project: Project) => inLeadTurn(project.id, async () => {
+    if ((await leadOnBoard(tend, project.id, sessions)) !== null) return
+    const { id } = await tend.sessions.spawn(projectLeadSpawn(project, stationId))
+    spawnedLeads.set(project.id, id)
+  })
+  const leadLifeOf = (tend: BacklogTend, sessions: StationProps["sessions"]): LeadLife => ({
     peers: (ref) => peersOn(tend, ref),
-    spawn: async (project) => {
-      await tend.sessions.spawn(projectLeadSpawn(project, stationId))
-    },
+    spawn: spawnLead(tend, sessions),
     rest: (id) => tend.sessions.rest(id),
     lives: leadLives,
   })
@@ -362,7 +380,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const project = await projectWithId(input.project)
     if (project === null) throw new Error(`Backlog knows no open project ${input.project}.`)
     const standing = projectLeadOf(ctx.sessions, project.id)
-    const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, () => tend.sessions.spawn(projectLeadAsked(project, stationId)))
+    const provided = await inLeadTurn(project.id, async () => {
+      const found = await findOrCreateSession(tend.sessions, await leadOnBoard(tend, project.id, ctx.sessions), () => tend.sessions.spawn(projectLeadAsked(project, stationId)))
+      spawnedLeads.set(project.id, found.id)
+      return found
+    })
     const isAlive = provided.how === "created" || standing?.alive === true
     await relaySaid(tend.sessions, { id: provided.id, isAlive }, { text: input.words, by: "user" })
     return { sessionId: provided.id }
@@ -504,7 +526,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await standing.pruneIntents()
           await publish(standing, ctx)
           await quietly(projectIndexNow().then((projects) => stampTickets(tend.sessions, ctx.sessions, projects, stationId, NO_OTHER_TICKET)))
-          await quietly(projectIndexNow().then((projects) => tendLeads(leadLifeOf(tend as BacklogTend), projects.projects, ctx.sessions)))
+          await quietly(projectIndexNow().then((projects) => tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), projects.projects, ctx.sessions)))
           const pass: RequestPass = { tend, ctx }
           const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
           await settleResolves(standing, pass, carried)

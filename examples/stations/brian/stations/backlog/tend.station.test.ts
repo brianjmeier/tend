@@ -128,6 +128,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const withdrawn: { id: string; requestId: string }[] = []
   const turnWaiters: { id: string; resolve: (answer: unknown) => void }[] = []
   let onSent: (() => void) | null = null
+  let beforeSpawn: (() => unknown) | null = null
   const mailboxOf = (id: string) => mail.filter((held) => held.id === id).flatMap((held, index) => (trimmed.has(held) ? [] : [{ ...held, revision: index + 1, spoken: index < (spokenThrough.get(id) ?? 0) }]))
   let peersFailure: Error | null = null
   let beforeSend: (() => unknown) | null = null
@@ -146,6 +147,12 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     requests: requests.handle("backlog"),
     sessions: {
       ...kit.sessions,
+      spawn: async (input: Parameters<typeof kit.sessions.spawn>[0]) => {
+        const hook = beforeSpawn
+        beforeSpawn = null
+        await hook?.()
+        return kit.sessions.spawn(input)
+      },
       send: async (input: { id: string; body: string; when: "now" | "running"; requestId?: string }) => {
         const hook = beforeSend
         beforeSend = null
@@ -225,6 +232,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       elsewhere.splice(at, 1, { ...elsewhere[at]!, glance: { ...elsewhere[at]!.glance!, status: "running" } })
       for (const waiter of turnWaiters.filter((each) => each.id === id)) waiter.resolve({ kind: "session", state: "running" })
     },
+    onNextSpawn: (hook: () => unknown) => { beforeSpawn = hook },
     nextSend: () => new Promise<void>((resolve) => { onSent = () => { onSent = null; resolve() } }),
     turnWatches: (id: string) => turnWaiters.filter((each) => each.id === id).length,
     mailboxOf,
@@ -1935,6 +1943,18 @@ test("Brian's words on the desk with no lead standing open the project's one lea
   expect(lead.prompts.map((prompt) => prompt.message)).toEqual(["What does the review on THE-1 change?", "And THE-2?"])
   await f.loop()
   expect(conversationOf(f, sessionId).refs).toEqual(LEAD_REFS)
+})
+
+test("a pass and Brian's words that both find no lead at the same moment open one lead between them, and his words reach it", async () => {
+  const f = await fixture()
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
+  let asked: Promise<{ sessionId: string }> | null = null
+  f.onNextSpawn(() => { asked = askLead(f, "Is anything blocked?") })
+  await f.loop()
+  const { sessionId } = await asked!
+  expect(leadOn(f)).toHaveLength(1)
+  expect(leadOn(f)[0]!.id).toBe(sessionId)
+  expect(f.kit.get(sessionId).prompts.map((prompt) => prompt.message)).toEqual(["Is anything blocked?"])
 })
 
 test("Brian's words wake the resting lead a peer brought, as his own turn; asking the lead is the person's alone", async () => {
