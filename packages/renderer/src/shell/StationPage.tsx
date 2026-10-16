@@ -72,27 +72,28 @@ const UNNAMED: RequestNames = { station: () => undefined, session: () => undefin
 
 export type FrameRecovery = {
   readonly label: string
+  readonly word: string
   readonly icon: IconName
   readonly verb: "reload" | "restart" | "retry" | "redial" | "sign-in"
 }
 
 const FRAME_RECOVERY: Readonly<Record<string, FrameRecovery | null>> = {
-  "reload-failing": { label: "Reload station", icon: "refresh", verb: "reload" },
-  "stopped-after-failure": { label: "Restart", icon: "refresh", verb: "restart" },
+  "reload-failing": { label: "Reload station", word: "Retry", icon: "refresh", verb: "reload" },
+  "stopped-after-failure": { label: "Restart", word: "Retry", icon: "refresh", verb: "restart" },
   "restarted-after-failure": null,
 }
 
 const machineFrameRecovery = (kind: string, machine: MachineRecovery): FrameRecovery | null | undefined => {
-  if (kind === "machine-sign-in" && machine.signIn !== null) return { label: "Sign in", icon: "key", verb: "sign-in" }
+  if (kind === "machine-sign-in" && machine.signIn !== null) return { label: "Sign in", word: "Sign in", icon: "key", verb: "sign-in" }
   if (kind !== "machine-sign-in" && kind !== "machine-unreachable") return undefined
-  return machine.retry === null ? null : { label: "Retry connection", icon: "refresh", verb: "redial" }
+  return machine.retry === null ? null : { label: "Retry connection", word: "Retry", icon: "refresh", verb: "redial" }
 }
 
 export const frameRecovery = (kind: string, machine: MachineRecovery): FrameRecovery | null => {
   const forMachine = machineFrameRecovery(kind, machine)
   if (forMachine !== undefined) return forMachine
   if (Object.hasOwn(FRAME_RECOVERY, kind)) return FRAME_RECOVERY[kind]!
-  return kind.startsWith("carry-") ? null : { label: "Retry connection", icon: "refresh", verb: "retry" }
+  return kind.startsWith("carry-") ? null : { label: "Retry connection", word: "Retry", icon: "refresh", verb: "retry" }
 }
 
 

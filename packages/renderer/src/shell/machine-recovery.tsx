@@ -13,7 +13,7 @@ export type MachineRecovery = {
 export const NO_MACHINE_RECOVERY: MachineRecovery = { signIn: null, retry: null }
 
 export const createMachineRecovery = (
-  client: Pick<TendClientPort, "redialMachines" | "retry">,
+  client: Pick<TendClientPort, "redialMachines">,
   authentication: GoogleCloudAuthenticationPort | undefined,
 ): MachineRecovery => {
   const redial = client.redialMachines
@@ -23,9 +23,7 @@ export const createMachineRecovery = (
       await authentication.login()
       await redial()
     },
-    retry: async () => {
-      await Promise.all([redial(), client.retry()])
-    },
+    retry: redial,
   }
 }
 
@@ -35,7 +33,7 @@ export const MachineRecoveryProvider = MachineRecoveryContext.Provider
 
 export const useMachineRecovery = (): MachineRecovery => useContext(MachineRecoveryContext)
 
-export const machineRecoveryAction = (
+const machineRecoveryAction = (
   away: Exclude<MachineAway, "reconnecting">,
   recovery: MachineRecovery,
   onFailure: (error: unknown) => void,

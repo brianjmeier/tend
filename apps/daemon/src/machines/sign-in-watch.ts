@@ -1,7 +1,7 @@
 import { watch } from "node:fs"
 import { join } from "node:path"
 
-import type { Report } from "../runtime/report"
+import { reportFailure, type Report } from "../runtime/report"
 
 export type DirectoryWatch = (
   directory: string,
@@ -22,8 +22,7 @@ export const watchSignIn = (options: {
   readonly onSignIn: () => void
   readonly report: Report
 }): (() => void) => {
-  const unheard = (error: unknown): void =>
-    options.report(`[tend] sign-ins under ${options.directory} cannot be heard; Sign in, Retry and waking the computer still reconnect.`, error)
+  const unheard = reportFailure(`[tend] sign-ins under ${options.directory} cannot be heard; Sign in, Retry and waking the computer still reconnect.`, options.report)
   let stop: () => void = () => {}
   try {
     stop = options.watch(

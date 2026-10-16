@@ -17,7 +17,7 @@ import {
   useCarry,
 } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import { FRAME_WORD, frameBusy, frameRecovery } from "./StationPage"
+import { FRAME_WORD, frameBusy, frameRecovery, type FrameRecovery } from "./StationPage"
 import { useMachineRecovery } from "./machine-recovery"
 import { Opening } from "./Opening"
 import { holdsTab, type MachineReachModel, type SidebarRowModel, type SidebarSectionModel } from "./sidebar-model"
@@ -60,6 +60,14 @@ function GroupHeader({ label, count, phone }: { readonly label: string; readonly
   )
 }
 
+function RecoveryPress({ recovery, phone, onPress }: { readonly recovery: FrameRecovery; readonly phone: boolean; readonly onPress: () => void }) {
+  return (
+    <Press kind="ghost" size={phone ? "touch" : "sm"} icon={recovery.icon} label={recovery.label} title={recovery.label} onClick={onPress}>
+      {recovery.word}
+    </Press>
+  )
+}
+
 function FrameRow({
   frame,
   phone,
@@ -89,9 +97,7 @@ function FrameRow({
       )}
       <span className="flex-1 truncate">{FRAME_WORD[frame.kind] ?? frame.kind}</span>
       {busy || recovery === null ? null : (
-        <Press kind="ghost" size={phone ? "touch" : "sm"} icon={recovery.icon} label={recovery.label} title={recovery.label} onClick={onRetry}>
-          {recovery.verb === "sign-in" ? recovery.label : "Retry"}
-        </Press>
+        <RecoveryPress recovery={recovery} phone={phone === true} onPress={onRetry} />
       )}
     </div>
   )
@@ -126,9 +132,7 @@ function ReachRow({
       <span className="flex-none">{FRAME_WORD[reach.frame.kind] ?? reach.frame.kind}</span>
       {busy || recovery === null ? null : (
         <span className="ml-auto flex-none">
-          <Press kind="ghost" size={phone ? "touch" : "sm"} icon={recovery.icon} label={recovery.label} title={recovery.label} onClick={onRetry}>
-            {recovery.verb === "sign-in" ? recovery.label : "Retry"}
-          </Press>
+          <RecoveryPress recovery={recovery} phone={phone} onPress={onRetry} />
         </span>
       )}
     </div>

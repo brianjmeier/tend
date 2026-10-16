@@ -1086,6 +1086,11 @@ export const createSshConnectionPool = (options: {
       return direct
     }
 
+    const transportRecovery: TransportRecovery = {
+      snapshot: () => masterGeneration,
+      invalidate: (generation) => invalidateMaster(generation),
+      failure: () => failure,
+    }
     const connection: SshConnection & { close(): Promise<void> } = {
       id,
       host,
@@ -1115,11 +1120,7 @@ export const createSshConnectionPool = (options: {
           if (signal.aborted) throw machineUnavailable(id)
         })
       },
-      transportRecovery: {
-        snapshot: () => masterGeneration,
-        invalidate: invalidateMaster,
-        failure: () => failure,
-      },
+      transportRecovery,
       runRemote: (argv, runOptions) => carry(argv, runOptions),
       spawnRemote: async (argv, spawnOptions) => {
         const signal = spawnOptions?.signal
@@ -1319,7 +1320,7 @@ export const createSshConnectionPool = (options: {
     }
     return {
       connection,
-      recovery: { snapshot: () => masterGeneration, invalidate: (generation: number) => invalidateMaster(generation), failure: () => failure },
+      recovery: transportRecovery,
       forwardedRemote: () => forwardMapping?.remote,
       park,
     }

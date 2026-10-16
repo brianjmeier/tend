@@ -169,7 +169,7 @@ const reasonClause = (reason: ConnectionFailureReason): string => {
   }
 }
 
-export const needsSignIn = (state: ConnectionState): boolean =>
+const needsSignIn = (state: ConnectionState): boolean =>
   "reason" in state && state.reason === "auth-required"
 
 export const describeConnectionState = (state: ConnectionState, subject: string): string => {
