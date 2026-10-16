@@ -48,10 +48,14 @@ answers the lease with the connect info.
   data goes after a day; an isolated one goes with its lease. A lease nobody
   renews for 30 minutes goes (Workers renews its standing holders every 10).
   A removal is saved as `removing` before its folder is deleted, so a pass
-  interrupted midway is finished by the next one. A pass saves its databases
-  before it starts any, so a folder no record names is never one starting.
-  Folders under `instances/` no record names (left by a pass that never
-  saved) are stopped with `--no-backup` and removed, ten a pass. The CLI
+  interrupted midway is finished by the next one. A database is saved as
+  `preparing` before its folder is copied, so no folder exists without a
+  record; one still preparing when Pantry stopped, or whose copy failed, is
+  removed through that record. Folders under `instances/` no record names,
+  left before Pantry recorded first (238 on dev-brian), are stopped with
+  `--no-backup` and removed, ten a pass, but only ones changed after
+  `pool.json` began: a new record (one moved aside, say) sweeps nothing it
+  finds, so a lost record never costs the data it named. The CLI
   stops a folder only when its config names Pantry's project for it; any
   other folder, or one already gone, is taken down by Pantry's project label
   (containers and network, and its volumes unless its data is kept), so a

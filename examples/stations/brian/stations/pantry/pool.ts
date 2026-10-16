@@ -29,7 +29,7 @@ import type { PantryDraw, PantryEvent, Stray } from "./view";
 
 export type { PantryDraw } from "./view";
 
-export type InstanceState = "starting" | "ready" | "stopped" | "failed" | "removing";
+export type InstanceState = "preparing" | "starting" | "ready" | "stopped" | "failed" | "removing";
 
 export type Instance = {
 	id: string;
@@ -57,9 +57,13 @@ export type Lease = {
 	configured?: Configured;
 };
 
-export type PoolState = { instances: Instance[]; leases: Lease[]; events: PantryEvent[] };
+export type PoolState = { since: string | null; instances: Instance[]; leases: Lease[]; events: PantryEvent[] };
 
-export const EMPTY_POOL: PoolState = { instances: [], leases: [], events: [] };
+export const EMPTY_POOL: PoolState = { since: null, instances: [], leases: [], events: [] };
+
+export const LEDGER_FROM_BEFORE_DATES = new Date(0).toISOString();
+
+export type Folder = { name: string; madeAt: number };
 
 export type PoolSettings = {
 	maxInstances: number;
@@ -87,7 +91,7 @@ export type PoolDeps = {
 	prepare(source: string, workdir: string, project: string, block: number): Promise<void>;
 	removeWorkdir(workdir: string): Promise<void>;
 	workdirOf(instance: string): string;
-	foldersOnDisk(): Promise<string[]>;
+	foldersOnDisk(): Promise<Folder[]>;
 	workers: string;
 	settings: PoolSettings;
 	newId(): string;
@@ -119,6 +123,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const waitingForMemory = new Set<string>();
 	const unremovable = new Set<string>();
 	let unlisted: string | null = null;
+	let olderTold = 0;
 	let isFirstPass = true;
 	let queue: Promise<unknown> = Promise.resolve();
 	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
@@ -262,7 +267,7 @@ export const createPantry = (deps: PoolDeps) => {
 		return released(answered, replaced, "its holder moved to its new database");
 	};
 
-	type PlacementResult = { kind: "wait"; state: PoolState } | { kind: "placed"; state: PoolState; instance: Instance };
+	type PlacementResult = { kind: "wait"; state: PoolState } | { kind: "placed"; state: PoolState; instance: Instance } | { kind: "unprepared"; state: PoolState; error: unknown };
 	const placed = async (state: PoolState, ask: LeaseAsk, digest: string): Promise<PlacementResult> => {
 		const decision = placementOf(state, ask.mode, digest, deps.settings.maxInstances, new Set(jobs.keys()), false).value;
 		if (decision.kind === "reuse") {
@@ -282,9 +287,16 @@ export const createPantry = (deps: PoolDeps) => {
 		const id = deps.newId();
 		const block = freeBlock(room);
 		const workdir = deps.workdirOf(id);
-		await deps.prepare(ask.source, workdir, projectOf(id), block);
-		const instance: Instance = { id, digest, mode: ask.mode, block, workdir, state: "starting", dirty: false, createdAt: iso(now()) };
-		return { kind: "placed", state: noted({ ...room, instances: [...room.instances, instance] }, `Starting ${ask.mode === "shared" ? "a shared" : "an isolated"} database for ${ask.holder.name}.`), instance };
+		const preparing: Instance = { id, digest, mode: ask.mode, block, workdir, state: "preparing", dirty: false, createdAt: iso(now()) };
+		const recorded = { ...room, instances: [...room.instances, preparing] };
+		await deps.store.write(recorded);
+		try {
+			await deps.prepare(ask.source, workdir, projectOf(id), block);
+		} catch (error) {
+			return { kind: "unprepared", state: withInstance(recorded, id, (held) => ({ ...held, state: "failed", error: messageOf(error) })), error };
+		}
+		const instance: Instance = { ...preparing, state: "starting" };
+		return { kind: "placed", state: noted(withInstance(recorded, id, () => instance), `Starting ${ask.mode === "shared" ? "a shared" : "an isolated"} database for ${ask.holder.name}.`), instance };
 	};
 
 	const requestState = (state: PoolState, ask: LeaseAsk, digest: string, requestId: string): { state: PoolState; lease: Lease | null } => {
@@ -342,6 +354,10 @@ export const createPantry = (deps: PoolDeps) => {
 		} catch (error) {
 			await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry could not prepare a database: ${messageOf(error)}`));
 			return current;
+		}
+		if (place.kind === "unprepared") {
+			await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry could not prepare a database: ${messageOf(place.error)}`));
+			return place.state;
 		}
 		if (place.kind === "wait") {
 			const queue = queueDecisionOf({ at: now(), openedAt: Date.parse(request.openedAt), maxWaitMs: deps.settings.maxWaitMs });
@@ -409,11 +425,11 @@ export const createPantry = (deps: PoolDeps) => {
 		return noted(withInstance(state, instance.id, (held) => ({ ...held, error: message })), `Could not put away ${described(state, instance)}: ${message}`);
 	};
 
-	const tidied = async (state: PoolState): Promise<PoolState> => {
+	const tidied = async (state: PoolState, since: string): Promise<PoolState> => {
 		const at = now();
 		const isIdle = (instance: Instance): boolean => leasesOn(state, instance.id).length === 0 && !jobs.has(instance.id);
 		const isDisposable = (instance: Instance): boolean =>
-			instance.state === "removing" || instance.mode === "isolated" || instance.state === "failed" || (instance.state === "stopped" && at - Date.parse(instance.stoppedAt ?? iso(at)) > deps.settings.dataTtlMs);
+			instance.state === "removing" || instance.state === "preparing" || instance.mode === "isolated" || instance.state === "failed" || (instance.state === "stopped" && at - Date.parse(instance.stoppedAt ?? iso(at)) > deps.settings.dataTtlMs);
 		const idle = state.instances.filter(isIdle);
 		const going = new Set(idle.filter(isDisposable).map((instance) => instance.id));
 		let current = withRemovalRecorded(state, going);
@@ -431,12 +447,18 @@ export const createPantry = (deps: PoolDeps) => {
 				current = putAwayFailed(current, instance, error);
 			}
 		}
-		return leftoversRemoved(current);
+		return leftoversRemoved(current, since);
 	};
 
-	const leftoversRemoved = async (state: PoolState): Promise<PoolState> => {
+	const olderFoldersTold = (state: PoolState, older: number): PoolState => {
+		if (older === olderTold) return state;
+		olderTold = older;
+		return older === 0 ? state : noted(state, `Pantry leaves ${countWord(older, "database folder")} older than its record; it removes only folders its own record lost.`);
+	};
+
+	const leftoversRemoved = async (state: PoolState, since: string): Promise<PoolState> => {
 		const named = new Set(state.instances.map((instance) => instance.id));
-		let folders: string[];
+		let folders: Folder[];
 		try {
 			folders = await deps.foldersOnDisk();
 		} catch (error) {
@@ -446,8 +468,10 @@ export const createPantry = (deps: PoolDeps) => {
 			return noted(state, `Could not list the database folders to find ones no record names: ${message}`);
 		}
 		unlisted = null;
-		const leftovers = folders.filter((folder) => !named.has(folder) && !unremovable.has(folder)).slice(0, LEFTOVERS_PER_PASS);
-		let current = state;
+		const unnamed = folders.filter((folder) => !named.has(folder.name) && !unremovable.has(folder.name));
+		const isOlder = (folder: Folder): boolean => folder.madeAt < Date.parse(since);
+		const leftovers = unnamed.filter((folder) => !isOlder(folder)).slice(0, LEFTOVERS_PER_PASS).map((folder) => folder.name);
+		let current = olderFoldersTold(state, unnamed.filter(isOlder).length);
 		let removed = 0;
 		for (const folder of leftovers) {
 			try {
@@ -495,7 +519,9 @@ export const createPantry = (deps: PoolDeps) => {
 		const strangers = requestPass.ctx.requests.filter((request) => !isFromWorkers(request));
 		for (const request of strangers) await refuse(requestPass, request, "Only the Workers station asks Pantry for databases.");
 		const pending = requestPass.ctx.requests.filter(isFromWorkers);
-		let state = await deps.store.read();
+		const stored = await deps.store.read();
+		const since = stored.since ?? iso(now());
+		let state: PoolState = { ...stored, since };
 		if (isFirstPass) {
 			state = { ...state, instances: state.instances.map((instance) => (instance.state === "ready" ? { ...instance, state: "starting" } : instance)) };
 			isFirstPass = false;
@@ -508,7 +534,7 @@ export const createPantry = (deps: PoolDeps) => {
 			const before = state;
 			state = await serveLease(requestPass, state, request).catch((error: unknown) => noted(before, `Could not serve a database request: ${messageOf(error)}`));
 		}
-		state = await tidied(state);
+		state = await tidied(state, since);
 		await deps.store.write(state);
 		await startWhenMemoryAllows(state);
 		await refuseUnread({ ...requestPass, ctx: { ...requestPass.ctx, requests: pending } }, [PANTRY_LEASE, PANTRY_RELEASE, PANTRY_RENEW], "Pantry");

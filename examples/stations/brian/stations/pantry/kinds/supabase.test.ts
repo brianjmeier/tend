@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "../lib/managed-command";
 import { answerFor } from "../lib/request-pass";
-import { connectOf, contentPathsOf, createSupabaseDriver, DEFAULT_EXCLUDED, migrationProblemOf, preflightOf, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
+import { connectOf, contentPathsOf, createSupabaseDriver, DEFAULT_EXCLUDED, foldersIn, migrationProblemOf, preflightOf, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
 
 const CONFIG = `project_id = "monorepo"
 
@@ -47,6 +47,17 @@ const supabaseDir = async (files: Record<string, string> = {}, config = CONFIG):
 	}
 	return source;
 };
+
+describe("the instances folder", () => {
+	test("lists each folder with when it was last changed, and nothing for a file or a folder that is not there", async () => {
+		const root = join(await supabaseDir(), "..");
+		await writeFile(join(root, "note.txt"), "");
+		const listed = await foldersIn(root);
+		expect(listed.map((folder) => folder.name)).toEqual(["supabase"]);
+		expect(listed[0]!.madeAt).toBeGreaterThan(0);
+		expect(await foldersIn(join(root, "gone"))).toEqual([]);
+	});
+});
 
 describe("an instance's config", () => {
 	test("takes Pantry's project id and its port block, and keeps every other line", () => {

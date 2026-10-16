@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { EMPTY_POOL, type PoolState } from "./pool";
+import { EMPTY_POOL, LEDGER_FROM_BEFORE_DATES, type PoolState } from "./pool";
 import { createPoolStore } from "./store";
 
 let directories: string[] = [];
@@ -14,6 +14,7 @@ afterEach(async () => {
 });
 
 const STATE: PoolState = {
+	since: "2026-10-01T09:00:00.000Z",
 	instances: [{ id: "a1", digest: "d".repeat(64), mode: "shared", block: 0, workdir: "/pantry/a1", state: "ready", dirty: false, createdAt: "2026-10-01T10:00:00.000Z", connect: { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://x", anonKey: "k", serviceRoleKey: "s" } }],
 	leases: [{ id: "l-1", instance: "a1", mode: "shared", holder: { station: "workers", sessionId: "s-1", name: "Extract sprint grouping" }, grantedAt: "2026-10-01T10:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }],
 	events: [{ at: "2026-10-01T10:00:00.000Z", text: "a1 is up." }],
@@ -37,10 +38,21 @@ test("a lease written before holders carried names reads back named by its sessi
 	expect((await store.read()).leases[0]!.holder).toEqual({ station: "workers", sessionId: "s-1", name: "s-1" });
 });
 
-test("a record that does not read as Pantry's refuses, naming the file", async () => {
+test("a record written before Pantry dated its record reads as one from before dates", async () => {
+	const root = await mkdtemp(join(tmpdir(), "tend-pantry-store-"));
+	directories.push(root);
+	const store = createPoolStore(root);
+	const { since: _, ...undated } = STATE;
+	await writeFile(join(root, "pool.json"), JSON.stringify(undated), { mode: 0o600 });
+	expect((await store.read()).since).toBe(LEDGER_FROM_BEFORE_DATES);
+});
+
+test("a record that does not read as Pantry's refuses, naming the file, and never tells the person to remove it", async () => {
 	const root = await mkdtemp(join(tmpdir(), "tend-pantry-store-"));
 	directories.push(root);
 	const store = createPoolStore(root);
 	await writeFile(join(root, "pool.json"), JSON.stringify({ instances: [{ id: "a1" }], leases: [], events: [] }), { mode: 0o600 });
-	await expect(store.read()).rejects.toThrow("Pantry's pool.json does not read as Pantry's record");
+	const refusal = await store.read().then(() => "", (error: Error) => error.message);
+	expect(refusal).toStartWith("Pantry's pool.json does not read as Pantry's record");
+	expect(refusal).not.toMatch(/\bremove\b|\bdelete\b/);
 });
