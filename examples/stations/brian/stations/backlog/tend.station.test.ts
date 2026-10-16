@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { RefOutOfReach, TurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
+import { RefOutOfReach, TurnNotRunning, type ActionProps, type SessionMailAmongMessage, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
@@ -24,7 +24,7 @@ import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
 import { TICKET_NOTE } from "./ticket-note"
 import { specBodyOf } from "./rules"
-import { DEFAULT_FILTER, TicketNotFound, type Draft, type Patch, type Ticket, type TicketComment } from "./sources/contract"
+import { DEFAULT_FILTER, TicketNotFound, type Draft, type Filter, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
 const garbage: string[] = []
 afterEach(() => {
@@ -70,6 +70,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const readied: string[] = []
   const warmed: string[] = []
   const checkouts: SharedCheckouts = { ready: async (repository) => { readied.push(repository); return reading.checkout }, warm: async (repository) => { warmed.push(repository) }, settled: async () => {} }
+  const listAsked: Filter[] = []
   const make = () => createBacklogStation(profile, { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
     now: () => clock,
     environment: { XDG_STATE_HOME: state },
@@ -77,7 +78,10 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     checkouts,
     tickets: () => ({
       name: "Linear · THE",
-      list: async () => listed.filter((candidate) => !filteredOut.has(candidate.id) && !trashed.has(candidate.id)),
+      list: async (filter) => {
+        listAsked.push(filter)
+        return listed.filter((candidate) => !filteredOut.has(candidate.id) && !trashed.has(candidate.id))
+      },
       read: async (id) => {
         if (unreadable.has(id)) throw new Error("Linear could not be reached")
         if (readFailure !== null) throw readFailure
@@ -116,6 +120,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const draws: BacklogDraw[] = []
   const mail: { id: string; body: string; delivery?: string; requestId?: string }[] = []
   const elsewhere: SessionPeer[] = []
+  const among: SessionMailAmongMessage[] = []
+  const amongAsked: unknown[] = []
   const spokenThrough = new Map<string, number>()
   const mailboxOf = (id: string) => mail.filter((held) => held.id === id).map((held, index) => ({ ...held, revision: index + 1, spoken: index < (spokenThrough.get(id) ?? 0) }))
   let peersFailure: Error | null = null
@@ -154,6 +160,11 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         }
         return kit.sessions.prompt(input)
       },
+      mailAmong: async (input: { ref: SessionPeerRef; before: string | null; limit: number }) => {
+        amongAsked.push(input)
+        await peers(input.ref)
+        return { messages: among.slice(-input.limit), older: null }
+      },
       messages: async ({ id, afterRevision }: { id: string; afterRevision: number }) => {
         const messages = mailboxOf(id).filter((held) => held.revision > afterRevision)
         return { messages, nextRevision: messages.at(-1)?.revision ?? afterRevision }
@@ -171,7 +182,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: { keepAlive: false } })
   return {
-    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx, elsewhere,
+    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx, elsewhere, among, amongAsked, listAsked,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearSet: (id: string, change: Partial<Ticket>) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...change } : candidate)) },
     linearDelete: (id: string) => { trashed.add(id) },
@@ -1639,4 +1650,45 @@ test("a note never starts work: no worker is asked for, no lane starts, nothing 
   expect(f.kit.conversations.length).toBe(before)
   expect(f.requests.standing.filter((request) => request.kind !== TICKET_NOTE)).toEqual([])
   expect(f.happened.filter((event) => event.kind !== "commented")).toEqual([])
+})
+
+test("a project's desk reads every ticket of the project, open or closed, asking the source by the project's id, the sessions on it, and the newest page of the mail among them, and starts nothing", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events", priority: "high" }, { id: "THE-2", title: "Deadline digest", project: { id: "p1", name: "Deadlines" } }])
+  await f.loop()
+  f.listAsked.length = 0
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
+  f.among.push({ id: "m1", revision: 1, at: "2026-09-15T09:00:00Z", from: { id: "w-builder", callsign: "called-w-builder" }, to: { id: "w-reviewer", callsign: "called-w-reviewer" }, delivery: "steer", body: "The payload moved to ISO dates.", tags: [], via: null, spoken: true })
+  const read = await f.invoke("projectDesk", { project: "p1" })
+  expect(read).toMatchObject({
+    kind: "known",
+    project: { id: "p1", name: "Deadlines" },
+    tickets: { kind: "read", tickets: [{ id: "THE-1", title: "Emit Deadline events", priority: "high", status: "inProgress", cycle: 42 }, { id: "THE-2", title: "Deadline digest" }] },
+    peers: [{ id: "w-builder", callsign: "called-w-builder", station: { id: "workers", name: "Workers" }, status: "running", archived: false }],
+    thread: { messages: [{ id: "m1", revision: 1, to: { id: "w-reviewer" } }], older: null },
+  })
+  expect(f.amongAsked).toEqual([{ ref: { kind: "project", id: "p1" }, before: null, limit: 20 }])
+  expect(f.listAsked).toEqual([{ clauses: [{ assignee: "anyone", cycle: "any", status: [], project: [{ id: "p1" }] }] }])
+  expect(await f.invoke("projectDesk", { project: "p-gone" })).toEqual({ kind: "unknown", project: "p-gone" })
+  expect(await f.invoke("projectThread", { project: "p1", before: "c1" })).toMatchObject({ messages: [{ id: "m1" }], older: null })
+  expect(f.amongAsked.at(-1)).toEqual({ ref: { kind: "project", id: "p1" }, before: "c1", limit: 20 })
+  expect(f.mail).toEqual([])
+  expect(f.requests.standing).toEqual([])
+})
+
+test("a project's desk no session points at reads an empty thread and no work", async () => {
+  const f = await fixture()
+  await f.loop()
+  expect(await f.invoke("projectDesk", { project: "p1" })).toMatchObject({ kind: "known", peers: [], thread: { messages: [], older: null } })
+})
+
+test("an agent granted the project desk reads it only for a project it is on: another project's sessions and mail stay out of its reach", async () => {
+  const f = await fixture()
+  await f.loop()
+  const shipped = { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"), { ...workerOn("w-shipped", "THE-80", "running"), refs: [AT_BACKLOG("THE-80"), shipped] })
+  expect(await f.invoke("projectDesk", { project: "p1" }, agentCaller("w-builder"))).toMatchObject({ kind: "known", project: { id: "p1" } })
+  await expect(f.invoke("projectDesk", { project: "p0" }, agentCaller("w-builder"))).rejects.toThrow("not on it")
+  await expect(f.invoke("projectThread", { project: "p0", before: "c1" }, agentCaller("w-builder"))).rejects.toThrow("not on it")
+  expect(f.amongAsked).toEqual([{ ref: { kind: "project", id: "p1" }, before: null, limit: 20 }])
+  expect(await f.invoke("projectDesk", { project: "p0" })).toMatchObject({ kind: "known", peers: [{ id: "w-shipped" }] })
 })

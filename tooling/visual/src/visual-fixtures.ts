@@ -36,6 +36,7 @@ import type { ConversationPromptAnswer } from "../../../packages/tend/src/index"
 import { LOCAL_BUILD_SKEW_ISSUE } from "../../../apps/desktop/src/tauri-client"
 import { S2_DRAWS } from "../../../packages/renderer/src/shell/s2-draws.generated"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/stations/brian/stations/backlog/presentation"
+import type { DeskMessage, DeskRead, DeskTicket, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, ThreadPage } from "../../../examples/stations/brian/stations/backlog/project-desk-model"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
 import { decisionOf, type Checks as PrChecks, type PrReading, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
 import { placed } from "../../../examples/stations/brian/stations/prs/view-presentation"
@@ -1851,6 +1852,68 @@ const backlogStations: readonly TendBoardStation[] = [
   },
 ]
 
+const TEND_REF = { kind: "project", id: TEND_PROJECT.id, target: { station: "backlog", desk: `project:${TEND_PROJECT.id}` } }
+const onTendTicket = (ticket: string) => [{ kind: "ticket", id: ticket, target: { station: "backlog", desk: ticket } }, TEND_REF]
+const deskTicket = (id: string, title: string, priority: "high" | "medium" | "low", status: DeskTicket["status"], cycle: number | null, sortOrder: number, state: string): DeskTicket => ({ id, title, url: `https://linear.app/the/issue/${id}`, priority, status, state, cycle, sortOrder })
+const PEER_BUILD = { id: "builder-4312", callsign: "brave-heron" }
+const PEER_RENAME = { id: "builder-4320", callsign: "amber-finch" }
+const PEER_REVIEW = { id: "review-212", callsign: "quiet-otter" }
+const mailAt = (minutesAgo: number): string => new Date(FIXTURE_NOW - minutesAgo * 60_000).toISOString()
+const projectMail = (id: string, minutesAgo: number, from: { id: string; callsign: string }, to: { id: string; callsign: string }, revision: number, delivery: "steer" | "queue", body: string): DeskMessage => ({ id, revision, at: mailAt(minutesAgo), from, to, delivery, body })
+const PROJECT_DESK_READ: DeskRead = {
+  kind: "known",
+  project: TEND_PROJECT,
+  tickets: {
+    kind: "read",
+    tickets: [
+      deskTicket("THE-4351", "Retire the old notifier once the digest ships", "medium", "backlog", null, -1_749_518, "Backlog"),
+      deskTicket("THE-4290", "Ship the ticket desk", "high", "inReview", 42, -3_422_231, "In Review"),
+      deskTicket("THE-4320", "Rename the relay", "medium", "inProgress", 42, -2_733_272, "In Progress"),
+      deskTicket("THE-4271", "Read the board snapshot before subscribing", "high", "done", 41, -3_501_100, "Done"),
+      deskTicket("THE-4312", "Stream the board over the socket", "high", "inProgress", 42, -3_423_283, "In Progress"),
+      deskTicket("THE-4346", "Deadline digest email", "medium", "prioritized", 43, -1_751_478, "Prioritized"),
+      deskTicket("THE-4263", "Poll the board every five seconds", "low", "done", 40, -3_480_400, "Canceled"),
+      deskTicket("THE-4301", "Split the queue into lanes", "high", "inProgress", 42, -3_421_177, "In Progress"),
+      deskTicket("THE-4255", "Name the relay frames", "medium", "done", 40, -3_455_010, "Done"),
+    ],
+  },
+  peers: [
+    { ...PEER_BUILD, displayName: "Stream the board over the socket", refs: onTendTicket("THE-4312"), station: { id: "workers", name: "Workers" }, archived: false, status: "running" },
+    { ...PEER_RENAME, displayName: "Rename the relay", refs: onTendTicket("THE-4320"), station: { id: "workers", name: "Workers" }, archived: false, status: "idle" },
+    { ...PEER_REVIEW, displayName: "#212 · Ship the ticket desk", refs: onTendTicket("THE-4290"), station: { id: "prs", name: "Pull Requests" }, archived: false, status: "waiting" },
+    { id: "lead-tend", callsign: "still-heron", displayName: "Tend · project lead", refs: [TEND_REF, { kind: "project-lead", id: "lead" }], station: { id: "backlog", name: "Backlog" }, archived: false, status: "exited" },
+  ],
+  thread: {
+    messages: [
+      projectMail("m-03", 96, PEER_BUILD, PEER_RENAME, 4, "steer", "The socket frames carry the relay's old name in the `kind` field. If you rename the relay, rename the frame kind in `board-stream.ts` in the same change, or my reader drops every frame."),
+      projectMail("m-04", 90, PEER_RENAME, PEER_BUILD, 7, "steer", "Agreed. I will rename the frame kind too and keep the old spelling as a decoded alias for one release."),
+      projectMail("m-05", 74, PEER_REVIEW, PEER_BUILD, 8, "steer", "Review on #212 asks the desk to read the board stream instead of polling. That touches your socket reader: the desk will subscribe with `since`."),
+      projectMail("m-06", 70, PEER_BUILD, PEER_REVIEW, 3, "queue", "`since` is already in the frame. I will keep it stable and add a test for a reader that subscribes late."),
+      projectMail("m-07", 52, PEER_RENAME, PEER_REVIEW, 4, "queue", "The relay rename lands before #212 merges. Rebase onto it and the frame kind in your fixtures changes."),
+      projectMail("m-08", 41, PEER_REVIEW, PEER_RENAME, 9, "steer", "Thanks. I rebased; fixtures now use the new kind."),
+      projectMail("m-09", 23, PEER_BUILD, PEER_RENAME, 10, "steer", "Found a second reader of the old frame kind in the mobile bundle. It is in `apps/mobile/src/stream.ts`, line 88."),
+      projectMail("m-10", 18, PEER_RENAME, PEER_BUILD, 9, "steer", "Covered it, and the alias catches anything left. Tests are green."),
+      projectMail("m-11", 6, PEER_REVIEW, PEER_BUILD, 11, "steer", "One question from the review is yours to answer: does a late subscriber see the frames it missed, or only new ones?"),
+      projectMail("m-12", 2, PEER_BUILD, PEER_REVIEW, 5, "queue", "Only new ones. The desk reads the snapshot first, then subscribes."),
+    ],
+    older: "c-older",
+  },
+}
+const PROJECT_THREAD_OLDER: ThreadPage = {
+  messages: [
+    projectMail("m-01", 180, PEER_REVIEW, PEER_BUILD, 2, "queue", "Starting review on #212. The desk reads tickets through the page; tell me if the socket work changes that."),
+    projectMail("m-02", 150, PEER_BUILD, PEER_REVIEW, 2, "queue", "It does not change the page read. Only the board stream moves."),
+  ],
+  older: null,
+}
+const READ_PROJECT_DESK: typeof PROJECT_DESK_ACTION = "projectDesk"
+const READ_PROJECT_THREAD: typeof PROJECT_THREAD_ACTION = "projectThread"
+const backlogDispatch = async (_station: string, action: string): Promise<object> => {
+  if (action === READ_PROJECT_DESK) return PROJECT_DESK_READ
+  if (action === READ_PROJECT_THREAD) return PROJECT_THREAD_OLDER
+  return {}
+}
+
 const pantryAt = (minutesAgo: number): string => new Date(FIXTURE_NOW - minutesAgo * 60_000).toISOString()
 const pantryDraw = {
   max: 15,
@@ -2887,8 +2950,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "workers-mixed-dark": workersDeskClientOptions,
   "workers-setup": workersSettingsClient([]),
   "workers-setup-dark": workersSettingsClient([]),
-  backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
-  "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
+  backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: backlogDispatch },
+  "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: backlogDispatch },
   upkeep: { chat: s2Chat("sess-up-14"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "upkeep-dark": { chat: s2Chat("sess-up-14"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   pantry: { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },

@@ -4,7 +4,7 @@ import type { ContextMenuAction, StationPresenter, StationSearchRow, StationSear
 import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, SwitchName, WornRef } from "./memory"
 import { navigationOf, type NavigationRow, type NavigationRowSeed } from "./lib/inbox"
-import type { Project } from "./lib/projects"
+import { projectDeskOf, type Project } from "./lib/projects"
 import { attentionOf, countOf, flatten, inboxOfPage, nodesOf, pageOf, type Node } from "./page"
 import { OPEN_STATUSES, type Priority, type Status } from "./sources/contract"
 import type { DeskFacts, Plate, Press, Row } from "./view"
@@ -224,7 +224,7 @@ export const backlogNavigationOf = (drawn: Pick<BacklogDrawLike, "rows" | "proje
   return navigationOf(
     inbox,
     ({ item, attention }) => ({ ...seedOf(item.row), ...(attentionOf(item.row) === attention ? { state: item.row.state } : {}) }),
-    (project) => ({ desk: projectFilterKey(project) }),
+    (project) => ({ desk: projectDeskOf(project) }),
   ).flatMap((row) => {
     const tree = trees.get(row.id)
     return tree === undefined ? [row] : [row, ...childRowsOf(tree, row.id)]

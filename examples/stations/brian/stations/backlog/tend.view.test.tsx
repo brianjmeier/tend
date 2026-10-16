@@ -535,7 +535,7 @@ describe("the Backlog's ⌘K", () => {
 		expect(filtered).toEqual([{ kind: "centerOpened", title: "Backlog filters" }]);
 	});
 
-	test("a sidebar project row (`filters?project=Tend`) opens the filters on the project facet, the project asked for at the top", () => {
+	test("the filters desk asked for one project (`filters?project=Tend`, the project desk's filter press) opens the filters on the project facet, the project asked for at the top", () => {
 		const filtered: Happened[] = [];
 		const { stage, center } = stageOf(filtered, "filters?project=Tend");
 		render(

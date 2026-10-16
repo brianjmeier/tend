@@ -183,6 +183,33 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   names the session; Workers' `done` rests it and gives it the `#PR` ref;
   a dismissed builder is forgotten; a refusal or a failed launch is the
   builder's `failed` report, filed once.
+- **project-desk-model.ts** · **project-desk.tsx** — the project desk, staged
+  at `project:<id>` (`projectDeskOf` / `projectOfDesk` in `lib/projects`), the
+  desk a session's project chip and Backlog's sidebar project row open. The
+  `projectDesk` action reads every ticket of the project, open or closed,
+  asking the source by the project's id (two projects of one name stay
+  apart), the sessions
+  `sessions.peers` lists for the project ref, and the newest page (20) of
+  `sessions.mailAmong`; `projectThread` reads the page before a cursor. Both
+  are the person's reads, grantable to an agent; an agent granted them reads
+  only a project whose ref it carries, as `sessions.peers` would let it.
+  `projectDeskOf` turns a read into the desk: open tickets, then closed ones
+  (folded under a press that counts them, their titles muted), each in Linear's manual order
+  (`sortOrder`, lowest first), with Linear's status (a closed one's own
+  state: Done, Canceled), priority and cycle and the live work on it (filed by `onTickets`;
+  a session's name never repeats its ticket's title), work on a ticket the project
+  no longer lists apart, and the lead slot — the live peer wearing a lead ref
+  (`lib/lead-ref.ts`), or none. The desk holds the thread it has read:
+  `caughtUp` joins each fresh newest page to it, and when the page does not
+  meet it reads the pages before until one does, so no message drops out;
+  past five pages it begins again from what it read. `withOlder` adds the
+  page before the cursor. `threadOf` orders it oldest first, names each end
+  by its session's callsign, and names each message's place in the recipient's
+  transcript `(to.id, revision)`: the sender's chip opens the sender, the
+  recipient's chip opens the recipient at that message. A search press opens
+  Backlog's filters on the project. The desk reads again every 30 seconds and
+  keeps what it holds when a read fails. Nothing on it starts, wakes or
+  proposes work.
 - **ticket-note.ts** — words for a ticket the sender does not hold, a
   durable `ticket-note` request (`{ticket, from, body}`) Backlog settles by
   one table, no model involved: a comment already carrying the note's

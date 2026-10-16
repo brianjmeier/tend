@@ -61,3 +61,5 @@ export const writeSpecInput = {
   priority: { type: "string", optional: true, enum: ["urgent", "high", "medium", "low", "none"] },
   spec: { type: "string", description: "The spec the person agreed, in markdown: it goes onto the ticket as a comment, and a builder reads it as the plan." },
 } as const
+export const projectDeskInput = { project: { type: "string", description: "The project's id, as its project ref and desk name it." } } as const
+export const projectThreadInput = { ...projectDeskInput, before: { type: "string", description: "The `older` cursor of the page read last." } } as const

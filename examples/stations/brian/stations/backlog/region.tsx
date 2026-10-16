@@ -27,7 +27,9 @@ import {
 import { backlogCommandCenter, type Folds } from "./command-center";
 import { TicketDesk } from "./desk";
 import { toggled, useFolds } from "./lib/folds";
+import { projectOfDesk } from "./lib/projects";
 import { ProjectCellRows } from "./lib/projects/group";
+import { ProjectDesk } from "./project-desk";
 import { ColumnHeaders, Line, PhoneLine, type Keys } from "./line";
 import { countOf, flatten, nodesOf, pageOf } from "./page";
 import { filterChipsOf, MODES, projectOfFilterKey, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
@@ -301,6 +303,8 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 
 export function Desk(props: DeskProps<BacklogDrawLike>) {
 	if (props.staged === "filters" || props.staged.startsWith("filters?")) return <BacklogView {...props} filtersOpen project={projectOfFilterKey(props.staged)} />;
+	const project = projectOfDesk(props.staged);
+	if (project !== null) return <ProjectDesk key={project} project={project} draw={props.draw} dispatch={props.dispatch} stage={props.stage} />;
 	return <TicketDesk {...props} />;
 }
 

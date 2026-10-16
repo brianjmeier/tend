@@ -89,8 +89,14 @@ export type ProjectRef = {
 	readonly target: { readonly station: string; readonly desk: string };
 };
 
+const PROJECT_DESK = "project:";
+
 /** Backlog's desk for one project. */
-export const projectDeskOf = (project: Pick<Project, "id">): string => `project:${project.id}`;
+export const projectDeskOf = (project: Pick<Project, "id">): string => `${PROJECT_DESK}${project.id}`;
+
+/** The project a project desk names; null for any other desk. */
+export const projectOfDesk = (desk: string): string | null =>
+	desk.startsWith(PROJECT_DESK) && desk.length > PROJECT_DESK.length ? desk.slice(PROJECT_DESK.length) : null;
 
 /** The ref a session on `ticket` wears for its project, opening the project's
  *  desk on the Backlog station `backlog`. */
@@ -140,6 +146,21 @@ const wearingTicket = (refs: readonly SessionRef[], ticket: TicketKey, backlog: 
 export const wornOnTicket = (refs: readonly SessionRef[], ticket: TicketKey, index: ProjectIndex, backlog: string): SessionRef[] => {
 	const onTicket = wearingTicket(refs, ticket, backlog);
 	return projectOfSession(onTicket) === null ? wearingProject<SessionRef>(onTicket, projectRefOf(index, ticket, backlog)) : onTicket;
+};
+
+export type OnTickets<S> = { readonly byTicket: ReadonlyMap<TicketKey, readonly S[]>; readonly elsewhere: readonly S[] };
+
+/** Sessions filed under the listed ticket their ticket ref names, in the
+ *  tickets' order; a session on no listed ticket stands elsewhere. */
+export const onTickets = <S extends { readonly refs: readonly SessionPeerRef[] }>(sessions: readonly S[], keys: readonly TicketKey[]): OnTickets<S> => {
+	const listed = new Set(keys.map((key) => key.toUpperCase()));
+	const keyOf = (session: S): TicketKey | null => ticketOfRefs(session.refs)?.toUpperCase() ?? null;
+	const isListed = (session: S): boolean => listed.has(keyOf(session) ?? "");
+	const filed = groupBy(sessions.filter(isListed), keyOf);
+	return {
+		byTicket: new Map(keys.map((key) => [key, filed.get(key.toUpperCase()) ?? []])),
+		elsewhere: sessions.filter((session) => !isListed(session)),
+	};
 };
 
 export type ProjectFacts = { readonly refs: readonly SessionPeerRef[]; readonly ticket: TicketKey | null };
