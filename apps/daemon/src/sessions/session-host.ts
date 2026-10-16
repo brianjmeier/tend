@@ -32,6 +32,7 @@ import type {
 import type { StateWriter } from "../state/state-writer"
 import { DECLARED_EPOCH, isDeclaredEpoch, type GrantUse, type SessionGrant, type SessionGrantStore } from "./grant-store"
 import { createCallGate, type CallGate } from "../permissions/call-gate"
+import type { ProgramJudgment } from "../permissions/gated-asks"
 import { programCallOf, type ProgramCall } from "../../../../packages/tend/src/program-calls"
 
 const NO_LONGER_GATED = "This session was started under Tend's gate, which no longer covers its program here. Revive it to run under its own permissions."
@@ -41,7 +42,7 @@ import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal
 import { pageIds } from "../../../../packages/boards/src/board-anchors"
 import type { SessionRevealInput } from "../../../../packages/tend/src/handle"
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
-export type ProgramCallAnswer = { readonly verdict: "allowed" | "refused" | "unavailable" | "pending"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
+export type ProgramCallAnswer = ProgramJudgment
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import type { ConversationRead } from "../../../../packages/protocol/src/conversation-pages"
 import { MAX_REVIEW_REASON_LENGTH, type CallVia, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
@@ -1187,17 +1188,16 @@ export const createSessionHost = (options: {
   const whenToolsListed = async (sessionId: string, abandon: AbortSignal): Promise<void> => {
     toolListingWaiters.get(sessionId)?.("abandoned")
     const heard = Promise.withResolvers<"listed" | "abandoned">()
-    const settle = heard.resolve
-    const onAbandon = () => settle("abandoned")
-    toolListingWaiters.set(sessionId, settle)
+    const onAbandon = () => heard.resolve("abandoned")
+    toolListingWaiters.set(sessionId, heard.resolve)
     abandon.addEventListener("abort", onAbandon, { once: true })
-    if (abandon.aborted) settle("abandoned")
+    if (abandon.aborted) heard.resolve("abandoned")
     try {
       const listing = await withDeadline<"listed" | "abandoned" | "given-up">(heard.promise, { ms: FIRST_TURN_TOOLS_MS, timers: options.clock, expired: () => "given-up" })
       if (listing === "given-up") report(`[tend] the session "${sessionId}" had not listed its Tend tools ${String(FIRST_TURN_TOOLS_MS / 1000)} seconds after its program started; its prompts no longer wait for them.`)
     } finally {
       abandon.removeEventListener("abort", onAbandon)
-      if (toolListingWaiters.get(sessionId) === settle) toolListingWaiters.delete(sessionId)
+      if (toolListingWaiters.get(sessionId) === heard.resolve) toolListingWaiters.delete(sessionId)
     }
   }
 

@@ -232,6 +232,24 @@ export const buildStationSourceInProcess = async (
   return new Uint8Array(await output.arrayBuffer())
 }
 
+export const evaluateStationSource = async (options: {
+  readonly stateDirectory: string
+  readonly prefix: string
+  readonly source: Uint8Array
+  readonly timers: Timers
+}): Promise<tendSdk.StationConfig> => {
+  const builds = join(options.stateDirectory, "station-builds")
+  await mkdir(builds, { recursive: true })
+  const directory = await mkdtemp(join(builds, options.prefix))
+  try {
+    const bundlePath = join(directory, "controller.mjs")
+    await writeFile(bundlePath, options.source, { mode: 0o600 })
+    return await loadStationBundle({ bundlePath, timers: options.timers })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}
+
 export const buildStationBundle = async (options: {
   readonly runtime: DaemonRuntime
   entryPath: string
@@ -240,9 +258,6 @@ export const buildStationBundle = async (options: {
   timers: Timers
   worker?: StationDiscoveryWorker
 }): Promise<StationBundle> => {
-  const buildsDirectory = join(options.stateDirectory, "station-builds")
-  await mkdir(buildsDirectory, { recursive: true })
-
   const answer = await (options.worker ?? invokeStationDiscoveryWorker)({
     kind: "build",
     entryPath: options.entryPath,
@@ -259,21 +274,8 @@ export const buildStationBundle = async (options: {
     Buffer.from((answer as { source: string }).source, "base64"),
   )
 
-  const bundleDirectory = await mkdtemp(
-    join(buildsDirectory, `${options.directoryName}-`),
-  )
-  const bundlePath = join(bundleDirectory, "controller.mjs")
-  await writeFile(bundlePath, source)
-
-  try {
-    return {
-      config: await loadStationBundle({
-        bundlePath,
-        timers: options.timers,
-      }),
-      source,
-    }
-  } finally {
-    await rm(bundleDirectory, { recursive: true, force: true })
+  return {
+    config: await evaluateStationSource({ stateDirectory: options.stateDirectory, prefix: `${options.directoryName}-`, source, timers: options.timers }),
+    source,
   }
 }

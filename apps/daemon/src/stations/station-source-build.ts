@@ -2,12 +2,12 @@ import type { Timers } from "../runtime/timers"
 import { isBuiltin } from "node:module"
 import { CapturedSourceBuildFailure, type StationDiscoveryWorker } from "./station-discovery-worker-protocol"
 export { CapturedSourceBuildFailure }
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { basename, join, posix } from "node:path"
 import type { StationConfig } from "../../../../packages/tend/src/index"
 import { MAXIMUM_STATION_VIEW_BYTES } from "../../../../packages/protocol/src/station-view-surface"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
-import { buildStationSourceInProcess, loadStationBundle, settingsModuleSource } from "./station-build"
+import { buildStationSourceInProcess, evaluateStationSource, settingsModuleSource } from "./station-build"
 import { stationSettingsFilename } from "./station-settings"
 import { buildStationViewModule } from "./station-view"
 import type { StyleCandidateFile } from "./station-view-styles"
@@ -133,13 +133,6 @@ export const buildCapturedStationSource = async (options: { readonly runtime: Da
 
 export const prepareCapturedStationSource = async (options: { readonly timers: Timers; readonly runtime: DaemonRuntime; readonly source: CapturedStationSource; readonly stateDirectory: string; readonly worker?: StationDiscoveryWorker }): Promise<CapturedBuildResult & { readonly config: StationConfig }> => {
   const built = await buildCapturedStationSource(options)
-  const root = join(options.stateDirectory, "station-builds")
-  await mkdir(root, { recursive: true })
-  const directory = await mkdtemp(join(root, "captured-"))
-  try {
-    const bundlePath = join(directory, "controller.mjs")
-    await writeFile(bundlePath, Buffer.from(built.controllerSource, "base64"), { mode: 0o600 })
-    const config = await loadStationBundle({ bundlePath, timers: options.timers })
-    return { ...built, config }
-  } finally { await rm(directory, { recursive: true }) }
+  const config = await evaluateStationSource({ stateDirectory: options.stateDirectory, prefix: "captured-", source: Buffer.from(built.controllerSource, "base64"), timers: options.timers })
+  return { ...built, config }
 }

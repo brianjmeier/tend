@@ -112,7 +112,7 @@ import { ArchivePage } from "./ArchivePage"
 import { HomePage } from "./HomePage"
 import { CommandPalette } from "./CommandPalette"
 import { StationCommandCenter } from "./StationCommandCenter"
-import { StationPage, restingSessionsOf } from "./StationPage"
+import { StationPage, frameRecovery, restingSessionsOf } from "./StationPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { PEEK_DWELL_MS, PEEK_GRACE_MS, peekMoveAt, peekRestFor, type PeekRests } from "./rail-peek"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
@@ -1745,10 +1745,11 @@ export function Shell({
       setSectionMenu({ stationId, at: { x: event.clientX, y: event.clientY } })
     },
     onRetryFrame: (stationId: string) => {
-      const station = stationsById.get(stationId)
-      if (station?.frame?.kind === "reload-failing") onReload([stationId])
-      else if (station?.frame?.kind === "stopped-after-failure") void client.restartStation(stationId).catch(refuse)
-      else void client.retry().catch(refuse)
+      const kind = stationsById.get(stationId)?.frame?.kind
+      const verb = kind === undefined ? "retry" : frameRecovery(kind)?.verb
+      if (verb === "reload") onReload([stationId])
+      else if (verb === "restart") void client.restartStation(stationId).catch(refuse)
+      else if (verb === "retry") void client.retry().catch(refuse)
     },
   }
 
