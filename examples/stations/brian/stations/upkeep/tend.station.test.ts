@@ -454,6 +454,19 @@ test("presses that arrive while the fixer is still starting open the one fixer i
   expect(f.cloned).toEqual(["ai-sharing"])
 })
 
+test("a fix whose fixer could not start reads Failing with Fix in Upkeep again, and the next press starts its fixer", async () => {
+  const f = fixture()
+  f.health([], [stoppedPrs])
+  f.failSpawns(2)
+  await expect(f.invoke("fix", { stationId: "prs", machine: DEVBOX })).rejects.toThrow()
+  await f.loop()
+  expect(f.lastDraw().stations.map((row) => row.key)).toEqual(["F-1"])
+  expect(f.row("F-1")).toMatchObject({ phase: "failing", fix: "F-1", fixer: null })
+  const answer = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { fix: string; session: string }
+  expect(answer.fix).toBe("F-1")
+  expect(f.row("F-1")).toMatchObject({ phase: "fixing", fixer: answer.session })
+})
+
 test("landFix refuses while the station's tests fail in the fixer's clone, and lands nothing", async () => {
   const f = fixture()
   f.health([], [stoppedPrs])

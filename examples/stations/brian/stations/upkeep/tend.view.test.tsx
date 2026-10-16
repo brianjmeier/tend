@@ -75,7 +75,7 @@ const mount = (drawn: UpkeepDraw, answer: object = {}) => {
 	document.body.appendChild(slot);
 	const view = render(standKit(
 		<TendViewProvider runtime={{ ...runtimeOf(drawn), titleActions: slot }}>
-			<UpkeepView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return answer; }} stage={stageOf(happened)} />
+			<UpkeepView draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); if (answer instanceof Error) throw answer; return answer; }} stage={stageOf(happened)} />
 		</TendViewProvider>,
 		{ tipDelay: 0 },
 	));
@@ -165,6 +165,13 @@ describe("the Upkeep page", () => {
 		expect(happened.at(-1)).toEqual({ kind: "sessionOpened", id: "sess-fix-2", how: "replace" });
 	});
 
+	test("a Fix in Upkeep Upkeep refuses says why on the row, not in a tooltip", async () => {
+		const { view } = mount(drawOf([], watching, [failingPrs]), new Error("Every uplifter model refused: no room"));
+		const failing = view.getByRole("region", { name: "Stations" }).querySelector("[data-station-fix=\"brian@dev-brian/prs\"]") as HTMLElement;
+		fireEvent.click(pressIn(failing, "Fix in Upkeep"));
+		await waitFor(() => expect(failing.textContent).toContain("Every uplifter model refused: no room"));
+	});
+
 	test("with nothing failing there is no Stations section", () => {
 		const { view } = mount(drawOf([ready]));
 		expect(view.queryByRole("region", { name: "Stations" })).toBeNull();
@@ -211,7 +218,7 @@ describe("an uplifter's desk", () => {
 		const head = view.container.querySelector("[data-conversation=\"sess-fix-2\"] [data-fix-head=\"F-2\"]") as HTMLElement;
 		expect(head.textContent).toContain("F-2 · Needs you");
 		expect(head.textContent).toContain("Fix Backlog on local");
-		expect(head.querySelector("[data-failure]")?.textContent).toContain("stopped-after-failure");
+		expect(head.querySelector("[data-failure]")?.textContent).toContain("Stopped after its one restart");
 		fireEvent.click(pressIn(head, "Let it go"));
 		expect(dispatched(happened)).toEqual([{ action: "letGo", input: { fix: "F-2" } }]);
 	});

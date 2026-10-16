@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Banner, controlKey, cx, FOCUS_RING, Press, type RegionProps, StateWord, useControls } from "tend/kit";
 
-import { PHASE_DOT, PHASE_WORD, STATION_PHASE } from "./presentation";
+import { failureWordOf, PHASE_DOT, PHASE_WORD, STATION_PHASE } from "./presentation";
 import type { DrawnCase, DrawnStation } from "./view";
 
 const LABEL = "text-meta font-medium text-muted";
@@ -102,7 +102,7 @@ export function FixHead({ row, dispatch, back }: { readonly row: DrawnStation; r
 				<span className="text-meta text-muted">{row.meta}</span>
 			</div>
 			<dl data-failure="" className="m-0 grid gap-1.5 [grid-template-columns:84px_minmax(0,1fr)]">
-				<dt className={LABEL}>Failed with</dt><dd className="m-0 font-mono text-fact text-ink">{row.failure.kind}</dd>
+				<dt className={LABEL}>What failed</dt><dd className="m-0 text-ink">{failureWordOf(row.failure.kind)}</dd>
 				<dt className={LABEL}>Tend said</dt><dd className="m-0"><pre className="m-0 max-h-[160px] overflow-auto whitespace-pre-wrap font-mono text-fact text-ink">{row.failure.detail}</pre></dd>
 			</dl>
 			{phase.presses.includes("letGo") && row.fix !== null ? (

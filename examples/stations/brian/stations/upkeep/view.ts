@@ -183,12 +183,14 @@ const landingMeta = (fix: Fix): string[] => {
   return [`landed ${landing.sourceDigest.slice(0, 9)}`, recorded]
 }
 
+const shownPhase = (fix: Fix): StationPhase => fix.phase === "fixing" && fix.fixer === null ? "failing" : fix.phase
+
 const fixRow = (fix: Fix): DrawnStation => ({
   key: fix.id,
   stationId: fix.stationId,
   machine: fix.machine,
   title: fix.title,
-  phase: fix.phase,
+  phase: shownPhase(fix),
   failure: fix.failure,
   fix: fix.id,
   fixer: fix.fixer,

@@ -23,6 +23,16 @@ export const PHASE_WORD: Readonly<Record<Phase, string>> = {
 
 export type StationPress = "fix" | "letGo"
 
+const FAILURE_WORD: Readonly<Record<string, string>> = {
+  "stopped-after-failure": "Stopped after its one restart",
+  "restarted-after-failure": "Restarted after a failure",
+  "reload-failing": "Its build failed",
+  "loop-failing": "Its loop failed",
+  "arrival-failing": "Its arrival failed",
+}
+
+export const failureWordOf = (kind: string): string => FAILURE_WORD[kind] ?? kind
+
 export const STATION_PHASE: Readonly<Record<StationPhase, { word: string; dot: DotState; presses: readonly StationPress[] }>> = {
   failing: { word: "Failing", dot: "needs", presses: ["fix"] },
   "needs-you": { word: "Needs you", dot: "needs", presses: ["letGo"] },

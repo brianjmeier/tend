@@ -6,14 +6,14 @@ import type { DrawnAgents, DrawnCase, DrawnPick, DrawnStation, DrawnWatcher, Tie
 
 type Stage = RegionProps["stage"];
 
-function ReportPress({ dispatch, stage, kind }: { readonly dispatch: RegionProps["dispatch"]; readonly stage: Stage; readonly kind: "quiet" | "primary" }) {
+const useOpening = (dispatch: RegionProps["dispatch"], stage: Stage, action: string, input: object) => {
 	const [busy, setBusy] = useState(false);
 	const [failure, setFailure] = useState<string | null>(null);
 	const press = () => {
 		if (busy) return;
 		setBusy(true);
 		setFailure(null);
-		void dispatch("report", {}).then(
+		void dispatch(action, input).then(
 			(answer) => {
 				setBusy(false);
 				stage.openSession?.((answer as { session: string }).session, "replace");
@@ -24,6 +24,11 @@ function ReportPress({ dispatch, stage, kind }: { readonly dispatch: RegionProps
 			},
 		);
 	};
+	return { busy, failure, press };
+};
+
+function ReportPress({ dispatch, stage, kind }: { readonly dispatch: RegionProps["dispatch"]; readonly stage: Stage; readonly kind: "quiet" | "primary" }) {
+	const { busy, failure, press } = useOpening(dispatch, stage, "report", {});
 	return (
 		<Press kind={kind} size="sm" icon="send" busy={busy} {...(failure === null ? {} : { title: failure })} onClick={press}>
 			Report a problem
@@ -131,37 +136,13 @@ function CaseRow({ drawn, stage, dispatch }: { readonly drawn: DrawnCase; readon
 	);
 }
 
-function FixPress({ row, dispatch, stage }: { readonly row: DrawnStation; readonly dispatch: RegionProps["dispatch"]; readonly stage: Stage }) {
-	const [busy, setBusy] = useState(false);
-	const [failure, setFailure] = useState<string | null>(null);
-	const press = () => {
-		if (busy) return;
-		setBusy(true);
-		setFailure(null);
-		void dispatch("fix", { stationId: row.stationId, machine: row.machine }).then(
-			(answer) => {
-				setBusy(false);
-				stage.openSession?.((answer as { session: string }).session, "replace");
-			},
-			(reason: unknown) => {
-				setBusy(false);
-				setFailure(reason instanceof Error ? reason.message : "Upkeep refused, and did not say why.");
-			},
-		);
-	};
-	return (
-		<Press kind="primary" size="sm" icon="wrench" busy={busy} {...(failure === null ? {} : { title: failure })} onClick={press}>
-			Fix in Upkeep
-		</Press>
-	);
-}
-
 function StationRow({ row, stage, dispatch }: { readonly row: DrawnStation; readonly stage: Stage; readonly dispatch: RegionProps["dispatch"] }) {
 	const controls = useControls(dispatch);
+	const fixing = useOpening(dispatch, stage, "fix", { stationId: row.stationId, machine: row.machine });
 	const letGoKey = controlKey("letGo", row.key);
 	const phase = STATION_PHASE[row.phase];
 	const open = row.fixer === null || stage.openSession === undefined ? null : () => stage.openSession!(row.fixer!, "replace");
-	const failure = controls.state(letGoKey).failure;
+	const failure = controls.state(letGoKey).failure ?? fixing.failure ?? undefined;
 	return (
 		<div data-station-fix={row.key} data-phase={row.phase} className="border-b border-solid border-line">
 			<div className="flex items-center gap-1 pr-1">
@@ -177,7 +158,7 @@ function StationRow({ row, stage, dispatch }: { readonly row: DrawnStation; read
 						<span className="truncate text-meta text-muted">{row.meta}</span>
 					</span>
 				</button>
-				{phase.presses.includes("fix") ? <FixPress row={row} dispatch={dispatch} stage={stage} /> : null}
+				{phase.presses.includes("fix") ? <Press kind="primary" size="sm" icon="wrench" busy={fixing.busy} onClick={fixing.press}>Fix in Upkeep</Press> : null}
 				{phase.presses.includes("letGo") && row.fix !== null ? <Press kind="quiet" size="sm" icon="x" busy={controls.state(letGoKey).busy === true} onClick={() => controls.run(letGoKey, "letGo", { fix: row.fix })}>Let it go</Press> : null}
 			</div>
 			{failure === undefined ? null : <Banner tone="lost">{failure}</Banner>}
