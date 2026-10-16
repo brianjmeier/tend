@@ -59,6 +59,28 @@ test("a record written before Pantry knew needs reads each database and lease as
 	expect(read.leases[0]).toMatchObject({ needs: "full" });
 });
 
+test("a record from before goldens is cut over once: a database in use keeps running, idle and stopped ones give up their data, failed ones are taken down", async () => {
+	const root = await mkdtemp(join(tmpdir(), "tend-pantry-store-"));
+	directories.push(root);
+	const store = createPoolStore(root);
+	const old = (id: string, mode: string, state: string) => ({ id, digest: "d".repeat(64), mode, block: Number(id.replace(/\D/g, "")), workdir: `/pantry/${id}`, state, dirty: state !== "ready", createdAt: "2026-10-01T08:00:00.000Z" });
+	await writeFile(join(root, "pool.json"), JSON.stringify({
+		since: "2026-10-01T07:00:00.000Z",
+		instances: [old("i1", "isolated", "ready"), old("i2", "shared", "stopped"), old("i3", "shared", "ready"), old("i4", "shared", "failed")],
+		leases: [{ id: "l-1", instance: "i1", mode: "isolated", holder: { station: "workers", sessionId: "s-1", name: "Fix the invite flow" }, grantedAt: "2026-10-01T08:00:00.000Z", renewedAt: "2026-10-01T08:00:00.000Z" }],
+		events: [],
+	}), { mode: 0o600 });
+	const read = await store.read();
+	expect(read.instances.map((instance) => [instance.id, instance.state, instance.needs, instance.golden])).toEqual([
+		["i1", "ready", "full", null],
+		["i2", "removing", "full", null],
+		["i3", "removing", "full", null],
+		["i4", "failed", "full", null],
+	]);
+	await store.write(read);
+	expect(await store.read()).toEqual(read);
+});
+
 test("a record written before Pantry dated its record reads as one from before dates", async () => {
 	const root = await mkdtemp(join(tmpdir(), "tend-pantry-store-"));
 	directories.push(root);

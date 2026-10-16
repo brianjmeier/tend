@@ -557,6 +557,25 @@ describe("the disk floor", () => {
 	});
 });
 
+describe("moving the old pool over", () => {
+	test("a database from before goldens finishes its lease, is never handed to a new ask, and its holder's next ask lands on a golden", async () => {
+		const w = world();
+		w.seed({
+			...EMPTY_POOL,
+			since: "2026-10-01T09:00:00.000Z",
+			instances: [{ id: "old", digest: "digest-of-schema-1", golden: null, mode: "isolated", needs: "full", block: 0, workdir: "/pantry/old", state: "ready", dirty: false, createdAt: "2026-10-01T09:00:00.000Z", connect: { needs: "full", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "a", serviceRoleKey: "s" } }],
+			leases: [{ id: "l-old", instance: "old", mode: "isolated", needs: "full", holder: { station: "workers", sessionId: "a", name: "a name" }, grantedAt: "2026-10-01T09:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z" }],
+		});
+		w.schemas("schema-1");
+		await w.reload().pass();
+		expect(w.state().instances).toMatchObject([{ id: "old", state: "ready" }]);
+		await w.ask("a", "schema-1", "isolated");
+		expect(await w.granted("a", "isolated")).toMatchObject({ state: "settled", result: { instance: "1" } });
+		expect(w.state().instances.map((instance) => instance.id)).toEqual(["1"]);
+		expect(w.calls).toContain("stop /pantry/old --no-backup");
+	});
+});
+
 describe("a new activation", () => {
 	test("trusts no ready instance it did not see come up: each is checked, and started again if it went down", async () => {
 		const w = world();

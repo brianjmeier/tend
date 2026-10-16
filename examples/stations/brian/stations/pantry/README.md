@@ -105,6 +105,12 @@ answers the lease with the connect info.
   half-copied folder that still names its source's project never stops the
   source's own database. A failure to put a database away is told once and drawn
   on its row, not on every pass.
+- **A record from before goldens** (a `pool.json` with no `goldens`) is read
+  once and written back on the first pass: every database and lease in it
+  reads as `full`, and no database in it is handed to a new ask (it names no
+  golden). One a lease holds keeps running until the lease ends; idle and
+  stopped ones give up their data (it is reset before reuse anyway); failed
+  ones are taken down by label.
 - **Strays** — Supabase stacks Pantry did not start are listed with a Stop
   press (the person's; their data stays). Nothing is stopped automatically.
 

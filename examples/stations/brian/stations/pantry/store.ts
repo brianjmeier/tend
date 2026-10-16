@@ -62,7 +62,13 @@ const goldenOf = (value: unknown): Golden => {
 	return value as Golden;
 };
 
-const isEvent = (value: unknown): value is PantryEvent => isRecord(value) && isWord(value.at) && typeof value.text === "string";
+const cutOver = (instances: Instance[], leases: readonly Lease[]): Instance[] => {
+	const isIdle = (instance: Instance): boolean => !leases.some((lease) => lease.instance === instance.id);
+	const givesUpData = (instance: Instance): boolean => isIdle(instance) && (instance.state === "stopped" || instance.state === "ready");
+	return instances.map((instance) => (givesUpData(instance) ? { ...instance, state: "removing" } : instance));
+};
+
+const isEvent =(value: unknown): value is PantryEvent => isRecord(value) && isWord(value.at) && typeof value.text === "string";
 
 export const poolStateOf = (value: unknown): PoolState => {
 	if (!isRecord(value) || !Array.isArray(value.instances) || !Array.isArray(value.leases) || !Array.isArray(value.events)) throw new Error(SHAPE);
@@ -72,7 +78,9 @@ export const poolStateOf = (value: unknown): PoolState => {
 	const written: Written = value.goldens === undefined ? "before goldens" : "this build";
 	const goldens = value.goldens ?? [];
 	if (!Array.isArray(goldens)) throw new Error(SHAPE);
-	return { since, goldens: goldens.map(goldenOf), instances: value.instances.map(instanceOf(written)), leases: value.leases.map(leaseOf(written)), events: value.events };
+	const leases = value.leases.map(leaseOf(written));
+	const instances = value.instances.map(instanceOf(written));
+	return { since, goldens: goldens.map(goldenOf), instances: written === "before goldens" ? cutOver(instances, leases) : instances, leases, events: value.events };
 };
 
 export const createPoolStore = (directory: string): PoolStore => ({
