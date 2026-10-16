@@ -25,31 +25,34 @@ const watchOnceThere = (
   onEntry: (name: string | null) => void,
   onError: (error: unknown) => void,
 ): (() => void) => {
-  let stop: () => void = () => {}
-  const arm = (): boolean => {
+  const armed = (): (() => void) | null => {
     try {
-      stop = watchDirectory(directory, onEntry, onError)
-      return true
+      return watchDirectory(directory, onEntry, onError)
     } catch (error) {
       if (!isMissing(error) || dirname(directory) === directory) throw error
-      return false
+      return null
     }
   }
-  if (arm()) return () => stop()
+  const direct = armed()
+  if (direct !== null) return direct
   const name = basename(directory)
-  stop = watchOnceThere(watchDirectory, dirname(directory), (entry) => {
+  let current: () => void = () => {}
+  current = watchOnceThere(watchDirectory, dirname(directory), (entry) => {
     if (entry !== null && entry !== name) return
-    const waiting = stop
+    let watching: (() => void) | null
     try {
-      if (!arm()) return
+      watching = armed()
     } catch (error) {
       onError(error)
       return
     }
-    waiting()
+    if (watching === null) return
+    const parent = current
+    current = watching
+    parent()
     onEntry(null)
   }, onError)
-  return () => stop()
+  return () => current()
 }
 
 export const watchSignIn = (options: {

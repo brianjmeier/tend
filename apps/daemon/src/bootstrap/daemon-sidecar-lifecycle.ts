@@ -131,8 +131,8 @@ export const bootDaemonWithRollback = async <Value>(options: {
 const describeUnsettled = (progress: DrainProgress): string => {
   const parts: string[] = []
   if (progress.draining.length === 1) parts.push(`the ${progress.draining[0]} phase never settled`)
-  if (progress.draining.length > 1) parts.push(`the ${spokenList(progress.draining)} phases never settled`)
-  if (progress.waiting.length > 0) parts.push(`${spokenList(progress.waiting)} never began draining`)
+  if (progress.draining.length > 1) parts.push(`the ${spokenList(progress.draining, "and")} phases never settled`)
+  if (progress.waiting.length > 0) parts.push(`${spokenList(progress.waiting, "and")} never began draining`)
   if (parts.length === 0) return "admitted work never settled"
   return parts.join("; ")
 }

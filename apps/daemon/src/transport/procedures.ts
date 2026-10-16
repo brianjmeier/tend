@@ -30,6 +30,7 @@ import type {
 } from "../machines/remote-hosting"
 import { isRecord, TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { TraceCaptureView } from "../runtime/trace-capture"
+import { spokenList } from "../runtime/daemon-runtime"
 import {
   decodeTendToolInput,
   tendToolInputSchema,
@@ -902,7 +903,7 @@ export const buildProcedures = (options: {
     const body = expectOnly(input, "connections.rearm", ["reason"])
     const reason = body.reason === undefined ? "manual" : body.reason
     if (!isRearmRequest(reason)) {
-      speakably(`connections.rearm takes reason: ${REARM_REQUESTS.slice(0, -1).join(", ")} or ${REARM_REQUESTS.at(-1)!}.`)
+      speakably(`connections.rearm takes reason: ${spokenList(REARM_REQUESTS, "or")}.`)
     }
     options.connections?.rearm(reason)
     return { reason }

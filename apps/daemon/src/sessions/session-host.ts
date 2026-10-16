@@ -1141,9 +1141,11 @@ export const createSessionHost = (options: {
   let boardSessionIds = boardSessionIdsOf(writer.current())
   scope.own(writer.subscribe(document => {
     const next = boardSessionIdsOf(document)
-    for (const id of [...boardSessionIds].filter(id => !next.has(id))) {
-      conversationPager.forget(id)
-      gate.sessionLeft(id)
+    for (const id of boardSessionIds) {
+      if (!next.has(id)) {
+        conversationPager.forget(id)
+        gate.sessionLeft(id)
+      }
     }
     boardSessionIds = next
   }))

@@ -32,8 +32,8 @@ const scopeFailure = (cause: Cause.Cause<unknown>): unknown => {
   return errors.length === 1 ? errors[0] : new AggregateError(errors, "Daemon scope cleanup did not finish cleanly.")
 }
 
-export const spokenList = (words: readonly string[]): string =>
-  words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
+export const spokenList = (words: readonly string[], conjunction: "and" | "or"): string =>
+  words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} ${conjunction} ${words.at(-1)}`
 
 export class PhaseAbandoned extends Error {
   constructor(phase: Phase, deadlineMs: number) {
@@ -262,7 +262,7 @@ export const createDaemonRuntime = () => {
       } finally { deadlines?.clear() }
       if (failures.length > 0) {
         throw new AggregateError(failures,
-          `Daemon cleanup did not finish cleanly in the ${spokenList(unclean)} phase${unclean.length === 1 ? "" : "s"}.`)
+          `Daemon cleanup did not finish cleanly in the ${spokenList(unclean, "and")} phase${unclean.length === 1 ? "" : "s"}.`)
       }
     })()
     beginLayer("services")

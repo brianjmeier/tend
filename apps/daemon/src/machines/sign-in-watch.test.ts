@@ -132,8 +132,15 @@ test("on the file system, a configuration folder made after the watch began is h
   const parent = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-parent-")))
   const directory = join(parent, "gcloud")
   const signedIn = Promise.withResolvers<void>()
-  const stop = watchSignIn({ directory, watch: fileSystemDirectoryWatch, onSignIn: () => signedIn.resolve(), report: (message, error) => signedIn.reject(new Error(`${String(message)} ${String(error)}`)) })
+  const heardInParent: (string | null)[] = []
+  const watch: DirectoryWatch = (watched, onEntry, onError) =>
+    fileSystemDirectoryWatch(watched, (name) => { if (watched === parent) heardInParent.push(name); onEntry(name) }, onError)
+  const stop = watchSignIn({ directory, watch, onSignIn: () => signedIn.resolve(), report: (message, error) => signedIn.reject(new Error(`${String(message)} ${String(error)}`)) })
   try {
+    for (let write = 0; !heardInParent.includes("probe") && write < 100; write += 1) {
+      await writeFile(join(parent, "probe"), `probe ${write}`)
+      await Bun.sleep(20)
+    }
     await mkdir(directory)
     await signedIn.promise
   } finally {

@@ -48,7 +48,7 @@ export type CallGateOptions = {
 type Turn = { refused: string[]; labels: string[] }
 type Pass = { readonly reason: string; readonly by: CheckDecider; readonly until: number }
 type Decision = { readonly kind: "verdict"; readonly allow: boolean; readonly reason: string } | { readonly kind: "unavailable"; readonly reason: string }
-type Deciding = { readonly sessionId: string; turn: Turn; waiter: ((decision: Decision) => void) | null; left: boolean }
+type Deciding = { turn: Turn; waiter: ((decision: Decision) => void) | null }
 
 const clamp = (text: string, length: number): string => text.length <= length ? text : `${text.slice(0, length - 1)}…`
 const keyOf = (call: Pick<GatedCall, "door" | "tool" | "subject" | "input" | "cwd" | "policy">): string =>
@@ -96,7 +96,7 @@ const unavailableText = (call: GatedCall, reason: string): string => [
 export const createCallGate = (options: CallGateOptions): CallGate => {
   const turns = new Map<string, Turn>()
   const passes = new Map<string, Map<string, Pass>>()
-  const decidings = new Map<string, Deciding>()
+  const decidings = new Map<string, Map<string, Deciding>>()
   const journal: CheckEntry[] = []
   const queues = new Map<string, Promise<unknown>>()
 
@@ -135,12 +135,12 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
 
   const refuse = async (call: GatedCall, key: string, permissions: AgentPermissions, reason: string, by: CheckDecider, heard: "waiting" | "late", turn: Turn): Promise<Refusal> => {
     record(call, "refused", reason, by)
-    turn.refused.push(key)
-    turn.labels.push(labelOf(call))
-    const count = turn.refused.length
     if (turns.get(call.sessionId) !== turn) {
       return { verdict: "refused", reason, stopsTurn: false, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\n${heard === "late" ? HEARD_LATE : ""}${EARLIER_TURN}` }
     }
+    turn.refused.push(key)
+    turn.labels.push(labelOf(call))
+    const count = turn.refused.length
     if (count >= permissions.stopAfter) {
       await options.stopTurn(call.sessionId)
       const list = turn.labels.map((label) => `- ${label}`).join("\n")
@@ -179,24 +179,30 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
   }
 
   const decidingOf = (call: GatedCall, key: string, permissions: AgentPermissions, turn: Turn): Deciding => {
-    const id = `${call.sessionId}\u0000${key}`
-    const standing = decidings.get(id)
+    const session = decidings.get(call.sessionId) ?? new Map<string, Deciding>()
+    decidings.set(call.sessionId, session)
+    const standing = session.get(key)
     if (standing !== undefined) {
       standing.turn = turn
       return standing
     }
-    const deciding: Deciding = { sessionId: call.sessionId, turn, waiter: null, left: false }
-    decidings.set(id, deciding)
+    const deciding: Deciding = { turn, waiter: null }
+    session.set(key, deciding)
     withDeadline(() => options.check(permissions.checker, call).then(decisionOf), { ms: CHECK_PATIENCE_MS, timers: options.clock, expired: (): Decision => ({ kind: "unavailable", reason: PATIENCE_MISSED }) })
       .catch((error: unknown): Decision => ({ kind: "unavailable", reason: clamp(messageOf(error), MAX_REASON_LENGTH) }))
       .then(async (decision) => {
-        if (decidings.get(id) === deciding) decidings.delete(id)
+        const held = decidings.get(call.sessionId)
+        const stillHeld = held !== undefined && held.get(key) === deciding
+        if (stillHeld) {
+          held.delete(key)
+          if (held.size === 0) decidings.delete(call.sessionId)
+        }
         const waiter = deciding.waiter
         if (waiter !== null) {
           waiter(decision)
           return
         }
-        if (!deciding.left) await settleLate(call, key, permissions, decision, deciding.turn)
+        if (stillHeld) await settleLate(call, key, permissions, decision, deciding.turn)
       })
       .catch((error: unknown) => { options.report("[tend] a permission verdict that came after its call stopped waiting could not be told:", error) })
     return deciding
@@ -258,12 +264,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       turns.delete(sessionId)
       passes.delete(sessionId)
       queues.delete(sessionId)
-      for (const [id, deciding] of decidings) {
-        if (deciding.sessionId === sessionId) {
-          deciding.left = true
-          decidings.delete(id)
-        }
-      }
+      decidings.delete(sessionId)
     },
     allowOnce: (checkId) => {
       const entry = journal.find((candidate) => candidate.id === checkId)

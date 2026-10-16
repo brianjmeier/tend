@@ -60,7 +60,7 @@ import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { reporterOf } from "../runtime/report"
-import type { RearmReason } from "../machines/remote-stations"
+import type { RearmRequest } from "../../../../packages/protocol/src/connection-state"
 
 export const DEFAULT_GATEWAY_PORT = 7420
 export const GATEWAY_DOCUMENT_NAME = "gateway.json"
@@ -508,7 +508,7 @@ export type PhoneGateway = {
   revoke(deviceId: string): Promise<GatewayStatus>
   setRelayUrl(url: string | null): Promise<GatewayStatus>
   rekey(): Promise<GatewayStatus>
-  rearm(reason: RearmReason): void
+  rearm(reason: RearmRequest): void
   home(): HomeIdentity
   relayOwnerProof(): { homeId: string; generation: number; secretDigest: string } | undefined
   authorizeDevice(token: string): GatewayDevice | undefined
