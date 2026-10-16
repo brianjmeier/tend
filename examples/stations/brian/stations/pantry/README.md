@@ -77,11 +77,16 @@ answers the lease with the connect info.
   record.
 - **Disk floor** — before it builds a golden or copies one into a new
   database, Pantry reads the free space under Docker's root (`docker info`,
-  then `df`). If the start would leave less than 15 GB free, it removes what
+  then POSIX `df -P -k`, which Linux and macOS print alike). Where Docker keeps
+  its data inside a VM this machine's `df` cannot see, the page says so and no
+  floor holds. If the start would leave less than 15 GB free, it removes what
   it owns, one thing at a time until there is room: the data of stopped shared
   databases (oldest first), then goldens no database names (least recently
   used first, never the one being copied). If that is not enough the ask waits
   ("waiting for disk") and is refused after 10 minutes as Pantry's trouble.
+  Each pending ask's wait (its schema, disk, memory or its start) reaches the
+  Worker's card: Pantry opens a `lease-waiting` request to Workers when the
+  wait changes, and Workers wears the newest and lets the others go.
   It never removes anything it did not make. The page shows the memory asked,
   each kind's disk (`docker system df -v`) and the free disk.
 - **Generations** — a shared instance whose holders all left is stopped, its
@@ -103,7 +108,11 @@ answers the lease with the connect info.
   other folder, or one already gone, is taken down by Pantry's project label
   (containers and network, and its volumes unless its data is kept), so a
   half-copied folder that still names its source's project never stops the
-  source's own database. A failure to put a database away is told once and drawn
+  source's own database. Volumes of Pantry's own project shapes
+  (`pantry-<id>`, `pantry-g-<key>`) that no record and no folder names are
+  taken down by label under the same rule: only ones made after `pool.json`
+  began, ten a pass. A copy into a database's volume starts from an empty
+  volume and removes it again if the copy fails. A failure to put a database away is told once and drawn
   on its row, not on every pass.
 - **A record from before goldens** (a `pool.json` with no `goldens`) is read
   once and written back on the first pass: every database and lease in it

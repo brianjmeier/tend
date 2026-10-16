@@ -29,7 +29,7 @@ import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
 import { countWord, listOf } from "./lib/text";
 import { NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./kinds/supabase";
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
-import { configurationOf, diskOf, freeableOf, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
+import { configurationOf, diskOf, freeableOf, isRunning, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
 import { gigabytes, type Figures, type PantryDraw, type PantryEvent, type Stray } from "./view";
 
@@ -121,6 +121,11 @@ const LEFTOVERS_PER_PASS = 10;
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const LAST_BLOCK = 99;
 
+const once = <T>(read: () => Promise<T>): (() => Promise<T>) => {
+	let reading: Promise<T> | null = null;
+	return () => reading ??= read();
+};
+
 const explanationOf = <R>(shown: Shown<R>) => ({ matched: shown.matched, passedOver: shown.passedOver });
 
 type Leftovers = { word: string; folders(): Promise<Folder[]>; named(state: PoolState): Promise<ReadonlySet<string>>; destroy(name: string): Promise<void> };
@@ -132,6 +137,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const waitingForMemory = new Set<string>();
 	const unremovable = new Set<string>();
 	const toldOnce = new Map<string, string>();
+	let diskError: string | null = null;
 	const olderTold = new Map<string, number>();
 	let waiting = new Map<string, WaitingFor>();
 	const diskWaits = new Map<string, number>();
@@ -170,17 +176,15 @@ export const createPantry = (deps: PoolDeps) => {
 		return noted({ ...state, leases, instances }, `Released ${what} ${listOf(going.map((lease) => lease.holder.name))} held: ${why}.`);
 	};
 
-	const destroy = async (id: string): Promise<void> => {
-		const workdir = deps.workdirOf(id);
-		await deps.driver.stop(workdir, projectOf(id), { keepData: false });
+	const takenAway = async (workdir: string, project: string): Promise<void> => {
+		await deps.driver.stop(workdir, project, { keepData: false });
 		await deps.removeWorkdir(workdir);
 	};
+	const destroy = (id: string): Promise<void> => takenAway(deps.workdirOf(id), projectOf(id));
+	const destroyGolden = (shortKey: string): Promise<void> => takenAway(deps.goldenWorkdirOf(shortKey), goldenProjectOf(shortKey));
 
-	const destroyGolden = async (shortKey: string): Promise<void> => {
-		const workdir = deps.goldenWorkdirOf(shortKey);
-		await deps.driver.stop(workdir, goldenProjectOf(shortKey), { keepData: false });
-		await deps.removeWorkdir(workdir);
-	};
+	let volumesThisPass: Promise<ReadonlyMap<string, number>> | null = null;
+	const volumeSizes = (): Promise<ReadonlyMap<string, number>> => volumesThisPass ??= deps.driver.volumeBytes().catch(() => new Map<string, number>());
 
 	const withRemovalRecorded = (state: PoolState, going: ReadonlySet<string>, goldensGoing: ReadonlySet<string>): PoolState => {
 		const isRecorded = (instance: Instance): boolean => going.has(instance.id) && instance.state !== "removing";
@@ -293,20 +297,18 @@ export const createPantry = (deps: PoolDeps) => {
 		throw new Error("Pantry has no free port block left.");
 	};
 
-	type Pass = RequestPass;
-
-	const refuse = async (pass: Pass, request: StationRequest, refusal: string): Promise<void> => {
+	const refuse = async (pass: RequestPass, request: StationRequest, refusal: string): Promise<void> => {
 		await settleOnce(pass.tend.requests, request.id, { refusal });
 	};
 
 	const isHeldBy = (lease: Lease, holder: Holder, mode: LeaseMode): boolean => lease.holder.sessionId === holder.sessionId && lease.mode === mode;
 
-	const refuseAsking = async (pass: Pass, request: StationRequest, held: readonly Lease[], ask: Pick<Lease, "holder" | "mode">, refusal: string): Promise<void> => {
+	const refuseAsking = async (pass: RequestPass, request: StationRequest, held: readonly Lease[], ask: Pick<Lease, "holder" | "mode">, refusal: string): Promise<void> => {
 		const kept = held.some((lease) => isHeldBy(lease, ask.holder, ask.mode)) ? " You keep the database you hold." : "";
 		await refuse(pass, request, `${refusal}${kept}`);
 	};
 
-	const progress = async (pass: Pass, state: PoolState, lease: Lease, request: StationRequest): Promise<PoolState> => {
+	const progress = async (pass: RequestPass, state: PoolState, lease: Lease, request: StationRequest): Promise<PoolState> => {
 		const instance = state.instances.find((candidate) => candidate.id === lease.instance);
 		const readiness = readinessOf(instance ?? null).value;
 		if (readiness.kind === "wait") return state;
@@ -412,10 +414,10 @@ export const createPantry = (deps: PoolDeps) => {
 	const freeDisk = async (): Promise<number | null> => {
 		try {
 			const free = await deps.driver.diskFree();
-			toldOnce.delete("disk");
+			diskError = null;
 			return free;
 		} catch (error) {
-			toldOnce.set("disk", messageOf(error));
+			diskError = messageOf(error);
 			return null;
 		}
 	};
@@ -441,11 +443,12 @@ export const createPantry = (deps: PoolDeps) => {
 		} catch (error) {
 			return goldenPutAwayFailed(current, golden, error);
 		}
+		toldOnce.delete(golden.key);
 		return noted({ ...current, goldens: current.goldens.filter((held) => held.key !== golden.key) }, `Removed ${schemaNamed(golden)} and its golden volume to keep disk free.`);
 	};
 
 	type Room = { kind: "go"; state: PoolState } | { kind: "held"; state: PoolState };
-	const diskReady = async (pass: Pass, state: PoolState, request: StationRequest, ask: LeaseAsk, needed: number, keep: string | null): Promise<Room> => {
+	const diskReady = async (pass: RequestPass, state: PoolState, request: StationRequest, ask: LeaseAsk, needed: number, keep: string | null): Promise<Room> => {
 		let current = state;
 		for (;;) {
 			const free = await freeDisk();
@@ -471,7 +474,7 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 	};
 
-	const serveLease = async (pass: Pass, state: PoolState, request: StationRequest): Promise<PoolState> => {
+	const serveLease = async (pass: RequestPass, state: PoolState, request: StationRequest): Promise<PoolState> => {
 		let ask: LeaseAsk;
 		try {
 			ask = leaseAskOf(request.input);
@@ -526,8 +529,7 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 		let room: Room = { kind: "go", state: used(current, key) };
 		if (placementOf(current, ask, key).value.kind === "prepare") {
-			const volumes = await deps.driver.volumeBytes().catch(() => new Map<string, number>());
-			room = await diskReady(pass, room.state, request, ask, volumes.get(volumeOf(goldenProjectOf(key))) ?? 0, key);
+			room = await diskReady(pass, room.state, request, ask, (await volumeSizes()).get(volumeOf(goldenProjectOf(key))) ?? 0, key);
 		}
 		if (room.kind === "held") return room.state;
 		const ready = room.state;
@@ -541,7 +543,7 @@ export const createPantry = (deps: PoolDeps) => {
 		return progress(pass, { ...place.state, leases: [...place.state.leases, lease] }, lease, request);
 	};
 
-	const serveRelease = async (pass: Pass, state: PoolState, request: StationRequest, pending: readonly StationRequest[]): Promise<PoolState> => {
+	const serveRelease = async (pass: RequestPass, state: PoolState, request: StationRequest, pending: readonly StationRequest[]): Promise<PoolState> => {
 		let ask;
 		try {
 			ask = releaseAskOf(request.input);
@@ -570,7 +572,7 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 	};
 
-	const serveRenew = async (pass: Pass, state: PoolState, request: StationRequest): Promise<PoolState> => {
+	const serveRenew = async (pass: RequestPass, state: PoolState, request: StationRequest): Promise<PoolState> => {
 		let holders: ReadonlySet<string>;
 		try {
 			holders = new Set(renewAskOf(request.input).holders);
@@ -638,15 +640,17 @@ export const createPantry = (deps: PoolDeps) => {
 				current = goldenPutAwayFailed(current, golden, error);
 			}
 		}
+		const instanceFolders = once(deps.foldersOnDisk);
+		const goldenFolders = once(deps.goldenFoldersOnDisk);
 		const databasesSwept = await leftoversRemoved(current, since, {
 			word: "database folder",
-			folders: deps.foldersOnDisk,
+			folders: instanceFolders,
 			named: async (held) => new Set(held.instances.map((instance) => instance.id)),
 			destroy,
 		});
 		const schemasSwept = await leftoversRemoved(databasesSwept, since, {
 			word: "schema folder",
-			folders: deps.goldenFoldersOnDisk,
+			folders: goldenFolders,
 			named: async (held) => new Set(held.goldens.map((golden) => shortKeyOf(golden.key))),
 			destroy: destroyGolden,
 		});
@@ -654,7 +658,7 @@ export const createPantry = (deps: PoolDeps) => {
 			word: "volume",
 			folders: deps.driver.pantryVolumes,
 			named: async (held) => {
-				const [instances, goldens] = await Promise.all([deps.foldersOnDisk(), deps.goldenFoldersOnDisk()]);
+				const [instances, goldens] = await Promise.all([instanceFolders(), goldenFolders()]);
 				return new Set([...ownProjects(held), ...instances.map((folder) => projectOf(folder.name)), ...goldens.map((folder) => goldenProjectOf(folder.name))]);
 			},
 			destroy: deps.driver.takeDown,
@@ -698,9 +702,8 @@ export const createPantry = (deps: PoolDeps) => {
 	};
 
 	const figuresOf = async (state: PoolState): Promise<Figures> => {
-		const volumes = await deps.driver.volumeBytes().catch(() => new Map<string, number>());
+		const volumes = await volumeSizes();
 		const sizeOf = (project: string): number => volumes.get(volumeOf(project)) ?? 0;
-		const isRunning = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready";
 		return {
 			memoryAsked: state.instances.filter(isRunning).reduce((sum, instance) => sum + NEED_OF[instance.needs].bytes, 0),
 			databases: { count: state.instances.length, bytes: state.instances.reduce((sum, instance) => sum + sizeOf(projectOf(instance.id)), 0) },
@@ -742,7 +745,7 @@ export const createPantry = (deps: PoolDeps) => {
 		strays,
 		events: state.events,
 		...(strayError === undefined ? {} : { strayError }),
-		...(toldOnce.has("disk") ? { diskError: toldOnce.get("disk")! } : {}),
+		...(diskError === null ? {} : { diskError }),
 	});
 
 	const startingFor = (state: PoolState, lease: Lease): [string, WaitingFor][] => {
@@ -751,7 +754,7 @@ export const createPantry = (deps: PoolDeps) => {
 		return [[lease.request, waitingForMemory.has(memoryKeyOf(instance.id)) ? "memory" : "starting"]];
 	};
 
-	const waitsTold = async (requestPass: Pass, listed: readonly StationRequest[], state: PoolState): Promise<void> => {
+	const waitsTold = async (requestPass: RequestPass, listed: readonly StationRequest[], state: PoolState): Promise<void> => {
 		const told = listed.filter((request) => request.kind === LEASE_WAITING && request.to === deps.workers);
 		for (const request of told.filter((candidate) => candidate.outcome.state !== "pending")) await requestPass.tend.requests.forget({ id: request.id });
 		const standing = new Map(told.filter((request) => request.outcome.state === "pending").map((request) => leaseWaitingOf(request.input)).map((wait) => [wait.request, wait.waitingFor]));
@@ -772,7 +775,8 @@ export const createPantry = (deps: PoolDeps) => {
 	const ownProjects = (state: PoolState): Set<string> =>
 		new Set([...state.instances.map((instance) => projectOf(instance.id)), ...state.goldens.map((golden) => goldenProjectOf(golden.key))]);
 
-	const pass = (requestPass: Pass): Promise<PantryDraw> => exclusive(async () => {
+	const pass = (requestPass: RequestPass): Promise<PantryDraw> => exclusive(async () => {
+		volumesThisPass = null;
 		const strangers = requestPass.ctx.requests.filter((request) => !isFromWorkers(request));
 		for (const request of strangers) await refuse(requestPass, request, "Only the Workers station asks Pantry for databases.");
 		const pending = requestPass.ctx.requests.filter(isFromWorkers);
@@ -813,7 +817,7 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 	});
 
-	const explain = (requestPass: Pass, requestId: string) => exclusive(async () => {
+	const explain = (requestPass: RequestPass, requestId: string) => exclusive(async () => {
 		const [request] = (await requestPass.tend.requests.list({ id: requestId })).requests;
 		if (request === undefined || request.to !== requestPass.ctx.id || request.kind !== PANTRY_LEASE) throw new Error(`No Pantry lease request ${requestId} stands.`);
 		if (!isFromWorkers(request)) throw new Error("Only the Workers station asks Pantry for databases.");

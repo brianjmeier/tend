@@ -63,7 +63,7 @@ export const diskOf = (facts: DiskFacts): Shown<Disk> => disk.show(DISK, facts);
 
 export const isUsable = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready" || instance.state === "stopped";
 
-const isRunning = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready";
+export const isRunning = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready";
 
 export const placementOf = (
 	state: PoolState,

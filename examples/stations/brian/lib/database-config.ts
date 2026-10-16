@@ -35,6 +35,12 @@ const isPantrys = (lines: readonly string[], key: string, written: readonly stri
 	return held.length === 1 && written.includes(held[0]!);
 };
 
+const withoutTrailingBlanks = (lines: readonly string[]): string[] => {
+	const kept = [...lines];
+	while (kept.length > 0 && kept[kept.length - 1]!.trim() === "") kept.pop();
+	return kept;
+};
+
 export const planDatabaseConfig = async (clone: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, baseline?: CloneBaseline): Promise<DatabaseConfigPlan> => {
 	const path = join(clone, adapter.file);
 	const before = await readOrMissing(path);
@@ -48,10 +54,6 @@ export const planDatabaseConfig = async (clone: string, adapter: DatabaseAdapter
 		const standing = linesOf(lines, key);
 		if (earlier === undefined) return standing;
 		return standing.length === 0 || isPantrys(lines, key, earlier.written) ? earlier.original : standing;
-	};
-	const withoutTrailingBlanks = (all: string[]): string[] => {
-		while (all.length > 0 && all[all.length - 1]!.trim() === "") all.pop();
-		return all;
 	};
 	const unwritten = withoutTrailingBlanks([...withoutTrailingBlanks(lines.filter(isKept)), ...adapter.keys.filter((key) => !values.has(key)).flatMap(originalOf)]);
 	const writtenOf = (key: string): string => `${key}=${values.get(key)}`;
@@ -89,11 +91,10 @@ export const restoreDatabaseConfig = async (baseline: CloneBaseline): Promise<vo
 	const lines = text.split("\n");
 	const isRestored = (key: string): boolean => isPantrys(lines, key, baseline.keys[key]!.written);
 	const restored = new Set(Object.keys(baseline.keys).filter(isRestored));
-	const back = lines.filter((line) => !line.startsWith(MARKER)).flatMap((line) => {
+	const back = withoutTrailingBlanks(lines.filter((line) => !line.startsWith(MARKER)).flatMap((line) => {
 		const key = keyOf(line) ?? "";
 		return restored.has(key) ? baseline.keys[key]!.original : [line];
-	});
-	while (back.length > 0 && back[back.length - 1]!.trim() === "") back.pop();
+	}));
 	if (!baseline.hadFile && back.length === 0) {
 		await rm(path, { force: true });
 		return;

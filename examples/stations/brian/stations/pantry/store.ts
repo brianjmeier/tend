@@ -68,7 +68,7 @@ const cutOver = (instances: Instance[], leases: readonly Lease[]): Instance[] =>
 	return instances.map((instance) => (givesUpData(instance) ? { ...instance, state: "removing" } : instance));
 };
 
-const isEvent =(value: unknown): value is PantryEvent => isRecord(value) && isWord(value.at) && typeof value.text === "string";
+const isEvent = (value: unknown): value is PantryEvent => isRecord(value) && isWord(value.at) && typeof value.text === "string";
 
 export const poolStateOf = (value: unknown): PoolState => {
 	if (!isRecord(value) || !Array.isArray(value.instances) || !Array.isArray(value.leases) || !Array.isArray(value.events)) throw new Error(SHAPE);

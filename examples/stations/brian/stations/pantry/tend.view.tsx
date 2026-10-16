@@ -3,6 +3,7 @@ import { ageOf, Banner, controlKey, type DotState, EmptyState, Plate, Press, typ
 
 import { gigabytes, NOT_YET_DRAWN, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray } from "./view";
 import { WAITING_WORDS } from "./lib/pantry-protocol";
+import { countWord } from "./lib/text";
 
 export { present } from "./presentation";
 
@@ -156,7 +157,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 								<Line
 									dot={schema.waitingForMemory === true ? "queued" : SCHEMA_DOT[schema.state]}
 									age={ageOf(schema.lastUsedAt, now)}
-									main={<><span className="font-mono">{schema.key}</span><Quiet>{schema.waitingForMemory === true ? "waiting for memory" : SCHEMA_WORD[schema.state]}</Quiet><Quiet>{schema.databases === 1 ? "1 database" : `${schema.databases} databases`}</Quiet></>}
+									main={<><span className="font-mono">{schema.key}</span><Quiet>{schema.waitingForMemory === true ? "waiting for memory" : SCHEMA_WORD[schema.state]}</Quiet><Quiet>{countWord(schema.databases, "database")}</Quiet></>}
 								/>
 							</div>
 						</Tip>,

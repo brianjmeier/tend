@@ -273,6 +273,8 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 	let version: string | null = null;
 	const cliVersion = async (): Promise<string> => version ??= (await runChecked(runner, [options.cli, "--version"], { source: "pantry.supabase" })).trim();
 	const docker = (argv: readonly string[]) => runChecked(runner, ["docker", ...argv], { source: "pantry.docker" });
+	let dockerRoot: string | null = null;
+	const dockerRootDir = async (): Promise<string> => dockerRoot ??= linesOf(await docker(["info", "-f", "{{.DockerRootDir}}"])).at(-1)?.trim() ?? "";
 	const databaseLogs = async (project: string, signal: AbortSignal): Promise<string> => {
 		while (!signal.aborted) {
 			const followed = await runner.run(["docker", "logs", "--follow", "--tail", "400", `supabase_db_${project}`], { source: "pantry.docker", signal, timeoutMs: START_MS }).catch(() => null);
@@ -340,7 +342,7 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 			return connect;
 		}),
 		diskFree: async () => {
-			const root = linesOf(await docker(["info", "-f", "{{.DockerRootDir}}"])).at(-1)?.trim() ?? "";
+			const root = await dockerRootDir();
 			const listed = await runner.run(["df", "-P", "-k", root], { source: "pantry.disk" });
 			if (listed.exitCode !== 0) throw new Error(`df cannot read ${root}, where Docker keeps its data; Docker may keep it inside a VM this machine cannot see (${causeOf(listed.stderr)}).`);
 			return availableOf(listed.stdout, root);
