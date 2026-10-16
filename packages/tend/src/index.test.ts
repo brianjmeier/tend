@@ -883,6 +883,12 @@ describe("defineStation", () => {
     expect(typeof station.arrival?.run).toBe("function")
   })
 
+  test("a stationHealth section is an object with a run and nothing else", () => {
+    expect(() => defineStation({ ...minimalConfig(), stationHealth: (async () => {}) as never })).toThrow("stationHealth must be an object with a run(tend, health, ctx) closure.")
+    expect(() => defineStation({ ...minimalConfig(), stationHealth: { run: async () => {}, every: "1m" } as never })).toThrow('stationHealth does not know the key "every".')
+    expect(typeof defineStation({ ...minimalConfig(), stationHealth: { run: async () => {} } }).stationHealth?.run).toBe("function")
+  })
+
   test("a prompted section is an object with a run and nothing else", () => {
     expect(() => defineStation({ ...minimalConfig(), prompted: (async () => {}) as never })).toThrow("prompted must be an object with a run(tend, event, ctx) closure.")
     expect(() => defineStation({ ...minimalConfig(), prompted: { run: async () => {}, first: true } as never })).toThrow('prompted does not know the key "first".')

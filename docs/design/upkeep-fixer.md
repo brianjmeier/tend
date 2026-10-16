@@ -176,8 +176,10 @@ mirror run; the fixer does not edit tend.
 
 ## How Upkeep knows it worked
 
-Each minute pass (every 10 s while any row is Waiting or Watching), Upkeep
-reads G1 and moves the row by the table above:
+Upkeep hears G1 through its `stationHealth` section, which Tend runs at
+start and whenever a station's frame changes on either machine, and moves the
+row by the table above; the minute pass only counts the hold window on the
+health last heard:
 
 - **Waiting → Watching** when the owner's activation fingerprint is the one
   the landing returned. For a devbox station that also covers the sync.

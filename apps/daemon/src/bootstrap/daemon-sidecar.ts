@@ -105,6 +105,7 @@ import { openReports, reportSessionOf } from "../reports/reports"
 import { createLogGroups } from "../diagnostics/log-groups"
 import { realLogFile } from "../diagnostics/log-file"
 import { decodeStationHealthListing } from "../../../../packages/protocol/src/station-health-wire"
+import { stationFramesOf } from "../stations/station-health-watch"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
 import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
 import { createMachineMemory } from "../machines/machine-memory"
@@ -562,6 +563,7 @@ const boot = bootDaemonWithRollback({
       readUpdateStatus: async () => updateLine.status(),
       readLogGroups: async () => decodeLogGroupListing(await (await proceduresServed.promise)["logs.groups"]!({})),
       readStationHealth: async () => decodeStationHealthListing(await (await proceduresServed.promise)["stations.health"]!({})),
+      stationFrames: stationFramesOf(snapshotProjections.desktop),
       memory: {
         machines: async () => decodeMemoryListing(await (await proceduresServed.promise)["memory.machines"]!({})),
         admission: machineMemory.admission,

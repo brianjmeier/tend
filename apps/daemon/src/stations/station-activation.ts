@@ -50,7 +50,7 @@ export const prepareStationActivation = (options: {
   settings?: Parameters<typeof makeTendHandle>[0]["settings"]
   credentials?: Parameters<typeof makeTendHandle>[0]["credentials"]
   prepareLoop?: (handle: Tend, scope: DaemonScope) => { host: LoopHost; prepareStart(): () => void }
-  startWork?: (scope: DaemonScope) => void
+  startWork?: (scope: DaemonScope, handle: Tend) => void
 }): StationActivationLifetime => {
   let installed = false
   const retiring = new AbortController()
@@ -111,7 +111,7 @@ export const prepareStationActivation = (options: {
     start: () => {
       if (!installed || !scope.accepting) return
       start?.()
-      options.startWork?.(scope)
+      options.startWork?.(scope, handle)
     },
     retireManagedWork: () => managedWork.retire(retiredActivationError(options.stationId)),
     retire: () => scope.close(),

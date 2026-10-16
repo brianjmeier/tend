@@ -128,6 +128,7 @@ const { check, branch, otherwise, table, show } = engineFor<Facts>()
 const isWatched = check("isWatched", "nothing landed to watch", (f) => f.fix.phase === "waiting" || f.fix.phase === "watching")
 const isWaiting = check("isWaiting", "not waiting for its reload", (f) => f.fix.phase === "waiting")
 const isWatching = check("isWatching", "not watching a landed version", (f) => f.fix.phase === "watching")
+const isSeen = check("isSeen", "its machine's health names no such station", (f) => f.runs !== null)
 const runsTheLanding = check("runsTheLanding", "the landed version does not run yet", runsLanded)
 const isFailing = check("isFailing", "no failure stands", (f) => f.failing)
 const isSecondLanding = check("isSecondLanding", "its first landing", (f) => f.fix.landings.length >= 2)
@@ -137,7 +138,7 @@ const MOVES = table<Move>([
   branch("Failed again after its second landing", [isWatched, runsTheLanding, isFailing, isSecondLanding], () => "needs-you"),
   branch("Failed again", [isWatched, runsTheLanding, isFailing], () => "failed-again"),
   branch("The landed version runs", [isWaiting, runsTheLanding], () => "watching"),
-  branch("Held the window", [isWatching, heldTheWindow], () => "healthy"),
+  branch("Held the window", [isWatching, isSeen, runsTheLanding, heldTheWindow], () => "healthy"),
 ], otherwise("Unchanged", () => "stay"))
 
 export const moveOf = (fix: Fix, station: StationHealth | null, now: number): Move =>

@@ -60,6 +60,7 @@ import {
   type StationPinRefusal,
   type StationPinView,
 } from "./station-pin"
+import { watchStationHealth, type StationFramesSignal } from "./station-health-watch"
 import { openStationSourceFilesystem, type StationSourceFilesystem, type RecordedSourceTree, type SourceDirectoryIdentity } from "./station-source-filesystem"
 import { decodeCapturedStationSource, type CapturedStationSource } from "./station-source-snapshot"
 import { buildStationViewModule } from "./station-view"
@@ -579,6 +580,7 @@ export const startStationHosting = (options: {
   logLine?: DaemonLog["line"]
   readLogGroups?: () => Promise<import("../../../../packages/tend/src/index").LogGroupListing>
   readStationHealth?: () => Promise<StationHealthListing>
+  stationFrames?: StationFramesSignal
   memory?: import("./station-activation").StationMemoryPort
   changes?: StationChangeLog
   machineId?: string
@@ -834,8 +836,17 @@ export const startStationHosting = (options: {
               loopHost = prepared.host
               return prepared
             },
-      startWork: (scope) => {
+      startWork: (scope, handle) => {
         modelCatalogs.start(scope)
+        const heard = config.stationHealth
+        if (heard !== undefined && !isOwned && options.stationFrames !== undefined && options.readStationHealth !== undefined) {
+          const props = stationProps(config)
+          watchStationHealth({
+            scope, stationId: config.id, frames: options.stationFrames, read: options.readStationHealth, timers,
+            run: async (health, signal) => { await heard.run(handle, health, { ...props(), signal }) },
+            report: (message, detail) => logLine("error", message, detail),
+          })
+        }
         if (programs !== undefined && !isOwned) scope.runFork(
           foreignPromise(
             (signal) => programs.check(config.machine, signal).then(
@@ -3492,6 +3503,7 @@ export const startStationHosting = (options: {
     const config = bundle.config
     if (config.id !== stationId) refuse(`the tree declares "${config.id}"`)
     if (config.loop !== undefined) refuse("a session-owned station declares no loop")
+    if (config.stationHealth !== undefined) refuse("a session-owned station does not hear station health")
     if (machineId === "local" && config.machine.transport !== "local") {
       refuse("a session-owned station runs where its owner runs; this daemon hosts local({...}) declarations")
     }

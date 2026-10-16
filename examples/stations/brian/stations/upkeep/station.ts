@@ -107,7 +107,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
 
   let state: State | null = null
   let book: FixBook | null = null
-  let health: StationHealthListing = NO_HEALTH
+  let health: StationHealthListing | null = null
   let listing: ReportListing = NO_REPORTS
   let groups: readonly GroupSeen[] = []
   let offered: readonly AgentPick[] = []
@@ -153,7 +153,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     return result
   }
   const draw = async (tend: Tend<UpkeepDraw, WorkerCard>) => {
-    const stations = stationRowsOf(await loadBook(), failingStationsOf(health, stationId))
+    const stations = stationRowsOf(await loadBook(), failingStationsOf(health ?? NO_HEALTH, stationId))
     await tend.draw(drawOf(await load(), listing, groups, offered, stations))
   }
 
@@ -326,11 +326,12 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     healthy: healthyWords,
   }
 
-  const takeHealth = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
-    health = await tend.stations.health()
+  const moveFixes = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+    const heard = health
+    if (heard === null) return
     const at = now()
     const moves = await updateBook((standing) => {
-      const after = afterHealth(standing, health, at)
+      const after = afterHealth(standing, heard, at)
       return { book: after.book, value: after.moves }
     })
     for (const { fix, move } of moves) {
@@ -348,7 +349,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     await step(() => takeOffers(tend))
     await step(() => takeReports(tend, ctx))
     await step(() => watch(tend, ctx))
-    await step(() => takeHealth(tend, ctx))
+    await step(() => moveFixes(tend, ctx))
     await draw(tend)
     if (failures.length > 0) throw failures[0]
   }
@@ -366,6 +367,13 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     machine,
     offers: { stationFailure: "fix" },
     loop: { every: "60s", run: (tend, ctx) => pass(tend as UpkeepTend, ctx) },
+    stationHealth: {
+      run: async (tend, heard, ctx) => {
+        health = heard
+        await moveFixes(tend as UpkeepTend, ctx)
+        await draw(tend)
+      },
+    },
     sessionLifecycle: {
       remove: (tend, event, ctx) => delegation.remove(tend as UpkeepTend, event, ctx),
       restore: (tend, session) => delegation.restore(tend as UpkeepTend, session),
@@ -491,8 +499,9 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         input: fixInput, access: "user",
         run: async (tend, input: InferActionInput<typeof fixInput>, ctx: ActionProps) => {
           if (input.stationId === stationId) throw new Error("Upkeep does not fix itself: press Restart, or start a Worker on it.")
-          health = await (tend as UpkeepTend).stations.health()
-          const station = stationOn(health, input.machine, input.stationId)
+          const read = await (tend as UpkeepTend).stations.health()
+          health = read
+          const station = stationOn(read, input.machine, input.stationId)
           if (station === null) throw new Error(`No station ${input.stationId} runs on ${input.machine}.`)
           const fix = await openFix(tend as UpkeepTend, station, input.machine)
           const provided = await fixerOf(tend as UpkeepTend, ctx, fix.id)

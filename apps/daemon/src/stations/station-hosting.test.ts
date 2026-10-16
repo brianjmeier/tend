@@ -132,7 +132,7 @@ const privateStateHome = (path: string) => {
 const openWorld = async (
   extra: Pick<
     HostingOptions,
-    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs" | "logLine" | "recentViews" | "discoveryWorker"
+    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs" | "logLine" | "recentViews" | "discoveryWorker" | "readStationHealth" | "stationFrames"
   > & {
     native?: true
     grants?: true
@@ -8616,6 +8616,29 @@ export default defineStation({
     await eventually(() => { expect(stationsOf(world.writer).find((station) => station.id === "leaky")?.conditions.map((condition) => condition.kind)).toEqual(["stopped-after-failure"]) })
     return { ...world, directory, seam }
   }
+
+  test("a station that hears station health hears it at start and again when a frame changes, with what the health read answers", async () => {
+    const heard: string[][] = []
+    const slots = globalThis as unknown as Record<symbol, unknown>
+    slots[Symbol.for("tend.test.health-heard")] = (ids: string[]) => { heard.push(ids) }
+    restores.push(() => { delete slots[Symbol.for("tend.test.health-heard")] })
+    const listeners = new Set<() => void>()
+    let reads = 0
+    const { stationsRoot, host } = await openWorld({
+      stationFrames: { subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+      readStationHealth: async () => ({ hosts: [{ machine: "local", local: true, stations: [{ stationId: `read-${String(++reads)}`, title: "R", destinationName: null, activation: null, conditions: [], stack: [] }] }], unreachable: [] }),
+    })
+    await writeStationDirectory(stationsRoot, "listener", [
+      `import { defineStation, local, type Terminal } from "tend"`,
+      `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }`,
+      `const heard = (globalThis as any)[Symbol.for("tend.test.health-heard")]`,
+      `export default defineStation({ id: "listener", title: "Listener", machine: local({ terminal }), stationHealth: { run: (_tend, health) => { heard(health.hosts.flatMap((h) => h.stations.map((s) => s.stationId))) } } })`,
+    ].join("\n"))
+    await host.tick()
+    await eventually(() => { expect(heard).toEqual([["read-1"]]) })
+    for (const listener of listeners) listener()
+    await eventually(() => { expect(heard).toEqual([["read-1"], ["read-2"]]) })
+  })
 
   test("health names a stopped station's directory, that it runs no version, and where in its own source its code threw", async () => {
     const { host } = await stoppedLeaky()

@@ -2,7 +2,7 @@
 import type { IconName } from "../../protocol/src/wire-vocabulary"
 import type { AgentLaunchPreview } from "../../protocol/src/agents-wire"
 import type { ActionInputSchema } from "./action-schema"
-import type { AgentChoice, MessageTag, SessionRef, StationProps, Tend } from "./handle"
+import type { AgentChoice, MessageTag, SessionRef, StationHealthListing, StationProps, Tend } from "./handle"
 import type { MachineDeclaration } from "./machines"
 import type { CredentialDeclaration } from "./credentials"
 import type { HandoffStrategy } from "./handoff"
@@ -63,6 +63,12 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   /** Runs after the person's prompt to a session this station holds is
    *  accepted; its failure is logged, never refuses the prompt. */
   prompted?: PromptedSection<Region, Card>
+  /** Runs once when the station starts, and again whenever a station's
+   *  frame changes on any machine this daemon reaches, with every machine's
+   *  station health as `tend.stations.health()` reads it. Runs never
+   *  overlap: a change during a run makes one more run after it. Its
+   *  failure is logged. */
+  stationHealth?: StationHealthSection<Region, Card>
   sessionLifecycle?: SessionLifecycleSection<Region, Card>
   /** Handoff strategies this station supplies while it runs: the daemon's
    *  agent policy names one by `id` (Settings › Agents) to move a
@@ -152,6 +158,11 @@ export type StationMailSection = {
 export type ArrivalSection<Region, Card> = {
   /** Hears the moved session after the move commits. */
   run(tend: Tend<Region, Card>, session: SessionSummary, ctx: StationProps): Promise<void> | void
+}
+
+export type StationHealthSection<Region, Card> = {
+  /** Hears every machine's station health after a frame changed. */
+  run(tend: Tend<Region, Card>, health: StationHealthListing, ctx: StationProps): Promise<void> | void
 }
 
 export type PromptedSection<Region, Card> = {

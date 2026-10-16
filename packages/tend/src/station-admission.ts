@@ -9,6 +9,7 @@ import type {
   ActionSection,
   ArrivalSection,
   PromptedSection,
+  StationHealthSection,
   LoopSection,
   SessionLifecycleSection,
   SessionCapabilitiesSection,
@@ -48,6 +49,7 @@ const CONFIG_KEYS = Object.keys({
   checker: true,
   arrival: true,
   prompted: true,
+  stationHealth: true,
   sessionLifecycle: true,
   handoffs: true,
   mail: true,
@@ -73,6 +75,7 @@ const ACTION_POLICY_KEYS = Object.keys({ callerRef: true, words: true } satisfie
 const STATION_MAIL_KEYS = Object.keys({ relations: true } satisfies Record<keyof StationMailSection, true>)
 const ARRIVAL_KEYS = Object.keys({ run: true } satisfies Record<keyof ArrivalSection<unknown, unknown>, true>)
 const PROMPTED_KEYS = Object.keys({ run: true } satisfies Record<keyof PromptedSection<unknown, unknown>, true>)
+const STATION_HEALTH_KEYS = Object.keys({ run: true } satisfies Record<keyof StationHealthSection<unknown, unknown>, true>)
 const SESSION_LIFECYCLE_KEYS = Object.keys({
   remove: true,
   restore: true,
@@ -250,6 +253,13 @@ const expectArrivalSection = (arrival: unknown): void => {
   refuseUnknownKeys(arrival, ARRIVAL_KEYS, "arrival")
 }
 
+const expectStationHealthSection = (section: unknown): void => {
+  if (!isNonNullObject(section) || typeof section.run !== "function") {
+    speakably("stationHealth must be an object with a run(tend, health, ctx) closure.")
+  }
+  refuseUnknownKeys(section, STATION_HEALTH_KEYS, "stationHealth")
+}
+
 const expectPromptedSection = (prompted: unknown): void => {
   if (!isNonNullObject(prompted) || typeof prompted.run !== "function") {
     speakably("prompted must be an object with a run(tend, event, ctx) closure.")
@@ -357,6 +367,7 @@ export const admitStation = (config: unknown): void => {
   if (config.checker !== undefined) expectCheckerSection(config.checker)
   if (config.arrival !== undefined) expectArrivalSection(config.arrival)
   if (config.prompted !== undefined) expectPromptedSection(config.prompted)
+  if (config.stationHealth !== undefined) expectStationHealthSection(config.stationHealth)
   if (config.sessionLifecycle !== undefined) {
     expectSessionLifecycleSection(config.sessionLifecycle)
   }

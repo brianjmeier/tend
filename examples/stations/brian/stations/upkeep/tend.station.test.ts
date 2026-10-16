@@ -84,6 +84,7 @@ const fixture = () => {
   let groups: LogGroup[] = []
   let devboxGroups: LogGroup[] = []
   let groupReads = 0
+  let healthReads = 0
   let local: StationHealth[] = []
   let devbox: StationHealth[] = []
   const loads: StationLoadInput[] = []
@@ -105,7 +106,7 @@ const fixture = () => {
     reports: { list: async () => ({ hosts: [{ machine: "brian@dev-brian", local: false, reports }], unreachable: [] }), file: async () => { throw new Error("Upkeep files no reports") } },
     stations: {
       models: async ({ program }: { program: string }) => ({ status: "ok", models: { models: (OFFERED[program] ?? []).map((value) => ({ value, name: value })) } }),
-      health: async () => ({ hosts: [{ machine: "local", local: true, stations: local }, { machine: DEVBOX, local: false, stations: devbox }], unreachable: [] }),
+      health: async () => { healthReads += 1; return { hosts: [{ machine: "local", local: true, stations: local }, { machine: DEVBOX, local: false, stations: devbox }], unreachable: [] } },
       source: async ({ stationId }: { stationId: string }) => ({ stationId, destinationName: stationId, sourceDigest: "d-0", manifest: { version: 1, files: [] } }),
       history: async ({ stationId }: { stationId: string }) => ({ stationId, changes: [{ at: "2026-10-09T11:00:00.000Z", requestId: "r", stationId, from: "a", to: "b", files: { added: [], changed: ["queue.ts"], removed: [], omitted: 0 }, author: { kind: "user" }, subject: "Read the head of the queue", body: "" }] }),
       load: async (input: StationLoadInput) => {
@@ -132,12 +133,13 @@ const fixture = () => {
   }
   const as = (sessionId: string): ActionProps["caller"] => agentCaller(sessionId)
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
+  const heard = async () => station.stationHealth!.run(tend, await tend.stations.health(), ctx({ kind: "user" }))
   const uplifter = () => kit.props().find((session) => session.displayName.startsWith("R-"))!
   const lastDraw = () => draws.at(-1)!
   const tierOf = (id: string) => lastDraw().tiers.find((tier) => tier.cases.some((drawn) => drawn.id === id))?.label
   const spec = { title: "Push on an ADR question refused although Brian pressed it", problem: "p", cause: "c", change: "ch", tests: "t", size: "reload" }
   return {
-    station, reactivate: () => { station = make() }, kit, mail, rested, invoke, as, loop, uplifter, lastDraw, tierOf, spec,
+    station, reactivate: () => { station = make() }, kit, mail, rested, invoke, as, loop, heard, uplifter, lastDraw, tierOf, spec,
     file: (...next: Report[]) => { reports = next },
     failNextSpawn: () => { failing = 1 },
     failSpawns: (count: number) => { failing = count },
@@ -158,6 +160,7 @@ const fixture = () => {
     fixer: () => kit.props().find((session) => session.displayName.startsWith("F-"))!,
     row: (key: string) => draws.at(-1)!.stations.find((row) => row.key === key),
     groupReads: () => groupReads,
+    healthReads: () => healthReads,
     later: (ms: number) => { now += ms },
   }
 }
@@ -409,7 +412,7 @@ const landedOnce = async (f: ReturnType<typeof fixture>) => {
 test("a failing station on either machine stands under Stations with Fix in Upkeep; a healthy one does not, and Upkeep never offers to fix itself", async () => {
   const f = fixture()
   f.health([healthOf("alpha", "Alpha", "fp-a"), healthOf("upkeep", "Upkeep", "fp-u", [{ kind: "loop-failing", detail: "It threw." }])], [stoppedPrs])
-  await f.loop()
+  await f.heard()
   expect(f.lastDraw().stations).toEqual([{ key: `${DEVBOX}/prs`, stationId: "prs", machine: DEVBOX, title: "Pull requests", phase: "failing",
     failure: { kind: "stopped-after-failure", detail: STOPPED, stack: STACK }, fix: null, fixer: null, meta: `${DEVBOX} · ${STOPPED}` }])
   expect(f.lastDraw().needs).toBe(1)
@@ -532,7 +535,7 @@ test("Upkeep watches the landed version run: ten quiet minutes read Healthy, and
   const f = fixture()
   const session = await landedOnce(f)
   f.health([], [healthOf("prs", "Pull requests", "fp-1")])
-  await f.loop()
+  await f.heard()
   expect(f.row("F-1")?.phase).toBe("watching")
   f.later(FIX_HOLD_MS - 1)
   await f.loop()
@@ -545,21 +548,47 @@ test("Upkeep watches the landed version run: ten quiet minutes read Healthy, and
   expect(f.lastDraw().stations.map((row) => row.phase)).toEqual(["healthy"])
 })
 
+test("the minute pass reads no station health: a failing station shows when a frame changes, and the pass only counts the hold window on what was heard", async () => {
+  const f = fixture()
+  f.health([], [stoppedPrs])
+  await f.loop()
+  expect(f.healthReads()).toBe(0)
+  expect(f.lastDraw().stations).toEqual([])
+  await f.heard()
+  expect(f.healthReads()).toBe(1)
+  expect(f.lastDraw().stations.map((row) => row.key)).toEqual([`${DEVBOX}/prs`])
+  await f.loop()
+  expect(f.healthReads()).toBe(1)
+})
+
+test("a watched landing whose station the health read stops naming is never called Healthy", async () => {
+  const f = fixture()
+  await landedOnce(f)
+  f.health([], [healthOf("prs", "Pull requests", "fp-1")])
+  await f.heard()
+  expect(f.row("F-1")?.phase).toBe("watching")
+  f.health([], [])
+  await f.heard()
+  f.later(FIX_HOLD_MS)
+  await f.loop()
+  expect(f.row("F-1")?.phase).toBe("watching")
+})
+
 test("a landed version that fails goes back to its fixer once; failing again after a second landing needs Brian", async () => {
   const f = fixture()
   const session = await landedOnce(f)
   const failing = (fingerprint: string) => [healthOf("prs", "Pull requests", fingerprint, [{ kind: "restarted-after-failure", detail: "Restarted after its code failed with nobody listening: boom" }])]
   f.health([], failing("fp-1"))
-  await f.loop()
+  await f.heard()
   expect(f.row("F-1")?.phase).toBe("failed-again")
   const told = f.kit.get(session).prompts.filter((prompt) => prompt.message.includes("your landing runs on")).length
   expect(told).toBe(1)
-  await f.loop()
+  await f.heard()
   expect(f.kit.get(session).prompts.filter((prompt) => prompt.message.includes("your landing runs on"))).toHaveLength(1)
   await f.invoke("landFix", { summary: "Catch the second empty read" }, f.as(session))
   expect(f.loads[1]!.operation).toEqual({ kind: "replace", expectedStationId: "prs", expectedSourceDigest: "d-1" })
   f.health([], failing("fp-2"))
-  await f.loop()
+  await f.heard()
   expect(f.row("F-1")).toMatchObject({ phase: "needs-you" })
   expect(f.lastDraw().needs).toBe(1)
 })
