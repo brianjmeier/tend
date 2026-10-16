@@ -122,6 +122,10 @@ export const FRAME_KINDS = Object.freeze([
 
 export type FrameKind = (typeof FRAME_KINDS)[number]
 
+export const STATION_FAILURE_FRAME_KINDS = Object.freeze(["reload-failing", "loop-failing", "arrival-failing"] as const satisfies readonly FrameKind[])
+
+export const isStationFailureFrame = (kind: string): boolean => (STATION_FAILURE_FRAME_KINDS as readonly string[]).includes(kind)
+
 export const CARRY_FRAME_KINDS = Object.freeze(["carry-refused", "carry-skipped", "carry-declared"] as const satisfies readonly FrameKind[])
 export type CarryFrameKind = (typeof CARRY_FRAME_KINDS)[number]
 

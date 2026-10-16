@@ -141,7 +141,6 @@ describe("a board shape's New worker", () => {
 const settingsStage = (
   values: Readonly<Record<string, unknown>>,
   configure: (next: Readonly<Record<string, unknown>>) => void = () => {},
-  fix: () => void = () => {},
 ): RegionStage => ({
   ...stageOf([], []),
   settings: {
@@ -155,9 +154,6 @@ const settingsStage = (
     machines: ["local", "dev-brian"],
     configure: async (next) => {
       configure(next)
-    },
-    fix: async () => {
-      fix()
     },
   },
 })
@@ -219,15 +215,13 @@ describe("a station's own setup", () => {
     await waitFor(() => expect(saved).toEqual([{ machine: "local", login: "me", repositories: ["org/repo"] }]))
   })
 
-  test("Fix hands the refusal to an agent through the stage", () => {
-    let fixes = 0
+  test("the setup sheet lends no agent of Tend's: Save is the hand", () => {
     const view = render(
       <TendViewProvider runtime={runtime}>
-        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "", repositories: ["org/repo"] }, () => {}, () => { fixes += 1 })} />
+        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={settingsStage({ machine: "local", login: "", repositories: ["org/repo"] })} />
       </TendViewProvider>,
     )
-    fireEvent.click(view.getByRole("button", { name: "Fix with an agent" }))
-    expect(fixes).toBe(1)
+    expect(view.queryByRole("button", { name: "Fix with an agent" })).toBeNull()
   })
 })
 

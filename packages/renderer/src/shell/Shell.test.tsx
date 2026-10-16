@@ -1446,34 +1446,27 @@ describe("the resting stage", () => {
     expect(within(view.container.querySelector("[data-discovered-stations]") as HTMLElement).getByText("No stations yet")).toBeDefined()
   })
 
-  test("Settings opens a shipped syntax repair before its new session reaches the board", async () => {
-    const sentence = 'The station could not be built: Expected "}" but found ")"'
-    const failed = boardStation("dir:beta", "beta", [], { frame: { kind: "reload-failing", detail: sentence } })
-    const state = withStations([failed])
+  test("a failing station's page wears the press another station lends it; the press runs that station's action with the failing station and its machine, and opens the session it answers", async () => {
+    const failed = boardStation("prs", "Pull requests", [], { frame: { kind: "loop-failing", detail: "Its loop threw." } })
+    const upkeep = boardStation("upkeep", "Upkeep", [], { icon: "wrench", actions: [{ name: "fix", title: "Fix in Upkeep", takesInput: true, offers: "station-failure" }] })
+    const dispatched: [string, string, object][] = []
+    const state = withStations([failed, upkeep], [{ stationId: "prs", pinned: "brian@dev-brian", declared: "brian@dev-brian" }])
     const client = createFakeTendClient(state, {
-      listStations: async () => ({ directory: "/Users/sample/.config/tend/stations", stations: [{ name: "beta", origin: "native", title: "Beta" }] }),
-      repairStation: async () => ({ sessionId: "w-fix-beta" }),
+      dispatchAction: async (stationId, action, input) => {
+        dispatched.push([stationId, action, input])
+        return { fix: "F-1", session: "w-fix-prs", open: { session: "w-fix-prs" } }
+      },
     })
     const view = render(<TendApp client={client} />)
-    fireEvent.keyDown(window, { key: "k", metaKey: true })
-    const field = view.getByRole("combobox", { name: "Jump to" })
-    fireEvent.input(field, { target: { value: "add a station" } })
-    fireEvent.keyDown(field, { key: "Enter" })
-    await waitFor(() => expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull())
-    const row = await waitFor(() => {
-      const found = view.container.querySelector("[data-station-row='beta']")
-      expect(found).not.toBeNull()
-      return found as HTMLElement
-    })
-    expect(within(row).getByRole("alert").textContent).toContain(sentence)
-    fireEvent.click(within(row).getByRole("button", { name: "Fix with an agent" }))
-    await waitFor(() => expect(tabIds(view)).toContain("dir:beta"))
-    expect(tabIds(view)).not.toContain("d:dir:beta/session:w-fix-beta")
+    fireEvent.click(view.getByRole("button", { name: "Open a station" }))
+    fireEvent.click(view.getByRole("menuitem", { name: /Pull requests/ }))
+    fireEvent.click(await view.findByRole("button", { name: "Fix in Upkeep" }))
+    await waitFor(() => expect(dispatched).toEqual([["upkeep", "fix", { stationId: "prs", machine: "brian@dev-brian" }]]))
     act(() => client.publish({
       ...client.getState(),
-      snapshot: { ...state.snapshot!, revision: 2, stations: [{ ...failed, sessions: [session("w-fix-beta", "Fix Beta")] }] },
+      snapshot: { ...state.snapshot!, revision: 2, stations: [failed, { ...upkeep, sessions: [session("w-fix-prs", "F-1 · fix · Pull requests")] }] },
     }))
-    await waitFor(() => expect(tabIds(view)).toContain("d:dir:beta/session:w-fix-beta"))
+    await waitFor(() => expect(tabIds(view)).toContain("d:upkeep/session:w-fix-prs"))
   })
 
   test("a stations.list refusal leaves ownership unclassified until Retry succeeds (ST-27)", async () => {

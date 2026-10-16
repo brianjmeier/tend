@@ -87,7 +87,6 @@ type Calls = {
   readonly loaded: TendStationLoadRequest[]
   readonly customized: string[]
   readonly configured: Array<{ readonly name: string; readonly values: Readonly<Record<string, unknown>> }>
-  readonly repaired: string[]
   readonly ownSettings: string[]
   listed: number
 }
@@ -105,13 +104,11 @@ const mount = (
     readonly stations?: readonly TendStation[] | (() => Promise<readonly TendStation[]>)
     readonly customizeStation?: (name: string) => Promise<void>
     readonly configureStation?: (name: string, values: Readonly<Record<string, unknown>>) => Promise<void>
-    readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
-    readonly onOpenSession?: (sessionId: string, stationId: string | undefined) => void
     readonly storage?: Storage
     readonly ownSettings?: readonly string[]
   } = {},
 ) => {
-  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], configured: [], repaired: [], ownSettings: [], listed: 0 }
+  const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [], customized: [], configured: [], ownSettings: [], listed: 0 }
   const owning = new Set(facts.ownSettings ?? [])
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: { revision: 1, stations: [] } },
@@ -147,14 +144,6 @@ const mount = (
             configureStation: (name: string, values: Readonly<Record<string, unknown>>) => {
               calls.configured.push({ name, values })
               return facts.configureStation!(name, values)
-            },
-          }),
-      ...(facts.repairStation === undefined
-        ? {}
-        : {
-            repairStation: (name: string) => {
-              calls.repaired.push(name)
-              return facts.repairStation!(name)
             },
           }),
     },
@@ -194,7 +183,6 @@ const mount = (
         onReload={(id) => calls.reloaded.push(id)}
         onRelease={(id) => calls.released.push(id)}
         onOpenStation={(id) => calls.opened.push(id)}
-        {...(facts.onOpenSession === undefined ? {} : { onOpenSession: facts.onOpenSession })}
         onRefreshStations={refresh}
         {...(facts.phone === true ? { phone: true, section, onSection: () => {} } : { initialSection: section })}
       />
@@ -1008,47 +996,28 @@ describe("Configure (S3)", () => {
     expect(within(row).getByRole("alert").textContent).toContain(sentence)
   })
 
-  test("a needs-setup row's Fix press spawns the daemon's repair conversation and opens it", async () => {
+  test("a needs-setup row lends Configure, which opens its settings: a settings refusal is Configure's, not a fix", async () => {
     const sentence =
       'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
-    const opened: string[] = []
-    const { view, calls } = mount("stations", {
+    const { view } = mount("stations", {
       boardStations: [boardStation("dir:alpha", "alpha", { frame: { kind: "reload-failing", detail: sentence } })],
-      stations: [{ name: "alpha", origin: "written", title: "Alpha", needsSetup: sentence }],
-      repairStation: async () => ({ sessionId: "w-fix-alpha" }),
-      onOpenSession: (sessionId, stationId) => opened.push(`${stationId}/${sessionId}`),
+      stations: [{ name: "alpha", origin: "written", stationId: "dir:alpha", title: "Alpha", needsSetup: sentence,
+        settings: { schema: { login: { kind: "text", title: "Login" } }, values: {}, file: "/Users/sample/.config/tend/stations/alpha/settings.json" } }],
     })
-    const fix = await view.findByRole("button", { name: "Fix with an agent" })
-    fireEvent.click(fix)
-    await waitFor(() => expect(calls.repaired).toEqual(["alpha"]))
-    await waitFor(() => expect(opened).toEqual(["dir:alpha/w-fix-alpha"]))
+    const configure = await waitFor(() => {
+      const alert = view.container.querySelector("[data-board-row='dir:alpha'] [role=alert]") as HTMLElement
+      expect(within(alert).queryByRole("button", { name: "Fix with an agent" })).toBeNull()
+      return within(alert).getByRole("button", { name: "Configure" })
+    })
+    fireEvent.click(configure)
+    await waitFor(() => expect(view.getByRole("dialog", { name: "Configure Alpha" })).toBeDefined())
   })
 
-  test("a directory that never evaluated offers Fix for its syntax failure, even without settings", async () => {
+  test("a station that cannot build shows the daemon's sentence and lends no agent of Tend's", async () => {
     const sentence = 'The station could not be built: Expected "}" but found ")"'
-    const opened: string[] = []
-    const { view, calls } = mount("stations", {
-      boardStations: [boardStation("dir:beta", "beta", { frame: { kind: "reload-failing", detail: sentence } })],
-      stations: [{ name: "beta", origin: "written", stationId: "dir:beta", title: "beta" }],
-      repairStation: async () => ({ sessionId: "w-fix-beta" }),
-      onOpenSession: (sessionId, stationId) => opened.push(`${stationId}/${sessionId}`),
-    })
-    await waitFor(() => expect(view.container.querySelector("[data-board-row='dir:beta'] [role=alert]")).not.toBeNull())
-    const row = view.container.querySelector("[data-board-row='dir:beta']") as HTMLElement
-    expect(within(row).getByRole("alert").textContent).toContain(sentence)
-    fireEvent.click(within(row).getByRole("button", { name: "Fix with an agent" }))
-    await waitFor(() => expect(calls.repaired).toEqual(["beta"]))
-    await waitFor(() => expect(opened).toEqual(["dir:beta/w-fix-beta"]))
-  })
-
-  test("a shipped station that never evaluated shows its syntax refusal and opens the new repair under its dir record", async () => {
-    const sentence = 'The station could not be built: Expected "}" but found ")"'
-    const opened: string[] = []
-    const { view, calls } = mount("stations", {
+    const { view } = mount("stations", {
       boardStations: [boardStation("dir:beta", "beta", { frame: { kind: "reload-failing", detail: sentence } })],
       stations: [{ name: "beta", origin: "native", title: "Beta" }],
-      repairStation: async () => ({ sessionId: "w-fix-beta" }),
-      onOpenSession: (sessionId, stationId) => opened.push(`${stationId}/${sessionId}`),
     })
     const row = await waitFor(() => {
       const found = view.container.querySelector("[data-station-row='beta']")
@@ -1056,9 +1025,7 @@ describe("Configure (S3)", () => {
       return found as HTMLElement
     })
     expect(within(row).getByRole("alert").textContent).toContain(sentence)
-    fireEvent.click(within(row).getByRole("button", { name: "Fix with an agent" }))
-    await waitFor(() => expect(calls.repaired).toEqual(["beta"]))
-    await waitFor(() => expect(opened).toEqual(["dir:beta/w-fix-beta"]))
+    expect(within(row).queryByRole("button", { name: "Fix with an agent" })).toBeNull()
   })
 })
 

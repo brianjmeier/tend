@@ -263,14 +263,13 @@ describe("the states themselves", () => {
 })
 
 describe("the client options", () => {
-  test("the Workers station's settings ride the client: desk-workers is configured, workers-setup is not, and both lend configure and fix", async () => {
+  test("the Workers station's settings ride the client: desk-workers is configured, workers-setup is not, and both lend configure", async () => {
     const stationOfName = async (name: string) => (await getVisualClientOptions(name)!.listStations!()).stations[0]!
     expect((await stationOfName("desk-workers")).settings?.values).toMatchObject({ login: "example", repositories: ["example-org/monorepo"] })
     expect((await stationOfName("workers-setup")).settings?.values).toMatchObject({ repositories: [] })
     for (const name of ["desk-workers", "workers-setup"]) {
       const options = getVisualClientOptions(name)!
       expect(options.configureStation).toBeDefined()
-      expect(options.repairStation).toBeDefined()
     }
     expect(getVisualState("workers-setup").snapshot?.stations.find((station) => station.id === "workers")).toBeDefined()
   })

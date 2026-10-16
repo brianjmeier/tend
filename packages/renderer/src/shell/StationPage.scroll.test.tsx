@@ -22,7 +22,7 @@ const station = (id: string): TendBoardStation => ({
 const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }
 
 const page = (id: string, rows: number) => (
-  <StationPage
+  <StationPage offers={[]}
     now={0}
     station={station(id)}
     pin={undefined}

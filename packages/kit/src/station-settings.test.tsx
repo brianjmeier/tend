@@ -66,12 +66,10 @@ describe("StationSettings", () => {
     expect(saved).toEqual([{ tunnels: true }])
   })
 
-  test("an agent stands beside Save when the caller lends one, and Cancel is absent when the surface must stand", () => {
-    const fixes: string[] = []
-    const view = render(<StationSettings title="Alpha" schema={schema} values={values} file="/alpha/settings.json" machines={machines} onSave={() => {}} onFix={() => fixes.push("fix")} />)
+  test("Save stands alone: no agent is lent, and Cancel is absent when the surface must stand", () => {
+    const view = render(<StationSettings title="Alpha" schema={schema} values={values} file="/alpha/settings.json" machines={machines} onSave={() => {}} />)
     const sheet = view.getByRole("dialog", { name: "Configure Alpha" })
-    fireEvent.click(within(sheet).getByRole("button", { name: "Fix with an agent" }))
-    expect(fixes).toEqual(["fix"])
+    expect(within(sheet).queryByRole("button", { name: "Fix with an agent" })).toBeNull()
     expect(within(sheet).queryByRole("button", { name: "Cancel" })).toBeNull()
   })
 
@@ -96,14 +94,14 @@ describe("StationSettings", () => {
 })
 
 describe("StationRefusal", () => {
-  test("the sentence in a lost banner, with the agent and Machines hands when the caller lends them", () => {
+  test("the sentence in a lost banner, with the Configure and Machines hands when the caller lends them", () => {
     const presses: string[] = []
-    const view = render(<StationRefusal sentence="A repository is missing." onFix={() => presses.push("fix")} onMachines={() => presses.push("machines")} />)
+    const view = render(<StationRefusal sentence="A repository is missing." onConfigure={() => presses.push("configure")} onMachines={() => presses.push("machines")} />)
     const banner = view.getByRole("alert")
     expect(banner.textContent).toContain("A repository is missing.")
-    fireEvent.click(within(banner).getByRole("button", { name: "Fix with an agent" }))
+    fireEvent.click(within(banner).getByRole("button", { name: "Configure" }))
     fireEvent.click(within(banner).getByRole("button", { name: "Open Machines" }))
-    expect(presses).toEqual(["fix", "machines"])
+    expect(presses).toEqual(["configure", "machines"])
   })
 
   test("neither hand when the caller lends none", () => {

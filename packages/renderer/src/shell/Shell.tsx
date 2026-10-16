@@ -114,6 +114,7 @@ import { CommandPalette } from "./CommandPalette"
 import { StationCommandCenter } from "./StationCommandCenter"
 import { StationPage, frameRecovery, restingSessionsOf } from "./StationPage"
 import { useMachineRecovery } from "./machine-recovery"
+import { failureOffersFor, sessionToOpen } from "./failure-offers"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { PEEK_DWELL_MS, PEEK_GRACE_MS, peekMoveAt, peekRestFor, type PeekRests } from "./rail-peek"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
@@ -762,9 +763,9 @@ export function Shell({
     if (wanted === null || !sessionsById.has(wanted.id)) return
     openSessionNow(wanted.id, wanted.how, wanted.at, wanted.compose)
   }, [sessionsById, openSessionNow])
-  const openRepairSession = (sessionId: string, stationId: string, at?: readonly number[]) => {
-    if (!sessionsByIdRef.current.has(sessionId)) openTab(pageTab(stationId), "replace", at)
-    openSessionNow(sessionId, "replace", at)
+  const openSessionIn = (sessionId: string, stationId: string) => {
+    if (!sessionsByIdRef.current.has(sessionId)) openTab(pageTab(stationId), "replace", undefined)
+    openSessionNow(sessionId, "replace", undefined)
   }
   const closeTab = useCallback(
     (tabId: string) => {
@@ -971,21 +972,19 @@ export function Shell({
     closeTab: () => closeTab(pageTab(station.id)),
   })
   const machineNames = machineRows(snapshot?.machinePins ?? [], stations).map((machine) => machine.machine)
-  const stationFixFor = (stationId: string): (() => Promise<void>) | undefined => {
-    const station = stationOf(catalog, stationId)
-    if (station === undefined) return undefined
-    return () =>
-      client
-        .repairStation(station.name)
-        .then(({ sessionId }) => {
-          openRepairSession(sessionId, stationId)
+  const offersFor = (failing: TendBoardStation) =>
+    failureOffersFor(failing, stations, ({ offerer, action }) => {
+      void client
+        .dispatchAction(offerer, action, { stationId: failing.id, machine: machinePins.get(failing.id)?.pinned ?? "local" })
+        .then((answer) => {
+          const session = sessionToOpen(answer)
+          if (session !== null) openSessionIn(session, offerer)
         })
         .catch(refuse)
-  }
+    })
   const stageSettingsFor = (stationId: string): NonNullable<RegionStage["settings"]> | undefined => {
     const station = stationOf(catalog, stationId)
-    const fix = stationFixFor(stationId)
-    if (station === undefined || station.settings === undefined || fix === undefined) return undefined
+    if (station === undefined || station.settings === undefined) return undefined
     return {
       schema: station.settings.schema,
       values: station.settings.values,
@@ -993,7 +992,6 @@ export function Shell({
       machines: machineNames,
       ...(station.needsSetup === undefined ? {} : { needsSetup: station.needsSetup }),
       configure: (values) => client.configureStation(station.name, values).then(() => refreshStations()),
-      fix,
     }
   }
   const stageFor = (stationId: string): RegionStage => {
@@ -1493,7 +1491,6 @@ export function Shell({
         const station = stationsById.get(tabRef.stationId)
         if (station === undefined) return <Banner tone="lost">This station left the board</Banner>
         const stage = stageFor(station.id)
-        const fix = stationFixFor(station.id)
         return (
           <StationPage
             now={now}
@@ -1504,7 +1501,7 @@ export function Shell({
             onRefuse={refuse}
             onRetry={() => sidebarHandlers.onRetryFrame(station.id)}
             names={requestNames}
-            {...(fix === undefined ? {} : { onFix: () => void fix() })}
+            offers={offersFor(station)}
             renderBody={(host) => renderPage(station.id, host, stage)}
             onOpen={(key) => requestOpen(station.id, key)}
             {...barOf(nav)}
@@ -1562,9 +1559,6 @@ export function Shell({
                 openTab(pageTab(stationId), "replace", path)
                 requestOpen(stationId, opens)
               }
-            }}
-            onOpenSession={(sessionId, stationId) => {
-              openRepairSession(sessionId, stationId, path)
             }}
             onRefreshStations={refreshStations}
             {...(directorySuggestions === undefined ? {} : { directorySuggestions })}

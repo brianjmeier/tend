@@ -31,6 +31,7 @@ export type StationActionFacts = {
   name: string
   title: string
   primary?: true
+  offers?: "station-failure"
   takesInput: boolean
 }
 

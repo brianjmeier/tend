@@ -1128,6 +1128,16 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
     ])
   })
 
+  test("a station may lend one of its titled person's actions to every failing station, and the facts mark it", () => {
+    const fix = { description: "Fix a failing station.", input: { stationId: { type: "string" }, machine: { type: "string" } }, title: "Fix in Upkeep", access: "user", run: () => undefined } as const
+    const config = defineStation({ ...minimalConfig(), actions: { fix }, offers: { stationFailure: "fix" } })
+    expect(stationActionFacts(config)).toEqual([{ name: "fix", title: "Fix in Upkeep", takesInput: true, offers: "station-failure" }])
+    const refusal = /offers.stationFailure must name one of this station's titled actions with access: "user"/
+    expect(() => defineStation({ ...minimalConfig(), actions: { fix }, offers: { stationFailure: "mend" } })).toThrow(refusal)
+    expect(() => defineStation({ ...minimalConfig(), actions: { fix: { ...fix, access: "all" } }, offers: { stationFailure: "fix" } })).toThrow(refusal)
+    expect(() => defineStation({ ...minimalConfig(), actions: { fix }, offers: { stationFailure: "fix", also: "x" } } as never)).toThrow(/offers/)
+  })
+
   test("an action may say it acts outside Tend or deletes something; core only lists it", () => {
     const close = { description: "Close a PR.", input: {}, access: "user", delegable: true, effect: "outside", run: () => undefined } as const
     expect(defineStation({ ...minimalConfig(), actions: { close } }).actions?.close?.effect).toBe("outside")

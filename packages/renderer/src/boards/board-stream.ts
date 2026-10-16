@@ -258,13 +258,15 @@ const decodeStationActions = (value: unknown, where: string): readonly TendStati
   return value.map((entry: unknown, index: number): TendStationAction => {
     const at = `${where}[${index}]`
     if (!isRecord(entry)) refuse(`${at} must be an object`)
-    expectKeys(entry, ["name", "title", "takesInput"], ["primary"], at)
+    expectKeys(entry, ["name", "title", "takesInput"], ["primary", "offers"], at)
     if (Object.hasOwn(entry, "primary") && entry.primary !== true) refuse(`${at}.primary must be true when present`)
+    if (Object.hasOwn(entry, "offers") && entry.offers !== "station-failure") refuse(`${at}.offers must be "station-failure" when present`)
     return {
       name: expectString(entry.name, `${at}.name`),
       title: expectString(entry.title, `${at}.title`),
       takesInput: expectBoolean(entry.takesInput, `${at}.takesInput`),
       ...(entry.primary === true ? { primary: true as const } : {}),
+      ...(entry.offers === "station-failure" ? { offers: "station-failure" as const } : {}),
     }
   })
 }

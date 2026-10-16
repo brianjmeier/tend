@@ -1466,6 +1466,14 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     ).toThrow(/ownerSessionId must be a string/)
   })
 
+  test("an action a station lends failing stations keeps its mark, and no other mark is read", () => {
+    const document = populatedDocument()
+    const withActions = (actions: object[]) => JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, actions }] }))
+    const lent = { name: "fix", title: "Fix in Upkeep", takesInput: true, offers: "station-failure" as const }
+    expect(decodeStateDocument(withActions([lent])).stations[0]!.actions).toEqual([lent])
+    expect(() => decodeStateDocument(withActions([{ ...lent, offers: "anything" }]))).toThrow(/offers must be "station-failure"/)
+  })
+
   test("a clock that is not a date, an action without its title and a stranger's addressee refuse", () => {
     const document = populatedDocument()
     const withSession = (extra: object) =>

@@ -167,6 +167,8 @@ export interface TendStationAction {
   readonly name: string
   readonly title: string
   readonly primary?: true
+  /** The station lends this action to every station wearing a failure. */
+  readonly offers?: "station-failure"
   readonly takesInput: boolean
 }
 
@@ -632,7 +634,6 @@ export interface TendClientPort {
     name: string,
     values: Readonly<Record<string, unknown>>,
   ) => Promise<void>
-  readonly repairStation: (name: string) => Promise<{ readonly sessionId: string }>
   readonly listCredentials: () => Promise<CredentialListing>
   readonly enterCredential: (name: string, value: string) => Promise<void>
   readonly loadStation: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
@@ -682,7 +683,6 @@ export interface FakeTendClientOptions {
     name: string,
     values: Readonly<Record<string, unknown>>,
   ) => Promise<void>
-  readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
   readonly listCredentials?: () => Promise<CredentialListing>
   readonly enterCredential?: (name: string, value: string) => Promise<void>
   readonly loadStation?: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
@@ -872,7 +872,6 @@ export const createFakeTendClient = (
     listStations: options.listStations ?? noDaemon,
     customizeStation: options.customizeStation ?? noDaemon,
     configureStation: options.configureStation ?? noDaemon,
-    repairStation: options.repairStation ?? noDaemon,
     listCredentials: options.listCredentials ?? noDaemon,
     enterCredential: options.enterCredential ?? noDaemon,
     loadStation: options.loadStation ?? noDaemon,

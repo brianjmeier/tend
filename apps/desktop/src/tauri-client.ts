@@ -1014,7 +1014,6 @@ export const createTauriTendClient = (
     listStations: ports.listStations,
     customizeStation: ports.customizeStation,
     configureStation: ports.configureStation,
-    repairStation: ports.repairStation,
     listCredentials: ports.listCredentials,
     enterCredential: ports.enterCredential,
     loadStation: ports.loadStation,

@@ -389,13 +389,6 @@ const decodeStations = (value: unknown): TendStationCatalog => {
   return { directory: value.directory, stations: value.stations.map(decodeStation) }
 }
 
-const decodeRepairReceipt = (value: unknown): { readonly sessionId: string } => {
-  if (!isObject(value) || typeof value.sessionId !== "string") {
-    throw new Error("The daemon answered a malformed repair receipt.")
-  }
-  return { sessionId: value.sessionId }
-}
-
 const decodeConversationPromptAnswer = (value: unknown): ConversationPromptAnswer => {
   if (
     !isObject(value) ||
@@ -418,7 +411,6 @@ export interface ProcedurePorts {
   readonly listStations: TendClientPort["listStations"]
   readonly customizeStation: TendClientPort["customizeStation"]
   readonly configureStation: TendClientPort["configureStation"]
-  readonly repairStation: TendClientPort["repairStation"]
   readonly listCredentials: TendClientPort["listCredentials"]
   readonly enterCredential: TendClientPort["enterCredential"]
   readonly loadStation: TendClientPort["loadStation"]
@@ -463,8 +455,6 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
     configureStation: async (name, values) => {
       await call("stations.configure", { name, values })
     },
-    repairStation: async (name) =>
-      decodeRepairReceipt(await call("stations.repair", { name })),
     listCredentials: async () => decodeCredentialListing(await call("credentials.list", {})),
     enterCredential: async (name, value) => {
       await call("credentials.enter", { name, value })

@@ -1565,7 +1565,6 @@ describe("the hosting procedures", () => {
         list: async () => rows,
         customize: async () => {},
         configure: async () => {},
-        repair: async () => ({ sessionId: "sess-repair" }),
       },
     })
     expect(await procedures["stations.list"]({})).toEqual({ directory: "/Users/brian/.config/tend/stations", stations: rows })
@@ -1591,7 +1590,6 @@ describe("the hosting procedures", () => {
           customized.push(name)
         },
         configure: async () => {},
-        repair: async () => ({ sessionId: "sess-repair" }),
       },
     })
     expect(
@@ -1612,7 +1610,6 @@ describe("the hosting procedures", () => {
         list: async () => [],
         customize: async () => {},
         configure: async () => {},
-        repair: async () => ({ sessionId: "sess-repair" }),
       },
     })
     await expect(
@@ -1634,7 +1631,6 @@ describe("the hosting procedures", () => {
         configure: async (name, values) => {
           configured.push({ name, values })
         },
-        repair: async () => ({ sessionId: "sess-repair" }),
       },
     })
     expect(
@@ -1659,7 +1655,6 @@ describe("the hosting procedures", () => {
         list: async () => [],
         customize: async () => {},
         configure: async () => {},
-        repair: async () => ({ sessionId: "sess-repair" }),
       },
     })
     await expect(
@@ -1708,47 +1703,9 @@ describe("the hosting procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("stations.repair spawns a repair session in the named station's directory", async () => {
-    const repaired: string[] = []
-    const { writer, procedures } = await openWorld({
-      stations: {
-        directory: "/stations",
-        list: async () => [],
-        customize: async () => {},
-        configure: async () => {},
-        repair: async (name) => {
-          repaired.push(name)
-          return { sessionId: "sess-repair" }
-        },
-      },
-    })
-    expect(await procedures["stations.repair"]({ name: "alpha" })).toEqual({
-      sessionId: "sess-repair",
-    })
-    expect(repaired).toEqual(["alpha"])
-    await expect(
-      procedures["stations.repair"]({ name: "alpha", force: true }),
-    ).rejects.toThrow(/force/)
-    await expect(procedures["stations.repair"]({})).rejects.toThrow(/name/)
-    await runtime.dispose(); await writer.close()
-  })
-
-  test("stations.repair is the user's alone", async () => {
-    const { writer, procedures } = await openWorld({
-      stations: {
-        directory: "/stations",
-        list: async () => [],
-        customize: async () => {},
-        configure: async () => {},
-        repair: async () => ({ sessionId: "sess-repair" }),
-      },
-    })
-    await expect(
-      procedures["stations.repair"](
-        { name: "alpha" },
-        { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } },
-      ),
-    ).rejects.toThrow(/cannot reach that procedure/)
+  test("core no longer fixes stations: a station lends that press to failing stations itself", async () => {
+    const { writer, procedures } = await openWorld()
+    expect(procedures["stations.repair"]).toBeUndefined()
     await runtime.dispose(); await writer.close()
   })
 

@@ -262,7 +262,6 @@ export function SettingsPage({
   onRelease,
   onOpenStation,
   ownSettingsOf,
-  onOpenSession,
   onRefreshStations,
   directorySuggestions,
   nav,
@@ -287,7 +286,6 @@ export function SettingsPage({
   readonly onRelease: (stationId: string) => void
   readonly onOpenStation: (stationId: string) => void
   readonly ownSettingsOf: (stationId: string) => (() => void) | null
-  readonly onOpenSession?: (sessionId: string, stationId: string) => void
   readonly onRefreshStations: () => void
   readonly directorySuggestions?: DirectorySuggestionsPort
   readonly nav?: PaneNav
@@ -325,7 +323,6 @@ export function SettingsPage({
   useEffect(() => {
     setSaved((held) => (held.size === 0 ? held : new Set()))
   }, [section])
-  const openSession = onOpenSession === undefined ? () => {} : onOpenSession
   const runStationVerb = (name: string, verb: () => Promise<void>) => {
     setStationsBusy((names) => new Set(names).add(name))
     setStationsFailures((held) => {
@@ -347,12 +344,6 @@ export function SettingsPage({
         onRefreshStations()
       })
   }
-  const fixStation = (name: string, stationId: string | undefined) =>
-    runStationVerb(name, () =>
-      client.repairStation(name).then(({ sessionId }) => {
-        openSession(sessionId, stationId ?? `dir:${name}`)
-      }),
-    )
   const openConfigure = (name: string) => {
     setConfiguring(name)
     setStationsFailures((held) => {
@@ -580,13 +571,12 @@ export function SettingsPage({
                       {sheet || refusal === undefined ? null : (
                         <StationRefusal
                           sentence={stationRefusal(refusal)}
-                          onFix={() => fixStation(station.name, station.stationId)}
                           {...(refusal instanceof StationHeldElsewhere ? { onMachines: () => setSection("machines") } : {})}
                         />
                       )}
-                      {station.needsSetup === undefined ? null : <StationRefusal sentence={station.needsSetup} onFix={() => fixStation(station.name, station.stationId)} />}
+                      {station.needsSetup === undefined ? null : <StationRefusal sentence={station.needsSetup} {...(station.settings === undefined ? {} : { onConfigure: () => openConfigure(station.name) })} />}
                       {sheet || refusal !== undefined || station.needsSetup !== undefined || standing.failure === undefined ? null : (
-                        <StationRefusal sentence={`${standing.word}: ${standing.failure}`} onFix={() => fixStation(station.name, station.stationId)} />
+                        <StationRefusal sentence={`${standing.word}: ${standing.failure}`} />
                       )}
                       {sheet && station.settings !== undefined ? (
                         <div className={cx(phone ? "px-4 py-2" : "px-[10px] py-2")}>
@@ -601,7 +591,6 @@ export function SettingsPage({
                             {...(refusal === undefined ? {} : { refusal: stationRefusal(refusal) })}
                             onSave={(values) => saveConfigure(station, values)}
                             onCancel={() => setConfiguring(null)}
-                            onFix={() => fixStation(station.name, station.stationId)}
                           />
                           <OwnSettings title={title} open={stationId === undefined ? null : ownSettingsOf(stationId)} size={pressSize} />
                         </div>
@@ -663,7 +652,7 @@ export function SettingsPage({
                       {stationNeedsSetup === undefined ? null : (
                         <StationRefusal
                           sentence={stationNeedsSetup}
-                          {...(station === undefined ? {} : { onFix: () => fixStation(station.name, boardStation.id) })}
+                          {...(station === undefined || stationSettings === undefined ? {} : { onConfigure: () => openConfigure(station.name) })}
                         />
                       )}
                       {
@@ -674,10 +663,7 @@ export function SettingsPage({
                           {standing.word}: {standing.failure}
                         </Banner>
                       ) : (
-                        <StationRefusal
-                          sentence={`${standing.word}: ${standing.failure}`}
-                          {...(stationNeedsSetup === undefined ? { onFix: () => fixStation(station.name, boardStation.id) } : {})}
-                        />
+                        <StationRefusal sentence={`${standing.word}: ${standing.failure}`} />
                       )}
                       {sheet && station !== undefined && stationSettings !== undefined ? (
                         <div className={cx(phone ? "px-4 py-2" : "px-[10px] py-2")}>
@@ -692,7 +678,6 @@ export function SettingsPage({
                             {...(stationFailure === undefined ? {} : { refusal: stationRefusal(stationFailure) })}
                             onSave={(values) => saveConfigure(station, values)}
                             onCancel={() => setConfiguring(null)}
-                            onFix={() => fixStation(station.name, boardStation.id)}
                           />
                           <OwnSettings title={title} open={ownSettingsOf(boardStation.id)} size={pressSize} />
                         </div>

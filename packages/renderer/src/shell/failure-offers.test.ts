@@ -1,0 +1,32 @@
+import { describe, expect, test } from "bun:test"
+
+import type { TendBoardStation } from "../../../protocol/src/client"
+import { failureOffersFor, sessionToOpen, type LentPress } from "./failure-offers"
+
+const station = (id: string, extra: Partial<TendBoardStation> = {}): TendBoardStation => ({ id, title: id, updatedRevision: 0, draw: null, view: null, sessions: [], frame: null, ...extra })
+
+const upkeep = station("upkeep", { icon: "wrench", actions: [{ name: "report", title: "Report a problem", takesInput: false }, { name: "fix", title: "Fix in Upkeep", takesInput: true, offers: "station-failure" }] })
+const failing = station("prs", { frame: { kind: "loop-failing", detail: "It threw." } })
+
+describe("the presses stations lend a failing station", () => {
+  test("every station offering one lends it by its title and glyph, and the press names the offerer and its action", () => {
+    const pressed: LentPress[] = []
+    const offers = failureOffersFor(failing, [failing, upkeep, station("workers")], (lent) => pressed.push(lent))
+    expect(offers.map(({ label, icon }) => ({ label, icon }))).toEqual([{ label: "Fix in Upkeep", icon: "wrench" }])
+    offers[0]!.onPress()
+    expect(pressed).toEqual([{ offerer: "upkeep", action: "fix" }])
+  })
+
+  test("an offerer that is itself failing lends nothing, and two offerers lend two presses", () => {
+    const down = { ...upkeep, frame: { kind: "reload-failing" as const, detail: "It would not build." } }
+    expect(failureOffersFor(failing, [down], () => {})).toEqual([])
+    const other = station("doctor", { actions: [{ name: "look", title: "Look into it", takesInput: true, offers: "station-failure" }] })
+    expect(failureOffersFor(failing, [upkeep, other], () => {}).map(({ label }) => label)).toEqual(["Fix in Upkeep", "Look into it"])
+  })
+
+  test("the answer opens the session it names, and nothing when it names none", () => {
+    expect(sessionToOpen({ fix: "F-1", open: { session: "sess-1" } })).toBe("sess-1")
+    expect(sessionToOpen({ fix: "F-1" })).toBeNull()
+    expect(sessionToOpen(null)).toBeNull()
+  })
+})

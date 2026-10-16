@@ -71,7 +71,6 @@ import type { PromptVoice } from "../conversations/conversation-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
-import { repairStation } from "./station-repair"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
 import { projectSnapshot, type StationRecord, type SessionRecord } from "../state/state-document"
 import {
@@ -7352,135 +7351,7 @@ export default defineStation({
     })
   })
 
-  test("the repair brief names the refusal, the settings file and the schema", async () => {
-    const { stationsRoot, host } = await openWorld()
-    const directory = await writeStationDirectory(
-      stationsRoot,
-      "alpha",
-      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login" })'),
-    )
-    await writeFile(join(directory, "README.md"), "# Alpha\n")
-    await host.tick()
-
-    const refusal =
-      'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
-    expect(await host.repairBrief("alpha")).toEqual({
-      stationId: "dir:alpha",
-      directory,
-      title: "alpha",
-      brief: [
-        `Tend could not run the station "alpha" at ${directory}.`,
-        `The daemon said: ${refusal}`,
-        `Its settings file is ${join(directory, "settings.json")}. It declares: ${JSON.stringify({ login: { kind: "text", title: "Login" } }, null, 2)}`,
-        `Read ${join(directory, "README.md")} for what the station is.`,
-        `Edit the files under ${directory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
-      ].join("\n"),
-    })
-  })
-
-  test("the repair brief for a directory that cannot build names the daemon's sentence", async () => {
-    const { stationsRoot, host } = await openWorld()
-    const directory = await writeStationDirectory(
-      stationsRoot,
-      "typo",
-      `import { nope } from "tend"\nexport default nope`,
-    )
-    await host.tick()
-
-    const brief = await host.repairBrief("typo")
-    expect(brief.stationId).toBe("dir:typo")
-    expect(brief.title).toBe("typo")
-    expect(brief.brief.split("\n")[0]).toBe(
-      `Tend could not run the station "typo" at ${directory}.`,
-    )
-    expect(brief.brief).toContain("The daemon said: ")
-    expect(brief.brief).not.toContain("Its settings file is")
-    expect(brief.brief).toContain(`Edit the files under ${directory};`)
-  })
-
-  test("the repair brief for a running station says its settings refused", async () => {
-    const { stationsRoot, host } = await openWorld()
-    const directory = await writeStationDirectory(
-      stationsRoot,
-      "alpha",
-      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })'),
-    )
-    await host.tick()
-    await writeFile(join(directory, "settings.json"), JSON.stringify({ nope: "x" }))
-    await host.tick()
-
-    const brief = await host.repairBrief("alpha")
-    expect(brief.stationId).toBe("alpha")
-    expect(brief.title).toBe("Alpha")
-    expect(brief.brief.split("\n")[0]).toBe(
-      `The station "alpha" at ${directory} refused its settings.`,
-    )
-    expect(brief.brief).toContain(
-      'The daemon said: The setting "nope" is not one "alpha" declares.',
-    )
-    expect(brief.brief).toContain(
-      `Its settings file is ${join(directory, "settings.json")}.`,
-    )
-  })
-
-  test("the repair brief for a shipped station names its read-only code and the person's overlay", async () => {
-    const world = await openWorld({ native: true })
-    await writeStationDirectory(
-      world.nativeStationsRoot,
-      "alpha",
-      settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })'),
-    )
-    await world.host.tick()
-
-    const overlay = join(world.stationsRoot, "alpha")
-    const composed = join(world.stateDirectory, "stations", "alpha")
-    const brief = await world.host.repairBrief("alpha")
-    expect(brief.stationId).toBe("alpha")
-    expect(brief.title).toBe("Alpha")
-    expect(brief.directory).toBe(overlay)
-    expect(brief.brief).toContain(
-      `The shipped code is at ${composed}, read-only; the person's files for it live at ${overlay}; settings are ${join(overlay, "settings.json")}.`,
-    )
-    expect(await readdir(overlay)).toEqual([])
-    await expect(world.host.repairBrief("ghost")).rejects.toThrow(
-      'There is no station named "ghost".',
-    )
-  })
-
-  test("a repair brief for a directory Tend could not read names no file it never read", async () => {
-    const { stationsRoot, host } = await openWorld()
-    const directory = await writeStationDirectory(stationsRoot, "twins", staticStationSource("twins", "Twins"))
-    await writeFile(join(directory, "tend.context.ts"), staticStationSource("twins", "Twins"))
-    await host.tick()
-
-    expect((await host.repairBrief("twins")).brief.split("\n")).toEqual([
-      `Tend could not run the station "twins" at ${directory}.`,
-      `The daemon said: ${directory} holds both tend.station.ts and tend.context.ts — keep one.`,
-      `Edit the files under ${directory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
-    ])
-  })
-
-  test("the repair brief for a syntax error names the file that refused and the station's README", async () => {
-    const { stationsRoot, host } = await openWorld()
-    const directory = await writeStationDirectory(
-      stationsRoot,
-      "typo",
-      "export default defineStation({ this is not a module",
-    )
-    await writeFile(join(directory, "README.md"), "# Typo\n")
-    await host.tick()
-
-    const lines = (await host.repairBrief("typo")).brief.split("\n")
-    expect(lines[0]).toBe(`Tend could not run the station "typo" at ${directory}.`)
-    expect(lines[1]).toStartWith("The daemon said: The station could not be built: ")
-    expect(lines.slice(2)).toEqual([
-      `The file that refused is ${join(directory, "tend.station.ts")}, or a file it imports.`,
-      `Read ${join(directory, "README.md")} for what the station is.`,
-      `Edit the files under ${directory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
-    ])
-  })
-
-  test("a shipped station with no settings needs setup, and its brief names the overlay's settings file, the schema and the shipped README", async () => {
+  test("a shipped station with no settings needs setup", async () => {
     const world = await openWorld({ native: true })
     const shipped = await writeStationDirectory(
       world.nativeStationsRoot,
@@ -7492,20 +7363,6 @@ export default defineStation({
     expect(world.host.stations()[0]?.needsSetup).toBe(
       'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.',
     )
-
-    const overlay = join(world.stationsRoot, "alpha")
-    const composed = join(world.stateDirectory, "stations", "alpha")
-    const brief = await world.host.repairBrief("alpha")
-    expect(brief.stationId).toBe("dir:alpha")
-    expect(brief.directory).toBe(overlay)
-    expect(brief.brief.split("\n")).toEqual([
-      `Tend could not run the station "alpha" at ${overlay}.`,
-      'The daemon said: The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.',
-      `The shipped code is at ${composed}, read-only; the person's files for it live at ${overlay}; settings are ${join(overlay, "settings.json")}.`,
-      ...`Its settings file is ${join(overlay, "settings.json")}. It declares: ${JSON.stringify({ login: { kind: "text", title: "Login" } }, null, 2)}`.split("\n"),
-      `Read ${join(composed, "README.md")} for what the station is.`,
-      `Edit the files under ${overlay}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
-    ])
   })
 
   test("a directory that never evaluated lends the repair program; a running station keeps its own", async () => {
@@ -7520,60 +7377,6 @@ export default defineStation({
     expect(commandOf("alpha")?.executable).toBe("station-pi")
     expect(host.agentProgram("dir:ghost")).toBeUndefined()
     expect(host.agentProgram("ghost")).toBeUndefined()
-  })
-
-  test("Fix with an agent spawns a conversation in the station's own directory for a syntax error, a missing setting and a shipped station with no settings", async () => {
-    const world = await openWorld({ native: true })
-    const typo = await writeStationDirectory(world.stationsRoot, "typo", "export default defineStation({ this is not a module")
-    const missing = await writeStationDirectory(
-      world.stationsRoot,
-      "missing",
-      settingsSource("missing", "Missing", 'login: setting.text({ title: "Login" })'),
-    )
-    await writeStationDirectory(
-      world.nativeStationsRoot,
-      "shipped",
-      settingsSource("shipped", "Shipped", 'login: setting.text({ title: "Login" })'),
-    )
-    await world.host.tick()
-    const spawned = recordRepairSpawns(world.sessions)
-
-    const answers = [
-      await repairStation({ hosting: world.host, sessions: world.sessions }, "typo"),
-      await repairStation({ hosting: world.host, sessions: world.sessions }, "missing"),
-      await repairStation({ hosting: world.host, sessions: world.sessions }, "shipped"),
-    ]
-
-    expect(answers).toEqual([{ sessionId: "fix-1" }, { sessionId: "fix-2" }, { sessionId: "fix-3" }])
-    const briefs = await Promise.all(["typo", "missing", "shipped"].map((name) => world.host.repairBrief(name)))
-    expect(spawned).toEqual([
-      { stationId: "dir:typo", displayName: "Fix typo", executable: "pi", prompt: briefs[0]!.brief, cwd: typo },
-      { stationId: "dir:missing", displayName: "Fix missing", executable: "pi", prompt: briefs[1]!.brief, cwd: missing },
-      { stationId: "dir:shipped", displayName: "Fix shipped", executable: "pi", prompt: briefs[2]!.brief, cwd: join(world.stationsRoot, "shipped") },
-    ])
-    expect(spawned[0]!.prompt).toContain(`The file that refused is ${join(typo, "tend.station.ts")}`)
-    expect(spawned[1]!.prompt).toContain(`Its settings file is ${join(missing, "settings.json")}.`)
-    expect(spawned[2]!.prompt).toContain(`Its settings file is ${join(world.stationsRoot, "shipped", "settings.json")}.`)
-  })
-
-  test("a running station whose settings refused after a change spawns its repair into the station itself, with its own agent", async () => {
-    const { stationsRoot, host, sessions } = await openWorld()
-    const directory = await writeStationDirectory(stationsRoot, "alpha", agentSettingsSource("station-pi"))
-    await host.tick()
-    await writeFile(join(directory, "settings.json"), JSON.stringify({ nope: "x" }))
-    await host.tick()
-    const spawned = recordRepairSpawns(sessions)
-
-    expect(await repairStation({ hosting: host, sessions }, "alpha")).toEqual({ sessionId: "fix-1" })
-    expect(spawned).toEqual([
-      {
-        stationId: "alpha",
-        displayName: "Fix Alpha",
-        executable: "station-pi",
-        prompt: (await host.repairBrief("alpha")).brief,
-        cwd: directory,
-      },
-    ])
   })
 })
 

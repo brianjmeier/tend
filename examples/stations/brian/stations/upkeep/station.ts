@@ -344,6 +344,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     title: "Upkeep",
     icon: "wrench",
     machine,
+    offers: { stationFailure: "fix" },
     loop: { every: "60s", run: (tend, ctx) => pass(tend as UpkeepTend, ctx) },
     sessionLifecycle: {
       remove: (tend, event, ctx) => delegation.remove(tend as UpkeepTend, event, ctx),

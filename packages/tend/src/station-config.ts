@@ -73,7 +73,14 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  `relations` answers the tags an agent's send carries, from the sender's
    *  and recipient's session ids and the station's props. */
   mail?: StationMailSection
+  /** Presses this station lends other stations' frames. `stationFailure`
+   *  names one of its own titled `access: "user"` actions: Tend shows it,
+   *  by its title, on every station wearing a failure, and runs it with
+   *  `{ stationId, machine }`. Tend gives the press no meaning. */
+  offers?: StationOffers
 }
+
+export type StationOffers = { readonly stationFailure: string }
 
 export type CarriedTreeDeclaration = { readonly from: string; readonly slot: string; readonly requestsTo: string }
 

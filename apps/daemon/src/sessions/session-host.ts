@@ -320,12 +320,6 @@ export type UserSessionVerbs = {
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string }
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
   ): Promise<{ id: string }>
-  /** A session Tend briefs on the person's behalf: its first prompt is
-   *  Tend's words, not the person's. */
-  spawnBriefedByTend(
-    stationId: string,
-    input: { displayName: string; conversation: ConversationSpawnDetails },
-  ): Promise<{ id: string }>
   revive(id: string, options: SessionReviveOptions): Promise<void>
   /** A revive Tend makes on its own (the boot revive): it waits for memory
    *  behind the person's own starts. */
@@ -3652,7 +3646,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       permissionChecks,
       allowOnce,
       spawnInto: (stationId, input) => spawnInto(stationId, input, PERSON),
-      spawnBriefedByTend: (stationId, input) => spawnInto(stationId, input, BY_TEND),
       revive: (id, options) => reviveSession(id, undefined, undefined, options, "person"),
       reviveForTend: (id, options) => reviveSession(id, undefined, undefined, options, "automatic"),
       move: (id, stationId) => moveSession(id, stationId),

@@ -103,9 +103,8 @@ const configuredValues = (
 }
 
 /** The Configure surface (S3) as any station draws it: one
- *  field per declared setting, the file named for hand-editors, the
- *  daemon's refusal printed where it stands, and — when the caller gives a
- *  hand — the agent beside Save. */
+ *  field per declared setting, the file named for hand-editors, and the
+ *  daemon's refusal printed where it stands. */
 export function StationSettings({
   title,
   embedded = false,
@@ -117,7 +116,6 @@ export function StationSettings({
   saving,
   onSave,
   onCancel,
-  onFix,
 }: {
   readonly title: string
   readonly embedded?: boolean
@@ -129,7 +127,6 @@ export function StationSettings({
   readonly saving?: boolean
   readonly onSave: (values: Readonly<Record<string, unknown>>) => void
   readonly onCancel?: () => void
-  readonly onFix?: () => void
 }) {
   const [draft, setDraft] = useState<Readonly<Record<string, FieldValue>>>(() => settingsDraft(schema, values))
   const labelPrefix = useId()
@@ -165,7 +162,6 @@ export function StationSettings({
       {...(refusal === undefined ? {} : { refusal })}
       onSubmit={submit}
       {...(onCancel === undefined ? {} : { onCancel })}
-      {...(onFix === undefined ? {} : { foot: <Press kind="quiet" size="sm" icon="sparkles" onClick={onFix}>Fix with an agent</Press> })}
     >
       <p className="m-0 break-all px-4 pt-3 font-mono text-fact text-muted">{file}</p>
       {Object.entries(schema).map(([key, field]) => (
@@ -228,7 +224,6 @@ export function StationSettings({
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-6 py-4">
         <span className="flex min-w-0 flex-1 items-center gap-1 text-meta text-muted"><Kbd>⌘↵</Kbd> save</span>
-        {onFix === undefined ? null : <Press kind="quiet" size="comfortable" icon="sparkles" onClick={onFix}>Fix with an agent</Press>}
         {onCancel === undefined ? null : <Press kind="ghost" size="comfortable" onClick={onCancel}>Cancel</Press>}
         <Press kind="primary" size="comfortable" icon="check" busy={saving === true} disabled={saving === true} onClick={submit}>
           {saving === true ? "Save…" : "Save"}
@@ -239,16 +234,16 @@ export function StationSettings({
 }
 
 /** A station's refusal as a lost banner: the daemon's sentence, and the
- *  hands a caller has for it — the agent that can fix the station, the
+ *  hands a caller has for it — the settings a refusal of them asks for, the
  *  Machines section where another machine holds it, the verb that retries. */
 export function StationRefusal({
   sentence,
-  onFix,
+  onConfigure,
   onMachines,
   onRetry,
 }: {
   readonly sentence: string
-  readonly onFix?: () => void
+  readonly onConfigure?: () => void
   readonly onMachines?: () => void
   readonly onRetry?: () => void
 }) {
@@ -256,9 +251,9 @@ export function StationRefusal({
     <Banner tone="lost" {...(onRetry === undefined ? {} : { onRetry })}>
       <span className="inline-flex flex-wrap items-center gap-[10px]">
         {sentence}
-        {onFix === undefined ? null : (
-          <Press kind="quiet" size="sm" icon="sparkles" onClick={onFix}>
-            Fix with an agent
+        {onConfigure === undefined ? null : (
+          <Press kind="quiet" size="sm" icon="settings" onClick={onConfigure}>
+            Configure
           </Press>
         )}
         {onMachines === undefined ? null : (

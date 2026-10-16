@@ -24,7 +24,6 @@ import { startStationHosting } from "../stations/station-hosting"
 import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/station-view-surface"
 import { createProgramPreflight } from "../stations/program-preflight"
 import { shellLaunchPath } from "./shell-launch-path"
-import { repairStation } from "../stations/station-repair"
 import { createStationLoadService } from "../stations/station-load"
 import { answerStationHistory, createStationChangeLog } from "../stations/station-change-log"
 import { openSourcePublicationAuthority, openSourcePublicationOrigin, createSourcePublicationRelay } from "../machines/remote-source-publication-relay"
@@ -761,7 +760,6 @@ const boot = bootDaemonWithRollback({
         list: async () => hosting.stations(),
         customize: (name) => hosting.customizeStation(name),
         configure: (name, values) => hosting.configureStation(name, values),
-        repair: (name) => repairStation({ hosting, sessions }, name),
       },
       credentials: {
         machine: machineId,

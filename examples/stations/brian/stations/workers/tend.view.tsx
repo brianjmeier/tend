@@ -533,7 +533,6 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 						machines={settings.machines}
 						onSave={settings.configure}
 						{...(needsSetup ? {} : { onCancel: () => setConfiguring(false) })}
-						onFix={settings.fix}
 					/>
 				</div>
 			)}

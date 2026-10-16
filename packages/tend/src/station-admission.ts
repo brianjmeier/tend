@@ -51,6 +51,7 @@ const CONFIG_KEYS = Object.keys({
   sessionLifecycle: true,
   handoffs: true,
   mail: true,
+  offers: true,
 } satisfies Record<keyof StationConfig, true>)
 const LOOP_KEYS = Object.keys({ every: true, run: true } satisfies Record<keyof LoopSection<unknown, unknown>, true>)
 const ACTION_KEYS = Object.keys({
@@ -361,14 +362,25 @@ export const admitStation = (config: unknown): void => {
   }
   if (config.handoffs !== undefined) expectHandoffs(config.handoffs)
   if (config.mail !== undefined) expectMailSection(config.mail)
+  if (config.offers !== undefined) expectOffers(config.offers, config.actions as StationConfig["actions"])
+}
+
+const expectOffers = (offers: unknown, actions: StationConfig["actions"]): void => {
+  if (!isNonNullObject(offers)) speakably('offers must be an object: { stationFailure: "<action>" }.')
+  refuseUnknownKeys(offers, ["stationFailure"], "offers")
+  const named = offers.stationFailure
+  const action = typeof named === "string" ? actions?.[named] : undefined
+  if (action === undefined || action.title === undefined || action.access !== "user") {
+    speakably(`offers.stationFailure must name one of this station's titled actions with access: "user" — got ${JSON.stringify(named)}.`)
+  }
 }
 
 /** The titled actions as the board lists them (ledger 177): name · title ·
  *  primary · whether the schema names a required field. Untitled actions
  *  are an agent's alone and stay off the wire. Pure over the config. */
 export const stationActionFacts = (
-  config: Pick<StationConfig, "actions">,
-): Array<{ name: string; title: string; primary?: true; takesInput: boolean }> =>
+  config: Pick<StationConfig, "actions" | "offers">,
+): Array<{ name: string; title: string; primary?: true; offers?: "station-failure"; takesInput: boolean }> =>
   Object.entries(config.actions ?? {}).flatMap(([name, action]) =>
     action.title === undefined
       ? []
@@ -378,6 +390,7 @@ export const stationActionFacts = (
             title: action.title,
             takesInput: Object.values(action.input).some(isRequiredNode),
             ...(action.primary === true ? { primary: true as const } : {}),
+            ...(config.offers?.stationFailure === name ? { offers: "station-failure" as const } : {}),
           },
         ],
   )

@@ -29,7 +29,6 @@ export async function openAuditWorld(adoptRoot?: string, prepared: { agentSettin
       list: async () => world.host.stations(),
       customize: name => world.host.customizeStation(name),
       configure: (name, values) => world.host.configureStation(name, values),
-      repair: async () => { throw new Error("Station repair providers are outside this fixture.") },
     },
   })
   world = await openWorld({ id: randomUUID, startServer: async options => {

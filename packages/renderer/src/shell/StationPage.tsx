@@ -2,7 +2,8 @@ import { usePresentationMenu } from "./presentation-menu"
 
 import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
-import { cx, FOCUS_RING, HeaderState, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type IconName, type PaneNav } from "../../../kit/src/index"
+import { cx, FOCUS_RING, HeaderState, IconButton, Menu, PageHeader, RequestList, type HeaderStateAction, type HeaderStateProps, type IconName, type PaneNav } from "../../../kit/src/index"
+import { isStationFailureFrame } from "../../../protocol/src/wire-vocabulary"
 import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationRequest, TendStationChange } from "../../../protocol/src/client"
 import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
 import { useTimers } from "../../../kit/src/clock"
@@ -137,7 +138,7 @@ export function StationPage({
   inset,
   now,
   names = UNNAMED,
-  onFix,
+  offers,
   onOpen = OPENS_NOTHING,
 }: {
   readonly station: TendBoardStation
@@ -149,7 +150,7 @@ export function StationPage({
   readonly verbs: Omit<ContextMenuVerbs, "defaultModel" | "history">
   readonly onRefuse: (error: unknown) => void
   readonly onRetry?: () => void
-  readonly onFix?: () => void
+  readonly offers: readonly HeaderStateAction[]
   readonly renderBody: (host: HTMLElement | null) => ReactNode
   readonly now: number
   readonly names?: RequestNames
@@ -320,7 +321,7 @@ export function StationPage({
           actions: frameBusy(frame.kind)
             ? []
             : [
-                ...(onFix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", icon: "sparkles" as const, onPress: onFix }] : []),
+                ...(isStationFailureFrame(frame.kind) ? offers : []),
                 ...(onRetry === undefined || recovery === null ? [] : [{ label: recovery.label, icon: recovery.icon, onPress: onRetry }]),
               ],
         }

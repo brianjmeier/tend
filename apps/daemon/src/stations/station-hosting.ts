@@ -469,13 +469,6 @@ export type StationRow = {
   readonly needsSetup?: string
 }
 
-export type RepairBrief = {
-  readonly stationId: string
-  readonly directory: string
-  readonly title: string
-  readonly brief: string
-}
-
 export type StationHost = {
   containFailure(reason: unknown): boolean
   restart(stationId: string): Promise<void>
@@ -493,7 +486,6 @@ export type StationHost = {
   configureStation(name: string, values: unknown): Promise<void>
   credentials(): Promise<CredentialRow[]>
   enterCredential(input: { readonly name: string; readonly value: unknown }): Promise<void>
-  repairBrief(name: string): Promise<RepairBrief>
   hostOwned(stationId: string, input: StationHostInput, lease: MutationLease): Promise<StationHostReceipt>
   releaseOwned(stationId: string, input: StationReleaseInput, lease: MutationLease): Promise<void>
   installPreparedReplacement(input: PreparedStationReplacement): Promise<StationReplacementResult>
@@ -3863,59 +3855,6 @@ export const startStationHosting = (options: {
       ? failed.message
       : undefined
   }
-  const holdsReadme = async (directory: string): Promise<boolean> =>
-    stat(join(directory, "README.md")).then(
-      (entry) => entry.isFile(),
-      () => false,
-    )
-  const readmeOf = async (state: DirectoryState): Promise<string | undefined> => {
-    for (const directory of new Set([personDirectoryOf(state), state.directory])) {
-      if (await holdsReadme(directory)) return join(directory, "README.md")
-    }
-    return undefined
-  }
-  const repairBrief = async (name: string): Promise<RepairBrief> => {
-    const state = directories.get(name)
-    if (state === undefined) throw new Error(`There is no station named "${name}".`)
-    const personDirectory = personDirectoryOf(state)
-    if (state.origin === "native") await mkdir(personDirectory, { recursive: true })
-    const config = state.activation?.config ?? state.evaluated?.config
-    const failure = currentFailure(state)
-    const isSettingsFailure = failure !== undefined && isSettingsRefusal(failure)
-    const schema = config?.settings ?? state.refusedSettings
-    const lines: string[] = []
-    if (isSettingsFailure && state.activation !== undefined) {
-      lines.push(`The station "${name}" at ${personDirectory} refused its settings.`)
-    } else if (failure !== undefined) {
-      lines.push(`Tend could not run the station "${name}" at ${personDirectory}.`)
-    }
-    if (failure !== undefined) lines.push(`The daemon said: ${failure}`)
-    if (state.origin === "native") {
-      lines.push(
-        `The shipped code is at ${state.directory}, read-only; the person's files for it live at ${personDirectory}; settings are ${settingsFileOf(personDirectory)}.`,
-      )
-    }
-    if (isSettingsFailure) {
-      const declares = schema === undefined ? "" : ` It declares: ${JSON.stringify(schema, null, 2)}`
-      lines.push(`Its settings file is ${settingsFileOf(personDirectory)}.${declares}`)
-    } else if (failure !== undefined && state.discoveryFailed === undefined) {
-      lines.push(`The file that refused is ${state.entryPath}, or a file it imports.`)
-    }
-    const readme = await readmeOf(state)
-    if (readme !== undefined) lines.push(`Read ${readme} for what the station is.`)
-    lines.push(
-      `Edit the files under ${personDirectory}; Tend re-reads the directory on every change and the station starts when it evaluates. Say what you changed when you are done.`,
-    )
-    return {
-      stationId:
-        state.activation?.config.id ??
-        state.evaluated?.config.id ??
-        `dir:${name}`,
-      directory: personDirectory,
-      title: config?.title ?? name,
-      brief: lines.join("\n"),
-    }
-  }
   const copyStationIntoUserRoot = async (source: string, name: string): Promise<void> => {
     const destination = join(stationsRoot, name)
     const temporary = join(stationsRoot, `.customize-${name}-${options.randomId()}`)
@@ -4264,7 +4203,6 @@ export const startStationHosting = (options: {
     configureStation,
     credentials: () => listCredentials(credentialBackend, hostedCredentials()),
     enterCredential: (input) => enterCredential(credentialBackend, hostedCredentials(), input),
-    repairBrief,
     hostOwned,
     releaseOwned,
     reconcileReleasedSource,

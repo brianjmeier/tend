@@ -2684,7 +2684,6 @@ const workersSettingsClient = (repositories: readonly string[]): FakeTendClientO
   ...workersDeskClientOptions,
   listStations: () => listed([workersStation(repositories, repositories.length === 0 ? "" : "example")]),
   configureStation: async () => {},
-  repairStation: async () => ({ sessionId: "w-repair" }),
 })
 
 const stationsClient: FakeTendClientOptions = (() => {

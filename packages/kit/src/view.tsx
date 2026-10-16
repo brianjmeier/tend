@@ -195,9 +195,8 @@ export type RegionStage = {
    *  `confirm` field the action declares must be set by the caller, after
    *  asking. Absent in a harness. */
   readonly dispatchStation?: (stationId: string, action: string, input: object) => Promise<object>
-  /** This station's own settings, as the daemon lists them, with the two
-   *  hands a page may lend the person: save the file, or hand the refusal
-   *  to an agent. Absent when the station declares nothing to configure. */
+  /** This station's own settings, as the daemon lists them, and the hand
+   *  that saves them. Absent when the station declares nothing to configure. */
   readonly settings?: {
     readonly schema: Readonly<Record<string, SettingField>>
     readonly values: Readonly<Record<string, unknown>>
@@ -205,7 +204,6 @@ export type RegionStage = {
     readonly machines: readonly string[]
     readonly needsSetup?: string
     readonly configure: (values: Readonly<Record<string, unknown>>) => Promise<void>
-    readonly fix: () => Promise<void>
   }
   /** The ⋯ menu the session header carries, anchored at the row's press —
    *  shell furniture a view cannot build. Its own placements (Split right /

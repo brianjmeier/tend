@@ -277,7 +277,7 @@ export type HeaderStateAction = {
   readonly label: string
   readonly onPress: () => void
   /** The glyph beside the verb, when the verb wears one elsewhere too
-   *  (Fix with an agent's sparkles). */
+   *  (a press another station lends wears that station's icon). */
   readonly icon?: IconName
   /** The operation is running: the press says so and refuses a second
    *  press until it answers — but stays focusable, never disabled, so the

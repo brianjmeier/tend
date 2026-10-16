@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "../../test-support/render"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendStationRequest, type TendStationChange } from "../../../protocol/src/client"
-import type { RegionStage } from "../../../kit/src/index"
+import type { HeaderStateAction, RegionStage } from "../../../kit/src/index"
 import { StationPage } from "./StationPage"
 
 afterEach(cleanup)
@@ -31,7 +31,7 @@ const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveR
 
 const DESKTOP_RECOVERY: MachineRecovery = { signIn: async () => {}, retry: async () => {} }
 
-const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, onFix?: () => void, recovery: MachineRecovery = DESKTOP_RECOVERY) =>
+const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, offers: readonly HeaderStateAction[] = [], recovery: MachineRecovery = DESKTOP_RECOVERY) =>
   render(
     <MachineRecoveryProvider value={recovery}>
     <StationPage now={0}
@@ -41,7 +41,7 @@ const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, onFix?: (
       verbs={verbs}
       onRefuse={() => {}}
       {...(onRetry === undefined ? {} : { onRetry })}
-      {...(onFix === undefined ? {} : { onFix })}
+      offers={offers}
       renderBody={() => <p>the body</p>}
     />
     </MachineRecoveryProvider>,
@@ -135,25 +135,25 @@ describe("the station page's frame in the header state slot", () => {
     expect(view.queryByRole("button", { name: "Restart" })).toBeNull()
   })
 
-  test("a station that cannot run lends the agent beside Retry — whatever it declares, settings or none", () => {
+  test("a failing station wears the presses other stations lend it, each with its station's glyph, beside its own recovery", () => {
     const fixes: number[] = []
-    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {}, () => {
-      fixes.push(1)
-    })
+    const view = mount({ frame: { kind: "loop-failing", detail: "Its loop threw." } }, () => {}, [{ label: "Fix in Upkeep", icon: "wrench", onPress: () => fixes.push(1) }])
 
-    const press = view.getByRole("button", { name: "Fix with an agent" })
-    expect(press.querySelector("svg.lucide-sparkles")).not.toBeNull()
-    expect(view.getByRole("button", { name: "Reload station" }).querySelector("svg")).not.toBeNull()
+    const press = view.getByRole("button", { name: "Fix in Upkeep" })
+    expect(press.querySelector("svg.lucide-wrench")).not.toBeNull()
     fireEvent.click(press)
     expect(fixes).toEqual([1])
-    expect(sentenceOf()).toBe("The build did not finish.")
+    expect(sentenceOf()).toBe("Its loop threw.")
   })
 
-  test("a failing frame with no station behind it lends no agent", () => {
-    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {})
-
-    expect(view.queryByRole("button", { name: "Fix with an agent" })).toBeNull()
-    expect(view.getByRole("button", { name: "Reload station" })).toBeDefined()
+  test("a frame that is not a station's failure wears no lent press, and none is lent when no station offers one", () => {
+    const lent = [{ label: "Fix in Upkeep", icon: "wrench" as const, onPress: () => {} }]
+    const unreachable = mount({ frame: { kind: "station-unavailable", detail: "The machine is gone." } }, () => {}, lent)
+    expect(unreachable.queryByRole("button", { name: "Fix in Upkeep" })).toBeNull()
+    cleanup()
+    const alone = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {})
+    expect(alone.queryByRole("button", { name: "Fix in Upkeep" })).toBeNull()
+    expect(alone.getByRole("button", { name: "Reload station" })).toBeDefined()
   })
 
   test("a frame with no retry lent offers no verb", () => {
@@ -201,7 +201,7 @@ describe("the station page's frame in the header state slot", () => {
 
     view.rerender(
       <MachineRecoveryProvider value={DESKTOP_RECOVERY}>
-      <StationPage now={0}
+      <StationPage offers={[]} now={0}
         station={station({})}
         pin={pin}
         client={createFakeTendClient({ status: "connecting" })}
@@ -232,7 +232,7 @@ describe("the station ⋯'s History (WC-08)", () => {
     ]
     const client = createFakeTendClient({ status: "connecting" }, { stationHistory: async (stationId) => { asked.push(stationId); return changes } })
     const view = render(
-      <StationPage now={0} station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} />,
+      <StationPage offers={[]} now={0} station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} />,
     )
     fireEvent.click(view.getByRole("button", { name: "Context menu" }))
     fireEvent.click(view.getByRole("menuitem", { name: "History" }))
@@ -261,7 +261,7 @@ describe("the station ⋯'s History (WC-08)", () => {
     ]
     const client = createFakeTendClient({ status: "connecting" }, { stationHistory: async () => changes })
     const view = render(
-      <StationPage now={0} station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} />,
+      <StationPage offers={[]} now={0} station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} />,
     )
     fireEvent.click(view.getByRole("button", { name: "Context menu" }))
     fireEvent.click(view.getByRole("menuitem", { name: "History" }))
@@ -280,7 +280,7 @@ describe("the station ⋯'s History (WC-08)", () => {
       const asked: string[] = []
       const client = createFakeTendClient({ status: "connecting" }, { stationHistory: async (stationId) => { asked.push(stationId); return [] } })
       const view = render(
-        <StationPage now={0} station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} phone />,
+        <StationPage offers={[]} now={0} station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} phone />,
       )
       fireEvent.click(view.getByRole("button", { name: "Context menu" }))
       const sheet = document.querySelector("[data-menu-sheet]") as HTMLElement
@@ -308,7 +308,7 @@ describe("the requests a station holds (SDK-08)", () => {
     const asked: string[] = []
     const client = createFakeTendClient({ status: "connecting" }, { listRequests: async (stationId) => { asked.push(stationId); return requests } })
     const view = render(
-      <StationPage
+      <StationPage offers={[]}
         station={station({ requests: { waiting: 2, asked: 0 } })}
         pin={pin}
         client={client}
@@ -348,7 +348,7 @@ describe("the requests a station holds (SDK-08)", () => {
     const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => { reads += 1; return answer } })
     const refuse = () => {}
     const page = (extra: Partial<TendBoardStation>) => (
-      <StationPage
+      <StationPage offers={[]}
         station={station(extra)}
         pin={pin}
         client={client}
@@ -395,7 +395,7 @@ describe("the requests a station holds (SDK-08)", () => {
       },
     })
     const view = render(
-      <StationPage
+      <StationPage offers={[]}
         station={station({ requests: { waiting: 2, asked: 0 } })}
         pin={pin}
         client={client}
@@ -428,7 +428,7 @@ describe("the requests a station holds (SDK-08)", () => {
     })
     const shellRefusals: unknown[] = []
     const view = render(
-      <StationPage
+      <StationPage offers={[]}
         station={station({ requests: { waiting: 2, asked: 0 } })}
         pin={pin}
         client={client}
@@ -452,7 +452,7 @@ describe("the requests a station holds (SDK-08)", () => {
   test("Escape in the reason field puts the field away and leaves the list open, focus back on the row's Refuse; the next Escape closes the list", async () => {
     const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests })
     const view = render(
-      <StationPage
+      <StationPage offers={[]}
         station={station({ requests: { waiting: 2, asked: 0 } })}
         pin={pin}
         client={client}
@@ -480,7 +480,7 @@ describe("the requests a station holds (SDK-08)", () => {
   test("a press outside that closes the list while a row's Refuse holds focus hands focus back to the count", async () => {
     const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests })
     const view = render(
-      <StationPage
+      <StationPage offers={[]}
         station={station({ requests: { waiting: 2, asked: 0 } })}
         pin={pin}
         client={client}
@@ -505,7 +505,7 @@ describe("an authored ⋯ entry that opens something the view owns", () => {
     const dispatched: string[] = []
     const client = { ...createFakeTendClient({ status: "connecting" }), dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} } }
     render(
-      <StationPage now={0}
+      <StationPage offers={[]} now={0}
         station={station({ presentation: { menu: [{ id: "now", label: "Do it now", action: "now", group: "acts" }, { id: "sheet", label: "Open the sheet", opens: "any-opaque-key", group: "reads" }] } })}
         pin={pin}
         client={client}
@@ -532,7 +532,7 @@ describe("an authored ⋯ entry disabled with a reason", () => {
     const dispatched: string[] = []
     const client = { ...createFakeTendClient({ status: "connecting" }), dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} } }
     render(
-      <StationPage now={0}
+      <StationPage offers={[]} now={0}
         station={station({ presentation: { menu: [
           { id: "wrap", label: "Wrap up now", action: "wrap", disabled: { reason: "AFK is on" } },
           { id: "sheet", label: "Calendars", opens: "calendars", disabled: { reason: "No calendars yet" } },
@@ -574,7 +574,7 @@ describe("phone station recovery keeps navigation separate", () => {
       nav={{ back: "Home", forward: "Workers", onBack: () => calls.push("back"), onForward: () => calls.push("forward") }}
       onRefuse={() => {}}
       onRetry={() => calls.push("retry")}
-      onFix={() => calls.push("fix")}
+      offers={[{ label: "Fix in Upkeep", icon: "wrench", onPress: () => calls.push("fix") }]}
       now={0}
       renderBody={() => <p>the body</p>}
     />
@@ -593,7 +593,7 @@ describe("phone station recovery keeps navigation separate", () => {
     expect(within(header).queryByRole("alert")).toBeNull()
     const recovery = within(status).getByRole("button", { name: "Reload station" })
     fireEvent.click(recovery)
-    fireEvent.click(within(status).getByRole("button", { name: "Fix with an agent" }))
+    fireEvent.click(within(status).getByRole("button", { name: "Fix in Upkeep" }))
     const requests = within(status).getByRole("button", { name: "1 outgoing request" })
     expect(requests.textContent).toBe("1 outgoing")
     fireEvent.click(requests)

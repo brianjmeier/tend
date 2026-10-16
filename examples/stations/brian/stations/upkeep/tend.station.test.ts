@@ -167,6 +167,7 @@ test("Upkeep stands on this Mac; Brian's presses are his, the uplifter's words a
     landed: ["station", false], installed: ["user", false], uplifters: ["user", true], watcherModel: ["user", true], fix: ["user", false], landFix: ["station", false],
     cannotFix: ["station", false], letGo: ["user", true], watch: ["user", true],
   })
+  expect(f.station.offers).toEqual({ stationFailure: "fix" })
   const programs = [f.station.machine.agent!, ...(f.station.machine.agents ?? [])]
   expect(programs.every((program) => program.skills?.uplifter?.includes("You are here to improve Tend, inside Tend.") === true)).toBe(true)
 })
