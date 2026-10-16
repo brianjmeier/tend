@@ -38,6 +38,7 @@ export type NoteWorld = {
   hearing: (holder: SessionPeer, requestId: string) => Promise<Hearing>
   hearings: NoteHearings
   senderStands: (sessionId: string) => Promise<boolean>
+  withdraw: (from: SessionPeer, requestId: string) => Promise<void>
 }
 
 const isWords = (value: unknown): value is string => isString(value) && value.trim() !== ""
@@ -186,6 +187,10 @@ const run = async (world: NoteWorld, f: Facts, step: Step): Promise<NoteStanding
     case "retry": return { kind: "pending", why: step.why }
     case "mail": return mailedOf(world, id, note, step.to, step.unheard)
     case "comment":
+      for (const holder of f.gone.filter((gone) => gone.hearing === "unspoken")) {
+        await world.withdraw(holder.peer, id)
+        await world.hearings.withdrawn(id, holder.peer.id)
+      }
       await world.comment(step.ticket.id, commentOf(id, note, await signerOf(world, f)))
       return { kind: "answered", answer: { result: { outcome: "commented", ticket: note.ticket } } }
   }

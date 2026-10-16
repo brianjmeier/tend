@@ -10,6 +10,7 @@ export type NoteHearings = {
   readonly of: (id: string) => Promise<NoteHeard>
   readonly sent: (id: string, sessionId: string) => Promise<void>
   readonly heard: (id: string, sessionId: string) => Promise<void>
+  readonly withdrawn: (id: string, sessionId: string) => Promise<void>
   readonly keep: (ids: ReadonlySet<string>) => Promise<void>
 }
 
@@ -62,6 +63,11 @@ export const noteHearingsFile = (path: string): NoteHearings => {
     }),
     sent: mark("sent"),
     heard: mark("heard"),
+    withdrawn: (id, sessionId) => change((file) => {
+      const entry = file.notes[id] ?? EMPTY
+      if (!entry.sent.includes(sessionId)) return null
+      return { ...file, notes: { ...file.notes, [id]: { ...entry, sent: entry.sent.filter((sent) => sent !== sessionId) } } }
+    }),
     keep: (ids) => change((file) => {
       const kept = Object.entries(file.notes).filter(([id]) => ids.has(id))
       return kept.length === Object.keys(file.notes).length ? null : { ...file, notes: Object.fromEntries(kept) }

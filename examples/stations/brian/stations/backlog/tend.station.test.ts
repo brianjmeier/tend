@@ -125,6 +125,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const spokenThrough = new Map<string, number>()
   const trimmed = new Set<object>()
   const deleted = new Set<string>()
+  const withdrawn: { id: string; requestId: string }[] = []
   const mailboxOf = (id: string) => mail.filter((held) => held.id === id).flatMap((held, index) => (trimmed.has(held) ? [] : [{ ...held, revision: index + 1, spoken: index < (spokenThrough.get(id) ?? 0) }]))
   let peersFailure: Error | null = null
   let beforeSend: (() => unknown) | null = null
@@ -161,6 +162,13 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
           throw new Error("the session did not take the words")
         }
         return kit.sessions.prompt(input)
+      },
+      withdrawMail: async ({ id, requestId }: { id: string; requestId: string }) => {
+        const held = mail.filter((each) => each.id === id).find((each, index) => each.requestId === requestId && !trimmed.has(each) && index >= (spokenThrough.get(id) ?? 0))
+        if (held === undefined) return { withdrawn: false }
+        trimmed.add(held)
+        withdrawn.push({ id, requestId })
+        return { withdrawn: true }
       },
       mailAmong: async (input: { ref: SessionPeerRef; before: string | null; limit: number }) => {
         amongAsked.push(input)
@@ -205,6 +213,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     onNextSend: (hook: () => unknown) => { beforeSend = hook },
     speak: (id: string) => { spokenThrough.set(id, mail.filter((held) => held.id === id).length) },
     deleteSession: (id: string) => { deleted.add(id) },
+    mailboxOf,
+    withdrawn,
     trim: (id: string) => { for (const held of mail.filter((each) => each.id === id).slice(0, spokenThrough.get(id) ?? 0)) trimmed.add(held) },
     lastDraw: () => draws.at(-1)!,
     assignmentId: (sessionId: string) => {
@@ -1584,6 +1594,25 @@ test("a note mailed but never spoken to a holder archived before its next turn l
   expect(outcome()).toMatchObject({ state: "settled", result: { outcome: "commented", ticket: "THE-1" } })
   expect(commentBodies(f)).toEqual([expect.stringContaining("— brave-heron, through Tend")])
   expect(f.mail.map((sent) => sent.id)).toEqual(["w-builder"])
+})
+
+test("a note that falls back to a comment is taken back from an archived holder's mailbox, so the holder restored never hears it", async () => {
+  const f = await fixture()
+  const builder = (archived: boolean, status: "running" | "idle"): SessionPeer => ({ ...workerOn("w-builder", "THE-1", status), refs: [AT_BACKLOG("THE-1"), DEADLINES], archived })
+  f.elsewhere.push(builder(false, "running"))
+  const outcome = await askedNote(f, "note-taken-back")
+  await f.loop()
+  expect(f.mailboxOf("w-builder")).toEqual([expect.objectContaining({ requestId: "note-taken-back", spoken: false })])
+  f.elsewhere.splice(0, 1, builder(true, "idle"))
+  await f.loop()
+  expect(outcome()).toMatchObject({ state: "settled", result: { outcome: "commented", ticket: "THE-1" } })
+  expect(f.withdrawn).toEqual([{ id: "w-builder", requestId: "note-taken-back" }])
+  f.elsewhere.splice(0, 1, builder(false, "running"))
+  await f.loop()
+  await f.loop()
+  expect(f.mailboxOf("w-builder")).toEqual([])
+  expect(f.mail.map((sent) => sent.id)).toEqual(["w-builder"])
+  expect(commentBodies(f)).toHaveLength(1)
 })
 
 test("a note mailed to a holder whose turn then ends waits unspoken: the holder is never woken nor mailed twice, and nothing is commented", async () => {

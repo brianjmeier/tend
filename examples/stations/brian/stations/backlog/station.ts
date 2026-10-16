@@ -272,6 +272,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       if (isSessionNotFound(error)) return false
       throw error
     }),
+    withdraw: async (from, requestId) => { await tend.sessions.withdrawMail({ id: from.id, requestId }) },
   })
   const notes = createNoteTaker()
   const noteHearings = noteHearingsFile(join(dirname(settings.statePath), NOTE_HEARINGS_FILE))
