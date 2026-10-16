@@ -1465,7 +1465,7 @@ describe("the resting stage", () => {
     const failed = boardStation("prs", "Pull requests", [], { frame: { kind: "loop-failing", detail: "Its loop threw." } })
     const upkeep = boardStation("upkeep", "Upkeep", [], { icon: "wrench", actions: [{ name: "fix", title: "Fix in Upkeep", takesInput: true, offers: "station-failure" }] })
     const dispatched: [string, string, object][] = []
-    const state = withStations([failed, upkeep], [{ stationId: "prs", pinned: "brian@dev-brian", declared: "brian@dev-brian" }])
+    const state = withStations([failed, upkeep], [{ stationId: "prs", machineId: "brian@dev-brian", isThisMachine: false, pinned: "brian@dev-brian", declared: "brian@dev-brian" }])
     const client = createFakeTendClient(state, {
       dispatchAction: async (stationId, action, input) => {
         dispatched.push([stationId, action, input])

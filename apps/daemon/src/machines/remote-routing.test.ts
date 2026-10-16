@@ -3078,7 +3078,7 @@ test("a peer's read, action, stream and upload cross the channel with no relay",
     stateDirectory: join(root, "reading"),
   })
   const { localCalls, merger, remote, remoteCalls, routed } = world({ stream: true })
-  const readingServer = await startDaemonServer({
+  const readingServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
