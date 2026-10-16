@@ -207,8 +207,9 @@ Backlog looked; the note is then held for it.
 Review rulings, 2026-10-16 (Brian's reviewers): who heard a note is kept
 in Backlog's own record, never read only from a mailbox that trims heard
 mail; a held note is sent as its holder's turn starts (a wait on that turn,
-not a faster pass); a note whose sender is deleted lands on the ticket
-signed "— through Tend"; a note that becomes a comment is withdrawn from
+not a faster pass); a note whose sender is deleted is held for live
+holders like any note, and only when it becomes a comment (every holder
+archived) is it signed "— through Tend"; a note that becomes a comment is withdrawn from
 archived holders' mailboxes, and its standing sender is told by a
 `when: "running"` steer, never woken.
 

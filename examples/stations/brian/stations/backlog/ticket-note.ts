@@ -95,7 +95,7 @@ const tell = async (world: NoteWorld, telling: Telling, note: TicketNote, id: st
   if (telling.kind === "sender") await world.tell(telling.sessionId, toldOf(note), `${id}-commented`)
 }
 
-type Facts = Holders & { id: string; note: TicketNote; source: string; read: Read; sender: SenderState }
+type Facts = Holders & { id: string; note: TicketNote; source: string; read: Read }
 
 type Step =
   | { kind: "answer"; noted: Noted }
@@ -134,8 +134,6 @@ const NOTE = notes.table<Step>([
   notes.branch("heard", [notes.check("isHeld", "no session holds the ticket", (f) => f.live.length > 0), notes.check("isHeardByAll", "a holder has not been handed the note yet", (f) => f.live.every(isSpoken))], (f) => ({ kind: "answer", noted: { outcome: "mailed", to: heardByOf(f) } })),
   notes.branch("worked", [notes.check("isWorked", "no working session holds the ticket without the note", (f) => toMailOf(f).length > 0), notes.check("isChecked", "the ticket could not be read for this note's comment", isChecked)], (f) => ({ kind: "mail", to: toMailOf(f), unheard: unheardOf(f), absent: absentOf(f) })),
   notes.branch("unchecked", [notes.check("isWorked", "no working session holds the ticket without the note", (f) => toMailOf(f).length > 0)], (f) => ({ kind: "retry", why: `${f.note.ticket} could not be read to see whether this note is already on it: ${whyOf(f.read)}` })),
-  notes.branch("orphaned", [notes.check("isSenderGone", "the note's sender still stands", (f) => f.sender === "gone"), notes.check("isUnheard", "a holder heard the note", (f) => heardByOf(f).length === 0), notes.guard("isRead", "the source could not read the ticket", (f): f is Facts & { read: { kind: "read" } } => f.read.kind === "read")], (f) => ({ kind: "comment", ticket: f.read.ticket })),
-  notes.branch("orphanedHeard", [notes.check("isSenderGone", "the note's sender still stands", (f) => f.sender === "gone"), notes.check("isHeardByOne", "no holder was handed the note", (f) => heardByOf(f).length > 0)], (f) => ({ kind: "answer", noted: { outcome: "mailed", to: heardByOf(f) } })),
   notes.branch("waiting", [notes.check("isWaitedOn", "no session holds the ticket", (f) => f.live.length > 0)], (f) => ({ kind: "hold", for: unheardOf(f), absent: absentOf(f) })),
   notes.branch("heardBeforeLeaving", [notes.check("isHeardByOne", "no holder that left was handed the note", (f) => heardByOf(f).length > 0)], (f) => ({ kind: "answer", noted: { outcome: "mailed", to: heardByOf(f) } })),
   notes.branch("unheld", [notes.guard("isRead", "the source could not read the ticket", (f): f is Facts & { read: { kind: "read" } } => f.read.kind === "read")], (f) => ({ kind: "comment", ticket: f.read.ticket })),
@@ -163,8 +161,8 @@ const holdersOf = async (world: NoteWorld, id: string, note: TicketNote): Promis
   return { live: holders.filter((holder) => !holder.peer.archived), gone: holders.filter((holder) => holder.peer.archived) }
 }
 
-const isReadNeeded = (seen: Holders, sender: SenderState): boolean =>
-  toMailOf(seen).length > 0 || ((seen.live.length === 0 || sender === "gone") && heardByOf(seen).length === 0)
+const isReadNeeded = (seen: Holders): boolean =>
+  toMailOf(seen).length > 0 || (seen.live.length === 0 && heardByOf(seen).length === 0)
 
 const senderStateOf = async (world: NoteWorld, sender: NoteSender): Promise<SenderState> => {
   if (sender.kind === "unknown") return "unknown"
@@ -172,15 +170,14 @@ const senderStateOf = async (world: NoteWorld, sender: NoteSender): Promise<Send
 }
 
 const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<Facts> => {
-  const sender = await senderStateOf(world, note.sender)
   const seen = await holdersOf(world, id, note)
-  if (!isReadNeeded(seen, sender)) return { id, note, source: world.source, ...seen, read: UNASKED, sender }
+  if (!isReadNeeded(seen)) return { id, note, source: world.source, ...seen, read: UNASKED }
   const read = await readOf(world, note.ticket)
-  return { id, note, source: world.source, ...(await holdersOf(world, id, note)), read, sender }
+  return { id, note, source: world.source, ...(await holdersOf(world, id, note)), read }
 }
 
-const signerOf = async (world: NoteWorld, f: Facts): Promise<Signer> =>
-  f.sender === "gone" ? { kind: "tend" } : { kind: "sender", from: f.note.from, project: await world.projectOf(f.note.from) }
+const signerOf = async (world: NoteWorld, note: TicketNote, sender: SenderState): Promise<Signer> =>
+  sender === "gone" ? { kind: "tend" } : { kind: "sender", from: note.from, project: await world.projectOf(note.from) }
 
 const mailedOf = async (world: NoteWorld, id: string, note: TicketNote, step: Extract<Step, { kind: "mail" }>): Promise<NoteStanding> => {
   const { to, unheard, absent } = step
@@ -204,14 +201,16 @@ const run = async (world: NoteWorld, f: Facts, step: Step): Promise<NoteStanding
     case "hold": return { kind: "held", for: step.for.map((holder) => holder.callsign), awaiting: step.absent.map((holder) => holder.id) }
     case "retry": return { kind: "pending", why: step.why }
     case "mail": return mailedOf(world, id, note, step)
-    case "comment":
+    case "comment": {
       for (const holder of f.gone.filter((gone) => gone.hearing === "unspoken")) {
         await world.withdraw(holder.peer, id)
         await world.hearings.withdrawn(id, holder.peer.id)
       }
-      await world.comment(step.ticket.id, commentOf(id, note, await signerOf(world, f)))
-      await tell(world, tellingOf(note.sender, f.sender), note, id)
+      const sender = await senderStateOf(world, note.sender)
+      await world.comment(step.ticket.id, commentOf(id, note, await signerOf(world, note, sender)))
+      await tell(world, tellingOf(note.sender, sender), note, id)
       return { kind: "answered", answer: { result: { outcome: "commented", ticket: note.ticket } } }
+    }
   }
 }
 

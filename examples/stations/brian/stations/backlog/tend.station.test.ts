@@ -1570,13 +1570,31 @@ test("a held note whose holder is archived before it runs lands on the ticket, s
   expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
 })
 
-test("a held note whose sender is deleted lands on the ticket signed only through Tend, and nobody is mailed", async () => {
+test("a held note whose sender is deleted is still held for its holder, and is mailed when the holder runs on its own", async () => {
   const f = await fixture()
   f.elsewhere.push({ ...workerOn("w-parked", "THE-1", "idle"), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
   expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-parked"] })
+  f.deleteSession("s-sender")
+  await f.loop()
   await f.loop()
   expect(commentBodies(f)).toEqual([])
+  expect(f.mail).toEqual([])
+  f.startTurn("w-parked")
+  await f.loop()
+  expect(f.mail).toEqual([expect.objectContaining({ id: "w-parked", body: expect.stringContaining(NOTE) })])
+  expect(commentBodies(f)).toEqual([])
+})
+
+test("a held note whose sender is deleted lands on the ticket once every holder is archived, signed only through Tend", async () => {
+  const f = await fixture()
+  const parked = (archived: boolean): SessionPeer => ({ ...workerOn("w-parked", "THE-1", "idle"), refs: [AT_BACKLOG("THE-1"), DEADLINES], archived })
+  f.elsewhere.push(parked(false))
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-parked"] })
   f.deleteSession("s-sender")
+  await f.loop()
+  expect(commentBodies(f)).toEqual([])
+  f.elsewhere.splice(0, 1, parked(true))
+  await f.loop()
   await f.loop()
   expect(commentBodies(f)).toEqual([expect.stringContaining(NOTE)])
   expect(commentBodies(f)[0]).toContain("\n— through Tend\n")

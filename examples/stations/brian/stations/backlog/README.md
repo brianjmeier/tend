@@ -290,8 +290,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   trims heard mail, has heard it. A note held for holders waits on each
   one's turn (`sessions.await` until `running`) and is sent as that turn
   starts, still `when: "running"`; the pass only re-arms the wait. A note
-  whose sender is deleted (`session-not-found`) is not held for anyone: it
-  lands on the ticket signed `— through Tend`. When a note becomes a
+  whose sender is deleted (`session-not-found`) is held for live holders
+  like any other; when it becomes a comment it is signed `— through Tend`. When a note becomes a
   comment, Backlog first takes it back (`sessions.withdrawMail`) from the
   mailbox of every archived holder that never heard it, and then tells
   a standing sender by a `when: "running"` steer; a sender not running is
