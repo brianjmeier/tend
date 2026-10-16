@@ -413,6 +413,15 @@ test("under one row, the rows the author placed by `parent` and the live childre
   expect(section?.rows[0]?.children?.map(row => row.name)).toEqual(["Roster first", "Placed A", "Roster second", "Placed B"])
 })
 
+test("an authored row naming another station's desk opens that station's desk", () => {
+  const c = station("workers", "Workers", [session("w", "worker")])
+  const [section] = sidebarSections({ ...sidebarInputs, stations: [{ ...c, presentation: { navigation: { label: "Workers", rows: [
+    { id: "project:p1", title: "Deadlines", target: { station: "backlog", desk: "project:p1" } },
+    { id: "own", title: "Own desk", target: { desk: "own" } },
+  ] } } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+  expect(section?.rows.map(row => [row.name, row.tab])).toEqual([["Deadlines", "d:backlog/project:p1"], ["Own desk", "d:workers/own"]])
+})
+
 test("authored navigation keeps a child visible when its parent is filtered out", () => {
   const c = station("custom", "Custom", [session("p", "parent"), session("c", "child", { parentId: "p" })])
   const [section] = sidebarSections({ ...sidebarInputs, stations: [{ ...c, presentation: { navigation: { label: "Custom", rows: [{ id: "c", title: "Child", target: { session: "c" } }] } } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })

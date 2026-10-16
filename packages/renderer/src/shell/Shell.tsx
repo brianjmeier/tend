@@ -177,6 +177,7 @@ import {
   emptyTab,
   HOME_TAB,
   pageTab,
+  rowTargetTab,
   sessionDeskTab,
   sessionOfTab,
   sessionTab,
@@ -1359,7 +1360,7 @@ export function Shell({
       case "desk": {
         const presentation = stationsById.get(tabRef.stationId)?.presentation
         const row = [...(presentation?.navigation?.rows ?? []), ...(presentation?.search?.flatMap((section) => section.rows) ?? [])].find(
-          (row) => "desk" in row.target && row.target.desk === tabRef.key,
+          (row) => rowTargetTab(tabRef.stationId, row.target) === deskTab(tabRef.stationId, tabRef.key),
         )
         const of = sessionOfKey(tabRef.key) ?? tabRef.key
         const session = sessionsById.get(of)?.session

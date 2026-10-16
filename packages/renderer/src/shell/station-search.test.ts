@@ -13,6 +13,8 @@ const world: PaletteWorld = { stations: [{ id: "arbitrary", title: "Docs", draw:
 
 test("a search catalog is independent of sidebar navigation and opaque draws", () => {
   expect(paletteSections("registry", world)[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:arbitrary/one" })
+  const elsewhere = { ...world.stations[0]!, presentation: { search: [{ label: "Documents", rows: [{ id: "far", title: "Far desk", target: { station: "backlog", desk: "project:p1" } }] }] } }
+  expect(paletteSections("far", { ...world, stations: [elsewhere] })[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:backlog/project:p1" })
   expect(paletteSections("pinned", world)).toEqual([])
   expect(paletteSections("secret", world)).toEqual([])
 })
@@ -32,7 +34,8 @@ test("title matches rank before incidental metadata matches with stable ties", (
 test("search catalogs validate targets, keywords, previews and duplicate IDs", () => {
   expect(validPresentation({ search: catalog })).toBe(true)
   const row = catalog[0]!.rows[0]!
-  for (const broken of [{ keywords: [5] }, { target: { desk: "x", session: "s" } }, { preview: { fields: [null] } }, { preview: { fields: [{ label: "Owner", value: 8 }] } }]) {
+  expect(validPresentation({ search: [{ label: "Docs", rows: [{ ...row, target: { station: "backlog", desk: "project:p1" } }] }] })).toBe(true)
+  for (const broken of [{ keywords: [5] }, { target: { desk: "x", session: "s" } }, { target: { station: "backlog", session: "s" } }, { target: { station: 3, desk: "x" } }, { preview: { fields: [null] } }, { preview: { fields: [{ label: "Owner", value: 8 }] } }]) {
     expect(validPresentation({ search: [{ label: "Docs", rows: [{ ...row, ...broken }] }] })).toBe(false)
   }
   expect(validPresentation({ search: [{ label: "Docs", rows: [row, row] }] })).toBe(false)
