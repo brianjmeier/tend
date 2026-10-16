@@ -190,6 +190,26 @@ describe("the background teardown meeting the hooks", () => {
 		expect(discarded).toEqual(["k"]);
 	});
 
+	test("deletes that arrive together wait only for their own clone in hand, and every clone goes", async () => {
+		const { lifecycle, discarded, roster, tend, settled, cleanedUp, holdNextRemoval } = await standing(
+			[entry("a", { sessionId: "sess-a" }), entry("b", { sessionId: "sess-b" })],
+			(slot, discard) => (discard ? null : dirtyFor(slot)),
+		);
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-a") }, { sessions: [] });
+		const { reached, release } = holdNextRemoval();
+		await lifecycle.reconcileCleanup(tend, [], await roster.entries());
+		await reached;
+		let aDeleted = false;
+		const deletingA = lifecycle.remove(tend, { reason: "delete", session: gone("sess-a") }, { sessions: [] }).then(() => { aDeleted = true; });
+		await lifecycle.remove(tend, { reason: "delete", session: gone("sess-b") }, { sessions: [] });
+		expect(aDeleted).toBe(false);
+		release();
+		await deletingA;
+		await settled();
+		await cleanedUp();
+		expect([...discarded].sort()).toEqual(["a", "b"]);
+	});
+
 	test("a Worker that leaves the board while the run is busy is torn down in that same run", async () => {
 		const { lifecycle, removed, roster, tend, settled, holdNextRemoval } = await standing([entry("a", { sessionId: "sess-a" }), entry("b", { sessionId: "sess-b" })]);
 		await lifecycle.remove(tend, { reason: "archive", session: here("sess-a") }, { sessions: [here("sess-a"), here("sess-b")] });
