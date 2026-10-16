@@ -9,6 +9,7 @@ export type LinearOptions = {
   runner: ManagedCommandRunner
   team: string
   now: () => number
+  log: (line: string) => void
 }
 
 export const TEAM_FACTS_TTL_MS = 60 * 60 * 1_000
@@ -308,10 +309,11 @@ const isNotFound = (error: unknown) => isRecord(error) && typeof error.message =
 const refusalOf = (errors: unknown[]): Error =>
   errors.length > 0 && errors.every(isNotFound) ? new TicketNotFound(`Linear refused: ${messageOf(errors)}`) : new Error(`Linear refused: ${messageOf(errors)}`)
 
-export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource => {
+export const linearSource = ({ runner, team, now, log }: LinearOptions): TicketSource => {
   const uuids = new Map<string, string>()
   let facts: { readAt: number; team: TeamFacts } | null = null
   let indexed: { readAt: number; index: TicketIndex } | null = null
+  let wasCapped = false
 
   const api = async (query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const argv = ["linear", "api", query, "--variables-json", JSON.stringify(variables)]
@@ -386,6 +388,9 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     const filter = { team: { key: { eq: team } }, or: [{ state: { type: { nin: CLOSED_TYPES } } }, { completedAt: { gte: since } }, { canceledAt: { gte: since } }] }
     const found: Indexed[] = []
     await pages(INDEX_QUERY, filter, (node) => { found.push(...decodeIndexed(node)) }, () => found.length >= INDEX_AT_MOST)
+    const capped = found.length >= INDEX_AT_MOST
+    if (capped && !wasCapped) log(`Linear's index of team ${team} reached its cap of ${INDEX_AT_MOST} open or lately closed tickets; a ticket past it is filed by no project until fewer stand.`)
+    wasCapped = capped
     indexed = { readAt: now(), index: indexOf(key, facets.projects, found.slice(0, INDEX_AT_MOST)) }
     return indexed.index
   }

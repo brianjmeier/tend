@@ -5,7 +5,7 @@ import { isRecord } from "../lib/decode"
 import type { ManagedCommandRunner } from "../lib/managed-command"
 import { DEFAULT_FILTER, TicketNotFound, type Filter, type Patch, type Ticket } from "./contract"
 import { filterOf } from "./linear-filter"
-import { decodeTicket, INDEX_TTL_MS, linearSource, TEAM_FACTS_TTL_MS } from "./linear"
+import { decodeTicket, INDEX_AT_MOST, INDEX_TTL_MS, linearSource, TEAM_FACTS_TTL_MS } from "./linear"
 import pages from "./fixtures/issues-page.json"
 import search from "./fixtures/search.json"
 import team from "./fixtures/team.json"
@@ -56,10 +56,12 @@ const linear = (answers: Partial<Record<string, (variables: Record<string, unkno
       return { exitCode: 0, stdout: JSON.stringify(answer), stderr: "" }
     },
   }
-  const source = linearSource({ runner, team: "THE", now: () => now })
+  const logged: string[] = []
+  const source = linearSource({ runner, team: "THE", now: () => now, log: (line) => { logged.push(line) } })
   return {
     source,
     calls,
+    logged,
     ops: () => calls.map((call) => call.op),
     last: (op: string) => calls.filter((call) => call.op === op).at(-1)?.variables,
     wait: (ms: number) => { now += ms },
@@ -213,6 +215,31 @@ describe("the index other stations file a ticket's project by", () => {
     expect(world.ops().filter((op) => op === "BacklogIndex")).toHaveLength(2)
     const refused = linear({ BacklogIndex: () => ({ errors: [{ message: "Query too complex" }], data: null }) })
     await expect(refused.source.index()).rejects.toThrow("Linear refused: Query too complex")
+  })
+
+  test("past its cap the index stops reading, says so in one line while it stays there, and a ticket past it is one the index does not know", async () => {
+    let open = INDEX_AT_MOST + 1
+    const world = linear({
+      BacklogIndex: (variables) => {
+        const from = variables.after === null ? 0 : Number(variables.after)
+        const nodes = Array.from({ length: Math.max(0, Math.min(250, open - from)) }, (_, at) => indexed(`THE-${from + at + 1}`, null))
+        return page(nodes, from + nodes.length < open ? String(from + nodes.length) : null)
+      },
+    })
+    const capped = await world.source.index()
+    expect(capped.tickets).toHaveLength(INDEX_AT_MOST)
+    expect(capped.tickets.some((ticket) => ticket.key === `THE-${INDEX_AT_MOST + 1}`)).toBe(false)
+    expect(world.logged).toEqual([`Linear's index of team THE reached its cap of ${INDEX_AT_MOST} open or lately closed tickets; a ticket past it is filed by no project until fewer stand.`])
+    world.wait(INDEX_TTL_MS)
+    await world.source.index()
+    expect(world.logged).toHaveLength(1)
+    open = 10
+    world.wait(INDEX_TTL_MS)
+    await world.source.index()
+    open = INDEX_AT_MOST + 1
+    world.wait(INDEX_TTL_MS)
+    await world.source.index()
+    expect(world.logged).toHaveLength(2)
   })
 })
 

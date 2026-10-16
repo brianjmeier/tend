@@ -153,7 +153,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"), { next: profile.execution.newId, file: mailboxFiles })
   const deskTicketsHeld = deskTickets(now, DESK_TICKETS_FRESH_MS)
-  const sourceOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now }) : seams.tickets(tend))
+  const logLine = (line: string) => console.error(`[${stationId}] ${line}`)
+  const sourceOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now, log: logLine }) : seams.tickets(tend))
   const ticketsOf = (tend: BacklogTend): TicketSource => forgettingDeskTickets(sourceOf(tend), deskTicketsHeld)
 
   const store: Store = makeStore(backlogIo({ settings, newId: profile.execution.newId, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
@@ -295,7 +296,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     tell: telling === "in-call" ? toldInCall : tellRunning(tend),
   })
   const notes = createNoteTaker()
-  const logLine = (line: string) => console.error(`[${stationId}] ${line}`)
   const noteHearings = noteHearingsFile(join(dirname(settings.statePath), NOTE_HEARINGS_FILE), logLine)
   const deskPeerOf = (peer: SessionPeer): DeskPeer => ({ id: peer.id, callsign: peer.callsign, displayName: peer.displayName, refs: peer.refs, station: peer.station, archived: peer.archived, status: peer.glance?.status ?? null })
   const projectWithId = async (id: string): Promise<Project | null> => (await projectIndexNow()).projectWithId(id) ?? projects().find((project) => project.id === id) ?? null
