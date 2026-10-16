@@ -38,7 +38,7 @@ import { projectSnapshot, withConversationRun, type StationRecord } from "../sta
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { MAIL_TAIL } from "../state/mail-tail"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
-import { isTurnNotRunning, type Terminal } from "../../../../packages/tend/src/index"
+import { isTurnNotRunning, TurnNotRunning, type Terminal } from "../../../../packages/tend/src/index"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
@@ -129,7 +129,7 @@ const hostingWith = (mailRelations: HostingPort["mailRelations"]): HostingPort =
   mailRelations,
 })
 
-const openWorld = async (): Promise<World> => {
+const openWorld = async (reported: string[] = []): Promise<World> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-mail-"))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
 
@@ -143,6 +143,7 @@ const openWorld = async (): Promise<World> => {
     writer,
     socketPath: "/tmp/test-tend-mail.sock",
     clock: { now: () => MAIL_CLOCK_AT, ...timers },
+    report: (message) => { reported.push(message) },
   })
   host.registerAdapter("workers", fake.terminal)
   host.registerAdapter("planner", fake.terminal)
@@ -1018,6 +1019,37 @@ describe("a send that reaches only a running turn", () => {
     await world.host.mailDelivery.settled()
 
     expect(spoken).toEqual([expect.objectContaining({ id, delivery: "steer", when: "running" })])
+  })
+
+  test("refused at hand-over because the turn ended there, it is recorded as refused, logs no failure, and is handed once a turn runs", async () => {
+    const reported: string[] = []
+    const world = await openWorld(reported)
+    const { id } = await world.host.verbsFor("planner").spawn({ displayName: "Planner lane", launch: { executable: "pi" } })
+    await becomeConversation(world, id, { status: "running", revision: 4 })
+    const spoken: Spoken[] = []
+    let isEnded = true
+    world.host.wireConversations({
+      revive: async () => { throw new Error("a running-only send never revives") },
+      deliverMail: async (recipientId: string, message: string, delivery: string, when: string) => {
+        if (isEnded) throw new TurnNotRunning(recipientId)
+        spoken.push({ id: recipientId, message, delivery, when })
+        return { spoken: Promise.resolve() }
+      },
+      canSteer: () => true,
+    } as never)
+
+    await world.host.verbsFor("backlog").send({ id, body: "a note", delivery: "steer", when: "running", requestId: "note-1" }, STATION_CLOSURE)
+    await world.host.mailDelivery.settled()
+
+    expect(reported).toEqual([])
+    expect(spoken).toEqual([])
+
+    isEnded = false
+    await becomeConversation(world, id, { status: "running", revision: 5 })
+    await world.host.mailDelivery.settled()
+
+    expect(spoken).toEqual([expect.objectContaining({ id, when: "running" })])
+    expect(reported).toEqual([])
   })
 
   test("a send that names no when is refused, for every caller — there is no default", async () => {

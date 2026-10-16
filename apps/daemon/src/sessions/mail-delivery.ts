@@ -16,6 +16,7 @@ import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
 import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
+import { isTurnNotRunning } from "../../../../packages/tend/src/turn-running"
 import { mailDeliveryText, type MailHeader, type HeaderSender, type MailVia, type Presser } from "../../../../packages/protocol/src/conversation-pages"
 
 export type HandedMail = { readonly spoken: Promise<void> }
@@ -196,6 +197,7 @@ export const createMailDelivery = (options: {
       handOver(id, through, spoken)
     } catch (error) {
       refused.set(id, session)
+      if (when === "running" && isTurnNotRunning(error)) return false
       throw error
     }
     return true
