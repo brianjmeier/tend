@@ -444,9 +444,9 @@ const asksPantry = async (f: Awaited<ReturnType<typeof fixture>>, requests: Requ
   let arrived: () => void = () => {}
   const asked = new Promise<void>((resolve) => { arrived = resolve })
   f.tend.requests = { ...boundary, open: async (input) => { const opened = await boundary.open(input); if (input.kind === "lease") arrived(); return opened } }
-  const outcome = f.invoke("database", { mode: "isolated" }, agentCaller(sessionId)).then(() => "returned", (error: Error) => error.message)
+  const outcome = f.invoke("database", { mode: "isolated", needs: "auth" }, agentCaller(sessionId)).then(() => "returned", (error: Error) => error.message)
   expect(await Promise.race([outcome, asked.then(() => "asked")])).toBe("asked")
-  expect(requests.props("pantry").requests.filter((request) => request.kind === "lease")).toMatchObject([{ input: { source: join(checkout, "supabase"), mode: "isolated" } }])
+  expect(requests.props("pantry").requests.filter((request) => request.kind === "lease")).toMatchObject([{ input: { source: join(checkout, "supabase"), mode: "isolated", needs: "auth" } }])
   await requests.handle("pantry").settle({ id: leaseRequestId("isolated", sessionId), refusal: "Pantry runs its 15 databases." })
   const settled = outcome.then(() => undefined, () => undefined)
   await Promise.race([f.stationIo.clock.whenPending((pending) => pending.length > 0), settled])
@@ -462,6 +462,16 @@ test("a fixer that moved from PRs to Workers gets its database: its Workers reco
   await prs.mutate(() => ({ entries: [f.entry("moved", f.shared.id, { mode: "isolated", cwd: f.checkout, repository: "monorepo", branch: "fix-3889" })], result: undefined }))
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   await asksPantry(f, requests, f.shared.id, f.checkout)
+})
+
+test("a database asked for without saying what it needs is refused before Pantry hears of it", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+  const f = await fixture(profile)
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  f.tend.requests = requests.handle("workers")
+  await expect(f.invoke("database", { mode: "shared" }, agentCaller(f.shared.id))).rejects.toThrow("Choose what the database needs: db, auth or full.")
+  expect(requests.props("pantry").requests).toEqual([])
 })
 
 test("a Worker in a clone no record names still gets its database: the checkout's own metadata names it", async () => {
@@ -499,13 +509,13 @@ test("a Worker whose shared checkout cannot share its database is stood in its o
   const f = await fixture(profile, undefined, undefined, { commands: () => git, workspacesFor: () => workspaces })
   await f.roster.mutate((entries) => ({ entries: [...entries, f.entry("nob", f.unrostered.id, { mode: "shared", cwd: f.checkout })], result: undefined }))
   const write = databaseWritesOf(profile, environment)
-  await configureClone(write, f.shared.id, f.checkout, monorepo, "l-1", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
+  await configureClone(write, f.shared.id, f.checkout, monorepo, "l-1", { needs: "full", apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   const boundary = requests.handle("workers")
   let arrived: () => void = () => {}
   const asked = new Promise<void>((resolve) => { arrived = resolve })
   f.tend.requests = { ...boundary, open: async (input) => { const opened = await boundary.open(input); if (input.kind === "lease") arrived(); return opened } }
-  const outcome = f.invoke("database", { mode: "isolated" }, agentCaller(f.unrostered.id))
+  const outcome = f.invoke("database", { mode: "isolated", needs: "auth" }, agentCaller(f.unrostered.id))
   await asked
   const stood = (await f.roster.entries()).find((candidate) => candidate.sessionId === f.unrostered.id)!
   expect(stood.workspace).toEqual({ mode: "isolated", cwd: "/clones/own", repository: "monorepo", branch: "feat/x" })
@@ -530,7 +540,7 @@ test("an unreadable PRs roster on a fresh Workers activation preserves its activ
   }], result: undefined }))
   writeFileSync(join(clone, ".env"), "OTHER=1\n")
   const writes = databaseWritesOf(profile, environment)
-  await configureClone(writes, "reviewer", clone, monorepo, "a", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
+  await configureClone(writes, "reviewer", clone, monorepo, "a", { needs: "full", apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
   const leased = readFileSync(join(clone, ".env"), "utf8")
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   chmodSync(join(root, "roster.json"), 0o000)
@@ -560,7 +570,7 @@ test("Workers' own card wears the persisted restore warning after reactivation a
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   const writes = databaseWritesOf(profile, environment)
   writeFileSync(join(f.clone, ".env"), "OTHER=1\n")
-  await configureClone(writes, f.isolated.id, f.clone, monorepo, "a", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
+  await configureClone(writes, f.isolated.id, f.clone, monorepo, "a", { needs: "full", apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
   chmodSync(join(f.clone, ".env"), 0o400)
   f.tend.requests = requests.handle("workers")
   await f.invoke("releaseDatabase", {}, agentCaller(f.isolated.id))

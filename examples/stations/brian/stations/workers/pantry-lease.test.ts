@@ -36,7 +36,7 @@ const world = async () => {
 	const driver: SupabaseDriver = {
 		bringUp: async (_workdir, project) => {
 			started.push(project);
-			return { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
+			return { needs: "full" as const, apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
 		},
 		stop: async () => {},
 		strays: async () => [],
@@ -92,7 +92,7 @@ const world = async () => {
 test("a Worker's database: Pantry starts one with the Worker as holder, the clone's .env carries the lease, and the archive gives it back", async () => {
 	const w = await world();
 
-	const answer = await w.databases.ask(w.tend, "worker-a", "worker-a name", "shared");
+	const answer = await w.databases.ask(w.tend, "worker-a", "worker-a name", "shared", "full");
 
 	expect(answer).toMatchObject({ state: "ready", lease: "l-2", instance: "1", mode: "shared", configured: { file: ".env" } });
 	expect(w.started).toEqual(["pantry-1"]);
@@ -115,12 +115,12 @@ test("two Workers standing in one checkout share one database and one file, and 
 	const w = await world();
 	w.stand("worker-b");
 
-	const first = await w.databases.ask(w.tend, "worker-a", "worker-a name", "shared");
+	const first = await w.databases.ask(w.tend, "worker-a", "worker-a name", "shared", "full");
 	expect(first).toMatchObject({ state: "ready", mode: "shared" });
 	const leased = await w.env();
 	expect(leased).toContain("# tend pantry lease l-2");
 
-	const second = await w.databases.ask(w.tend, "worker-b", "worker-b name", "shared");
+	const second = await w.databases.ask(w.tend, "worker-b", "worker-b name", "shared", "full");
 	expect(second).toMatchObject({ state: "ready", mode: "shared" });
 	expect(second.text).toContain("the database every Worker standing in this checkout uses");
 	expect(await w.env()).toBe(leased);

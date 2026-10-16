@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { monorepo } from "./database-adapters/monorepo";
-import { databaseConfigDrift, planDatabaseConfig, writeDatabaseConfig } from "./database-config";
+import { databaseConfigDrift, planDatabaseConfig, restoreDatabaseConfig, writeDatabaseConfig } from "./database-config";
 import type { ManagedCommandRunner } from "./managed-command";
 
-const CONNECT = { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon-1", serviceRoleKey: "service-1" };
+const CONNECT = { needs: "full" as const, apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon-1", serviceRoleKey: "service-1" };
 
 const runner: ManagedCommandRunner = {
 	run: async (argv, options) => {
@@ -72,6 +72,21 @@ describe("pointing a clone at a Pantry database", () => {
 		expect(lines).toContain("SUPABASE_SERVICE_ROLE_KEY=service-1");
 		expect(lines.filter((line) => line.startsWith("SUPABASE_URL="))).toEqual(["SUPABASE_URL=http://127.0.0.1:55021"]);
 		expect(lines.some((line) => line.includes("old-1") || line.includes("54322"))).toBe(false);
+	});
+
+	test("a db database writes the database keys and puts the API keys back to what the person had, so .env never names a kong that is not running", async () => {
+		const root = await scratch();
+		await writeFile(join(root, ".env"), "OPENAI_API_KEY=sk-mine\nSUPABASE_URL=https://staging.example.test\n");
+		const full = await applyDatabaseConfig(root, monorepo, "lease-1", CONNECT);
+		expect((await readFile(join(root, ".env"), "utf8"))).toContain("SUPABASE_URL=http://127.0.0.1:55021");
+		const db = await applyDatabaseConfig(root, monorepo, "lease-2", { needs: "db", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55122/postgres" }, full.baseline);
+		const lines = (await readFile(join(root, ".env"), "utf8")).trimEnd().split("\n");
+		expect(db.configured.keys).toEqual(["DB_SSL", "SUPABASE_DB_URL", "SUPABASE_DB_MIGRATION_URL", "SUPABASE_DB_APP_URL", "SUPABASE_APP_USER_PASSWORD"]);
+		expect(lines).toContain("SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:55122/postgres");
+		expect(lines.filter((line) => line.startsWith("SUPABASE_URL="))).toEqual(["SUPABASE_URL=https://staging.example.test"]);
+		expect(lines.some((line) => line.includes("55021") || line.startsWith("SUPABASE_ANON_KEY=") || line.startsWith("SUPABASE_SERVICE_ROLE_KEY="))).toBe(false);
+		await restoreDatabaseConfig(db.baseline);
+		expect(await readFile(join(root, ".env"), "utf8")).toBe("OPENAI_API_KEY=sk-mine\nSUPABASE_URL=https://staging.example.test\n");
 	});
 
 	test("a clone with no .env gets one holding only the lease", async () => {

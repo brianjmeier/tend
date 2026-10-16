@@ -13,16 +13,18 @@ import {
 	releaseAskOf,
 	renewAskOf,
 	troubleTold,
+	apiOf,
 	type Configured,
 	type DatabaseConnect,
 	type Holder,
 	type LeaseAsk,
 	type Leased,
 	type LeaseMode,
+	type Need,
 } from "./lib/pantry-protocol";
 import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
 import { countWord, listOf } from "./lib/text";
-import { projectOf, type SupabaseDriver } from "./kinds/supabase";
+import { NEED_OF, projectOf, type SupabaseDriver } from "./kinds/supabase";
 import { configurationOf, isUsable, leaseAdmissionOf, placementOf, queueDecisionOf, readinessOf, startOf, type LeaseScenario } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
 import type { PantryDraw, PantryEvent, Stray } from "./view";
@@ -35,6 +37,7 @@ export type Instance = {
 	id: string;
 	digest: string;
 	mode: LeaseMode;
+	needs: Need;
 	block: number;
 	workdir: string;
 	state: InstanceState;
@@ -50,6 +53,7 @@ export type Lease = {
 	id: string;
 	instance: string;
 	mode: LeaseMode;
+	needs: Need;
 	holder: Holder;
 	grantedAt: string;
 	renewedAt: string;
@@ -100,10 +104,6 @@ export type PoolDeps = {
 	memory: Pick<Tend["memory"], "ask" | "withdraw">;
 };
 
-/** What one Supabase stack holds running: measured 1.5–2.3 GB across its
- *  containers on dev-brian, with room for its first queries. */
-export const DATABASE_BYTES = 2.5 * 1024 ** 3;
-
 const memoryKeyOf = (instance: string): string => `database ${instance}`;
 
 
@@ -137,7 +137,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const described = (state: PoolState, instance: Instance): string => {
 		const holders = leasesOn(state, instance.id).map((lease) => lease.holder.name);
 		const forWhom = holders.length === 0 ? "" : ` for ${listOf(holders)}`;
-		const port = instance.connect === undefined ? "" : ` on :${new URL(instance.connect.apiUrl).port}`;
+		const port = instance.connect === undefined ? "" : ` on :${new URL(apiOf(instance.connect) ?? instance.connect.dbUrl).port}`;
 		return `the ${instance.mode} database${forWhom}${port}`;
 	};
 	const withInstance = (state: PoolState, id: string, change: (instance: Instance) => Instance): PoolState =>
@@ -172,7 +172,7 @@ export const createPantry = (deps: PoolDeps) => {
 			let change: (held: Instance) => Instance;
 			let text: (whose: string) => string;
 			try {
-				const connect = await deps.driver.bringUp(instance.workdir, projectOf(instance.id), { reset: instance.dirty });
+				const connect = await deps.driver.bringUp(instance.workdir, projectOf(instance.id), { reset: instance.dirty, needs: instance.needs });
 				change = (held) => ({ ...held, state: "ready", connect, dirty: false, error: undefined });
 				text = (whose) => `${sentence(whose)} is up${instance.dirty ? " with its data reset" : ""}.`;
 			} catch (error) {
@@ -193,7 +193,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const startWhenMemoryAllows = async (state: PoolState): Promise<void> => {
 		const due = state.instances.filter((candidate) => candidate.state === "starting" && !jobs.has(candidate.id));
 		for (const instance of due) {
-			const decision = startOf(await deps.memory.ask({ key: memoryKeyOf(instance.id), bytes: DATABASE_BYTES }));
+			const decision = startOf(await deps.memory.ask({ key: memoryKeyOf(instance.id), bytes: NEED_OF[instance.needs].bytes }));
 			if (decision.value === "start") {
 				waitingForMemory.delete(instance.id);
 				startJob(instance);
@@ -259,7 +259,7 @@ export const createPantry = (deps: PoolDeps) => {
 				configured = configuredOf(configuration.result);
 				break;
 		}
-		const answer: Leased = { lease: lease.id, instance: readiness.instance.id, mode: lease.mode, connect: readiness.connection, configured };
+		const answer: Leased = { lease: lease.id, instance: readiness.instance.id, mode: lease.mode, needs: lease.needs, connect: readiness.connection, configured };
 		const isAnswered = await settleOnce(pass.tend.requests, request.id, { result: answer });
 		if (!isAnswered) return released(state, [lease.id], "its request was answered elsewhere");
 		const answered = withLease(state, lease.id, (held) => ({ ...held, configured, request: undefined, renewedAt: iso(now()) }));
@@ -269,7 +269,7 @@ export const createPantry = (deps: PoolDeps) => {
 
 	type PlacementResult = { kind: "wait"; state: PoolState } | { kind: "placed"; state: PoolState; instance: Instance } | { kind: "unprepared"; state: PoolState; error: unknown };
 	const placed = async (state: PoolState, ask: LeaseAsk, digest: string): Promise<PlacementResult> => {
-		const decision = placementOf(state, ask.mode, digest, deps.settings.maxInstances, new Set(jobs.keys()), false).value;
+		const decision = placementOf(state, ask, digest, deps.settings.maxInstances, new Set(jobs.keys()), false).value;
 		if (decision.kind === "reuse") {
 			const shared = decision.instance;
 			const isNewGeneration = leasesOn(state, shared.id).length === 0 && shared.dirty;
@@ -287,7 +287,7 @@ export const createPantry = (deps: PoolDeps) => {
 		const id = deps.newId();
 		const block = freeBlock(room);
 		const workdir = deps.workdirOf(id);
-		const preparing: Instance = { id, digest, mode: ask.mode, block, workdir, state: "preparing", dirty: false, createdAt: iso(now()) };
+		const preparing: Instance = { id, digest, mode: ask.mode, needs: ask.needs, block, workdir, state: "preparing", dirty: false, createdAt: iso(now()) };
 		const recorded = { ...room, instances: [...room.instances, preparing] };
 		await deps.store.write(recorded);
 		try {
@@ -304,7 +304,7 @@ export const createPantry = (deps: PoolDeps) => {
 			const instance = state.instances.find((candidate) => candidate.id === lease.instance);
 			return instance !== undefined && instance.digest === digest && isUsable(instance);
 		};
-		const held = state.leases.find((lease) => isHeldBy(lease, ask.holder, ask.mode) && isOnThisSchema(lease));
+		const held = state.leases.find((lease) => isHeldBy(lease, ask.holder, ask.mode) && lease.needs === ask.needs && isOnThisSchema(lease));
 		if (held === undefined) return { state, lease: null };
 		const lease: Lease = { ...held, request: requestId, configured: undefined, renewedAt: iso(now()) };
 		return { state: withLease(state, held.id, () => lease), lease };
@@ -360,7 +360,7 @@ export const createPantry = (deps: PoolDeps) => {
 			return current;
 		}
 		const at = iso(now());
-		const lease: Lease = { id: `l-${deps.newId()}`, instance: place.instance.id, mode: ask.mode, holder: ask.holder, grantedAt: at, renewedAt: at, request: request.id };
+		const lease: Lease = { id: `l-${deps.newId()}`, instance: place.instance.id, mode: ask.mode, needs: ask.needs, holder: ask.holder, grantedAt: at, renewedAt: at, request: request.id };
 		return progress(pass, { ...place.state, leases: [...place.state.leases, lease] }, lease, request);
 	};
 
@@ -483,9 +483,9 @@ export const createPantry = (deps: PoolDeps) => {
 	const drawOf = (state: PoolState, pending: readonly StationRequest[], strays: Stray[], strayError: string | undefined): PantryDraw => ({
 		max: deps.settings.maxInstances,
 		instances: state.instances.map((instance) => ({
-			id: instance.id, mode: instance.mode, state: instance.state, block: instance.block, dirty: instance.dirty,
+			id: instance.id, mode: instance.mode, needs: instance.needs, state: instance.state, block: instance.block, dirty: instance.dirty,
 			digest: instance.digest.slice(0, 12),
-			...(instance.connect === undefined ? {} : { apiUrl: instance.connect.apiUrl }),
+			...(instance.connect === undefined ? {} : { url: apiOf(instance.connect) ?? instance.connect.dbUrl }),
 			...(instance.idleSince === undefined ? {} : { idleSince: instance.idleSince }),
 			...(instance.stoppedAt === undefined ? {} : { stoppedAt: instance.stoppedAt }),
 			...(instance.error === undefined ? {} : { error: instance.error }),
@@ -497,7 +497,7 @@ export const createPantry = (deps: PoolDeps) => {
 			.flatMap((request) => {
 				try {
 					const ask = leaseAskOf(request.input);
-					return [{ request: request.id, holder: ask.holder.sessionId, name: ask.holder.name, mode: ask.mode, since: request.openedAt }];
+					return [{ request: request.id, holder: ask.holder.sessionId, name: ask.holder.name, mode: ask.mode, needs: ask.needs, since: request.openedAt }];
 				} catch {
 					return [];
 				}
@@ -562,7 +562,7 @@ export const createPantry = (deps: PoolDeps) => {
 			const configuration = configurationOf({ configured: serving.configured, request: requested, requestId: configurationRequestId });
 			return { request: requestId, scenario, at, phase: "configuration" as const, evaluation: explanationOf(configuration) };
 		}
-		const placement = placementOf(prepared.state, ask.mode, prepared.digest, deps.settings.maxInstances, new Set(jobs.keys()), scenario === "capacity-available");
+		const placement = placementOf(prepared.state, ask, prepared.digest, deps.settings.maxInstances, new Set(jobs.keys()), scenario === "capacity-available");
 		const queue = placement.value.kind === "wait" ? explanationOf(queueDecisionOf({ at, openedAt: Date.parse(request.openedAt), maxWaitMs: deps.settings.maxWaitMs })) : null;
 		return { request: requestId, scenario, at, phase: "placement" as const, evaluation: explanationOf(placement), queue };
 	});

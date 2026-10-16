@@ -34,7 +34,7 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 		if (pantry !== null) return pantry;
 		pantry = createPantry({
 			store: createPoolStore(root),
-			driver: createSupabaseDriver(io.commands(tend), { cli: settings.cli, exclude: settings.exclude, wait: io.wait }),
+			driver: createSupabaseDriver(io.commands(tend), { cli: settings.cli, wait: io.wait }),
 			preflight: preflightOf,
 			digest: supabaseDigest,
 			prepare: prepareWorkdir,

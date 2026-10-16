@@ -1,7 +1,7 @@
 import type { MemoryAskAnswer, StationRequest, StationRequestOutcome } from "tend";
 
 import { engineFor, type Gate, type Shown } from "./lib/rules-engine";
-import type { Configured, DatabaseConnect, LeaseMode } from "./lib/pantry-protocol";
+import { covers, NEEDS, type Configured, type DatabaseConnect, type LeaseAsk } from "./lib/pantry-protocol";
 import type { Instance, PoolState } from "./pool";
 
 export const LEASE_SCENARIOS = ["as-listed", "capacity-available"] as const;
@@ -12,7 +12,7 @@ type Placement = { kind: "reuse"; instance: Instance } | { kind: "prepare" } | {
 type PlacementFacts = { shared: Instance | null; hasCapacity: boolean; idle: Instance | null };
 
 const placement = engineFor<PlacementFacts>();
-const hasMatchingSharedDatabase = placement.guard("hasMatchingSharedDatabase", "No shared database has this schema.", (facts): facts is PlacementFacts & { shared: Instance } => facts.shared !== null);
+const hasMatchingSharedDatabase = placement.guard("hasMatchingSharedDatabase", "No shared database has this schema and what it needs.", (facts): facts is PlacementFacts & { shared: Instance } => facts.shared !== null);
 const hasCapacity = placement.check("hasCapacity", "Every database slot is occupied.", (facts) => facts.hasCapacity);
 const hasIdleDatabase = placement.guard("hasIdleDatabase", "No idle shared database can make room.", (facts): facts is PlacementFacts & { idle: Instance } => facts.idle !== null);
 
@@ -28,13 +28,16 @@ const isRunning = (instance: Instance): boolean => instance.state === "starting"
 
 export const placementOf = (
 	state: PoolState,
-	mode: LeaseMode,
+	ask: Pick<LeaseAsk, "mode" | "needs">,
 	digest: string,
 	maxInstances: number,
 	inFlight: ReadonlySet<string>,
 	capacityAvailable: boolean,
 ): Shown<Placement> => {
-	const shared = mode === "shared" ? state.instances.find((instance) => instance.mode === "shared" && instance.digest === digest && isUsable(instance)) ?? null : null;
+	const covering = ask.mode === "shared"
+		? state.instances.filter((instance) => instance.mode === "shared" && instance.digest === digest && isUsable(instance) && covers(instance.needs, ask.needs))
+		: [];
+	const shared = covering.sort((left, right) => Number(isRunning(right)) - Number(isRunning(left)) || NEEDS.indexOf(left.needs) - NEEDS.indexOf(right.needs))[0] ?? null;
 	const hasCapacity = state.instances.filter(isRunning).length < maxInstances || capacityAvailable;
 	const idle = state.instances
 		.filter((instance) => instance.mode === "shared" && instance.state === "ready" && !state.leases.some((lease) => lease.instance === instance.id) && !inFlight.has(instance.id))

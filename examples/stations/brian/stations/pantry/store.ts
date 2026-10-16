@@ -2,7 +2,7 @@
 import { join } from "node:path";
 
 import { isRecord } from "./lib/decode";
-import { holderFrom } from "./lib/pantry-protocol";
+import { holderFrom, isNeed, storedConnectOf, type Need } from "./lib/pantry-protocol";
 import { ensurePrivateDirectory, readPrivateJson, writePrivateJson } from "./lib/private-state";
 import { EMPTY_POOL, KEPT_FROM_THE_START, type Instance, type Lease, type PoolState, type PoolStore } from "./pool";
 import type { PantryEvent } from "./view";
@@ -17,22 +17,36 @@ const isWord = (value: unknown): value is string => typeof value === "string" &&
 const isMode = (value: unknown): boolean => value === "shared" || value === "isolated";
 const isState = (value: unknown): boolean => value === "preparing" || value === "starting" || value === "ready" || value === "stopped" || value === "failed" || value === "removing";
 
-const isInstance = (value: unknown): value is Instance =>
-	isRecord(value) && isWord(value.id) && isWord(value.digest) && isMode(value.mode) && Number.isSafeInteger(value.block) &&
-	isWord(value.workdir) && isState(value.state) && typeof value.dirty === "boolean" && isWord(value.createdAt);
+const needsOf = (value: unknown): Need => {
+	const needs = value === undefined ? "full" : value;
+	if (!isNeed(needs)) throw new Error(SHAPE);
+	return needs;
+};
 
-const isStoredLease = (value: unknown): value is Omit<Lease, "holder"> & { holder: Omit<Lease["holder"], "name"> & { name?: unknown } } =>
-	isRecord(value) && isWord(value.id) && isWord(value.instance) && isMode(value.mode) && isRecord(value.holder) &&
-	isWord(value.holder.station) && isWord(value.holder.sessionId) && isWord(value.grantedAt) && isWord(value.renewedAt);
+const instanceOf = (value: unknown): Instance => {
+	if (!isRecord(value) || !isWord(value.id) || !isWord(value.digest) || !isMode(value.mode) || !Number.isSafeInteger(value.block) ||
+		!isWord(value.workdir) || !isState(value.state) || typeof value.dirty !== "boolean" || !isWord(value.createdAt)) throw new Error(SHAPE);
+	const connect = value.connect === undefined ? undefined : storedConnectOf(value.connect);
+	if (connect === null) throw new Error(SHAPE);
+	const { connect: _stored, ...rest } = value;
+	return { ...rest, needs: needsOf(value.needs), ...(connect === undefined ? {} : { connect }) } as Instance;
+};
+
+const leaseOf = (value: unknown): Lease => {
+	if (!isRecord(value) || !isWord(value.id) || !isWord(value.instance) || !isMode(value.mode) || !isRecord(value.holder) ||
+		!isWord(value.holder.station) || !isWord(value.holder.sessionId) || !isWord(value.grantedAt) || !isWord(value.renewedAt)) throw new Error(SHAPE);
+	const holder = holderFrom({ ...value.holder, station: value.holder.station, sessionId: value.holder.sessionId });
+	return { ...value, needs: needsOf(value.needs), holder } as Lease;
+};
 
 const isEvent = (value: unknown): value is PantryEvent => isRecord(value) && isWord(value.at) && typeof value.text === "string";
 
 export const poolStateOf = (value: unknown): PoolState => {
 	if (!isRecord(value) || !Array.isArray(value.instances) || !Array.isArray(value.leases) || !Array.isArray(value.events)) throw new Error(SHAPE);
-	if (!value.instances.every(isInstance) || !value.leases.every(isStoredLease) || !value.events.every(isEvent)) throw new Error(SHAPE);
+	if (!value.events.every(isEvent)) throw new Error(SHAPE);
 	const since = value.since === undefined ? KEPT_FROM_THE_START : value.since;
 	if (!isWord(since)) throw new Error(SHAPE);
-	return { since, instances: value.instances, leases: value.leases.map((lease) => ({ ...lease, holder: holderFrom(lease.holder) })), events: value.events };
+	return { since, instances: value.instances.map(instanceOf), leases: value.leases.map(leaseOf), events: value.events };
 };
 
 export const createPoolStore = (directory: string): PoolStore => ({

@@ -11,13 +11,26 @@ import { runChecked, type ManagedCommandRunner } from "../lib/managed-command";
 import { troubleTold } from "../lib/pantry-protocol";
 import { causeOf, clip, linesOf, listOf } from "../lib/text";
 import { groupBy } from "../lib/group-by";
-import type { DatabaseConnect } from "../lib/pantry-protocol";
+import type { DatabaseConnect, Need } from "../lib/pantry-protocol";
 import type { Stray } from "../view";
 
 export const PROJECT_LABEL = "com.supabase.cli.project";
 export const projectOf = (instance: string): string => `pantry-${instance}`;
 
-export const DEFAULT_EXCLUDED = ["studio", "postgres-meta", "mailpit", "logflare", "vector", "imgproxy"] as const;
+export const SUPABASE_SERVICES = [
+	"gotrue", "realtime", "storage-api", "imgproxy", "kong", "mailpit", "postgrest",
+	"postgres-meta", "studio", "edge-runtime", "logflare", "vector", "supavisor",
+] as const;
+type Service = typeof SUPABASE_SERVICES[number];
+
+const MIB = 1024 ** 2;
+const AUTH_SET: readonly Service[] = ["kong", "gotrue", "postgrest", "mailpit"];
+
+export const NEED_OF: Record<Need, { kept: readonly Service[]; bytes: number }> = {
+	db: { kept: [], bytes: 512 * MIB },
+	auth: { kept: AUTH_SET, bytes: 768 * MIB },
+	full: { kept: [...AUTH_SET, "realtime"], bytes: 1280 * MIB },
+};
 
 const PORT_LINE = /^(\s*[a-z_]*port\s*=\s*)(\d+)(.*)$/;
 const PROJECT_LINE = /^\s*project_id\s*=/;
@@ -111,22 +124,25 @@ export const prepareWorkdir = async (source: string, workdir: string, project: s
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
-export const connectOf = (status: unknown): DatabaseConnect => {
+export const connectOf = (status: unknown, needs: Need): DatabaseConnect => {
 	const fields = isRecord(status) ? status : {};
+	const named = Object.keys(fields).sort().join(", ") || "nothing";
+	const dbUrl = text(fields.DB_URL);
+	if (dbUrl === undefined) throw new Error(`supabase status did not name the database URL (it named ${named}).`);
+	if (needs === "db") return { needs, dbUrl };
 	const apiUrl = text(fields.API_URL) ?? text(fields.REST_URL)?.replace(/\/rest\/v1\/?$/, "");
 	const anonKey = text(fields.ANON_KEY) ?? text(fields.PUBLISHABLE_KEY);
 	const serviceRoleKey = text(fields.SERVICE_ROLE_KEY) ?? text(fields.SECRET_KEY);
-	const dbUrl = text(fields.DB_URL);
-	if (apiUrl === undefined || anonKey === undefined || serviceRoleKey === undefined || dbUrl === undefined) {
-		throw new Error(`supabase status did not name the API, keys and database URL (it named ${Object.keys(fields).sort().join(", ") || "nothing"}).`);
+	if (apiUrl === undefined || anonKey === undefined || serviceRoleKey === undefined) {
+		throw new Error(`supabase status did not name the API, keys and database URL (it named ${named}).`);
 	}
-	return { apiUrl, dbUrl, anonKey, serviceRoleKey };
+	return { needs, apiUrl, dbUrl, anonKey, serviceRoleKey };
 };
 
 export type { Stray } from "../view";
 
 export type SupabaseDriver = {
-	bringUp(workdir: string, project: string, options: { reset: boolean }): Promise<DatabaseConnect>;
+	bringUp(workdir: string, project: string, options: { reset: boolean; needs: Need }): Promise<DatabaseConnect>;
 	stop(workdir: string, project: string, options: { keepData: boolean }): Promise<void>;
 	strays(held: ReadonlySet<string>): Promise<Stray[]>;
 	stopProject(project: string): Promise<number>;
@@ -139,10 +155,11 @@ const isOlder = (parts: readonly number[], than: readonly number[]): boolean => 
 	return differs !== -1 && parts[differs]! < than[differs]!;
 };
 
-const excludedFor = (version: string, exclude: readonly string[]): readonly string[] => {
+export const excludedFor = (version: string, needs: Need): readonly string[] => {
+	const excluded = SUPABASE_SERVICES.filter((service) => !NEED_OF[needs].kept.includes(service));
 	const parts = /(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number);
-	if (parts === undefined || !isOlder(parts, MAILPIT_SINCE)) return exclude;
-	return exclude.map((name) => (name === "mailpit" ? "inbucket" : name));
+	if (parts === undefined || !isOlder(parts, MAILPIT_SINCE)) return excluded;
+	return excluded.map((name) => (name === "mailpit" ? "inbucket" : name));
 };
 
 const MIGRATION_FILE = /^(\d+)_.*\.sql$/;
@@ -194,12 +211,11 @@ const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const LOG_POLL_MS = 1_000;
 const LOG_GRACE_MS = 2_000;
 
-export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cli: string; exclude: readonly string[]; wait: StationIo["wait"] }): SupabaseDriver => {
+export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cli: string; wait: StationIo["wait"] }): SupabaseDriver => {
 	const supabase = (workdir: string, argv: readonly string[], timeoutMs: number) =>
 		runChecked(runner, [options.cli, ...argv, "--workdir", workdir], { timeoutMs, source: "pantry.supabase" });
-	let excluded: readonly string[] | null = null;
-	const excludedByCli = async (): Promise<readonly string[]> =>
-		excluded ??= excludedFor(await runChecked(runner, [options.cli, "--version"], { source: "pantry.supabase" }), options.exclude);
+	let version: string | null = null;
+	const cliVersion = async (): Promise<string> => version ??= (await runChecked(runner, [options.cli, "--version"], { source: "pantry.supabase" })).trim();
 	const docker = (argv: readonly string[]) => runChecked(runner, ["docker", ...argv], { source: "pantry.docker" });
 	const databaseLogs = async (project: string, signal: AbortSignal): Promise<string> => {
 		while (!signal.aborted) {
@@ -223,23 +239,23 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 	};
 	const containersOf = async (project: string, all: boolean): Promise<string[]> =>
 		linesOf(await docker(["ps", ...(all ? ["-a"] : []), "-q", "--filter", `label=${PROJECT_LABEL}=${project}`]));
-	const status = async (workdir: string): Promise<DatabaseConnect | null> => {
+	const status = async (workdir: string, needs: Need): Promise<DatabaseConnect | null> => {
 		try {
-			return connectOf(JSON.parse(await supabase(workdir, ["status", "-o", "json"], STOP_MS)));
+			return connectOf(JSON.parse(await supabase(workdir, ["status", "-o", "json"], STOP_MS)), needs);
 		} catch {
 			return null;
 		}
 	};
 	return {
-		bringUp: async (workdir, project, { reset }) => {
+		bringUp: async (workdir, project, { reset, needs }) => {
 			try {
-				if ((await status(workdir)) === null) {
-					await start(workdir, project, await excludedByCli());
+				if ((await status(workdir, needs)) === null) {
+					await start(workdir, project, excludedFor(await cliVersion(), needs));
 				}
 				const ids = await containersOf(project, true);
 				if (ids.length > 0) await docker(["update", "--restart=no", ...ids]);
 				if (reset) await supabase(workdir, ["db", "reset"], RESET_MS);
-				const connect = await status(workdir);
+				const connect = await status(workdir, needs);
 				if (connect === null) throw new Error("The instance started but supabase status cannot read it.");
 				return connect;
 			} catch (error) {

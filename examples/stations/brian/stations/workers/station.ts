@@ -73,7 +73,7 @@ import { WORKERS_SETTINGS } from "./settings";
 import { createDatabases, DATABASE_WAIT_MS, databaseInput, refuseDatabaseDrift, type DatabaseHolder } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
-import { DATABASE_CONFIGURE, type LeaseMode } from "./lib/pantry-protocol";
+import { DATABASE_CONFIGURE, isNeed, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
@@ -164,6 +164,11 @@ const tunnelActions = (profile: WorkflowProfile): Record<string, ActionSection<W
 const modeOf = (mode: unknown): LeaseMode => {
 	if (mode !== "shared" && mode !== "isolated") throw new Error("Choose shared or isolated for the database request.");
 	return mode;
+};
+
+const needOf = (needs: unknown): Need => {
+	if (!isNeed(needs)) throw new Error("Choose what the database needs: db, auth or full.");
+	return needs;
 };
 
 const babysitterOf = (caller: Caller, named: string | undefined): string => {
@@ -333,14 +338,14 @@ export const createWorkersStation = (
 		profile.providers.pantry
 			? {
 					database: {
-					description: "Request a local database from Pantry for your checkout. Choose mode explicitly: shared for routine app and test work on the exact schema; isolated for migrations, resets, truncation or bulk data. Pantry points your clone's gitignored .env at the database and returns its URLs. Call before app/tests/migrations, again after changing a migration, and releaseDatabase when finished. A waiting answer tells you to call again to keep your place; Pantry sends a message when it is ready. Never run supabase start, stop, status or db reset yourself.",
+					description: "Request a local database from Pantry for your checkout. Choose mode explicitly: shared for routine app and test work on the exact schema; isolated for migrations, resets, truncation or bulk data. Choose needs explicitly: db for migrations, codegen and SQL-only tests; auth for integration tests and db:seed; full for the dashboard dev server and e2e. Pantry points your clone's gitignored .env at the database and returns its URLs. Call before app/tests/migrations, again after changing a migration, and releaseDatabase when finished. A waiting answer tells you to call again to keep your place; Pantry sends a message when it is ready. Never run supabase start, stop, status or db reset yourself.",
 						access: "all" as const,
 						input: databaseInput,
-						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { mode: LeaseMode }, ctx: ActionProps) => {
+						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { mode: LeaseMode; needs: Need }, ctx: ActionProps) => {
 							const sessionId = agentSessionOf(ctx.caller, "A database is asked for by the Worker that needs it.");
 							const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
 							const name = session === undefined ? sessionId : session.displayName.trim() === "" ? session.callsign : session.displayName;
-							return databases.ask(tend, sessionId, name, modeOf(input.mode));
+							return databases.ask(tend, sessionId, name, modeOf(input.mode), needOf(input.needs));
 						},
 					},
 					releaseDatabase: {

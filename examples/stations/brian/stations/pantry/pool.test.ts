@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { requestTestKit } from "tend/testing";
 
-import { leaseRequestId, leasedOf, type LeaseMode } from "./lib/pantry-protocol";
+import { leaseRequestId, leasedOf, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import type { DatabaseConnect } from "./lib/pantry-protocol";
 import type { Stray, SupabaseDriver } from "./kinds/supabase";
 import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, KEPT_FROM_THE_START, type PoolSettings, type PoolState } from "./pool";
@@ -25,11 +25,13 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const recordedAtPrepare: PoolState["instances"][] = [];
 	let unlistable: string | null = null;
 	const driver: SupabaseDriver = {
-		bringUp: async (workdir, project, { reset }) => {
-			calls.push(`up ${project}${reset ? " reset" : ""}`);
+		bringUp: async (workdir, project, { reset, needs }) => {
+			calls.push(`up ${project}${reset ? " reset" : ""}${needs === "full" ? "" : ` ${needs}`}`);
 			if (failing !== null) throw new Error(failing);
 			const port = 55_021 + Number(project.replace(/\D/g, "")) * 100;
-			return { apiUrl: `http://127.0.0.1:${port}`, dbUrl: `postgresql://postgres:postgres@127.0.0.1:${port + 1}/postgres`, anonKey: `anon-${project}`, serviceRoleKey: "service" } satisfies DatabaseConnect;
+			const dbUrl = `postgresql://postgres:postgres@127.0.0.1:${port + 1}/postgres`;
+			if (needs === "db") return { needs, dbUrl } satisfies DatabaseConnect;
+			return { needs, apiUrl: `http://127.0.0.1:${port}`, dbUrl, anonKey: `anon-${project}`, serviceRoleKey: "service" } satisfies DatabaseConnect;
 		},
 		stop: async (workdir, _project, { keepData }) => {
 			calls.push(`stop ${workdir}${keepData ? "" : " --no-backup"}`);
@@ -43,8 +45,10 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	let memoryFree = true;
 	const memoryLine: string[] = [];
 	const memoryFailures = new Set<string>();
+	const memoryAsks: { key: string; bytes: number }[] = [];
 	const memory: Parameters<typeof createPantry>[0]["memory"] = {
-		ask: async ({ key }) => {
+		ask: async ({ key, bytes }) => {
+			memoryAsks.push({ key, bytes });
 			if (memoryFailures.delete(key)) throw new Error("The memory line is unreachable.");
 			if (memoryFree) return { state: "admitted" };
 			if (!memoryLine.includes(key)) memoryLine.push(key);
@@ -99,8 +103,8 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		await pantry.settled();
 		return draw;
 	};
-	const ask = (session: string, schema: string, mode: LeaseMode = "shared") =>
-		workers.open({ id: leaseRequestId(mode, session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/${schema}`, mode, holder: { station: "workers", sessionId: session, name: `${session} name` } } });
+	const ask = (session: string, schema: string, mode: LeaseMode = "shared", needs: Need = "full") =>
+		workers.open({ id: leaseRequestId(mode, session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/${schema}`, mode, needs, holder: { station: "workers", sessionId: session, name: `${session} name` } } });
 	const configure = async (refusal?: string) => {
 		for (const request of kit.props("workers").requests.filter((candidate) => candidate.kind === "configure")) {
 			await workers.settle(refusal === undefined ? { id: request.id, result: { file: ".env", keys: ["SUPABASE_DB_URL"] } } : { id: request.id, refusal });
@@ -122,7 +126,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const explain = (session: string, scenario: "as-listed" | "capacity-available", mode: LeaseMode = "shared") =>
 		pantry.explain({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }, leaseRequestId(mode, session), scenario);
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
+	return { kit, calls, memoryAsks, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
 };
 
 describe("explaining a lease", () => {
@@ -132,7 +136,7 @@ describe("explaining a lease", () => {
 		await w.ask("b", "schema-2");
 		await w.pass();
 		const before = structuredClone(w.state());
-		expect(await w.explain("b", "as-listed")).toMatchObject({ phase: "placement", evaluation: { matched: "wait", passedOver: [{ row: "reuse", failed: { reason: "No shared database has this schema." } }, { row: "prepare", failed: { reason: "Every database slot is occupied." } }, { row: "recycle", failed: { reason: "No idle shared database can make room." } }] } });
+		expect(await w.explain("b", "as-listed")).toMatchObject({ phase: "placement", evaluation: { matched: "wait", passedOver: [{ row: "reuse", failed: { reason: "No shared database has this schema and what it needs." } }, { row: "prepare", failed: { reason: "Every database slot is occupied." } }, { row: "recycle", failed: { reason: "No idle shared database can make room." } }] } });
 		expect(await w.explain("b", "capacity-available")).toMatchObject({ phase: "placement", evaluation: { matched: "prepare" } });
 		expect(w.state()).toEqual(before);
 		expect(w.outcomeOf("b")).toEqual({ state: "pending" });
@@ -186,6 +190,7 @@ describe("explaining a lease", () => {
 		const first = await w.granted("a");
 		if (first === undefined || first.state !== "settled") throw new Error("The first lease was not granted.");
 		const { connect } = leasedOf(first.result);
+		if (connect.needs === "db") throw new Error("The first lease asked full.");
 		await w.ask("b", "schema-1");
 		const reuse = JSON.stringify(await w.explain("b", "as-listed"));
 		await w.granted("b");
@@ -311,6 +316,49 @@ describe("a lease", () => {
 		await w.pass();
 		expect(w.kit.props("backlog").asked[0]!.outcome).toMatchObject({ refusal: "Only the Workers station asks Pantry for databases." });
 		expect(w.kit.props("workers").asked[0]!.outcome).toMatchObject({ refusal: "Pantry reads no vacuum requests." });
+	});
+});
+
+describe("what a database needs", () => {
+	test("a shared ask reuses a database whose need covers it, never a weaker one", async () => {
+		const w = world();
+		await w.ask("a", "schema-1", "shared", "auth");
+		const auth = await w.granted("a");
+		await w.ask("b", "schema-1", "shared", "db");
+		const db = await w.granted("b");
+		await w.ask("c", "schema-1", "shared", "full");
+		const full = await w.granted("c");
+		const instanceOf = (outcome: typeof auth) => (outcome as { result: { instance: string } }).result.instance;
+		expect(instanceOf(db)).toBe(instanceOf(auth));
+		expect(instanceOf(full)).not.toBe(instanceOf(auth));
+		expect(w.outcomeOf("b")).toMatchObject({ result: { needs: "db", connect: { needs: "auth" } } });
+		expect(w.state().instances.map((instance) => instance.needs)).toEqual(["auth", "full"]);
+	});
+
+	test("each start asks its machine for the memory its need takes", async () => {
+		const w = world();
+		await w.ask("a", "schema-1", "isolated", "db");
+		await w.ask("b", "schema-1", "isolated", "auth");
+		await w.ask("c", "schema-1", "isolated", "full");
+		await w.pass();
+		expect(w.memoryAsks.map((asked) => asked.bytes / 1024 ** 2)).toEqual([512, 768, 1280]);
+		expect(w.calls.filter((call) => call.startsWith("up"))).toEqual(["up pantry-1 db", "up pantry-3 auth", "up pantry-5"]);
+	});
+
+	test("asking with another need keeps the database the holder works on until the new one is up, then lets the old one go", async () => {
+		const w = world();
+		await w.ask("a", "schema-1", "isolated", "full");
+		const first = (await w.granted("a", "isolated")) as { result: { instance: string } };
+		await w.kit.handle("workers").forget({ id: leaseRequestId("isolated", "a") });
+		await w.ask("a", "schema-1", "isolated", "db");
+		await w.pass();
+		await w.pass();
+		const [kept, coming] = w.state().leases;
+		expect([kept!.instance, kept!.needs, coming!.needs]).toEqual([first.result.instance, "full", "db"]);
+		await w.configure();
+		await w.pass();
+		expect(w.outcomeOf("a", "isolated")).toMatchObject({ state: "settled", result: { instance: coming!.instance, needs: "db", connect: { needs: "db" } } });
+		expect(w.state().leases.map((lease) => lease.instance)).toEqual([coming!.instance]);
 	});
 });
 
@@ -476,7 +524,7 @@ describe("putting away what nobody holds", () => {
 
 	test("a record still preparing when Pantry stopped is removed on the next activation", async () => {
 		const w = world();
-		w.seed({ ...EMPTY_POOL, since: "2026-10-01T09:00:00.000Z", instances: [{ id: "9", digest: "d", mode: "shared", block: 0, workdir: "/pantry/9", state: "preparing", dirty: false, createdAt: "2026-10-01T09:30:00.000Z" }] });
+		w.seed({ ...EMPTY_POOL, since: "2026-10-01T09:00:00.000Z", instances: [{ id: "9", digest: "d", mode: "shared", needs: "full", block: 0, workdir: "/pantry/9", state: "preparing", dirty: false, createdAt: "2026-10-01T09:30:00.000Z" }] });
 		w.leaveFolders(["9"]);
 		await w.reload().pass();
 		expect(w.calls).toEqual(["stop /pantry/9 --no-backup", "rm /pantry/9"]);

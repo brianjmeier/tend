@@ -10,13 +10,20 @@ export type LeaseMode = "shared" | "isolated";
 
 export type Holder = { station: string; sessionId: string; name: string };
 
-export type LeaseAsk = { kind: "supabase"; source: string; mode: LeaseMode; holder: Holder };
+export const NEEDS = ["db", "auth", "full"] as const;
+export type Need = typeof NEEDS[number];
 
-export type DatabaseConnect = { apiUrl: string; dbUrl: string; anonKey: string; serviceRoleKey: string };
+export const covers = (offered: Need, asked: Need): boolean => NEEDS.indexOf(offered) >= NEEDS.indexOf(asked);
+
+export type LeaseAsk = { kind: "supabase"; source: string; mode: LeaseMode; needs: Need; holder: Holder };
+
+export type DatabaseConnect =
+	| { needs: "db"; dbUrl: string }
+	| { needs: "auth" | "full"; dbUrl: string; apiUrl: string; anonKey: string; serviceRoleKey: string };
 
 export type Configured = { file: string; keys: string[] };
 
-export type Leased = { lease: string; instance: string; mode: LeaseMode; connect: DatabaseConnect; configured: Configured };
+export type Leased = { lease: string; instance: string; mode: LeaseMode; needs: Need; connect: DatabaseConnect; configured: Configured };
 
 export type ReleaseAsk = { holder: string } | { lease: string };
 export type Released = { released: string[] };
@@ -39,22 +46,37 @@ export const configureRequestId = (lease: string): string => `configure-${lease}
 
 const isWord = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 const isMode = (value: unknown): value is LeaseMode => value === "shared" || value === "isolated";
+export const isNeed = (value: unknown): value is Need => NEEDS.some((need) => need === value);
 const isHolder = (value: unknown): value is Omit<Holder, "name"> & { name?: unknown } => isRecord(value) && isWord(value.station) && isWord(value.sessionId);
 
 export const holderFrom = (value: Omit<Holder, "name"> & { name?: unknown }): Holder =>
 	({ station: value.station, sessionId: value.sessionId, name: isWord(value.name) ? value.name : value.sessionId });
 
 export const isConnect = (value: unknown): value is DatabaseConnect =>
-	isRecord(value) && isWord(value.apiUrl) && isWord(value.dbUrl) && isWord(value.anonKey) && isWord(value.serviceRoleKey);
+	isRecord(value) && isWord(value.dbUrl) &&
+	(value.needs === "db" || ((value.needs === "auth" || value.needs === "full") && isWord(value.apiUrl) && isWord(value.anonKey) && isWord(value.serviceRoleKey)));
+
+export const storedConnectOf = (value: unknown): DatabaseConnect | null => {
+	if (isConnect(value)) return value;
+	const before = isRecord(value) && value.needs === undefined ? { ...value, needs: "full" } : null;
+	return isConnect(before) ? before : null;
+};
+
+export const isSameConnect = (held: DatabaseConnect, asked: DatabaseConnect): boolean =>
+	held.needs === "db" || asked.needs === "db"
+		? held.needs === asked.needs && held.dbUrl === asked.dbUrl
+		: held.needs === asked.needs && held.dbUrl === asked.dbUrl && held.apiUrl === asked.apiUrl && held.anonKey === asked.anonKey && held.serviceRoleKey === asked.serviceRoleKey;
+
+export const apiOf = (connect: DatabaseConnect): string | null => (connect.needs === "db" ? null : connect.apiUrl);
 
 const isConfigured = (value: unknown): value is Configured =>
 	isRecord(value) && isWord(value.file) && Array.isArray(value.keys) && value.keys.every(isWord);
 
 export const leaseAskOf = (value: unknown): LeaseAsk => {
-	if (!isRecord(value) || value.kind !== "supabase" || !isWord(value.source) || !value.source.startsWith("/") || !isMode(value.mode) || !isHolder(value.holder)) {
-		throw new Error("Pantry reads a lease as { kind: \"supabase\", source: <absolute path>, mode: shared|isolated, holder }.");
+	if (!isRecord(value) || value.kind !== "supabase" || !isWord(value.source) || !value.source.startsWith("/") || !isMode(value.mode) || !isNeed(value.needs) || !isHolder(value.holder)) {
+		throw new Error("Pantry reads a lease as { kind: \"supabase\", source: <absolute path>, mode: shared|isolated, needs: db|auth|full, holder }.");
 	}
-	return { kind: "supabase", source: value.source, mode: value.mode, holder: holderFrom(value.holder) };
+	return { kind: "supabase", source: value.source, mode: value.mode, needs: value.needs, holder: holderFrom(value.holder) };
 };
 
 export const releaseAskOf = (value: unknown): ReleaseAsk => {
@@ -84,8 +106,8 @@ export const configuredOf = (value: unknown): Configured => {
 };
 
 export const leasedOf = (value: unknown): Leased => {
-	if (!isRecord(value) || !isWord(value.lease) || !isWord(value.instance) || !isMode(value.mode) || !isConnect(value.connect) || !isConfigured(value.configured)) {
+	if (!isRecord(value) || !isWord(value.lease) || !isWord(value.instance) || !isMode(value.mode) || !isNeed(value.needs) || !isConnect(value.connect) || !isConfigured(value.configured)) {
 		throw new Error("Pantry answered a lease without its database.");
 	}
-	return { lease: value.lease, instance: value.instance, mode: value.mode, connect: value.connect, configured: value.configured };
+	return { lease: value.lease, instance: value.instance, mode: value.mode, needs: value.needs, connect: value.connect, configured: value.configured };
 };

@@ -10,9 +10,23 @@ answers the lease with the connect info.
 - **Instances** run from `~/.local/state/tend/pantry/instances/<id>/supabase`,
   a copy of the asking clone's `supabase/` with `project_id = "pantry-<id>"`
   and the port block `55000 + 100·n`. Started with
-  `supabase start --workdir … -x studio,postgres-meta,mailpit,logflare,vector,imgproxy`
+  `supabase start --workdir … -x <every service its need does not keep>`
   (`inbucket` in place of `mailpit` for a CLI before 2.17.0, read from `supabase --version`),
   then `docker update --restart=no`: nothing Pantry starts comes back by itself.
+- **Needs** — every lease says what it needs, with no default, and the
+  database runs only that (`NEED_OF` in `kinds/supabase.ts`):
+
+  | needs | runs | memory asked to start |
+  | --- | --- | --- |
+  | `db` | Postgres | 512 MiB |
+  | `auth` | db, kong, gotrue, PostgREST, Mailpit | 768 MiB |
+  | `full` | auth and realtime | 1.25 GiB |
+
+  Storage, imgproxy, edge functions, Studio, postgres-meta, logflare, vector
+  and supavisor never run. A shared lease lands on a shared database of its
+  schema whose need covers it (`db < auth < full`), never a weaker one. A `db`
+  lease answers with the database URL alone, and Workers puts the clone's
+  API keys back to what they were.
   Files `config.toml` names by `content_path` (email templates, resolved by
   the CLI against the clone root, outside `supabase/`) are copied to the same
   place beside the instance's `supabase/`; paths outside the clone are never copied.
@@ -73,7 +87,6 @@ request reaches only stations on its own daemon.
 
 - `machine` — where Pantry runs: the machine Workers runs on.
 - `maxInstances` — most databases running at once (default 15).
-- `exclude` — Supabase containers left out of every database.
 - `cli` — the Supabase CLI Pantry runs (default `supabase` on the daemon's PATH).
 - `setupRoot` — the setup Tend carries to Pantry's machine, into the slot
   `setup` (see the setup README's "The carried setup"); absolute when the

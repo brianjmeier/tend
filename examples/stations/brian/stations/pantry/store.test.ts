@@ -15,8 +15,8 @@ afterEach(async () => {
 
 const STATE: PoolState = {
 	since: "2026-10-01T09:00:00.000Z",
-	instances: [{ id: "a1", digest: "d".repeat(64), mode: "shared", block: 0, workdir: "/pantry/a1", state: "ready", dirty: false, createdAt: "2026-10-01T10:00:00.000Z", connect: { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://x", anonKey: "k", serviceRoleKey: "s" } }],
-	leases: [{ id: "l-1", instance: "a1", mode: "shared", holder: { station: "workers", sessionId: "s-1", name: "Extract sprint grouping" }, grantedAt: "2026-10-01T10:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }],
+	instances: [{ id: "a1", digest: "d".repeat(64), mode: "shared", needs: "auth", block: 0, workdir: "/pantry/a1", state: "ready", dirty: false, createdAt: "2026-10-01T10:00:00.000Z", connect: { needs: "auth", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://x", anonKey: "k", serviceRoleKey: "s" } }],
+	leases: [{ id: "l-1", instance: "a1", mode: "shared", needs: "auth", holder: { station: "workers", sessionId: "s-1", name: "Extract sprint grouping" }, grantedAt: "2026-10-01T10:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }],
 	events: [{ at: "2026-10-01T10:00:00.000Z", text: "a1 is up." }],
 };
 
@@ -36,6 +36,21 @@ test("a lease written before holders carried names reads back named by its sessi
 	const unnamed = { ...STATE, leases: STATE.leases.map(({ holder, ...lease }) => ({ ...lease, holder: { station: holder.station, sessionId: holder.sessionId } })) };
 	await writeFile(join(root, "pool.json"), JSON.stringify(unnamed), { mode: 0o600 });
 	expect((await store.read()).leases[0]!.holder).toEqual({ station: "workers", sessionId: "s-1", name: "s-1" });
+});
+
+test("a record written before Pantry knew needs reads each database and lease as full, the services it ran", async () => {
+	const root = await mkdtemp(join(tmpdir(), "tend-pantry-store-"));
+	directories.push(root);
+	const store = createPoolStore(root);
+	const before = {
+		...STATE,
+		instances: STATE.instances.map(({ needs: _needs, connect, ...instance }) => ({ ...instance, connect: { apiUrl: connect!.needs === "db" ? "" : connect!.apiUrl, dbUrl: connect!.dbUrl, anonKey: "k", serviceRoleKey: "s" } })),
+		leases: STATE.leases.map(({ needs: _needs, ...lease }) => lease),
+	};
+	await writeFile(join(root, "pool.json"), JSON.stringify(before), { mode: 0o600 });
+	const read = await store.read();
+	expect(read.instances[0]).toMatchObject({ needs: "full", connect: { needs: "full", apiUrl: "http://127.0.0.1:55021" } });
+	expect(read.leases[0]).toMatchObject({ needs: "full" });
 });
 
 test("a record written before Pantry dated its record reads as one from before dates", async () => {

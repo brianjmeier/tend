@@ -76,7 +76,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 		);
 		if (instance.leases.length === 0) {
 			return [
-				<Line key={instance.id} dot={instance.waitingForMemory === true ? "queued" : DOT[instance.state]} age="" main={<><Quiet>{instance.waitingForMemory === true ? "Waiting for memory" : UNHELD[instance.state]} {instance.id}</Quiet><Quiet>{instance.mode}</Quiet></>} />,
+				<Line key={instance.id} dot={instance.waitingForMemory === true ? "queued" : DOT[instance.state]} age="" main={<><Quiet>{instance.waitingForMemory === true ? "Waiting for memory" : UNHELD[instance.state]} {instance.id}</Quiet><Quiet>{instance.mode}</Quiet><Quiet>{instance.needs}</Quiet></>} />,
 				failed,
 			];
 		}
@@ -90,7 +90,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 						key={lease.id}
 						dot={lease.isReleasing ? "stopping" : instance.waitingForMemory === true ? "queued" : DOT[instance.state]}
 						age={ageOf(lease.since, now)}
-						main={<>{holder(lease)}<Quiet>{word}</Quiet><Url href={instance.apiUrl} /></>}
+						main={<>{holder(lease)}<Quiet>{word}</Quiet><Quiet>{instance.needs}</Quiet><Url href={instance.url} /></>}
 						action={
 							<Press kind="quiet" size="sm" icon="x" busy={leases.controls.state(key).busy === true} onClick={() => leases.controls.run(key, "releaseLease", { lease: lease.id })}>
 								Release
@@ -117,7 +117,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 				<div>
 					<Plate label="Waiting for a database" count={queue.length} />
 					{queue.map((waiting) => (
-						<Line key={waiting.request} dot="queued" age={ageOf(waiting.since, now)} main={<><Tip text={waiting.holder}><span className="truncate">{waiting.name}</span></Tip><Quiet>{waiting.mode}</Quiet></>} />
+						<Line key={waiting.request} dot="queued" age={ageOf(waiting.since, now)} main={<><Tip text={waiting.holder}><span className="truncate">{waiting.name}</span></Tip><Quiet>{waiting.mode}</Quiet><Quiet>{waiting.needs}</Quiet></>} />
 					))}
 				</div>
 			)}
@@ -130,7 +130,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 								<Line
 									dot={DOT[instance.state]}
 									age={ageOf(instance.stoppedAt ?? instance.idleSince, now)}
-									main={<><Quiet>{instance.mode}</Quiet><Quiet>{instance.state === "stopped" ? "stopped" : "idle"}</Quiet><Url href={instance.apiUrl} /></>}
+									main={<><Quiet>{instance.mode}</Quiet><Quiet>{instance.needs}</Quiet><Quiet>{instance.state === "stopped" ? "stopped" : "idle"}</Quiet><Url href={instance.url} /></>}
 								/>
 							</div>
 						</Tip>

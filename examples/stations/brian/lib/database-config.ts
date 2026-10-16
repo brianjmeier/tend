@@ -41,20 +41,31 @@ export const planDatabaseConfig = async (clone: string, adapter: DatabaseAdapter
 	const lines = (before ?? "").split("\n");
 	const owned = new Set<string>(adapter.keys);
 	const isKept = (line: string): boolean => !line.startsWith(MARKER) && !owned.has(keyOf(line) ?? "");
-	const kept = lines.filter(isKept);
-	while (kept.length > 0 && kept[kept.length - 1]!.trim() === "") kept.pop();
 	const values = adapter.values(connect);
-	const writtenOf = (key: string): string => `${key}=${values[key as keyof typeof values]}`;
+	const writes = adapter.keys.filter((key) => values.has(key));
+	const originalOf = (key: string): string[] => {
+		const earlier = baseline?.keys[key];
+		const standing = linesOf(lines, key);
+		if (earlier === undefined) return standing;
+		return standing.length === 0 || isPantrys(lines, key, earlier.written) ? earlier.original : standing;
+	};
+	const withoutTrailingBlanks = (all: string[]): string[] => {
+		while (all.length > 0 && all[all.length - 1]!.trim() === "") all.pop();
+		return all;
+	};
+	const unwritten = withoutTrailingBlanks([...withoutTrailingBlanks(lines.filter(isKept)), ...adapter.keys.filter((key) => !values.has(key)).flatMap(originalOf)]);
+	const writtenOf = (key: string): string => `${key}=${values.get(key)}`;
 	const keyBaseline = (key: string) => {
+		if (!values.has(key)) return { original: originalOf(key), written: [] };
 		const earlier = baseline?.keys[key];
 		const current = earlier !== undefined && isPantrys(lines, key, earlier.written) ? linesOf(lines, key) : [];
 		return { original: earlier?.original ?? linesOf(lines, key), written: [...new Set([...current, writtenOf(key)])] };
 	};
-	const written = [`${MARKER} ${lease}`, ...adapter.keys.map(writtenOf)];
+	const written = [`${MARKER} ${lease}`, ...writes.map(writtenOf)];
 	return {
 		path,
-		text: `${[...kept, ...(kept.length === 0 ? [] : [""]), ...written].join("\n")}\n`,
-		configured: { file: adapter.file, keys: [...adapter.keys] },
+		text: `${[...unwritten, ...(unwritten.length === 0 ? [] : [""]), ...written].join("\n")}\n`,
+		configured: { file: adapter.file, keys: [...writes] },
 		baseline: { clone, file: adapter.file, hadFile: baseline?.hadFile ?? before !== undefined, keys: Object.fromEntries(adapter.keys.map((key) => [key, keyBaseline(key)])) },
 	};
 };

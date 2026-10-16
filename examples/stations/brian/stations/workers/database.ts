@@ -17,10 +17,14 @@ import {
 	PANTRY_LEASE,
 	PANTRY_RELEASE,
 	PANTRY_RENEW,
+	apiOf,
+	covers,
+	isSameConnect,
 	renewedOf,
 	type Configured,
 	type DatabaseConnect,
 	type LeaseMode,
+	type Need,
 } from "./lib/pantry-protocol";
 import { settleOnce } from "./lib/request-pass";
 
@@ -35,10 +39,15 @@ export const databaseInput = {
 		enum: ["shared", "isolated"],
 		description: "shared: the one database every Worker on your exact schema uses. isolated: one nobody else touches, gone when you release it — for migrations, resets, truncation or bulk data.",
 	},
+	needs: {
+		type: "string",
+		enum: ["db", "auth", "full"],
+		description: "db: Postgres only — migrations, db:codegen, Supabase security checks and SQL-only tests. auth: db plus kong, gotrue, PostgREST and Mailpit — integration tests (packages/db, dashboard, pred-eng) and db:seed. full: auth plus realtime — the dashboard dev server and Playwright e2e. Storage never runs.",
+	},
 } as const;
 
 export type DatabaseAnswer =
-	| { state: "ready"; lease: string; mode: LeaseMode; connect: DatabaseConnect; configured: Configured; text: string }
+	| { state: "ready"; lease: string; mode: LeaseMode; needs: Need; connect: DatabaseConnect; configured: Configured; text: string }
 	| { state: "waiting"; text: string };
 
 const POLL_MS = 2_000;
@@ -101,9 +110,6 @@ export const createDatabases = (deps: {
 		return others;
 	};
 
-	const sameConnect = (held: DatabaseConnect | null, asked: DatabaseConnect): boolean =>
-		held !== null && held.apiUrl === asked.apiUrl && held.dbUrl === asked.dbUrl && held.anonKey === asked.anonKey && held.serviceRoleKey === asked.serviceRoleKey;
-
 	const configureOne = async (requests: Requests, request: StationRequest): Promise<void> => {
 		if (request.from.kind !== "station" || request.from.stationId !== deps.pantry) {
 			await settleOnce(requests, request.id, { refusal: "Only the Pantry station configures a Worker's database." });
@@ -119,9 +125,9 @@ export const createDatabases = (deps: {
 			const others = await standingOthers(record, clone, holder.sessionId);
 			if (others.length === 0) {
 				answer = { result: await configureClone(deps.writes, holder.sessionId, holder.cwd, adapterOf(holder), ask.lease, ask.connect, ask.mode, now, deps.newId) };
-			} else if (record !== undefined && record.mode === "shared" && sameConnect(record.connect, ask.connect)) {
+			} else if (record !== undefined && record.mode === "shared" && record.connect !== null && isSameConnect(record.connect, ask.connect)) {
 				await addCloneHolder(deps.writes, clone, { sessionId: holder.sessionId, lease: ask.lease }, now);
-				answer = { result: { file: record.file, keys: [...adapterOf(holder).keys] } };
+				answer = { result: { file: record.file, keys: [...adapterOf(holder).values(ask.connect).keys()] } };
 			} else {
 				throw new Error(HELD_ELSEWHERE);
 			}
@@ -137,7 +143,7 @@ export const createDatabases = (deps: {
 		for (const request of pending.filter(isServed)) await configureOne(requests, request);
 	};
 
-	const ask = async (tend: WorkerTend, sessionId: string, name: string, mode: LeaseMode): Promise<DatabaseAnswer> => {
+	const ask = async (tend: WorkerTend, sessionId: string, name: string, mode: LeaseMode, needs: Need): Promise<DatabaseAnswer> => {
 		const requests = tend.requests;
 		const holder = await deps.holderOf(sessionId);
 		if (holder === null) throw new Error("Only a Worker standing in a checkout here asks for a database.");
@@ -145,7 +151,9 @@ export const createDatabases = (deps: {
 		const clone = await canonicalClone(holder.cwd);
 		const record = await deps.writes.of(clone);
 		const others = await standingOthers(record, clone, sessionId);
-		const sharing = others.length > 0 && mode === "shared" && record?.mode === "shared";
+		const checkoutNeeds = others.length > 0 && mode === "shared" && record?.mode === "shared" && record.connect !== null ? record.connect.needs : null;
+		const sharedNeeds = checkoutNeeds !== null && covers(checkoutNeeds, needs) ? checkoutNeeds : null;
+		const sharing = sharedNeeds !== null;
 		let served = holder;
 		let note: string | undefined;
 		if (others.length > 0 && !sharing) {
@@ -160,7 +168,7 @@ export const createDatabases = (deps: {
 		try {
 			const [standing] = (await requests.list({ id })).requests;
 			if (standing !== undefined && standing.outcome.state !== "pending") await requests.forget({ id });
-			await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source: join(served.cwd, "supabase"), mode, holder: { station: served.station, sessionId, name } } });
+			await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source: join(served.cwd, "supabase"), mode, needs: sharedNeeds ?? needs, holder: { station: served.station, sessionId, name } } });
 			const deadline = now() + waitMs;
 			for (;;) {
 				const [request] = (await requests.list({ id })).requests;
@@ -172,9 +180,11 @@ export const createDatabases = (deps: {
 				if (request.outcome.state === "settled") {
 					await requests.forget({ id });
 					const leased = leasedOf(request.outcome.result);
+					const api = apiOf(leased.connect);
+					const at = `${leased.connect.dbUrl}${api === null ? "" : ` (API ${api})`}`;
 					const text = sharing
-						? `Database ready (shared): ${leased.configured.file} already points at ${leased.connect.dbUrl} (API ${leased.connect.apiUrl}) — the database every Worker standing in this checkout uses.`
-						: `${note === undefined ? "" : `${note} `}Database ready (${leased.mode}): ${leased.configured.file} now points at ${leased.connect.dbUrl} (API ${leased.connect.apiUrl}).`;
+						? `Database ready (shared, ${leased.connect.needs}): ${leased.configured.file} already points at ${at} — the database every Worker standing in this checkout uses.`
+						: `${note === undefined ? "" : `${note} `}Database ready (${leased.mode}, ${leased.connect.needs}): ${leased.configured.file} now points at ${at}.`;
 					return { state: "ready", ...leased, text };
 				}
 				if (now() >= deadline) {

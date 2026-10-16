@@ -5,5 +5,5 @@ export type DatabaseAdapter<Key extends string = string> = {
 	readonly repository: string;
 	readonly file: string;
 	readonly keys: readonly Key[];
-	values(connect: DatabaseConnect): Record<Key, string>;
+	values(connect: DatabaseConnect): ReadonlyMap<Key, string>;
 };
