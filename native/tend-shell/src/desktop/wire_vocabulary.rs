@@ -265,8 +265,12 @@ mod tests {
     use super::build_id_of;
 
     #[test]
-    fn the_cutover_floor_is_the_build_that_moved_phones_to_the_new_relay() {
-        assert_eq!(super::tend_cutover_floor(), "0.0.1-alpha.108");
+    fn the_cutover_floor_is_the_literal_wire_vocabulary_declares() {
+        let declaring = super::WIRE_VOCABULARY_SOURCE
+            .lines()
+            .find(|line| line.starts_with("export const TEND_CUTOVER_FLOOR = "))
+            .expect("wire-vocabulary.ts declares TEND_CUTOVER_FLOOR");
+        assert_eq!(declaring, format!("export const TEND_CUTOVER_FLOOR = \"{}\"", super::tend_cutover_floor()));
     }
 
     #[test]
