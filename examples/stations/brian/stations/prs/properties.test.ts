@@ -8,7 +8,7 @@ import { emptyMemory, hasLandedAt, presses, remember } from "./lib/lanes/memory"
 import { rule, wait } from "./lib/rules-engine/rules"
 import type { PullRequest } from "./memory"
 import { ME, mineModel, theirsModel, type Code, type Mine, type Seen, type Theirs } from "./testing/model"
-import { fixRequirement, laneNamed, mineProperties, theirsProperties } from "./testing/properties"
+import { fixRequirement, laneNamed, mineProperties, noSilentFixStall, noSilentSelfReviewStall, theirsProperties } from "./testing/properties"
 import { doesOweFix, isHandledAtHead } from "./rules"
 import { begin, emptyLedger } from "./lib/rules-engine"
 import { pullsOf } from "./testing/board"
@@ -58,16 +58,17 @@ describe("#3662: a conflict main's move brings to a head the fixer pushed", () =
   })
 
   test("the head rule as it stood before d52e9e09 leaves it 'handled at this head', silently", async () => {
-    const before = check(await mineModel(RULES_BEFORE_D52E9E09), mineProperties(RULES_BEFORE_D52E9E09, PRESS_HOLDS_FIX))
-    expect(named(before, "no silent stall (fix)").violations).toContainEqual({ state: PR_3662, why: `owes a fix newer than its last word, refused by isNotFixedAtHead ("handled at this head")` })
-  }, 30_000)
+    const [before] = check(await mineModel(RULES_BEFORE_D52E9E09), [noSilentFixStall(RULES_BEFORE_D52E9E09)])
+    expect(before!.violations).toContainEqual({ state: PR_3662, why: `owes a fix newer than its last word, refused by isNotFixedAtHead ("handled at this head")` })
+  })
 
   test("reading the PR's old base ref as its current tip loses a rebase obligation when main moves", async () => {
     const model = await mineModel(READ_BEFORE_D52E9E09)
-    expect(named(check(model, mineProperties(READ_BEFORE_D52E9E09, PRESS_HOLDS_FIX)), "no silent stall (fix)").violations.map(({ state }) => state)).toContainEqual(PR_BASE_MUTATION)
+    const [stall] = check(model, [noSilentFixStall(READ_BEFORE_D52E9E09)])
+    expect(stall!.violations.map(({ state }) => state)).toContainEqual(PR_BASE_MUTATION)
     const blind = blindSpotsOf(model, fixRequirement, (seen) => seen.fingerprint)
     expect(blind).toContainEqual({ starts: PR_BASE_MUTATION, holds: { ...PR_BASE_MUTATION, baseSinceFixWord: "same" } })
-  }, 30_000)
+  })
 })
 
 describe("the fix lane today", () => {
@@ -105,9 +106,9 @@ describe("the self-review lane today", () => {
   })
 
   test("gating it on GitHub's owed-fix facts instead of the ledger stalls it silently", async () => {
-    const gated = check(await mineModel(SELF_REVIEW_GATED_ON_FIX_FACTS), mineProperties(SELF_REVIEW_GATED_ON_FIX_FACTS, PRESS_HOLDS_FIX))
-    expect(named(gated, "no silent stall (self-review)").violations).toContainEqual({ state: PR_FIXER_SAID_NOTHING, why: `a PR of his owes no fix, yet self-review refused by hasNoFixOwed ("fix owed")` })
-  }, 30_000)
+    const [gated] = check(await mineModel(SELF_REVIEW_GATED_ON_FIX_FACTS), [noSilentSelfReviewStall(SELF_REVIEW_GATED_ON_FIX_FACTS)])
+    expect(gated!.violations).toContainEqual({ state: PR_FIXER_SAID_NOTHING, why: `a PR of his owes no fix, yet self-review refused by hasNoFixOwed ("fix owed")` })
+  })
 })
 
 describe("the review lane today", () => {
@@ -127,9 +128,10 @@ describe("the review lane today", () => {
 describe("fidelity: what the lanes read that the model holds still", () => {
   const pinnedOf = <A>(model: Model<A, Seen>, lane: Lane, stride: number) => {
     const view = (seen: Seen) => seen.forLane(lane)
-    const moved = movedPathsOf(model, sampleOf(model, stride), view)
+    const sample = [...sampleOf(model, stride)]
+    const moved = movedPathsOf(model, sample, view)
     const reads = new Map(lane.rules.map(rule => [rule.name, new Set<string>()]))
-    for (const state of sampleOf(model, stride)) {
+    for (const state of sample) {
       const subject = view(model.concrete(state))
       for (const rule of lane.rules) for (const read of traceRule(rule, subject, ME).reads) reads.get(rule.name)!.add(read.path)
     }

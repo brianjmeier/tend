@@ -13,7 +13,9 @@ export function* statesOf<A>(space: Space<A>): Generator<A> {
   const sizes = keys.map((key) => space[key].length)
   if (sizes.some((size) => size === 0)) return
   while (true) {
-    yield Object.fromEntries(keys.map((key, index) => [key, space[key][at[index]!]])) as A
+    const state = {} as A
+    for (let index = 0; index < keys.length; index += 1) state[keys[index]!] = space[keys[index]!][at[index]!]!
+    yield state
     let digit = keys.length - 1
     while (digit >= 0 && at[digit] === sizes[digit]! - 1) { at[digit] = 0; digit -= 1 }
     if (digit < 0) return
