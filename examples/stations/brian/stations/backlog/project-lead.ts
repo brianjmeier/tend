@@ -1,6 +1,7 @@
 import type { SessionPeer, SessionPeerRef, SessionRef } from "tend"
 
 import { lines } from "./briefs"
+import { backlogSessionGrants } from "./conversation"
 import { isRecord, isStringArray } from "./lib/decode"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { engineFor } from "./lib/rules-engine/table"
@@ -18,11 +19,7 @@ const LEAD_ACTIONS = ["ticketNote", PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, 
 /** What a project's lead holds: the project's reads and ticket notes on
  *  Backlog, and its own session's card and mail. Mail to any session is
  *  every agent's own reach. */
-export const projectLeadGrants = (sessionId: string, station: string) => [
-  { operations: LEAD_ACTIONS.map((action) => `actions.${station}.${action}`), resources: ["@action"] },
-  { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
-  { operations: ["sessions.await"], resources: ["@tool"] },
-]
+export const projectLeadGrants = (sessionId: string, station: string) => backlogSessionGrants(sessionId, station, LEAD_ACTIONS)
 
 export const projectLeadSkill = (project: Project, station: string): string => lines([
   "---",
@@ -157,6 +154,8 @@ const LEAD_LIFE = leads.table<LeadMove>([
   ], () => ({ act: { kind: "stand" }, remembered: true })),
 ], leads.otherwise("stands", (f) => ({ act: { kind: "stand" }, remembered: f.peers === "live" })))
 
+const isSameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((id) => b.has(id))
+
 const followed = (projects: readonly Project[], wereLive: ReadonlySet<string>, sessions: readonly LeadGlance[]): string[] =>
   [...new Set([...projects.map((project) => project.id), ...wereLive, ...sessions.flatMap((session) => projectLedBy(session.refs ?? []) ?? [])])]
 
@@ -181,5 +180,5 @@ export const tendLeads = async (life: LeadLife, projects: readonly Project[], se
     await moved(life, move.act)
     if (move.remembered) remembered.add(id)
   }
-  await life.lives.write(remembered)
+  if (!isSameSet(remembered, wereLive)) await life.lives.write(remembered)
 }

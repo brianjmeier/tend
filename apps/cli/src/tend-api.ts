@@ -5,6 +5,7 @@ import { isMachineUnavailable } from "../../daemon/src/machines/machine-failures
 import type { Report } from "../../daemon/src/runtime/report"
 import { TEND_TOOL_DEFINITIONS } from "../../../packages/tend/src/index"
 import { refusalCodeOf } from "../../../packages/protocol/src/session-refusals"
+import { messageOf } from "../../../packages/protocol/src/errors"
 
 export const EXIT_OK = 0
 export const EXIT_REFUSED = 1
@@ -142,7 +143,7 @@ export type Refusal = { readonly sentence: string; readonly isUnreachable: boole
 export const refusalOf = (error: unknown, socketPath: string): Refusal =>
   isMachineUnavailable(error, "local")
     ? { sentence: `no daemon at ${socketPath} — is Tend running?`, isUnreachable: true, code: null }
-    : { sentence: error instanceof Error ? error.message : String(error), isUnreachable: false, code: refusalCodeOf(error) }
+    : { sentence: messageOf(error), isUnreachable: false, code: refusalCodeOf(error) }
 
 /** A refusal as one line: the sentence, then its code when it has one. */
 export const refusalLine = (refusal: Refusal): string =>

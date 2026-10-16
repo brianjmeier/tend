@@ -10,8 +10,10 @@ export class TurnNotRunning extends Error {
   }
 }
 
-export const isTurnNotRunning = (error: unknown): error is TurnNotRunning =>
-  error instanceof Error && (error as { code?: unknown }).code === TURN_NOT_RUNNING
+const carriesCode = (error: unknown, code: string): boolean =>
+  error instanceof Error && (error as { code?: unknown }).code === code
+
+export const isTurnNotRunning = (error: unknown): error is TurnNotRunning => carriesCode(error, TURN_NOT_RUNNING)
 
 export const RUNNING_NEEDS_STEER = "running-needs-steer" as const
 
@@ -33,8 +35,7 @@ export class RunningNeedsSteer extends Error {
   }
 }
 
-export const isRunningNeedsSteer = (error: unknown): error is RunningNeedsSteer =>
-  error instanceof Error && (error as { code?: unknown }).code === RUNNING_NEEDS_STEER
+export const isRunningNeedsSteer = (error: unknown): error is RunningNeedsSteer => carriesCode(error, RUNNING_NEEDS_STEER)
 
 export const SESSION_NOT_FOUND = "session-not-found" as const
 
@@ -48,5 +49,4 @@ export class SessionNotFound extends Error {
   }
 }
 
-export const isSessionNotFound = (error: unknown): error is SessionNotFound =>
-  error instanceof Error && (error as { code?: unknown }).code === SESSION_NOT_FOUND
+export const isSessionNotFound = (error: unknown): error is SessionNotFound => carriesCode(error, SESSION_NOT_FOUND)
