@@ -156,7 +156,11 @@ today's grouping is pinned by characterisation tests before the move.
 - **PRs:** on the lane session, from the PR's ticket key.
 - **Arrival hooks** stamp a session moved in by hand whose ticket ref resolves
   to a project.
-- Nobody removes the ref.
+- Nobody removes the ref, with one exception ruled 2026-10-16: when the
+  full index knows a session's ticket and Linear says it is in no project,
+  the stamp drops the project ref. A ticket the index does not know keeps
+  it ("unknown" is not "no project"; the index answers a union). A
+  sub-Worker with no ticket follows its parent's project on each pass.
 - **Ticket refs** (ruling 2026-10-15): whenever Workers or PRs know a
   session's ticket — Workers by the launch's ticket ref, then the branch
   (`workerWornTicketOf`; never the goal or the namer's ticket, which may be
@@ -195,6 +199,13 @@ a conversation; a terminal on the ticket holds nothing.
    `backlog/sources/linear.ts`, signed with the sender's callsign and project,
    settle `commented`.
 
+Rulings 2026-10-16 (round 3): who a raw request is from is its verified
+author, never its input (an agent is named by its own session; a note
+Backlog cannot name is refused, pointing at the `ticketNote` action). A
+holder whose program cannot be steered (`running-needs-steer`) never takes
+the note without a turn of its own, so it counts as holding nothing: with
+no other holder to take it, the note is the comment.
+
 A resting lane is **not** woken (R16): resting may be Brian parking it. The
 note waits for it, held in Backlog's pending request, until it runs again.
 Ruling 2026-10-15: mail to a session that is not running starts a turn, so
@@ -224,7 +235,13 @@ One desk per project, the target of the project chip:
   the station id is the profile's, so `projectRefOf` takes it.
 
 - **Work:** the project's tickets, its live Workers and its PRs, each grouped
-  through `lib/projects`, each opening its own desk.
+  through `lib/projects`, each opening its own desk. Ruled 2026-10-16: a PR
+  no session works on shows too, read from the rows the PRs station
+  publishes (`prs.rows.json`), never from GitHub again; it files under its
+  ticket or the other tickets, shows PRs' state as a dot and a word, opens
+  the PR, and is never a press that starts work. A PR whose lane wears its
+  `pr` ref shows once, as the lane. Read again reads Linear now; Backlog's
+  own ticket writes drop the desk's five-minute ticket cache.
 - **Thread:** `sessions.mailAmong` as kit `FoldedTurn` rows, oldest first:
   sender chip → recipient chip, first line, steer/queue mark, time; a row
   opens the recipient's transcript at that message.
@@ -285,7 +302,9 @@ stamped.
   A lead Brian talks to while no peer is live is not rested, since nothing
   went from live to not. Which projects were live is kept in Backlog's own
   state (`backlog.project-lives.json`), so a restart neither rests a lead
-  wrongly nor misses a transition. A project whose peers cannot be read
+  wrongly nor misses a transition. A torn file is restored from the `.bak`
+  its last save left; with no readable backup it starts empty, says so in
+  one log line, and the next write heals it (the note hearings likewise). A project whose peers cannot be read
   keeps what the last pass knew.
 - **Wakes** on Brian's words (the embedded conversation's composer, or
   `projectLead` reviving it) and on peer mail sent `when: "now"`, as any
@@ -323,7 +342,7 @@ and the lead may say one is affected, never that it should be started. The
 brief avoids finish, complete, next ticket, pick and prioritise framing; a
 test holds it to that.
 
-### 5.5 Open questions
+### 5.5 Questions, all ruled
 
 Ruled 2026-10-16: who creates the lead (Backlog, resting, on the first live
 peer, and Brian when none stands), opening the desk (wakes nothing), resting
@@ -332,11 +351,11 @@ reading peers' transcripts (it is a member, so both come from core), how
 peers learn of the lead (`sessions.peers` lists it), and an agent asking the
 lead (Brian's alone).
 
-1. **Mail to a resting lead.** Core wakes a resting session on any mail sent
-   `when: "now"`. Options: (a) keep, since a sender is a live session; (b)
-   Backlog narrows the lead's inbound mail, for example a
-   `sessionCapabilities.mail` policy or a brief line asking senders to use
-   `when: "running"`.
+1. **Mail to a resting lead.** Ruled (a), 2026-10-16: Brian's words and
+   peer mail wake the lead. Core wakes a resting session on mail sent
+   `when: "now"`, and Backlog narrows nothing. The lead's own brief sends
+   `when: "running"` to a peer that may be resting, and a ticket note when
+   the peer is not running (slice 8).
 2. **Spawned resting means started, then rested.** Taken as (b) on
    review, 2026-10-16: core's `sessions.spawn` takes `resting` beside
    `launch` and `conversation`, and the lead's program never starts until
