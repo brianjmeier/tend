@@ -210,6 +210,7 @@ describe("managed workspace spare custody", () => {
 			expect(prepared.created).toBe(true);
 			expect(prepared.head).toBe(latest);
 			expect(await readFile(join(prepared.checkout, "upstream.md"), "utf8")).toBe("latest\n");
+			await f.owner.settle();
 			expect(await f.retainedHeads()).toEqual([]);
 			expect(f.outcomes).toContainEqual({ work: { kind: "claim", repository: "tend", branch: "main", slot: prepared.slot }, status: "skipped" });
 		});
