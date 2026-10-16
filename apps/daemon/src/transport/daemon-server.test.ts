@@ -2824,7 +2824,7 @@ const agentToolFeedWorld = async (agentBridgeClosed: (child: { sessionId: string
     current: () => current,
     subscribe(listener) { snapshotListeners.add(listener); return () => { snapshotListeners.delete(listener) } },
   }
-  const { socketPath } = await startTestDaemon({ tools: async () => { reads += 1; return { tools } } }, source, {
+  const { server, socketPath } = await startTestDaemon({ tools: async () => { reads += 1; return { tools } } }, source, {
     resolveAgent: (presented) => presented === token ? { sessionId: "sess-own", stationId: "workers", callsign: "brisk-otter" } : undefined,
   }, undefined, {
     clock,
@@ -2836,7 +2836,7 @@ const agentToolFeedWorld = async (agentBridgeClosed: (child: { sessionId: string
   const settle = async () => { for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve)) }
   await settle()
   return {
-    clock, changes, settle,
+    clock, changes, settle, server,
     opened: changes.lines[2]!.sequence as number,
     reads: () => reads,
     move: (draw: string) => {
@@ -2873,6 +2873,18 @@ test("a session's bridge hanging up its changes feed is heard as that bridge's c
   await world.changes.cancel()
   await world.settle()
   expect(closed).toEqual([{ sessionId: "sess-own", token: "0123456789abcdef0123456789abcdef" }])
+})
+
+test("a changes feed the daemon ends itself is no hang-up: the bridge may still be there to reopen it", async () => {
+  const closed: { sessionId: string; token: string }[] = []
+  const world = await agentToolFeedWorld((child) => { closed.push(child) })
+  try {
+    await world.server.stop()
+    await world.settle()
+    expect(closed).toEqual([])
+  } finally {
+    await world.changes.cancel().catch(() => undefined)
+  }
 })
 
 test("a reload on another machine that changes only an action's input schema is heard at once, through the station's published action fingerprint", async () => {

@@ -445,12 +445,15 @@ export const startDaemonServer = async (options: {
     stop?: () => Promise<void>
     complete(): void
   }
+  type KeptAliveEnd = "cancel" | "close" | "error" | "source-error"
+  type AgentToolFeed = ToolListFeed & { readonly hungUp: () => void }
+
   const keptAlive = (
     lifetime: StreamLifetime,
     stream: ReadableStream<Uint8Array>,
     keepalive: () => Uint8Array,
     ms: number,
-    onStop?: () => void,
+    onStop?: (kind: KeptAliveEnd) => void,
   ): ReadableStream<Uint8Array> => {
     const reader = stream.getReader()
     let handle: unknown
@@ -464,7 +467,7 @@ export const startDaemonServer = async (options: {
       if (handle !== undefined) timers.clearTimeout(handle)
       handle = undefined
     }
-    const finish = (kind: "cancel" | "close" | "error" | "source-error", reason?: unknown) => {
+    const finish = (kind: KeptAliveEnd, reason?: unknown) => {
       if (finishing !== undefined) return finishing
       const completion = Promise.withResolvers<void>()
       finishing = completion.promise
@@ -475,7 +478,7 @@ export const startDaemonServer = async (options: {
       void (async () => {
         const failures: unknown[] = []
         try {
-          onStop?.()
+          onStop?.(kind)
         } catch (error) {
           failures.push(error)
         }
@@ -649,7 +652,7 @@ export const startDaemonServer = async (options: {
     } })
   }
 
-  const agentToolFeedOf = (request: Request): ((changed: () => void) => ToolListFeed) | undefined => {
+  const agentToolFeedOf = (request: Request): ((changed: () => void) => AgentToolFeed) | undefined => {
     const match = /^Bearer ([0-9a-f]{32})$/.exec(request.headers.get("authorization") ?? "")
     const token = match === null ? undefined : match[1]!
     const identity = token === undefined ? undefined : options.resolveAgent?.(token)
@@ -662,19 +665,13 @@ export const startDaemonServer = async (options: {
       const answer = await runProcedure("tools", procedure, {}, executionFor(caller, signal))
       return createHash("sha256").update(JSON.stringify(answer)).digest("hex")
     }
-    return (changed) => {
-      const feed = watchToolList({ readList, inputs: () => inputsOf(identity.sessionId), changed, report })
-      return {
-        poke: feed.poke,
-        stop: () => {
-          feed.stop()
-          options.agentBridgeClosed?.({ sessionId: identity.sessionId, token })
-        },
-      }
-    }
+    return (changed) => ({
+      ...watchToolList({ readList, inputs: () => inputsOf(identity.sessionId), changed, report }),
+      hungUp: () => options.agentBridgeClosed?.({ sessionId: identity.sessionId, token }),
+    })
   }
 
-  const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes", agentToolFeed: ((changed: () => void) => ToolListFeed) | undefined) => {
+  const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes", agentToolFeed: ((changed: () => void) => AgentToolFeed) | undefined) => {
     const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: options.randomId(), buildId: TEND_BUILD_ID, ...deploymentIdentity })
     const text = new TextEncoder()
     const greeting = [
@@ -683,7 +680,7 @@ export const startDaemonServer = async (options: {
     ]
     let stopSubscription = () => {}
     let stopToolChanges = () => {}
-    let feed: ToolListFeed | undefined
+    let feed: AgentToolFeed | undefined
     let subscribed = true
     const unsubscribe = () => {
       if (!subscribed) return
@@ -722,7 +719,10 @@ export const startDaemonServer = async (options: {
       },
       async cancel() { unsubscribe(); await reader.cancel(); reader.releaseLock() },
     }, { highWaterMark: 0 })
-    return keptAlive(lifetime, body, () => new Uint8Array([0x0a]), keepaliveMs, unsubscribe)
+    return keptAlive(lifetime, body, () => new Uint8Array([0x0a]), keepaliveMs, (kind) => {
+      unsubscribe()
+      if (kind === "cancel" && acceptingRpc) feed?.hungUp()
+    })
   }
 
   const conversationStream = (sessionId: string, lifetime: StreamLifetime): ReadableStream<Uint8Array> | undefined => {
