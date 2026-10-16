@@ -61,9 +61,9 @@ export type PoolState = { since: string | null; instances: Instance[]; leases: L
 
 export const EMPTY_POOL: PoolState = { since: null, instances: [], leases: [], events: [] };
 
-export const LEDGER_FROM_BEFORE_DATES = new Date(0).toISOString();
+export const KEPT_FROM_THE_START = new Date(0).toISOString();
 
-export type Folder = { name: string; madeAt: number };
+export type Folder = { name: string; changedAt: number };
 
 export type PoolSettings = {
 	maxInstances: number;
@@ -348,13 +348,7 @@ export const createPantry = (deps: PoolDeps) => {
 			await refuseAsking(pass, request, current.leases, ask, troubleTold("source", problem));
 			return current;
 		}
-		let place: PlacementResult;
-		try {
-			place = await placed(current, ask, prepared.digest);
-		} catch (error) {
-			await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry could not prepare a database: ${messageOf(error)}`));
-			return current;
-		}
+		const place = await placed(current, ask, prepared.digest).catch((error: unknown): PlacementResult => ({ kind: "unprepared", state: current, error }));
 		if (place.kind === "unprepared") {
 			await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry could not prepare a database: ${messageOf(place.error)}`));
 			return place.state;
@@ -469,7 +463,8 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 		unlisted = null;
 		const unnamed = folders.filter((folder) => !named.has(folder.name) && !unremovable.has(folder.name));
-		const isOlder = (folder: Folder): boolean => folder.madeAt < Date.parse(since);
+		const sinceMs = Date.parse(since);
+		const isOlder = (folder: Folder): boolean => folder.changedAt < sinceMs;
 		const leftovers = unnamed.filter((folder) => !isOlder(folder)).slice(0, LEFTOVERS_PER_PASS).map((folder) => folder.name);
 		let current = olderFoldersTold(state, unnamed.filter(isOlder).length);
 		let removed = 0;

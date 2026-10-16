@@ -22,7 +22,7 @@ const PLACEMENT = placement.table<Placement>([
 	placement.branch("recycle", [hasIdleDatabase], (facts) => ({ kind: "recycle", instance: facts.idle })),
 ], placement.otherwise("wait", () => ({ kind: "wait" })));
 
-export const isUsable = (instance: Instance): boolean => instance.state !== "failed" && instance.state !== "removing" && instance.state !== "preparing";
+export const isUsable = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready" || instance.state === "stopped";
 
 const isRunning = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready";
 

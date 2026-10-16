@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { isRecord } from "./lib/decode";
 import { holderFrom } from "./lib/pantry-protocol";
 import { ensurePrivateDirectory, readPrivateJson, writePrivateJson } from "./lib/private-state";
-import { EMPTY_POOL, LEDGER_FROM_BEFORE_DATES, type Instance, type Lease, type PoolState, type PoolStore } from "./pool";
+import { EMPTY_POOL, KEPT_FROM_THE_START, type Instance, type Lease, type PoolState, type PoolStore } from "./pool";
 import type { PantryEvent } from "./view";
 
 const FILE = "pool.json";
@@ -30,7 +30,7 @@ const isEvent = (value: unknown): value is PantryEvent => isRecord(value) && isW
 export const poolStateOf = (value: unknown): PoolState => {
 	if (!isRecord(value) || !Array.isArray(value.instances) || !Array.isArray(value.leases) || !Array.isArray(value.events)) throw new Error(SHAPE);
 	if (!value.instances.every(isInstance) || !value.leases.every(isStoredLease) || !value.events.every(isEvent)) throw new Error(SHAPE);
-	const since = value.since === undefined ? LEDGER_FROM_BEFORE_DATES : value.since;
+	const since = value.since === undefined ? KEPT_FROM_THE_START : value.since;
 	if (!isWord(since)) throw new Error(SHAPE);
 	return { since, instances: value.instances, leases: value.leases.map((lease) => ({ ...lease, holder: holderFrom(lease.holder) })), events: value.events };
 };

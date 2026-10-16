@@ -6,7 +6,7 @@ import { requestTestKit } from "tend/testing";
 import { leaseRequestId, leasedOf, type LeaseMode } from "./lib/pantry-protocol";
 import type { DatabaseConnect } from "./lib/pantry-protocol";
 import type { Stray, SupabaseDriver } from "./kinds/supabase";
-import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, LEDGER_FROM_BEFORE_DATES, type PoolSettings, type PoolState } from "./pool";
+import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, KEPT_FROM_THE_START, type PoolSettings, type PoolState } from "./pool";
 import { subtitleOf } from "./view";
 
 const MINUTE = 60_000;
@@ -84,7 +84,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		workdirOf: (id) => `/pantry/${id}`,
 		foldersOnDisk: async () => {
 			if (unlistable !== null) throw new Error(unlistable);
-			return [...disk].map(([name, madeAt]) => ({ name, madeAt }));
+			return [...disk].map(([name, changedAt]) => ({ name, changedAt }));
 		},
 		workers: "workers",
 		settings: { ...DEFAULT_POOL_SETTINGS, ...settings },
@@ -122,7 +122,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const explain = (session: string, scenario: "as-listed" | "capacity-available", mode: LeaseMode = "shared") =>
 		pantry.explain({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }, leaseRequestId(mode, session), scenario);
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], madeAt = at) => { for (const id of ids) disk.set(id, madeAt); }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
+	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
 };
 
 describe("explaining a lease", () => {
@@ -495,7 +495,7 @@ describe("putting away what nobody holds", () => {
 
 	test("a record kept from before Pantry dated its record still sweeps the folders its passes left", async () => {
 		const w = world();
-		w.seed({ ...EMPTY_POOL, since: LEDGER_FROM_BEFORE_DATES });
+		w.seed({ ...EMPTY_POOL, since: KEPT_FROM_THE_START });
 		w.leaveFolders(["left-1"], Date.parse("2026-09-15T00:00:00.000Z"));
 		await w.pass();
 		expect(w.calls).toEqual(["stop /pantry/left-1 --no-backup", "rm /pantry/left-1"]);

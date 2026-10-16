@@ -1,6 +1,6 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -54,8 +54,18 @@ describe("the instances folder", () => {
 		await writeFile(join(root, "note.txt"), "");
 		const listed = await foldersIn(root);
 		expect(listed.map((folder) => folder.name)).toEqual(["supabase"]);
-		expect(listed[0]!.madeAt).toBeGreaterThan(0);
+		expect(listed[0]!.changedAt).toBeGreaterThan(0);
 		expect(await foldersIn(join(root, "gone"))).toEqual([]);
+	});
+
+	test("a prepared folder reads as changed when it was copied, not when its source last changed, so a new folder is never older than its record", async () => {
+		const source = await supabaseDir();
+		const long = new Date("2020-01-01T00:00:00.000Z");
+		for (const path of [join(source, "config.toml"), source]) await utimes(path, long, long);
+		const instances = join(source, "..", "instances");
+		await prepareWorkdir(source, join(instances, "pantry-1"), "pantry-1", 0);
+		const [folder] = await foldersIn(instances);
+		expect(folder!.changedAt).toBeGreaterThan(long.getTime() + 60_000);
 	});
 });
 

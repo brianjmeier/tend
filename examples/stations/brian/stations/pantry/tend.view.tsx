@@ -57,7 +57,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 	const leaseOf = (id: string): LeaseRow | undefined => leases.rows.find((row) => row.id === id);
 	const failure = [...leaseRows.map((row) => leases.controls.state(controlKey("releaseLease", row.id)).failure), ...strayRows.map((row) => strays.controls.state(controlKey("stopStray", row.project)).failure)].find((each) => each !== undefined) ?? null;
 	const { instances, queue, events, strayError } = drawn;
-	const inUse = instances.filter((instance) => instance.leases.length > 0 || instance.state === "preparing" || instance.state === "starting" || instance.state === "failed" || instance.state === "removing");
+	const inUse = instances.filter((instance) => instance.leases.length > 0 || (instance.state !== "ready" && instance.state !== "stopped"));
 	const kept = instances.filter((instance) => !inUse.includes(instance));
 	const runningStrays = strays.rows.filter((stray) => stray.running > 0 || stray.isStopping);
 	const stoppedStrays = strays.rows.filter((stray) => !runningStrays.includes(stray));

@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { EMPTY_POOL, LEDGER_FROM_BEFORE_DATES, type PoolState } from "./pool";
+import { EMPTY_POOL, KEPT_FROM_THE_START, type PoolState } from "./pool";
 import { createPoolStore } from "./store";
 
 let directories: string[] = [];
@@ -44,7 +44,7 @@ test("a record written before Pantry dated its record reads as one from before d
 	const store = createPoolStore(root);
 	const { since: _, ...undated } = STATE;
 	await writeFile(join(root, "pool.json"), JSON.stringify(undated), { mode: 0o600 });
-	expect((await store.read()).since).toBe(LEDGER_FROM_BEFORE_DATES);
+	expect((await store.read()).since).toBe(KEPT_FROM_THE_START);
 });
 
 test("a record that does not read as Pantry's refuses, naming the file, and never tells the person to remove it", async () => {

@@ -280,9 +280,12 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 
 export const removeWorkdir = (workdir: string): Promise<void> => rm(workdir, { recursive: true, force: true });
 
-export const foldersIn = async (directory: string): Promise<{ name: string; madeAt: number }[]> => {
-	const names = (await whenMissing(readdir(directory, { withFileTypes: true }), [])).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-	const made = await Promise.all(names.map(async (name) => ({ name, madeAt: (await whenMissing(stat(join(directory, name)), null))?.mtimeMs ?? null })));
-	return made.flatMap((folder) => (folder.madeAt === null ? [] : [{ name: folder.name, madeAt: folder.madeAt }]));
+export const foldersIn = async (directory: string): Promise<{ name: string; changedAt: number }[]> => {
+	const entries = (await whenMissing(readdir(directory, { withFileTypes: true }), [])).filter((entry) => entry.isDirectory());
+	const folders = await Promise.all(entries.map(async ({ name }) => {
+		const found = await whenMissing(stat(join(directory, name)), null);
+		return found === null ? [] : [{ name, changedAt: found.mtimeMs }];
+	}));
+	return folders.flat();
 };
 
