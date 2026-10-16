@@ -35,3 +35,18 @@ export class RunningNeedsSteer extends Error {
 
 export const isRunningNeedsSteer = (error: unknown): error is RunningNeedsSteer =>
   error instanceof Error && (error as { code?: unknown }).code === RUNNING_NEEDS_STEER
+
+export const SESSION_NOT_FOUND = "session-not-found" as const
+
+/** The session named is neither on the board nor in the archive: it was
+ *  deleted, or never was. */
+export class SessionNotFound extends Error {
+  readonly code = SESSION_NOT_FOUND
+  constructor(readonly sessionId: string) {
+    super(`The session "${sessionId}" does not exist.`)
+    this.name = "SessionNotFound"
+  }
+}
+
+export const isSessionNotFound = (error: unknown): error is SessionNotFound =>
+  error instanceof Error && (error as { code?: unknown }).code === SESSION_NOT_FOUND

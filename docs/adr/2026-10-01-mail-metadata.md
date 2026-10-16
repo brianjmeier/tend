@@ -191,7 +191,10 @@ over after the commit, and mail held behind a turn starts the next one.
   conversation's status is `running`, the send is refused with
   `TurnNotRunning` (code `turn-not-running`) and nothing is written — no
   message, no input revision. Idle, waiting, compacting, failed, resting and
-  terminal sessions all refuse it.
+  terminal sessions all refuse it, and so do archived and deleted ones, so a
+  sender that only tells a running session never meets another refusal.
+  A mailbox read of a session neither standing nor archived is refused with
+  `SessionNotFound` (code `session-not-found`).
 - **`running` must steer.** Words Tend holds behind a turn are spoken as
   the next turn once it ends, so a `running` send that could only be held is
   refused at the send, writing nothing, with `RunningNeedsSteer` (code

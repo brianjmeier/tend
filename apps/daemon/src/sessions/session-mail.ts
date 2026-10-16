@@ -29,7 +29,7 @@ import type {
   SessionSendAnswer,
   SessionSendInput,
 } from "../../../../packages/tend/src/index"
-import { decodeTendToolInput, joinMessageTags, MAIL_MAX_PAGE, RunningNeedsSteer, TurnNotRunning } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, joinMessageTags, MAIL_MAX_PAGE, RunningNeedsSteer, SessionNotFound, TurnNotRunning } from "../../../../packages/tend/src/index"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
@@ -405,6 +405,7 @@ export const createSessionMail = (options: {
     await writer.writeIfChanged((document: StateDocument) => {
       callOptions?.assertLive?.()
       const session = findLive(document, id)
+      if (session === undefined && message.when === "running") throw new TurnNotRunning(id)
       if (session === undefined) {
         if (findArchived(document, id) !== undefined) {
           speakably(
@@ -481,7 +482,7 @@ export const createSessionMail = (options: {
         : Math.min(expectCount(decoded.limit, "limit", 1), MAIL_MAX_PAGE)
     const document = writer.current()
     const record = findLive(document, id) ?? findArchived(document, id)
-    if (record === undefined) speakably(`The session "${id}" does not exist.`)
+    if (record === undefined) throw new SessionNotFound(id)
     const mailbox = record.mail
     if (mailbox === undefined) return emptyPage(afterRevision)
     const page = mailbox.messages

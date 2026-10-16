@@ -985,6 +985,20 @@ describe("a send that reaches only a running turn", () => {
     expect(spoken).toEqual([])
   })
 
+  test("is refused as not running to an archived or a deleted session, and a read of a deleted session's mailbox carries the session-not-found code", async () => {
+    const world = await openWorld()
+    const archived = await spawn(world)
+    const deleted = await spawn(world)
+    await world.host.userVerbs().archive(archived)
+    await world.host.userVerbs().delete(deleted)
+
+    for (const id of [archived, deleted]) {
+      expect(isTurnNotRunning(await refusalOf(world.host.verbsFor("backlog").send({ id, body: "a note", delivery: "steer", when: "running" }, STATION_CLOSURE)))).toBe(true)
+    }
+    expect(await refusalOf(world.host.mail.messages({ id: deleted }, asUser))).toMatchObject({ code: "session-not-found", sessionId: deleted })
+    expect((await world.host.mail.messages({ id: archived }, asUser)).messages).toEqual([])
+  })
+
   test("is refused to a terminal session, which runs no turn", async () => {
     const world = await openWorld()
     const id = await spawn(world)
