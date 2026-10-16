@@ -125,10 +125,13 @@ export type ProjectLeadRef = {
 	readonly target: ProjectDeskTarget;
 };
 
-/** The ref a project's lead wears: it names the project it leads, opens the
- *  project's desk on the Backlog station `backlog`, and is no project ref,
- *  so the lead is no member of the project. */
-export const projectLeadRefOf = (project: Pick<Project, "id">, backlog: string): ProjectLeadRef => ({ kind: PROJECT_LEAD_KIND, id: project.id, target: projectDeskTarget(project, backlog) });
+/** The refs a project's lead wears: the project ref every member wears,
+ *  and the role that names it the project's lead, which keeps every stamp
+ *  off it. Both open the project's desk on the Backlog station `backlog`. */
+export const projectLeadRefsOf = (project: Pick<Project, "id">, backlog: string): [ProjectRef, ProjectLeadRef] => {
+	const target = projectDeskTarget(project, backlog);
+	return [{ kind: PROJECT_REF_KIND, id: project.id, target }, { kind: PROJECT_LEAD_KIND, id: project.id, target }];
+};
 
 /** The project a session leads; null for a session leading none. */
 export const projectLedBy = (refs: readonly SessionPeerRef[]): string | null => refs.find((ref) => ref.kind === PROJECT_LEAD_KIND)?.id ?? null;

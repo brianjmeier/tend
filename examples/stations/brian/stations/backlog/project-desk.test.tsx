@@ -51,9 +51,9 @@ const armedTimers = () => {
 	return { timers, armed, fire };
 };
 
-const LEAD_REF = { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } };
+const LEAD_REFS = [PROJECT_REF, { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } }];
 const leadSession = (alive: boolean, status: "idle" | "running" | "exited") => ({
-	id: "lead-p1", callsign: "still-heron", identityRevision: 0, displayName: "Lead · Deadlines", refs: [LEAD_REF], alive, machine: "m", terminal: "zellij",
+	id: "lead-p1", callsign: "still-heron", identityRevision: 0, displayName: "Lead · Deadlines", refs: LEAD_REFS, alive, machine: "m", terminal: "zellij",
 	mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0 },
 });
 
@@ -119,8 +119,10 @@ test("with no lead standing, the desk offers Brian's words to the project's lead
 	expect(view.container.querySelector("[data-project-lead] [data-conversation]")?.getAttribute("data-conversation")).toBe("lead-new");
 });
 
-test("the lead standing on Backlog's board is named by its callsign and state, its conversation in place on the desk", async () => {
-	const { view, asked } = mount(QUIET, (action) => (action === "projectThread" ? OLDER : READ), [leadSession(false, "exited")]);
+const LEAD_AMONG_PEERS: DeskRead = READ.kind === "known" ? { ...READ, peers: [...READ.peers, { id: "lead-p1", callsign: "still-heron", displayName: "Lead · Deadlines", refs: LEAD_REFS, station: { id: "backlog", name: "Backlog" }, archived: false, status: "exited" }] } : READ;
+
+test("the lead standing on Backlog's board is named by its callsign and state, its conversation in place on the desk, and stands in no work row though the desk lists it among the project's sessions", async () => {
+	const { view, asked } = mount(QUIET, (action) => (action === "projectThread" ? OLDER : LEAD_AMONG_PEERS), [leadSession(false, "exited")]);
 	await settled();
 	const slot = view.container.querySelector("[data-project-lead]") as HTMLElement;
 	expect(slot.getAttribute("data-project-lead")).toBe("standing");
@@ -128,6 +130,8 @@ test("the lead standing on Backlog's board is named by its callsign and state, i
 	expect(within(slot).getByText("still-heron")).toBeTruthy();
 	expect(slot.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe("lead-p1");
 	expect(slot.querySelector("textarea")).toBeNull();
+	expect(view.container.querySelector("[data-work='lead-p1']")).toBeNull();
+	expect([...view.container.querySelectorAll("[data-work]")].map((row) => row.getAttribute("data-work"))).toEqual(["w-build", "p-review"]);
 	expect(asked.map(([action]) => action)).toEqual(["projectDesk"]);
 });
 

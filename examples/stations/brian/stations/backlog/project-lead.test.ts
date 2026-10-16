@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test"
 import type { SessionPeer, SessionPeerRef } from "tend"
 
-import { projectLeadRefOf } from "./lib/projects"
-import { isLivePeer, PROJECT_LEAD_SKILL, projectLeadGrants, projectLeadSkill, projectLeadSpawn, restLeadsWithNoLivePeer, type LeadGlance } from "./project-lead"
+import { projectLeadRefsOf, type Project } from "./lib/projects"
+import { isLivePeer, PROJECT_LEAD_SKILL, projectLeadGrants, projectLeadSkill, projectLeadSpawn, tendLeads, type LeadGlance } from "./project-lead"
 
 const DEADLINES = { id: "p1", name: "Deadlines" }
+const DIGEST = { id: "p2", name: "Digest" }
 
 const peer = (id: string, over: Partial<SessionPeer> = {}): SessionPeer => ({
   id, callsign: `called-${id}`, displayName: id, subtitle: null, refs: [{ kind: "project", id: "p1" }], station: { id: "workers", name: "Workers" }, archived: false,
@@ -14,16 +15,27 @@ const peer = (id: string, over: Partial<SessionPeer> = {}): SessionPeer => ({
 
 const glance = (status: NonNullable<SessionPeer["glance"]>["status"]) => ({ program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0 })
 
-const lead = (id: string, project: string, status: NonNullable<SessionPeer["glance"]>["status"], alive = status !== "exited"): LeadGlance => ({ id, alive, refs: [projectLeadRefOf({ id: project }, "backlog")], conversation: glance(status) })
+const lead = (id: string, project: string, status: NonNullable<SessionPeer["glance"]>["status"], alive = status !== "exited"): LeadGlance => ({ id, alive, refs: projectLeadRefsOf({ id: project }, "backlog"), conversation: glance(status) })
 
-const life = (peersOf: Readonly<Record<string, readonly SessionPeer[]>>) => {
+const leadPeer = (id: string, project: string): SessionPeer => peer(id, { refs: projectLeadRefsOf({ id: project }, "backlog"), station: { id: "backlog", name: "Backlog" }, glance: glance("idle") })
+
+const world = (peersOf: Record<string, readonly SessionPeer[] | "unread">, wereLive: readonly string[] = []) => {
   const asked: SessionPeerRef[] = []
+  const spawned: string[] = []
   const rested: string[] = []
+  const remembered: { live: ReadonlySet<string> } = { live: new Set(wereLive) }
   return {
-    asked, rested,
+    asked, spawned, rested, remembered, peersOf,
     life: {
-      peers: async (ref: SessionPeerRef) => { asked.push(ref); return peersOf[ref.id] ?? [] },
+      peers: async (ref: SessionPeerRef) => {
+        asked.push(ref)
+        const read = peersOf[ref.id]
+        if (read === "unread") throw new Error("the daemon did not answer")
+        return read ?? []
+      },
+      spawn: async (project: Project) => { spawned.push(project.id) },
       rest: async (id: string) => { rested.push(id) },
+      lives: { read: async () => remembered.live, write: async (live: ReadonlySet<string>) => { remembered.live = live } },
     },
   }
 }
@@ -55,10 +67,13 @@ test("the lead holds the project's reads and ticket notes on Backlog and its own
   expect(operations.filter((operation) => /start|spec|delegate|collaborate|create|split|update|comment|post|open|report|spawn|revive|prompt|requests\.|actions\.workers|actions\.prs/i.test(operation))).toEqual([])
 })
 
-test("a lead is spawned wearing only its lead ref, never the project's, with its brief as a skill and no words of Backlog's: the person's words are its first turn", () => {
+test("a lead is spawned wearing its project's ref and the lead's role, with its brief as a skill and no words: it starts no turn", () => {
   expect(projectLeadSpawn(DEADLINES, "backlog")).toEqual({
     displayName: "Lead · Deadlines",
-    refs: [{ kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } }],
+    refs: [
+      { kind: "project", id: "p1", target: { station: "backlog", desk: "project:p1" } },
+      { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } },
+    ],
     conversation: { skills: { [PROJECT_LEAD_SKILL]: projectLeadSkill(DEADLINES, "backlog") } },
   })
 })
@@ -75,20 +90,85 @@ test("a peer is live while it stands with a conversation that is not resting, fa
   expect(isLivePeer(peer("w", { glance: null }))).toBe(false)
 })
 
-test("an idle lead whose project has no live peer is rested; with a live peer it is left as it is", async () => {
-  const f = life({ p1: [peer("w-rests", { glance: glance("exited") }), peer("w-old", { archived: true })], p2: [peer("w-runs")] })
-  await restLeadsWithNoLivePeer(f.life, [lead("lead-p1", "p1", "idle"), lead("lead-p2", "p2", "idle")])
-  expect(f.asked).toEqual([{ kind: "project", id: "p1" }, { kind: "project", id: "p2" }])
+test("a project's first live peer brings it a lead, once; a second pass, a standing lead or a project nobody works brings none", async () => {
+  const f = world({ p1: [peer("w-builder")], p2: [peer("w-rests", { glance: glance("exited") })] })
+  await tendLeads(f.life, [DEADLINES, DIGEST], [])
+  expect(f.spawned).toEqual(["p1"])
+  expect([...f.remembered.live]).toEqual(["p1"])
+  await tendLeads(f.life, [DEADLINES, DIGEST], [])
+  expect(f.spawned).toEqual(["p1"])
+  const g = world({ p1: [peer("w-builder"), leadPeer("lead-p1", "p1")] })
+  await tendLeads(g.life, [DEADLINES], [lead("lead-p1", "p1", "exited")])
+  expect(g.spawned).toEqual([])
+  expect(g.rested).toEqual([])
+  expect([...g.remembered.live]).toEqual(["p1"])
+})
+
+test("the lead is no live peer of its own project: a lead alone keeps no project live", async () => {
+  const f = world({ p1: [leadPeer("lead-p1", "p1")] }, ["p1"])
+  await tendLeads(f.life, [DEADLINES], [lead("lead-p1", "p1", "idle")])
+  expect(f.rested).toEqual(["lead-p1"])
+  expect([...f.remembered.live]).toEqual([])
+})
+
+test("an archived lead is not brought back while its project stays live; the next first live peer brings a new one", async () => {
+  const f = world({ p1: [peer("w-builder")] }, ["p1"])
+  await tendLeads(f.life, [DEADLINES], [])
+  expect(f.spawned).toEqual([])
+  f.peersOf.p1 = [peer("w-builder", { glance: glance("exited") })]
+  await tendLeads(f.life, [DEADLINES], [])
+  expect(f.spawned).toEqual([])
+  f.peersOf.p1 = [peer("w-builder")]
+  await tendLeads(f.life, [DEADLINES], [])
+  expect(f.spawned).toEqual(["p1"])
+})
+
+test("an idle lead rests when its project's last live peer goes, and not before", async () => {
+  const f = world({ p1: [peer("w-builder")] }, ["p1"])
+  await tendLeads(f.life, [DEADLINES], [lead("lead-p1", "p1", "idle")])
+  expect(f.rested).toEqual([])
+  f.peersOf.p1 = [peer("w-builder", { glance: glance("exited") }), peer("w-old", { archived: true })]
+  await tendLeads(f.life, [DEADLINES], [lead("lead-p1", "p1", "idle")])
+  expect(f.rested).toEqual(["lead-p1"])
+  expect([...f.remembered.live]).toEqual([])
+})
+
+test("a lead Brian talks to while no peer is live is never rested by a pass: nothing went from live to not", async () => {
+  const f = world({ p1: [peer("w-rests", { glance: glance("exited") })] })
+  for (const status of ["running", "idle", "idle"] as const) await tendLeads(f.life, [DEADLINES], [lead("lead-p1", "p1", status)])
+  expect(f.rested).toEqual([])
+  expect(f.spawned).toEqual([])
+})
+
+test("a lead at work, asking Brian or compacting when the last peer goes is left alone, and rests once it stands idle", async () => {
+  const f = world({ p1: [] }, ["p1"])
+  for (const status of ["running", "waiting", "compacting"] as const) await tendLeads(f.life, [DEADLINES], [lead("lead-p1", "p1", status)])
+  expect(f.rested).toEqual([])
+  expect([...f.remembered.live]).toEqual(["p1"])
+  await tendLeads(f.life, [DEADLINES], [lead("lead-p1", "p1", "idle")])
+  expect(f.rested).toEqual(["lead-p1"])
+  expect([...f.remembered.live]).toEqual([])
+})
+
+test("a resting lead, a terminal wearing the role, or a member is never rested, and a pass starts nothing else", async () => {
+  const f = world({ p1: [] }, ["p1"])
+  await tendLeads(f.life, [DEADLINES], [lead("lead-rests", "p1", "exited")])
+  const g = world({ p1: [] }, ["p1"])
+  await tendLeads(g.life, [DEADLINES], [{ id: "t-shell", alive: true, refs: projectLeadRefsOf({ id: "p1" }, "backlog") }, { id: "w-member", alive: true, refs: [{ kind: "project", id: "p1" }], conversation: glance("idle") }])
+  expect([...f.rested, ...g.rested, ...f.spawned, ...g.spawned]).toEqual([])
+  expect([...f.remembered.live, ...g.remembered.live]).toEqual([])
+})
+
+test("a project no longer in the index is still followed while remembered live, so its lead rests when its peers go", async () => {
+  const f = world({ p1: [] }, ["p1"])
+  await tendLeads(f.life, [], [lead("lead-p1", "p1", "idle")])
+  expect(f.asked).toEqual([{ kind: "project", id: "p1" }])
   expect(f.rested).toEqual(["lead-p1"])
 })
 
-test("a lead at work, asking Brian, compacting or already resting is never touched, and no other session is ever rested", async () => {
-  const f = life({})
-  await restLeadsWithNoLivePeer(f.life, [
-    lead("lead-runs", "p1", "running"), lead("lead-asks", "p1", "waiting"), lead("lead-compacts", "p1", "compacting"), lead("lead-rests", "p1", "exited"),
-    { id: "w-member", alive: true, refs: [{ kind: "project", id: "p1" }], conversation: glance("idle") },
-    { id: "t-shell", alive: true, refs: [projectLeadRefOf({ id: "p1" }, "backlog")] },
-  ])
-  expect(f.asked).toEqual(Array(5).fill({ kind: "project", id: "p1" }))
-  expect(f.rested).toEqual([])
+test("a project whose peers cannot be read keeps what the last pass knew, and its lead is neither spawned nor rested", async () => {
+  const f = world({ p1: "unread", p2: "unread" }, ["p1"])
+  await tendLeads(f.life, [DEADLINES, DIGEST], [lead("lead-p1", "p1", "idle")])
+  expect([...f.spawned, ...f.rested]).toEqual([])
+  expect([...f.remembered.live]).toEqual(["p1"])
 })

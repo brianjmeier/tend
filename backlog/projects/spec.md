@@ -44,11 +44,11 @@ lead** he can ask about any of it.
 | R6 | Delivery between peers | Steer by default (guidance; `delivery` stays required in core). |
 | R7 | Machines | A project's stations run on one daemon until mail crosses machines. |
 | R8 | Budget | No chatter limit. The LiteLLM budget bounds spend; revisit if loops appear. |
-| R9 | Who joins | Backlog, Workers and PRs sessions on a ticket of the project; sub-Workers inherit the parent's ref; a session with no ticket joins nothing. Station leads (PRs lead, Backlog lead) join nothing. |
+| R9 | Who joins | Backlog, Workers and PRs sessions on a ticket of the project; sub-Workers inherit the parent's ref; a session with no ticket joins nothing. Station leads (PRs lead, Backlog lead) join nothing. The project lead is a member from its spawn (R13), and is never stamped. |
 | R10 | The project chip | Shown like every ref; it opens the project desk. |
 | R11 | Grouping | One `lib/projects` owner for grouping Workers, PRs and Backlog rows by project, generalised from what the three stations do today. No duplicate code. |
 | R12 | Brian's place | One project desk on Backlog: tickets, Workers, PRs, thread, lead. |
-| R13 | Project lead | One per active project, started by Backlog on the first peer, resting while no peer is live, woken by Brian or by mail. Narrowed 2026-10-16 (§5): only Brian's words create it; his words or mail wake it, never a station pass; it never joins. |
+| R13 | Project lead | One per active project, started by Backlog on the first peer, resting while no peer is live, woken by Brian or by mail. It carries the project ref, so it is a peer like any other. Ruled 2026-10-16 (§5): spawned resting, with no turn; woken by Brian's words or mail, never a station pass or opening the desk; asking it is Brian's alone. |
 | R14 | Lead's power | Reads the thread and peers' transcripts, messages and steers peers, sends ticket notes. Nothing else unless Brian grants it from the full action list. |
 | R16 | Projects never drive work | Nothing in this feature starts, wakes or proposes work. No agent is told to finish, advance or "keep moving" a project; the lead never picks the next ticket; a note to an unheld ticket informs whoever Brian later starts on it. What is worked on stays Brian's call (Linear priority, cycles, his starts). |
 | R15 | Delivery of the work | Feature branch `feat/projects`; one commit per slice with tests; ADR for the core reads; no install and no ai-sharing mirror until Brian says. |
@@ -228,57 +228,75 @@ UI is shown to Brian as screenshots (light, dark, narrow) before its commit.
 
 Rulings of 2026-10-16 (Brian, binding): the lead is an agent, not a static
 slot; one per active project, resting while no peer is live; talk plus ticket
-notes only unless Brian grants more; **a lead never joins** — it never carries
-the project ref and is never stamped; R16 holds whole.
+notes only unless Brian grants more; R16 holds whole. It carries the project
+ref, so it is a peer like any other. "Leads never join" is about station
+leads (the PRs lead, the Backlog lead), not the project lead. It is never
+stamped.
 
-### 5.1 Definitions, as built (slice 7)
+### 5.1 Definitions
 
 - **A live peer**: a session `sessions.peers` lists for the project ref that
-  is not archived and whose conversation is running, waiting, compacting or
-  idle. A resting (exited), failed or stopping conversation is not live; a
-  terminal holds no conversation and is not live.
+  is not archived, is not the project's lead, and whose conversation is
+  running, waiting, compacting or idle. A resting (exited), failed or
+  stopping conversation is not live; a terminal holds no conversation and is
+  not live.
 - **An active project**: one with at least one live peer. A lead standing
   does not make a project active.
-- **The lead's ref**: `{kind: "project-lead", id: <Linear project id>,
-  target: {station: <Backlog>, desk: "project:<id>"}}`
-  (`projectLeadRefOf`, `lib/projects`). It is not the project ref: the lead
-  is no member, `sessions.peers` never lists it, its mail is not in the
-  thread, and `isLeadRef` keeps every stamp off it. Its chip opens the
-  project desk.
-- **One lead per project**: Backlog's `projectLead` finds the session
-  wearing that ref among its own standing sessions before it spawns one. An
-  archived lead is not brought back; the next words open a fresh one.
+- **The lead's refs** (`projectLeadRefsOf`, `lib/projects`): the project ref
+  every member wears, `{kind: "project", id, target: {station: <Backlog>,
+  desk: "project:<id>"}}`, and beside it the role `{kind: "project-lead",
+  id, target: <the same desk>}`. Both are set at spawn.
+  - The project ref makes it a member. `sessions.peers` lists it, so peers
+    find it. Its mail with members is in `sessions.mailAmong`'s thread. It
+    reads peers' transcripts through core's shared-ref reach (§1.2).
+  - The role is what Backlog and the stamps read. `isLeadRef` keeps every
+    stamp off it, so stamping never adds or swaps its refs. The desk names
+    it in the lead slot and leaves it out of the work rows and the live
+    count. It is not counted as a live peer.
+- **One lead per project**: Backlog finds the session wearing the role among
+  its own standing sessions before it spawns one. An archived lead is never
+  brought back by a pass.
 
 ### 5.2 Life
 
-- **Created** only by the person: his words on the project desk's lead
-  composer (`projectLead`, access `user`; delegable, so an agent reaches it
-  only in his place, by a grant he gives). Backlog spawns the
-  lead with no words of its own — its brief is a skill — then says his words
-  as his own turn. No pass, peer, mail or desk read creates one.
-- **Rests** when a Backlog pass finds it standing idle while its project has
-  no live peer (`restLeadsWithNoLivePeer`). A lead running, waiting on Brian,
-  compacting or already resting is not touched.
-- **Wakes** when the person writes to it: through the embedded
-  conversation's composer, or `projectLead` reviving it to hear his words.
-  Mail sent to it with `when: "now"` wakes it too, as it wakes any resting
-  session (core behaviour; Backlog adds nothing). Peers do not find the lead
-  through `sessions.peers`, so mail reaches it only from a session that
-  knows its callsign: one it wrote to, answering.
-- **Never** does a station pass spawn, revive, prompt or mail a lead, and
-  nothing starts, wakes or proposes work because a project or a lead exists
-  (R16; the fence tests in `stations/backlog/tend.station.test.ts` and
-  `project-lead.test.ts`).
+- **Created resting** by Backlog's pass (`tendLeads`) on a project's first
+  live peer when no lead stands: spawned with its brief as a skill and no
+  prompt, so it starts no turn (core: a conversation spawned without a
+  prompt sends its program none and starts no turn), then rested. A
+  standing lead is reused. After the lead is archived, a new one comes only
+  on the project's next first live peer, never while the project stays live.
+- **Created by Brian** too, when none stands: his words on the desk's
+  no-lead composer (`projectLead`) spawn it the same way and say his words
+  as his own turn.
+- **Rests on a transition**: when a pass sees its project go from some live
+  peer to none, an idle lead is rested; a lead running, waiting on Brian or
+  compacting is left alone and rested on the first pass that finds it idle.
+  A lead Brian talks to while no peer is live is not rested, since nothing
+  went from live to not. Which projects were live is kept in Backlog's own
+  state (`backlog.project-lives.json`), so a restart neither rests a lead
+  wrongly nor misses a transition. A project whose peers cannot be read
+  keeps what the last pass knew.
+- **Wakes** on Brian's words (the embedded conversation's composer, or
+  `projectLead` reviving it) and on peer mail sent `when: "now"`, as any
+  resting session does (core behaviour; Backlog adds nothing). Opening the
+  desk reads; it wakes nothing.
+- **Never** does a station pass revive, prompt or mail a lead. A pass may
+  spawn a resting lead and starts no turn. Nothing starts, wakes or
+  proposes work because a project or a lead exists (R16; the fence tests in
+  `stations/backlog/tend.station.test.ts` and `project-lead.test.ts`).
+- **Asking the lead is Brian's alone**: `projectLead` is `access: "user"`
+  and not delegable (`PERSON_ONLY` in `ui-actions-agent-callable.test.ts`).
 
 ### 5.3 Power
 
 Grants (`projectLeadGrants`, through Backlog's `sessionCapabilities`):
-`actions.<backlog>.ticketNote`, `projectDesk` and `projectThread` (both now
-`access: "all"`; the desk admits the project's own lead beside its members),
-and its own session's `sessions.draw`, `sessions.messages`, `sessions.await`.
-`sessions.send` (steer by default in the brief) is every agent's base reach.
-No start, spec, delegate, collaborate, create, update, comment, request or
-Workers/PRs action. Anything more is Brian's grant.
+`actions.<backlog>.ticketNote`, `projectDesk` and `projectThread` (both
+`access: "all"`; the desk admits an agent on the project, and the lead is
+on it), and its own session's `sessions.draw`, `sessions.messages`,
+`sessions.await`. `sessions.send`, `sessions.peers` and peer transcripts are
+every member's base reach. No start, spec, delegate, collaborate, create,
+update, comment, request or Workers/PRs action. Anything more is Brian's
+grant.
 
 ### 5.4 Brief
 
@@ -294,45 +312,29 @@ and the lead may say one is affected, never that it should be started. The
 brief avoids finish, complete, next ticket, pick and prioritise framing; a
 test holds it to that.
 
-### 5.5 Open questions (slice 7)
+### 5.5 Open questions
 
-1. **Who creates the lead.** R13 says Backlog starts one when a project
-   gets its first peer; built narrower: only Brian's words create it.
-   Options: (a) keep person-only; (b) Backlog spawns a resting lead (no
-   prompt, no turn) on a project's first live peer, so the slot always
-   shows one; (c) spawn on first peer and keep it idle, not resting.
-2. **Does opening the desk wake it?** R13 lists "Brian opening the desk";
-   built narrower: opening reads, only his words wake. Options: (a) keep;
-   (b) opening the desk revives a resting lead with no words.
-3. **Mail to a resting lead.** Core wakes a resting session on any mail sent
+Ruled 2026-10-16: who creates the lead (Backlog, resting, on the first live
+peer, and Brian when none stands), opening the desk (wakes nothing), resting
+(on the live-to-none transition only), the lead outside the thread and
+reading peers' transcripts (it is a member, so both come from core), how
+peers learn of the lead (`sessions.peers` lists it), and an agent asking the
+lead (Brian's alone).
+
+1. **Mail to a resting lead.** Core wakes a resting session on any mail sent
    `when: "now"`. Options: (a) keep, since a sender is a live session; (b)
    Backlog narrows the lead's inbound mail, for example a
    `sessionCapabilities.mail` policy or a brief line asking senders to use
    `when: "running"`.
-4. **Resting right after an answer.** With no live peer, a lead that
-   answered Brian rests on the next pass (within 30s); his next words revive
-   it. Options: (a) keep; (b) a grace period after his last turn (needs an
-   injected clock); (c) rest only on the transition from some peer live to
-   none.
-5. **The lead outside the thread.** Not a member, its mail to peers is not
-   in `sessions.mailAmong`'s thread; Brian reads it in the lead's
-   conversation. Options: (a) keep; (b) Backlog adds the lead's sends to the
-   desk's thread (needs the lead's mailbox reads); (c) a core change to
-   count mail from a session whose ref targets the project desk.
-6. **Reading peers' transcripts.** R14 lets the lead read peers'
-   transcripts; core grants transcript reach only to ref sharers, and the
-   lead shares none. Options: (a) leave it to the thread and the desk, as
-   built; (b) a Backlog action reading a peer's transcript for the lead
-   (core lets station code read only its own sessions, so this needs a core
-   seam); (c) Brian grants it per project.
-7. **How peers learn of the lead.** Slice 8's guidance says "the project
-   lead watches the whole project"; peers cannot list it. Options: (a)
-   peers never address it; (b) the station brief names its callsign; (c)
-   Backlog's desk read names it to members.
-8. **An agent asking the lead.** `projectLead` is delegable, as every UI
-   press is: an agent Brian grants it may open the lead and speak to it in
-   his place. Options: (a) keep; (b) rule it the person's alone (the
-   `PERSON_ONLY` list in `ui-actions-agent-callable.test.ts`).
+2. **Spawned resting means started, then rested.** Core has no spawn that
+   lands resting, so Backlog spawns with no prompt (no turn) and rests it at
+   once: the program starts and stops. Options: (a) keep; (b) a core spawn
+   option that records the conversation resting without starting it.
+3. **The lead's role chip.** The shell draws a chip per ref, labelled by
+   its id, so the lead's pane shows the project id twice, both opening the
+   project desk. Options: (a) keep; (b) drop the role's target, which still
+   leaves a second, inert chip; (c) the shell draws one chip per distinct
+   target.
 
 ## 6. Guidance for every peer
 
@@ -376,7 +378,8 @@ finish other tickets of the project, and do not read the project as work owed.
    reach refused without the ref.
 6. **Project desk** — work, thread, lead slot; screenshots to Brian.
 7. **Project lead** — life, power, brief (§5). Test: with peers live and
-   unstarted tickets in the project, no pass starts, wakes or mails anyone;
+   unstarted tickets in the project, a pass may spawn one resting lead and
+   starts no turn; no pass wakes, prompts or mails anyone;
    the lead holds no start or delegate press; its brief carries the R16
    fence.
 8. **Guidance** — briefs for Backlog, Workers, PRs.

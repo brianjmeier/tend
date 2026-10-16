@@ -99,12 +99,18 @@ test("an agent reads the desk and its older pages only for a project it is on, a
   expect(threads).toBe(1)
 })
 
-test("the project's own lead reads its desk and older pages though it is on no ticket and wears no project ref", async () => {
+test("the project's lead reads its desk and older pages as the peer it is, and stands in no work row nor counts as live work", async () => {
   const pages: unknown[] = []
-  const reads = io({ peers: async () => [peer("w-build", "THE-1")], thread: async (_ref, before) => { pages.push(before); return { messages: [], older: null } } })
-  expect(await readProjectDesk(reads, "p1", { kind: "lead" })).toMatchObject({ kind: "known", peers: [{ id: "w-build" }] })
-  expect(await readProjectThread(reads, "p1", "c1", { kind: "lead" })).toEqual({ messages: [], older: null })
+  const lead = peer("lead-p1", null, { station: { id: "backlog", name: "Backlog" }, status: "idle", displayName: "Lead · Deadlines", refs: [PROJECT_REF, { ...PROJECT_REF, kind: "project-lead" }] })
+  const reads = io({ peers: async () => [peer("w-build", "THE-1"), lead], thread: async (_ref, before) => { pages.push(before); return { messages: [], older: null } } })
+  const read = await readProjectDesk(reads, "p1", { kind: "agent", sessionId: "lead-p1" })
+  expect(read).toMatchObject({ kind: "known", peers: [{ id: "w-build" }, { id: "lead-p1" }] })
+  expect(await readProjectThread(reads, "p1", "c1", { kind: "agent", sessionId: "lead-p1" })).toEqual({ messages: [], older: null })
   expect(pages).toEqual([null, "c1"])
+  const desk = projectDeskOf(read, new Set())
+  if (desk.kind !== "known" || desk.work.kind !== "byTicket") throw new Error("expected a read desk")
+  expect([...desk.work.tickets.flatMap((row) => row.work), ...desk.work.elsewhere].map((work) => work.id)).toEqual(["w-build"])
+  expect(desk.live).toBe(1)
 })
 
 test("work under a ticket does not name the ticket's title again, alone or as one part of its name; work elsewhere keeps its name", async () => {

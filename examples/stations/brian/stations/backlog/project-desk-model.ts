@@ -2,7 +2,7 @@ import type { SessionMailAmongMessage, SessionPeer, SessionPeerRef } from "tend"
 import type { DotState } from "tend/kit"
 
 import { messageOf } from "./lib/errors"
-import { onTickets, PROJECT_REF_KIND, ticketOfRefs, type Project, type TicketKey } from "./lib/projects"
+import { onTickets, PROJECT_REF_KIND, projectLedBy, ticketOfRefs, type Project, type TicketKey } from "./lib/projects"
 import { PRIORITY_WORD, STATUS_WORD } from "./presentation"
 import type { Ticket } from "./sources/contract"
 
@@ -29,10 +29,9 @@ export type DeskIo = {
 export const PROJECT_DESK_ACTION = "projectDesk"
 export const PROJECT_THREAD_ACTION = "projectThread"
 
-/** Who reads a desk: the person; the project's own lead, which Backlog
- *  names by its lead ref; or another agent, admitted only while it is on
- *  the project. */
-export type DeskReader = { readonly kind: "user" } | { readonly kind: "lead" } | { readonly kind: "agent"; readonly sessionId: string }
+/** Who reads a desk: the person, or an agent admitted only while it is on
+ *  the project, as the project's lead is. */
+export type DeskReader = { readonly kind: "user" } | { readonly kind: "agent"; readonly sessionId: string }
 
 const refOf = (id: string): SessionPeerRef => ({ kind: PROJECT_REF_KIND, id })
 
@@ -47,8 +46,7 @@ const peersReached = async (io: DeskIo, id: string, reader: DeskReader): Promise
 
 /** What the project's desk shows, read through `io`: the project's tickets
  *  from the source, the sessions carrying its ref, and the newest page of
- *  the mail among them. An agent reads it only for a project it is on or
- *  leads. */
+ *  the mail among them. An agent reads it only for a project it is on. */
 export const readProjectDesk = async (io: DeskIo, id: string, reader: DeskReader): Promise<DeskRead> => {
   const project = await io.projectWithId(id)
   if (project === null) return { kind: "unknown", project: id }
@@ -144,7 +142,7 @@ const workRead = (tickets: TicketsRead, working: readonly DeskPeer[], onPage: Re
  *  opening its own desk when the page (`onPage`) lists it. */
 export const projectDeskOf = (read: DeskRead, onPage: ReadonlySet<string>): ProjectDesk => {
   if (read.kind === "unknown") return read
-  const working = read.peers.filter((peer) => !peer.archived)
+  const working = read.peers.filter((peer) => !peer.archived && projectLedBy(peer.refs) === null)
   return { kind: "known", project: read.project, work: workRead(read.tickets, working, onPage), live: working.length }
 }
 

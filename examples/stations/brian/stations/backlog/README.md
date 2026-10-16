@@ -211,28 +211,32 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   Backlog's filters on the project. The desk reads again every 30 seconds and
   keeps what it holds when a read fails. Below the thread stands the project
   lead: its callsign and state and its conversation in place, found among
-  Backlog's own sessions by its lead ref; with none standing, a composer
-  whose words go through `projectLead`. Nothing on the desk starts, wakes or
-  proposes work.
+  Backlog's own sessions by its lead role, and in no work row though the
+  desk's read lists it among the project's sessions; with none standing, a
+  composer whose words go through `projectLead`. Nothing on the desk starts,
+  wakes or proposes work.
 - **project-lead.ts** — the project lead (spec §5, R13/R14/R16). One per
-  project at most: a Backlog session wearing `{kind: "project-lead", id:
-  <project id>, target: <the project desk>}` (`projectLeadRefOf` in
-  `lib/projects`), never the project ref, so it is no member of the project,
-  never stamped (`isLeadRef` covers it) and not in the thread. Only the
-  person's `projectLead` (access `user`; an agent reaches it only in his
-  place, by a grant he gives) opens it, spawned
-  with no words of Backlog's and its brief as the `project-lead` skill, then
-  his words as his own turn; the same press finds the one standing on
-  Backlog's board and revives a resting one to hear them. Its
-  grants (`projectLeadGrants`) are `ticketNote`, `projectDesk`,
+  project at most: a Backlog session wearing the project ref like any member
+  and the role `{kind: "project-lead", id: <project id>, target: <the
+  project desk>}` beside it (`projectLeadRefsOf` in `lib/projects`). It is a
+  peer: `sessions.peers` lists it, its mail is in the thread, and it reads
+  peers' transcripts by the shared ref. The role keeps every stamp off it
+  (`isLeadRef`), names it in the desk's lead slot, and leaves it out of the
+  project's live peers and work rows. Each pass `tendLeads` follows each
+  project's live peers (standing, unarchived, not the lead, the conversation
+  running, waiting, compacting or idle) against what the last pass saw,
+  kept in `backlog.project-lives.json` so a restart reads the same: on a
+  project's first live peer with no lead standing it spawns one resting (no
+  words, so no turn, then rested); on its last live peer going it rests an
+  idle lead, and a busy one once it stands idle. No pass revives, prompts or
+  mails a lead, and an archived one is not replaced until the next first
+  live peer. The person's `projectLead` (access `user`, his alone) says his
+  words as his own turn, reviving a resting lead or opening one when none
+  stands. Its grants (`projectLeadGrants`) are `ticketNote`, `projectDesk`,
   `projectThread` and its own session's card and mail; `sessions.send` is
-  every agent's base reach. Each pass `restLeadsWithNoLivePeer` rests a lead
-  standing idle while no peer of its project is live (standing, unarchived,
-  its conversation running, waiting, compacting or idle) and touches nothing
-  else: no pass spawns, revives, prompts or mails a lead. The brief names
-  what it reads and whom it tells, and the R16 fence: no ticket started,
-  ranked or owed, each session's ticket its own scope, Brian deciding what
-  is worked on.
+  every agent's base reach. The brief names what it reads and whom it
+  tells, and the R16 fence: no ticket started, ranked or owed, each
+  session's ticket its own scope, Brian deciding what is worked on.
 - **ticket-note.ts** — words for a ticket the sender does not hold, a
   durable `ticket-note` request (`{ticket, from, body}`) Backlog settles by
   one table, no model involved: a comment already carrying the note's

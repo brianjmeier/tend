@@ -48,4 +48,21 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     ]))
     expect(await expectOk(world, "sessions.mailAmong", ask, tokenOf(builder.id))).toMatchObject({ messages: thread.messages.map(({ id }: { id: string }) => ({ id })) })
   }, TEST_TIMEOUT_MS)
+
+  test("a project's lead, wearing the project beside the lead's role, is its peers' peer: they list it, and its mail is in the project's thread", async () => {
+    const world = await openWorld()
+    for (const station of ["asker", "answerer"] as const) await installStation(world, station)
+    const launch = { executable: world.dependencies.runtimeExecutable, args: [join(import.meta.dir, "fixtures/idle-process.ts")] }
+    const desk = { station: "answerer", desk: "project:p-lead" }
+    const project = { kind: "project", id: "p-lead", target: desk }
+    const builder = await expectOk(world, "sessions.spawn", { stationId: "asker", displayName: "Build THE-1", refs: [project], launch })
+    const lead = await expectOk(world, "sessions.spawn", { stationId: "answerer", displayName: "Lead · p-lead", refs: [project, { kind: "project-lead", id: "p-lead", target: desk }], launch })
+    const tokenOf = (id: string) => sessionById(world, id).token
+
+    const found = await expectOk(world, "sessions.peers", { ref: { kind: "project", id: "p-lead" } }, tokenOf(builder.id))
+    expect(found.sessions).toMatchObject([{ id: lead.id, station: { id: "answerer" } }])
+    await expectOk(world, "sessions.send", { id: builder.id, body: "the payload moved to ISO dates", delivery: "steer", when: "now" }, tokenOf(lead.id))
+    const thread = await expectOk(world, "sessions.mailAmong", { ref: { kind: "project", id: "p-lead" }, before: null, limit: 32 }, tokenOf(builder.id))
+    expect(thread.messages).toEqual([expect.objectContaining({ from: { id: lead.id, callsign: expect.any(String) }, to: { id: builder.id, callsign: expect.any(String) }, body: "the payload moved to ISO dates" })])
+  }, TEST_TIMEOUT_MS)
 }

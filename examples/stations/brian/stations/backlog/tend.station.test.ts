@@ -182,7 +182,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: { keepAlive: false } })
   return {
-    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx, elsewhere, among, amongAsked, listAsked,
+    get station() { return station },
+    kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx, elsewhere, among, amongAsked, listAsked,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearSet: (id: string, change: Partial<Ticket>) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...change } : candidate)) },
     linearDelete: (id: string) => { trashed.add(id) },
@@ -1693,64 +1694,126 @@ test("an agent granted the project desk reads it only for a project it is on: an
   expect(await f.invoke("projectDesk", { project: "p0" })).toMatchObject({ kind: "known", peers: [{ id: "w-shipped" }] })
 })
 
-const LEAD_REF = { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } }
+const LEAD_REFS = [DEADLINES, { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } }]
 const restingWorker = (id: string, ticket: string): SessionPeer => ({ ...workerOn(id, ticket, "idle"), glance: { program: "pi", status: "exited", revision: 1, epoch: 1, pendingRequests: 0 } })
 const askLead = (f: Awaited<ReturnType<typeof fixture>>, words: string) => f.invoke("projectLead", { project: "p1", words }) as Promise<{ sessionId: string }>
 const leadOn = (f: Awaited<ReturnType<typeof fixture>>) => f.kit.conversations.filter((conversation) => conversation.refs?.some((ref) => ref.kind === "project-lead"))
+const turnsStarted = (f: Awaited<ReturnType<typeof fixture>>) => f.kit.conversations.flatMap((conversation) => [...conversation.prompts.slice(conversation.details.prompt === undefined ? 0 : 1), ...conversation.revives])
 
-test("R16: with peers at work on a project and its tickets unstarted, Backlog's passes start no lead, wake no one, mail no one and ask for no work", async () => {
+test("R16: a project's first live peer brings it one resting lead: spawned with no words, it starts no turn, and the passes wake no one, mail no one and ask for no work", async () => {
   const f = await fixture([{ id: "THE-1", status: "inProgress" }, { id: "THE-2", status: "backlog" }, { id: "THE-3", status: "prioritized" }])
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"), restingWorker("w-resting", "THE-2"))
   const before = f.kit.conversations.length
   await f.loop()
   await f.loop()
   await f.loop()
-  expect(f.kit.conversations.length).toBe(before)
-  expect(leadOn(f)).toEqual([])
+  expect(f.kit.conversations.length).toBe(before + 1)
+  const [lead] = leadOn(f)
+  expect(lead).toMatchObject({ displayName: "Lead · Deadlines", refs: LEAD_REFS, alive: false, prompts: [], revives: [] })
+  expect(lead!.details.prompt).toBeUndefined()
+  expect(turnsStarted(f)).toEqual([])
   expect(f.mail).toEqual([])
-  expect(f.kit.conversations.flatMap((conversation) => [...conversation.prompts.slice(conversation.details.prompt === undefined ? 0 : 1), ...conversation.revives])).toEqual([])
   expect(f.requests.standing).toEqual([])
 })
 
-test("R16: a resting lead is never woken by a pass, though its project's peers work; an idle one is left standing while one of them is live", async () => {
+test("R16: no live peer, no lead: a project whose sessions all rest is brought none", async () => {
   const f = await fixture()
+  f.elsewhere.push(restingWorker("w-resting", "THE-1"))
   await f.loop()
+  await f.loop()
+  expect(leadOn(f)).toEqual([])
+})
+
+test("R16: a resting lead is never woken by a pass nor by the desk being opened, though its project's peers work", async () => {
+  const f = await fixture()
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
-  const resting = await askLead(f, "Who is on Deadlines?")
-  f.kit.settle(resting.sessionId)
   await f.loop()
-  expect(f.kit.get(resting.sessionId)).toMatchObject({ alive: true, glance: { status: "idle" } })
-  f.kit.rest(resting.sessionId)
-  const heard = f.kit.get(resting.sessionId).prompts.length
+  const [lead] = leadOn(f)
+  await f.invoke("projectDesk", { project: "p1" })
+  await f.invoke("projectThread", { project: "p1", before: "c1" })
   await f.loop()
   await f.loop()
-  expect(f.kit.get(resting.sessionId)).toMatchObject({ alive: false, revives: [], prompts: { length: heard } })
+  expect(f.kit.get(lead!.id)).toMatchObject({ alive: false, revives: [], prompts: [] })
   expect(f.mail).toEqual([])
 })
 
-test("an idle lead is rested once no peer of its project is live; one asking Brian or at work is left alone", async () => {
+test("an archived lead is not brought back by a pass; the project's next first live peer brings a new one", async () => {
   const f = await fixture()
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
   await f.loop()
-  f.elsewhere.push(restingWorker("w-resting", "THE-1"))
+  const [first] = leadOn(f)
+  await f.kit.sessions.archive(first!.id)
+  await f.loop()
+  expect(leadOn(f).filter((lead) => lead.id !== first!.id)).toEqual([])
+  f.elsewhere.splice(0, 1, restingWorker("w-builder", "THE-1"))
+  await f.loop()
+  f.elsewhere.splice(0, 1, workerOn("w-builder", "THE-1", "running"))
+  await f.loop()
+  expect(leadOn(f).filter((lead) => lead.id !== first!.id)).toEqual([expect.objectContaining({ alive: false, prompts: [] })])
+})
+
+test("the lead Brian woke rests when its project's last live peer goes, and not while one is live", async () => {
+  const f = await fixture()
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
+  await f.loop()
   const { sessionId } = await askLead(f, "Is anything blocked?")
+  f.kit.settle(sessionId)
   await f.loop()
   expect(f.kit.get(sessionId).alive).toBe(true)
+  f.elsewhere.splice(0, 1, restingWorker("w-builder", "THE-1"))
+  await f.loop()
+  expect(f.kit.get(sessionId)).toMatchObject({ alive: false, revives: ["words"] })
+  expect(f.mail).toEqual([])
+})
+
+test("a lead Brian talks to while no peer of its project is live stays up: no pass rests it, since nothing went from live to not", async () => {
+  const f = await fixture()
+  f.elsewhere.push(restingWorker("w-resting", "THE-1"))
+  await f.loop()
+  const { sessionId } = await askLead(f, "What did THE-1 decide?")
+  f.kit.settle(sessionId)
+  await f.loop()
+  await f.loop()
+  expect(f.kit.get(sessionId).alive).toBe(true)
+})
+
+test("what was live survives a restart: the lead stays up while the peer stays live, and rests once the peer live before the restart goes", async () => {
+  const f = await fixture()
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
+  await f.loop()
+  const { sessionId } = await askLead(f, "Who is on Deadlines?")
+  f.kit.settle(sessionId)
+  f.restart()
+  await f.loop()
+  expect(leadOn(f)).toHaveLength(1)
+  expect(f.kit.get(sessionId).alive).toBe(true)
+  f.elsewhere.splice(0, 1, restingWorker("w-builder", "THE-1"))
+  f.restart()
+  await f.loop()
+  expect(f.kit.get(sessionId).alive).toBe(false)
+})
+
+test("a lead asking Brian when the last peer goes is left alone, and rests once it stands idle", async () => {
+  const f = await fixture()
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
+  await f.loop()
+  const { sessionId } = await askLead(f, "Is anything blocked?")
   f.kit.settle(sessionId, { status: "waiting", pendingRequests: 1 })
+  f.elsewhere.splice(0, 1, restingWorker("w-builder", "THE-1"))
   await f.loop()
   expect(f.kit.get(sessionId).alive).toBe(true)
   f.kit.settle(sessionId)
   await f.loop()
-  expect(f.kit.get(sessionId)).toMatchObject({ alive: false, revives: [] })
-  expect(f.mail).toEqual([])
+  expect(f.kit.get(sessionId).alive).toBe(false)
 })
 
-test("Brian's words on the desk open the project's one lead: Backlog's session, wearing its lead ref and never the project's, briefed by its skill, hearing his words as his own turn", async () => {
+test("Brian's words on the desk with no lead standing open the project's one lead: Backlog's session, wearing the project's ref and the lead's role, briefed by its skill, hearing his words as his own turn", async () => {
   const f = await fixture()
   await f.loop()
   const { sessionId } = await askLead(f, "What does the review on THE-1 change?")
   const lead = conversationOf(f, sessionId)
   expect(lead.displayName).toBe("Lead · Deadlines")
-  expect(lead.refs).toEqual([LEAD_REF])
+  expect(lead.refs).toEqual(LEAD_REFS)
   expect(lead.details.prompt).toBeUndefined()
   expect(lead.details.skills?.["project-lead"]).toContain("# Project lead · Deadlines")
   expect(lead.prompts.map((prompt) => prompt.message)).toEqual(["What does the review on THE-1 change?"])
@@ -1758,20 +1821,30 @@ test("Brian's words on the desk open the project's one lead: Backlog's session, 
   expect(leadOn(f)).toHaveLength(1)
   expect(lead.prompts.map((prompt) => prompt.message)).toEqual(["What does the review on THE-1 change?", "And THE-2?"])
   await f.loop()
-  expect(conversationOf(f, sessionId).refs).toEqual([LEAD_REF])
+  expect(conversationOf(f, sessionId).refs).toEqual(LEAD_REFS)
 })
 
-test("Brian's words wake a resting lead to hear them; an agent opens or speaks to a lead through Backlog only in his place, by his grant", async () => {
+test("Brian's words wake the resting lead a peer brought, as his own turn; asking the lead is the person's alone", async () => {
   const f = await fixture()
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
   await f.loop()
-  const { sessionId } = await askLead(f, "Who is on Deadlines?")
-  f.kit.rest(sessionId)
-  await askLead(f, "Still there?")
-  expect(f.kit.get(sessionId)).toMatchObject({ alive: true, revives: ["words"] })
-  expect(f.kit.get(sessionId).prompts.at(-1)?.message).toBe("Still there?")
+  const [lead] = leadOn(f)
+  expect(await askLead(f, "Still there?")).toEqual({ sessionId: lead!.id })
+  expect(f.kit.get(lead!.id)).toMatchObject({ alive: true, revives: ["words"] })
+  expect(f.kit.get(lead!.id).prompts.map((prompt) => prompt.message)).toEqual(["Still there?"])
+  expect(leadOn(f)).toHaveLength(1)
   expect(f.station.actions?.projectLead?.access).toBe("user")
-  expect(f.station.actions?.projectLead?.delegable).toBe(true)
+  expect(f.station.actions?.projectLead?.delegable).toBeUndefined()
   await expect(f.invoke("projectLead", { project: "p-gone", words: "Hello?" })).rejects.toThrow("p-gone")
+})
+
+test("a project's lead is its peers' peer: its project's reads list it, and a session on the project finds it there", async () => {
+  const f = await fixture()
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
+  await f.loop()
+  const [lead] = leadOn(f)
+  expect((await f.tend.sessions.peers({ kind: "project", id: "p1" })).sessions.map((peer) => peer.id)).toEqual([lead!.id, "w-builder"])
+  expect(await f.invoke("projectDesk", { project: "p1" }, agentCaller("w-builder"))).toMatchObject({ kind: "known", peers: [{ id: lead!.id, callsign: `called-${lead!.id}`, station: { id: "backlog" } }, { id: "w-builder" }] })
 })
 
 test("a project's lead reaches its project's reads and ticket notes and its own session, and nothing else; it reads its own project's desk, never another's", async () => {
@@ -1786,7 +1859,7 @@ test("a project's lead reaches its project's reads and ticket notes and its own 
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
     { operations: ["sessions.await"], resources: ["@tool"] },
   ])
-  expect(await f.invoke("projectDesk", { project: "p1" }, agentCaller(sessionId))).toMatchObject({ kind: "known", peers: [{ id: "w-builder" }] })
+  expect(await f.invoke("projectDesk", { project: "p1" }, agentCaller(sessionId))).toMatchObject({ kind: "known", peers: [{ id: sessionId }, { id: "w-builder" }] })
   await expect(f.invoke("projectDesk", { project: "p0" }, agentCaller(sessionId))).rejects.toThrow("not on it")
   expect(f.station.actions?.projectDesk?.access).toBe("all")
   expect(f.station.actions?.projectThread?.access).toBe("all")

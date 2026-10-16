@@ -1854,7 +1854,7 @@ const backlogStations: readonly TendBoardStation[] = [
     ...station("backlog", "Backlog", [
       s2Session("spec-4335", "THE-4335 · spec", "idle", since(2 * 60)),
       s2Session("spec-4301", "THE-4301 · spec", "idle", since(4 * 60)),
-      s2Session("lead-tend", "Lead · Tend", "idle", { ...since(30), callsign: "still-heron", refs: [{ kind: "project-lead", id: "p-tend", target: { station: "backlog", desk: "project:p-tend" } }] }),
+      s2Session("lead-tend", "Lead · Tend", "idle", { ...since(30), callsign: "still-heron", refs: [{ kind: "project", id: "p-tend", target: { station: "backlog", desk: "project:p-tend" } }, { kind: "project-lead", id: "p-tend", target: { station: "backlog", desk: "project:p-tend" } }] }),
     ]),
     draw: backlogDraw,
     ...fixtureView("brian-backlog"),
@@ -1890,6 +1890,7 @@ const PROJECT_DESK_READ: DeskRead = {
     { ...PEER_BUILD, displayName: "Stream the board over the socket", refs: onTendTicket("THE-4312"), station: { id: "workers", name: "Workers" }, archived: false, status: "running" },
     { ...PEER_RENAME, displayName: "Rename the relay", refs: onTendTicket("THE-4320"), station: { id: "workers", name: "Workers" }, archived: false, status: "idle" },
     { ...PEER_REVIEW, displayName: "#212 · Ship the ticket desk", refs: onTendTicket("THE-4290"), station: { id: "prs", name: "Pull Requests" }, archived: false, status: "waiting" },
+    { id: "lead-tend", callsign: "still-heron", displayName: "Lead · Tend", refs: [TEND_REF, { ...TEND_REF, kind: "project-lead" }], station: { id: "backlog", name: "Backlog" }, archived: false, status: "idle" },
   ],
   thread: {
     messages: [
