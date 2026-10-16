@@ -23,7 +23,7 @@ describe("whether a worker's ask is drawn", () => {
 	test("a read that fails, or an answer the ask cannot be read out of, files the ask unchecked — the check never blocks a worker's report", async () => {
 		const away = async () => { throw new Error("the daemon is away"); };
 		await expect(askIsDrawn(away, "sess-1")).resolves.toBe(true);
-		const asPicture = async () => ({ board: PR_BOARD, revision: 1, width: 10, height: 10, mimeType: "image/png" as const, data: "" });
+		const asPicture = async () => ({ board: PR_BOARD, revision: 1, width: 10, height: 10, mimeType: "image/png" as const, data: "", pages: {} });
 		await expect(askIsDrawn(asPicture, "sess-1")).resolves.toBe(true);
 	});
 });

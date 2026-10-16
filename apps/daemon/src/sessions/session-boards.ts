@@ -62,6 +62,8 @@ import {
 } from "../../../../packages/tend/src/index"
 import { pageRemovalsOf, type PageReport } from "../../../../packages/boards/src/page-policy"
 import { boardToImage } from "../boards/board-image"
+import { pageTextFaces } from "../boards/page-text"
+import type { PageFace } from "../../../../packages/boards/src/board-page-face"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { isPerson } from "../transport/caller"
 
@@ -1188,8 +1190,13 @@ export const createSessionBoards = (options: {
       }
       assertMayLook(boardId)
       if (asImage) {
-        const image = await boardToImage(board)
-        return { board: boardId, revision: board.revision, ...image }
+        const pages: Record<string, PageFace["kind"]> = {}
+        const image = await boardToImage(board, (page) => {
+          const face = pageTextFaces(page)
+          pages[page.id] = face.kind
+          return face
+        })
+        return { board: boardId, revision: board.revision, ...image, pages }
       }
       return { boards: { [boardId]: pageOf(board, since) }, owner }
     }

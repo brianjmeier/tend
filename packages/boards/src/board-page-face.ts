@@ -1,0 +1,97 @@
+import type { BoardShape } from "./board-geometry"
+import { wrapBoardText } from "./board-text"
+
+export type BoardPage = Extract<BoardShape, { kind: "html" }>
+
+export type PageCell = { readonly text: string; readonly head: boolean }
+
+export type PageRow = { readonly cells: readonly PageCell[]; readonly id: string | null }
+
+export type PageBlock =
+  | { readonly kind: "heading"; readonly level: 1 | 2 | 3 | 4 | 5 | 6; readonly text: string; readonly id: string | null }
+  | { readonly kind: "paragraph"; readonly text: string; readonly id: string | null }
+  | { readonly kind: "table"; readonly rows: readonly PageRow[]; readonly id: string | null }
+  | { readonly kind: "figure"; readonly id: string | null }
+
+export type PageFace =
+  | { readonly kind: "text"; readonly blocks: readonly PageBlock[] }
+  | { readonly kind: "captured"; readonly png: string; readonly width: number; readonly height: number }
+
+export type PageFaces = (page: BoardPage) => PageFace
+
+export const PAGE_FACE_STAMP: Readonly<Record<PageFace["kind"], string>> = {
+  captured: "as the app shows it",
+  text: "its text only: no app has this board open",
+}
+
+export type PageReserve = { readonly top: number; readonly bottom: number }
+
+export type PageText = { readonly x: number; readonly y: number; readonly text: string; readonly px: number; readonly bold: boolean }
+
+export type PageRule = { readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number }
+
+export type PageTextLayout = { readonly texts: readonly PageText[]; readonly rules: readonly PageRule[]; readonly height: number }
+
+const PAD = 24
+const GAP = 12
+const CELL_PAD = 6
+const LABEL_PX = 12
+const HEADING_PX: Readonly<Record<1 | 2 | 3 | 4 | 5 | 6, number>> = { 1: 24, 2: 18, 3: 15, 4: 13, 5: 13, 6: 13 }
+const BODY_PX = 13
+
+const lineOf = (px: number): number => Math.round(px * 1.4)
+
+const wrapAt = (text: string, width: number, px: number): string[] => wrapBoardText(text, (width * LABEL_PX) / px)
+
+export const layoutPageText = (width: number, blocks: readonly PageBlock[], reserves: ReadonlyMap<string, PageReserve>): PageTextLayout => {
+  const texts: PageText[] = []
+  const rules: PageRule[] = []
+  const inner = Math.max(1, width - 2 * PAD)
+  let y = PAD
+  const reserveOf = (id: string | null) => (id === null ? undefined : reserves.get(id))
+  const lines = (lines: readonly string[], x: number, px: number, bold: boolean) => {
+    const step = lineOf(px)
+    lines.forEach((text, index) => texts.push({ x, y: y + index * step + step / 2, text, px, bold }))
+    return lines.length * step
+  }
+  for (const block of blocks) {
+    const reserve = reserveOf(block.id)
+    if (reserve !== undefined) y = Math.max(y, reserve.top)
+    switch (block.kind) {
+      case "heading": {
+        const px = HEADING_PX[block.level]
+        y += lines(wrapAt(block.text, inner, px), PAD, px, true)
+        break
+      }
+      case "paragraph":
+        y += lines(wrapAt(block.text, inner, BODY_PX), PAD, BODY_PX, false)
+        break
+      case "figure":
+        break
+      case "table": {
+        const columns = Math.max(1, ...block.rows.map((row) => row.cells.length))
+        const cell = inner / columns
+        const top = y
+        rules.push({ x1: PAD, y1: y, x2: PAD + inner, y2: y })
+        for (const row of block.rows) {
+          const held = reserveOf(row.id)
+          if (held !== undefined) y = Math.max(y, held.top)
+          const wrapped = row.cells.map((entry) => wrapAt(entry.text, cell - 2 * CELL_PAD, BODY_PX))
+          const tall = Math.max(1, ...wrapped.map((entry) => entry.length)) * lineOf(BODY_PX) + 2 * CELL_PAD
+          const start = y
+          wrapped.forEach((entry, index) => {
+            y = start + CELL_PAD
+            lines(entry, PAD + index * cell + CELL_PAD, BODY_PX, row.cells[index]!.head)
+          })
+          y = start + tall
+          rules.push({ x1: PAD, y1: y, x2: PAD + inner, y2: y })
+        }
+        for (let index = 0; index <= columns; index++) rules.push({ x1: PAD + index * cell, y1: top, x2: PAD + index * cell, y2: y })
+        break
+      }
+    }
+    if (reserve !== undefined) y = Math.max(y, reserve.bottom)
+    y += GAP
+  }
+  return { texts, rules, height: y - GAP + PAD }
+}

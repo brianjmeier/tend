@@ -7,6 +7,10 @@ import { boardArrowLabel } from "./board-layout"
 import { BOARD_PALETTE, BOARD_SELECTION, BOARD_WASH_OPACITY } from "./board-palette"
 import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF } from "./board-text"
 import { boardToSvg } from "./board-svg"
+import { PAGE_FACE_STAMP, type PageFaces } from "./board-page-face"
+
+const noPages: PageFaces = (page) => { throw new Error(`The board drew page ${page.id} without its face.`) }
+const svgOf = (drawn: BoardRecord) => boardToSvg(drawn, noPages)
 
 
 const board = (shapes: BoardRecord["shapes"], selection?: string[]): BoardRecord => ({
@@ -17,7 +21,7 @@ const board = (shapes: BoardRecord["shapes"], selection?: string[]): BoardRecord
 
 describe("boardToSvg", () => {
   test("every kind draws, and the sheet is the drawing plus a margin", () => {
-    const image = boardToSvg(
+    const image = svgOf(
       board([
         { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "intake" },
         { id: "b", kind: "ellipse", x: 200, y: 0, w: 100, h: 40 },
@@ -62,23 +66,23 @@ describe("boardToSvg", () => {
       },
       { id: "a-fc", kind: "arrow" as const, from: "a", to: "fc" },
     ]
-    const named = boardToSvg(board(shapes({})))
+    const named = svgOf(board(shapes({})))
     expect(named.svg).toContain("<rect x=\"200\" y=\"0\" width=\"300\" height=\"120\"")
     expect(named.svg).toContain(">&lt;a&gt;.ts</text>")
     expect(named.svg).toContain(">devbox · tend/src</text>")
     expect(named.svg).toMatch(/<polyline data-arrowhead="a-fc"/)
 
-    const ranged = boardToSvg(board(shapes({ range: { from: 12, to: 40 }, revision: "a".repeat(64) })))
+    const ranged = svgOf(board(shapes({ range: { from: 12, to: 40 }, revision: "a".repeat(64) })))
     expect(ranged.svg).toContain(">&lt;a&gt;.ts  lines 12–40</text>")
     expect(ranged.svg).not.toContain("aaaa")
 
-    const short = boardToSvg(board(shapes({ range: { from: 12, to: 40 } }, 20)))
+    const short = svgOf(board(shapes({ range: { from: 12, to: 40 } }, 20)))
     expect(short.svg).toContain(">&lt;a&gt;.ts  lines 12–40</text>")
     expect(short.svg).not.toContain(">devbox · tend/src</text>")
   })
 
   test("a selection is drawn in the selection's colour, a link is printed beneath its shape, text is escaped", () => {
-    const image = boardToSvg(
+    const image = svgOf(
       board(
         [
           { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "<b> & \"q\"", link: { session: "sess-w" } },
@@ -94,7 +98,7 @@ describe("boardToSvg", () => {
   })
 
   test("a board link prints the board it goes to beneath its box, and keeps the box's own centred words", () => {
-    const image = boardToSvg(
+    const image = svgOf(
       board([
         { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "row 7", link: { to: { session: "sess-w", board: "b-explainer", shape: "intro" } } },
         { id: "b", kind: "ellipse", x: 200, y: 0, w: 100, h: 40, link: { to: { station: "prs", board: "b-queue" } } },
@@ -107,7 +111,7 @@ describe("boardToSvg", () => {
   })
 
   test("a curved arrow renders a smooth route with its head on the final segment", () => {
-    const image = boardToSvg(
+    const image = svgOf(
       board([
         {
           id: "curve",
@@ -127,7 +131,7 @@ describe("boardToSvg", () => {
 
   test("the ends (BD-58): every head draws at either end from the one drawer, a hollow head wears the paper, a filled one the ink, the shaft stops at a closed head's base, and a dash dashes the shaft alone", () => {
     const heads = ["arrow", "triangle", "diamond", "filled-diamond"] as const
-    const image = boardToSvg(
+    const image = svgOf(
       board([
         ...heads.map((head, index) => ({ id: `to-${head}`, kind: "line" as const, from: { x: 0, y: index * 40 }, to: { x: 100, y: index * 40 }, toHead: head })),
         ...heads.map((head, index) => ({ id: `from-${head}`, kind: "arrow" as const, from: { x: 200, y: index * 40 }, to: { x: 300, y: index * 40 }, fromHead: head, toHead: "none" as const, color: "brick" as const })),
@@ -151,7 +155,7 @@ describe("boardToSvg", () => {
   })
 
   test("a named colour inks the stroke and the label; text size and bold reach the image", () => {
-    const image = boardToSvg(
+    const image = svgOf(
       board([
         { id: "a", kind: "rect", x: 0, y: 0, w: 40, h: 20, text: "go", color: "accent" },
         { id: "t", kind: "text", x: 0, y: 60, text: "Title", size: "l", bold: true, color: "brick" },
@@ -165,7 +169,7 @@ describe("boardToSvg", () => {
   })
 
   test("the image draws every colour, and the selection, in the board's light palette (BD-40)", () => {
-    const image = boardToSvg(
+    const image = svgOf(
       board(
         [
           ...BOARD_COLORS.map((color, index) => ({ id: color, kind: "rect" as const, x: index * 60, y: 0, w: 40, h: 20, color })),
@@ -182,7 +186,7 @@ describe("boardToSvg", () => {
 
   test("wraps a box's prose at word boundaries in the image form too", () => {
     const prose = "why this changed and what happens next"
-    const image = boardToSvg(
+    const image = svgOf(
       board([{ id: "why", kind: "rect", x: 0, y: 0, w: 100, h: 80, text: prose }]),
     )
     const lines = Array.from(image.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g), ([, line]) => line)
@@ -192,14 +196,14 @@ describe("boardToSvg", () => {
   })
 
   test("linked authored titles export at the same top-left title coordinates with whitespace", () => {
-    const image = boardToSvg(board([{ id: "linked", kind: "rect", x: 20, y: 30, w: 180, h: 100, text: "  one  two\nthree", link: { session: "worker" } }]))
+    const image = svgOf(board([{ id: "linked", kind: "rect", x: 20, y: 30, w: 180, h: 100, text: "  one  two\nthree", link: { session: "worker" } }]))
     expect(image.svg).toContain('<text x="30" y="46.8" text-anchor="start" xml:space="preserve"')
     expect(image.svg).toContain('font-size="12.5" font-weight="600" fill="#292430">  one  two</text>')
     expect(image.svg).toContain('>three</text>')
   })
 
   test("a dangling or self-anchored arrow draws nothing; an empty board is a blank sheet", () => {
-    const image = boardToSvg(
+    const image = svgOf(
       board([
         { id: "a", kind: "rect", x: 0, y: 0, w: 10, h: 10 },
         { id: "x", kind: "arrow", from: "a", to: "gone" },
@@ -207,7 +211,7 @@ describe("boardToSvg", () => {
       ]),
     )
     expect(image.svg).not.toContain("<line")
-    const blank = boardToSvg(board([]))
+    const blank = svgOf(board([]))
     expect(blank.width).toBe(160)
     expect(blank.height).toBe(90)
     expect(blank.svg).toContain("viewBox=\"0 0 160 90\"")
@@ -225,8 +229,8 @@ describe("boardToSvg", () => {
       source: { machine: "devbox", root: "tend", path },
       range: { from, to },
     })
-    const first = boardToSvg(board([card("e1", `${prefix}first-file.ts`, 12, 20)]))
-    const second = boardToSvg(board([card("e2", `${prefix}second-file.ts`, 88, 99)]))
+    const first = svgOf(board([card("e1", `${prefix}first-file.ts`, 12, 20)]))
+    const second = svgOf(board([card("e2", `${prefix}second-file.ts`, 88, 99)]))
     expect(first.svg).toContain("first-file.ts  lines 12–20</text>")
     expect(second.svg).toContain("second-file.ts  lines 88–99</text>")
     expect(first.svg).not.toBe(second.svg)
@@ -236,9 +240,9 @@ describe("boardToSvg", () => {
     expect(texts[1]!.startsWith("…")).toBe(true)
     expect(texts[1]!.endsWith("source-capture")).toBe(true)
     expect(first.width).toBe(320 + 48)
-    const short = boardToSvg(board([card("e3", `${prefix}first-file.ts`, 12, 20, 24)]))
+    const short = svgOf(board([card("e3", `${prefix}first-file.ts`, 12, 20, 24)]))
     expect([...short.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)).toEqual(["first-file.ts  lines 12–20"])
-    const narrow = boardToSvg(board([{ ...card("e4", "a-very-long-file-name-indeed.ts", 1, 2), w: 90 }]))
+    const narrow = svgOf(board([{ ...card("e4", "a-very-long-file-name-indeed.ts", 1, 2), w: 90 }]))
     const [narrowHead] = [...narrow.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)
     expect(narrowHead!.startsWith("…")).toBe(true)
     expect(narrowHead!.endsWith("lines 1–2")).toBe(true)
@@ -255,7 +259,7 @@ describe("a Mermaid diagram in the image", () => {
   ]
 
   test("three diagrams draw as their own boxes, each naming its type, its title and board.read", () => {
-    const image = boardToSvg(board(diagrams))
+    const image = svgOf(board(diagrams))
     expect(image.svg).toMatch(/<rect x="0" y="0" width="640" height="400" rx="2" stroke="#292430"[^>]*stroke-dasharray="6 4"\/>/)
     expect(image.svg).toMatch(/<rect x="700" y="0" width="320" height="200"[^>]*stroke-dasharray/)
     expect(image.svg).toMatch(/<rect x="0" y="460" width="300" height="120"[^>]*stroke-dasharray/)
@@ -273,25 +277,25 @@ describe("a Mermaid diagram in the image", () => {
 
   test("the image is the same whether the source draws, is broken, or no screen has drawn it", () => {
     const broken = `${sequence}  this line is not Mermaid ->>>\n`
-    const valid = boardToSvg(board([diagrams[0]!]))
-    expect(boardToSvg(board([{ ...diagrams[0]!, source: broken }]))).toEqual(valid)
-    expect(boardToSvg(board([{ ...diagrams[0]! }]))).toEqual(valid)
+    const valid = svgOf(board([diagrams[0]!]))
+    expect(svgOf(board([{ ...diagrams[0]!, source: broken }]))).toEqual(valid)
+    expect(svgOf(board([{ ...diagrams[0]! }]))).toEqual(valid)
   })
 
   test("its lines are cut to the box, and a short box keeps the type first", () => {
     const long = { id: "long", kind: "mermaid" as const, x: 0, y: 0, w: 120, h: 30, source: "---\ntitle: A title far too long for this box\n---\nstateDiagram-v2\n  [*] --> A\n" }
-    const lines = texts(boardToSvg(board([long])).svg)
+    const lines = texts(svgOf(board([long])).svg)
     expect(lines).toHaveLength(2)
     expect(lines[0]!.endsWith("…")).toBe(true)
     expect(lines[0]!.startsWith("Mermaid st")).toBe(true)
     expect(lines[1]!.startsWith("A title")).toBe(true)
     for (const line of lines) expect([...line].length * BOARD_LABEL_CHAR_PX).toBeLessThanOrEqual(120)
-    const tiny = texts(boardToSvg(board([{ ...long, h: 10 }])).svg)
+    const tiny = texts(svgOf(board([{ ...long, h: 10 }])).svg)
     expect(tiny).toEqual([lines[0]!])
   })
 
   test("an arrow lands on its edge, a link prints beneath it, and a selection inks it in the selection's colour", () => {
-    const image = boardToSvg(board([
+    const image = svgOf(board([
       { id: "a", kind: "rect", x: 900, y: 180, w: 100, h: 40 },
       { ...diagrams[0]!, link: { session: "sess-w" } },
       { id: "a-seq", kind: "arrow", from: "a", to: "seq" },
@@ -303,7 +307,7 @@ describe("a Mermaid diagram in the image", () => {
 })
 
 test("a square rect draws square corners in the image; any other rect keeps its round ones", () => {
-  const image = boardToSvg(board([
+  const image = svgOf(board([
     { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, corners: "square" },
     { id: "b", kind: "rect", x: 100, y: 0, w: 100, h: 40 },
   ]))
@@ -312,7 +316,7 @@ test("a square rect draws square corners in the image; any other rect keeps its 
 })
 
 test("a washed rect wears its colour as a faint fill and in its words, its outline in ink; an unwashed one stays hollow in its colour", () => {
-  const image = boardToSvg(board([
+  const image = svgOf(board([
     { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "open", color: "amber", fill: "wash" },
     { id: "b", kind: "rect", x: 100, y: 0, w: 100, h: 40, text: "fixed", color: "green" },
   ]))
@@ -336,7 +340,7 @@ test("the canvas and the image place every edge label at the same rect, over the
       const top = label.y - ((label.lines.length - 1) * BOARD_TEXT_LINE_OF(12)) / 2
       return label.lines.map((line, index) => ({ x: at(label.x), y: at(top + index * BOARD_TEXT_LINE_OF(12)), line, width: label.width }))
     })
-    const image = [...boardToSvg(drawn).svg.matchAll(/<text x="([^"]*)" y="([^"]*)"[^>]*stroke="#fffefd"[^>]*>([^<]*)<\/text>/g)]
+    const image = [...svgOf(drawn).svg.matchAll(/<text x="([^"]*)" y="([^"]*)"[^>]*stroke="#fffefd"[^>]*>([^<]*)<\/text>/g)]
       .map((match) => ({ x: match[1]!, y: match[2]!, line: match[3]! }))
     expect({ file, image }).toEqual({ file, image: canvas.map(({ x, y, line }) => ({ x, y, line })) })
     for (const { line, width } of canvas) expect(line.length * BOARD_LABEL_CHAR_PX).toBeLessThanOrEqual(width)
@@ -351,9 +355,55 @@ test("an opt-in ER relationship label survives storage and the image keeps it be
   const route = boardArrowRoute(line, new Map([[line.id, line]]))!
   const label = boardArrowLabel(line, routeMidpoint(route), stored.shapes)
   expect(Math.abs(label.y - 100)).toBeGreaterThan(label.height / 2)
-  const svg = boardToSvg(stored).svg
+  const svg = svgOf(stored).svg
   const printed = /<text x="([^"]+)" y="([^"]+)"[^>]*stroke="#fffefd"[^>]*>1 places 0\.\.\*<\/text>/.exec(svg)
   expect(printed).not.toBeNull()
   expect(Number(printed![1])).toBe(label.x)
   expect(Number(printed![2])).toBe(label.y)
+})
+
+describe("a page in the image", () => {
+  const grooming = '<h1 id="t">Sprint grooming</h1><p>Fireflies caught three of five items.</p><table><tr><th>Item</th><th>Owner</th></tr><tr id="row-1"><td>Telemetry</td><td>Tiago</td></tr></table>'
+  const page = { id: "doc", kind: "html" as const, x: 0, y: 0, w: 400, h: 300, html: grooming }
+  const ring = { id: "ring", kind: "ellipse" as const, x: -4, y: -4, w: 360, h: 30, anchor: { page: "doc", element: "row-1" }, placement: { x: 24, y: 120, scale: 1 } }
+
+  test("with no app holding the board, it is its own text laid out in its box — headings, paragraphs and a table's cells — under a stamp saying it is text only", () => {
+    const image = boardToSvg(board([page]), () => ({ kind: "text", blocks: [
+      { kind: "heading", level: 1, text: "Sprint grooming", id: "t" },
+      { kind: "paragraph", text: "Fireflies caught three of five items.", id: null },
+      { kind: "table", id: null, rows: [
+        { id: null, cells: [{ text: "Item", head: true }, { text: "Owner", head: true }] },
+        { id: "row-1", cells: [{ text: "Telemetry", head: false }, { text: "Tiago", head: false }] },
+      ] },
+    ] }))
+    for (const words of ["Sprint grooming", "Fireflies caught three of five items.", "Item", "Owner", "Telemetry", "Tiago"]) expect(image.svg).toContain(`>${words}</text>`)
+    expect(image.svg).toContain(`>doc · ${PAGE_FACE_STAMP.text}</text>`)
+    expect(image.svg).not.toContain("view on board")
+    const xs = [...image.svg.matchAll(/<text x="([^"]+)"[^>]*>(?:Item|Owner|Telemetry|Tiago)<\/text>/g)].map((match) => Number(match[1]))
+    expect(xs.every((x) => x > 0 && x < 400)).toBe(true)
+    expect(new Set(xs).size).toBe(2)
+  })
+
+  test("a long paragraph wraps inside the page's width at the board's text measure", () => {
+    const words = Array.from({ length: 60 }, (_, index) => `word${index}`).join(" ")
+    const image = boardToSvg(board([page]), () => ({ kind: "text", blocks: [{ kind: "paragraph", text: words, id: null }] }))
+    const lines = [...image.svg.matchAll(/<text [^>]*font-size="13"[^>]*>([^<]+)<\/text>/g)].map((match) => match[1]!)
+    expect(lines.length).toBeGreaterThan(3)
+    expect(lines.map((line) => line.trim()).join(" ")).toBe(words)
+    for (const line of lines) expect(line.trimEnd().length * BOARD_LABEL_CHAR_PX * 13 / 12).toBeLessThanOrEqual(400 - 48)
+  })
+
+  test("drawings pinned to a text-only page stand where the app last measured their element, and its block waits for them", () => {
+    const image = boardToSvg(board([page, ring]), () => ({ kind: "text", blocks: [{ kind: "paragraph", text: "Telemetry", id: "row-1" }] }))
+    expect(image.svg).toContain('<ellipse cx="200" cy="131"')
+    const row = /<text x="[^"]+" y="([^"]+)"[^>]*>Telemetry<\/text>/.exec(image.svg)
+    expect(Number(row![1])).toBeGreaterThanOrEqual(120)
+  })
+
+  test("an app's capture is the page as that app shows it, under a stamp saying so, and the drawings pinned to it are in the capture, not drawn again", () => {
+    const image = boardToSvg(board([page, ring]), () => ({ kind: "captured", png: "iVBORw0KGgo=", width: 800, height: 400 }))
+    expect(image.svg).toContain('<image x="0" y="0" width="400" height="200" preserveAspectRatio="none" href="data:image/png;base64,iVBORw0KGgo="/>')
+    expect(image.svg).toContain(`>doc · ${PAGE_FACE_STAMP.captured}</text>`)
+    expect(image.svg).not.toContain("<ellipse")
+  })
 })

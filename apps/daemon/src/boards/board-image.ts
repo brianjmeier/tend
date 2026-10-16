@@ -1,6 +1,7 @@
 import { brotliDecompressSync } from "node:zlib"
 import { initWasm, Resvg } from "@resvg/resvg-wasm"
 import type { BoardRecord } from "../../../../packages/boards/src/board-geometry"
+import type { PageFaces } from "../../../../packages/boards/src/board-page-face"
 import { boardToSvg } from "../../../../packages/boards/src/board-svg"
 import { boardImageAssets } from "./board-image-assets.macro" with { type: "macro" }
 
@@ -10,10 +11,10 @@ const MAX_PNG_BYTES = 350 * 1024
 let ready: Promise<void> | undefined
 let fonts: Uint8Array[] | undefined
 
-export const boardToImage = async (board: BoardRecord): Promise<{
+export const boardToImage = async (board: BoardRecord, faces: PageFaces): Promise<{
   mimeType: "image/png"; data: string; width: number; height: number
 }> => {
-  const image = boardToSvg(board)
+  const image = boardToSvg(board, faces)
   if (![image.width, image.height].every((value) => Number.isFinite(value) && value > 0)) {
     throw new Error("The board's drawing bounds cannot be rendered as an image.")
   }

@@ -10,6 +10,7 @@ const mkdtemp = async (prefix: string): Promise<string> => {
 }
 
 import { boardToImage } from "../boards/board-image"
+import { pageTextFaces } from "../boards/page-text"
 import { boardToSvg } from "../../../../packages/boards/src/board-svg"
 import { readPng } from "../test-support/png"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -1247,7 +1248,7 @@ describe("the hand behind a selection", () => {
     expect(shapes()?.[3]).toEqual({ id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, dash: true })
     await patch([{ op: "replace", shape: { id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, fromHead: "triangle" } }])
     expect(shapes()?.[3]).toEqual({ id: "l", kind: "line", from: { x: 0, y: 100 }, to: { x: 100, y: 100 }, fromHead: "triangle" })
-    const image = boardToSvg(boardsOf("sess-plan")!.plan)
+    const image = boardToSvg(boardsOf("sess-plan")!.plan, pageTextFaces)
     expect(image.svg).toMatch(/<polygon data-arrowtail="l" data-head="triangle"/)
     await expect(patch([{ op: "set", id: "ab", fields: { toHead: "circle" } }])).rejects.toThrow(/toHead must be one of none, arrow, triangle, diamond, filled-diamond/)
     await expect(patch([{ op: "set", id: "ab", fields: { dash: "6 4" } }])).rejects.toThrow(/dash must be true, or absent for a solid stroke/)
@@ -1265,7 +1266,7 @@ describe("the hand behind a selection", () => {
       user,
     )
     expect(shapes()?.[0]).toEqual({ ...rect("a"), group: "g1" })
-    const ungrouped = boardToSvg(boardsOf("sess-plan")!.plan).svg
+    const ungrouped = boardToSvg(boardsOf("sess-plan")!.plan, pageTextFaces).svg
     await patch([
       { op: "set", id: "a", fields: { group: "g2" } },
       { op: "set", id: "b", fields: { group: "g2" } },
@@ -1276,7 +1277,7 @@ describe("the hand behind a selection", () => {
     const answered = "boards" in read ? read.boards.plan : undefined
     if (answered === undefined || !("shapes" in answered)) throw new Error("a full board read, not an image or an unchanged stub")
     expect(answered.shapes.map((shape) => shape.group)).toEqual(["g2", "g2"])
-    expect(boardToSvg(boardsOf("sess-plan")!.plan).svg).toBe(ungrouped)
+    expect(boardToSvg(boardsOf("sess-plan")!.plan, pageTextFaces).svg).toBe(ungrouped)
     await patch([
       { op: "set", id: "a", fields: { group: null } },
       { op: "set", id: "b", fields: { group: null } },
@@ -1374,6 +1375,18 @@ describe("board.read", () => {
     await expect(boards.read({}, user)).rejects.toThrow(/needs the session/)
     await expect(boards.read({ session: "sess-shell" }, user)).rejects.toThrow(/is a terminal/)
     await expect(boards.read({ session: "sess-plan", board: "nope" }, user)).rejects.toThrow(/holds no board "nope"/)
+    await writer.close()
+  })
+
+  test("as image, a page no app holds open is drawn as its text, and the answer names each page's face", async () => {
+    const { writer, boards } = await world()
+    const html = "<h1>Sprint grooming</h1><p>Fireflies caught three of five items.</p>"
+    await boards.patch({ board: "plan", create: true, ops: [{ op: "add", shape: { id: "doc", kind: "html", x: 0, y: 0, w: 400, h: 200, html } }] }, own)
+    const image = await boards.read({ board: "plan", as: "image" }, own)
+    expect("pages" in image ? image.pages : undefined).toEqual({ doc: "text" })
+    const geometry = await boards.read({ board: "plan" }, own)
+    const stored = "boards" in geometry ? geometry.boards.plan : undefined
+    expect("data" in image ? image.data : undefined).toBe((await boardToImage({ revision: 1, shapes: stored !== undefined && "shapes" in stored ? stored.shapes : [] }, pageTextFaces)).data)
     await writer.close()
   })
 
@@ -1585,7 +1598,7 @@ describe("file cards", () => {
     for (const key of ["bytes", "excerpt", "content", "text", "retained"]) expect(snapshot).not.toContain(`"${key}"`)
     const image = await boards.read({ board: "plan", as: "image" }, own)
     expect("data" in image && image.mimeType === "image/png").toBe(true)
-    const drawn = boardToSvg(page as Parameters<typeof boardToSvg>[0]).svg
+    const drawn = boardToSvg(page as Parameters<typeof boardToSvg>[0], pageTextFaces).svg
     expect(drawn).toContain(">state-writer.ts  lines 12–40</text>")
     expect(drawn).toContain(">devbox · tend/apps/daemon/src/state</text>")
     expect(drawn).not.toContain("blob:sha256")
@@ -1706,14 +1719,14 @@ describe("Mermaid diagrams", () => {
     if (!("data" in image)) throw new Error("expected the image answer")
     expect(image.mimeType).toBe("image/png")
     const stored = await shapesOf(boards)
-    const drawn = boardToSvg({ revision: 3, shapes: stored }).svg
+    const drawn = boardToSvg({ revision: 3, shapes: stored }, pageTextFaces).svg
     expect(drawn).toContain(">Mermaid sequenceDiagram</text>")
     expect(drawn).toContain(">Mermaid pie</text>")
     expect(drawn).toContain(">Pets adopted by volunteers</text>")
     expect(drawn).toContain(">Mermaid gantt</text>")
     expect(drawn).toContain(">Broken plan</text>")
     expect(drawn.match(/>read its source with board\.read<\/text>/g)).toHaveLength(3)
-    expect(image.data).toBe((await boardToImage({ revision: 1, shapes: stored })).data)
+    expect(image.data).toBe((await boardToImage({ revision: 1, shapes: stored }, pageTextFaces)).data)
     await writer.close()
   })
 
@@ -2081,13 +2094,13 @@ describe("fit and routing at patch time", () => {
     if (!("data" in image)) throw new Error("expected the image answer")
     const stored = await readBoard(boards)
     if (!("shapes" in stored)) throw new Error("expected full geometry")
-    expect(image.data).toBe((await boardToImage(stored)).data)
+    expect(image.data).toBe((await boardToImage(stored, pageTextFaces)).data)
     const straight = { ...stored, shapes: stored.shapes.map((shape) => {
       if (shape.kind !== "arrow") return shape
       const { points: _points, route: _route, ...rest } = shape
       return rest
     }) }
-    expect(image.data).not.toBe((await boardToImage(straight)).data)
+    expect(image.data).not.toBe((await boardToImage(straight, pageTextFaces)).data)
     await writer.close()
   })
 })

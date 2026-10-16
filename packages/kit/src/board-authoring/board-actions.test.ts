@@ -5,6 +5,8 @@ import { validateActionInput } from "../../../tend/src/action-schema";
 
 import { boardDrawingBounds } from "../../../boards/src/board-fit";
 import { boardToSvg } from "../../../boards/src/board-svg";
+
+const noPages = (page: { readonly id: string }): never => { throw new Error(`The board drew page ${page.id} without its face.`) };
 import { BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry";
 import { boardActions } from "./board-actions";
 import { mermaidEr } from "./mermaid-er";
@@ -229,7 +231,7 @@ test("a flowchart goes native: the very shapes boardFlowchart draws, in one patc
 		expect(answer).toEqual({ kept: "native", ...expected });
 		expect(answer.ids).toEqual(patches[0]!.ops.flatMap((op) => op.op === "add" ? [op.shape.id] : []));
 		expect(patches[0]!.ops.some((op) => op.op === "add" && op.shape.kind === "mermaid")).toBe(false);
-		const image = boardToSvg({ revision: 8, shapes: patches[0]!.ops.flatMap((op) => op.op === "add" ? [op.shape] : []) });
+		const image = boardToSvg({ revision: 8, shapes: patches[0]!.ops.flatMap((op) => op.op === "add" ? [op.shape] : []) }, noPages);
 		expect(image.svg).toContain("Read the board");
 		expect(image.svg).toContain("Clear?");
 		expect(image.svg).not.toContain("read its source with board.read");

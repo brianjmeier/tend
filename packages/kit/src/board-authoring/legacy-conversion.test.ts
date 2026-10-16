@@ -4,6 +4,8 @@ import { join } from "node:path"
 import type { BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_OPS_PER_PATCH } from "../../../boards/src/board-geometry"
 import { boardToSvg } from "../../../boards/src/board-svg"
+
+const noPages = (page: { readonly id: string }): never => { throw new Error(`The board drew page ${page.id} without its face.`) }
 import { planLegacyConversion } from "./legacy-conversion"
 
 type FullBoard = Extract<BoardReadBoard, { shapes: unknown }>
@@ -40,7 +42,7 @@ test("a stored flowchart becomes one guarded remove plus native adds without cha
     revision: 8,
     shapes: [flow.shapes[0]!, ...result.patch.ops.flatMap((op) => op.op === "add" ? [op.shape] : [])],
   }
-  const svg = boardToSvg(native).svg
+  const svg = boardToSvg(native, noPages).svg
   expect(svg).toContain("Read")
   expect(svg).toContain("Write")
   expect(native.shapes.some((shape) => shape.kind === "mermaid")).toBe(false)

@@ -1,5 +1,6 @@
 
-import { boardArrowLabel } from "./board-layout"
+import { boardPageOrigin, projectedAnchorShape } from "./board-anchors"
+import { boardArrowLabel, boardShapeBounds } from "./board-layout"
 import { boardLineDrawing } from "./board-line-ends"
 import { mermaidLabel } from "./board-mermaid"
 import { BOARD_PALETTE, BOARD_PAPER, BOARD_SELECTION, BOARD_WASH_OPACITY } from "./board-palette"
@@ -24,6 +25,7 @@ import {
   boxTextLines,
   textShapeLines,
 } from "./board-text"
+import { layoutPageText, PAGE_FACE_STAMP, type BoardPage, type PageFace, type PageFaces, type PageReserve } from "./board-page-face"
 
 type Point = { x: number; y: number }
 type Box = { x: number; y: number; w: number; h: number }
@@ -199,8 +201,51 @@ const GLYPHS: LinkVoice = {
   board: (to) => (to.shape === undefined ? `↗ ${to.board}` : `↗ ${to.board} · ${to.shape}`),
 }
 
-export const boardToSvg = (board: BoardRecord): BoardSvg => {
-  const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
+const anchorPageOf = (shape: BoardShape): string | undefined => shape.anchor?.page
+
+const reservesOf = (board: BoardRecord, shown: readonly BoardShape[]): ReadonlyMap<string, ReadonlyMap<string, PageReserve>> => {
+  const reserves = new Map<string, Map<string, PageReserve>>()
+  board.shapes.forEach((shape, index) => {
+    if (shape.anchor === undefined) return
+    const bounds = boardShapeBounds(shown[index]!)
+    if (bounds === undefined) return
+    const origin = boardPageOrigin(board, shape.anchor.page, new Set())
+    const held = reserves.get(shape.anchor.page) ?? new Map<string, PageReserve>()
+    const standing = held.get(shape.anchor.element)
+    const top = shape.placement?.y ?? bounds.y0 - origin.y
+    const bottom = bounds.y1 - origin.y
+    held.set(shape.anchor.element, standing === undefined ? { top, bottom } : { top: Math.min(standing.top, top), bottom: Math.max(standing.bottom, bottom) })
+    reserves.set(shape.anchor.page, held)
+  })
+  return reserves
+}
+
+const pageBody = (page: BoardPage, box: Box, face: PageFace, reserves: ReadonlyMap<string, PageReserve>): { svg: string; height: number } => {
+  if (face.kind === "captured") {
+    const height = face.width > 0 ? (box.w * face.height) / face.width : box.h
+    return { svg: `<image x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(height)}" preserveAspectRatio="none" href="data:image/png;base64,${face.png}"/>`, height }
+  }
+  const layout = layoutPageText(box.w, face.blocks, reserves)
+  const clip = `page-${escape(page.id)}`
+  const height = layout.height
+  const rules = layout.rules.map((rule) => `<line x1="${round(box.x + rule.x1)}" y1="${round(box.y + rule.y1)}" x2="${round(box.x + rule.x2)}" y2="${round(box.y + rule.y2)}" stroke="${QUIET}" stroke-width="0.75"/>`)
+  const texts = layout.texts.map((text) =>
+    `<text x="${round(box.x + text.x)}" y="${round(box.y + text.y)}" xml:space="preserve" style="white-space:pre" dominant-baseline="middle" ${FONT_FAMILY} font-size="${text.px}"${text.bold ? ' font-weight="600"' : ""} fill="${INK}">${escape(text.text)}</text>`)
+  return {
+    svg: `<clipPath id="${clip}"><rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(height)}"/></clipPath><g clip-path="url(#${clip})">${rules.join("")}${texts.join("")}</g>`,
+    height,
+  }
+}
+
+export const boardToSvg = (board: BoardRecord, facesOf: PageFaces): BoardSvg => {
+  const faces = new Map(board.shapes.flatMap((shape) => (shape.kind === "html" ? [[shape.id, facesOf(shape)] as const] : [])))
+  const projected = board.shapes.map((shape) => projectedAnchorShape(shape, board))
+  const reserves = reservesOf(board, projected)
+  const shown = projected.filter((_, index) => {
+    const page = anchorPageOf(board.shapes[index]!)
+    return page === undefined || faces.get(page)?.kind !== "captured"
+  })
+  const byId = new Map(shown.map((shape) => [shape.id, shape]))
   let minX = Number.POSITIVE_INFINITY
   let minY = Number.POSITIVE_INFINITY
   let maxX = Number.NEGATIVE_INFINITY
@@ -220,7 +265,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
     }" fill="none"`
   const washedStroke = (shape: BoardShape) =>
     `stroke="${selected.has(shape.id) ? BOARD_SELECTION : BOARD_PALETTE.light.ink}" stroke-width="${BOARD_PATH_WIDTH_DEFAULT}" fill="${inkOf(shape)}" fill-opacity="${BOARD_WASH_OPACITY}"`
-  for (const shape of board.shapes) {
+  for (const shape of shown) {
     switch (shape.kind) {
       case "rect":
       case "ellipse":
@@ -275,9 +320,15 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
       }
       case "html": {
         const box = boxOf(shape)
-        take(box.x, box.y)
-        take(box.x + box.w, box.y + box.h)
-        bodies.push(`<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="white" stroke="${inkOf(shape)}"/><text x="${box.x + 12}" y="${box.y + 24}">HTML: ${escape(shape.id)} (view on board)</text>`)
+        const face = faces.get(shape.id)!
+        const body = pageBody(shape, box, face, reserves.get(shape.id) ?? new Map())
+        take(box.x, box.y - TEXT_LINE * 1.5)
+        take(box.x + box.w, box.y + body.height)
+        bodies.push(
+          `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(body.height)}" fill="${PAPER}" stroke="${drawnInk(shape)}" stroke-width="${BOARD_PATH_WIDTH_DEFAULT}"/>`,
+          body.svg,
+          `<text x="${round(box.x)}" y="${round(box.y - TEXT_LINE / 2)}" ${FONT} fill="${QUIET}">${escape(`${shape.id} · ${PAGE_FACE_STAMP[face.kind]}`)}</text>`,
+        )
         break
       }
       case "file": {
@@ -347,7 +398,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
           )
         }
         if (shape.text !== undefined && shape.text !== "") {
-          const label = boardArrowLabel(shape, routeMidpoint(route), board.shapes)
+          const label = boardArrowLabel(shape, routeMidpoint(route), shown)
           take(label.x - label.width / 2, label.y - label.height / 2)
           take(label.x + label.width / 2, label.y + label.height / 2)
           if (label.leader !== undefined) {

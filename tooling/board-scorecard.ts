@@ -6,6 +6,7 @@ import { boardToImage } from "../apps/daemon/src/boards/board-image"
 import { boardImageAssets } from "../apps/daemon/src/boards/board-image-assets.macro" with { type: "macro" }
 import type { BoardRecord } from "../packages/boards/src/board-geometry"
 import { boardToSvg } from "../packages/boards/src/board-svg"
+import { pageTextFaces } from "../apps/daemon/src/boards/page-text"
 import { scoreDrawing, type DrawingScore } from "../packages/boards/src/drawing-scorecard"
 import { regenerate } from "./board-scorecard-corpus"
 
@@ -135,11 +136,11 @@ export const writeImages = async (out: string, before?: string, fixtures = FIXTU
   const earlierRecords = before === undefined || !existsSync(join(before, IMAGE_RECORDS)) ? {}
     : JSON.parse(readFileSync(join(before, IMAGE_RECORDS), "utf8")) as Record<string, ImageRecord>
   for (const { name, board } of corpus) {
-    const image = await boardToImage(board)
+    const image = await boardToImage(board, pageTextFaces)
     const file = join(out, `${name}.png`)
     writeFileSync(file, Buffer.from(image.data, "base64"))
     written.push(file)
-    const { width, height } = boardToSvg(board)
+    const { width, height } = boardToSvg(board, pageTextFaces)
     records[name] = { board: { width, height }, caption: caption(scores[name]!) }
     const after = { caption: [before === undefined ? name : `${name} · after`, ...records[name].caption], image, scale: montageScale(image, { width, height }) }
     const earlier = before === undefined ? undefined : join(before, `${name}.png`)
