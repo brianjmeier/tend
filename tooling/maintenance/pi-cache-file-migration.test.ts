@@ -20,7 +20,7 @@ const raw = (id: string, program: string, files?: Record<string, string>): Sessi
   id, callsign: `called-${id}`, displayName: id, alive: false, machine: "brian_theoai_ai@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept", launch: { executable: "/bin/sh", args: ["-c", "old shell template", "tend-shell-pi", `/state/conversations/${id}.jsonl`], cwd: "/work", env: {} },
   card: { station: null, agent: null },
-  run: { kind: "conversation", program, sessionFile: `/state/conversations/${id}.jsonl`, ...(files === undefined ? {} : { files }),
+  run: { kind: "conversation", release: "idle", program, sessionFile: `/state/conversations/${id}.jsonl`, ...(files === undefined ? {} : { files }),
     summary: { status: "exited", revision: 3, epoch: 7, pendingRequests: 0 }, draft: "unsent" },
 })
 
@@ -34,7 +34,7 @@ const fixture = (): StateDocument => ({
   archived: [{ stationId: "prs", session: {
     ...raw("sess-archived", "pi", { "litellm-models.js": hash(oldSource) }),
     launch: { kind: "configured-agent", cwd: "/work" },
-    run: { kind: "conversation", program: "pi", stateDir: "/state/conversations/sess-archived", files: { "litellm-models.js": hash(oldSource) },
+    run: { kind: "conversation", release: "idle", program: "pi", stateDir: "/state/conversations/sess-archived", files: { "litellm-models.js": hash(oldSource) },
       summary: { status: "exited", revision: 2, epoch: 4, pendingRequests: 0 } },
   } as SessionRecord }],
 })

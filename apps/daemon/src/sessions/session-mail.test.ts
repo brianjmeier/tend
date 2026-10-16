@@ -194,7 +194,7 @@ const becomeConversation = async (
                 ...(alive ? {} : { terminalSessionId: null }),
               },
               {
-                kind: "conversation",
+                kind: "conversation", release: "idle",
                 program: "pi",
                 sessionFile: `/state/conversations/${id}.jsonl`,
                 summary: { ...summary, epoch: 1, pendingRequests: 0 },

@@ -10,7 +10,7 @@ import {
   BOARD_MAX_COMMENTS,
 } from "../../boards/src/board-comments"
 import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
-import type { MessageDelivery, StationChangeMessage, Tend } from "./handle"
+import type { ConversationRelease, MessageDelivery, StationChangeMessage, Tend } from "./handle"
 import { CARRY_SLOT, wellFormedName } from "./refusals"
 
 type MethodName<Value, Prefix extends string = ""> = {
@@ -265,6 +265,8 @@ export const REQUEST_REFUSAL_MAX_LENGTH = 1000
 
 export const MESSAGE_DELIVERIES = ["queue", "steer"] as const satisfies readonly MessageDelivery[]
 
+export const CONVERSATION_RELEASES = ["idle", "never"] as const satisfies readonly ConversationRelease[]
+
 const requestIdToolSchema = {
   type: "string",
   minLength: 1,
@@ -342,6 +344,7 @@ export const TEND_TOOL_DEFINITIONS = [
             },
             thinkingLevel: { type: "string" },
             account: { type: "string" },
+            release: { type: "string", enum: [...CONVERSATION_RELEASES] },
           },
         },
         link: {
@@ -489,6 +492,17 @@ export const TEND_TOOL_DEFINITIONS = [
       additionalProperties: false,
       required: ["id"],
       properties: { id: nonEmptyStringToolSchema },
+    },
+  },
+  {
+    name: "sessions.setRelease",
+    kind: "verb",
+    description: "Say when the daemon's idle release may stop a conversation's program: idle (after the agents policy's idle minutes) or never (it runs until rested or deleted).",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "release"],
+      properties: { id: nonEmptyStringToolSchema, release: { type: "string", enum: [...CONVERSATION_RELEASES] } },
     },
   },
   {

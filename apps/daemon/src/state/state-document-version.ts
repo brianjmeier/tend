@@ -534,6 +534,28 @@ const mailPressedBy: StateDocumentRung = {
   },
 }
 
+const conversationRelease: StateDocumentRung = {
+  summary: "a conversation says whether the idle release may stop it; every one before it may",
+  apply: (raw) => {
+    const releasable = ifRecord((session) => ({
+      ...session,
+      ...mapped(session, "run", ifRecord((run) =>
+        run.kind === "conversation" && !Object.hasOwn(run, "release") ? { ...run, release: "idle" } : run)),
+    }))
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "sessions", (sessions) => mapArray(sessions, releasable)),
+      })))),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+        ...entry,
+        ...mapped(entry, "session", releasable),
+      })))),
+    }
+  },
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -558,6 +580,7 @@ const LADDER: readonly StateDocumentRung[] = [
   mailSpoken,
   sessionReveals,
   mailPressedBy,
+  conversationRelease,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

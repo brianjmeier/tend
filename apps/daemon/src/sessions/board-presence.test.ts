@@ -50,7 +50,7 @@ const conversation = (id: string, boards?: BoardsRecord): SessionRecord => ({
   launch: { executable: "sh" },
   card: { station: null, agent: null },
   run: {
-    kind: "conversation",
+    kind: "conversation", release: "idle",
     program: "pi",
     sessionFile: `/state/${id}.jsonl`,
     summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },

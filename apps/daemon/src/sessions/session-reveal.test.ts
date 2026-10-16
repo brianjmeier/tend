@@ -37,7 +37,7 @@ const world = async () => {
     launch: { executable: "sh", cwd: folder },
     card: { station: null, agent: null },
     run: {
-      kind: "conversation",
+      kind: "conversation", release: "idle",
       program: "pi",
       sessionFile: "/state/s1.jsonl",
       summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },

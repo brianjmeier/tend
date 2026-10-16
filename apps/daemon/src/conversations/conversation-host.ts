@@ -177,7 +177,7 @@ import { foreignCallback } from "../runtime/foreign-work"
 import { CONVERSATION_START_BYTES, type MemoryAdmission, type StartedBy } from "../machines/memory-admission"
 import type { Clock, Timers } from "../runtime/timers"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
-import type { ConversationAgentInfoAnswer, LaunchSkills, MessageDelivery, Skills, StoredSkills } from "../../../../packages/tend/src/index"
+import type { ConversationAgentInfoAnswer, ConversationRelease, LaunchSkills, MessageDelivery, Skills, StoredSkills } from "../../../../packages/tend/src/index"
 
 const LOCAL_MACHINE_ID = "local"
 const MAX_ATTACHMENTS_PER_PROMPT = 8
@@ -784,6 +784,7 @@ export type ConversationSpawnInput = {
   model?: AgentModel
   thinkingLevel?: string
   account?: string
+  release: ConversationRelease
   kept?: ConversationKeptFacts
   lifecycleOwner?: SessionLifecycleOwner
   /** Whose start this is, for the memory line: the person's go first. */
@@ -976,6 +977,7 @@ export type ConversationHost = {
   deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
+  setRelease(id: string, release: ConversationRelease): Promise<void>
   abort(id: string, by: TurnStopper): Promise<void>
   /** Speaks the continue instruction when the conversation is live and still
    *  carries the turn the daemon cut short; otherwise does nothing. */
@@ -2268,6 +2270,7 @@ export const createConversationHost = (options: {
                           initialConversationState(1),
                           input.kept ?? {},
                         ),
+                        release: input.release,
                         ...(Object.keys(configured).length === 0 ? {} : { configured }),
                         ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
                       },
@@ -2390,6 +2393,7 @@ export const createConversationHost = (options: {
     })
 
   const isReleasable = (entry: Running): boolean =>
+    conversationRunOf(entry.sessionId)?.release === "idle" &&
     entry.state.status === "idle" && entry.state.busy === null && entry.state.pendingRequests.length === 0 &&
     entry.state.backgroundTasks === 0 && entry.programQueue.length === 0 && heldQueueOf(entry.sessionId).length === 0
 
@@ -3445,6 +3449,20 @@ export const createConversationHost = (options: {
       )
     })
 
+  const setRelease = async (id: string, release: ConversationRelease): Promise<void> =>
+    withGate(id, async () => {
+      requireConversation(id)
+      await writer.writeIfChanged((document) => {
+        const { document: next, changed } = mapRecord(document, id, (session) =>
+          session.run?.kind !== "conversation" || session.run.release === release
+            ? session
+            : mapConversationRun(session, (run) => ({ ...run, release })))
+        return changed ? next : undefined
+      })
+      const live = running.get(id)
+      if (live !== undefined) armRelease(live)
+    })
+
   const configuredLaunchOf = (
     id: string,
     session: SessionRecord,
@@ -3575,6 +3593,7 @@ export const createConversationHost = (options: {
         by: "person",
         displayName: `${found.session.displayName} (fork)`,
         program,
+        release: "idle",
         draft: text,
         ...(program.id === run.program ? { kept: keptFactsOf(run.summary) } : {}),
         handoff: {
@@ -3858,6 +3877,7 @@ export const createConversationHost = (options: {
           stateDir: targetDir,
           ...(access === undefined ? {} : { transcriptAccess: access }),
           summary: { ...run.summary, epoch },
+          release: run.release,
         }
         let failure: unknown = provisional.failure
         let probe: HistoryRead = { kind: "incomplete" }
@@ -4960,6 +4980,7 @@ export const createConversationHost = (options: {
     deliverMail: admittedStart(deliverMail),
     canSteer,
     draft: admitted(draft),
+    setRelease: admitted(setRelease),
     fork: admittedStart(fork),
     switchProgram: admittedStart(relaunchOnly),
     relaunch: admittedStart(relaunchOnly),

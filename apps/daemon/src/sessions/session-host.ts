@@ -99,7 +99,7 @@ import type {
 import type { ActionPolicy, SessionMailPolicy } from "../../../../packages/tend/src/station-config"
 import { validSkills } from "../../../../packages/tend/src/skills"
 import { catalogUnavailable } from "../../../../packages/tend/src/transport-helpers"
-import { decodeTendToolInput, modelValueOf, type AgentModel, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
+import { CONVERSATION_RELEASES, decodeTendToolInput, modelValueOf, type AgentModel, type ConversationRelease, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
 import {
   summarizeConversation,
   baseStatusOf,
@@ -207,9 +207,11 @@ type SpawnInput = (
       displayName: string
       subtitle?: string
       refs?: SessionRef[]
-      conversation: ConversationSpawnDetails
+      conversation: ResolvedConversationDetails
     }
 ) & { link?: SpawnLink; parent?: string; unlisted?: true }
+
+type ResolvedConversationDetails = ConversationSpawnDetails & { release: ConversationRelease }
 
 type IdentityLine = "subtitle" | "refs"
 
@@ -246,8 +248,11 @@ const identityPatchOf =
     }
   }
 
-const conversationDetailsOf = (details: ConversationSpawnDetails): ConversationSpawnDetails =>
-  details.skills === undefined ? details : { ...details, skills: validSkills(details.skills) }
+const conversationDetailsOf = (details: ConversationSpawnDetails): ResolvedConversationDetails => ({
+  ...details,
+  ...(details.skills === undefined ? {} : { skills: validSkills(details.skills) }),
+  release: details.release ?? "idle",
+})
 
 const validateSpawnInput = (input: unknown): SpawnInput => {
   const decoded = decodeTendToolInput(
@@ -336,6 +341,7 @@ export type UserSessionVerbs = {
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, identity: SessionIdentity): Promise<void>
   show(id: string): Promise<void>
+  setRelease(id: string, release: ConversationRelease): Promise<void>
   rest(id: string): Promise<void>
   desk(id: string, desk: string | null): Promise<void>
   draw(id: string, card: unknown): Promise<void>
@@ -435,10 +441,12 @@ export type ConversationCustody = {
       by: StartedBy
       guard?: () => void
       link?: SpawnLink
+      release: ConversationRelease
     },
   ): Promise<{ id: string }>
   revive(id: string, options: ProgramAtHand & SessionReviveOptions & { by: StartedBy }): Promise<void>
   rest(id: string, by: TurnStopper): Promise<void>
+  setRelease(id: string, release: ConversationRelease): Promise<void>
   deleteArchived(id: string, source: TranscriptSource): Promise<void>
   prompt(
     id: string,
@@ -2417,6 +2425,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(link === undefined ? {} : { link }),
         ...(parent === undefined ? {} : { parent }),
         ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
+        release: input.conversation.release,
       })
     }
     const { displayName, subtitle, refs, launch } = input
@@ -3203,6 +3212,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       return listed
     })
 
+  const setSessionRelease = async (id: string, release: ConversationRelease, withinStationId?: string, lease?: MutationLease): Promise<void> => {
+    if (!(CONVERSATION_RELEASES as readonly unknown[]).includes(release)) {
+      speakably(`sessions.setRelease takes one of ${CONVERSATION_RELEASES.join(", ")}.`)
+    }
+    requireOwnedConversation(id, withinStationId, "a station sets the release only of its own sessions")
+    lease?.assertLive()
+    await conversationsOr().setRelease(id, release)
+  }
+
   const rememberDesk = async (
     id: string,
     desk: string | null,
@@ -3557,6 +3575,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       rename: (id, identity) =>
         renameSession(id, identity, stationId, lease),
       show: (id) => showSession(id, stationId, lease),
+      setRelease: (id, release) => setSessionRelease(id, release, stationId, lease),
       rest: (id) => restSession(id, stationId, lease),
       draw: (id, card) =>
         drawCard(id, card, "station", stationId, lease),
@@ -3588,6 +3607,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       deleteArchived: () => deleteArchivedSessions(),
       rename: (id, identity) => renameSession(id, identity),
       show: (id) => showSession(id),
+      setRelease: (id, release) => setSessionRelease(id, release),
       rest: (id) => restSession(id),
       desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "station"),

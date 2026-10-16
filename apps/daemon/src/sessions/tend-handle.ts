@@ -23,6 +23,7 @@ import type {
   ConversationPromptInput,
   ConversationPromptAnswer,
   ConversationRespondInput,
+  ConversationRelease,
   ConversationSpawnDetails,
   ConversationTranscriptReader,
   GrantMintInput,
@@ -109,6 +110,7 @@ export type SessionVerbs = {
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, identity: SessionIdentity): Promise<void>
   show(id: string): Promise<void>
+  setRelease(id: string, release: ConversationRelease): Promise<void>
   rest(id: string): Promise<void>
   send(input: SessionSendInput, running: StationMailRun): Promise<SessionSendAnswer>
   relay(input: SessionRelayInput, running: StationMailRun): Promise<SessionSendAnswer>
@@ -172,6 +174,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   deleteArchived: () => notBuilt("deleteArchived"),
   rename: () => notBuilt("rename"),
   show: () => notBuilt("show"),
+  setRelease: () => notBuilt("setRelease"),
   rest: () => notBuilt("rest"),
   send: () => notBuilt("send"),
   relay: () => notBuilt("relay"),
@@ -550,6 +553,10 @@ export const makeTendHandle = (options: {
       show: async (id) => {
         assertLive()
         return sessionVerbs.show(id)
+      },
+      setRelease: async (id, release) => {
+        assertLive()
+        return sessionVerbs.setRelease(id, release)
       },
       rest: async (id) => {
         assertLive()

@@ -114,6 +114,12 @@ export type MessageTag = string
  *  mode. A settled or resting recipient takes either as its next turn. */
 export type MessageDelivery = "queue" | "steer"
 
+/** Whether the daemon's idle release (`agents.release.afterIdleMinutes`)
+ *  may stop a conversation's program: `idle` lets it, once the conversation
+ *  has sat settled that long; `never` keeps the program running until it is
+ *  rested, deleted or set back to `idle`. */
+export type ConversationRelease = "idle" | "never"
+
 export type SessionSendInput = {
   id: string
   body: string
@@ -324,6 +330,9 @@ export type ConversationSpawnDetails = {
   /** Explicit account alias. `own` pins the program's sign-in even when
    * the policy beneath the spawn later names a managed account. */
   account?: string
+  /** When the daemon's idle release may stop this conversation's program;
+   *  absent is `idle`. `sessions.setRelease` changes it later. */
+  release?: ConversationRelease
 }
 
 /** What a conversation runs on: a program by its catalog id, and — when
@@ -1147,6 +1156,10 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: list a session spawned `unlisted` — it joins the sidebar,
      *  palette and counts. Showing a listed session is a no-op. */
     show(id: string): Promise<void>
+    /** Verb: say when the daemon's idle release may stop a conversation's
+     *  program — `idle` or `never`. Setting `idle` on a settled conversation
+     *  starts its idle minutes counting from now. */
+    setRelease(id: string, release: ConversationRelease): Promise<void>
     /** Verb: send a coordination message to a session's mailbox. The author
      *  is stamped from the caller's credential, never from input. The send
      *  ends at a durable commit; the daemon then delivers the message to

@@ -30,7 +30,7 @@ const session = (id: string, program: string, over: Partial<SessionRecord> = {})
   id, callsign: `called-${id}`, displayName: id, alive: false, machine: "brian@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept-token", launch: { executable: "/bin/sh", args: ["-c", "old shell", "/old/session.jsonl"] },
   card: { station: null, agent: null },
-  run: { kind: "conversation", program, sessionFile: `/state/conversations/${id}.jsonl`, summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words" },
+  run: { kind: "conversation", release: "idle", program, sessionFile: `/state/conversations/${id}.jsonl`, summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words" },
   ...over,
 } as SessionRecord)
 
@@ -38,12 +38,12 @@ const fixture = (): StateDocument => ({
   ...emptyStateDocument(), revision: 9,
   stations: [
     { id: "workers", title: "Workers", agent: "pi", updatedRevision: 8, draw: null, view: null, conditions: [], sessions: [
-      session("sess-legacy", "devbox-pi", { run: { kind: "conversation", program: "devbox-pi", sessionFile: "/state/conversations/sess-legacy.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true, interruptedTurn: { kind: "shutdown", epoch: 7, observedAt: "2026-09-25T18:00:00.000Z" } } }),
+      session("sess-legacy", "devbox-pi", { run: { kind: "conversation", release: "idle", program: "devbox-pi", sessionFile: "/state/conversations/sess-legacy.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true, interruptedTurn: { kind: "shutdown", epoch: 7, observedAt: "2026-09-25T18:00:00.000Z" } } }),
       session("sess-current", "pi"),
     ] },
     { id: "prs", title: "PRs", agent: "pi", updatedRevision: 7, draw: null, view: null, conditions: [], sessions: [] },
   ],
-  archived: [{ stationId: "prs", session: session("sess-archived", "shell-pi", { run: { kind: "conversation", program: "shell-pi", sessionFile: "/state/conversations/sess-archived.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true } }) }],
+  archived: [{ stationId: "prs", session: session("sess-archived", "shell-pi", { run: { kind: "conversation", release: "idle", program: "shell-pi", sessionFile: "/state/conversations/sess-archived.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true } }) }],
 })
 
 const intent: PiMigrationIntent = {
@@ -96,7 +96,7 @@ test("the blocked legacy Worker keeps its exact transcript locator and prior rev
   const old = before.stations[0]!.sessions[0]!
   const blocked: SessionRecord = {
     ...old, id: "sess-38d2dea1-7c3c", callsign: "called-sess-38d2dea1-7c3c", launch: { executable: "/bin/sh", args: ["-c", "old devbox-pi", "/state/conversations/sess-38d2dea1-7c3c.jsonl"] },
-    run: { kind: "conversation", program: "devbox-pi", sessionFile: "/state/conversations/sess-38d2dea1-7c3c.jsonl",
+    run: { kind: "conversation", release: "idle", program: "devbox-pi", sessionFile: "/state/conversations/sess-38d2dea1-7c3c.jsonl",
       files: { "brian-worker-boards.md": "a".repeat(64), "brian-worker-monitors.md": "b".repeat(64) },
       summary: { status: "exited", revision: 8, epoch: 23, pendingRequests: 0 }, restedByDaemon: true },
   }

@@ -44,7 +44,7 @@ export default defineStation({ id: 'live-pi', title: 'Live Pi verification', mac
     const workDirectory = join(world.root, "pi-work")
     await mkdir(agentDirectory, { mode: 0o700 })
     await mkdir(workDirectory, { mode: 0o700 })
-    const { id } = await world.conversations.spawnInto("live-pi", { by: "person",
+    const { id } = await world.conversations.spawnInto("live-pi", { release: "idle", by: "person",
       displayName: "Real Pi configuration probe",
       cwd: workDirectory,
       env: { PI_CODING_AGENT_DIR: agentDirectory, PI_OFFLINE: "1", PI_TELEMETRY: "0" },

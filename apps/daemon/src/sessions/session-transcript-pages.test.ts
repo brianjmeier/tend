@@ -28,7 +28,7 @@ const world = async (warnings: string[] = []) => {
       id: "conversation", callsign: "called-conversation", displayName: "Conversation", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
       launch: { executable: "test" }, card: { station: null, agent: null },
-      run: { kind: "conversation", program: "pi", sessionFile: join(directory, "history.jsonl"),
+      run: { kind: "conversation", release: "idle", program: "pi", sessionFile: join(directory, "history.jsonl"),
         summary: { status: "idle", revision: 7, epoch: 1, pendingRequests: 0 } },
     }],
   }] }))

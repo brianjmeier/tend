@@ -651,7 +651,7 @@ describe("the person's drafts, from a session's shell", () => {
         sessions: [{
           id: "sess-plan", callsign: "called-sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
           token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null },
-          run: { kind: "conversation", program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
+          run: { kind: "conversation", release: "idle", program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
         }],
       }],
     }))

@@ -21,6 +21,7 @@ import type {
   ConversationPart,
   ConversationRequest,
   ConversationSettingChange,
+  ConversationRelease,
   ConversationSpawnDetails,
   MessageAuthor,
   MessageDelivery,
@@ -72,6 +73,9 @@ export type TestConversation = {
   alive: boolean
   /** Spawned unlisted and not shown yet. */
   unlisted?: true
+  /** When the daemon's idle release may stop it: what the spawn asked,
+   *  `idle` when it asked nothing, until `setRelease` changes it. */
+  release: ConversationRelease
   /** The composer's unsent words, as the daemon keeps them. */
   draft?: string
   /** What the spawn asked for, verbatim. */
@@ -117,6 +121,8 @@ export type ConversationTestKit = {
     rename(id: string, identity: SessionIdentity): Promise<void>
     /** Lists a lane spawned unlisted. */
     show(id: string): Promise<void>
+    /** Changes when the daemon's idle release may stop the lane. */
+    setRelease(id: string, release: ConversationRelease): Promise<void>
     /** Rests the lane: its program stops, the lane stays, revivable. */
     rest(id: string): Promise<void>
     /** Replaces the lane's unsent composer words. */
@@ -249,6 +255,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       ...identityOf(input),
       alive: true,
       ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
+      release: input.conversation.release ?? "idle",
       details: input.conversation,
       glance: {
         program: "test",
@@ -372,6 +379,9 @@ export const conversationTestKit = (): ConversationTestKit => {
       },
       show: async (id) => {
         delete get(id).unlisted
+      },
+      setRelease: async (id, release) => {
+        get(id).release = release
       },
       rest: async (id) => {
         const lane = get(id)

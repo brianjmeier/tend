@@ -2830,6 +2830,15 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a station sets the release only of its own conversations; a terminal session has none to set", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({ displayName: "Shell", launch: { executable: "sh" } })
+    await expect(host.verbsFor("planner").setRelease(id, "never")).rejects.toThrow(/workers/)
+    await expect(host.verbsFor("workers").setRelease(id, "never")).rejects.toThrow(/is not a conversation/)
+    await expect(host.verbsFor("workers").setRelease(id, "soon" as never)).rejects.toThrow(/idle, never/)
+    await runtime.dispose(); await writer.close()
+  })
+
   test("restore into a missing owner is refused speakably", async () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
@@ -2982,6 +2991,7 @@ describe("archive, restore, rename — amendment 01", () => {
                 },
                 run: {
                   kind: "conversation" as const,
+                  release: "idle" as const,
                   program: "pi",
                   sessionFile: `/state/${id}.jsonl`,
                   summary: {
@@ -3073,6 +3083,7 @@ describe("archive, restore, rename — amendment 01", () => {
                   ...rawSession(entry.session),
                   run: {
                     kind: "conversation" as const,
+                    release: "idle" as const,
                     program: "pi",
                     sessionFile: `/state/${id}.jsonl`,
                     summary: {
@@ -5029,6 +5040,30 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a conversation spawn's release reaches its custody, idle when the spawn names none; one it does not know is refused", async () => {
+    const { writer, host } = await openWorld()
+    const spawns: Array<Record<string, unknown>> = []
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+        agentProgram: () => ({ id: "pi", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }),
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (_stationId: string, input: unknown) => {
+        spawns.push(input as Record<string, unknown>)
+        return { id: `conv-${spawns.length}` }
+      },
+    } as never)
+    const station = host.verbsFor("planner")
+    await station.spawn({ displayName: "Kept", conversation: { release: "never" } })
+    await station.spawn({ displayName: "Plain", conversation: {} })
+    expect(spawns.map((spawn) => spawn.release)).toEqual(["never", "idle"])
+    await expect(station.spawn({ displayName: "X", conversation: { release: "soon" as never } })).rejects.toThrow(/release/)
+    expect(spawns).toHaveLength(2)
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a conversation spawn that names no model wears the station's default; one that names a model keeps it", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<Record<string, unknown>> = []
@@ -5407,6 +5442,7 @@ describe("the user's procedures", () => {
                   card: { station: null, agent: null },
                   run: {
                     kind: "conversation" as const,
+                    release: "idle" as const,
                     program: "pi",
                     sessionFile: "/state/sess-plan.jsonl",
                     summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -5522,6 +5558,7 @@ describe("the user's procedures", () => {
                   card: { station: null, agent: null },
                   run: {
                     kind: "conversation" as const,
+                    release: "idle" as const,
                     program: "peer",
                     sessionFile: "/state/sess-chooser.jsonl",
                     summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -6307,6 +6344,7 @@ describe("a program switch through sessions.configure", () => {
     card: { station: null, agent: null },
     run: {
       kind: "conversation" as const,
+      release: "idle" as const,
       program: "fake-a",
       sessionFile: `/state/${id}.jsonl`,
       summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
