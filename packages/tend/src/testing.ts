@@ -22,6 +22,7 @@ import type {
   ConversationRequest,
   ConversationSettingChange,
   ConversationSpawnDetails,
+  RestingConversationSpawnDetails,
   MessageAuthor,
   MessageDelivery,
   RelayedSpeaker,
@@ -114,13 +115,12 @@ export type ConversationTestKit = {
   /** Drop-in for the conversation half of `Tend["sessions"]` — spread it
    *  into whatever wider fake your harness already keeps. */
   sessions: {
-    spawn(input: {
-      displayName: string
-      subtitle?: string
-      refs?: SessionRef[]
-      conversation: ConversationSpawnDetails
-      unlisted?: true
-    }): Promise<{ id: string }>
+    /** A `resting` spawn is recorded resting, its program not started:
+     *  no prompt, no turn, until a revive. */
+    spawn(input:
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; resting?: never; unlisted?: true }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; conversation?: never; unlisted?: true },
+    ): Promise<{ id: string }>
     /** The daemon's rename, on the lane: an omitted subtitle or refs is
      *  preserved, `null` clears, a value replaces; a moved
      *  `expectedIdentityRevision` is refused with `IdentityRevisionMoved`. */
@@ -253,6 +253,11 @@ export const conversationTestKit = (): ConversationTestKit => {
     return { delivery: message.delivery }
   }
 
+  const laneStatusOf = (isResting: boolean, prompt: string | undefined): ConversationGlance["status"] => {
+    if (isResting) return "exited"
+    return prompt === undefined ? "idle" : "running"
+  }
+
   const routeOf = (details: ConversationSpawnDetails): string | undefined =>
     details.model === undefined
       ? undefined
@@ -270,27 +275,29 @@ export const conversationTestKit = (): ConversationTestKit => {
     }
     spawned += 1
     const id = `sess-test-${spawned}`
-    const route = routeOf(input.conversation)
+    const isResting = input.resting !== undefined
+    const details: ConversationSpawnDetails = input.resting ?? input.conversation
+    const route = routeOf(details)
     lanes.push({
       id,
       displayName: input.displayName,
       ...identityOf(input),
-      alive: true,
+      alive: !isResting,
       ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
-      keepAlive: input.conversation.keepAlive,
-      details: input.conversation,
+      keepAlive: details.keepAlive,
+      details,
       glance: {
         program: "test",
-        status: input.conversation.prompt === undefined ? "idle" : "running",
-        revision: input.conversation.prompt === undefined ? 0 : 1,
+        status: laneStatusOf(isResting, details.prompt),
+        revision: details.prompt === undefined ? 0 : 1,
         epoch: 1,
         pendingRequests: 0,
         ...(route === undefined ? {} : { model: route }),
       },
       prompts:
-        input.conversation.prompt === undefined
+        details.prompt === undefined
           ? []
-          : [{ message: input.conversation.prompt, recall: null }],
+          : [{ message: details.prompt, recall: null }],
       sends: [],
       configures: [],
       responses: [],

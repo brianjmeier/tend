@@ -169,6 +169,25 @@ const stringMapToolSchema = {
   additionalProperties: { type: "string" },
 } as const satisfies ToolJsonSchema
 
+const conversationSpawnProperties = {
+  program: { type: "string" },
+  cwd: { type: "string" },
+  env: stringMapToolSchema,
+  skills: stringMapToolSchema,
+  model: {
+    type: "object",
+    additionalProperties: false,
+    required: ["modelId"],
+    properties: {
+      provider: { type: "string" },
+      modelId: { type: "string" },
+    },
+  },
+  thinkingLevel: { type: "string" },
+  account: { type: "string" },
+  keepAlive: { type: "boolean" },
+} as const
+
 const stationIdToolSchema = {
   type: "string",
   minLength: 1,
@@ -321,7 +340,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.spawn",
     kind: "verb",
     description:
-      "Spawn a session in a station: a terminal launch, or a conversation on the station's agent program.",
+      "Spawn a session in a station: a terminal launch, a conversation on the station's agent program, or a conversation recorded resting, whose program is not started until it is revived.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -336,25 +355,13 @@ export const TEND_TOOL_DEFINITIONS = [
           type: "object",
           additionalProperties: false,
           required: ["keepAlive"],
-          properties: {
-            program: { type: "string" },
-            prompt: { type: "string" },
-            cwd: { type: "string" },
-            env: stringMapToolSchema,
-            skills: stringMapToolSchema,
-            model: {
-              type: "object",
-              additionalProperties: false,
-              required: ["modelId"],
-              properties: {
-                provider: { type: "string" },
-                modelId: { type: "string" },
-              },
-            },
-            thinkingLevel: { type: "string" },
-            account: { type: "string" },
-            keepAlive: { type: "boolean" },
-          },
+          properties: { prompt: { type: "string" }, ...conversationSpawnProperties },
+        },
+        resting: {
+          type: "object",
+          additionalProperties: false,
+          required: ["keepAlive"],
+          properties: conversationSpawnProperties,
         },
         link: {
           type: "object",

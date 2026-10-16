@@ -182,3 +182,23 @@ Ruling: Brian, 2026-10-15. Backlog reads a refusal from `sessions.peers` as
   carries it as `structuredContent: {refused, code}`, and the CLI prints it
   after the sentence as `(code: ref-out-of-reach)`. The ref itself does not
   cross; only station code, inside the daemon, reads it.
+
+## Amendment, 2026-10-16: a conversation can be spawned resting
+
+Ruling: Brian, 2026-10-16 (projects §5.5 question 2, option b). A station
+that stands a session up for later, the way Backlog stands a project's peer
+up before anyone asks it, had no spawn that lands resting. It spawned the
+conversation with no prompt, then rested it at once, so the program started
+and stopped for nothing.
+
+- `sessions.spawn` takes exactly one of `launch`, `conversation` or
+  `resting`, as it took one of the first two. The choice is the key, with the
+  same `never` halves, so there is no flag that may be left out.
+  `resting` carries a conversation's details without `prompt`: a resting
+  conversation has no words of its own to say.
+- A `resting` spawn writes the session record as a rested conversation would
+  stand (`alive: false`, its summary `exited`) and never starts its program.
+  Its launch, skills and state directory are prepared and recorded as for
+  any conversation, so a revive starts it fresh like any resting session.
+- Mail to it, the person's words and a revive wake it as they wake any
+  resting session; the spawn itself starts nothing.

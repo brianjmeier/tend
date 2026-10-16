@@ -5102,6 +5102,40 @@ describe("the user's procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a station spawns a conversation resting: its custody records it resting and starts no program; a resting spawn carries no prompt", async () => {
+    const { writer, host } = await openWorld()
+    const started: Array<Record<string, unknown>> = []
+    const rested: Array<Record<string, unknown>> = []
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+        agentProgram: () => ({ id: "pi", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }),
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (_stationId: string, input: unknown) => {
+        started.push(input as Record<string, unknown>)
+        return { id: `conv-${started.length}` }
+      },
+      spawnRestingInto: async (_stationId: string, input: unknown) => {
+        rested.push(input as Record<string, unknown>)
+        return { id: `rest-${rested.length}` }
+      },
+    } as never)
+    const skills = { lead: "---\nname: lead\ndescription: Read first.\n---\nBody.\n" }
+    const refs = [{ kind: "epic", id: "atlas" }]
+
+    expect(await host.verbsFor("planner").spawn({ displayName: "Lead", refs, resting: { skills } })).toEqual({ id: "rest-1" })
+
+    expect(started).toEqual([])
+    expect(rested).toEqual([expect.objectContaining({ displayName: "Lead", refs, skills })])
+    expect(rested[0]).not.toHaveProperty("prompt")
+    await expect(host.verbsFor("planner").spawn({ displayName: "X", resting: { prompt: "go" } } as never)).rejects.toThrow(/prompt/)
+    await expect(host.verbsFor("planner").spawn({ displayName: "X", resting: {}, conversation: {} } as never)).rejects.toThrow(/exactly one of launch, conversation or resting/)
+    expect(started).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a conversation spawn's skills reach its custody whole; a skill that does not name itself in its frontmatter is refused", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<Record<string, unknown>> = []

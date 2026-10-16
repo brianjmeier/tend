@@ -742,6 +742,24 @@ test("a conversation spawned with no prompt starts no turn, and rests with none:
   expect(turns).toEqual([])
 })
 
+test("a conversation spawned resting is recorded resting and never launches its program, until it is revived", async () => {
+  const child = controlledPiChild()
+  let launched = 0
+  const { host, writer, turns } = await world({ spawnProcess: () => { launched += 1; return child.process as never } })
+  const { id } = await host.spawnRestingInto("workers", { displayName: "Resting", program: fakeProgram, skills: { brief: "---\nname: brief\ndescription: the brief\n---\nthe brief" } })
+
+  expect(launched).toBe(0)
+  expect(recordOf(writer, id)).toMatchObject({ alive: false, displayName: "Resting", run: { kind: "conversation", program: fakeProgram.id, summary: { status: "exited", epoch: 1 } } })
+  expect(host.transcript(id)).toBeUndefined()
+
+  await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
+  expect(launched).toBe(1)
+  expect(host.transcript(id)?.status).toBe("idle")
+  expect(child.written.filter(frame => frame.type === "prompt")).toEqual([])
+  expect(turns).toEqual([])
+  await host.rest(id)
+})
+
 test("a new prompt consumes Continue as soon as it is accepted, before start events arrive", async () => {
   const child = controlledPiChild()
   const { host } = await world({ spawnProcess: () => child.process as never })

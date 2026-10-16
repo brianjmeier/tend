@@ -355,6 +355,10 @@ export type ConversationSpawnDetails = {
   keepAlive: boolean
 }
 
+/** A conversation recorded resting: its program is not started until it
+ *  is revived, so it carries no prompt of its own. */
+export type RestingConversationSpawnDetails = Omit<ConversationSpawnDetails, "prompt">
+
 /** What a conversation runs on: a program by its catalog id, and — when
  *  named — the model, the effort and the account it wears there. */
 export type AgentChoice = {
@@ -1138,14 +1142,16 @@ export interface Tend<Region = unknown, Card = unknown> {
   }
 
   sessions: {
-    /** Verb: spawn a session — a terminal launch, or a conversation on the
-     *  station's declared agent program (§4 law: a conversation is still a
-     *  session, so there is no second spawn verb). Exactly one of the two —
-     *  the `never` halves make carrying both a compile error, not just a
-     *  runtime refusal. */
+    /** Verb: spawn a session — a terminal launch, a conversation on the
+     *  station's declared agent program, or a conversation recorded
+     *  `resting`, whose program is never started until it is revived (§4
+     *  law: a conversation is still a session, so there is no second spawn
+     *  verb). Exactly one of the three — the `never` halves make carrying
+     *  two a compile error, not just a runtime refusal. */
     spawn(
       input:
-        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string; unlisted?: true }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; resting?: never; link?: SpawnLink; parent?: string; unlisted?: true }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; launch?: never; conversation?: never; link?: SpawnLink; parent?: string; unlisted?: true }
         | {
             displayName: string
             subtitle?: string
@@ -1154,6 +1160,7 @@ export interface Tend<Region = unknown, Card = unknown> {
             refs?: SessionRef[]
             conversation: ConversationSpawnDetails
             launch?: never
+            resting?: never
             link?: SpawnLink
             /** The session this one is delegated by — a background worker's
              *  parent, in the same station; the wire carries it as

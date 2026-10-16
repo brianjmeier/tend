@@ -81,6 +81,7 @@ import type {
   ConversationQuestionAnswer,
   ConversationSettingChange,
   ConversationSpawnDetails,
+  RestingConversationSpawnDetails,
   ConversationTranscriptAnswer,
   ConversationTranscriptInput,
   ConversationTranscriptReader,
@@ -125,7 +126,7 @@ import {
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import { PERSON, spokenByStation, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
+import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
@@ -214,12 +215,18 @@ type SpawnInput = (
   | { kind: "terminal"; displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
   | {
       kind: "conversation"
+      begins: ConversationBegins
       displayName: string
       subtitle?: string
       refs?: SessionRef[]
       conversation: ConversationSpawnDetails
     }
 ) & { link?: SpawnLink; parent?: string; unlisted?: true }
+
+type RawSpawnInput =
+  | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
+  | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails }
+  | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails }
 
 type IdentityLine = "subtitle" | "refs"
 
@@ -274,8 +281,8 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
   )
   const kind = exactlyOneOf(
     decoded,
-    ["launch", "conversation"],
-    "sessions.spawn takes exactly one of launch or conversation.",
+    ["launch", "conversation", "resting"],
+    "sessions.spawn takes exactly one of launch, conversation or resting.",
   )
   const displayName = decoded.displayName as string
   const subtitle = decoded.subtitle === undefined ? {} : { subtitle: decoded.subtitle as string }
@@ -287,10 +294,11 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
     ? { kind: "terminal", displayName, ...subtitle, ...refs, launch: decoded.launch as Launch, ...link, ...parent, ...unlisted }
     : {
         kind: "conversation",
+        begins: kind === "resting" ? "resting" : "running",
         displayName,
         ...subtitle,
         ...refs,
-        conversation: conversationDetailsOf(decoded.conversation as ConversationSpawnDetails),
+        conversation: conversationDetailsOf((kind === "resting" ? decoded.resting : decoded.conversation) as ConversationSpawnDetails),
         ...link,
         ...parent,
         ...unlisted,
@@ -448,6 +456,19 @@ export type ConversationCustody = {
       guard?: () => void
       link?: SpawnLink
       keepAlive: boolean
+    },
+  ): Promise<{ id: string }>
+  spawnRestingInto(
+    stationId: string,
+    input: {
+      displayName: string
+      program: AgentProgram
+      cwd?: string
+      env?: Record<string, string>
+      skills?: Skills
+      lifecycleOwner?: { stationId: string }
+      guard?: () => void
+      link?: SpawnLink
     },
   ): Promise<{ id: string }>
   revive(id: string, options: ProgramAtHand & SessionReviveOptions & { by: StartedBy }): Promise<void>
@@ -2420,9 +2441,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const spawnInto = async (
     stationId: string,
-    rawInput:
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails },
+    rawInput: RawSpawnInput,
     voice: PromptVoice,
     lease?: MutationLease,
   ): Promise<{ id: string }> => {
@@ -2455,16 +2474,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           ? { stationId }
           : undefined
       lease?.assertLive()
-      return conversationsOr().spawnInto(stationId, {
-        by: voice === PERSON ? "person" : "automatic",
+      const spawned = {
         displayName: input.displayName,
         ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),
         ...(input.refs === undefined ? {} : { refs: input.refs }),
         program,
         ...(lease === undefined ? {} : { guard: () => lease.assertLive() }),
-        ...(input.conversation.prompt === undefined
-          ? {}
-          : { prompt: { message: input.conversation.prompt, voice } }),
         ...(input.conversation.cwd === undefined
           ? {}
           : { cwd: input.conversation.cwd }),
@@ -2482,6 +2497,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(parent === undefined ? {} : { parent }),
         ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
         keepAlive: input.conversation.keepAlive,
+      }
+      if (input.begins === "resting") return conversationsOr().spawnRestingInto(stationId, spawned)
+      return conversationsOr().spawnInto(stationId, {
+        ...spawned,
+        by: voice === PERSON ? "person" : "automatic",
+        ...(input.conversation.prompt === undefined
+          ? {}
+          : { prompt: { message: input.conversation.prompt, voice } }),
       })
     }
     const { displayName, subtitle, refs, launch } = input

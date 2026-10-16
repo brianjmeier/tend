@@ -24,6 +24,7 @@ import type {
   ConversationPromptAnswer,
   ConversationRespondInput,
   ConversationSpawnDetails,
+  RestingConversationSpawnDetails,
   ConversationTranscriptReader,
   GrantMintInput,
   GrantMintAnswer,
@@ -95,13 +96,15 @@ const paint = (value: unknown, what: string): unknown => {
 export type SessionVerbs = {
   spawn(
     input:
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; unlisted?: true }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; resting?: never; unlisted?: true }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; launch?: never; conversation?: never; unlisted?: true }
       | {
           displayName: string
           subtitle?: string
           refs?: SessionRef[]
           conversation: ConversationSpawnDetails
           launch?: never
+          resting?: never
           unlisted?: true
         },
   ): Promise<{ id: string }>

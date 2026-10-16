@@ -61,6 +61,15 @@ describe("the conversation test kit", () => {
     expect(kit.get(id).sends).toEqual([expect.objectContaining({ body: "a note", delivery: "steer" })])
   })
 
+  test("a lane spawned resting is recorded resting, with no prompt and no turn, and wakes on a revive", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({ displayName: "lead", resting: { skills: { lead: "the brief" } } })
+
+    expect(kit.get(id)).toMatchObject({ alive: false, prompts: [], details: { skills: { lead: "the brief" } }, glance: { status: "exited" } })
+    await kit.sessions.revive(id, { then: "continue" })
+    expect(kit.get(id)).toMatchObject({ alive: true, prompts: [] })
+  })
+
   test("a lane spawned on a subject carries its refs, and a rename replaces them whole", async () => {
     const kit = conversationTestKit()
     const onTicket = { kind: "ticket", id: "TEN-12", target: { station: "backlog", desk: "TEN-12" } }

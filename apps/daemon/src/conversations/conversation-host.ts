@@ -269,6 +269,9 @@ const restingSummary = (summary: ConversationSummary): ConversationSummary => {
   return { ...rest, status: "exited", pendingRequests: 0 }
 }
 
+const begunSummary = (begins: ConversationBegins, summary: ConversationSummary): ConversationSummary =>
+  begins === "resting" ? restingSummary(summary) : summary
+
 const rebaseLaunchPath = (launch: LaunchRecord, from: string, to: string): LaunchRecord => ({
   ...launch,
   ...(launch.args === undefined
@@ -798,6 +801,13 @@ export type ConversationSpawnInput = {
   unlisted?: true
 }
 
+/** How a spawned conversation begins: its program started now, or recorded
+ *  resting, its program never started until a revive. */
+export type ConversationBegins = "running" | "resting"
+
+/** A conversation recorded resting carries no words to say on its own. */
+export type RestingConversationSpawnInput = Omit<ConversationSpawnInput, "prompt" | "draft" | "handoff" | "kept" | "by">
+
 export type ConversationStreamLine =
   | { type: "hello"; epoch: number }
   | { type: "snapshot"; state: ConversationState }
@@ -963,6 +973,10 @@ export type ConversationHost = {
   spawnInto(
     stationId: string,
     input: ConversationSpawnInput,
+  ): Promise<{ id: string }>
+  spawnRestingInto(
+    stationId: string,
+    input: RestingConversationSpawnInput,
   ): Promise<{ id: string }>
   revive(id: string, options: ReviveOptions): Promise<void>
   rest(id: string, by: TurnStopper): Promise<void>
@@ -2144,6 +2158,7 @@ export const createConversationHost = (options: {
     stationId: string,
     input: ConversationSpawnInput,
     fallbackFrom: ConversationFallbackFrom | undefined,
+    begins: ConversationBegins,
   ): Promise<{ id: string }> => {
     if (!scope.accepting) speakably("The daemon is stopping.")
     if (typeof input.displayName !== "string" || input.displayName === "") {
@@ -2238,7 +2253,7 @@ export const createConversationHost = (options: {
                       ...(subtitle === undefined ? {} : { subtitle }),
                       ...(refs === undefined ? {} : { refs }),
                       identityRevision: 0,
-                      alive: true,
+                      alive: begins === "running",
                       machine: machineId,
                       terminal: input.program.id,
                       terminalSessionId: null,
@@ -2264,10 +2279,10 @@ export const createConversationHost = (options: {
                         ...(access === undefined ? {} : { transcriptAccess: access }),
                         ...(input.draft === undefined || input.draft === "" ? {} : { draft: input.draft }),
                         ...(handoff === undefined ? {} : { handoff }),
-                        summary: summarizeConversation(
+                        summary: begunSummary(begins, summarizeConversation(
                           initialConversationState(1),
                           input.kept ?? {},
-                        ),
+                        )),
                         keepAlive: input.keepAlive,
                         ...(Object.keys(configured).length === 0 ? {} : { configured }),
                         ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
@@ -2279,6 +2294,10 @@ export const createConversationHost = (options: {
           ),
         }
       })
+      if (begins === "resting") {
+        inLine.resolve()
+        return { id }
+      }
       if (handoff === undefined) nascent.set(id, initialConversationState(1, input.draft ?? "", transport.deliveries))
       const removeRecord = async (): Promise<void> => {
         await writer
@@ -3617,7 +3636,7 @@ export const createConversationHost = (options: {
         ...(launch.env === undefined ? {} : { env: launch.env }),
         ...(ownSkills === undefined ? {} : { skills: ownSkills.sources }),
         guard: assertSourceCurrent,
-      }, undefined)
+      }, undefined, "running")
       for (const { file } of branchImages) {
         await machineFiles.claim(created.id, file).catch((error: unknown) => {
           diagnose(`[tend] a fork could not keep the image "${file.name}" for "${created.id}":`, messageOf(error))
@@ -4352,7 +4371,12 @@ export const createConversationHost = (options: {
 
   const spawnOnLiveAgent = (stationId: string, input: ConversationSpawnInput): Promise<{ id: string }> => {
     const landing = landingOf(stationId, input)
-    return spawnInto(stationId, landing.input, landing.fallbackFrom)
+    return spawnInto(stationId, landing.input, landing.fallbackFrom, "running")
+  }
+
+  const spawnRestingOnLiveAgent = (stationId: string, input: RestingConversationSpawnInput): Promise<{ id: string }> => {
+    const landing = landingOf(stationId, { ...input, by: "automatic" })
+    return spawnInto(stationId, landing.input, landing.fallbackFrom, "resting")
   }
 
   const isSettledState = (state: ConversationState): boolean =>
@@ -4984,6 +5008,7 @@ export const createConversationHost = (options: {
     activeForUpdate,
     leaseOpen: () => updateLease !== undefined,
     spawnInto: admittedStart(spawnOnLiveAgent),
+    spawnRestingInto: admittedStart(spawnRestingOnLiveAgent),
     revive: admittedStart(revive),
     rest: admitted(rest),
     deleteArchived: admitted(deleteArchived),
