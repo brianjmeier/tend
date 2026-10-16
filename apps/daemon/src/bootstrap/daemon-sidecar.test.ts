@@ -251,11 +251,12 @@ test("a normal machine daemon restart with an unfinished phone activation never 
     "--artifact-manifest-path", manifestPath,
     ...(selected ? ["--phone-home-machine-id", machineId] : []),
   ], { env: { ...process.env, TEND_RELAY_URL: "ws://127.0.0.1:1/hosts" }, stdout: "ignore", stderr: "ignore" })
-  const ready = async (child: ReturnType<typeof Bun.spawn>) => {
+  const readyLines = async () =>
+    (await readFile(daemonLogPathFor(stateDirectory), "utf8").catch(() => "")).split("\n").filter(line => line.endsWith("Tend daemon ready.")).length
+  const bootedSince = async (child: ReturnType<typeof Bun.spawn>, before: number) => {
     for (;;) {
-      const response = await fetch("http://tend.local/v1/health", { unix: socketPath }).catch(() => undefined)
-      if (response?.ok) return
-      if (child.exitCode !== null) throw new Error(`The machine daemon exited ${child.exitCode} before opening its socket.`)
+      if (await readyLines() > before) return
+      if (child.exitCode !== null) throw new Error(`The machine daemon exited ${child.exitCode} before finishing its boot.`)
       await Bun.sleep(20)
     }
   }
@@ -266,9 +267,11 @@ test("a normal machine daemon restart with an unfinished phone activation never 
     body: JSON.stringify(binding),
   })).status
   let child: ReturnType<typeof Bun.spawn> | undefined
+  let booted: number
   try {
+    booted = await readyLines()
     child = launch()
-    await ready(child)
+    await bootedSince(child, booted)
     expect(await bindingStatus()).toBe(200)
     child.kill("SIGKILL")
     await child.exited
@@ -278,8 +281,9 @@ test("a normal machine daemon restart with an unfinished phone activation never 
        while the activation commit marker still stands. Invalid bytes are no
        excuse to use that credential. */
     await writeFile(marker, "{unfinished", { mode: 0o600 })
+    booted = await readyLines()
     child = launch()
-    await ready(child)
+    await bootedSince(child, booted)
     expect(await bindingStatus()).toBe(503)
     child.kill("SIGTERM")
     await child.exited
@@ -287,8 +291,9 @@ test("a normal machine daemon restart with an unfinished phone activation never 
 
     /* Even an explicit remote-home selection must not open its gateway while
        this installation has an unfinished activation intent. */
+    booted = await readyLines()
     child = launch(true)
-    await ready(child)
+    await bootedSince(child, booted)
     expect(await bindingStatus()).toBe(503)
     expect((await fetch("http://tend.local/v1/rpc/gateway.status", {
       unix: socketPath, method: "POST", headers: { "content-type": "application/json" }, body: "{}",
