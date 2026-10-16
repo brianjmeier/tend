@@ -15,13 +15,15 @@ import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
 import { readFile, realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
-import { tmpdir, uptime } from "node:os"
+import { tmpdir, uptime, userInfo } from "node:os"
 import { bootIdentity, hostProcessGroupSignals } from "../conversations/process-groups"
 
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startStationHosting } from "../stations/station-hosting"
 import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/station-view-surface"
 import { createProgramPreflight } from "../stations/program-preflight"
+import { createVersionProbeRunner } from "../stations/program-preflight-runner"
+import { shellLaunchPath } from "./shell-launch-path"
 import { repairStation } from "../stations/station-repair"
 import { createStationLoadService } from "../stations/station-load"
 import { answerStationHistory, createStationChangeLog } from "../stations/station-change-log"
@@ -270,6 +272,7 @@ const runCarryStep: CarryRunner = async ({ command, cwd, environment, signal }) 
   return { exitCode, stderr }
 }
 
+const LAUNCH_PATH_TIMEOUT_MS = 10_000
 const lockPath = `${socketPath}.lock`
 const stateDirectory = (() => {
   const value = argumentValue("--state-directory")
@@ -335,6 +338,12 @@ const boot = bootDaemonWithRollback({
   start: async () => {
     runtime.checkpoint()
     const stamp = createBootStamps({ clock: realClock, log: daemonLog })
+    const launchPathAnswer = shellLaunchPath({
+      shell: process.env.SHELL ?? userInfo().shell ?? undefined,
+      inherited: process.env.PATH,
+      run: createVersionProbeRunner({ timers: realTimers, environment: process.env, timeoutMs: LAUNCH_PATH_TIMEOUT_MS }).run,
+      report: daemonReport,
+    })
     const artifactGeneration =
       artifactManifestPath === undefined
         ? undefined
@@ -404,7 +413,10 @@ const boot = bootDaemonWithRollback({
       sessionOf: (sessionId) => reportSessionOf(writer.current(), sessionId, stationVersionOf),
       stationVersionOf,
     })
-    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), environment: process.env, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
+    const launchPath = await launchPathAnswer
+    const launchEnvironment = { ...process.env, ...(launchPath === undefined ? {} : { PATH: launchPath }) }
+    stamp("launch PATH read")
+    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), environment: launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     stamp("grants and agent accounts opened")
     const sessions = createSessionHost({
       randomId: () => crypto.randomUUID(),
@@ -417,6 +429,7 @@ const boot = bootDaemonWithRollback({
       socketPath,
       machineId,
       programAdapterBinDirectory: programAdapters.binDirectory,
+      ...(launchPath === undefined ? {} : { inheritedPath: launchPath }),
     })
 
     const machineFiles = createMachineFileStore({ timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(),
@@ -445,7 +458,7 @@ const boot = bootDaemonWithRollback({
       report: daemonReport,
     })
     runtime.checkpoint()
-    const conversations = createConversationHost({ memory: machineMemory.admission, randomId: () => crypto.randomUUID(), environment: () => process.env, scope: runtime.scope("services"),
+    const conversations = createConversationHost({ memory: machineMemory.admission, randomId: () => crypto.randomUUID(), environment: () => launchEnvironment, scope: runtime.scope("services"),
       turnBegan: (sessionId) => sessions.gate.turnBegan(sessionId),
       personPrompted: (sessionId, words) => sessions.personPrompted(sessionId, words),
       toolsListed: (sessionId, abandon) => sessions.whenToolsListed(sessionId, abandon),
@@ -529,7 +542,7 @@ const boot = bootDaemonWithRollback({
       carryRoots,
       modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
         spawn: (command, options) => Bun.spawn(command, options),
-        environment: process.env,
+        environment: launchEnvironment,
         files: discoveryFileLeases(join(stateDirectory, "model-discovery"), () => crypto.randomUUID()),
         timers: realTimers,
         groupSignals: hostProcessGroupSignals,
@@ -542,8 +555,8 @@ const boot = bootDaemonWithRollback({
       machineId,
       remoteStations,
       changes: stationChanges,
-      programs: createProgramPreflight({ timers: realTimers, environment: process.env,
-        path: process.env.PATH,
+      programs: createProgramPreflight({ timers: realTimers, environment: launchEnvironment,
+        path: launchPath,
         launchPath: createProgramAdapterPathPolicy(programAdapters.binDirectory),
       }),
       loadStation: (stationId, input, lease, actor) => {
