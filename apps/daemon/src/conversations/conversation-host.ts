@@ -2393,9 +2393,9 @@ export const createConversationHost = (options: {
     })
 
   const isReleasable = (entry: Running): boolean =>
-    conversationRunOf(entry.sessionId)?.keepAlive === false &&
     entry.state.status === "idle" && entry.state.busy === null && entry.state.pendingRequests.length === 0 &&
-    entry.state.backgroundTasks === 0 && entry.programQueue.length === 0 && heldQueueOf(entry.sessionId).length === 0
+    entry.state.backgroundTasks === 0 && entry.programQueue.length === 0 && heldQueueOf(entry.sessionId).length === 0 &&
+    conversationRunOf(entry.sessionId)?.keepAlive === false
 
   const release = (entry: Running, activity: number): Promise<void> =>
     withGate(entry.sessionId, async () => {
