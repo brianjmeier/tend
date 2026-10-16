@@ -32,3 +32,12 @@ test("nothing published, or a file that does not read as pull requests read at a
 		expect(await readPrs(path)).toEqual({ kind: "unpublished" });
 	}
 });
+
+test("a title GitHub allows, with a control character in it or nothing but spaces, never blanks the other pull requests", async () => {
+	const path = pathOf();
+	const odd = [{ ...PR, number: 214, title: "Fix \u0085 the\u0000 parser" }, { ...PR, number: 215, title: "   " }];
+	await publishPrs(path, { ...PUBLISHED, prs: [...PUBLISHED.prs, ...odd] });
+	const read = await readPrs(path);
+	if (read.kind !== "published") throw new Error("expected the pull requests to read");
+	expect(read.published.prs.map((pr) => pr.number)).toEqual([212, 213, 214, 215]);
+});

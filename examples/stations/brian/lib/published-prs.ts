@@ -29,13 +29,14 @@ const LIFE: Readonly<Record<LifeState, true>> = { working: true, stopping: true,
 
 const isLife = (value: unknown): value is LifeState => isString(value) && Object.hasOwn(LIFE, value);
 const isNumber = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+const isText = (atMost: number) => (value: unknown): value is string => isString(value) && value.length <= atMost;
 const isUrl = (value: unknown): value is string => isString(value) && value.length <= URL_AT_MOST && /^https?:\/\//.test(value);
 const isLineOrNull = (atMost: number) => (value: unknown): value is string | null => value === null || boundedLine(value, atMost);
 const isTicket = isLineOrNull(KEY_AT_MOST);
 const isProject = isLineOrNull(ID_AT_MOST);
 
 const isPr = (value: unknown): value is PublishedPr =>
-	isRecord(value) && isNumber(value.number) && boundedLine(value.title, TITLE_AT_MOST) && isUrl(value.url) && isTicket(value.ticket) && isProject(value.project) && isLife(value.state) && boundedLine(value.word, WORD_AT_MOST);
+	isRecord(value) && isNumber(value.number) && isText(TITLE_AT_MOST)(value.title) && isUrl(value.url) && isTicket(value.ticket) && isProject(value.project) && isLife(value.state) && isText(WORD_AT_MOST)(value.word);
 
 const boundedPr = (pr: PublishedPr): PublishedPr => ({ number: pr.number, title: clip(oneLine(pr.title), TITLE_AT_MOST), url: pr.url, ticket: pr.ticket, project: pr.project, state: pr.state, word: clip(oneLine(pr.word), WORD_AT_MOST) });
 
