@@ -130,6 +130,16 @@ test("archived peers are present and say so; unlisted ones are hidden", async ()
   expect(ids(answer)).not.toContain("shelved")
 })
 
+test("an unlisted session reads its peers and their transcripts, and stays out of theirs", async () => {
+  const { peers, procedures, agent } = await openWorld()
+  expect(ids(await peers("draft", "backlog", { kind: "epic", id: "atlas" }))).toEqual(["builder", "finished", "orphan", "spec"])
+  const read = (id: string, sessionId: string, stationId: string) =>
+    procedures["sessions.transcript"]!({ id }, agent(sessionId, stationId)) as Promise<{ revision: number }>
+  expect((await read("builder", "draft", "backlog")).revision).toBe(3)
+  expect(ids(await peers("builder", "workers", { kind: "epic", id: "atlas" }))).not.toContain("draft")
+  await expect(read("draft", "builder", "workers")).rejects.toThrow(/is not your peer/)
+})
+
 test("a ref matches on kind and id together, never on the id alone", async () => {
   const { peers } = await openWorld()
   expect(ids(await peers("namesake", "workers", { kind: "ticket", id: "atlas" }))).toEqual([])
