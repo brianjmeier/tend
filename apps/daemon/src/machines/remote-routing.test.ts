@@ -34,6 +34,7 @@ import { openStateWriter } from "../state/state-writer"
 import { MachineUnavailable } from "./machine-failures"
 import { StationBuilding } from "../stations/station-building"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { NO_ATTACHMENTS } from "../test-support/launch-environment"
 
 const localSource: SnapshotSource = {
   current: () => ({
@@ -598,7 +599,7 @@ const expectLostResponseReplay = async (options: {
   })
   let runs = 0
   const mutate: Procedure = async () => ({ run: ++runs })
-  const hostingServer = await startDaemonServer({
+  const hostingServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
@@ -687,7 +688,7 @@ const expectLostResponseReplay = async (options: {
     admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
-  const readingServer = await startDaemonServer({
+  const readingServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
@@ -963,7 +964,7 @@ test("a forwarded remote action keeps the originating agent identity and callsig
   const readingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
     stateDirectory: join(root, "reading"),
   })
-  const hostingServer = await startDaemonServer({
+  const hostingServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
@@ -1030,7 +1031,7 @@ test("a forwarded remote action keeps the originating agent identity and callsig
     localFacts: () => undefined,
   })
   const token = "a".repeat(32)
-  const readingServer = await startDaemonServer({
+  const readingServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
@@ -1102,7 +1103,7 @@ test("a stamped call forwarded to a station the machine is still building stays 
   })
   let live = false
   let calls = 0
-  const hostingServer = await startDaemonServer({
+  const hostingServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
@@ -1145,7 +1146,7 @@ test("a stamped call forwarded to a station the machine is still building stays 
     admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
-  const readingServer = await startDaemonServer({
+  const readingServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
@@ -1733,7 +1734,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     admitAgentAction: (_call, forward) => forward(),
     localFacts: () => undefined,
   })
-  const server = await startDaemonServer({
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),

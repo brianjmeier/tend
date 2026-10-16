@@ -11,6 +11,7 @@ import { createSessionHost, type ConversationCustody } from "./session-host"
 import type { PromptVoice } from "../conversations/conversation-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { STATION_CLOSURE, type StationMailRun } from "./session-mail"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -50,7 +51,7 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
   const runtime = createDaemonRuntime()
   cleanup.push(() => runtime.dispose())
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused" })
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused" })
   host.wireConversations({
     prompt: async (id: string, input: { message: string }, voice: PromptVoice) => {
       voices.push(voice)

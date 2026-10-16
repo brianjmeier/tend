@@ -15,6 +15,7 @@ import { randomLeaseId } from "../../../packages/renderer/src/client/page-attach
 import type { ConversationRead } from "../../../packages/protocol/src/conversation-pages"
 import { testClock } from "../../../packages/protocol/src/test-clock"
 import { sameVersion } from "../../../packages/protocol/src/build-version"
+import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../../../apps/daemon/src/test-support/launch-environment"
 
 export type MobileLink = { latencyMs: number; bytesPerSecond: number; fragmentBytes: number }
 export const createMobileStreamingWorld = async (turns: number, link: MobileLink, lastOutputBytes = 0) => {
@@ -33,9 +34,9 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
   }))
   const state = { ...withItems(initialConversationState(1), rows), revision: 1, draft: "Keep my draft" }
   const pager = createConversationPager({ incarnation: "fixture-incarnation" })
-  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, conversationPager: pager,
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, conversationPager: pager,
     socketPath: join(directory, "daemon.sock"),
     procedures: { "sessions.transcript": objectProcedure(input => host.userVerbs().transcript(input as { id: string } & ConversationRead)) },
     conversations: { transcript: () => state, subscribe(_id, listener) {

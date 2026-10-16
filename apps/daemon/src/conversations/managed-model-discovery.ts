@@ -9,6 +9,7 @@ import { withDeadline } from "../runtime/deadline"
 import { foreignPromise, ForeignWorkUnjoinedError, sleepOn } from "../runtime/foreign-work"
 import type { Report } from "../runtime/report"
 import type { Clock, Timers } from "../runtime/timers"
+import type { LaunchEnvironment } from "../runtime/launch-environment"
 import type { ProgramFileLeases } from "./launch-files"
 import { type ProcessGroupSignals } from "./process-groups"
 
@@ -52,7 +53,7 @@ export type ModelDiscoveryIo = {
   readonly spawn: Launch
   readonly groupSignals: ProcessGroupSignals
   readonly timers: Timers
-  readonly environment: Readonly<Record<string, string | undefined>>
+  readonly launchEnvironment: LaunchEnvironment
   readonly files: ProgramFileLeases
 }
 
@@ -71,7 +72,7 @@ export const discoverModelInventory = async (
 ): Promise<AgentModelInventory> => {
   if (signal.aborted) throw cancelledDiscovery(program)
   if (program.modelDiscovery === undefined) throw catalogUnavailable(`${programName(program)} declares no model discovery`)
-  const environment = Object.freeze(Object.fromEntries(Object.entries(io.environment).filter((entry): entry is [string, string] => typeof entry[1] === "string")))
+  const environment = io.launchEnvironment.variables()
   if (program.files === undefined) return discoverPreparedInventory(program, cwd, signal, io, { environment, files: {} })
   const lease = await io.files.lease(program.files)
   const outcome = await discoverPreparedInventory(program, cwd, signal, io, { environment, files: lease.files }).then(

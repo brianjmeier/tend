@@ -10,6 +10,7 @@ import { openStateWriter } from "../state/state-writer"
 import type { ConversationAnswer } from "../../../../packages/tend/src/index"
 import { createSessionHost, type ConversationCustody } from "./session-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 let sentKeys = 0
 const nextKey = (): string => `send-${++sentKeys}`
@@ -42,7 +43,7 @@ const world = async () => {
       }],
     }],
   }))
-  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused" })
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused" })
   const relayed: Array<{ id: string; requestId: string; answer: ConversationAnswer }> = []
   host.wireConversations({
     respond: (id: string, requestId: string, answer: ConversationAnswer) => {

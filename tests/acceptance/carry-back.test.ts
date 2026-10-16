@@ -24,6 +24,7 @@ const ownerDaemonSource = (paths: { state: string; stations: string; socket: str
 import {createDaemonRuntime} from ${module("runtime/daemon-runtime.ts")};
 import {openStateWriter} from ${module("state/state-writer.ts")};
 import {createSessionHost} from ${module("sessions/session-host.ts")};
+import {launchEnvironmentOf} from ${module("runtime/launch-environment.ts")};
 import {startStationHosting} from ${module("stations/station-hosting.ts")};
 import {createStationChangeLog} from ${module("stations/station-change-log.ts")};
 import {MAXIMUM_RECENT_STATION_VIEWS} from ${JSON.stringify(resolve(import.meta.dir, "../../packages/protocol/src/station-view-surface.ts"))};
@@ -40,7 +41,7 @@ import {buildProcedures,makeActionProcedureResolver} from ${module("transport/pr
 import {reconcileDaemonBeforeServing} from ${module("bootstrap/daemon-boot.ts")};
 const paths=${JSON.stringify(paths)},runtime=createDaemonRuntime();
 const writer=await openStateWriter({now:()=>Date.now(),scope:runtime.scope("writer"),stateDirectory:paths.state});
-const sessions=createSessionHost({randomId:()=>crypto.randomUUID(),clock:realClock,scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
+const sessions=createSessionHost({launchEnvironment:launchEnvironmentOf(()=>process.env),randomId:()=>crypto.randomUUID(),clock:realClock,scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
 const changes=createStationChangeLog({scope:runtime.scope("services"),stateDirectory:paths.state,clock:realClock});
 const merger=createSnapshotMerger({local:writer});runtime.own(()=>merger.stop(),"merger");
 const authority=await openSourcePublicationAuthority({runtime,stateDirectory:paths.state,machineId:"local"});
@@ -58,7 +59,7 @@ await reconcileDaemonBeforeServing({sourcePublications:loads,hosting,remoteHosti
 const procedures={...buildProcedures({sessions,loadStation:input=>loads.load({kind:"user"},input),drawStation:hosting.drawStation,actionTools:hosting.actionTools,reloadStation:hosting.reload,releaseMachinePin:hosting.releaseMachinePin,restartStation:hosting.restart}),
 "test.tick":async()=>{await hosting.tick();return {}},
 "test.carry":async()=>({history:await changes.history("carrier"),requests:(await sessions.requests.list({},{kind:"station",stationId:"carrier"})).requests})};
-const server=await startDaemonServer({randomId:()=>crypto.randomUUID(),clock:{now:()=>performance.now(),...realTimers},scope:runtime.scope("services"),socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());
+const server=await startDaemonServer({attachmentBackend:()=>{throw new Error("This daemon offers no terminal attachments.")},randomId:()=>crypto.randomUUID(),clock:{now:()=>performance.now(),...realTimers},scope:runtime.scope("services"),socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());
 relay.start();console.log("ready");
 let stopping;process.on("SIGTERM",()=>{stopping??=runtime.dispose().then(()=>process.exit(0),error=>{console.error(error);process.exit(1)})});
 `

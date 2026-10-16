@@ -255,7 +255,7 @@ export const startDaemonServer = async (options: {
   publicationRpc?: (method: "list" | "read" | "settle" | "references" | "reconcile-authority", credential: string, input: unknown) => Promise<unknown>
   registerPublicationOwner?: (input: unknown) => Promise<unknown>
   listen?: DaemonListen
-  attachmentBackend?: AttachmentBackend
+  attachmentBackend: AttachmentBackend
   views?: ViewStore
   resolveProcedure?: (name: string) => Procedure | undefined
   conversations?: {
@@ -334,7 +334,7 @@ export const startDaemonServer = async (options: {
       if (attach === undefined) throw new Error("Terminal attachments are unavailable on this daemon.")
       return attach({ id }, { caller: { kind: "user" } })
     },
-    ...(options.attachmentBackend === undefined ? {} : { spawn: options.attachmentBackend }),
+    spawn: options.attachmentBackend,
   })
   const completedInvocations = new Map<string, StoredInvocationAnswer>()
   const agentDirectProcedures = new Set<string>(

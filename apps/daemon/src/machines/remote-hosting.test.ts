@@ -36,8 +36,9 @@ import { basename, dirname, join } from "node:path"
 import type { StationHost } from "../stations/station-hosting"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { stationChangeLimits, createStationChangeLog } from "../stations/station-change-log"
-import { DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_FILES, nodeCarryFilesystem, startRemoteHostingController, type CarryFilesystem, type CarryRunner, type HostedDecoder, type HostedFilesystem } from "./remote-hosting"
+import { DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_FILES, carryStepRunner, nodeCarryFilesystem, startRemoteHostingController, type CarryFilesystem, type CarryRunner, type HostedDecoder, type HostedFilesystem } from "./remote-hosting"
 import { carriedTreeDigest, sha256Hex } from "../stations/carried-tree"
+import { launchEnvironmentOf } from "../runtime/launch-environment"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 
@@ -161,6 +162,20 @@ const failNextDirectorySync = () => {
     failed: () => failed,
   }
 }
+
+test("a carry step runs on the launch environment, its authored environment laid over it", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-carry-launch-"))
+  try {
+    const run = carryStepRunner(launchEnvironmentOf(() => ({ PATH: "/launch/bin:/usr/bin:/bin", LAUNCH_ONLY: "kept", AUTHORED: "launch" })))
+    const result = await run({
+      command: `printf '%s|%s|%s' "$PATH" "$LAUNCH_ONLY" "$AUTHORED" >&2`,
+      cwd: directory,
+      environment: { AUTHORED: "step" },
+      signal: new AbortController().signal,
+    })
+    expect(result).toEqual({ exitCode: 0, stderr: "/launch/bin:/usr/bin:/bin|kept|step" })
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
 
 describe("remote host.sync + host.activate", () => {
   test("a complete fingerprinted directory activates exactly once and replay is idempotent", async () => {

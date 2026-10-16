@@ -176,6 +176,7 @@ import { report as defaultReport, type Report } from "../runtime/report"
 import { foreignCallback } from "../runtime/foreign-work"
 import { CONVERSATION_START_BYTES, type MemoryAdmission, type StartedBy } from "../machines/memory-admission"
 import type { Clock, Timers } from "../runtime/timers"
+import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import type { ConversationAgentInfoAnswer, LaunchSkills, MessageDelivery, Skills, StoredSkills } from "../../../../packages/tend/src/index"
 
@@ -1117,7 +1118,6 @@ export const createConversationHost = (options: {
   files: Pick<MachineFileStore, "machineId" | "begin" | "append" | "complete" | "discard" | "resolve" | "claim" | "claimedBy" | "releaseSession">
   machineId?: string
   programAdapterBinDirectory?: string
-  inheritedPath?: string
   spawnProcess?: TransportClientOptions["spawn"]
   replayBudget?: TransportClientOptions["replayBudget"]
   timers: Timers
@@ -1126,7 +1126,7 @@ export const createConversationHost = (options: {
   statusRun?: ProgramStatusRun
   transcriptFileOps?: TranscriptFileOps
   report?: Report
-  environment: () => Readonly<Record<string, string | undefined>>
+  launchEnvironment: LaunchEnvironment
   randomId: () => string
   cwd?: () => string
   policy?: ConversationPolicy
@@ -1142,7 +1142,7 @@ export const createConversationHost = (options: {
   /** The machine's memory line: every program start waits in it. */
   memory: Pick<MemoryAdmission, "wait">
 }): ConversationHost => {
-  const { writer, socketPath, conversationsDirectory } = options
+  const { writer, socketPath, conversationsDirectory, launchEnvironment } = options
   const launchOf = (program: AgentProgram, input: AgentLaunchInput) => program.command({ ...input, gated: options.gated(program.id) })
   const randomId = options.randomId
   const machineFiles = options.files
@@ -1158,7 +1158,6 @@ export const createConversationHost = (options: {
     options.programAdapterBinDirectory === undefined
       ? undefined
       : createProgramAdapterPathPolicy(options.programAdapterBinDirectory)
-  const inheritedPath = options.inheritedPath
   const accounts: AccountHomes = policy === undefined ? NO_ACCOUNTS : policy.accounts
 
   const accountBaseOf = (
@@ -1386,10 +1385,6 @@ export const createConversationHost = (options: {
     return ledgerId
   }
 
-  const captureInherited = (): Readonly<Record<string, string>> =>
-    Object.freeze(Object.fromEntries(Object.entries(options.environment())
-      .filter((entry): entry is [string, string] => typeof entry[1] === "string")))
-
   const canonicalLaunchCwd = async (parentCwd: string, authored: string | undefined): Promise<string> => {
     const named = authored === undefined ? parentCwd : authored
     const canonical = await realpath(resolve(parentCwd, named)).catch(() => {
@@ -1402,7 +1397,7 @@ export const createConversationHost = (options: {
     return canonical
   }
 
-  const launchEnvironment = (
+  const authoredOver = (
     inherited: Readonly<Record<string, string>>,
     authored: Readonly<Record<string, string>> | undefined,
   ): Readonly<Record<string, string>> => Object.freeze({ ...inherited, ...authored })
@@ -1419,7 +1414,7 @@ export const createConversationHost = (options: {
     ...(pathPolicy === undefined
       ? {}
       : pathPolicy.environmentFor(
-          authored?.PATH ?? derived?.PATH ?? inheritedPath ?? inherited.PATH,
+          authored?.PATH ?? derived?.PATH ?? inherited.PATH,
         )),
     TEND_SOCKET: socketPath,
     TEND_SESSION_TOKEN: token,
@@ -1429,7 +1424,7 @@ export const createConversationHost = (options: {
     authored: Readonly<Record<string, string>> | undefined,
     derived: Readonly<Record<string, string>> | undefined,
     inherited: Readonly<Record<string, string>>,
-  ): string | undefined => authored?.PATH ?? derived?.PATH ?? inheritedPath ?? inherited.PATH
+  ): string | undefined => authored?.PATH ?? derived?.PATH ?? inherited.PATH
 
   const requireInstalled = async (
     program: Pick<AgentProgram, "id" | "label" | "install">,
@@ -2171,7 +2166,7 @@ export const createConversationHost = (options: {
     const cwd = input.cwd
     const parentCwd = daemonCwd()
     const authoredEnv = input.env === undefined ? undefined : Object.freeze({ ...input.env })
-    const inherited = captureInherited()
+    const inherited = launchEnvironment.variables()
     const station = writer
       .current()
       .stations.find((candidate) => candidate.id === stationId)
@@ -2200,7 +2195,7 @@ export const createConversationHost = (options: {
       const ownSkills = await writeSkills(stateDir, ownSources)
       const skills = launchSkillsOf(stateDir, programSkills, ownSkills)
       const base = accountBaseOf(inherited, input.program.id, configured)
-      const environment = launchEnvironment(base, authoredEnv)
+      const environment = authoredOver(base, authoredEnv)
       const launch = launchOf(input.program, { newId: randomId, stateDir, files: prepared.files, environment, wear: wearOf(configured), ...(skills === undefined ? {} : { skills }) })
       await requireInstalled(input.program, launch.executable, lookupPathOf(authoredEnv, launch.env, base), actualCwd)
       const recordedLaunch: ConfiguredAgentLaunchRecord = {
@@ -2489,7 +2484,7 @@ export const createConversationHost = (options: {
         stateDir,
         files: launchFilePaths(conversationsDirectory, id, run.files),
         ...(run.resume === undefined ? {} : { resume: run.resume }),
-        environment: launchEnvironment(base, launch.env),
+        environment: authoredOver(base, launch.env),
         wear: wearOf(run.configured ?? {}),
         ...(skills === undefined ? {} : { skills }),
       })
@@ -2559,7 +2554,7 @@ export const createConversationHost = (options: {
       stateDir,
       files: launchFilePaths(conversationsDirectory, id, run.files),
       ...(migrated.resume === undefined ? {} : { resume: migrated.resume }),
-      environment: launchEnvironment(base, launch.env),
+      environment: authoredOver(base, launch.env),
       wear: wearOf(run.configured ?? {}),
       ...(skills === undefined ? {} : { skills }),
     })
@@ -2634,7 +2629,7 @@ export const createConversationHost = (options: {
   const revive = async (id: string, options: ReviveOptions): Promise<void> => {
     const home = options.refresh === true ? undefined : homeDueOf(id)
     if (home !== undefined && await reviveHome(id, options, home)) return
-    const inherited = captureInherited()
+    const inherited = launchEnvironment.variables()
     const ambientCwd = captureAmbientCwd()
     const inLine = Promise.withResolvers<void>()
     const started = withGate(id, async () => {
@@ -3487,7 +3482,7 @@ export const createConversationHost = (options: {
         stateDir: run.stateDir ?? stateDirOf(id),
         files: launchFilePaths(conversationsDirectory, id, run.files),
         ...(run.resume === undefined ? {} : { resume: run.resume }),
-        environment: launchEnvironment(inherited, env),
+        environment: authoredOver(inherited, env),
         ...(skills === undefined ? {} : { skills }),
       }).env
     } catch {
@@ -3520,7 +3515,7 @@ export const createConversationHost = (options: {
     cursor: string,
     options?: ProgramAtHand,
   ): Promise<ConversationForkAnswer> => {
-    const inherited = captureInherited()
+    const inherited = launchEnvironment.variables()
     return withGate(id, async () => {
       const found = requireConversation(id)
       if (found.session.run?.kind !== "conversation") {
@@ -3646,7 +3641,7 @@ export const createConversationHost = (options: {
     program: AgentProgram,
     options?: RelaunchOptions,
   ): Promise<boolean> => {
-    const inherited = captureInherited()
+    const inherited = launchEnvironment.variables()
     const ambientCwd = captureAmbientCwd()
     switching.add(id)
     try {
@@ -3707,7 +3702,7 @@ export const createConversationHost = (options: {
           return launchOf(program, { newId: randomId,
             stateDir,
             ...(targetFiles === undefined ? {} : { files: targetFiles }),
-            environment: launchEnvironment(base, found.session.launch.env),
+            environment: authoredOver(base, found.session.launch.env),
             wear,
             ...(skills === undefined ? {} : { skills }),
           })
@@ -3836,7 +3831,7 @@ export const createConversationHost = (options: {
         const targetSkills = await writeSkills(targetDir, program.skills)
         const ownSkills = await writeSkills(targetDir, carriedSources)
         const skills = launchSkillsOf(targetDir, targetSkills, ownSkills)
-        const environment = launchEnvironment(base, authored)
+        const environment = authoredOver(base, authored)
         const launch = launchOf(program, { newId: randomId, stateDir: targetDir, files: prepared.files, environment, wear, ...(skills === undefined ? {} : { skills }) })
         const childEnv = effectiveEnv(base, launch.env, authored, token)
         const access = await captureAccess(program, {
@@ -4528,8 +4523,8 @@ export const createConversationHost = (options: {
     await mkdir(stateDir, { recursive: true, mode: 0o700 })
     try {
       const prepared = await prepareLaunchFiles(conversationsDirectory, id, program.files)
-      const base = accountBaseOf(captureInherited(), program.id, configured)
-      const launch = launchOf(program, { newId: randomId, stateDir, files: prepared.files, environment: launchEnvironment(base, undefined), wear: wearOf(configured) })
+      const base = accountBaseOf(launchEnvironment.variables(), program.id, configured)
+      const launch = launchOf(program, { newId: randomId, stateDir, files: prepared.files, environment: authoredOver(base, undefined), wear: wearOf(configured) })
       const entry = await standUpChild({
         sessionId: id, epoch: 1, token: mintToken(), draft: "", transport,
         effort: program.effort, wornEffort: configured.thinkingLevel ?? program.launchWear?.effort, resume: undefined,
@@ -4762,10 +4757,10 @@ export const createConversationHost = (options: {
     readonly conversationSkills: StoredSkills | undefined
   }): Promise<ConversationProgramsAnswer> => {
     const { env } = input
-    const inherited = captureInherited()
+    const inherited = launchEnvironment.variables()
     const actualCwd = await canonicalLaunchCwd(daemonCwd(), input.cwd)
     const pathFor = (derived: Readonly<Record<string, string>> | undefined) =>
-      env?.PATH ?? derived?.PATH ?? inheritedPath ?? inherited.PATH
+      env?.PATH ?? derived?.PATH ?? inherited.PATH
     const rows = await programAvailability({ newId: randomId,
       root: conversationsDirectory,
       sessionId: input.sessionId,
@@ -4774,7 +4769,7 @@ export const createConversationHost = (options: {
       stateDir: input.stateDir,
       ...(input.resume === undefined ? {} : { resume: input.resume }),
       cwd: actualCwd,
-      launchEnvironment: launchEnvironment(inherited, env),
+      launchEnvironment: authoredOver(inherited, env),
       skillsFor: (candidate) => {
         const isPinnedCurrent = candidate.id === input.currentProgram && input.programSkills !== undefined
         const program = isPinnedCurrent ? input.programSkills : Object.keys(candidate.skills ?? {})

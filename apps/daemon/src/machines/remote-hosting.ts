@@ -29,6 +29,7 @@ import type { StateWriter } from "../state/state-writer"
 import { STATION_ID, hasExactKeys, isRecord, isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import { CARRY_SLOT } from "../../../../packages/tend/src/refusals"
 import type { Timers } from "../runtime/timers"
+import type { LaunchEnvironment } from "../runtime/launch-environment"
 import type { StationChange, StationLoadManifest } from "../../../../packages/tend/src/index"
 import type { StationChangeLog } from "../stations/station-change-log"
 
@@ -499,6 +500,14 @@ export type CarryRunner = (input: {
   readonly environment: Readonly<Record<string, string>>
   readonly signal: AbortSignal
 }) => Promise<{ readonly exitCode: number; readonly stderr: string }>
+
+export const carryStepRunner = (launchEnvironment: LaunchEnvironment): CarryRunner => async ({ command, cwd, environment, signal }) => {
+  const child = Bun.spawn(["/bin/sh", "-c", command], {
+    cwd, env: { ...launchEnvironment.variables(), ...environment }, stdin: "ignore", stdout: "ignore", stderr: "pipe", signal,
+  })
+  const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+  return { exitCode, stderr }
+}
 
 export type CarryHosting = {
   readonly filesystem: CarryFilesystem

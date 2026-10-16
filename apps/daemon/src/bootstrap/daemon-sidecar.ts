@@ -89,7 +89,9 @@ import { createMachineGrantOwner } from "../machines/machine-device-grants"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
-import { CARRY_RUN_DEADLINE_MS, nodeCarryFilesystem, startRemoteHostingController, type CarryRunner } from "../machines/remote-hosting"
+import { CARRY_RUN_DEADLINE_MS, carryStepRunner, nodeCarryFilesystem, startRemoteHostingController } from "../machines/remote-hosting"
+import { launchEnvironmentOf } from "../runtime/launch-environment"
+import { createAttachmentPty } from "../sessions/terminal-attachments"
 import {
   createRemoteStationCoordinator,
   createSshMachineGateway,
@@ -264,14 +266,6 @@ const carryRoots = Bun.argv.flatMap((argument, index) => {
   return [value]
 })
 
-const runCarryStep: CarryRunner = async ({ command, cwd, environment, signal }) => {
-  const child = Bun.spawn(["/bin/sh", "-c", command], {
-    cwd, env: { ...process.env, ...environment }, stdin: "ignore", stdout: "ignore", stderr: "pipe", signal,
-  })
-  const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
-  return { exitCode, stderr }
-}
-
 const lockPath = `${socketPath}.lock`
 const stateDirectory = (() => {
   const value = argumentValue("--state-directory")
@@ -415,10 +409,10 @@ const boot = bootDaemonWithRollback({
       sessionOf: (sessionId) => reportSessionOf(writer.current(), sessionId, stationVersionOf),
       stationVersionOf,
     })
-    const launchPath = await launchPathAnswer
-    const launchEnvironment = { ...process.env, PATH: launchPath }
+    const launchVariables = { ...process.env, PATH: await launchPathAnswer }
+    const launchEnvironment = launchEnvironmentOf(() => launchVariables)
     stamp("launch PATH read")
-    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), environment: launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
+    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     stamp("grants and agent accounts opened")
     const sessions = createSessionHost({
       randomId: () => crypto.randomUUID(),
@@ -431,7 +425,7 @@ const boot = bootDaemonWithRollback({
       socketPath,
       machineId,
       programAdapterBinDirectory: programAdapters.binDirectory,
-      inheritedPath: launchPath,
+      launchEnvironment,
     })
 
     const machineFiles = createMachineFileStore({ timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(),
@@ -460,7 +454,7 @@ const boot = bootDaemonWithRollback({
       report: daemonReport,
     })
     runtime.checkpoint()
-    const conversations = createConversationHost({ memory: machineMemory.admission, randomId: () => crypto.randomUUID(), environment: () => launchEnvironment, scope: runtime.scope("services"),
+    const conversations = createConversationHost({ memory: machineMemory.admission, randomId: () => crypto.randomUUID(), launchEnvironment, scope: runtime.scope("services"),
       turnBegan: (sessionId) => sessions.gate.turnBegan(sessionId),
       personPrompted: (sessionId, words) => sessions.personPrompted(sessionId, words),
       toolsListed: (sessionId, abandon) => sessions.whenToolsListed(sessionId, abandon),
@@ -544,7 +538,7 @@ const boot = bootDaemonWithRollback({
       carryRoots,
       modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
         spawn: (command, options) => Bun.spawn(command, options),
-        environment: launchEnvironment,
+        launchEnvironment,
         files: discoveryFileLeases(join(stateDirectory, "model-discovery"), () => crypto.randomUUID()),
         timers: realTimers,
         groupSignals: hostProcessGroupSignals,
@@ -557,8 +551,7 @@ const boot = bootDaemonWithRollback({
       machineId,
       remoteStations,
       changes: stationChanges,
-      programs: createProgramPreflight({ timers: realTimers, environment: launchEnvironment,
-        path: launchPath,
+      programs: createProgramPreflight({ timers: realTimers, launchEnvironment,
         launchPath: createProgramAdapterPathPolicy(programAdapters.binDirectory),
       }),
       loadStation: (stationId, input, lease, actor) => {
@@ -608,7 +601,7 @@ const boot = bootDaemonWithRollback({
             writer,
             changes: stationChanges,
             acceptPublication: publicationAuthority.accept,
-            carry: { filesystem: nodeCarryFilesystem, run: runCarryStep, timers: realTimers, runDeadlineMs: CARRY_RUN_DEADLINE_MS },
+            carry: { filesystem: nodeCarryFilesystem, run: carryStepRunner(launchEnvironment), timers: realTimers, runDeadlineMs: CARRY_RUN_DEADLINE_MS },
           })
     if (remoteHosting !== undefined) {
       runtime.own(() => remoteHosting.stop())
@@ -820,6 +813,7 @@ const boot = bootDaemonWithRollback({
     const server = await startDaemonServer({
       randomId: () => crypto.randomUUID(),
       clock: { now: () => performance.now(), ...realTimers },
+      attachmentBackend: createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds), launchEnvironment }),
       ...(machineGrants === undefined ? {} : { machineGrants }),
       ...(machineId !== "local" || gateway === undefined ? {} : { relayOwnerProof: () => gateway.relayOwnerProof() }),
       machineSealBinding: () => {

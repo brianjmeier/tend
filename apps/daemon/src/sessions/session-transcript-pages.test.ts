@@ -12,6 +12,7 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { createSessionHost, type ConversationCustody } from "./session-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { sentTurnKey } from "../../../../packages/protocol/src/conversation-pages"
+import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
@@ -39,7 +40,7 @@ const world = async (warnings: string[] = []) => {
   const state = { ...withItems(initialConversationState(1), rows), revision: 7 }
   const snapshot = state
   const pager = createConversationPager({ incarnation: "test-daemon" })
-  const host = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
   return { host, state, snapshot, rows, pager, writer, runtime, directory }
 }
@@ -74,7 +75,7 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
   const { startDaemonServer, objectProcedure } = await import("../transport/daemon-server")
   const { createStreamObjectConsumer, decodeStreamObjectText, STREAM_OBJECT_CONTENT_TYPE, STREAM_CHAT_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
   const { host, state, pager, writer, runtime, directory } = await world()
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer,
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer,
     socketPath: join(directory, "server.sock"), conversationPager: pager,
     procedures: { "sessions.transcript": objectProcedure(input => host.userVerbs().transcript(input as { id: string })) },
     conversations: { transcript: () => state, subscribe(_id, listener) {

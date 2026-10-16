@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { launchEnvironmentOf } from "../runtime/launch-environment"
 import {
   openAgentAccounts,
   redactedSignInOutput,
@@ -82,11 +83,11 @@ const open = (options: { timers?: ManualTimers; path?: string; clock?: Pick<Cloc
     randomId: testIds(0),
     stateDirectory,
     scope: runtime.scope("services"),
-    environment: {
+    launchEnvironment: launchEnvironmentOf(() => ({
       PATH: options.path ?? `${fakeBin}:/bin:/usr/bin`,
       HOME: join(root, "home"),
       TRIGGER: trigger,
-    },
+    })),
     timers: options.timers?.timers ?? testClock({ startsAt: 0 }).timers,
     clock: options.clock ?? OPENED,
   })

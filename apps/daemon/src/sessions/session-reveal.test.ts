@@ -10,6 +10,7 @@ import { openStateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "./session-files"
 import { createSessionHost } from "./session-host"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 let runtime: DaemonRuntime
 const directories: string[] = []
@@ -49,7 +50,7 @@ const world = async () => {
     ...document,
     stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [session] }],
   }))
-  const host = createSessionHost({ randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
   host.wireFiles(createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(host, root) }))
   const revealed = () => writer.current().stations[0]!.sessions[0]!.reveal
   return { host, writer, revealed }

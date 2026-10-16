@@ -26,6 +26,7 @@ import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
+import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "./launch-environment"
 
 type HostingOptions = Parameters<typeof startStationHosting>[0]
 type LoadOptions = Parameters<typeof createStationLoadService>[0]
@@ -101,7 +102,7 @@ export const bootTestHosting = async (options: {
   const grantJournal = await openGrantJournal({ id: () => callIds(), path: join(stateDirectory, "grant-calls.json") })
   grantIds = testIds((await grantStore.list()).length)
   callIds = testIds((await grantJournal.list()).length)
-  const sessions = createSessionHost({randomId: TEST_IDS,
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     ...options.sessions,
     scope: runtime.scope("services"),
@@ -149,7 +150,7 @@ export const serveTestDaemon = async (
     readonly server?: Partial<Omit<ServerOptions, "scope" | "socketPath" | "writer" | "procedures">>
   } = {},
 ) => {
-  const server = await startDaemonServer({
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),

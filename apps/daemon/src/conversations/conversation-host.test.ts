@@ -64,6 +64,8 @@ import { until } from "./test-support/waits"
 import { createDaemonRuntime, type DaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { launchEnvironmentOf } from "../runtime/launch-environment"
 
 let sentKeys = 0
 const nextKey = (): string => `send-${++sentKeys}`
@@ -382,7 +384,7 @@ const world = async (fileOptions: {
   startingAgentLifecycle?: Parameters<typeof createConversationHost>[0]["startingAgentLifecycle"]
   transcriptFileOps?: Parameters<typeof createConversationHost>[0]["transcriptFileOps"]
   adapterBin?: boolean
-  inheritedPath?: string
+  launchPath?: string
   report?: Report
   cwd?: () => string
   policy?: ConversationPolicy
@@ -427,7 +429,9 @@ const world = async (fileOptions: {
   const faults: WriterFaults = {}
   const turns: string[] = []
   const prompted: { sessionId: string; words: string }[] = []
-  const host = createConversationHost({ memory: fileOptions.memory ?? plentyOfMemory, randomId: fileOptions.randomId ?? TEST_IDS, environment: () => TEST_ENVIRONMENT,
+  const { launchPath } = fileOptions
+  const host = createConversationHost({ memory: fileOptions.memory ?? plentyOfMemory, randomId: fileOptions.randomId ?? TEST_IDS,
+    launchEnvironment: launchEnvironmentOf(() => launchPath === undefined ? TEST_ENVIRONMENT : { ...TEST_ENVIRONMENT, PATH: launchPath }),
     scope: owner,
     turnBegan: (id) => { turns.push(id) },
     personPrompted: (sessionId, words) => { prompted.push({ sessionId, words }) },
@@ -446,7 +450,6 @@ const world = async (fileOptions: {
     socketPath: join(directory, "daemon.sock"),
     conversationsDirectory: join(directory, "conversations"),
     ...(fileOptions.adapterBin === true ? { programAdapterBinDirectory: join(directory, "adapter-bin") } : {}),
-    ...(fileOptions.inheritedPath === undefined ? {} : { inheritedPath: fileOptions.inheritedPath }),
     ...(fileOptions.transcriptFileOps === undefined ? {} : { transcriptFileOps: fileOptions.transcriptFileOps }),
     files,
     writer: faultable(writer, faults),
@@ -468,7 +471,7 @@ const rebootedWorld = async (
     machineId: "local",
     directory: join(directory, "files"),
   })
-  const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT,
+  const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(() => TEST_ENVIRONMENT),
     scope: runtime.scope("services"),
     turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
     writer,
@@ -600,7 +603,7 @@ test("the summary says how the last turn ended: by itself, stopped while it ran 
 
 test("a rest that cuts a running turn ends it as stopped by whoever asked: the person from the chat, Tend for the station that owns it", async () => {
   const { host, writer, runtime, directory } = await world()
-  const sessions = createSessionHost({ randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
   sessions.wireConversations(host)
   const restWhileRunning = async (rest: (id: string) => Promise<void>) => {
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Cut short", program: fakeProgram }, "hello")
@@ -1125,7 +1128,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(() => TEST_ENVIRONMENT), scope: runtime.scope("services"), turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", { keepAlive: false, by: "person",
       displayName: "Uncertain source",
@@ -1336,7 +1339,7 @@ describe("the conversation host", () => {
     } })
     writerAtStart = writer
     const grantStore = await openSessionGrantStore({ path: join(directory, "refresh-grants.json"), id: TEST_IDS })
-    const sessions = createSessionHost({ randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"), grantStore })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"), grantStore })
     sessions.wireConversations(host)
     const procedures = buildProcedures({
       sessions,
@@ -1402,7 +1405,7 @@ describe("the conversation host", () => {
     let starts = 0
     const program = controlledProgram("refresh-mail-race")
     const { host, writer, faults, runtime, directory } = await world({ spawnProcess: () => children[starts++]!.process })
-    const sessions = createSessionHost({ randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: () => ({ machine: "local", terminal: "unused", agent: program.id }),
@@ -3618,7 +3621,7 @@ describe("program availability through the host", () => {
 
   test("an adapter shim never stands for a present program; the inherited upstream decides", async () => {
     const upstream = fixtureDirectory("tend-provider-upstream-")
-    const { host, directory } = await world({ adapterBin: true, inheritedPath: `${dirname(process.execPath)}:${upstream}` })
+    const { host, directory } = await world({ adapterBin: true, launchPath: `${dirname(process.execPath)}:${upstream}` })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Shim", program: fakeProgram })
     await host.rest(id, "person")
     const shim = join(directory, "adapter-bin")
@@ -3859,7 +3862,7 @@ describe("conversation scope ownership", () => {
     const { host, writer, runtime, directory } = await world()
     const control = fixtureDirectory("tend-configure-authority-")
     const agent = program(control, "--hold-compact")
-    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: () => ({ machine: "local", terminal: "unused", agent: agent.id }),
@@ -3905,7 +3908,7 @@ describe("conversation scope ownership", () => {
     const { host, writer, runtime, directory } = await world()
     const control = fixtureDirectory("tend-configure-admitted-")
     const agent = program(control, "--hold-model")
-    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: () => ({ machine: "local", terminal: "unused", agent: agent.id }),
@@ -4922,32 +4925,25 @@ describe("configured agent launch storage", () => {
     await host.rest(id, "person")
   })
 
-  test("an explicit inheritedPath outranks the captured ambient PATH, and a derived PATH outranks the explicit one", async () => {
+  test("a launch runs on the launch environment's PATH, and a derived PATH outranks it", async () => {
     const launches: ChildSpawn[] = []
-    const previous = TEST_ENVIRONMENT.PATH
-    TEST_ENVIRONMENT.PATH = "/ambient/bin"
     const bunDirectory = dirname(process.execPath)
-    try {
-      const { host, writer, directory } = await world({
-        adapterBin: true,
-        inheritedPath: `${bunDirectory}:/explicit/bin`,
-        spawnProcess: spawnCapturing((input) => launches.push(input)),
-      })
-      const bin = join(directory, "adapter-bin")
-      const explicit = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Explicit path", program: fakeProgram })
-      expect(launches[0]!.env!.PATH).toBe(`${bin}:${bunDirectory}:/explicit/bin`)
-      expect(launches[0]!.env!.TEND_PI_PARENT_PATH).toBe(`${bunDirectory}:/explicit/bin`)
-      expect(launches[0]!.env!.TEND_SOCKET).toBe(join(directory, "daemon.sock"))
-      expect(launches[0]!.env!.TEND_SESSION_TOKEN).toBe(recordOf(writer, explicit.id)!.token)
-      const derived: AgentProgram = { ...fakeProgram, command: (input) => ({ ...fakeProgram.command(input), env: { PATH: `${bunDirectory}:/derived/bin` } }) }
-      const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Derived path", program: derived })
-      expect(launches.at(-1)!.env!.PATH).toBe(`${bin}:${bunDirectory}:/derived/bin`)
-      expect(launches.at(-1)!.env!.TEND_PI_PARENT_PATH).toBe(`${bunDirectory}:/derived/bin`)
-      await host.rest(id, "person")
-    } finally {
-      if (previous === undefined) delete TEST_ENVIRONMENT.PATH
-      else TEST_ENVIRONMENT.PATH = previous
-    }
+    const { host, writer, directory } = await world({
+      adapterBin: true,
+      launchPath: `${bunDirectory}:/launch/bin`,
+      spawnProcess: spawnCapturing((input) => launches.push(input)),
+    })
+    const bin = join(directory, "adapter-bin")
+    const launched = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Launch path", program: fakeProgram })
+    expect(launches[0]!.env!.PATH).toBe(`${bin}:${bunDirectory}:/launch/bin`)
+    expect(launches[0]!.env!.TEND_PI_PARENT_PATH).toBe(`${bunDirectory}:/launch/bin`)
+    expect(launches[0]!.env!.TEND_SOCKET).toBe(join(directory, "daemon.sock"))
+    expect(launches[0]!.env!.TEND_SESSION_TOKEN).toBe(recordOf(writer, launched.id)!.token)
+    const derived: AgentProgram = { ...fakeProgram, command: (input) => ({ ...fakeProgram.command(input), env: { PATH: `${bunDirectory}:/derived/bin` } }) }
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Derived path", program: derived })
+    expect(launches.at(-1)!.env!.PATH).toBe(`${bin}:${bunDirectory}:/derived/bin`)
+    expect(launches.at(-1)!.env!.TEND_PI_PARENT_PATH).toBe(`${bunDirectory}:/derived/bin`)
+    await host.rest(id, "person")
   })
 
   test("a configured conversation's derived secret rides neither the archive nor a restored revive", async () => {
@@ -8069,7 +8065,7 @@ test("a program switch starts the new program on a credential its Tend MCP can u
     started.push({ token, isAccepted: token !== undefined && (sessions!.resolveAgent(token) ?? sessions!.resolveStartingAgent(token)) !== undefined })
   }) })
   const grantStore = await openSessionGrantStore({ path: join(directory, "switch-grants.json"), id: TEST_IDS })
-  sessions = createSessionHost({ randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"), grantStore })
+  sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"), grantStore })
   sessions.wireConversations(host)
   const procedures = buildProcedures({
     sessions,
@@ -8829,7 +8825,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
       workers: ["fake-a", "fake-b"],
       destination: destinationOffers as readonly Named[],
     }
-    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: stationId => ({ machine: "local", terminal: "unused", agent: declared[stationId]! }),
@@ -10218,7 +10214,7 @@ describe("mail held behind a turn is never lost", () => {
       ...(options.spawnProcess === undefined ? {} : { spawnProcess: options.spawnProcess }),
       ...(options.report === undefined ? {} : { report: options.report }),
     })
-    const sessions = createSessionHost({ randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: () => ({ machine: "local", terminal: "unused", agent: program.id }),
@@ -10403,7 +10399,7 @@ describe("sessions.prompt answers what became of the words", () => {
 
   test("a retry under a requestId whose words already went answers that it was repeated", async () => {
     const { host, writer, runtime, directory } = await world()
-    const sessions = createSessionHost({ randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
     sessions.wireConversations(host)
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Repeated", program: fakeProgram })
     expect(await sessions.userVerbs().prompt({ id, message: "say it once", delivery: "queue", recall: null, requestId: "retry-one" })).toEqual({ turn: "started" })

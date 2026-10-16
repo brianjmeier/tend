@@ -14,6 +14,7 @@ import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
+import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "./launch-environment"
 
 const root = process.argv[2]
 if (!root) throw new Error("An isolated proof root is required.")
@@ -25,10 +26,10 @@ try {
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
   const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })
   const grantJournal = await openGrantJournal({ id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
   const host = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS, runtime, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, stationsRoot, carryRoots: [], stateDirectory, writer, sessions, pollIntervalMs: 50 })
   sessions.wireHosting(host)
-  const server = await startDaemonServer({
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"), socketPath, writer,

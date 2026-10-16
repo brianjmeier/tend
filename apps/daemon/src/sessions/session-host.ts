@@ -50,6 +50,7 @@ import { grantCallPageSize, projectGrantCallPage, stationCallSummaryOf } from ".
 import { clampDetail } from "../stations/loop-host"
 import { missingTerminalProgram, shippedTerminalProgram } from "../stations/program-preflight"
 import type { OwnerClock } from "../runtime/timers"
+import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { withDeadline } from "../runtime/deadline"
 import {
   sameJsonPaint, toJsonPaint,
@@ -578,7 +579,7 @@ export const createSessionHost = (options: {
   orphanCleanupCapacity?: number
   orphanCleanupMaxAttempts?: number
   programAdapterBinDirectory?: string
-  inheritedPath?: string
+  launchEnvironment: LaunchEnvironment
   conversationPager?: ReturnType<typeof createConversationPager>
   report?: Report
 }): SessionHost => {
@@ -694,7 +695,7 @@ export const createSessionHost = (options: {
     options.programAdapterBinDirectory === undefined
       ? undefined
       : createProgramAdapterPathPolicy(options.programAdapterBinDirectory)
-  const inheritedPath = options.inheritedPath ?? process.env.PATH
+  const launchPath = (): string | undefined => options.launchEnvironment.variables().PATH
 
   const assertProcessAdmissionOpen = (): void => {
     if (!scope.accepting) throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
@@ -2131,7 +2132,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       ...launch.env,
       ...(programAdapterPaths === undefined
         ? {}
-        : programAdapterPaths.environmentFor(launch.env?.PATH ?? inheritedPath)),
+        : programAdapterPaths.environmentFor(launch.env?.PATH ?? launchPath())),
       TEND_SOCKET: socketPath,
       TEND_SESSION_TOKEN: token,
     },
@@ -2446,7 +2447,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         : undefined
     const neededTerminal = shippedTerminalProgram(terminal)
     if (neededTerminal !== undefined) {
-      const missingTerminal = await missingTerminalProgram(neededTerminal, inheritedPath)
+      const missingTerminal = await missingTerminalProgram(neededTerminal, launchPath())
       if (missingTerminal !== undefined) speakably(missingTerminal)
     }
     const id = `sess-${randomId().slice(0, 13)}`
@@ -2578,7 +2579,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
     const neededTerminal = shippedTerminalProgram(adapter)
     if (neededTerminal !== undefined) {
-      const missingTerminal = await missingTerminalProgram(neededTerminal, inheritedPath)
+      const missingTerminal = await missingTerminalProgram(neededTerminal, launchPath())
       if (missingTerminal !== undefined) speakably(missingTerminal)
     }
     const runtimeLaunch = withCredential(recorded, token)

@@ -3,6 +3,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
 import type { Report } from "../runtime/report"
 import type { Timers } from "../runtime/timers"
+import { pathDirectories } from "../runtime/launch-environment"
 
 export type LaunchShell = {
   readonly pid: number
@@ -20,9 +21,6 @@ type Heard =
   | { readonly kind: "heard"; readonly text: string }
   | { readonly kind: "unreadable"; readonly failure: unknown }
   | { readonly kind: "expired" }
-
-const directoriesOf = (path: string | undefined): readonly string[] =>
-  (path ?? "").split(":").filter((directory) => directory.length > 0)
 
 const listen = async (reader: ReadableStreamDefaultReader<Uint8Array>): Promise<Heard> => {
   const decoder = new TextDecoder()
@@ -76,7 +74,7 @@ export const shellLaunchPath = async (input: {
   catch (failure) { report(`[tend] ${shell} was not stopped cleanly after telling the launch PATH.`, failure) }
   if (heard.kind === "expired") return fallBack(`did not tell the launch PATH within ${LAUNCH_PATH_BUDGET_MS} ms`)
   if (heard.kind === "unreadable") return fallBack("could not tell the launch PATH", heard.failure)
-  const told = directoriesOf(ANSWER.exec(heard.text)?.[1])
+  const told = pathDirectories(ANSWER.exec(heard.text)?.[1])
   if (told.length === 0) return fallBack("answered no PATH")
-  return [...new Set([...told, ...directoriesOf(inherited)])].join(":")
+  return [...new Set([...told, ...pathDirectories(inherited)])].join(":")
 }

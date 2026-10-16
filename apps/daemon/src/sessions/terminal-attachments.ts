@@ -5,6 +5,7 @@ import { stopByLadder } from "../runtime/disposable-subprocess"
 import type { TendAttachmentEvent } from "../../../../packages/protocol/src/client"
 import { ATTACHMENT_INPUT_BOUND, ATTACHMENT_OUTPUT_BOUND } from "../../../../packages/protocol/src/attachment-wire"
 import { report } from "../runtime/report"
+import type { LaunchEnvironment } from "../runtime/launch-environment"
 
 const MAX_ATTACHMENTS = 16
 const DEADLINE_MS = 5_000
@@ -24,13 +25,16 @@ export type AttachmentBackend = (options: {
   end(): void
 }) => AttachmentProcess
 
-export const createAttachmentPty = (clock: { readonly sleep: (milliseconds: number) => Promise<void> }): AttachmentBackend => ({ command, rows, cols, data, end }) => {
+export const createAttachmentPty = (options: {
+  readonly sleep: (milliseconds: number) => Promise<void>
+  readonly launchEnvironment: LaunchEnvironment
+}): AttachmentBackend => ({ command, rows, cols, data, end }) => {
   if (typeof Bun.Terminal !== "function") {
     throw new Error("Remote terminal attachment requires Bun 1.3.5 or newer on the daemon.")
   }
   const process = Bun.spawn(command.argv, {
     terminal: { rows, cols, data: (_terminal, bytes) => data(bytes), exit: end },
-    env: { ...globalThis.process.env, TERM: "xterm-256color", ...command.env },
+    env: { ...options.launchEnvironment.variables(), TERM: "xterm-256color", ...command.env },
   })
   const terminal = process.terminal!
   let stopping: Promise<void> | undefined
@@ -47,15 +51,13 @@ export const createAttachmentPty = (clock: { readonly sleep: (milliseconds: numb
       if (process.exitCode !== null) return
       await stopByLadder((signal) => process.kill(signal), process.exited, {
         ladder: [{ signal: "SIGTERM", graceMs: DEADLINE_MS }, { signal: "SIGKILL", graceMs: Infinity }],
-        sleep: clock.sleep,
+        sleep: options.sleep,
       })
     })(),
   }
 }
 
 export const ATTACHMENT_HEARTBEAT_MS = 20_000
-
-export const spawnAttachmentPty: AttachmentBackend = createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds) })
 
 const commandOf = (value: unknown): AttachmentCommand => {
   if (typeof value !== "object" || value === null) throw failure()
@@ -90,7 +92,7 @@ type Lease = {
 export const createTerminalAttachments = (options: {
   scope: DaemonScope
   command(sessionId: string): Promise<unknown>
-  spawn?: AttachmentBackend
+  spawn: AttachmentBackend
   onCleanupError?: (error: unknown) => void
   timers: Timers
 }) => {
@@ -168,7 +170,7 @@ export const createTerminalAttachments = (options: {
           start(controller) { lease.stream = controller },
           cancel() { return retire(lease) },
         }, { highWaterMark: ATTACHMENT_OUTPUT_BOUND, size: bytes => bytes?.byteLength ?? 0 })
-        lease.process = (options.spawn ?? spawnAttachmentPty)({
+        lease.process = options.spawn({
           command, rows, cols,
           data: bytes => {
             for (let offset = 0; offset < bytes.length && !lease.ended; offset += 8192) {

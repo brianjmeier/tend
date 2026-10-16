@@ -17,6 +17,7 @@ import { stopByLadder } from "../runtime/disposable-subprocess"
 import { admitOperation } from "../runtime/owned-operation"
 import { reportFailure, reporterOf, type Report } from "../runtime/report"
 import type { Clock, Timers } from "../runtime/timers"
+import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { writeOwnerFile } from "../state/owner-file"
 
 export { OWN_ACCOUNT }
@@ -199,7 +200,7 @@ export const openAgentAccounts = async (options: {
   readonly spawn: SignInSpawn
   readonly stateDirectory: string
   readonly scope: DaemonScope
-  readonly environment: Readonly<Record<string, string | undefined>>
+  readonly launchEnvironment: LaunchEnvironment
   readonly randomId: () => string
   readonly timers: Timers
   readonly clock: Pick<Clock, "now">
@@ -207,7 +208,7 @@ export const openAgentAccounts = async (options: {
 }): Promise<AgentAccounts> => {
   const registryPath = join(options.stateDirectory, "accounts-v1.json")
   const accountsDirectory = join(options.stateDirectory, "accounts")
-  const environment = options.environment
+  const environment = options.launchEnvironment.variables()
   const timers = options.timers
   const now = (): Date => new Date(options.clock.now())
   const report = reporterOf(options.report)

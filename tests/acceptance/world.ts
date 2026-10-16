@@ -1,3 +1,5 @@
+import { launchEnvironmentOf } from "../../apps/daemon/src/runtime/launch-environment"
+import { NO_ATTACHMENTS } from "../../apps/daemon/src/test-support/launch-environment"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../../apps/daemon/src/sessions/session-files"
 import { testIds } from "../../apps/daemon/src/test-support/ids"
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
@@ -97,7 +99,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
 
     const grantStore = await openSessionGrantStore({ id: world.dependencies.id, path: join(world.stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: world.dependencies.id, path: join(world.stateDirectory, "grant-calls.json") })
-    const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: world.dependencies.clock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
+    const sessions = createSessionHost({ launchEnvironment: launchEnvironmentOf(() => process.env), randomId: () => crypto.randomUUID(),  clock: { now: world.dependencies.clock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
       grantStore, grantJournal })
     const machineFiles = createMachineFileStore({ randomId: world.dependencies.id, timers: realClock, now: realClock.now,
       scope: runtime.scope("services"),
@@ -105,7 +107,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       directory: join(world.stateDirectory, "files"),
       availableBytes: async () => 1024 ** 4,
     })
-    const conversations = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), environment: () => process.env, timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
+    const conversations = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), launchEnvironment: launchEnvironmentOf(() => process.env), timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
       writer,
       socketPath: world.socketPath,
       conversationsDirectory: join(world.stateDirectory, "conversations"),
@@ -165,6 +167,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     const routed = remoteStations === undefined || merger === undefined ? undefined
       : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteStations, localFacts: host.declaredFacts, admitAgentAction: host.admitRemoteAgentAction })
     const server = await world.dependencies.startServer({
+      attachmentBackend: NO_ATTACHMENTS,
       randomId: () => crypto.randomUUID(),
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),

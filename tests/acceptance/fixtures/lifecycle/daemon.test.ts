@@ -1,3 +1,4 @@
+import { launchEnvironmentOf } from "../../../../apps/daemon/src/runtime/launch-environment"
 import { testIds } from "../../../../apps/daemon/src/test-support/ids"
 import { expect, test } from "bun:test"
 import { serveTestDaemon, startTestHosting, testProcedures } from "../../../../apps/daemon/src/test-support/test-daemon"
@@ -73,9 +74,9 @@ export default lifecycleStation({
     const writer = await openStateWriter({ now: () => Date.now(), scope: runtime.scope("writer"), stateDirectory })
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: testIds(0), path: join(stateDirectory, "grant-calls.json") })
-    const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    const sessions = createSessionHost({ launchEnvironment: launchEnvironmentOf(() => process.env), randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     const files = createMachineFileStore({ timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(), availableBytes: async () => 1024 ** 4, scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
-    const conversations = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), environment: () => process.env, timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
+    const conversations = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), launchEnvironment: launchEnvironmentOf(() => process.env), timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
     const host = startTestHosting({ runtime, stationsRoot, stateDirectory, writer, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
     const hosting = { writer, sessions, host }

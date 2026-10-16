@@ -1,3 +1,4 @@
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { afterEach as afterRuntime, beforeEach as beforeRuntime, describe, expect, test } from "bun:test"
@@ -58,7 +59,7 @@ const bootDaemon = async () => {
   await mkdir(join(root, "stations", "courier"), { recursive: true })
   await writeFile(join(root, "stations", "courier", "tend.station.ts"), COURIER)
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(root, "tend.sock") })
   const host = startTestHosting({
     runtime,
     stationsRoot: join(root, "stations"),

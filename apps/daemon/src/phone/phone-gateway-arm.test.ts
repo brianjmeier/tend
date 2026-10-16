@@ -39,6 +39,7 @@ import { createSessionHost, type SessionHost } from "../sessions/session-host"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 const running: Array<{
   server: DaemonServer
@@ -68,7 +69,7 @@ const world = async (
   const clock = testClock({ startsAt: 0 })
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
   let phoneApp
   if (options.phoneApp === true) {
     const dist = join(directory, "dist-mobile")
@@ -84,7 +85,7 @@ const world = async (
     ...(options.machineLines === undefined ? {} : { machineLines: options.machineLines }),
     ...(phoneApp === undefined ? {} : { phoneApp }),
   })
-  const server = await startDaemonServer({
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock,
     scope: runtime.scope("services"),

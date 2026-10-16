@@ -27,6 +27,7 @@ import { createPublicationRequest, type PublicationInput } from "../machines/rem
 import { writeStationSourceBundle } from "../../../../tooling/build/station-source-bundle"
 import { bootTestHosting, createTestStationLoads, startTestHosting } from "../test-support/test-daemon"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 test("authenticated remote capture uses the canonical journal and replays after both source and service disappear", async () => {
   const setup = await world(), runtime = createDaemonRuntime(); runtimes.push(runtime)
@@ -662,11 +663,11 @@ test("an agent-facing authored action and user RPC share load receipts; direct a
   const { id: agentSession } = await owner.sessions!.verbsFor("author").spawn({ displayName: "Worker", launch: { executable: "sh" } })
   const receipt = await owner.hosting.invokeAction("author", "version", {}, { sessionId: agentSession, stationId: "author", callsign: "far-otter" })
   const socketPath = join(setup.root, "rpc.sock")
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }), loadStation: input => owner.loads.load(user, input),
     drawStation: (id, draw) => owner.hosting.drawStation(id, draw), actionTools: audience => owner.hosting.actionTools(audience),
     releaseMachinePin: async () => {}, restartStation: async () => {}, reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
     resolveAgent: token => token === "a".repeat(32) ? { sessionId: "agent-session", stationId: "author", callsign: "called-agent-session" } : undefined })
   owner.runtime.own(() => server.stop())
   const call = (token?: string) => fetch("http://tend.local/v1/rpc/stations.load", { unix: socketPath, method: "POST",
@@ -707,12 +708,12 @@ test.each(["create", "replace"] as const)("an RPC retry with the same invocation
     } }
   }
   const socketPath = join(setup.root, "retry.sock")
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }), loadStation: input => owner.loads.load(user, input),
     drawStation: async () => {}, actionTools: () => [], releaseMachinePin: async () => {}, restartStation: async () => {},
     reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
   const token = "a".repeat(32)
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
     resolveAgent: supplied => supplied === token ? { sessionId: "agent-session", stationId: "loaded", callsign: "called-agent-session" } : undefined })
   owner.runtime.own(() => server.stop())
   const call = (authorization?: string) => fetch("http://tend.local/v1/rpc/stations.load", { unix: socketPath, method: "POST",

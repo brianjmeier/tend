@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { codex, opencode } from "../packages/tend/src/agents"
 import { discoverModelInventory } from "../apps/daemon/src/conversations/managed-model-discovery"
 import { discoveryFileLeases } from "../apps/daemon/src/conversations/launch-files"
+import { launchEnvironmentOf } from "../apps/daemon/src/runtime/launch-environment"
 
 const root = await mkdtemp(join(tmpdir(), "tend-model-smoke-"))
 const environment = {
@@ -25,7 +26,7 @@ try {
   for (const program of [codex(), opencode()]) {
     try {
       const inventory = await discoverModelInventory(program, root, new AbortController().signal,
-        { files: discoveryFileLeases(join(root, "sources"), () => crypto.randomUUID()), spawn: (command, options) => Bun.spawn(command, { ...options, env: environment }), timers: realTimers, environment, groupSignals: hostProcessGroupSignals })
+        { files: discoveryFileLeases(join(root, "sources"), () => crypto.randomUUID()), spawn: (command, options) => Bun.spawn(command, { ...options, env: environment }), timers: realTimers, launchEnvironment: launchEnvironmentOf(() => environment), groupSignals: hostProcessGroupSignals })
       console.log(`${program.id}: ${inventory.rows.length} catalog rows with an isolated, empty profile`)
     } catch {
       console.log(`${program.id}: catalog unavailable with an isolated, empty profile`)

@@ -11,6 +11,7 @@ import {
 import { isProgramIcon } from "../../../../packages/protocol/src/wire-vocabulary"
 import { executableAt } from "../stations/program-preflight"
 import { launchFileManifest, launchFilePaths } from "./launch-files"
+import { pathDirectories } from "../runtime/launch-environment"
 
 const REASON_MAX = 200
 
@@ -183,10 +184,7 @@ export const resolveExecutable = async (
     const candidate = isAbsolute(executable) ? executable : resolve(cwd, executable)
     return (await executableAt(candidate)) ? candidate : undefined
   }
-  const directories = (pathValue ?? "")
-    .split(":")
-    .filter((directory) => directory.length > 0)
-  for (const directory of directories) {
+  for (const directory of pathDirectories(pathValue)) {
     const candidate = isAbsolute(directory)
       ? join(directory, executable)
       : resolve(cwd, directory, executable)

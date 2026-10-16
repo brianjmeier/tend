@@ -49,6 +49,8 @@ import type { Report } from "../runtime/report"
 import type { Launch, RetirableTerminalSpawn, SessionRef, Terminal } from "../../../../packages/tend/src/index"
 import { piTransport } from "../../../../packages/tend/src/agents"
 import { SHIPPED_TERMINAL_PROGRAMS } from "../../../../packages/tend/src/terminals"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { launchEnvironmentOf } from "../runtime/launch-environment"
 
 let sentKeys = 0
 const nextKey = (): string => `send-${++sentKeys}`
@@ -66,9 +68,9 @@ const fromHere = (reports: { readonly lines: readonly ReportLine[] }) => {
   return { get lines() { return reports.lines.slice(start) } }
 }
 const sessionHost = (
-  options: Omit<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock" | "randomId">
-    & Partial<Pick<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock" | "randomId">>,
-) => createSessionHost({randomId: TEST_IDS,  report: recorder().report, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", clock: testClock({ startsAt: 0 }), ...options })
+  options: Omit<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock" | "randomId" | "launchEnvironment">
+    & Partial<Pick<Parameters<typeof createSessionHost>[0], "scope" | "socketPath" | "clock" | "randomId" | "launchEnvironment">>,
+) => createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  report: recorder().report, scope: runtime.scope("services"), socketPath: "/tmp/test-tend.sock", clock: testClock({ startsAt: 0 }), ...options })
 const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
   if (isConfiguredAgentSession(session)) {
     throw new Error("the fixture expects a raw launch record")
@@ -136,7 +138,7 @@ const openWorld = async (
   options: {
     randomId?: () => string
     programAdapterBinDirectory?: string
-    inheritedPath?: string
+    launchPath?: string
     orphanCleanupCapacity?: number
     clock?: OwnerClock
     grants?: boolean
@@ -154,11 +156,12 @@ const openWorld = async (
   const fake = fakeTerminal()
   const grantStore = options.grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json"), ...(options.grantWrite === undefined ? {} : { write: options.grantWrite(writer) }) }) : undefined
   const grantJournal = options.grants ? await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json"), observeRead: options.grantReadWork }) : undefined
-  const { grants: _grants, grantReadWork: _grantReadWork, grantWrite: _grantWrite, ...hostOptions } = options
+  const { grants: _grants, grantReadWork: _grantReadWork, grantWrite: _grantWrite, launchPath, ...hostOptions } = options
   const host = sessionHost({
     writer,
     report: reports.report,
     ...hostOptions,
+    ...(launchPath === undefined ? {} : { launchEnvironment: launchEnvironmentOf(() => ({ PATH: launchPath })) }),
     ...(grantStore === undefined ? {} : { grantStore }),
     ...(grantJournal === undefined ? {} : { grantJournal }),
   })
@@ -1421,7 +1424,7 @@ describe("the call gate on Tend calls", () => {
 describe("spawn", () => {
   test("a terminal this machine does not have refuses that one session with its install sentence: no record, no adapter call, no frame (C2)", async () => {
     const empty = await mkdtemp(join(tmpdir(), "tend-no-terminal-"))
-    const { writer, host } = await openWorld({ inheritedPath: empty })
+    const { writer, host } = await openWorld({ launchPath: empty })
     const zellij = fakeTerminal("zellij")
     host.registerAdapter("planner", zellij.terminal)
     await expect(host.verbsFor("planner").spawn({
@@ -1600,7 +1603,7 @@ describe("spawn", () => {
     const binDirectory = "/private/tend/program-adapters-v1/bin"
     const { writer, host, fake } = await openWorld({
       programAdapterBinDirectory: binDirectory,
-      inheritedPath: "/inherited/bin",
+      launchPath: "/inherited/bin",
     })
     const launch = {
       executable: "pi",
@@ -1632,7 +1635,7 @@ describe("spawn", () => {
   test("a refused adapter PATH consumes no terminal cleanup capacity", async () => {
     const { writer, host, fake } = await openWorld({
       programAdapterBinDirectory: "/private/tend/program-adapters-v1/bin",
-      inheritedPath: "",
+      launchPath: "",
       orphanCleanupCapacity: 1,
     })
 
@@ -1662,7 +1665,7 @@ describe("spawn", () => {
     await symlink(binDirectory, linkedDirectory, "dir")
     const { writer, host, fake } = await openWorld({
       programAdapterBinDirectory: binDirectory,
-      inheritedPath: `${linkedDirectory}:/usr/bin`,
+      launchPath: `${linkedDirectory}:/usr/bin`,
     })
 
     await expect(
@@ -1680,7 +1683,7 @@ describe("spawn", () => {
     const binDirectory = "/private/tend/program-adapters-v1/bin"
     const { writer, host, fake } = await openWorld({
       programAdapterBinDirectory: binDirectory,
-      inheritedPath: "/usr/bin:/bin",
+      launchPath: "/usr/bin:/bin",
     })
     for (const path of [
       "",
@@ -1705,7 +1708,7 @@ describe("spawn", () => {
     const binDirectory = "/private/tend/program-adapters-v1/bin"
     const { writer, host, fake } = await openWorld({
       programAdapterBinDirectory: binDirectory,
-      inheritedPath: "/usr/bin:/bin",
+      launchPath: "/usr/bin:/bin",
     })
     const launch = {
       executable: "/bin/sh",

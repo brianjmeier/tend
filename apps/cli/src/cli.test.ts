@@ -35,6 +35,7 @@ import { buildProcedures } from "../../daemon/src/transport/procedures"
 import { testClock } from "../../../packages/protocol/src/test-clock"
 import { downgradeChoiceFor } from "../../daemon/src/machines/remote-downgrade-choice"
 import { nodeRollbackFiles, runTendRollback, type RollbackIo } from "./rollback"
+import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../../daemon/src/test-support/launch-environment"
 
 type Call = { path: string; method: string; body: unknown }
 
@@ -658,12 +659,12 @@ describe("the person's drafts, from a session's shell", () => {
     }))
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") })
-    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     open.push(() => sessions.stop())
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session",
       resources: ["@tool"], operations: ["board.comments.list", "board.comments.reply"], epoch: "comment-access" })
     sessions.wireConversations({ deliverMail: async () => {} } as never)
-    const server = await startDaemonServer({
+    const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),

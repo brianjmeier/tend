@@ -32,6 +32,8 @@ import {
 import { piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
 import type { AgentProgram } from "../../../../packages/tend/src/index"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { NO_ATTACHMENTS } from "../test-support/launch-environment"
+import { launchEnvironmentOf } from "../runtime/launch-environment"
 
 const FAKE_PI = new URL("../../../../tests/acceptance/agents/fake-pi.ts", import.meta.url)
   .pathname
@@ -75,7 +77,7 @@ const hostingWorld = async (): Promise<{
   }))
   const socketPath = join(directory, "hosting.sock")
   cleanups.push({ label: "hosting runtime", run: () => runtime.dispose() })
-  const host = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
+  const host = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(() => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` })),
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,
@@ -90,7 +92,7 @@ const hostingWorld = async (): Promise<{
     }),
   })
   cleanups.push({ label: "hosting host", run: () => host.stop() })
-  const server: DaemonServer = await startDaemonServer({
+  const server: DaemonServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
@@ -133,7 +135,7 @@ describe("the conversation stream relay (S10)", () => {
       machineId: "brian@dev.internal",
     })
     cleanups.push({ label: "reading runtime", run: () => readingRuntime.dispose() })
-    const readingServer = await startDaemonServer({
+    const readingServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: readingRuntime.scope("services"),

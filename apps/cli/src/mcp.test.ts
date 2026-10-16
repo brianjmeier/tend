@@ -21,6 +21,7 @@ import { realClock } from "../../daemon/src/runtime/timers"
 import { buildProcedures } from "../../daemon/src/transport/procedures"
 import { createUpdateLine } from "../../daemon/src/transport/update-status"
 import type { ActionTool } from "../../daemon/src/stations/station-hosting"
+import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../../daemon/src/test-support/launch-environment"
 
 const TOKEN = "0123456789abcdef0123456789abcdef"
 const ROTATED = "fedcba9876543210fedcba9876543210"
@@ -130,7 +131,7 @@ describe("tend mcp", () => {
     }))
     const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(directory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: () => crypto.randomUUID(), path: join(directory, "grant-calls.json") })
-    const sessions = createSessionHost({ clock: realClock, randomId: () => crypto.randomUUID(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, clock: realClock, randomId: () => crypto.randomUUID(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     open.push(() => sessions.stop())
     const initialGrants = options.grants ?? [
       { resources: ["@action"], operations: ["actions.workers.delegate"] },
@@ -150,7 +151,7 @@ describe("tend mcp", () => {
         : { type: "object" as const, additionalProperties: false, properties: {} }) as ActionTool["input"],
     })
     const actionsOf = (stationId: string): ActionTool[] => offered[stationId]!.map((action) => actionOf(stationId, action))
-    const server = await startDaemonServer({
+    const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       clock: realClock, randomId: () => crypto.randomUUID(),
       scope: runtime.scope("services"),
       socketPath,

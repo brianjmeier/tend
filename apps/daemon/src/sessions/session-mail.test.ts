@@ -40,6 +40,7 @@ import { MAIL_SETTLED_KEPT } from "../state/mail-tail"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import type { Terminal } from "../../../../packages/tend/src/index"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 let sentKeys = 0
 const nextKey = (): string => `send-${++sentKeys}`
@@ -137,7 +138,7 @@ const openWorld = async (): Promise<World> => {
   }))
   const fake = fakeTerminal()
   const { timers, scheduled } = fakeTimers()
-  const host = createSessionHost({randomId: TEST_IDS,  scope: runtime.scope("services"),
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  scope: runtime.scope("services"),
     writer,
     socketPath: "/tmp/test-tend-mail.sock",
     clock: { now: () => MAIL_CLOCK_AT, ...timers },
@@ -739,7 +740,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const reports: string[] = []
     const delivered: string[] = []
     const revived: string[] = []
-    const booted = createSessionHost({
+    const booted = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT,
       randomId: TEST_IDS,
       scope: runtime.scope("services"),
       writer: world.writer,
@@ -1590,7 +1591,7 @@ describe("the mailbox rides its session's life", () => {
       stations: [bareStation("workers")],
     }))
     const fake = fakeTerminal()
-    const host = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"),
+    const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend-mail.sock",
     })

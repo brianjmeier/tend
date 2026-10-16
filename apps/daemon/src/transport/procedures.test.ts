@@ -29,6 +29,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { MachineFileUploadEnd, MachineFileUploadPiece, MachineFileUploadStart } from "../../../../packages/protocol/src/machine-file-upload"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 let sentKeys = 0
 const nextKey = (): string => `send-${++sentKeys}`
@@ -62,7 +63,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
   }))
   const grantStore = grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") }) : undefined
   const grantJournal = grants ? await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") }) : undefined
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock",
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock",
     ...(grantStore === undefined ? {} : { grantStore }), ...(grantJournal === undefined ? {} : { grantJournal }) })
   sessions.registerAdapter("workers", quietTerminal)
   const reloads: Array<{

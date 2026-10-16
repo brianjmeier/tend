@@ -1,10 +1,31 @@
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { expect, test } from "bun:test"
-import { createAttachmentPty, createTerminalAttachments, spawnAttachmentPty } from "./terminal-attachments"
+import { createAttachmentPty, createTerminalAttachments } from "./terminal-attachments"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { launchEnvironmentOf } from "../runtime/launch-environment"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+
+const TEST_LAUNCH_ENVIRONMENT = launchEnvironmentOf(() => ({ PATH: "/usr/bin:/bin" }))
+const realPty = createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds), launchEnvironment: TEST_LAUNCH_ENVIRONMENT })
+
+test("an attachment runs on the launch environment, beneath its own TERM and its command's environment", async () => {
+  if (typeof Bun.Terminal !== "function") return
+  const ended = Promise.withResolvers<void>()
+  let output = ""
+  const launchEnvironment = launchEnvironmentOf(() => ({ PATH: "/launch/bin:/usr/bin:/bin", TERM: "dumb", LAUNCH_ONLY: "kept", AUTHORED: "launch" }))
+  const attachment = createAttachmentPty({ sleep: testClock({ startsAt: 0 }).wait, launchEnvironment })({
+    command: { argv: ["/bin/sh", "-c", `printf '%s|%s|%s|%s\\n' "$PATH" "$TERM" "$LAUNCH_ONLY" "$AUTHORED"`], env: { AUTHORED: "command" } },
+    rows: 24, cols: 80,
+    data: bytes => { output += new TextDecoder().decode(bytes) },
+    end: () => ended.resolve(),
+  })
+  try {
+    await ended.promise
+    expect(output).toContain("/launch/bin:/usr/bin:/bin|xterm-256color|kept|command")
+  } finally { await attachment.stop() }
+})
 
 test("a real attachment owns its foreground terminal and receives SIGWINCH with the resized dimensions", async () => {
   if (typeof Bun.Terminal !== "function") return
@@ -20,7 +41,7 @@ test("a real attachment owns its foreground terminal and receives SIGWINCH with 
   const decoder = new TextDecoder()
   let text = ""
   let buffered = ""
-  const attachment = spawnAttachmentPty({
+  const attachment = realPty({
     command: { argv: [process.execPath, "-e", `
       import { dlopen, FFIType } from "bun:ffi";
       const libc = dlopen(process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6", {
@@ -98,11 +119,11 @@ test("a real attachment owns its foreground terminal and receives SIGWINCH with 
 
 test("the shipped runtime carries real PTY input, output and resize; older Bun refuses explicitly", async () => {
   if (typeof Bun.Terminal !== "function") {
-    expect(() => spawnAttachmentPty({ command: { argv: ["/bin/sh"] }, rows: 24, cols: 80, data() {}, end() {} })).toThrow("Bun 1.3.5")
+    expect(() => realPty({ command: { argv: ["/bin/sh"] }, rows: 24, cols: 80, data() {}, end() {} })).toThrow("Bun 1.3.5")
     return
   }
   const runtime = createDaemonRuntime()
-  const host = createTerminalAttachments({ scope: runtime.scope("services"), timers: testClock({ startsAt: 0 }).timers, command: async () => ({ argv: ["/bin/sh", "-c",
+  const host = createTerminalAttachments({ scope: runtime.scope("services"), timers: testClock({ startsAt: 0 }).timers, spawn: realPty, command: async () => ({ argv: ["/bin/sh", "-c",
     "stty size; printf 'READY\\n'; read value; stty size; printf 'VALUE:%s\\n' \"$value\"; read finish",
   ] }) })
   const caller = new AbortController()
@@ -145,7 +166,7 @@ test("a real child ignoring TERM is killed after five seconds and reaped before 
   const ready = Promise.withResolvers<number>()
   let output = ""
   const clock = testClock({ startsAt: 0 })
-  const process = createAttachmentPty({ sleep: clock.wait })({
+  const process = createAttachmentPty({ sleep: clock.wait, launchEnvironment: TEST_LAUNCH_ENVIRONMENT })({
     command: { argv: [globalThis.process.execPath, "-e", `
       import { writeFileSync } from "node:fs";
       process.on("SIGTERM", () => writeFileSync(process.env.TEND_TERM_MARKER, "TERM"));

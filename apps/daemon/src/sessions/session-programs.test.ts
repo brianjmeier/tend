@@ -13,6 +13,7 @@ import type { Timers } from "../runtime/timers"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import type { Report } from "../runtime/report"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import {
   createSessionHost,
   type ConversationCustody,
@@ -82,7 +83,7 @@ const world = async (options: { resting?: boolean; empty?: boolean; timers?: Tim
       }],
     }],
   }))
-  const host = createSessionHost({randomId: TEST_IDS,  scope: runtime.scope("services"), writer, socketPath: "/unused", clock: { now: () => 0, ...options.timers ?? testClock({ startsAt: 0 }).timers }, report: options.report })
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  scope: runtime.scope("services"), writer, socketPath: "/unused", clock: { now: () => 0, ...options.timers ?? testClock({ startsAt: 0 }).timers }, report: options.report })
   return { host, writer, runtime }
 }
 

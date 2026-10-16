@@ -1,4 +1,5 @@
 import type { Timers } from "../runtime/timers"
+import { pathDirectories, type LaunchEnvironment } from "../runtime/launch-environment"
 
 import { access, constants, stat } from "node:fs/promises"
 import { basename, isAbsolute, join } from "node:path"
@@ -42,7 +43,7 @@ export const resolveExecutable = async (
   if (executable.includes("/")) {
     return (await executableAt(executable)) ? executable : undefined
   }
-  for (const directory of (path ?? "").split(":")) {
+  for (const directory of pathDirectories(path)) {
     if (!isAbsolute(directory)) continue
     const candidate = join(directory, executable)
     if (await executableAt(candidate)) return candidate
@@ -77,20 +78,21 @@ export const missingTerminalProgram = async (
     : undefined
 
 export const createProgramPreflight = (options: {
-  path: string | undefined
+  launchEnvironment: LaunchEnvironment
   launchPath?: Pick<ProgramAdapterPathPolicy, "environmentFor">
   known?: Readonly<Record<string, ProgramRequirement>>
-} & ({ runner: CommandRunner } | { environment: Readonly<Record<string, string | undefined>>; timers: Timers })): ProgramPreflight => {
+} & ({ runner: CommandRunner } | { timers: Timers })): ProgramPreflight => {
   const known = options.known ?? SHIPPED_PROGRAMS
+  const path = (): string | undefined => options.launchEnvironment.variables().PATH
 
   const runnerFor = (signal: AbortSignal | undefined): CommandRunner => {
     if ("runner" in options) return options.runner
-    return createVersionProbeRunner({ environment: options.environment, timers: options.timers, ...(signal === undefined ? {} : { signal }) })
+    return createVersionProbeRunner({ environment: options.launchEnvironment.variables(), timers: options.timers, ...(signal === undefined ? {} : { signal }) })
   }
 
   const launchPathProblem = (): string | undefined => {
     try {
-      options.launchPath?.environmentFor(options.path)
+      options.launchPath?.environmentFor(path())
       return undefined
     } catch (error) {
       return `${messageOf(error)} Every entry of the PATH the daemon inherited must be an absolute directory.`
@@ -105,7 +107,7 @@ export const createProgramPreflight = (options: {
     if (executable === undefined) return undefined
     const bare = !executable.includes("/")
     const requirement = known[basename(executable)]
-    const resolved = await resolveExecutable(executable, options.path)
+    const resolved = await resolveExecutable(executable, path())
     if (resolved === undefined) {
       return bare && requirement !== undefined
         ? `${executable} is not on PATH: ${requirement.install}.`

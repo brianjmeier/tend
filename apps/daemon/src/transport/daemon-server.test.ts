@@ -61,6 +61,7 @@ import { createDaemonChannelClient } from "./daemon-channel-client"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { REFUSAL_SENTENCE_MAX_CHARS } from "../../../../packages/protocol/src/refusal-sentence"
 import type { TraceRecordV1 } from "../../../../packages/protocol/src/trace-record"
+import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 const running: Array<{
   server: DaemonServer
@@ -94,7 +95,7 @@ const startTestDaemon = async (
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const socketPath = join(directory, "tend.sock")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: testRuntime.scope("writer"), stateDirectory: directory })
-  const server = await startDaemonServer({
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     scope: testRuntime.scope("services"),
     socketPath,
@@ -446,13 +447,13 @@ const startSessionDaemon = async (
             return backingWriter.write(update, beforePublish)
           },
         }
-  const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
   sessions.registerAdapter("workers", terminal)
   let observePendingLookup!: () => void
   const pendingLookup = new Promise<void>((resolve) => {
     observePendingLookup = resolve
   })
-  const server = await startDaemonServer({
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
     clock: testClock({ startsAt: 0 }),
     scope: runtime.scope("services"),
@@ -1650,7 +1651,7 @@ describe("invocation ids", () => {
     const oldAgentKey = `agent:${createHash("sha256").update(token).digest("hex")}:sessions.archive:${invocationId}`
     let reloads = 0
     let archives = 0
-    const server = await startDaemonServer({
+    const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
@@ -1728,7 +1729,7 @@ describe("invocation ids", () => {
       },
     }
     const token = "0123456789abcdef0123456789abcdef"
-    const server = await startDaemonServer({
+    const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
@@ -1987,7 +1988,7 @@ describe("invocation ids", () => {
       close: async () => {},
     }
     const socketPath = join(directory, "tend.sock")
-    const server = await startDaemonServer({
+    const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
@@ -2049,7 +2050,7 @@ describe("invocation ids", () => {
       const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
       const token = "abcdef0123456789abcdef0123456789"
       let runs = 0
-      const server = await startDaemonServer({
+      const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
         randomId: TEST_IDS,
         clock: testClock({ startsAt: 0 }),
         scope: runtime.scope("services"),
@@ -2164,7 +2165,7 @@ describe("when the answer cannot be stored", () => {
         store(() => backingWriter.writeIfChanged(update, beforePublish)),
     }
     let runs = 0
-    const server = await startDaemonServer({
+    const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
@@ -2264,7 +2265,7 @@ describe("when the answer cannot be stored", () => {
         },
       })
       procedures.noise = async (input) => input
-      const server = await startDaemonServer({
+      const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
         randomId: TEST_IDS,
         clock: testClock({ startsAt: 0 }),
         scope: runtime.scope("services"),
@@ -2491,7 +2492,7 @@ describe("the invocation store's bound", () => {
       runs += 1
       return { fingerprint: "ready-v1", revision: 4 }
     }
-    const firstServer = await startDaemonServer({
+    const firstServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
@@ -2509,7 +2510,7 @@ describe("the invocation store's bound", () => {
     await firstWriter.close()
 
     const secondWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    const secondServer = await startDaemonServer({
+    const secondServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),
@@ -3123,7 +3124,7 @@ test("publication custody accepts only its private owner header and bounds reque
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   let calls = 0
   const credential = "b".repeat(64)
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async (method, supplied) => {
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async (method, supplied) => {
     if (supplied !== credential) throw new Error("wrong owner")
     calls++; return { method }
   } })
@@ -3144,7 +3145,7 @@ test("publication owner registration is admitted only on the private socket with
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const registration = { version: 1, ownerId: "owner", machineId: "remote", credential: "c".repeat(64) }
   let calls = 0
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), socketPath, writer, procedures: {}, registerPublicationOwner: async input => {
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), socketPath, writer, procedures: {}, registerPublicationOwner: async input => {
     calls++
     expect(input).toEqual(registration)
     return { version: 1, ownerId: "owner", machineId: "remote" }
@@ -3173,7 +3174,7 @@ test("publication timeout refuses a valid JSON prefix whose request body never f
   const clock = testClock({ startsAt: 0 })
   const bodyBound = boundArmed(clock)
   let calls = 0, source: ReadableStreamDefaultController<Uint8Array> | undefined
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: bodyBound.clock, scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async () => { calls++; return {} } })
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: bodyBound.clock, scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async () => { calls++; return {} } })
   running.push({ server, writer })
   try {
     const response = fetch("http://tend.local/v1/rpc/source-publications.list", { unix: socketPath, method: "POST",
@@ -3195,7 +3196,7 @@ test("publication owner registration timeout cancels its body and never dispatch
   const clock = testClock({ startsAt: 0 })
   const bodyBound = boundArmed(clock)
   let calls = 0, source: ReadableStreamDefaultController<Uint8Array> | undefined
-  const server = await startDaemonServer({ randomId: TEST_IDS,  clock: bodyBound.clock, scope: runtime.scope("services"), socketPath, writer, procedures: {},
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: bodyBound.clock, scope: runtime.scope("services"), socketPath, writer, procedures: {},
     registerPublicationOwner: async () => { calls++; return {} },
   })
   running.push({ server, writer })
@@ -3218,7 +3219,7 @@ for (const retirement of ["disconnect", "stop", "root"] as const) {
     const released = Promise.withResolvers<void>()
     const prefix = JSON.stringify({ receipt: "publication-admission-cancellation" })
     let calls = 0
-    const server = await startDaemonServer({
+    const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"), socketPath, writer, procedures: {},
@@ -3278,7 +3279,7 @@ for (const retirement of ["stop", "root"] as const) {
     const admitted = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
     let calls = 0, completed = false
-    const server = await startDaemonServer({
+    const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"), socketPath, writer, procedures: {},
@@ -3727,7 +3728,7 @@ for (const retirement of ["timeout", "shutdown", "cancel-failure"] as const) {
       start(controller) { controller.enqueue(new TextEncoder().encode(JSON.stringify(sealRequest))) },
       cancel() { cancelled++; if (retirement === "cancel-failure") throw new Error("body cancel refused") },
     })
-    const server = await startDaemonServer({
+    const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: bodyBound.clock,
       scope: owner.scope("services"), writer, socketPath, procedures: {},
@@ -3791,7 +3792,7 @@ describe("board comments over the wire", () => {
     }))
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") })
     const grantJournal = await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") })
-    const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     await sessions.verbsFor("workers").mintGrant!({
       sessionId: "sess-plan",
       for: "session",
@@ -3805,7 +3806,7 @@ describe("board comments over the wire", () => {
         heard.push({ id, message })
       },
     } as never)
-    const server = await startDaemonServer({
+    const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       randomId: TEST_IDS,
       clock: testClock({ startsAt: 0 }),
       scope: runtime.scope("services"),

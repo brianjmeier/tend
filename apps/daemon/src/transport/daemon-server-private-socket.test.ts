@@ -7,13 +7,14 @@ import { openStateWriter } from "../state/state-writer"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { startDaemonServer, type DaemonServer, type UpdateHolds } from "./daemon-server"
 import { preparePrivateUnixSocketPublication } from "./private-unix-listener"
+import { NO_ATTACHMENTS } from "../test-support/launch-environment"
 
 const fixture = async (updates?: UpdateHolds) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-private-listener-"))
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ stateDirectory: directory, scope: runtime.scope("writer"), now: () => 0 })
   const socketPath = join(directory, "tend.sock")
-  const start = () => startDaemonServer({ scope: runtime.scope("services"), socketPath, writer, procedures: {}, clock: testClock({ startsAt: 0 }), randomId: () => crypto.randomUUID(), ...(updates === undefined ? {} : { updates }) })
+  const start = () => startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, scope: runtime.scope("services"), socketPath, writer, procedures: {}, clock: testClock({ startsAt: 0 }), randomId: () => crypto.randomUUID(), ...(updates === undefined ? {} : { updates }) })
   return { socketPath, start, close: async () => { await runtime.dispose(); await rm(directory, { recursive: true, force: true }) } }
 }
 const health = (socketPath: string) => fetch("http://tend.local/v1/health", { unix: socketPath })
@@ -113,7 +114,7 @@ test("shutdown reentered from native listener acquisition joins that late listen
   let closing: Promise<void> | undefined
   let stopCalls = 0
   try {
-    await expect(startDaemonServer({ scope, socketPath, writer, procedures: {}, clock: testClock({ startsAt: 0 }), randomId: () => crypto.randomUUID(),
+    await expect(startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, scope, socketPath, writer, procedures: {}, clock: testClock({ startsAt: 0 }), randomId: () => crypto.randomUUID(),
       listen: options => {
         closing = scope.close()
         native = Bun.serve(options as unknown as Bun.Serve.Options<undefined>)
