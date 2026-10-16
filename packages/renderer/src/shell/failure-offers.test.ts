@@ -17,9 +17,9 @@ describe("the presses stations lend a failing station", () => {
     expect(pressed).toEqual([{ offerer: "upkeep", action: "fix" }])
   })
 
-  test("an offerer that is itself failing lends nothing, and two offerers lend two presses", () => {
-    const down = { ...upkeep, frame: { kind: "reload-failing" as const, detail: "It would not build." } }
-    expect(failureOffersFor(failing, [down], () => {})).toEqual([])
+  test("an offerer whose new code would not build still runs its old code and lends its press; two offerers lend two presses", () => {
+    const rebuilding = { ...upkeep, frame: { kind: "reload-failing" as const, detail: "It would not build." } }
+    expect(failureOffersFor(failing, [rebuilding], () => {}).map(({ label }) => label)).toEqual(["Fix in Upkeep"])
     const other = station("doctor", { actions: [{ name: "look", title: "Look into it", takesInput: true, offers: "station-failure" }] })
     expect(failureOffersFor(failing, [upkeep, other], () => {}).map(({ label }) => label)).toEqual(["Fix in Upkeep", "Look into it"])
   })

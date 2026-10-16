@@ -477,8 +477,9 @@ test("landFix refuses while the station's tests fail in the fixer's clone, and l
   const { session } = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
   f.answers.set("bun test", { exitCode: 1, stdout: "(fail) reads the head\n 1 fail", stderr: "" })
   await expect(f.invoke("landFix", { summary: "Guard the head" }, f.as(session))).rejects.toThrow("bun test contexts/prs failed in your clone, so nothing landed:\n(fail) reads the head\n 1 fail")
-  expect(f.ran).toEqual([{ argv: ["bun", "test", "contexts/prs"], cwd: `${f.ran[0]!.cwd}` }])
-  expect(f.ran[0]!.cwd).toMatch(/^\/work\/.+\/brian-setup\/tend$/)
+  const tested = f.ran.find((call) => call.argv[0] === "bun")!
+  expect(tested).toEqual({ argv: ["bun", "test", "contexts/prs"], cwd: expect.stringMatching(/^\/work\/.+\/brian-setup\/tend$/) })
+  expect(f.ran.filter((call) => ["fetch", "rev-list", "add", "commit", "push"].includes(call.argv[1]!) && call.cwd === "/setup/brian-setup/tend")).toEqual([])
   expect(f.loads).toEqual([])
   expect(f.row("F-1")?.phase).toBe("fixing")
 })
@@ -486,7 +487,7 @@ test("landFix refuses while the station's tests fail in the fixer's clone, and l
 test("landFix loads the clone's station through the guarded replace, then commits only that station's files in the live checkout and pushes main", async () => {
   const f = fixture()
   const session = await landedOnce(f)
-  const clone = f.ran[0]!.cwd
+  const clone = f.ran.find((call) => call.argv[0] === "bun")!.cwd
   expect(f.loads).toEqual([{
     requestId: expect.stringMatching(/^upkeep-F-1-/),
     source: { machine: "local", directory: `${clone}/contexts/prs` },
@@ -495,14 +496,15 @@ test("landFix loads the clone's station through the guarded replace, then commit
     change: { subject: "Read the queue's head only when the queue holds one", body: expect.stringContaining(`Upkeep fixer F-1 (called-${session}) for Pull requests on ${DEVBOX}`) },
   }])
   const live = "/setup/brian-setup/tend"
-  expect(f.ran.slice(1)).toEqual([
+  expect(f.ran).toEqual([
     { argv: ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd: live },
     { argv: ["git", "status", "--porcelain", "--", "contexts/prs"], cwd: live },
-    { argv: ["git", "fetch", "--quiet", "origin", "main"], cwd: live },
-    { argv: ["git", "rev-list", "--left-right", "--count", "HEAD...FETCH_HEAD"], cwd: live },
     { argv: ["git", "fetch", "--quiet", "origin", "main"], cwd: clone },
     { argv: ["git", "merge-base", "HEAD", "FETCH_HEAD"], cwd: clone },
     { argv: ["git", "diff", "--quiet", "base0000", "FETCH_HEAD", "--", "contexts/prs"], cwd: clone },
+    { argv: ["bun", "test", "contexts/prs"], cwd: clone },
+    { argv: ["git", "fetch", "--quiet", "origin", "main"], cwd: live },
+    { argv: ["git", "rev-list", "--left-right", "--count", "HEAD...FETCH_HEAD"], cwd: live },
     { argv: ["git", "add", "-A", "--", "contexts/prs"], cwd: live },
     { argv: ["git", "commit", "--quiet", "-m", "Read the queue's head only when the queue holds one", "-m", expect.stringContaining("Upkeep fixer F-1"), "--", "contexts/prs"], cwd: live },
     { argv: ["git", "rev-parse", "HEAD"], cwd: live },

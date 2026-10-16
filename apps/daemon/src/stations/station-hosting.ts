@@ -842,7 +842,7 @@ export const startStationHosting = (options: {
         if (heard !== undefined && !isOwned && options.stationFrames !== undefined && options.readStationHealth !== undefined) {
           const props = stationProps(config)
           watchStationHealth({
-            scope, stationId: config.id, frames: options.stationFrames, read: options.readStationHealth, timers,
+            scope, stationId: config.id, frames: healthChanges(options.stationFrames), read: options.readStationHealth, timers,
             run: async (health, signal) => { await heard.run(handle, health, { ...props(), signal }) },
             report: (message, detail) => logLine("error", message, detail),
           })
@@ -3855,11 +3855,12 @@ export const startStationHosting = (options: {
   const THROWN_FRAME_KINDS: readonly FrameKind[] = ["loop-failing", "restarted-after-failure", "stopped-after-failure"]
   const stationIdOfState = (state: DirectoryState): string =>
     heldStationId(state) ?? state.evaluated?.config.id ?? `dir:${state.name}`
-  const health = (): StationHealth[] =>
-    options.writer.current().stations
+  const health = (): StationHealth[] => {
+    const held = new Map([...directories.values()].filter((state) => state.owner === undefined).map((state) => [stationIdOfState(state), state]))
+    return options.writer.current().stations
       .filter((record) => record.ownerSessionId === undefined)
       .map((record) => {
-        const state = [...directories.values()].find((candidate) => candidate.owner === undefined && stationIdOfState(candidate) === record.id)
+        const state = held.get(record.id)
         return {
           stationId: record.id,
           title: record.title,
@@ -3869,6 +3870,20 @@ export const startStationHosting = (options: {
           stack: record.conditions.some(({ kind }) => THROWN_FRAME_KINDS.includes(kind)) ? failureStacks.get(record.id) ?? [] : [],
         }
       })
+  }
+  const healthChanges = (frames: StationFramesSignal): StationFramesSignal => ({
+    subscribe: (listener) => {
+      let key = JSON.stringify(health())
+      const local = options.writer.subscribe(() => {
+        const next = JSON.stringify(health())
+        if (next === key) return
+        key = next
+        listener()
+      })
+      const remote = frames.subscribe(listener)
+      return () => { local(); remote() }
+    },
+  })
   const currentFailure = (state: DirectoryState): string | undefined => {
     if (state.discoveryFailed !== undefined) return state.discoveryFailed.message
     const failed = state.failed

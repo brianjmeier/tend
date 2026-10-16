@@ -1,5 +1,6 @@
 import type { Report, ReportCall, ReportFiling, ReportListing } from "tend"
 
+import { goalTitle } from "./lib/text"
 import { isOpen, type FailingStation, type Failure, type Fix, type FixBook, type FixPhase } from "./fixes"
 import { pickId, reportOfCase, reportsOf, type AgentPick, type Case, type GroupSeen, type Outcome, type Phase, type Spec, type State } from "./memory"
 
@@ -174,7 +175,6 @@ export const STATION_NEEDS: readonly StationPhase[] = ["failing", "needs-you"]
 
 const CLOSED_KEPT = 5
 
-const firstLineOf = (text: string): string => text.split("\n")[0]!
 
 const landingMeta = (fix: Fix): string[] => {
   const landing = fix.landings.at(-1)
@@ -194,7 +194,7 @@ const fixRow = (fix: Fix): DrawnStation => ({
   failure: fix.failure,
   fix: fix.id,
   fixer: fix.fixer,
-  meta: [fix.id, fix.machine, ...(fix.reason === null ? [firstLineOf(fix.failure.detail)] : [fix.reason]), ...landingMeta(fix)].join(" · "),
+  meta: [fix.id, fix.machine, ...(fix.reason === null ? [goalTitle(fix.failure.detail)] : [fix.reason]), ...landingMeta(fix)].join(" · "),
 })
 
 const failingRow = (failing: FailingStation): DrawnStation => ({
@@ -206,7 +206,7 @@ const failingRow = (failing: FailingStation): DrawnStation => ({
   failure: failing.failure,
   fix: null,
   fixer: null,
-  meta: [failing.machine, firstLineOf(failing.failure.detail)].join(" · "),
+  meta: [failing.machine, goalTitle(failing.failure.detail)].join(" · "),
 })
 
 export const stationRowsOf = (book: FixBook, failing: readonly FailingStation[]): readonly DrawnStation[] => {

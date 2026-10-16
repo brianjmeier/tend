@@ -8638,6 +8638,9 @@ export default defineStation({
     await eventually(() => { expect(heard).toEqual([["read-1"]]) })
     for (const listener of listeners) listener()
     await eventually(() => { expect(heard).toEqual([["read-1"], ["read-2"]]) })
+    await writeStationDirectory(stationsRoot, "alpha", stationSource("alpha", "Alpha", "a"))
+    await host.tick()
+    await eventually(() => { expect(heard.length).toBeGreaterThan(2) })
   })
 
   test("health names a stopped station's directory, that it runs no version, and where in its own source its code threw", async () => {

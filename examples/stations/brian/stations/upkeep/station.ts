@@ -11,6 +11,7 @@ import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import type { ManagedCommandHost, ManagedCommandRunner } from "./lib/managed-command"
 import type { ManagedRepository } from "./lib/managed-workspaces"
+import { inSeries } from "./lib/in-series"
 import { continueSession } from "./lib/lane-session"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
@@ -112,12 +113,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   let groups: readonly GroupSeen[] = []
   let offered: readonly AgentPick[] = []
   let tail: Promise<unknown> = Promise.resolve()
-  let landings: Promise<unknown> = Promise.resolve()
-  const oneLandingAtATime = <T>(work: () => Promise<T>): Promise<T> => {
-    const result = landings.then(work)
-    landings = result.then(() => undefined, () => undefined)
-    return result
-  }
+  const oneLandingAtATime = inSeries()
   const load = async (): Promise<State> => {
     if (state !== null) return state
     const loaded = await loadDurableFile(settings.statePath, { decode: decodeState, missing: () => EMPTY_STATE })
@@ -330,7 +326,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     const heard = health
     if (heard === null) return
     const at = now()
-    const moves = await updateBook((standing) => {
+    const moves = afterHealth(await loadBook(), heard, at).moves.length === 0 ? [] : await updateBook((standing) => {
       const after = afterHealth(standing, heard, at)
       return { book: after.book, value: after.moves }
     })

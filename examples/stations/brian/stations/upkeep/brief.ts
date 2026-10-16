@@ -168,8 +168,6 @@ export const fixBrief = (fix: Fix, setup: Setup, facts: FixFacts): string => {
 export const failedAgainWords = (fix: Fix): string =>
   [`${fix.id}: your landing runs on ${fix.machine} and failed again: ${failureLine(fix.failure)}.`, ...stackLines(fix.failure), "", "Find why, fix it test-first in your clone, and call landFix again; or cannotFix with the reason."].join("\n")
 
-export const stillFailingWords = (fix: Fix, failure: Failure): string =>
-  `${fix.id}: ${fix.title} on ${fix.machine} now fails with ${failureLine(failure)}.`
 
 export const healthyWords = (fix: Fix): string =>
   `${fix.id}: ${fix.title} ran ${FIX_HOLD_MS / 60_000} minutes on ${fix.machine} on your landing with no failure. It is fixed; you can stop.`

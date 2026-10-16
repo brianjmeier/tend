@@ -116,7 +116,7 @@ import {
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import { BY_TEND, PERSON, spokenByStation, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
+import { PERSON, spokenByStation, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"

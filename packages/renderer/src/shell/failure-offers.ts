@@ -1,13 +1,10 @@
 import type { HeaderStateAction } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import { isIconName, isStationFailureFrame } from "../../../protocol/src/wire-vocabulary"
+import { isIconName } from "../../../protocol/src/wire-vocabulary"
 
 export type LentPress = { readonly offerer: string; readonly action: string }
 
-const RUNNING_AGAIN = "restarted-after-failure"
-
-const isDown = (station: TendBoardStation): boolean =>
-  station.frame !== null && station.frame.kind !== RUNNING_AGAIN && isStationFailureFrame(station.frame.kind)
+const isDown = (station: TendBoardStation): boolean => station.frame?.kind === "stopped-after-failure"
 
 export const failureOffersFor = (
   failing: TendBoardStation,

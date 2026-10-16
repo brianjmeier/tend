@@ -2,6 +2,7 @@ import { join } from "node:path"
 import type { StationChangeMessage, StationLoadInput, StationLoadReceipt } from "tend"
 
 import type { ManagedCommandResult } from "./lib/managed-command"
+import { clip, goalTitle } from "./lib/text"
 import type { Fix, Landing, Recorded } from "./fixes"
 import type { Setup } from "./settings"
 
@@ -19,12 +20,9 @@ const SUBJECT = 72
 
 const tailOf = (result: ManagedCommandResult): string => `${result.stdout}${result.stderr}`.trim().slice(-OUTPUT_TAIL)
 
-const firstLine = (text: string): string => text.split("\n")[0]!.trim()
-
 export const changeOf = (fix: Fix, summary: string, callsign: string): StationChangeMessage => {
-  const line = firstLine(summary)
   return {
-    subject: line.length <= SUBJECT ? line : `${line.slice(0, SUBJECT - 1)}…`,
+    subject: clip(goalTitle(summary).trim(), SUBJECT),
     body: `Upkeep fixer ${fix.id} (${callsign}) for ${fix.title} on ${fix.machine}, which failed with ${fix.failure.kind}: ${fix.failure.detail}\n\n${summary}`.slice(0, 4096),
   }
 }
@@ -107,11 +105,11 @@ export const landFixFrom = async (io: LandingIo, setup: Setup, fix: Fix, clone: 
   const root = join(clone, setup.root)
   const target = join(setup.stations, fix.destinationName)
   const live = gitIn(io, join(setup.checkout, setup.root))
+  await liveIsMain(live, target)
+  await cloneOnMain(gitIn(io, root), target)
   const tested = await io.run(["bun", "test", target], { cwd: root, timeoutMs: TEST_TIMEOUT_MS, source: "upkeep.fix-tests" })
   if (tested.exitCode !== 0) throw new Error(`bun test ${target} failed in your clone, so nothing landed:\n${tailOf(tested)}`)
-  await liveIsMain(live, target)
   await liveAtOrigin(live, target)
-  await cloneOnMain(gitIn(io, root), target)
   const receipt = await io.load({
     requestId: `upkeep-${fix.id}-${io.newId()}`,
     source: { machine: "local", directory: join(root, target) },
