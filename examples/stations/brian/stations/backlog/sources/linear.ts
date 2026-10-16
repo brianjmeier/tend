@@ -18,7 +18,7 @@ export const INDEX_AT_MOST = 5_000
 export const COMMENTS_PER_TICKET = 50
 export const SEARCH_LIMIT = 20
 
-const ISSUE_FIELDS = `id identifier title description url updatedAt priority trashed
+const ISSUE_FIELDS = `id identifier title description url updatedAt priority sortOrder trashed
       project { id name }
       parent { identifier }
       assignee { id isMe displayName }
@@ -131,6 +131,7 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
   if (!isRecord(node) || !boundedLine(node.id, 64) || !boundedLine(node.identifier, 32) || !boundedLine(node.title, 500) || !isTimestamp(node.updatedAt) || !isRecord(node.state)) return invalid()
   const { state } = node
   if (typeof state.type !== "string" || typeof state.name !== "string") return invalid()
+  if (typeof node.sortOrder !== "number") return invalid()
   const status = statusOf(state.type, state.name)
   const priority = priorityOf(node.priority)
   const project = isRecord(node.project) ? decodeProject(node.project) : null
@@ -154,6 +155,7 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
       status,
       state: state.name,
       cycle,
+      sortOrder: node.sortOrder,
       blockedBy: blockersOf(node),
       assignee,
       updatedAt: node.updatedAt,

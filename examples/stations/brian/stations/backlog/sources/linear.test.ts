@@ -10,6 +10,7 @@ import pages from "./fixtures/issues-page.json"
 import search from "./fixtures/search.json"
 import team from "./fixtures/team.json"
 import issueNotFound from "./fixtures/issue-not-found.json"
+import sortOrder from "./fixtures/sort-order.json"
 
 type Node = Record<string, unknown> & { identifier: string; state: { name: string; type: string } }
 type Call = { op: string; variables: Record<string, unknown> }
@@ -127,6 +128,15 @@ describe("what Linear says → what the ticket reads", () => {
   test("the project, the url and the last change read as Linear holds them", () => {
     expect(ticket("THE-1")).toMatchObject({ project: { id: "project-1", name: "Project 1" }, url: "https://linear.app/acme/issue/THE-1/ticket-1", updatedAt: node("THE-1").updatedAt, isGone: false })
     expect(ticket("THE-11").project).toBeNull()
+  })
+
+  test("a ticket carries Linear's manual order, the issue's sortOrder: a Float Linear always sends, in no relation to the order it lists issues in", () => {
+    const asked = sortOrder.data.__type.fields.find((field) => field.name === "sortOrder")
+    expect(asked?.type).toEqual({ kind: "NON_NULL", name: null, ofType: { kind: "SCALAR", name: "Float" } })
+    const listed = sortOrder.data.issues.nodes.map((probed) => decodeTicket({ ...node("THE-1"), identifier: probed.identifier, sortOrder: probed.sortOrder }))
+    expect(listed.map((read) => read.sortOrder)).toEqual(sortOrder.data.issues.nodes.map((probed) => probed.sortOrder))
+    expect([...listed].sort((a, b) => a.sortOrder - b.sortOrder).map((read) => read.id)).not.toEqual(listed.map((read) => read.id))
+    expect(() => decodeTicket({ ...node("THE-1"), sortOrder: null })).toThrow("Linear returned an invalid response.")
   })
 
   test("a node missing its name, its title or its state is refused", () => {

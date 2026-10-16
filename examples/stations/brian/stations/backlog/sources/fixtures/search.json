@@ -10,6 +10,7 @@
           "url": "https://linear.app/acme/issue/THE-18/ticket-18",
           "updatedAt": "2026-09-11T17:39:06.113Z",
           "priority": 1,
+          "sortOrder": -3404545,
           "project": {
             "id": "project-6",
             "name": "Project 6"
@@ -47,6 +48,7 @@
           "url": "https://linear.app/acme/issue/THE-20/ticket-20",
           "updatedAt": "2026-04-14T17:13:19.122Z",
           "priority": 2,
+          "sortOrder": -3402463,
           "project": {
             "id": "project-10",
             "name": "Project 10"
@@ -144,6 +146,7 @@
           "url": "https://linear.app/acme/issue/THE-28/ticket-28",
           "updatedAt": "2026-08-07T22:43:39.984Z",
           "priority": 0,
+          "sortOrder": -3394135,
           "project": {
             "id": "project-11",
             "name": "Project 11"
@@ -185,6 +188,7 @@
           "url": "https://linear.app/acme/issue/THE-29/ticket-29",
           "updatedAt": "2026-03-20T16:53:07.827Z",
           "priority": 2,
+          "sortOrder": -3393094,
           "project": null,
           "parent": null,
           "assignee": null,
@@ -211,6 +215,7 @@
           "url": "https://linear.app/acme/issue/THE-30/ticket-30",
           "updatedAt": "2026-03-24T01:33:58.029Z",
           "priority": 4,
+          "sortOrder": -3392053,
           "project": {
             "id": "project-12",
             "name": "Project 12"
@@ -291,6 +296,7 @@
           "url": "https://linear.app/acme/issue/THE-33/ticket-33",
           "updatedAt": "2026-03-20T19:18:24.796Z",
           "priority": 4,
+          "sortOrder": -3388930,
           "project": {
             "id": "project-13",
             "name": "Project 13"

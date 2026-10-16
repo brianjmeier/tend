@@ -13,7 +13,7 @@ import type { Ticket } from "./sources/contract"
 const SETTINGS: Settings = { me: "me", capacity: 5, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }
 
 const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
-  title: `Ticket ${given.id}`, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], assignee: "me", updatedAt: "2026-09-15T09:00:00Z", isGone: false,
+  title: `Ticket ${given.id}`, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], sortOrder: 0, assignee: "me", updatedAt: "2026-09-15T09:00:00Z", isGone: false,
   ...given,
 })
 const subject = (given: Partial<Ticket> & { id: string }, mode: Mode, instruction: Said | null = null): Subject => ({ ticket: ticket(given), memory: { ...EMPTY_MEMORY, mode, instruction } })

@@ -24,7 +24,7 @@ const ticket = (given: Given): Ticket => {
   const title = given.title ?? `Ticket ${given.id}`
   const body = given.body ?? ""
   return {
-    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${given.id}`, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], assignee: ME,
+    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${given.id}`, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], sortOrder: 0, assignee: ME,
     updatedAt: new Date(NOW - 60 * MINUTE_MS).toISOString(), isGone: false,
     ...given,
   }

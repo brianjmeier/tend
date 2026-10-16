@@ -6,7 +6,7 @@ import { fileTicket, itemsOf, resolveName, specsOf } from "./published"
 import type { Ticket, TicketSource } from "./sources/contract"
 
 const ticket = (id: string, over: Partial<Ticket> = {}): Ticket => ({
-  id, title: `Ticket ${id}`, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], assignee: "me", updatedAt: "", isGone: false,
+  id, title: `Ticket ${id}`, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], sortOrder: 0, assignee: "me", updatedAt: "", isGone: false,
   ...over,
 })
 

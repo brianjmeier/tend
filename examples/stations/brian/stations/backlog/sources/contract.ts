@@ -22,6 +22,7 @@ export type Ticket = {
   status: Status
   state: string
   cycle: number | null
+  sortOrder: number
   blockedBy: readonly string[]
   assignee: string | null
   updatedAt: string

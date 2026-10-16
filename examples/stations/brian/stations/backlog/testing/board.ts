@@ -47,6 +47,7 @@ export const ticketOf = (given: WorldTicket, world: World): SourceTicket => {
     priority: given.priority ?? "none",
     status, state: STATE_NAME[status],
     cycle: given.cycle ?? null,
+    sortOrder: 0,
     blockedBy: given.blockedBy ?? [],
     assignee: given.assignee === undefined ? ME : given.assignee,
     updatedAt: new Date(now - (given.updatedHoursAgo ?? 1) * HOUR_MS).toISOString(),

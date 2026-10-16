@@ -6,7 +6,7 @@ import { EMPTY_MEMORY, type Subject } from "./memory"
 import { assignmentFor, evaluateWork } from "./policy"
 
 const ticket = (text: string): Subject => ({
-  ticket: { id: "THE-1", title: "One ticket", body: text, text, url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In progress", cycle: null, blockedBy: [], assignee: "me", updatedAt: "2026-09-15T10:00:00Z", isGone: false },
+  ticket: { id: "THE-1", title: "One ticket", body: text, text, url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In progress", cycle: null, blockedBy: [], sortOrder: 0, assignee: "me", updatedAt: "2026-09-15T10:00:00Z", isGone: false },
   memory: { ...EMPTY_MEMORY, mode: "on" },
 })
 

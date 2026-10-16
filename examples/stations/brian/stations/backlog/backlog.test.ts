@@ -39,7 +39,7 @@ const ticket = (given: Given & { hoursAgo?: number }): Ticket => {
   const title = rest.title ?? `Ticket ${rest.id}`
   const body = rest.body ?? ""
   return {
-    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, blockedBy: [], assignee: ME,
+    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, blockedBy: [], sortOrder: 0, assignee: ME,
     updatedAt: new Date(NOW - hoursAgo * HOUR_MS).toISOString(), isGone: false,
     ...rest,
   }
