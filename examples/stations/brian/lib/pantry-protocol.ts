@@ -26,6 +26,13 @@ export type Renewed = { renewed: string[] };
 
 export type ConfigureAsk = { lease: string; mode: LeaseMode; holder: Holder; connect: DatabaseConnect };
 
+export type Trouble = "source" | "pantry";
+
+const SOURCE_BROKEN = "Your source is broken: fix it, then ask again; asking again without a fix fails the same way.";
+const PANTRY_TROUBLE = "This is Pantry's trouble, not your source's: ask again, and report it if it repeats.";
+
+export const troubleTold = (trouble: Trouble, what: string): string => `${what} ${trouble === "source" ? SOURCE_BROKEN : PANTRY_TROUBLE}`;
+
 export const leaseRequestId = (mode: LeaseMode, sessionId: string): string => `lease-${mode}-${sessionId}`;
 
 export const configureRequestId = (lease: string): string => `configure-${lease}`;

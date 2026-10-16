@@ -4,9 +4,11 @@ import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promi
 import { dirname, isAbsolute, join, normalize, relative } from "node:path";
 
 import { isRecord } from "../lib/decode";
-import { isMissing } from "../lib/private-state";
-import { runChecked, type ManagedCommandRunner } from "../lib/managed-command";
-import { clip } from "../lib/text";
+import { isMissing, whenMissing } from "../lib/private-state";
+import { causeOf, runChecked, type ManagedCommandRunner } from "../lib/managed-command";
+import { troubleTold } from "../lib/pantry-protocol";
+import { clip, listOf } from "../lib/text";
+import { groupBy } from "../lib/group-by";
 import type { DatabaseConnect } from "../lib/pantry-protocol";
 import type { Stray } from "../view";
 
@@ -36,13 +38,7 @@ export const seedPathsOf = (config: string): string[] => {
 };
 
 const filesUnder = async (root: string, directory: string): Promise<string[]> => {
-	let entries;
-	try {
-		entries = await readdir(join(root, directory), { withFileTypes: true });
-	} catch (error) {
-		if (isMissing(error)) return [];
-		throw error;
-	}
+	const entries = await whenMissing(readdir(join(root, directory), { withFileTypes: true }), []);
 	const files = entries.filter((entry) => entry.isFile()).map((entry) => join(directory, entry.name));
 	const nested = await Promise.all(entries.filter((entry) => entry.isDirectory()).map((entry) => filesUnder(root, join(directory, entry.name))));
 	return [...files, ...nested.flat()];
@@ -129,47 +125,98 @@ export type { Stray } from "../view";
 
 export type SupabaseDriver = {
 	bringUp(workdir: string, project: string, options: { reset: boolean }): Promise<DatabaseConnect>;
-	stop(workdir: string, options: { keepData: boolean }): Promise<void>;
+	stop(workdir: string, project: string, options: { keepData: boolean }): Promise<void>;
 	strays(held: ReadonlySet<string>): Promise<Stray[]>;
 	stopProject(project: string): Promise<number>;
 };
 
-const RERUN_HINT = /^Try rerunning the command with --debug/;
-const ERROR_LINE = /^(ERROR|FATAL|Error):/;
-const CAUSE_MAX = 800;
+const MAILPIT_SINCE = [2, 17, 0] as const;
 
-const causeOf = (stderr: string): string => {
-	const lines = stderr.split("\n").map((line) => line.trim()).filter((line) => line !== "" && !RERUN_HINT.test(line));
-	const errorAt = lines.findIndex((line) => ERROR_LINE.test(line));
-	if (errorAt !== -1) return clip(lines.slice(Math.max(0, errorAt - 1)).join(" "), CAUSE_MAX);
-	const told = lines.join(" ");
-	return told.length <= CAUSE_MAX ? told : `…${told.slice(-(CAUSE_MAX - 1))}`;
+const isOlder = (parts: readonly number[], than: readonly number[]): boolean => {
+	const differs = parts.findIndex((part, index) => part !== than[index]);
+	return differs !== -1 && parts[differs]! < than[differs]!;
 };
 
-const hasWorkdir = async (workdir: string): Promise<boolean> => {
-	try {
-		await stat(join(workdir, "supabase", "config.toml"));
-		return true;
-	} catch (error) {
-		if (isMissing(error)) return false;
-		throw error;
-	}
+const excludedFor = (version: string, exclude: readonly string[]): readonly string[] => {
+	const parts = /(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number);
+	if (parts === undefined || !isOlder(parts, MAILPIT_SINCE)) return exclude;
+	return exclude.map((name) => (name === "mailpit" ? "inbucket" : name));
 };
+
+const MIGRATION_FILE = /^(\d+)_.*\.sql$/;
+
+const byVersion = (left: string, right: string): number => left.length - right.length || left.localeCompare(right);
+
+export const migrationProblemOf = (files: readonly string[]): string | null => {
+	const migrations = files.flatMap((file) => {
+		const version = MIGRATION_FILE.exec(file)?.[1];
+		return version === undefined ? [] : [{ version, file }];
+	});
+	const filesOf = groupBy(migrations, (migration) => migration.version);
+	const versions = [...filesOf.keys()].sort(byVersion);
+	const shared = versions.find((version) => filesOf.get(version)!.length > 1);
+	if (shared === undefined) return null;
+	const named = filesOf.get(shared)!.map((migration) => migration.file).sort();
+	return `supabase/migrations has more than one migration with version ${shared}: ${listOf(named)}. ` +
+		"Supabase records each version once in supabase_migrations.schema_migrations, so the second one fails with a duplicate key and the database never comes up. " +
+		`Give one of them a new, unused version newer than main's latest (the newest here is ${versions[versions.length - 1]}); a version older than main's latest is rejected by CI.`;
+};
+
+export const preflightOf = async (source: string): Promise<string | null> =>
+	migrationProblemOf(await whenMissing(readdir(join(source, "supabase", "migrations")), []));
+
+const DATABASE_ERROR = /\b(PANIC|FATAL|ERROR):/;
+const SOURCE_FAILURE = /SQLSTATE|Applying migration|Seeding data/;
+const DATABASE_SAID_MAX = 600;
+
+const databaseErrorOf = (logs: string): string =>
+	clip(logs.split("\n").map((line) => line.trim()).filter((line) => DATABASE_ERROR.test(line)).slice(-3).join("\n"), DATABASE_SAID_MAX);
+
+const startFailureOf = (stderr: string, logs: string): string => {
+	const cli = causeOf(stderr);
+	const database = databaseErrorOf(logs);
+	const isSource = SOURCE_FAILURE.test(cli) || SOURCE_FAILURE.test(database);
+	const told = isSource || database === "" ? cli : `The database said: ${database}`;
+	return troubleTold(isSource ? "source" : "pantry", told);
+};
+
+const hasWorkdir = (workdir: string): Promise<boolean> => whenMissing(stat(join(workdir, "supabase", "config.toml")).then(() => true), false);
 
 const START_MS = 15 * 60_000;
 const RESET_MS = 10 * 60_000;
 const STOP_MS = 3 * 60_000;
 const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
-export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cli: string; exclude: readonly string[] }): SupabaseDriver => {
-	const supabase = async (workdir: string, argv: readonly string[], timeoutMs: number): Promise<string> => {
-		const result = await runner.run([options.cli, ...argv, "--workdir", workdir], { timeoutMs, source: "pantry.supabase" });
-		if (result.exitCode !== 0) throw new Error(`supabase ${argv[0]} exited with status ${result.exitCode}: ${causeOf(result.stderr) || "it said nothing"}`);
-		return result.stdout;
-	};
+const LOG_POLL_MS = 1_000;
+
+const linesOf = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+
+export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cli: string; exclude: readonly string[]; wait: (ms: number, signal?: AbortSignal) => Promise<void> }): SupabaseDriver => {
+	const supabase = (workdir: string, argv: readonly string[], timeoutMs: number) =>
+		runChecked(runner, [options.cli, ...argv, "--workdir", workdir], { timeoutMs, source: "pantry.supabase" });
+	let excluded: readonly string[] | null = null;
+	const excludedByCli = async (): Promise<readonly string[]> =>
+		excluded ??= excludedFor(await runChecked(runner, [options.cli, "--version"], { source: "pantry.supabase" }), options.exclude);
 	const docker = (argv: readonly string[]) => runChecked(runner, ["docker", ...argv], { source: "pantry.docker" });
+	const databaseLogsWhile = async (project: string, work: Promise<unknown>): Promise<string> => {
+		const watching = new AbortController();
+		const settled = work.then(() => watching.abort(), () => watching.abort());
+		while (!watching.signal.aborted) {
+			const followed = await runner.run(["docker", "logs", "--follow", "--tail", "400", `supabase_db_${project}`], { source: "pantry.docker", signal: watching.signal, timeoutMs: START_MS }).catch(() => null);
+			if (followed !== null && followed.exitCode === 0) return `${followed.stdout}\n${followed.stderr}`;
+			await options.wait(LOG_POLL_MS, watching.signal);
+		}
+		await settled;
+		return "";
+	};
+	const start = async (workdir: string, project: string, exclude: readonly string[]): Promise<void> => {
+		const starting = runner.run([options.cli, "start", ...(exclude.length === 0 ? [] : ["-x", exclude.join(",")]), "--workdir", workdir], { timeoutMs: START_MS, source: "pantry.supabase" });
+		const logs = databaseLogsWhile(project, starting);
+		const result = await starting;
+		if (result.exitCode !== 0) throw new Error(startFailureOf(result.stderr, await logs));
+	};
 	const containersOf = async (project: string, all: boolean): Promise<string[]> =>
-		(await docker(["ps", ...(all ? ["-a"] : []), "-q", "--filter", `label=${PROJECT_LABEL}=${project}`])).split("\n").map((line) => line.trim()).filter((line) => line !== "");
+		linesOf(await docker(["ps", ...(all ? ["-a"] : []), "-q", "--filter", `label=${PROJECT_LABEL}=${project}`]));
 	const status = async (workdir: string): Promise<DatabaseConnect | null> => {
 		try {
 			return connectOf(JSON.parse(await supabase(workdir, ["status", "-o", "json"], STOP_MS)));
@@ -180,7 +227,7 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 	return {
 		bringUp: async (workdir, project, { reset }) => {
 			if ((await status(workdir)) === null) {
-				await supabase(workdir, ["start", ...(options.exclude.length === 0 ? [] : ["-x", options.exclude.join(",")])], START_MS);
+				await start(workdir, project, await excludedByCli());
 			}
 			const ids = await containersOf(project, true);
 			if (ids.length > 0) await docker(["update", "--restart=no", ...ids]);
@@ -189,9 +236,15 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 			if (connect === null) throw new Error("The instance started but supabase status cannot read it.");
 			return connect;
 		},
-		stop: async (workdir, { keepData }) => {
-			if (!(await hasWorkdir(workdir))) return;
-			await supabase(workdir, ["stop", ...(keepData ? [] : ["--no-backup"])], STOP_MS);
+		stop: async (workdir, project, { keepData }) => {
+			if (await hasWorkdir(workdir)) {
+				await supabase(workdir, ["stop", ...(keepData ? [] : ["--no-backup"])], STOP_MS);
+				return;
+			}
+			const containers = await containersOf(project, true);
+			if (containers.length > 0) await docker(["rm", "-f", ...containers]);
+			const volumes = keepData ? [] : linesOf(await docker(["volume", "ls", "-q", "--filter", `label=${PROJECT_LABEL}=${project}`]));
+			if (volumes.length > 0) await docker(["volume", "rm", ...volumes]);
 		},
 		strays: async (held) => {
 			const listed = await docker(["ps", "-a", "--filter", `label=${PROJECT_LABEL}`, "--format", `{{.Label "${PROJECT_LABEL}"}}\t{{.State}}`]);
@@ -214,4 +267,7 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 };
 
 export const removeWorkdir = (workdir: string): Promise<void> => rm(workdir, { recursive: true, force: true });
+
+export const foldersIn = async (directory: string): Promise<string[]> =>
+	(await whenMissing(readdir(directory, { withFileTypes: true }), [])).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 

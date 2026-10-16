@@ -1,7 +1,7 @@
 import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test";
 
-import { type ManagedCommandHost } from "./managed-command";
+import { runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./managed-command";
 
 test("a caller abort retires and reaps its managed subprocess", async () => {
   const host: ManagedCommandHost = {
@@ -100,4 +100,26 @@ test("a command deadline is reached only when its injected clock advances", asyn
   expect(await outcome).toBeInstanceOf(Error);
   expect((await outcome as Error).message).toBe("deadline-fixture timed out after 50ms.");
   expect(clock.armed()).toBe(0);
+});
+
+const failingWith = (stderr: string): ManagedCommandRunner => ({ run: async () => ({ exitCode: 1, stdout: "", stderr }) });
+const PROGRESS = Array.from({ length: 80 }, (_, index) => `step ${index} done`);
+
+test("a failed command tells its error line and the line before it, past any amount of progress", async () => {
+  const stderr = [...PROGRESS, "Applying migration 0042_users.sql...", "ERROR: relation \"users\" already exists (SQLSTATE 42P07)", `At statement: ${"x".repeat(5_000)}`].join("\n");
+  const failure = await runChecked(failingWith(stderr), ["tool", "start"]).then(() => "", (error: Error) => error.message);
+  expect(failure).toStartWith("tool exited with status 1. Applying migration 0042_users.sql...\nERROR: relation \"users\" already exists (SQLSTATE 42P07)");
+  expect(failure.length).toBeLessThan(1_000);
+});
+
+test("a failed command without an error line tells its last words", async () => {
+  const failure = await runChecked(failingWith([...PROGRESS, "the container exited: 137"].join("\n")), ["tool"]).then(() => "", (error: Error) => error.message);
+  expect(failure).toStartWith("tool exited with status 1. …");
+  expect(failure).toEndWith("step 79 done\nthe container exited: 137");
+  expect(failure.length).toBeLessThan(1_000);
+});
+
+test("git's lowercase fatal line is its cause", async () => {
+  const failure = await runChecked(failingWith("Cloning into 'monorepo'...\nfatal: could not read from remote repository."), ["git"]).then(() => "", (error: Error) => error.message);
+  expect(failure).toBe("git exited with status 1. Cloning into 'monorepo'...\nfatal: could not read from remote repository.");
 });

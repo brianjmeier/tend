@@ -21,7 +21,8 @@ const stopping = (input: object): Projection<StrayRow> => ({
 	isSettled: (row) => row === undefined || row.running === 0,
 });
 
-const DOT: Record<DrawnInstance["state"], DotState> = { starting: "working", ready: "settled", stopped: "idle", failed: "broken" };
+const DOT: Record<DrawnInstance["state"], DotState> = { starting: "working", ready: "settled", stopped: "idle", failed: "broken", removing: "stopping" };
+const UNHELD: Record<DrawnInstance["state"], string> = { starting: "Starting", ready: "Ready", stopped: "Stopped", failed: "Failed", removing: "Removing" };
 
 const LINE = "grid grid-cols-[14px_minmax(0,1fr)_32px_96px] items-center gap-x-[10px] min-h-8 px-2 rounded-row hover:bg-hover";
 
@@ -56,7 +57,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 	const leaseOf = (id: string): LeaseRow | undefined => leases.rows.find((row) => row.id === id);
 	const failure = [...leaseRows.map((row) => leases.controls.state(controlKey("releaseLease", row.id)).failure), ...strayRows.map((row) => strays.controls.state(controlKey("stopStray", row.project)).failure)].find((each) => each !== undefined) ?? null;
 	const { instances, queue, events, strayError } = drawn;
-	const inUse = instances.filter((instance) => instance.leases.length > 0 || instance.state === "starting" || instance.state === "failed");
+	const inUse = instances.filter((instance) => instance.leases.length > 0 || instance.state === "starting" || instance.state === "failed" || instance.state === "removing");
 	const kept = instances.filter((instance) => !inUse.includes(instance));
 	const runningStrays = strays.rows.filter((stray) => stray.running > 0 || stray.isStopping);
 	const stoppedStrays = strays.rows.filter((stray) => !runningStrays.includes(stray));
@@ -75,7 +76,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 		);
 		if (instance.leases.length === 0) {
 			return [
-				<Line key={instance.id} dot={instance.waitingForMemory === true ? "queued" : DOT[instance.state]} age="" main={<><Quiet>{instance.waitingForMemory === true ? "Waiting for memory" : instance.state === "starting" ? "Starting" : "Failed"} {instance.id}</Quiet><Quiet>{instance.mode}</Quiet></>} />,
+				<Line key={instance.id} dot={instance.waitingForMemory === true ? "queued" : DOT[instance.state]} age="" main={<><Quiet>{instance.waitingForMemory === true ? "Waiting for memory" : UNHELD[instance.state]} {instance.id}</Quiet><Quiet>{instance.mode}</Quiet></>} />,
 				failed,
 			];
 		}

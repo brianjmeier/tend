@@ -22,6 +22,8 @@ const PLACEMENT = placement.table<Placement>([
 	placement.branch("recycle", [hasIdleDatabase], (facts) => ({ kind: "recycle", instance: facts.idle })),
 ], placement.otherwise("wait", () => ({ kind: "wait" })));
 
+export const isUsable = (instance: Instance): boolean => instance.state !== "failed" && instance.state !== "removing";
+
 const isRunning = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready";
 
 export const placementOf = (
@@ -32,7 +34,7 @@ export const placementOf = (
 	inFlight: ReadonlySet<string>,
 	capacityAvailable: boolean,
 ): Shown<Placement> => {
-	const shared = mode === "shared" ? state.instances.find((instance) => instance.mode === "shared" && instance.digest === digest && instance.state !== "failed") ?? null : null;
+	const shared = mode === "shared" ? state.instances.find((instance) => instance.mode === "shared" && instance.digest === digest && isUsable(instance)) ?? null : null;
 	const hasCapacity = state.instances.filter(isRunning).length < maxInstances || capacityAvailable;
 	const idle = state.instances
 		.filter((instance) => instance.mode === "shared" && instance.state === "ready" && !state.leases.some((lease) => lease.instance === instance.id) && !inFlight.has(instance.id))

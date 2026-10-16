@@ -47,10 +47,12 @@ const world = async () => {
 	const pantry = createPantry({
 		store: { read: async () => structuredClone(pool), write: async (next) => { pool = structuredClone(next); } },
 		driver,
+		preflight: async () => null,
 		digest: async () => "digest",
 		prepare: async () => {},
 		removeWorkdir: async () => {},
 		workdirOf: (id) => `/pantry/${id}`,
+		foldersOnDisk: async () => [],
 		workers: "workers",
 		settings: DEFAULT_POOL_SETTINGS,
 		newId: () => String(++minted),

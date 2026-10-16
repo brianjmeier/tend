@@ -8,4 +8,4 @@ import { createPantryStation } from "./station"
 
 const io = realStationIo(process.env);
 
-export default createPantryStation(pantrySettingsOf(values), { now: io.clock.now, newId: () => io.newId().slice(0, 8), environment: process.env, commands: io.commands })
+export default createPantryStation(pantrySettingsOf(values), { now: io.clock.now, newId: () => io.newId().slice(0, 8), environment: process.env, commands: io.commands, wait: io.wait })

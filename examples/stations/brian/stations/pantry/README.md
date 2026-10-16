@@ -10,7 +10,8 @@ answers the lease with the connect info.
 - **Instances** run from `~/.local/state/tend/pantry/instances/<id>/supabase`,
   a copy of the asking clone's `supabase/` with `project_id = "pantry-<id>"`
   and the port block `55000 + 100·n`. Started with
-  `supabase start --workdir … -x studio,postgres-meta,mailpit,logflare,vector,imgproxy`,
+  `supabase start --workdir … -x studio,postgres-meta,mailpit,logflare,vector,imgproxy`
+  (`inbucket` in place of `mailpit` for a CLI before 2.17.0, read from `supabase --version`),
   then `docker update --restart=no`: nothing Pantry starts comes back by itself.
   Files `config.toml` names by `content_path` (email templates, resolved by
   the CLI against the clone root, outside `supabase/`) are copied to the same
@@ -18,7 +19,19 @@ answers the lease with the connect info.
 - **Sharing** is by digest: `config.toml` less `project_id` and ports, the
   migrations, the seed files `[db.seed]` names, and the functions.
 - **Leases** are `shared` (one instance per digest) or `isolated` (its own
-  instance, dropped with the lease). One lease per holder and mode.
+  instance, dropped with the lease). One lease per holder and mode, except
+  while a holder moves to another schema: the database it holds stays its own
+  until the new one is up, and both count against the cap until then. If the
+  new one fails, the holder keeps the old one and the refusal says so.
+- **Preflight** — before placing a lease Pantry reads the source's
+  `supabase/migrations`; two migrations sharing a version are refused at once,
+  naming the files and the fix, and no database is started.
+- **Whose trouble** — a refusal from preflight, preparing or starting ends with "Your source is broken: …"
+  (fix the source, asking again unchanged fails the same way) or "This is
+  Pantry's trouble, not your source's: …" (ask again, report it if it
+  repeats). A failed start leads with the database container's own error,
+  followed through `docker logs` while the CLI starts it, before the CLI
+  removes the container.
 - **One checkout, many Workers** — a checkout's `.env` serves every Worker
   standing in it: a second `shared` ask lands on that one database with its own
   lease, and the file goes back only when the last of them has gone. A Worker
@@ -34,6 +47,13 @@ answers the lease with the connect info.
 - **Putting away** — an idle shared instance stops after 30 minutes and its
   data goes after a day; an isolated one goes with its lease. A lease nobody
   renews for 30 minutes goes (Workers renews its standing holders every 10).
+  A removal is saved as `removing` before its folder is deleted, so a pass
+  interrupted midway is finished by the next one. Folders under `instances/`
+  no record names (left by a pass that never saved) are stopped with
+  `--no-backup` and removed, ten a pass. A database whose folder is already
+  gone is taken down by its project label (containers, and its volumes unless
+  its data is kept). A failure to put a database away is told once and drawn
+  on its row, not on every pass.
 - **Strays** — Supabase stacks Pantry did not start are listed with a Stop
   press (the person's; their data stays). Nothing is stopped automatically.
 

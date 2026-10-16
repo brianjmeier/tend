@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "../lib/managed-command";
 import { answerFor } from "../lib/request-pass";
-import { connectOf, contentPathsOf, createSupabaseDriver, DEFAULT_EXCLUDED, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
+import { connectOf, contentPathsOf, createSupabaseDriver, DEFAULT_EXCLUDED, migrationProblemOf, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
 
 const CONFIG = `project_id = "monorepo"
 
@@ -118,12 +118,16 @@ describe("the digest", () => {
 describe("the driver", () => {
 	const STATUS = JSON.stringify({ REST_URL: "http://127.0.0.1:55121/rest/v1", DB_URL: "postgresql://postgres:postgres@127.0.0.1:55122/postgres", PUBLISHABLE_KEY: "sb_publishable_x", SECRET_KEY: "sb_secret_y" });
 
-	const fake = (statusAnswers: number[], startFailure?: string) => {
+	type Fake = { status: number[]; startFailure: string | null; version: string; dbLogs: string | null };
+	const QUIET: Fake = { status: [], startFailure: null, version: "2.109.1", dbLogs: null };
+	const fake = ({ status: statusAnswers, startFailure, version, dbLogs }: Fake) => {
 		const calls: string[] = [];
 		const runner: ManagedCommandRunner = {
 			run: async (argv: readonly string[], _options?: ManagedCommandOptions) => {
 				calls.push(argv.join(" "));
-				if (argv[1] === "start" && startFailure !== undefined) return { exitCode: 1, stdout: "", stderr: startFailure };
+				if (argv[0] === "docker" && argv[1] === "logs") return dbLogs === null ? { exitCode: 1, stdout: "", stderr: "Error response from daemon: No such container" } : { exitCode: 0, stdout: "", stderr: dbLogs };
+				if (argv[1] === "--version") return { exitCode: 0, stdout: `${version}\n`, stderr: "" };
+				if (argv[1] === "start" && startFailure !== null) return { exitCode: 1, stdout: "", stderr: startFailure };
 				if (argv[1] === "status") {
 					const code = statusAnswers.shift() ?? 0;
 					return { exitCode: code, stdout: code === 0 ? STATUS : "", stderr: code === 0 ? "" : "not running" };
@@ -131,29 +135,43 @@ describe("the driver", () => {
 				if (argv[0] === "docker" && argv[1] === "ps" && argv.includes("--format")) {
 					return { exitCode: 0, stdout: "monorepo\trunning\nmonorepo\texited\npantry-1\trunning\nthe5322phv\trunning\n", stderr: "" };
 				}
+				if (argv[0] === "docker" && argv[1] === "volume" && argv[2] === "ls") return { exitCode: 0, stdout: "v1\nv2\n", stderr: "" };
 				if (argv[0] === "docker" && argv[1] === "ps") return { exitCode: 0, stdout: "c1\nc2\n", stderr: "" };
 				return { exitCode: 0, stdout: "", stderr: "" };
 			},
 		};
-		return { calls, driver: createSupabaseDriver(runner, { cli: "supabase", exclude: DEFAULT_EXCLUDED }) };
+		return { calls, driver: createSupabaseDriver(runner, { cli: "supabase", exclude: DEFAULT_EXCLUDED, wait: async () => {} }) };
 	};
 
 	test("a stopped instance is started without the heavy containers, pinned to restart=no, and read through status", async () => {
-		const { calls, driver } = fake([1, 0]);
+		const { calls, driver } = fake({ ...QUIET, status: [1, 0] });
 		expect(await driver.bringUp("/pantry/1", "pantry-1", { reset: false })).toEqual({
 			apiUrl: "http://127.0.0.1:55121", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55122/postgres", anonKey: "sb_publishable_x", serviceRoleKey: "sb_secret_y",
 		});
 		expect(calls).toEqual([
 			"supabase status -o json --workdir /pantry/1",
+			"supabase --version",
 			"supabase start -x studio,postgres-meta,mailpit,logflare,vector,imgproxy --workdir /pantry/1",
+			"docker logs --follow --tail 400 supabase_db_pantry-1",
 			"docker ps -a -q --filter label=com.supabase.cli.project=pantry-1",
 			"docker update --restart=no c1 c2",
 			"supabase status -o json --workdir /pantry/1",
 		]);
 	});
 
+	test("a CLI from before Mailpit leaves out its Inbucket instead, and the CLI is asked its version once", async () => {
+		const { calls, driver } = fake({ ...QUIET, status: [1, 0, 1, 0], version: "2.16.3" });
+		await driver.bringUp("/pantry/1", "pantry-1", { reset: false });
+		await driver.bringUp("/pantry/2", "pantry-2", { reset: false });
+		expect(calls.filter((call) => call.startsWith("supabase --version") || call.startsWith("supabase start"))).toEqual([
+			"supabase --version",
+			"supabase start -x studio,postgres-meta,inbucket,logflare,vector,imgproxy --workdir /pantry/1",
+			"supabase start -x studio,postgres-meta,inbucket,logflare,vector,imgproxy --workdir /pantry/2",
+		]);
+	});
+
 	test("a running instance of a new lease generation is reset, not restarted", async () => {
-		const { calls, driver } = fake([0, 0]);
+		const { calls, driver } = fake({ ...QUIET, status: [0, 0] });
 		await driver.bringUp("/pantry/1", "pantry-1", { reset: true });
 		expect(calls.filter((call) => call.startsWith("supabase"))).toEqual([
 			"supabase status -o json --workdir /pantry/1",
@@ -176,37 +194,68 @@ describe("the driver", () => {
 			`INSERT INTO supabase_migrations.schema_migrations(version, name, statements) VALUES($1, $2, $3) ${"-- statement ".repeat(200)}`,
 			RERUN,
 		].join("\n");
-		const { driver } = fake([1], stderr);
+		const { driver } = fake({ ...QUIET, status: [1], startFailure: stderr });
 		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false }).then(() => null, (error: Error) => error.message);
 		const told = answerFor({ refusal: `The database failed to start: ${failure}` });
 		expect(told).toEqual({ refusal: expect.stringContaining('Applying migration 20261014030926_the_5772_notification_subject_organization_stage1.sql... ERROR: duplicate key value violates unique constraint "schema_migrations_pkey" (SQLSTATE 23505) At statement: 0') });
 		expect(told).toEqual({ refusal: expect.not.stringContaining("Skipped") });
+		expect(told).toEqual({ refusal: expect.stringContaining("Your source is broken: fix it, then ask again; asking again without a fix fails the same way.") });
+	});
+
+	test("a start whose database dies leads with the database's own words, kept before the CLI removes it, and says Pantry is at fault", async () => {
+		const dbLogs = [
+			"2026-10-16 01:50:00.000 UTC [1] LOG:  starting PostgreSQL 17.6",
+			"2026-10-16 01:50:01.000 UTC [1] FATAL:  could not map anonymous shared memory: Cannot allocate memory",
+			"2026-10-16 01:50:01.000 UTC [1] LOG:  database system is shut down",
+		].join("\n");
+		const { calls, driver } = fake({ ...QUIET, status: [1], startFailure: ["Using workdir /pantry/1", "WARNING: The following container names are not valid to exclude: meta", ...PULLED, "supabase start is already running.", "supabase_db_pantry-1 container is not running: exited", RERUN].join("\n"), dbLogs });
+		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false }).then(() => "", (error: Error) => error.message);
+		expect(failure).toStartWith("The database said: 2026-10-16 01:50:01.000 UTC [1] FATAL:  could not map anonymous shared memory: Cannot allocate memory");
+		expect(failure).toEndWith("This is Pantry's trouble, not your source's: ask again, and report it if it repeats.");
+		expect(failure).not.toContain("WARNING");
+		expect(calls).toContain("docker logs --follow --tail 400 supabase_db_pantry-1");
 	});
 
 	test("a start that fails without an ERROR line tells the CLI's last words", async () => {
-		const { driver } = fake([1], ["Using workdir /pantry/1", ...PULLED, "supabase start is already running.", "supabase_db_pantry-1 container is not running: exited", RERUN].join("\n"));
+		const { driver } = fake({ ...QUIET, status: [1], startFailure: ["Using workdir /pantry/1", ...PULLED, "supabase start is already running.", "supabase_db_pantry-1 container is not running: exited", RERUN].join("\n") });
 		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false }).then(() => null, (error: Error) => error.message);
 		expect(answerFor({ refusal: `The database failed to start: ${failure}` })).toEqual({ refusal: expect.stringContaining("supabase start is already running. supabase_db_pantry-1 container is not running: exited") });
 	});
 
+	test("a source whose migrations share a version is told which files, why, and how to fix it", () => {
+		expect(migrationProblemOf(["20261001000000_init.sql", "20261014030926_the_5321_rename.sql", "20261014030926_the_5772_stage1.sql", "20261015120000_last.sql", "README.md"])).toBe(
+			"supabase/migrations has more than one migration with version 20261014030926: 20261014030926_the_5321_rename.sql and 20261014030926_the_5772_stage1.sql. " +
+			"Supabase records each version once in supabase_migrations.schema_migrations, so the second one fails with a duplicate key and the database never comes up. " +
+			"Give one of them a new, unused version newer than main's latest (the newest here is 20261015120000); a version older than main's latest is rejected by CI.",
+		);
+		expect(migrationProblemOf(["20261001000000_init.sql", "20261002000000_next.sql"])).toBeNull();
+	});
+
 	test("stopping keeps the data unless told otherwise", async () => {
-		const { calls, driver } = fake([]);
+		const { calls, driver } = fake(QUIET);
 		const kept = join(await supabaseDir(), "..");
 		const dropped = join(await supabaseDir(), "..");
-		await driver.stop(kept, { keepData: true });
-		await driver.stop(dropped, { keepData: false });
+		await driver.stop(kept, "pantry-1", { keepData: true });
+		await driver.stop(dropped, "pantry-2", { keepData: false });
 		expect(calls).toEqual([`supabase stop --workdir ${kept}`, `supabase stop --no-backup --workdir ${dropped}`]);
 	});
 
-	test("an instance whose workdir is already gone has nothing left to stop", async () => {
-		const { calls, driver } = fake([]);
-		await driver.stop("/pantry/gone", { keepData: false });
-		await driver.stop("/pantry/gone", { keepData: true });
-		expect(calls).toEqual([]);
+	test("an instance whose workdir is gone is taken down by its project's label: containers always, volumes unless its data is kept", async () => {
+		const { calls, driver } = fake(QUIET);
+		await driver.stop("/pantry/gone", "pantry-gone", { keepData: true });
+		await driver.stop("/pantry/gone", "pantry-gone", { keepData: false });
+		expect(calls).toEqual([
+			"docker ps -a -q --filter label=com.supabase.cli.project=pantry-gone",
+			"docker rm -f c1 c2",
+			"docker ps -a -q --filter label=com.supabase.cli.project=pantry-gone",
+			"docker rm -f c1 c2",
+			"docker volume ls -q --filter label=com.supabase.cli.project=pantry-gone",
+			"docker volume rm v1 v2",
+		]);
 	});
 
 	test("strays are the projects Pantry does not hold, counted; Stop stops their running containers and nothing else", async () => {
-		const { calls, driver } = fake([]);
+		const { calls, driver } = fake(QUIET);
 		expect(await driver.strays(new Set(["pantry-1"]))).toEqual([
 			{ project: "monorepo", containers: 2, running: 1 },
 			{ project: "the5322phv", containers: 1, running: 1 },

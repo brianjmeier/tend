@@ -2,6 +2,15 @@
 export const clip = (text: string, limit: number): string =>
 	text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 
+export const clipEnd = (text: string, limit: number): string =>
+	text.length <= limit ? text : `…${text.slice(-(limit - 1))}`;
+
+export const clipMiddle = (text: string, limit: number, head: number): string =>
+	text.length <= limit ? text : `${text.slice(0, head)}…${text.slice(-(limit - head - 1))}`;
+
+export const listOf = (names: readonly string[]): string =>
+	names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 export const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)} UTC`;

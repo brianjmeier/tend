@@ -14,7 +14,7 @@ test("a Pantry configured with only its machine and setup caps at 15 and exclude
 	expect(settings.machine).toBe("dev-example");
 	expect(settings.exclude).toEqual([...DEFAULT_EXCLUDED]);
 	expect(poolSettingsOf(settings).maxInstances).toBe(15);
-	const station = createPantryStation(settings, { now: () => 0, newId: () => "a", environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" }, commands: stationIoFixture().io.commands });
+	const station = createPantryStation(settings, { now: () => 0, newId: () => "a", environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" }, commands: stationIoFixture().io.commands, wait: stationIoFixture().io.wait });
 	expect(station.id).toBe("pantry");
 	expect(station.machine).toMatchObject({ transport: "ssh", host: "dev-example" });
 	expect(station.machine.agent).toBeUndefined();

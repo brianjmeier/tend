@@ -4,7 +4,7 @@ import { zellij } from "tend/terminals";
 
 
 import { stateRoot } from "./lib/private-state";
-import { createSupabaseDriver, prepareWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
+import { createSupabaseDriver, foldersIn, preflightOf, prepareWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
 import { createPantry, type Pantry } from "./pool";
 import { LEASE_SCENARIOS } from "./lease-policy";
 import { pantryCarriesOf, poolSettingsOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
@@ -23,6 +23,7 @@ export type PantryIo = {
 	readonly newId: () => string;
 	readonly environment: Readonly<Record<string, string | undefined>>;
 	readonly commands: StationIo["commands"];
+	readonly wait: StationIo["wait"];
 };
 
 export const createPantryStation = (settings: PantrySettings, io: PantryIo, workers = "workers") => {
@@ -33,11 +34,13 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 		if (pantry !== null) return pantry;
 		pantry = createPantry({
 			store: createPoolStore(root),
-			driver: createSupabaseDriver(io.commands(tend), { cli: settings.cli, exclude: settings.exclude }),
+			driver: createSupabaseDriver(io.commands(tend), { cli: settings.cli, exclude: settings.exclude, wait: io.wait }),
+			preflight: preflightOf,
 			digest: supabaseDigest,
 			prepare: prepareWorkdir,
 			removeWorkdir,
 			workdirOf: (instance) => stateRoot(io.environment, "pantry", "instances", instance),
+			foldersOnDisk: () => foldersIn(stateRoot(io.environment, "pantry", "instances")),
 			workers,
 			settings: pool,
 			newId: io.newId,

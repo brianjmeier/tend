@@ -17,6 +17,10 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const kit = requestTestKit({ stations: ["workers", "pantry", "backlog"], now: () => new Date(at).toISOString() });
 	const calls: string[] = [];
 	let failing: string | null = null;
+	let stopFailure: string | null = null;
+	let interruptAfterRemoval = false;
+	let interrupting = false;
+	const disk = new Set<string>();
 	const driver: SupabaseDriver = {
 		bringUp: async (workdir, project, { reset }) => {
 			calls.push(`up ${project}${reset ? " reset" : ""}`);
@@ -24,7 +28,10 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 			const port = 55_021 + Number(project.replace(/\D/g, "")) * 100;
 			return { apiUrl: `http://127.0.0.1:${port}`, dbUrl: `postgresql://postgres:postgres@127.0.0.1:${port + 1}/postgres`, anonKey: `anon-${project}`, serviceRoleKey: "service" } satisfies DatabaseConnect;
 		},
-		stop: async (workdir, { keepData }) => { calls.push(`stop ${workdir}${keepData ? "" : " --no-backup"}`); },
+		stop: async (workdir, _project, { keepData }) => {
+			calls.push(`stop ${workdir}${keepData ? "" : " --no-backup"}`);
+			if (stopFailure !== null) throw new Error(stopFailure);
+		},
 		strays: async (held) => strays.filter((stray) => !held.has(stray.project)),
 		stopProject: async (project) => { calls.push(`stop-project ${project}`); return 2; },
 	};
@@ -41,15 +48,34 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		withdraw: async ({ key }) => { memoryLine.splice(0, memoryLine.length, ...memoryLine.filter((waiting) => waiting !== key)); },
 	};
 	const deps: Parameters<typeof createPantry>[0] = {
-		store: { read: async () => structuredClone(state), write: async (next) => { state = structuredClone(next); } },
+		store: {
+			read: async () => structuredClone(state),
+			write: async (next) => {
+				if (interrupting) {
+					interrupting = false;
+					throw new Error("The daemon stopped.");
+				}
+				state = structuredClone(next);
+			},
+		},
 		driver,
+		preflight: async (source) => (source.includes("duplicate") ? "supabase/migrations has more than one migration with version 1." : null),
 		digest: async (source) => {
 			if (source.includes("missing")) throw new Error(`There is no supabase/config.toml at ${source}.`);
 			return `digest-of-${source.split("/").pop()}`;
 		},
-		prepare: async (_source, workdir, project, block) => { calls.push(`prepare ${project} block ${block}`); },
-		removeWorkdir: async (workdir) => { calls.push(`rm ${workdir}`); },
+		prepare: async (_source, workdir, project, block) => {
+			calls.push(`prepare ${project} block ${block}`);
+			disk.add(workdir.replace("/pantry/", ""));
+		},
+		removeWorkdir: async (workdir) => {
+			calls.push(`rm ${workdir}`);
+			disk.delete(workdir.replace("/pantry/", ""));
+			interrupting = interruptAfterRemoval;
+			interruptAfterRemoval = false;
+		},
 		workdirOf: (id) => `/pantry/${id}`,
+		foldersOnDisk: async () => [...disk],
 		workers: "workers",
 		settings: { ...DEFAULT_POOL_SETTINGS, ...settings },
 		newId: () => String(++minted),
@@ -86,7 +112,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const explain = (session: string, scenario: "as-listed" | "capacity-available", mode: LeaseMode = "shared") =>
 		pantry.explain({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }, leaseRequestId(mode, session), scenario);
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; } };
+	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[]) => { for (const id of ids) disk.add(id); } };
 };
 
 describe("explaining a lease", () => {
@@ -119,21 +145,18 @@ describe("explaining a lease", () => {
 		expect(w.outcomeOf("b")).toMatchObject({ state: "refused" });
 	});
 
-	test("a holder replacing its schema is explained against the same projected release used by placement", async () => {
+	test("a holder replacing its schema counts both databases against the cap, and explaining that does not move it", async () => {
 		const w = world({ maxInstances: 1 });
 		await w.ask("a", "schema-1");
-		const first = await w.granted("a");
-		if (first === undefined || first.state !== "settled") throw new Error("The first lease was not granted.");
-		const original = leasedOf(first.result);
+		await w.granted("a");
 		await w.kit.handle("workers").forget({ id: leaseRequestId("shared", "a") });
 		await w.ask("a", "schema-2");
 		const before = structuredClone(w.state());
-		expect(await w.explain("a", "as-listed")).toMatchObject({ phase: "placement", evaluation: { matched: "recycle" } });
+		expect(await w.explain("a", "as-listed")).toMatchObject({ phase: "placement", evaluation: { matched: "wait" } });
 		expect(w.state()).toEqual(before);
+		await w.pass();
 		expect(w.outcomeOf("a")).toEqual({ state: "pending" });
-		const replaced = await w.granted("a");
-		if (replaced === undefined || replaced.state !== "settled") throw new Error("The replacement lease was not granted.");
-		expect(leasedOf(replaced.result).instance).not.toBe(original.instance);
+		expect(w.state().leases.map((lease) => lease.instance)).toEqual(["1"]);
 	});
 
 	test("a matching shared database takes precedence over the capacity hold", async () => {
@@ -201,18 +224,44 @@ describe("a lease", () => {
 		expect(w.calls.filter((call) => call.startsWith("prepare")).map((call) => call.split(" block ")[1])).toEqual(["0", "1", "2"]);
 	});
 
-	test("asking again on the same schema answers the lease that stands and configures the clone again; another schema moves the holder", async () => {
+	test("asking again on the same schema answers the lease that stands and configures the clone again", async () => {
 		const w = world();
 		await w.ask("a", "schema-1");
 		const first = await w.granted("a");
 		await w.kit.handle("workers").forget({ id: leaseRequestId("shared", "a") });
 		await w.ask("a", "schema-1");
 		expect(await w.granted("a")).toMatchObject({ result: { lease: (first as { result: { lease: string } }).result.lease } });
+	});
+
+	test("asking on another schema keeps the database the holder works on until the new one is up, then lets the old one go", async () => {
+		const w = world();
+		await w.ask("a", "schema-1");
+		const first = (await w.granted("a")) as { result: { instance: string } };
 		await w.kit.handle("workers").forget({ id: leaseRequestId("shared", "a") });
 		await w.ask("a", "schema-2");
-		const moved = (await w.granted("a")) as { result: { instance: string } };
-		expect(moved.result.instance).not.toBe((first as { result: { instance: string } }).result.instance);
-		expect(w.state().leases.map((lease) => lease.instance)).toEqual([moved.result.instance]);
+		await w.pass();
+		await w.pass();
+		const [kept, coming] = w.state().leases.map((lease) => lease.instance);
+		expect(kept).toBe(first.result.instance);
+		expect(coming).not.toBe(first.result.instance);
+		await w.configure();
+		const draw = await w.pass();
+		expect(w.outcomeOf("a")).toMatchObject({ state: "settled", result: { instance: coming } });
+		expect(w.state().leases.map((lease) => lease.instance)).toEqual([coming]);
+		expect(draw.events[0]!.text).toBe("Released the database a name held: its holder moved to its new database.");
+	});
+
+	test("a new schema that fails to start leaves the holder its database, and the refusal says so", async () => {
+		const w = world();
+		await w.ask("a", "schema-1");
+		await w.granted("a");
+		await w.kit.handle("workers").forget({ id: leaseRequestId("shared", "a") });
+		w.fail("ERROR: the migration broke");
+		await w.ask("a", "schema-2");
+		await w.pass();
+		await w.pass();
+		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: "The database failed to start: ERROR: the migration broke You keep the database you hold." });
+		expect(w.state().leases.map((lease) => lease.instance)).toEqual(["1"]);
 	});
 
 	test("a clone Workers cannot configure, a schema that is missing, or a start that fails answers with the reason", async () => {
@@ -234,6 +283,15 @@ describe("a lease", () => {
 		await w.pass();
 		await w.pass();
 		expect(w.outcomeOf("c")).toMatchObject({ state: "refused", refusal: "The database failed to start: docker: Cannot connect to the Docker daemon" });
+	});
+
+	test("a source that cannot come up is refused at once as the source's to fix, and no database is started for it", async () => {
+		const w = world();
+		await w.ask("a", "schema-duplicate");
+		await w.pass();
+		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: "supabase/migrations has more than one migration with version 1. Your source is broken: fix it, then ask again; asking again without a fix fails the same way." });
+		expect(w.calls).toEqual([]);
+		expect(w.state().instances).toEqual([]);
 	});
 
 	test("only Workers asks Pantry for databases, and Pantry reads no other kind", async () => {
@@ -342,6 +400,54 @@ describe("putting away what nobody holds", () => {
 		await w.pass();
 		expect(w.calls.slice(-2)).toEqual(["stop /pantry/1 --no-backup", "rm /pantry/1"]);
 		expect(w.state().instances).toEqual([]);
+	});
+
+	test("a pass stopped after it deleted a database's folder has already recorded the removal, and the next activation finishes it once", async () => {
+		const w = world();
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		await w.release("a");
+		w.interruptAfterRemoval();
+		await expect(w.pass()).rejects.toThrow("The daemon stopped.");
+		expect(w.state().leases).toEqual([]);
+		expect(w.state().instances).toMatchObject([{ id: "1", state: "removing" }]);
+		const draw = await w.reload().pass();
+		expect(w.state().instances).toEqual([]);
+		expect(w.calls.slice(-4)).toEqual(["stop /pantry/1 --no-backup", "rm /pantry/1", "stop /pantry/1 --no-backup", "rm /pantry/1"]);
+		expect(draw.events.map((event) => event.text).filter((text) => text.startsWith("Removed"))).toEqual(["Removed the isolated database on :55121 and its data."]);
+	});
+
+	test("a removal that keeps failing is told once and drawn on its database, then goes when it can", async () => {
+		const w = world();
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		await w.release("a");
+		w.failStop("supabase stop exited with status 1. Cannot connect to the Docker daemon.");
+		await w.pass();
+		await w.pass();
+		const draw = await w.pass();
+		expect(draw.events.map((event) => event.text).filter((text) => text.startsWith("Could not"))).toEqual(["Could not put away the isolated database on :55121: supabase stop exited with status 1. Cannot connect to the Docker daemon."]);
+		expect(draw.instances).toMatchObject([{ id: "1", state: "removing", error: "supabase stop exited with status 1. Cannot connect to the Docker daemon." }]);
+		w.failStop(null);
+		await w.pass();
+		expect(w.state().instances).toEqual([]);
+	});
+
+	test("folders no database record names, left by a pass that never saved, are stopped and removed a few at a time", async () => {
+		const w = world();
+		await w.ask("a", "schema-1");
+		await w.granted("a");
+		w.leaveFolders(Array.from({ length: 12 }, (_, index) => `left-${index}`));
+		await w.pass();
+		expect(w.calls.filter((call) => call.startsWith("rm "))).toEqual(Array.from({ length: 10 }, (_, index) => `rm /pantry/left-${index}`));
+		expect(w.calls).toContain("stop /pantry/left-0 --no-backup");
+		const draw = await w.pass();
+		expect(w.calls.filter((call) => call.startsWith("rm "))).toHaveLength(12);
+		expect(draw.events.map((event) => event.text).filter((text) => text.startsWith("Removed") && text.includes("folder"))).toEqual([
+			"Removed 2 database folders no record named, and their data.",
+			"Removed 10 database folders no record named, and their data.",
+		]);
+		expect(w.state().instances).toHaveLength(1);
 	});
 
 	test("what happened reads by who held each database and its port, never by an id", async () => {

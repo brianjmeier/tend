@@ -14,7 +14,7 @@ const SHAPE = "Pantry's pool.json does not read as Pantry's record; fix or remov
 
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isMode = (value: unknown): boolean => value === "shared" || value === "isolated";
-const isState = (value: unknown): boolean => value === "starting" || value === "ready" || value === "stopped" || value === "failed";
+const isState = (value: unknown): boolean => value === "starting" || value === "ready" || value === "stopped" || value === "failed" || value === "removing";
 
 const isInstance = (value: unknown): value is Instance =>
 	isRecord(value) && isWord(value.id) && isWord(value.digest) && isMode(value.mode) && Number.isSafeInteger(value.block) &&

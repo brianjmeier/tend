@@ -1,6 +1,8 @@
 
 import type { StationRequest, StationProps, Tend } from "tend";
 
+import { clipMiddle } from "./text";
+
 type Verbs = Pick<Tend["requests"], "open" | "settle" | "forget" | "list">;
 
 export type RequestPass = {
@@ -18,11 +20,12 @@ export type Held<I, R = unknown> = Omit<StationRequest, "input" | "outcome"> & {
 export type Answer<R> = { result: R } | { refusal: string };
 
 const REFUSAL_MAX = 1000;
+const REFUSAL_HEAD = 300;
 
 export const answerFor = <R>(answer: Answer<R>): { result: R } | { refusal: string } => {
 	if (!("refusal" in answer)) return { result: answer.result };
 	const line = answer.refusal.replace(/\s*[\r\n\u0085\u2028\u2029]+\s*/g, " ").trim() || "Refused.";
-	return { refusal: line.length <= REFUSAL_MAX ? line : `${line.slice(0, REFUSAL_MAX - 1)}…` };
+	return { refusal: clipMiddle(line, REFUSAL_MAX, REFUSAL_HEAD) };
 };
 
 export const isStillPending = async (verbs: Verbs, id: string): Promise<boolean> => {

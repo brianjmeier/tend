@@ -2,6 +2,7 @@ import type { KitTimers } from "tend/kit";
 import { cautiousGitHubRunner, type GitHubCommandService } from "./github-service";
 import { routedGitHubRunner } from "./github-requests";
 import { isRecord } from "./decode";
+import { clip, clipEnd } from "./text";
 import type { Tend } from "tend";
 
 export type ManagedCommandResult = {
@@ -33,6 +34,16 @@ export interface ManagedCommandHost {
 	}): Promise<T>;
 }
 
+const CAUSE_MAX = 800;
+const ERROR_LINE = /^(error|fatal)\b/i;
+
+export const causeOf = (stderr: string): string => {
+	const lines = stderr.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+	const errorAt = lines.findIndex((line) => ERROR_LINE.test(line));
+	if (errorAt !== -1) return clip(lines.slice(Math.max(0, errorAt - 1)).join("\n"), CAUSE_MAX);
+	return clipEnd(lines.join("\n"), CAUSE_MAX);
+};
+
 export const runChecked = async (
 	runner: ManagedCommandRunner,
 	argv: readonly string[],
@@ -40,12 +51,8 @@ export const runChecked = async (
 ): Promise<string> => {
 	const result = await runner.run(argv, options);
 	if (result.exitCode !== 0) {
-		const detail = result.stderr.trim().slice(0, 2_000);
-		throw new Error(
-			`${argv[0] ?? "command"} exited with status ${result.exitCode}.${
-				detail.length === 0 ? "" : ` ${detail}`
-			}`,
-		);
+		const cause = causeOf(result.stderr);
+		throw new Error(`${argv[0] ?? "command"} exited with status ${result.exitCode}.${cause.length === 0 ? "" : ` ${cause}`}`);
 	}
 	return result.stdout;
 };

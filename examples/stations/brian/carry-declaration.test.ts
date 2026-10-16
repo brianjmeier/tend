@@ -12,7 +12,7 @@ const temps: string[] = []
 afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: true, force: true }) })
 const temp = (): string => { const path = realpathSync(mkdtempSync(join(tmpdir(), "tend-carry-declaration-"))); temps.push(path); return path }
 
-const io = { now: () => 0, newId: () => "a", environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" }, commands: stationIoFixture().io.commands }
+const io = { now: () => 0, newId: () => "a", environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" }, commands: stationIoFixture().io.commands, wait: stationIoFixture().io.wait }
 const manifestText = readFileSync(join(import.meta.dir, ".tend-carry"), "utf8")
 
 test("Pantry declares the setup carry from its settings: the setup root to the setup slot, conflicts asked of the station its settings name", () => {

@@ -29,6 +29,15 @@ export const hasCode = (error: unknown, code: string): boolean =>
 
 export const isMissing = (error: unknown): boolean => hasCode(error, "ENOENT");
 
+export const whenMissing = async <T>(read: Promise<T>, missing: T): Promise<T> => {
+	try {
+		return await read;
+	} catch (error) {
+		if (isMissing(error)) return missing;
+		throw error;
+	}
+};
+
 const ownedByCurrentUser = (uid: number): boolean => {
 	const expected = process.getuid?.();
 	return expected === undefined || uid === expected;

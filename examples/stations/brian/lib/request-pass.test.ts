@@ -48,4 +48,12 @@ describe("what a station does not read", () => {
 		expect(answerFor({ refusal: "No machine\n  is free." })).toEqual({ refusal: "No machine is free." });
 		expect(answerFor({ result: { slot: "a" } })).toEqual({ result: { slot: "a" } });
 	});
+
+	test("a refusal too long for one line keeps what failed and how it ended", () => {
+		const { refusal } = answerFor({ refusal: `The database failed to start: ${"pulling ".repeat(300)}ERROR: the migration failed.` }) as { refusal: string };
+		expect(refusal).toStartWith("The database failed to start: pulling");
+		expect(refusal).toEndWith("ERROR: the migration failed.");
+		expect(refusal).toContain("…");
+		expect(refusal.length).toBe(1_000);
+	});
 });

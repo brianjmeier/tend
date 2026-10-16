@@ -10,7 +10,7 @@ export type DrawnLease = { id: string; holder: string; name: string; station: st
 export type DrawnInstance = {
 	id: string;
 	mode: LeaseModeDrawn;
-	state: "starting" | "ready" | "stopped" | "failed";
+	state: "starting" | "ready" | "stopped" | "failed" | "removing";
 	block: number;
 	dirty: boolean;
 	digest: string;
