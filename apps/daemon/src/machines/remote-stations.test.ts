@@ -111,6 +111,28 @@ for (const failureAt of ["sync", "activate"] as const) for (const publicationSyn
   await coordinator.stop()
 })
 
+test("a burst of re-arms for one reason is one log line; a new reason or a later burst is another", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const lines: string[] = []
+  const coordinator = createRemoteStationCoordinator({ clock, log: { info: line => { lines.push(line) } }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
+    merger: createSnapshotMerger({ local: empty }),
+    gateway: { resolve: async () => { throw new Error("no machine in this fixture") }, stop: async () => {} },
+    collectFiles: async () => [],
+  })
+  coordinator.rearm("sign-in")
+  coordinator.rearm("sign-in")
+  coordinator.rearm("sign-in")
+  coordinator.rearm("wake")
+  await clock.advance(1_000)
+  coordinator.rearm("wake")
+  expect(lines).toEqual([
+    "[tend] connections re-armed (sign-in): 0 machine(s) start their redial over.",
+    "[tend] connections re-armed (wake): 0 machine(s) start their redial over.",
+    "[tend] connections re-armed (wake): 0 machine(s) start their redial over.",
+  ])
+  await coordinator.stop()
+})
+
 for (const publicationSync of [true, false] as const) test(`unavailable coordinator connection with publication=${publicationSync} has the expected outcome`, async () => {
   const machineId = "brian@dev.internal"
   let deployments = 0

@@ -62,6 +62,7 @@ import type {
   RemoteMachineGateway,
   RemoteMachineHandle,
 } from "./remote-station-types"
+
 export type {
   RemoteStationInput,
   RemoteMachineGateway,
@@ -91,6 +92,8 @@ import { decodeMachineSealBinding, type MachineSealBinding, type MachineSealBind
 import { deriveArtifactGeneration } from "./artifact-generation"
 import { createManagedClientAdmission, type ManagedClientFence } from "./managed-client-admission"
 import { ManagedPhoneActivationDeferred } from "./managed-phone-activation"
+
+const REARM_LOG_COALESCE_MS = 1_000
 
 type ManagedPhoneOutcome = "off" | "inert" | "ready" | "deferred"
 
@@ -1039,6 +1042,7 @@ export const createRemoteStationCoordinator = (options: {
     machines.get(refused.machineId)?.snapshots.setCondition(stationId, "reload-failing", null)
   }
   let stopped = false
+  let lastRearm: { readonly reason: RearmReason; readonly at: number } | undefined
   let shutdownDrain: Promise<void> | undefined
   const readyCompletion = Promise.withResolvers<void>()
   const ready = readyCompletion.promise
@@ -2002,7 +2006,11 @@ export const createRemoteStationCoordinator = (options: {
     }, async () => undefined),
     rearm: (reason) => {
       if (stopped) return
-      defaultReport(`[tend] connections re-armed (${reason}): ${machines.size} machine(s) start their redial over.`)
+      const at = options.clock.now()
+      if (lastRearm?.reason !== reason || at - lastRearm.at >= REARM_LOG_COALESCE_MS) {
+        lastRearm = { reason, at }
+        options.log.info(`[tend] connections re-armed (${reason}): ${machines.size} machine(s) start their redial over.`)
+      }
       for (const { supervisor } of machines.values()) supervisor.rearm()
     },
     machineForStation: (stationId) => ownership.get(stationId)?.machine.id,
