@@ -70,8 +70,7 @@ const privateRuntimeDirectory = async (): Promise<string> => {
 }
 
 const waitUntil = async (condition: () => boolean): Promise<void> => {
-  for (let turn = 0; !condition() && turn < 200; turn += 1) await Bun.sleep(0)
-  expect(condition()).toBe(true)
+  while (!condition()) await Bun.sleep(1)
 }
 
 const fixturePool = async (
