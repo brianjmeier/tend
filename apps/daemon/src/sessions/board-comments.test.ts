@@ -96,7 +96,7 @@ const openWorld = async (directory?: string): Promise<World> => {
   let minute = 0
   let minted = 0
   const mintId = () => `bc-${++minted}`
-  const boards = createSessionBoards({ writer, now: () => at(minute), mintId })
+  const boards = createSessionBoards({ writer, now: () => at(minute), mintId, capturePages: async () => new Map() })
   const daemonComments = createBoardComments({
     writer,
     instant: () => at(minute).toISOString(),

@@ -63,6 +63,7 @@ import {
 import { pageRemovalsOf, type PageReport } from "../../../../packages/boards/src/page-policy"
 import { boardToImage } from "../boards/board-image"
 import { pageTextFaces } from "../boards/page-text"
+import type { PageCaptures } from "../boards/page-captures"
 import type { PageFace } from "../../../../packages/boards/src/board-page-face"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { isPerson } from "../transport/caller"
@@ -989,6 +990,7 @@ export const createSessionBoards = (options: {
   writer: StateWriter
   now: () => Date
   mintId: () => string
+  capturePages: PageCaptures["capture"]
 }): SessionBoards => {
   const { writer, now, mintId } = options
 
@@ -1190,9 +1192,11 @@ export const createSessionBoards = (options: {
       }
       assertMayLook(boardId)
       if (asImage) {
+        const shots = await options.capturePages(owner, boardId, board.shapes.flatMap((shape) => (shape.kind === "html" ? [shape.id] : [])))
         const pages: Record<string, PageFace["kind"]> = {}
         const image = await boardToImage(board, (page) => {
-          const face = pageTextFaces(page)
+          const shot = shots.get(page.id)
+          const face: PageFace = shot === undefined ? pageTextFaces(page) : { kind: "captured", ...shot }
           pages[page.id] = face.kind
           return face
         })

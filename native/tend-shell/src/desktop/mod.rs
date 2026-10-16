@@ -35,6 +35,8 @@ mod launch_agent;
 #[deny(clippy::let_underscore_must_use)]
 mod machine_file_link;
 #[deny(clippy::let_underscore_must_use)]
+mod page_capture;
+#[deny(clippy::let_underscore_must_use)]
 mod preferences;
 #[deny(clippy::let_underscore_must_use)]
 mod rearm;
@@ -935,6 +937,7 @@ pub fn run() {
             native_google_cloud_login,
             machine_file_link::native_open_machine_file,
             native_set_zoom,
+            page_capture::native_capture_page,
             native_directory_suggestions,
             updates::native_update_state,
             updates::native_update_check,

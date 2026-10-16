@@ -1,5 +1,6 @@
 
 import { decodeDeleteArchivedReceipt } from "../../../protocol/src/archive-delete-wire"
+import { decodePageCaptureAsk, type TendBoardCapturesPort } from "../../../protocol/src/page-capture-wire"
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
 import { uploadMachineFile } from "../../../protocol/src/machine-file-upload"
 import { encodeBase64 } from "../../../protocol/src/frames"
@@ -423,6 +424,7 @@ export interface ProcedurePorts {
   readonly boardArchive: TendClientPort["boardArchive"]
   readonly boardComments: TendBoardCommentsPort
   readonly presence: TendBoardPresencePort
+  readonly boardCaptures: TendBoardCapturesPort
   readonly sessions: TendClientPort["sessions"]
   readonly machineFiles: TendClientPort["machineFiles"]
   readonly chatVerbs: ChatVerbs
@@ -523,6 +525,12 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       present: async (input) => decodeViewerFace(await call("boards.present", input), input.viewer),
       absent: async (input) => {
         await call("boards.absent", input)
+      },
+    },
+    boardCaptures: {
+      listen: async ({ holder, board }, signal) => decodePageCaptureAsk(await call("boards.capture.listen", { ...holder, board }, signal)),
+      answer: async ({ holder, ask, pages }) => {
+        await call("boards.capture.answer", { ...holder, ask, pages })
       },
     },
     sessions: {

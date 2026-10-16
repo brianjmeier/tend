@@ -6,6 +6,8 @@ import type { MachineFileLinkPort } from "../../../../packages/renderer/src/plat
 import type { NativeAppearancePort, TendAppearance } from "../../../../packages/renderer/src/platform/appearance"
 import type { DirectorySuggestionsPort } from "../../../../packages/renderer/src/platform/directory-suggestions"
 import type { BoardZoomPort } from "../../../../packages/renderer/src/boards/use-board-zoom"
+import type { PageCapturePort } from "../../../../packages/renderer/src/boards/page-capture"
+import type { PageCaptureShot } from "../../../../packages/protocol/src/page-capture-wire"
 import type { GoogleCloudAuthenticationPort } from "../../../../packages/renderer/src/platform/google-cloud-authentication"
 
 export const createTauriGoogleCloudAuthenticationPort = (): GoogleCloudAuthenticationPort => ({
@@ -41,4 +43,8 @@ export const createTauriDirectorySuggestionsPort =
 
 export const createTauriBoardZoomPort = (): BoardZoomPort => ({
   apply: (factor) => invoke("native_set_zoom", { factor }),
+})
+
+export const createTauriPageCapturePort = (): PageCapturePort => ({
+  capture: (rect) => invoke<PageCaptureShot>("native_capture_page", { rect }),
 })

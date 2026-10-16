@@ -1,5 +1,6 @@
 
 import type { BoardRecord } from "../../boards/src/board-geometry"
+import type { TendBoardCapturesPort } from "./page-capture-wire"
 import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { CredentialListing } from "./credentials-wire"
@@ -626,6 +627,7 @@ export interface TendClientPort {
   readonly boardArchive: TendBoardArchivePort
   readonly boardComments: TendBoardCommentsPort
   readonly presence: TendBoardPresencePort
+  readonly boardCaptures: TendBoardCapturesPort
   readonly releaseStation: (stationId: string) => Promise<void>
   readonly restartStation: (stationId: string) => Promise<void>
   readonly listStations: () => Promise<TendStationCatalog>
@@ -695,6 +697,7 @@ export interface FakeTendClientOptions {
   readonly boardArchive?: TendBoardArchivePort
   readonly boardComments?: TendBoardCommentsPort
   readonly presence?: TendBoardPresencePort
+  readonly boardCaptures?: TendBoardCapturesPort
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
   readonly machineFiles?: TendMachineFilesPort
@@ -802,6 +805,11 @@ const presenceUnavailable: TendBoardPresencePort = {
   absent: () => Promise.resolve(),
 }
 
+const boardCapturesUnavailable: TendBoardCapturesPort = {
+  listen: noDaemon,
+  answer: noDaemon,
+}
+
 const agentsUnavailable: TendAgentsPort = {
   policy: noDaemon,
   configure: noDaemon,
@@ -884,6 +892,7 @@ export const createFakeTendClient = (
     boardArchive: options.boardArchive ?? boardArchiveUnavailable,
     boardComments: options.boardComments ?? boardCommentsUnavailable,
     presence: options.presence ?? presenceUnavailable,
+    boardCaptures: options.boardCaptures ?? boardCapturesUnavailable,
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
     machineFiles: options.machineFiles ?? machineFilesUnavailable,

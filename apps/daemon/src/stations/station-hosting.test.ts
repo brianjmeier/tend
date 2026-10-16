@@ -6557,7 +6557,7 @@ export default defineStation({
     const { stationsRoot, writer, host } = await openWorld()
     await writeStationDirectory(stationsRoot, "workers", staticStationSource("workers", "Workers"))
     await host.tick()
-    await createSessionBoards({ writer, now: () => new Date(), mintId: () => "bc-test" }).patch(
+    await createSessionBoards({ writer, now: () => new Date(), mintId: () => "bc-test", capturePages: async () => new Map() }).patch(
       { station: "workers", board: "plan", create: true, ops: [{ op: "add", shape: boardRect("parser") }] },
       { kind: "user" },
     )
@@ -6575,7 +6575,7 @@ export default defineStation({
     const world = await openWorld()
     await writeStationDirectory(world.stationsRoot, "workers", staticStationSource("workers", "Workers"))
     await world.host.tick()
-    await createSessionBoards({ writer: world.writer, now: () => new Date(), mintId: () => "bc-test" }).patch(
+    await createSessionBoards({ writer: world.writer, now: () => new Date(), mintId: () => "bc-test", capturePages: async () => new Map() }).patch(
       { station: "workers", board: "plan", create: true, ops: [{ op: "add", shape: boardRect("parser") }] },
       { kind: "user" },
     )

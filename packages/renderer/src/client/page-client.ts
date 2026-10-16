@@ -662,6 +662,7 @@ export const createPageTendClient = (
     boardArchive: ports.boardArchive,
     boardComments: ports.boardComments,
     presence: ports.presence,
+    boardCaptures: ports.boardCaptures,
     sessions: ports.sessions,
     machineFiles: ports.machineFiles,
     attachment,

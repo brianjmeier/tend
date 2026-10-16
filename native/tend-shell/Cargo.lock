@@ -4358,6 +4358,7 @@ version = "0.0.1-alpha.109"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
+ "block2",
  "bytes",
  "flate2",
  "futures-util",
@@ -4369,6 +4370,9 @@ dependencies = [
  "minisign",
  "objc2",
  "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-web-kit",
  "p256",
  "portable-pty",
  "rand_core 0.6.4",

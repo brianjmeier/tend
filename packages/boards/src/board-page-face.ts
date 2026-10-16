@@ -21,7 +21,7 @@ export type PageFaces = (page: BoardPage) => PageFace
 
 export const PAGE_FACE_STAMP: Readonly<Record<PageFace["kind"], string>> = {
   captured: "as the app shows it",
-  text: "its text only: no app has this board open",
+  text: "its text only: no Tend app shows this page whole",
 }
 
 export type PageReserve = { readonly top: number; readonly bottom: number }

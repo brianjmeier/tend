@@ -1,4 +1,5 @@
 import { drawingLayers } from "./drawing-layer"
+import { usePageCaptures } from "./page-capture"
 import { dragRegion, type RegionDrag } from "./region-drag"
 import { boardAnchorParts, boardPageOrigin, lineAnchorPages, pageIds, sameElementAnchor, type BoardAnchorMeasure } from "../../../boards/src/board-anchors"
 
@@ -1889,6 +1890,20 @@ export function BoardCanvas({
     composerStood.current = standing
   }, [composer])
   const stored = activeId === undefined ? undefined : (boardFrom(boards, activeId) ?? (activeId === wanted ? EMPTY_BOARD : undefined))
+  usePageCaptures({
+    captures: client.boardCaptures,
+    holder: address,
+    board: "session" in address && address.session === "" ? undefined : activeId,
+    rectOf: (page) => {
+      const layer = [...svg.current?.querySelectorAll<HTMLElement>("[data-page-frame]") ?? []].find((held) => held.dataset.pageFrame === page)
+      const room = surface.current?.getBoundingClientRect()
+      if (layer === undefined || room === undefined || layer.classList.contains("invisible") || document.visibilityState !== "visible") return undefined
+      const box = layer.getBoundingClientRect()
+      const whole = box.width >= 1 && box.height >= 1 && box.left >= room.left && box.top >= room.top && box.right <= room.right && box.bottom <= room.bottom
+      return whole ? { x: box.left, y: box.top, width: box.width, height: box.height } : undefined
+    },
+    timers: useTimers(),
+  })
   const ownFace = useBoardPresence({
     presence: client.presence,
     session: "session" in address ? address.session : "",

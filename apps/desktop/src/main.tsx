@@ -7,6 +7,7 @@ import {
   createTauriExternalLinkPort,
   createTauriMachineFileLinkPort,
   createTauriBoardZoomPort,
+  createTauriPageCapturePort,
   createTauriGoogleCloudAuthenticationPort,
 } from "./adapters/capabilities"
 import { TendApp } from "../../../packages/renderer/src/app/App"
@@ -26,6 +27,7 @@ import { installMachineFileLinkPort } from "../../../packages/renderer/src/platf
 import { createTauriMainWindowVisibilityPort } from "./adapters/main-window-visibility"
 import { installScreenMark } from "../../../packages/kit/src/screen"
 import { installBoardZoomPort } from "../../../packages/renderer/src/boards/use-board-zoom"
+import { installPageCapturePort } from "../../../packages/renderer/src/boards/page-capture"
 import { installUpdatesPort } from "../../../packages/renderer/src/platform/updates"
 import { createTauriUpdatesPort, tauriUpdateDependencies } from "./adapters/updates"
 import { invoke } from "@tauri-apps/api/core"
@@ -59,6 +61,7 @@ installUpdatesPort(createTauriUpdatesPort(tauriUpdateDependencies(async line => 
 })))
 
 installBoardZoomPort(createTauriBoardZoomPort())
+installPageCapturePort(createTauriPageCapturePort())
 
 const mainWindowVisibility = createTauriMainWindowVisibilityPort()
 

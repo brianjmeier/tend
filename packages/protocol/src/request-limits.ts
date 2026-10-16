@@ -5,10 +5,13 @@ export const MACHINE_UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024
 export const MACHINE_UPLOAD_REQUEST_BODY_BOUND = Math.ceil(MACHINE_UPLOAD_CHUNK_BYTES / 3) * 4 + REQUEST_BODY_BOUND
 const JSON_STRING_MAX_EXPANSION = 6
 export const CONVERSATION_DRAFT_REQUEST_BODY_BOUND = REQUEST_BODY_BOUND + CONVERSATION_DRAFT_MAX_BYTES * JSON_STRING_MAX_EXPANSION
+export const PAGE_CAPTURE_MAX_BYTES = 768 * 1024
+export const PAGE_CAPTURE_REQUEST_BODY_BOUND = Math.ceil(PAGE_CAPTURE_MAX_BYTES / 3) * 4 + REQUEST_BODY_BOUND
 export const requestBodyBound = (method: string, path: string): number => {
   if (method !== "POST") return REQUEST_BODY_BOUND
   if (path === "/v1/rpc/machines.upload.append") return MACHINE_UPLOAD_REQUEST_BODY_BOUND
   if (path === "/v1/rpc/sessions.draft") return CONVERSATION_DRAFT_REQUEST_BODY_BOUND
+  if (path === "/v1/rpc/boards.capture.answer") return PAGE_CAPTURE_REQUEST_BODY_BOUND
   return REQUEST_BODY_BOUND
 }
 

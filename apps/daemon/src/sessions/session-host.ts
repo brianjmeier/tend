@@ -24,6 +24,7 @@ import {
 } from "./session-boards"
 import { createBoardComments, type BoardComments } from "./board-comments"
 import { createBoardPresence, type BoardPresence } from "./board-presence"
+import { createPageCaptures, PAGE_CAPTURE_ANSWER_MS, PAGE_CAPTURE_GRACE_MS, PAGE_CAPTURE_LISTEN_MS, type PageCaptures } from "../boards/page-captures"
 import type {
   RunRecord,
   SessionRecord,
@@ -515,6 +516,7 @@ export type SessionHost = {
   boards: SessionBoards
   boardComments: BoardComments
   presence: BoardPresence
+  captures: PageCaptures
   wireHosting(port: HostingPort): void
   wireConversations(custody: ConversationCustody): void
   /** The working folders a reveal names a file in. */
@@ -671,7 +673,8 @@ export const createSessionHost = (options: {
   drainMail = () => mail.drain()
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
   const mintCommentId = () => `bc-${randomId().replaceAll("-", "").slice(0, 12)}`
-  const boards = createSessionBoards({ writer, now: () => new Date(options.clock.now()), mintId: mintCommentId })
+  const captures = createPageCaptures({ scope, clock: options.clock, mintId: () => `capture-${randomId()}`, listenMs: PAGE_CAPTURE_LISTEN_MS, answerMs: PAGE_CAPTURE_ANSWER_MS, graceMs: PAGE_CAPTURE_GRACE_MS })
+  const boards = createSessionBoards({ writer, now: () => new Date(options.clock.now()), mintId: mintCommentId, capturePages: captures.capture })
   const boardComments = createBoardComments({ writer, instant: () => new Date(options.clock.now()).toISOString(),
     mintMessageId: () => `msg-${randomId().slice(0, 13)}`,
   })
@@ -3595,6 +3598,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     boards,
     boardComments,
     presence,
+    captures,
     verbsFor: (stationId, lease): SessionVerbs => ({
       send: (input, running) =>
         mail.send(input, { kind: "station", stationId, running }, lease),

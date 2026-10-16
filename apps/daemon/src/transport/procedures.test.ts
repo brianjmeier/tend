@@ -280,6 +280,21 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("boards.capture.listen and boards.capture.answer are the person's app's alone, and an answer is a base64 PNG per page", async () => {
+    const { writer, procedures } = await openWorld({})
+    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
+    await expect(procedures["boards.capture.listen"]({ session: "s-1", board: "plan" }, agent)).rejects.toThrow(/cannot reach that procedure/)
+    await expect(procedures["boards.capture.answer"]({ ask: "a", pages: {} }, agent)).rejects.toThrow(/cannot reach that procedure/)
+    const leaving = new AbortController()
+    leaving.abort()
+    expect(await procedures["boards.capture.listen"]({ session: "s-1", board: "plan" }, { signal: leaving.signal })).toEqual({ ask: null })
+    await expect(procedures["boards.capture.listen"]({ session: "s-1", board: "plan", extra: 1 })).rejects.toThrow(/does not know the key "extra"/)
+    expect(await procedures["boards.capture.answer"]({ ask: "gone", pages: { doc: { png: "iVBORw0KGgo=", width: 744, height: 900 } } })).toEqual({})
+    await expect(procedures["boards.capture.answer"]({ ask: "gone", pages: { doc: { png: "<svg>", width: 744, height: 900 } } })).rejects.toThrow(/not a base64 PNG/)
+    await expect(procedures["boards.capture.answer"]({ ask: "gone", pages: { doc: { png: "iVBORw0KGgo=", width: 0, height: 900 } } })).rejects.toThrow(/width is a whole number/)
+    await runtime.dispose(); await writer.close()
+  })
+
   test("updates.status reads back the line the desktop last reported, to anyone, and is listed as a read for the user and for agents", async () => {
     const { writer, procedures } = await openWorld({ updateLine: createUpdateLine() })
     const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }

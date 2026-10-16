@@ -12,8 +12,13 @@ import { createFakeTendClient, type TendBoardCommentsPort, type TendBoardSession
 import { BoardCanvas } from "./BoardCanvas"
 import { PIN_PX } from "./board-comment-layout"
 import { bridgedPages, type PageLayout } from "../../test-support/page-frames"
+import { installPageCapturePort } from "./page-capture"
+import type { TendBoardCapturesPort } from "../../../protocol/src/page-capture-wire"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  installPageCapturePort(undefined)
+})
 
 const CHOSEN_ID = expect.stringMatching(/^bc-test-root-\d+-id-\d+$/)
 
@@ -700,6 +705,33 @@ describe("an HTML page on the board (D4)", () => {
     const order = (shape: string) => layer.compareDocumentPosition(view.container.querySelector(`[data-shape="${shape}"]`)!)
     expect(order("under") & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
     expect(order("over") & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test("asked by the daemon for its look, the board captures a page shown whole on its sheet at its place on screen, and answers without a page cut by the sheet's edge", async () => {
+    const taken: unknown[] = []
+    installPageCapturePort({ capture: async (rect) => { taken.push(rect); return { png: "iVBORw0KGgo=", width: 600, height: 400 } } })
+    const asks: ((ask: { ask: string; pages: string[] } | null) => void)[] = []
+    const answers: unknown[] = []
+    const boardCaptures: TendBoardCapturesPort = {
+      listen: (_input, signal) => new Promise((resolve) => { asks.push(resolve); signal.addEventListener("abort", () => resolve(null), { once: true }) }),
+      answer: async (input) => { answers.push(input) },
+    }
+    const board: BoardRecord = { name: "review", revision: 3, shapes: [
+      { id: "page", kind: "html", x: 400, y: 0, w: 600, h: 400, html: "<h1 id='t'>Title</h1>" },
+      { id: "wide", kind: "html", x: 1100, y: 0, w: 600, h: 400, html: "<p>Cut</p>" },
+    ] }
+    const client = createFakeTendClient({ status: "ready" } as never, { boardCaptures })
+    const { view, svg } = open({ client, calls: world().calls }, board)
+    const rect = (left: number, top: number, width: number, height: number) => () => ({ x: left, y: top, left, top, width, height, right: left + width, bottom: top + height, toJSON: () => ({}) }) as DOMRect
+    svg.parentElement!.getBoundingClientRect = rect(0, 0, 1200, 800)
+    view.container.querySelector<HTMLElement>('[data-page-frame="page"]')!.getBoundingClientRect = rect(400, 0, 600, 400)
+    view.container.querySelector<HTMLElement>('[data-page-frame="wide"]')!.getBoundingClientRect = rect(1100, 0, 600, 400)
+    await waitFor(() => expect(asks).toHaveLength(1))
+    await act(async () => { asks[0]!({ ask: "ask-1", pages: ["page", "wide"] }) })
+    await waitFor(() => expect(answers).toHaveLength(1))
+    expect(taken).toEqual([{ x: 400, y: 0, width: 600, height: 400 }])
+    expect(answers[0]).toEqual({ holder: { session: "sess-plan" }, ask: "ask-1", pages: { page: { png: "iVBORw0KGgo=", width: 600, height: 400 } } })
+    installPageCapturePort(undefined)
   })
 
   test("is as tall as its content, at its authored width: the frame, the selection ring, and a new comment's box all take the height the page measures, and follow it when it changes", async () => {

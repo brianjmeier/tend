@@ -3,6 +3,7 @@ import { callerOf, type Caller } from "./caller"
 import type { Procedure, ProcedureCaller, ProcedureExecutionContext } from "./daemon-server"
 import { ProcedureInfrastructureFailure, objectProcedure } from "./daemon-server"
 import { StationLoadPendingError } from "../stations/station-load"
+import { decodePageShots } from "../boards/page-captures"
 import { decodeShippedStationHistory } from "../stations/station-change-log"
 import { decodePublicationProvision } from "../machines/remote-source-publication-protocol"
 import { STATION_ACTIONS_PROCEDURE } from "../machines/remote-action-listings"
@@ -1071,6 +1072,18 @@ export const buildProcedures = (options: {
       options.sessions.presence.present(input, callerOf(execution)),
     "boards.absent": async (input, execution) => {
       await options.sessions.presence.absent(input, callerOf(execution))
+    },
+    "boards.capture.listen": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "boards.capture.listen", ["session", "station", "board"])
+      const holder = Object.hasOwn(body, "station") ? { station: expectString(body.station, "station") } : { session: expectString(body.session, "session") }
+      return { ask: await options.sessions.captures.listen(holder, expectString(body.board, "board"), execution?.signal) }
+    },
+    "boards.capture.answer": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "boards.capture.answer", ["session", "station", "ask", "pages"])
+      options.sessions.captures.answer(expectString(body.ask, "ask"), decodePageShots(body.pages))
+      return {}
     },
     "sessions.desk": async (input, execution) => {
       requireUser(execution)

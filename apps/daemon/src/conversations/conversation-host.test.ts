@@ -7934,7 +7934,7 @@ describe("starting over", () => {
     const program = namedFakeAgent("fake-a")
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Starter", program }, "first attempt")
     let minted = 0
-    const boards = createSessionBoards({ writer, now: () => new Date(1_000_000_000_000), mintId: () => `bc-${String(++minted)}` })
+    const boards = createSessionBoards({ writer, now: () => new Date(1_000_000_000_000), mintId: () => `bc-${String(++minted)}`, capturePages: async () => new Map() })
     await boards.patch({ session: id, board: "plan", create: true, ops: [{ op: "add", shape: { id: "kept", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "Kept" } }] }, { kind: "user" })
     const before = runOf(writer, id)
     expect(Object.keys(before.boards ?? {})).toEqual(["plan"])

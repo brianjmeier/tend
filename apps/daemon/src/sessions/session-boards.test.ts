@@ -111,7 +111,7 @@ const world = async (): Promise<{
     }
     return undefined
   }
-  return { writer, boards: createSessionBoards({ writer, now: ticking(), mintId: minting() }), boardsOf, directory }
+  return { writer, boards: createSessionBoards({ writer, now: ticking(), mintId: minting(), capturePages: async () => new Map() }), boardsOf, directory }
 }
 
 const ticking = (): (() => Date) => {
@@ -604,7 +604,7 @@ describe("board.patch", () => {
     expect(await closedFilesIn(directory)).toEqual(ids.map((board) => `sess-plan/${board}.json`).sort())
 
     const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting() })
+    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting(), capturePages: async () => new Map() })
     expect((await again.archived({ session: "sess-plan" }, user)).boards).toEqual(
       ids.map((board) => ({ sessionId: "sess-plan", boardId: board, name: `Plan ${board}` })),
     )
@@ -632,12 +632,12 @@ describe("board.patch", () => {
         throw new OwnerFileCommitUncertainError(join(directory, "state-document.json"), new Error("directory sync refused"))
       },
     }
-    const failing = createSessionBoards({ writer: uncertain, now: ticking(), mintId: minting() })
+    const failing = createSessionBoards({ writer: uncertain, now: ticking(), mintId: minting(), capturePages: async () => new Map() })
     await expect(failing.patch({ session: "sess-plan", board: "plan", ops: [{ op: "drop" }] }, user)).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
     await writer.close()
 
     const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting() })
+    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting(), capturePages: async () => new Map() })
     expect((await again.archived({ session: "sess-plan" }, user)).boards).toEqual([{ sessionId: "sess-plan", boardId: "plan", name: "Plan" }])
     await again.patch({ session: "sess-plan", board: "plan", ops: [{ op: "restore" }] }, user)
     expect(await again.read({ session: "sess-plan", board: "plan" }, user)).toMatchObject({ boards: { plan: { name: "Plan", shapes: [rect("kept")] } } })
@@ -761,7 +761,7 @@ describe("board.patch", () => {
       { name: `Old ${index}`, closedAt: new Date(Date.parse("2026-09-01T00:00:00.000Z") + index * 1_000).toISOString() },
     ])))
     expect(JSON.stringify(await readJoinedStateDocument(directory, 0))).not.toContain("kept-old-0")
-    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting() })
+    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting(), capturePages: async () => new Map() })
     expect((await again.archived({ session: "sess-plan" }, user)).boards).toEqual(
       ids.map((board, index) => ({ sessionId: "sess-plan", boardId: board, name: `Old ${index}` })),
     )
@@ -787,7 +787,7 @@ describe("board.patch", () => {
 
     const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     expect(await closedFilesIn(directory)).toEqual(["sess-plan/kept.json"])
-    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting() })
+    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting(), capturePages: async () => new Map() })
     expect(await again.read({ session: "sess-plan", board: "live" }, user)).toMatchObject({ boards: { live: { shapes: [rect("live")] } } })
     await again.patch({ session: "sess-plan", board: "kept", ops: [{ op: "restore" }] }, user)
     expect(await again.read({ session: "sess-plan", board: "kept" }, user)).toMatchObject({ boards: { kept: { shapes: [rect("kept")] } } })
@@ -1390,6 +1390,24 @@ describe("board.read", () => {
     await writer.close()
   })
 
+  test("as image, a page an app holding the board captured is drawn as that capture, and the answer says so; the others stay text", async () => {
+    const { writer } = await world()
+    const asked: unknown[] = []
+    const png = (await boardToImage({ revision: 1, shapes: [] }, pageTextFaces)).data
+    const boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting(), capturePages: async (holder, board, pages) => {
+      asked.push({ holder, board, pages })
+      return new Map([["doc", { png, width: 64, height: 64 }]])
+    } })
+    await boards.patch({ board: "plan", create: true, ops: [
+      { op: "add", shape: { id: "doc", kind: "html", x: 0, y: 0, w: 400, h: 200, html: "<h1>Shown</h1>" } },
+      { op: "add", shape: { id: "notes", kind: "html", x: 500, y: 0, w: 400, h: 200, html: "<p>Text</p>" } },
+    ] }, own)
+    const image = await boards.read({ board: "plan", as: "image" }, own)
+    expect(asked).toEqual([{ holder: { session: "sess-plan" }, board: "plan", pages: ["doc", "notes"] }])
+    expect("pages" in image ? image.pages : undefined).toEqual({ doc: "captured", notes: "text" })
+    await writer.close()
+  })
+
   test("as image answers one named board as a PNG drawing", async () => {
     const { writer, boards } = await world()
     await boards.patch(
@@ -1572,7 +1590,7 @@ describe("file cards", () => {
         },
       ],
     }))
-    let boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting() })
+    let boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting(), capturePages: async () => new Map() })
     await boards.patch(
       {
         session: "sess-plan",
@@ -1604,7 +1622,7 @@ describe("file cards", () => {
     expect(drawn).not.toContain("blob:sha256")
     await writer.close()
     writer = await open()
-    boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting() })
+    boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting(), capturePages: async () => new Map() })
     const reopened = await boards.read({ board: "plan" }, own)
     const kept = "boards" in reopened ? reopened.boards.plan : undefined
     expect(kept !== undefined && "shapes" in kept ? kept.shapes.map((shape) => shape.id) : []).toEqual([
@@ -1653,7 +1671,7 @@ describe("Mermaid diagrams", () => {
       ...document,
       stations: [{ id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [conversation("sess-plan")] }],
     }))
-    let boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting() })
+    let boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting(), capturePages: async () => new Map() })
     expect(sources).toHaveLength(38)
     await seedLegacy(writer, sources.map(({ id, source }, index) => diagram(id, source, index * 700)))
     expect(sourcesOf(await shapesOf(boards))).toEqual(sources.map(({ id, source }) => [id, source]))
@@ -1671,7 +1689,7 @@ describe("Mermaid diagrams", () => {
 
     await writer.close()
     writer = await open()
-    boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting() })
+    boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting(), capturePages: async () => new Map() })
     expect(sourcesOf(await shapesOf(boards))).toEqual(replaced)
     await writer.close()
   })
@@ -1779,7 +1797,7 @@ describe("station boards", () => {
       ],
     }))
     const held = () => writer.current().stations.find((c) => c.id === "prs")?.boards
-    return { writer, boards: createSessionBoards({ writer, now: () => new Date(), mintId: minting() }), held, directory }
+    return { writer, boards: createSessionBoards({ writer, now: () => new Date(), mintId: minting(), capturePages: async () => new Map() }), held, directory }
   }
   const review = { kind: "agent", sessionId: "sess-review" } as const
   const fixer = { kind: "agent", sessionId: "sess-fix" } as const
