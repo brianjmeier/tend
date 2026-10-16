@@ -58,6 +58,7 @@ describe("the Workers station", () => {
         displayName: "TEN-15 · Ship workers",
         subtitle: "Ship workers",
         conversation: {
+          keepAlive: false,
           prompt:
             "Work on Linear ticket TEN-15: Ship workers. Drive it to done.",
         },
@@ -289,7 +290,7 @@ describe("delegating a worker", () => {
 
     expect(answer).toEqual({ id: "worker-1" })
     expect(recording.spawned).toEqual([
-      { displayName: "by hand · Deliver the diff", subtitle: "Deliver the diff", conversation: { prompt: "Deliver the diff" }, link },
+      { displayName: "by hand · Deliver the diff", subtitle: "Deliver the diff", conversation: { keepAlive: false, prompt: "Deliver the diff" }, link },
     ])
     expect(recording.drawn).toEqual([["worker-1", { title: "working", tone: "active" }]])
   })
@@ -299,7 +300,7 @@ describe("delegating a worker", () => {
 
     await delegateWorker(recording.tend, { goal: "Deliver the diff" })
 
-    expect(recording.spawned).toEqual([{ displayName: "by hand · Deliver the diff", subtitle: "Deliver the diff", conversation: { prompt: "Deliver the diff" } }])
+    expect(recording.spawned).toEqual([{ displayName: "by hand · Deliver the diff", subtitle: "Deliver the diff", conversation: { keepAlive: false, prompt: "Deliver the diff" } }])
   })
 
   test("names the session `by hand · ` plus the goal's first line, bounded like a ticket's name", async () => {

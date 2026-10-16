@@ -736,7 +736,7 @@ loop: {
         stationId: "chats",
         displayName: "Confused",
         launch: { executable: "sh" },
-        conversation: {},
+        conversation: { keepAlive: false },
       })
       expect(both.status).toBe(400)
       expect(JSON.stringify(both.body)).toContain("exactly one")
