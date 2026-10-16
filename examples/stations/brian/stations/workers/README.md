@@ -275,7 +275,9 @@ The six folders beneath these: `workflows/` (a Worker's workflow:
 stages, each a station it owns that its sub-Workers work in, on any
 program; the Worker gives the structure and Workers draws it on the
 Worker's board as its delegate, see `workflows/README.md`; the
-`worker-collaboration` skill teaches it), `replacement/` (a Worker changing
+`worker-collaboration` skill teaches it; `worker-projects`
+teaches a Worker on a project its peers, a ticket note and the R16 fence,
+from `lib/projects/peer-guidance.ts`), `replacement/` (a Worker changing
 the station that runs it), `desk/` (a row's life word), `monitors/` (a Worker's monitors), `folders/`
 (the folders and who may file). `mail-relations.ts` is the station's
 `mail.relations`: the tags it declares on mail between its sessions.
@@ -294,16 +296,22 @@ group by Linear project in Backlog's index order: two or more under the
 project's name, one alone wearing it as its first chip, the rest last.
 `worker-filing.ts` gives each row its ticket — the launch's `ticket` ref, then
 a ticket branch, then the namer's ticket, then the goal (a loose session's
-name) — and the station resolves the project from Backlog's `items.json` as
-it draws. The sidebar shows only what needs you or runs, a project row over
-two or more that opens the first, and running or asking sub-Workers after
+name) — and `lib/projects` files it as the station draws: by the project ref
+its session wears, else by its ticket in Backlog's `items.json`. The ticket a
+Worker's session wears is only the launch's `ticket` ref, then the branch
+(`workerWornTicketOf`): the namer's ticket may come from the goal or the
+model's reply, so "unlike THE-12" never joins THE-12's project, and the one
+it takes from the branch is the branch's already. Each pass `stampTickets` (`lib/projects/stamp`) gives the session that ticket's ref,
+pointing at Backlog's desk for it, and the ticket's project, so Backlog's
+peers reach it and a ticket note finds it. The sidebar shows only what needs you or runs, a project row over
+two or more that opens Backlog's desk for the project, and running or asking sub-Workers after
 their Worker, nested by the session tree; every Worker stays in ⌘K. Folder,
 branch, machine and no grouping are unchanged.
 
 ## Messages between sessions: sessions.send, the delivery chosen every time
 
 Every message between sessions is the daemon's `sessions.send { id, body,
-delivery, requestId }` (ADR `docs/adr/2026-10-01-mail-metadata.md`): a Worker
+delivery, when, requestId }` (ADR `docs/adr/2026-10-01-mail-metadata.md`): a Worker
 reaches any session on its daemon without a grant, and there is no Workers verb
 to remember. `requestId` is the send's idempotency key: required, a fresh one
 per message, and a repeat under it is the same send, a no-op. `delivery` is
@@ -316,6 +324,10 @@ required and has no default:
   through its program's steering mode. A program that cannot be steered
   hears it queued, and the answer says so. Only to stop or redirect work in
   flight.
+
+`when` is required too: `"now"` sends whatever the recipient is doing;
+`"running"` sends only into a turn already running, and is refused, writing
+nothing, when the recipient is between turns, so it never starts one.
 
 The daemon signs mail with its sender — the Worker, even through one of
 Workers' actions — so a background Worker's report is any mail its own
@@ -509,7 +521,10 @@ off by calling `actions.workers.delegate` with role `frontline`. The new
 Worker is a peer here: it does not report to the lane, and the lane stays on
 its own work. Its origin records the calling session. `refs` on the input
 (`[{kind, id, url?}]`, at most eight) are what the Worker is on — worn as chips
-from spawn, kept in the durable launch recipe.
+from spawn, kept in the durable launch recipe. A caller never names a project
+(R9): a project ref is refused, from an agent's delegate and from any delegate
+request a station did not open. The Worker wears its ticket's project, or a
+sub-Worker its parent's, as Workers stamps it.
 
 
 A session in another station may instead delegate `role: "background"` for a

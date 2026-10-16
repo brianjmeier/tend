@@ -38,6 +38,7 @@ const sourceOf = async (): Promise<string | undefined> => {
 const session = (board: BoardRecord): TendBoardSession => ({
   id: "sess-plan",
   callsign: "called-sess-plan",
+  identityRevision: 0,
   displayName: "Planner",
   alive: true,
   machine: "local",

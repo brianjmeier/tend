@@ -37,6 +37,7 @@ afterEach(() => {
 const session = (id: string, displayName: string, alive = true): TendBoardSession => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName,
   alive,
   machine: "dev-brian",
@@ -445,6 +446,19 @@ describe("the sidebar and the panes", () => {
     fireEvent.click(chip, { metaKey: true })
     expect(tabIds(view)).toEqual(["d:workers/session:w1", "d:prs/3075"])
     expect(panes(view)).toBe(2)
+  })
+
+  test("refs opening the same desk of the same station wear one chip, the first; refs opening other places keep theirs", () => {
+    const desk = { station: "prs", desk: "3075" }
+    const builder = { ...session("w1", "Extract Sprint"), refs: [{ kind: "pr", id: "#3075", target: desk }, { kind: "role", id: "#3075", target: desk }, { kind: "pr", id: "#3076", target: { station: "prs", desk: "3076" } }, { kind: "run", id: "wf-7" }, { kind: "run", id: "wf-8" }] }
+    const state: TendClientState = {
+      ...world(),
+      snapshot: { revision: 1, stations: [boardStation("workers", "Workers", [builder]), boardStation("prs", "Pull requests", [], { icon: "git" })], machinePins: [] },
+    }
+    leftAs({ active: "d:workers/session:w1", tree: { kind: "tile", tabs: ["d:workers/session:w1"], active: "d:workers/session:w1" } })
+    const view = render(<TendApp client={createFakeTendClient(state)} />)
+
+    expect([...view.container.querySelectorAll<HTMLElement>("[data-ref-chip]")].map((chip) => chip.textContent)).toEqual(["#3075", "#3076", "wf-7", "wf-8"])
   })
 
   test("a chip with only a url opens the browser, and a ref with neither is a chip that says its id", () => {
@@ -1861,6 +1875,46 @@ describe("a view opens a session with words waiting in its composer", () => {
     expect(drafts).toEqual([["w1", "About THE-12: why is it held?"]])
     await waitFor(() => expect(view.getByRole("region", { name: "Extract Sprint on stage" }).querySelector("textarea")?.value).toBe("About THE-12: why is it held?"))
     expect(prompts).toEqual([])
+  })
+
+  test("openSession at a mail revision opens the session beside the page with its transcript aimed at that letter, and drafts nothing", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/mailfp", fingerprint: "mailfp" } }
+    const drafts: [string, string][] = []
+    const letter = (revision: number, body: string) => ({
+      item: { role: "user", parts: [{ kind: "text", text: `[tend mail] ${body}` }] },
+      cursor: `c${revision}`,
+      said: { letters: [{ from: { kind: "session", name: "called-w2" }, mail: { via: null, tags: [], revision }, content: { kind: "words", body } }] },
+    })
+    const composing = composingChat(drafts, [])
+    const lettered: TendChatPort = {
+      ...composing,
+      subscribe: (sessionId, handlers) => {
+        queueMicrotask(() => {
+          handlers.onLine({ kind: "hello", epoch: 1 })
+          handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", items: [letter(6, "Earlier words."), letter(7, "Rebase onto main first.")] } })
+        })
+        return () => {}
+      },
+    }
+    const client = createFakeTendClient(
+      { ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } },
+      {
+        chat: lettered,
+        fetchViewBundle: async () =>
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default ({ stage }) => runtime.createElement("button", { onClick: () => stage.openSession("w1", "beside", { atMail: 7 }) }, "Open at the message")`,
+          ].join("\n"),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(await view.findByRole("button", { name: "Open at the message" }))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"]))
+    await waitFor(() => expect(view.container.querySelector('[data-mail-revision="7"] [data-folded-body]')?.textContent).toContain("Rebase onto main first."))
+    expect(view.container.querySelector('[data-mail-revision="6"] [data-folded-body]')).toBeNull()
+    expect(drafts).toEqual([])
   })
 
   test("openSession without compose leaves the session's draft alone", async () => {

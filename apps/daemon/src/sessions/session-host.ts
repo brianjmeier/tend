@@ -14,6 +14,7 @@ import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-v
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
+import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { createMailDelivery, type HandedMail, type MailDelivery } from "./mail-delivery"
 import {
@@ -25,6 +26,7 @@ import {
 import { createBoardComments, type BoardComments } from "./board-comments"
 import { createBoardPresence, type BoardPresence } from "./board-presence"
 import { createPageCaptures, PAGE_CAPTURE_ANSWER_MS, PAGE_CAPTURE_GRACE_MS, PAGE_CAPTURE_LISTEN_MS, type PageCaptures } from "../boards/page-captures"
+import { mailAmongOf, peersOf, requirePeer } from "./session-peers"
 import type {
   RunRecord,
   SessionRecord,
@@ -61,6 +63,7 @@ import {
 import type {
   SpawnLink,
   MessageDelivery,
+  SendWhen,
   AgentChoice,
   AgentOverride,
   AgentProgram,
@@ -79,6 +82,7 @@ import type {
   ConversationQuestionAnswer,
   ConversationSettingChange,
   ConversationSpawnDetails,
+  RestingConversationSpawnDetails,
   ConversationTranscriptAnswer,
   ConversationTranscriptInput,
   ConversationTranscriptReader,
@@ -91,7 +95,13 @@ import type {
   Launch,
   UploadedFile,
   SessionIdentity,
+  SessionRename,
+  SessionIdentityAt,
   SessionRef,
+  SessionPeerRef,
+  SessionPeersAnswer,
+  SessionMailAmongAnswer,
+  SessionMailAmongInput,
   SessionRemovalReason,
   SessionReviveOptions,
   ReviveThen,
@@ -117,7 +127,7 @@ import {
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import { PERSON, spokenByStation, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
+import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
@@ -179,7 +189,7 @@ const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: stri
   if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID_PATTERN.test(requestId))) {
     speakably("A sessions.prompt requestId is letters, digits, dot, dash and underscore, at most 128 characters.")
   }
-  requireRevisionShape(expectedInputRevision)
+  requireRevisionShape(expectedInputRevision, "expectedInputRevision")
   return {
     ...(requestId === undefined
       ? {}
@@ -206,12 +216,18 @@ type SpawnInput = (
   | { kind: "terminal"; displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
   | {
       kind: "conversation"
+      begins: ConversationBegins
       displayName: string
       subtitle?: string
       refs?: SessionRef[]
       conversation: ConversationSpawnDetails
     }
 ) & { link?: SpawnLink; parent?: string; unlisted?: true }
+
+type RawSpawnInput =
+  | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
+  | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails }
+  | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails }
 
 type IdentityLine = "subtitle" | "refs"
 
@@ -233,6 +249,13 @@ const IDENTITY_RULES: readonly {
 
 const identityLineValue = (given: unknown, standing: unknown): unknown =>
   IDENTITY_RULES.find((rule) => rule.holds(given))!.value(given, standing)
+
+const identityAt = (session: SessionRecord): SessionIdentityAt => ({
+  identityRevision: session.identityRevision,
+  displayName: session.displayName,
+  subtitle: session.subtitle ?? null,
+  refs: cloneRefs(session.refs ?? []),
+})
 
 const identityPatchOf =
   (identity: SessionIdentity) =>
@@ -259,8 +282,8 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
   )
   const kind = exactlyOneOf(
     decoded,
-    ["launch", "conversation"],
-    "sessions.spawn takes exactly one of launch or conversation.",
+    ["launch", "conversation", "resting"],
+    "sessions.spawn takes exactly one of launch, conversation or resting.",
   )
   const displayName = decoded.displayName as string
   const subtitle = decoded.subtitle === undefined ? {} : { subtitle: decoded.subtitle as string }
@@ -272,10 +295,11 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
     ? { kind: "terminal", displayName, ...subtitle, ...refs, launch: decoded.launch as Launch, ...link, ...parent, ...unlisted }
     : {
         kind: "conversation",
+        begins: kind === "resting" ? "resting" : "running",
         displayName,
         ...subtitle,
         ...refs,
-        conversation: conversationDetailsOf(decoded.conversation as ConversationSpawnDetails),
+        conversation: conversationDetailsOf((kind === "resting" ? decoded.resting : decoded.conversation) as ConversationSpawnDetails),
         ...link,
         ...parent,
         ...unlisted,
@@ -330,7 +354,7 @@ export type UserSessionVerbs = {
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
   deleteArchived(): Promise<DeleteArchivedAnswer>
-  rename(id: string, identity: SessionIdentity): Promise<void>
+  rename(id: string, rename: SessionRename): Promise<void>
   show(id: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
   rest(id: string): Promise<void>
@@ -435,6 +459,19 @@ export type ConversationCustody = {
       keepAlive: boolean
     },
   ): Promise<{ id: string }>
+  spawnRestingInto(
+    stationId: string,
+    input: {
+      displayName: string
+      program: AgentProgram
+      cwd?: string
+      env?: Record<string, string>
+      skills?: Skills
+      lifecycleOwner?: { stationId: string }
+      guard?: () => void
+      link?: SpawnLink
+    },
+  ): Promise<{ id: string }>
   revive(id: string, options: ProgramAtHand & SessionReviveOptions & { by: StartedBy }): Promise<void>
   rest(id: string, by: TurnStopper): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
@@ -449,7 +486,7 @@ export type ConversationCustody = {
     },
     voice: PromptVoice,
   ): Promise<ConversationPromptAnswer>
-  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
+  deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
@@ -509,8 +546,16 @@ export type PreparedAgentMail = {
   refresh(): Promise<PreparedAgentMail>
 }
 
+export type SessionPeers = {
+  list(ref: SessionPeerRef, readerId: string): SessionPeersAnswer
+  mailAmong(input: SessionMailAmongInput, readerId: string): SessionMailAmongAnswer
+  transcript(input: ConversationTranscriptInput, readerId: string): Promise<ConversationTranscriptAnswer | ConversationContentAnswer>
+  refsOf(sessionId: string): readonly SessionRef[]
+}
+
 export type SessionHost = {
   mail: SessionMail
+  peers: SessionPeers
   requests: StationRequests
   mailDelivery: MailDelivery
   boards: SessionBoards
@@ -667,7 +712,7 @@ export const createSessionHost = (options: {
     port: {
       isReadyFor: (session) => session.run?.kind !== "conversation" || conversationCustody !== undefined,
       revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }, "automatic"),
-      deliverMail: (id, message, delivery) => conversationsOr().deliverMail(id, message, delivery),
+      deliverMail: (id, message, delivery, when) => conversationsOr().deliverMail(id, message, delivery, when),
     },
   })
   drainMail = () => mail.drain()
@@ -1127,13 +1172,13 @@ export const createSessionHost = (options: {
       const port = hostingPort
       if (port?.runChecker === undefined) throw new Error(`The checker "${checker}" cannot judge calls on this daemon.`)
       return await port.runChecker(checker, call, (read) =>
-        conversationTranscript({ id: call.sessionId, ...read }) as Promise<ConversationTranscriptAnswer>)
+        conversationTranscript({ id: call.sessionId, ...read }, anyOwnedConversation) as Promise<ConversationTranscriptAnswer>)
     },
     stopTurn: async (sessionId) => {
       try { await conversationsOr().abort(sessionId, "tend") } catch (error) { report("[tend] a turn the checker stopped could not be aborted:", messageOf(error)) }
     },
     tell: async (checker, sessionId, text) => {
-      await mail.send({ id: sessionId, body: text, delivery: "queue", requestId: `permission-verdict-${randomId()}` }, { kind: "station", stationId: checker, running: STATION_CLOSURE })
+      await mail.send({ id: sessionId, body: text, delivery: "queue", when: "now", requestId: `permission-verdict-${randomId()}` }, { kind: "station", stationId: checker, running: STATION_CLOSURE })
     },
     report: (message, error) => { report(message, messageOf(error)) },
     clock: options.clock,
@@ -1240,7 +1285,7 @@ export const createSessionHost = (options: {
   const allowOnce = async (input: PermissionAllowOnceInput): Promise<PermissionCheck> => {
     const decoded = decodeTendToolInput("permissions.allowOnce", input)
     const check = gate.allowOnce(decoded.checkId as string)
-    await mail.send({ id: check.sessionId, body: `The person allowed \`${check.tool} ${check.subject}\` once. Run it again if you still need it.`, delivery: "queue", requestId: `allow-once-${check.id}` }, { kind: "user" })
+    await mail.send({ id: check.sessionId, body: `The person allowed \`${check.tool} ${check.subject}\` once. Run it again if you still need it.`, delivery: "queue", when: "now", requestId: `allow-once-${check.id}` }, { kind: "user" })
     return { ...check }
   }
 
@@ -1534,22 +1579,36 @@ export const createSessionHost = (options: {
     return program !== undefined && program.id === programId ? program : undefined
   }
 
+  type FoundConversation = {
+    stationId: string
+    session: SessionRecord
+    run: Extract<RunRecord, { kind: "conversation" }>
+  }
+
+  const conversationOf = (found: { stationId: string; session: SessionRecord }): FoundConversation => {
+    if (found.session.run?.kind !== "conversation") {
+      speakably(`The session "${found.session.id}" is not a conversation.`)
+    }
+    return { ...found, run: found.session.run }
+  }
+
   const requireOwnedConversation = (
     id: string,
     withinStationId: string | undefined,
     clause: string,
-  ): {
-    stationId: string
-    session: SessionRecord
-    run: Extract<RunRecord, { kind: "conversation" }>
-  } => {
+  ): FoundConversation => {
     const found = requireSession(id)
     requireOwnership(id, found.stationId, withinStationId, clause)
-    if (found.session.run?.kind !== "conversation") {
-      speakably(`The session "${id}" is not a conversation.`)
-    }
-    return { ...found, run: found.session.run }
+    return conversationOf(found)
   }
+
+  const ownedConversationWithin = (withinStationId: string | undefined) => (id: string): FoundConversation =>
+    requireOwnedConversation(id, withinStationId, "a station reads only its own sessions")
+
+  const anyOwnedConversation = ownedConversationWithin(undefined)
+
+  const peerConversationOf = (readerId: string) => (id: string): FoundConversation =>
+    conversationOf(requirePeer(writer.current(), readerId, id))
 
   const advanceInputRevision = async (
     id: string,
@@ -1880,7 +1939,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const conversationTranscript = (
     input: ConversationTranscriptInput,
-    withinStationId?: string,
+    locate: (id: string) => FoundConversation,
   ): Promise<ConversationTranscriptAnswer | ConversationContentAnswer> => {
     if (!scope.accepting) return Promise.reject(new Error("The session host is closed."))
     if (waitingTranscriptReads.length >= CONVERSATION_MAX_QUEUED_READS) {
@@ -1894,7 +1953,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       try {
       if (!scope.accepting) throw new Error("The session host is closed.")
       decodeTendToolInput("sessions.transcript", input)
-      const owner = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
+      const owner = locate(input.id)
       const { run, stationId } = owner
       const inputRevision = owner.session.inputRevision ?? 0
       let source = conversationCustody?.transcript(input.id)
@@ -1911,7 +1970,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           ])
         const rows = withSaidRows(saidReadingIn(turns, run.handoff, stationTitlesOf(() => writer.current())), read, run.handoff?.prefix.rows ?? 0)
         if (!scope.accepting) throw new Error("The session host is closed.")
-        const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions").run
+        const current = locate(input.id).run
         source = conversationCustody?.transcript(input.id)
         held = source !== undefined
         if (source === undefined) {
@@ -2385,9 +2444,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const spawnInto = async (
     stationId: string,
-    rawInput:
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails },
+    rawInput: RawSpawnInput,
     voice: PromptVoice,
     lease?: MutationLease,
   ): Promise<{ id: string }> => {
@@ -2420,16 +2477,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           ? { stationId }
           : undefined
       lease?.assertLive()
-      return conversationsOr().spawnInto(stationId, {
-        by: voice === PERSON ? "person" : "automatic",
+      const spawned = {
         displayName: input.displayName,
         ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),
         ...(input.refs === undefined ? {} : { refs: input.refs }),
         program,
         ...(lease === undefined ? {} : { guard: () => lease.assertLive() }),
-        ...(input.conversation.prompt === undefined
-          ? {}
-          : { prompt: { message: input.conversation.prompt, voice } }),
         ...(input.conversation.cwd === undefined
           ? {}
           : { cwd: input.conversation.cwd }),
@@ -2447,6 +2500,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(parent === undefined ? {} : { parent }),
         ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
         keepAlive: input.conversation.keepAlive,
+      }
+      if (input.begins === "resting") return conversationsOr().spawnRestingInto(stationId, spawned)
+      return conversationsOr().spawnInto(stationId, {
+        ...spawned,
+        by: voice === PERSON ? "person" : "automatic",
+        ...(input.conversation.prompt === undefined
+          ? {}
+          : { prompt: { message: input.conversation.prompt, voice } }),
       })
     }
     const { displayName, subtitle, refs, launch } = input
@@ -2511,6 +2572,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                         displayName,
                         ...(subtitle === undefined ? {} : { subtitle }),
                         ...(refs === undefined ? {} : { refs }),
+                        identityRevision: 0,
                         alive: true,
                         machine: machineId,
                         terminal: terminal.id,
@@ -2556,7 +2618,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ) => {
     requireReviveThen(options)
     const { expectedInputRevision } = options
-    requireRevisionShape(expectedInputRevision)
+    requireRevisionShape(expectedInputRevision, "expectedInputRevision")
     if (options.refresh === true && expectedInputRevision === undefined) {
       speakably("Refreshing a conversation requires its current input revision.")
     }
@@ -3262,16 +3324,21 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const renameSession = async (
     id: string,
-    identity: SessionIdentity,
+    rename: SessionRename,
     withinStationId?: string,
     lease?: MutationLease,
   ) => {
-    const decoded = decodeTendToolInput("sessions.rename", { id, ...identity })
-    const applyIdentity = identityPatchOf(decoded as SessionIdentity)
+    const decoded = decodeTendToolInput("sessions.rename", { id, ...rename }) as SessionRename
+    const expected = decoded.expectedIdentityRevision
+    requireRevisionShape(expected, "expectedIdentityRevision")
+    const applyIdentity = identityPatchOf(decoded)
     await patchOwnedSession(id, withinStationId, lease, {
       clause: "a station renames only its own sessions",
       departed: `The session "${id}" left the board mid-rename.`,
-    }, applyIdentity)
+    }, (session) => {
+      if (session.identityRevision !== expected) throw new IdentityRevisionMoved(id, expected, identityAt(session))
+      return { ...applyIdentity(session), identityRevision: expected + 1 }
+    })
   }
 
   const restSession = async (id: string, withinStationId?: string, lease?: MutationLease): Promise<void> => {
@@ -3591,8 +3658,26 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   mailDelivery.start()
 
+  const ownSessionsOf = (document: StateDocument, stationId: string): SessionRecord[] => [
+    ...document.stations
+      .filter((station) => station.id === stationId || governsThroughOwner(document, station.id, stationId))
+      .flatMap((station) => station.sessions),
+    ...document.archived.filter((entry) => entry.stationId === stationId).map((entry) => entry.session),
+  ]
+
+  const peerRefOf = (ref: unknown): SessionPeerRef =>
+    decodeTendToolInput("sessions.peers", { ref }).ref as SessionPeerRef
+
+  const peers: SessionPeers = {
+    list: (ref, readerId) => peersOf(writer.current(), ref, { kind: "agent", sessionId: readerId }),
+    mailAmong: (input, readerId) => mailAmongOf(writer.current(), input, { kind: "agent", sessionId: readerId }),
+    transcript: (input, readerId) => conversationTranscript(input, peerConversationOf(readerId)),
+    refsOf: (sessionId) => everySession(writer.current()).find((session) => session.id === sessionId)?.refs ?? [],
+  }
+
   return {
     mail,
+    peers,
     requests,
     mailDelivery,
     boards,
@@ -3600,6 +3685,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     presence,
     captures,
     verbsFor: (stationId, lease): SessionVerbs => ({
+      peers: async (ref) => {
+        const document = writer.current()
+        return peersOf(document, peerRefOf(ref), { kind: "station", stationId, own: ownSessionsOf(document, stationId) })
+      },
+      mailAmong: async (input) => {
+        const decoded = decodeTendToolInput("sessions.mailAmong", input) as SessionMailAmongInput
+        const document = writer.current()
+        return mailAmongOf(document, decoded, { kind: "station", stationId, own: ownSessionsOf(document, stationId) })
+      },
       send: (input, running) =>
         mail.send(input, { kind: "station", stationId, running }, lease),
       relay: (input, running) =>
@@ -3617,6 +3711,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       },
       messages: (input) =>
         mail.messages(input ?? {}, { kind: "station", stationId }),
+      withdrawMail: (input) => {
+        lease?.assertLive()
+        return mail.withdraw(input, stationId)
+      },
       await: (input, awaitOptions) =>
         mail.await(input, { kind: "station", stationId }, awaitOptions),
       openRequest: (input) => requests.open(input, { kind: "station", stationId }, lease),
@@ -3651,6 +3749,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       deleteArchived: () => deleteArchivedSessions(stationId, lease),
       rename: (id, identity) =>
         renameSession(id, identity, stationId, lease),
+      identity: async (id) => {
+        const found = requireSession(id)
+        requireOwnership(id, found.stationId, stationId, "a station reads only its own sessions' identity")
+        return identityAt(found.session)
+      },
       show: (id) => showSession(id, stationId, lease),
       keepAlive: (id, keepAlive) => keepSessionAlive(id, keepAlive, stationId, lease),
       rest: (id) => restSession(id, stationId, lease),
@@ -3665,7 +3768,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       withdraw: (input) => conversationWithdraw(input, stationId),
       respond: (input) => conversationRespond(input, stationId),
       configure: (input) => conversationConfigure(input, stationId, lease),
-      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, stationId)) as ConversationTranscriptReader,
+      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, ownedConversationWithin(stationId))) as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input, stationId),
       programs: (input) => conversationPrograms(input, stationId),
       models: (input) => stationModels(input, stationId),
@@ -3698,7 +3801,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       configure: (input) => conversationConfigure(input),
       configureStationDefaults: (stationId, change) =>
         configureStationDefaults(stationId, change),
-      transcript: conversationTranscript as ConversationTranscriptReader,
+      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, anyOwnedConversation)) as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input),
       programs: (input) => conversationPrograms(input),
       models: (input, requesterSessionId) => stationModels(input, undefined, requesterSessionId),

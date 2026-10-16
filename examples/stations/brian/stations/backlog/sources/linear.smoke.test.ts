@@ -40,7 +40,7 @@ const PATIENCE_MS = 180_000
 
 describe.skipIf(!READS)("Linear, read-only", () => {
   const { runner, sizes } = measured()
-  const source = linearSource({ runner, team: TEAM, now: Date.now })
+  const source = linearSource({ runner, team: TEAM, now: Date.now, log: console.error })
   let facets: Facets
   let listed: Ticket[]
 
@@ -80,7 +80,7 @@ describe.skipIf(!READS)("Linear, read-only", () => {
 
 describe.skipIf(!WRITES)("Linear, the mutations once", () => {
   const { runner } = measured()
-  const source = linearSource({ runner, team: TEAM, now: Date.now })
+  const source = linearSource({ runner, team: TEAM, now: Date.now, log: console.error })
 
   test("create, comment and update every field on tickets create makes, then cancel them by hand", async () => {
     const parent = await source.create({ title: "Tend Backlog smoke — safe to ignore", body: "Made by the Backlog's Linear smoke; canceled by it a moment later.", priority: "low" })

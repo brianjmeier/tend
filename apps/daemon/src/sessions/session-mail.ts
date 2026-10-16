@@ -22,19 +22,20 @@ import type {
   SessionAwaitAnswer,
   SessionAwaitState,
   SessionMessage,
+  SessionMailWithdrawAnswer,
+  SessionMailWithdrawInput,
   SessionMessagesAnswer,
   SessionRelayInput,
   SessionSendAnswer,
   SessionSendInput,
 } from "../../../../packages/tend/src/index"
-import { decodeTendToolInput, joinMessageTags } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, joinMessageTags, MAIL_MAX_PAGE, RunningNeedsSteer, SessionNotFound, TurnNotRunning } from "../../../../packages/tend/src/index"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
 export const MAIL_MAX_BODY_BYTES = 16 * 1024
 export const MAIL_MAX_MESSAGES = 1_000
 export const MAIL_MAX_BYTES = 1024 * 1024
-export const MAIL_MAX_PAGE = 32
 export const MAIL_DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
 export const MAIL_MAX_TIMEOUT_MS = 2 * 60 * 60 * 1000
 
@@ -99,6 +100,7 @@ export type SessionMail = {
     input: unknown,
     caller: MailCaller,
   ): Promise<SessionMessagesAnswer>
+  withdraw(input: SessionMailWithdrawInput, stationId: string): Promise<SessionMailWithdrawAnswer>
   await(
     input: unknown,
     caller: MailCaller,
@@ -124,6 +126,9 @@ const findArchived = (
   id: string,
 ): SessionRecord | undefined =>
   document.archived.find((entry) => entry.session.id === id)?.session
+
+export const isTurnRunning = (session: SessionRecord): boolean =>
+  session.alive && session.run?.kind === "conversation" && session.run.summary.status === "running"
 
 const emptyPage = (afterRevision: number): SessionMessagesAnswer => ({
   messages: [],
@@ -155,6 +160,7 @@ const copyMessage = (message: SessionMessage): SessionMessage => ({
   from: copyAuthor(message.from),
   ...(message.to === undefined ? {} : { to: { ...message.to } }),
   ...(message.requestId === undefined ? {} : { requestId: message.requestId }),
+  when: message.when,
   meta: copyMeta(message.meta),
 })
 
@@ -232,13 +238,15 @@ export const withMailTo = (
   })),
 })
 
-const stateOf = (
+const isInState = (
   document: StateDocument,
   id: string,
-): SessionAwaitState => {
+  state: SessionAwaitState,
+): boolean => {
   const live = findLive(document, id)
-  if (live === undefined) return "gone"
-  return live.alive ? "alive" : "resting"
+  if (live === undefined) return state === "gone"
+  if (state === "running") return isTurnRunning(live)
+  return state === (live.alive ? "alive" : "resting")
 }
 
 const expectCount = (
@@ -372,6 +380,8 @@ export const createSessionMail = (options: {
       )
     }
     const delivery = decoded.delivery as SessionSendInput["delivery"]
+    const when = decoded.when as SessionSendInput["when"]
+    if (when === "running" && delivery === "queue") throw new RunningNeedsSteer(id, "queued")
     const { via, tags } = provenanceOf(sender, author, id, (decoded.tags ?? []) as readonly unknown[])
     const message = {
       id: stableMessageId(id, author, requestId),
@@ -384,6 +394,7 @@ export const createSessionMail = (options: {
       ...(decoded.advanceInputRevision === true || sender.kind === "user"
         ? { advanceInputRevision: true as const }
         : {}),
+      when,
       meta: {
         delivery,
         ...(via === undefined ? {} : { via }),
@@ -394,6 +405,7 @@ export const createSessionMail = (options: {
     await writer.writeIfChanged((document: StateDocument) => {
       callOptions?.assertLive?.()
       const session = findLive(document, id)
+      if (session === undefined && message.when === "running") throw new TurnNotRunning(id)
       if (session === undefined) {
         if (findArchived(document, id) !== undefined) {
           speakably(
@@ -422,6 +434,8 @@ export const createSessionMail = (options: {
       if (message.expectedInputRevision !== undefined && message.expectedInputRevision !== current) {
         speakably(`The session "${id}" input revision changed; expected ${message.expectedInputRevision}, current ${current}.`)
       }
+      if (message.when === "running" && !isTurnRunning(session)) throw new TurnNotRunning(id)
+      if (message.when === "running" && !canSteer(id)) throw new RunningNeedsSteer(id, "unsteerable")
       const entersSession = message.to === undefined
       if (entersSession && current >= Number.MAX_SAFE_INTEGER) {
         speakably(`The session "${id}" input revision cannot advance further.`)
@@ -468,19 +482,50 @@ export const createSessionMail = (options: {
         : Math.min(expectCount(decoded.limit, "limit", 1), MAIL_MAX_PAGE)
     const document = writer.current()
     const record = findLive(document, id) ?? findArchived(document, id)
-    if (record === undefined) speakably(`The session "${id}" does not exist.`)
+    if (record === undefined) throw new SessionNotFound(id)
     const mailbox = record.mail
     if (mailbox === undefined) return emptyPage(afterRevision)
     const page = mailbox.messages
       .filter((message) => message.revision > afterRevision)
       .slice(0, limit)
-      .map(copyMessage)
+      .map((message) => ({ ...copyMessage(message), spoken: message.revision <= mailbox.spoken }))
     const newest = page[page.length - 1]
     if (caller.kind === "agent" && newest !== undefined) options.heard(id, newest.revision)
     return {
       messages: page,
       nextRevision: page[page.length - 1]?.revision ?? afterRevision,
     }
+  }
+
+  const withdraw: SessionMail["withdraw"] = async (input, stationId) => {
+    if (typeof input.id !== "string" || input.id === "" || typeof input.requestId !== "string" || input.requestId === "") {
+      speakably("sessions.withdrawMail needs the session's id and the requestId the station sent under.")
+    }
+    const messageId = stableMessageId(input.id, { kind: "station", stationId }, input.requestId)
+    let withdrawn = false
+    await writer.writeIfChanged((document: StateDocument) => {
+      withdrawn = false
+      if (findLive(document, input.id) !== undefined) {
+        speakably(`The session "${input.id}" stands on the board; mail is withdrawn only from an archived session.`)
+      }
+      const entry = document.archived.find((archived) => archived.session.id === input.id)
+      if (entry === undefined) speakably(`The session "${input.id}" is not in the archive.`)
+      const mailbox = entry.session.mail
+      const message = mailbox?.messages.find((candidate) => candidate.id === messageId)
+      if (mailbox === undefined || message === undefined || message.revision <= mailbox.spoken) return undefined
+      withdrawn = true
+      const kept: MailboxRecord = {
+        ...mailbox,
+        bytes: mailbox.bytes - messageBodyBytes(message.body),
+        messages: mailbox.messages.filter((candidate) => candidate !== message),
+      }
+      return {
+        ...document,
+        archived: document.archived.map((archived) =>
+          archived === entry ? { ...archived, session: { ...archived.session, mail: kept } } : archived),
+      }
+    })
+    return { withdrawn }
   }
 
   const decodeAwaitInput = (
@@ -544,7 +589,7 @@ export const createSessionMail = (options: {
     } else {
       const { id, until } = decoded.session!
       answerIn = (document) =>
-        stateOf(document, id) === until
+        isInState(document, id, until)
           ? { kind: "session", state: until }
           : undefined
     }
@@ -600,6 +645,7 @@ export const createSessionMail = (options: {
     send,
     relay,
     messages,
+    withdraw,
     await: awaitChange,
     parkedWaiters: () => waiters.size,
     drain: () => { void scope.close().catch((error: unknown) => report("[tend] the mail waiters did not drain cleanly:", error)) },

@@ -694,6 +694,7 @@ export const startStationHosting = (options: {
         id: session.id,
         callsign: session.callsign,
         inputRevision: session.inputRevision ?? 0,
+        identityRevision: session.identityRevision,
         machine: session.machine,
         displayName: session.displayName,
         ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),

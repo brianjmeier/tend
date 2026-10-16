@@ -8,10 +8,11 @@ import type { StationProps, StationRequest, StationRequestOutcome, Tend } from "
 import type { TicketRequest, TicketRequestOutcome } from "./filings";
 
 import { appendLedger, ledgerPath } from "./lib/ledger";
-import { FILE_AND_SPEC, fileAndSpecOf, itemsPath, readItems } from "./lib/published-items";
+import { FILE_AND_SPEC, fileAndSpecOf, readBacklogItems } from "./lib/published-items";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
+import { BY_TICKET_REF, stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { messageOf } from "./lib/errors";
@@ -95,14 +96,20 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		return runChecked(world.githubRunnerOf(activation), ["gh", ...args], { source: "prs" });
 	};
 	let squashing: Promise<unknown> = Promise.resolve();
+	const traceStamps = stampFailuresTraced((line) => console.error(`[prs] ${line}`));
 	return {
 		settings,
 		now: world.now,
-		backlog: () => readItems(itemsPath(world.environment, "backlog")),
+		backlog: () => readBacklogItems(world.environment),
 		tickets: {
 			fileAndSpec: async (id, request) => { await current().tend.requests.open({ to: world.backlogStationId, kind: FILE_AND_SPEC, input: fileAndSpecOf(request), id }); },
 			standing: async () => current().ctx.asked.filter((request) => request.to === world.backlogStationId && request.kind === FILE_AND_SPEC).map(ticketRequestOf),
 			forget: async (id) => { await current().tend.requests.forget({ id }); },
+		},
+		backlogStation: world.backlogStationId,
+		sessions: {
+			list: async () => current().ctx.sessions,
+			stamp: (onBoard, index, ticketOf) => stampTickets(current().tend.sessions, onBoard, index, world.backlogStationId, { ticketOf, parentOf: BY_TICKET_REF.parentOf }).then(traceStamps),
 		},
 		file: {
 			read: async (path) => {

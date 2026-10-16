@@ -112,7 +112,7 @@ export function FoldedHeading({ icon, verb, party, gist }: { readonly icon: Icon
     <>
       <span className="shrink-0"><Icon name={icon} size={12} /></span>
       <span className="shrink-0 whitespace-nowrap font-medium">{verb}</span>
-      <span className="flex min-w-0 max-w-[45%] shrink-0 items-center [&>*]:max-w-full" onClick={keepToParty} onKeyDown={keepToParty}>{party}</span>
+      <span className="flex min-w-0 max-w-[45%] shrink-0 items-center phone:max-w-[62%] [&>*]:max-w-full" onClick={keepToParty} onKeyDown={keepToParty}>{party}</span>
       <span className="min-w-0 truncate text-faint" data-folded-gist="">{gist}</span>
     </>
   )

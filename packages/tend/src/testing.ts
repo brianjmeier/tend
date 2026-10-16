@@ -22,9 +22,11 @@ import type {
   ConversationRequest,
   ConversationSettingChange,
   ConversationSpawnDetails,
+  RestingConversationSpawnDetails,
   MessageAuthor,
   MessageDelivery,
   RelayedSpeaker,
+  SendWhen,
   MessageTag,
   ReviveThen,
   SessionSendAnswer,
@@ -33,10 +35,13 @@ import type {
   RequestListInput,
   RequestOpenInput,
   RequestSettleInput,
-  SessionIdentity,
   SessionRef,
+  SessionIdentityAt,
+  SessionRename,
   UploadedFile,
 } from "./index"
+import { IdentityRevisionMoved } from "./identity-revision"
+import { RunningNeedsSteer, TurnNotRunning } from "./turn-running"
 import { modelValueOf } from "./agent-model"
 import {
   askedBy,
@@ -69,6 +74,8 @@ export type TestConversation = {
   displayName: string
   subtitle?: string
   refs?: SessionRef[]
+  /** Advanced by every rename that lands, as the daemon does. */
+  identityRevision: number
   alive: boolean
   /** Spawned unlisted and not shown yet. */
   unlisted?: true
@@ -79,6 +86,8 @@ export type TestConversation = {
   draft?: string
   /** What the spawn asked for, verbatim. */
   details: ConversationSpawnDetails
+  /** How the spawn began it: its program started, or recorded resting. */
+  begins: "running" | "resting"
   /** The glance the props answer — the test scripts it via settle/rest. */
   glance: ConversationGlance
   /** The spawn's first prompt carries no delivery; every sessions.prompt does. */
@@ -86,7 +95,7 @@ export type TestConversation = {
     | { message: string; recall: null }
     | { message: string; attachments?: UploadedFile[]; delivery: MessageDelivery; recall: string | null }
   )[]
-  sends: { body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[]; said?: RelayedSpeaker }[]
+  sends: { body: string; to?: "user"; delivery: MessageDelivery; when: SendWhen; requestId: string; tags?: MessageTag[]; said?: RelayedSpeaker }[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; answer: ConversationAnswer }[]
   forks: { entryId: string }[]
@@ -108,16 +117,18 @@ export type ConversationTestKit = {
   /** Drop-in for the conversation half of `Tend["sessions"]` — spread it
    *  into whatever wider fake your harness already keeps. */
   sessions: {
-    spawn(input: {
-      displayName: string
-      subtitle?: string
-      refs?: SessionRef[]
-      conversation: ConversationSpawnDetails
-      unlisted?: true
-    }): Promise<{ id: string }>
+    /** A `resting` spawn is recorded resting, its program not started:
+     *  no prompt, no turn, until a revive. */
+    spawn(input:
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; resting?: never; unlisted?: true }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; conversation?: never; unlisted?: true },
+    ): Promise<{ id: string }>
     /** The daemon's rename, on the lane: an omitted subtitle or refs is
-     *  preserved, `null` clears, a value replaces. */
-    rename(id: string, identity: SessionIdentity): Promise<void>
+     *  preserved, `null` clears, a value replaces; a moved
+     *  `expectedIdentityRevision` is refused with `IdentityRevisionMoved`. */
+    rename(id: string, rename: SessionRename): Promise<void>
+    /** The lane's identity as it stands, with its identity revision. */
+    identity(id: string): Promise<SessionIdentityAt>
     /** Lists a lane spawned unlisted. */
     show(id: string): Promise<void>
     /** Changes whether the daemon's idle release passes the lane over. */
@@ -127,13 +138,15 @@ export type ConversationTestKit = {
     /** Replaces the lane's unsent composer words. */
     draft(input: { id: string; draft: string }): Promise<void>
     /** The daemon's mail: recorded on the lane, and a resting one is
-     *  revived to hear it, exactly as `revive` would. Delivery is named
-     *  every time, as the daemon requires; the answer is the delivery
-     *  asked, since the fake program steers. */
-    send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[] }): Promise<SessionSendAnswer>
+     *  revived to hear it, exactly as `revive` would. Delivery and when are
+     *  named every time, as the daemon requires; `when: "running"` queued
+     *  is refused with `RunningNeedsSteer`, and to a lane whose turn is not
+     *  running with `TurnNotRunning`; neither records anything. The answer is the delivery asked, since the fake
+     *  program steers. */
+    send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; when: SendWhen; requestId: string; tags?: MessageTag[] }): Promise<SessionSendAnswer>
     /** The daemon's relay: recorded on the lane as a send, with whose words
      *  they are beside it. */
-    relay(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[]; said: RelayedSpeaker }): Promise<SessionSendAnswer>
+    relay(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; when: SendWhen; requestId: string; tags?: MessageTag[]; said: RelayedSpeaker }): Promise<SessionSendAnswer>
     /** The daemon's prompt: an exact `requestId` retry is a no-op, a changed
      *  one refused; `expectedInputRevision` refuses a moved revision. Answers
      *  what the daemon answers: a turn starts, or the words already went. */
@@ -180,6 +193,7 @@ export type ConversationTestKit = {
     refs?: SessionRef[]
     alive: boolean
     inputRevision: number
+    identityRevision: number
     conversation: ConversationGlance
     unlisted?: true
   }[]
@@ -199,6 +213,12 @@ export const conversationTestKit = (): ConversationTestKit => {
     return lane
   }
 
+  const identityAtOf = (lane: TestConversation): SessionIdentityAt => ({
+    identityRevision: lane.identityRevision,
+    displayName: lane.displayName,
+    subtitle: lane.subtitle ?? null,
+    refs: (lane.refs ?? []).map((ref) => ({ ...ref })),
+  })
   const identityOf = (lane: { subtitle?: string; refs?: SessionRef[] }) => ({
     ...(lane.subtitle === undefined ? {} : { subtitle: lane.subtitle }),
     ...(lane.refs === undefined ? {} : { refs: lane.refs.map((ref) => ({ ...ref })) }),
@@ -222,12 +242,22 @@ export const conversationTestKit = (): ConversationTestKit => {
     if ((message as { delivery?: unknown }).delivery === undefined) {
       speakably('sessions.send needs delivery: "queue" or "steer"; there is no default.')
     }
+    if ((message as { when?: unknown }).when === undefined) {
+      speakably('sessions.send needs when: "now" or "running"; there is no default.')
+    }
     const lane = get(id)
     if (lane.sends.some((sent) => sent.requestId === message.requestId)) return { delivery: message.delivery }
+    if (message.when === "running" && message.delivery === "queue") throw new RunningNeedsSteer(id, "queued")
+    if (message.when === "running" && !(lane.alive && lane.glance.status === "running")) throw new TurnNotRunning(id)
     lane.sends.push(message)
     if (message.to === undefined) lane.inputRevision += 1
     reviveLane(lane, "continue")
     return { delivery: message.delivery }
+  }
+
+  const laneStatusOf = (isResting: boolean, prompt: string | undefined): ConversationGlance["status"] => {
+    if (isResting) return "exited"
+    return prompt === undefined ? "idle" : "running"
   }
 
   const routeOf = (details: ConversationSpawnDetails): string | undefined =>
@@ -247,27 +277,30 @@ export const conversationTestKit = (): ConversationTestKit => {
     }
     spawned += 1
     const id = `sess-test-${spawned}`
-    const route = routeOf(input.conversation)
+    const isResting = input.resting !== undefined
+    const details: ConversationSpawnDetails = input.resting ?? input.conversation
+    const route = routeOf(details)
     lanes.push({
       id,
       displayName: input.displayName,
       ...identityOf(input),
-      alive: true,
+      alive: !isResting,
       ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
-      keepAlive: input.conversation.keepAlive,
-      details: input.conversation,
+      keepAlive: details.keepAlive,
+      details,
+      begins: isResting ? "resting" : "running",
       glance: {
         program: "test",
-        status: input.conversation.prompt === undefined ? "idle" : "running",
-        revision: input.conversation.prompt === undefined ? 0 : 1,
+        status: laneStatusOf(isResting, details.prompt),
+        revision: details.prompt === undefined ? 0 : 1,
         epoch: 1,
         pendingRequests: 0,
         ...(route === undefined ? {} : { model: route }),
       },
       prompts:
-        input.conversation.prompt === undefined
+        details.prompt === undefined
           ? []
-          : [{ message: input.conversation.prompt, recall: null }],
+          : [{ message: details.prompt, recall: null }],
       sends: [],
       configures: [],
       responses: [],
@@ -276,6 +309,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       aborts: 0,
       revives: [],
       inputRevision: 0,
+      identityRevision: 0,
       promptRequests: new Map(),
     })
     onBoard.add(id)
@@ -285,8 +319,13 @@ export const conversationTestKit = (): ConversationTestKit => {
   return {
     sessions: {
       spawn,
+      identity: async (id) => identityAtOf(get(id)),
       rename: async (id, identity) => {
         const lane = get(id)
+        if (identity.expectedIdentityRevision !== lane.identityRevision) {
+          throw new IdentityRevisionMoved(id, identity.expectedIdentityRevision, identityAtOf(lane))
+        }
+        lane.identityRevision += 1
         lane.displayName = identity.displayName
         if (identity.subtitle === null) delete lane.subtitle
         if (typeof identity.subtitle === "string") lane.subtitle = identity.subtitle
@@ -420,6 +459,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           ...identityOf(lane),
           alive: lane.alive,
           inputRevision: lane.inputRevision,
+          identityRevision: lane.identityRevision,
           conversation: { ...lane.glance },
           ...(lane.unlisted === undefined ? {} : { unlisted: lane.unlisted }),
         })),

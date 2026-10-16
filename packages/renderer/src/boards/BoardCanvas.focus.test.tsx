@@ -24,6 +24,7 @@ const drawing: BoardRecord = {
 const session = (boards: Record<string, BoardRecord>): TendBoardSession => ({
   id: "sess-plan",
   callsign: "called-sess-plan",
+  identityRevision: 0,
   displayName: "Planner",
   alive: true,
   machine: "local",

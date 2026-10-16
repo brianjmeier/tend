@@ -231,8 +231,9 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await waitForAgent(world, "done", "rest")
       await waitForRest(world, returned.sessionId)
       await expectOk(world, "sessions.send", {
+        requestId: "remember-me",
         id: coordinator.sessionId,
-        delivery: "queue", body: "remember me",
+        delivery: "queue", when: "now", body: "remember me",
       })
 
       const lostSlot = "019ff1f5-1410-72b1-8b46-f7a9b3fe5aaa"

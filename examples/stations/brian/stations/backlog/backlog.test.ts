@@ -39,7 +39,7 @@ const ticket = (given: Given & { hoursAgo?: number }): Ticket => {
   const title = rest.title ?? `Ticket ${rest.id}`
   const body = rest.body ?? ""
   return {
-    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, blockedBy: [], assignee: ME,
+    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, blockedBy: [], sortOrder: 0, assignee: ME,
     updatedAt: new Date(NOW - hoursAgo * HOUR_MS).toISOString(), isGone: false,
     ...rest,
   }
@@ -74,6 +74,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   const ledger: LedgerRecord[] = []
   const io: Io = {
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
+    station: "backlog",
     now: () => now,
     file: { read: async () => file, write: async (_path, text) => { file = text } },
     roster: async () => [...roster.values()],
@@ -88,6 +89,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       list: async () => { reads += 1; return listed },
       read: async (id) => { const found = listed.find((candidate) => candidate.id === id); if (found === undefined) throw new TicketNotFound(`${id} is not on Linear.`); return found },
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
+      projectTickets: async () => [],
       facets: async () => ({ members: [], projects: [], cycles: [] }),
       index: async () => ({ prefixes: [], projects: [], tickets: [] }),
       create: async (draft) => { const id = `THE-${100 + listed.length}`; listed = [...listed, ticket({ id, ...draft, parent: draft.parent ?? null, priority: draft.priority ?? "none" })]; return id },

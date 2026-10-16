@@ -1,10 +1,11 @@
 
 import type { StationPresenter, StationSearchVerb } from "tend/kit"
 
-import { navigationOf, type NavigationRow, type NavigationRowSeed, type Project } from "./lib/inbox"
+import { navigationOf, type NavigationRow, type NavigationRowSeed } from "./lib/inbox"
+import { projectDeskTarget, type Project } from "./lib/projects"
 import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import { attentionOf, pageOf, rowsOfPage, type Node } from "./page"
-import { prFilterKey, prSearchCatalog, type PrSearchRecord } from "./pr-filters"
+import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
 import type { Mode, SwitchName } from "./memory"
 import { GATE_LABEL, leadOf, PLATE, type Plate } from "./view-presentation"
 import type { PrReading, Row, Tone } from "./view"
@@ -12,7 +13,7 @@ import type { PrReading, Row, Tone } from "./view"
 const SAID_BY_TIER: ReadonlySet<Plate> = new Set(["ready", "needsYou", "working"])
 export const plateFactOf = (row: Pick<Row, "plate">): string | null => (SAID_BY_TIER.has(row.plate) ? null : PLATE[row.plate].label.toLowerCase())
 
-export type PrsDrawLike = { readonly rows: readonly Row[]; readonly projects: readonly Project[]; readonly readings: Readonly<Record<number, PrReading>>; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }
+export type PrsDrawLike = { readonly rows: readonly Row[]; readonly projects: readonly Project[]; readonly readings: Readonly<Record<number, PrReading>>; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode }; readonly backlog: string }
 
 const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && typeof (value as Row).number === "number" && typeof (value as Row).plate === "string" && Array.isArray((value as Row).why)
 
@@ -34,13 +35,14 @@ const stackRowsOf = (node: Node, parent: string): NavigationRow[] =>
   })
 
 /** The sidebar: what needs Brian or runs, under its project when two share
- *  one; the rest waits on the page and in ⌘K. */
+ *  one, whose row opens Backlog's desk for it; the rest waits on the page
+ *  and in ⌘K. */
 export const prNavigationOf = (draw: unknown): readonly NavigationRow[] | null => {
   const drawn = prsDrawOf(draw)
   if (drawn === null) return null
   const page = pageOf([...drawn.rows], drawn.projects)
   const stacks = new Map(page.flat.map(({ item }) => [String(item.row.number), item]))
-  return navigationOf(page, ({ item }) => seedOf(item.row), (project) => ({ desk: prFilterKey({ authors: [], statuses: [], projects: [project.name] }) }))
+  return navigationOf(page, ({ item }) => seedOf(item.row), (project) => projectDeskTarget(project, drawn.backlog))
     .flatMap((row) => {
       const stack = stacks.get(row.id)
       return stack === undefined ? [row] : [row, ...stackRowsOf(stack, row.id)]

@@ -2,8 +2,8 @@
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { begin, complete, emptyLedger, type Ledger } from "../lib/rules-engine"
 import { EMPTY_MEMORY, type Memory, type Session, type Subject } from "../memory"
-import type { Project } from "../lib/inbox"
-import { countOf, flatten, nodesOf, pageOf, projectsOf } from "../page"
+import { projectsNamed, type Project } from "../lib/projects"
+import { countOf, flatten, nodesOf, pageOf } from "../page"
 import { leadWordOf, NOT_DONE, type BacklogDrawLike, type DrawnRow, type FilterClause } from "../presentation"
 import { routeOf } from "../policy"
 import { stampOf, stampThrough } from "../rules"
@@ -47,6 +47,7 @@ export const ticketOf = (given: WorldTicket, world: World): SourceTicket => {
     priority: given.priority ?? "none",
     status, state: STATE_NAME[status],
     cycle: given.cycle ?? null,
+    sortOrder: 0,
     blockedBy: given.blockedBy ?? [],
     assignee: given.assignee === undefined ? ME : given.assignee,
     updatedAt: new Date(now - (given.updatedHoursAgo ?? 1) * HOUR_MS).toISOString(),
@@ -133,7 +134,7 @@ export const drawOf = (world: World): BacklogDrawLike => {
   const filter = world.filter ?? {}
   return {
     rows,
-    projects: projectsOf(rows, projectsKnown(world)),
+    projects: projectsNamed(projectsKnown(world), rows),
     switches: { speccing: world.switches?.speccing ?? "off", starting: world.switches?.starting ?? "off" },
     sources: world.sources ?? ["Linear · THE"],
     filter: {
@@ -143,7 +144,7 @@ export const drawOf = (world: World): BacklogDrawLike => {
       choices: {
         cycles: filter.cycles ?? [{ number: 41, relative: "previous" }, { number: 42, relative: "current", starts: "2026-09-08", ends: "2026-09-21" }, { number: 43, relative: "next" }],
         assignees: (filter.assignees ?? ["alan", "mariana"]).map((member) => (typeof member === "string" ? { id: member, name: member } : member)),
-        projects: filter.projects ?? [...new Set(rows.flatMap((row) => (row.project === null ? [] : [row.project.name])))],
+        projects: filter.projects?.map((name) => ({ id: `project-${name}`, name })) ?? [...new Map(rows.flatMap((row) => (row.project === null ? [] : [[row.project.id, row.project] as const]))).values()],
       },
       listed: filter.listed ?? rows.length,
       cost: filter.cost ?? "fast",

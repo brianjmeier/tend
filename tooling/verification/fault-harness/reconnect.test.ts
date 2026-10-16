@@ -64,6 +64,7 @@ const snapshot = (revision: number, output: string[]): WireSnapshot => ({
     sessions: [{
       id: "sess-a1",
       callsign: "called-sess-a1",
+      identityRevision: 0,
       displayName: "PR #15",
       alive: true,
       machine: machineId,

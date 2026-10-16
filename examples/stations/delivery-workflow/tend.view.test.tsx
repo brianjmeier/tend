@@ -55,6 +55,7 @@ const hoursAgo = (hours: number): string => new Date(AT - hours * 3_600_000).toI
 const aSession = (id: string, over: Partial<Worker> = {}): Worker => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: id,
   alive: true,
   machine: "local",

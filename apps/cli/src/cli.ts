@@ -10,7 +10,7 @@ import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
 
 import { nodeRollbackIo, runTendRollback } from "./rollback"
-import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, kindOf, openTendApi, refusalOf, sessionSpeaker, USER, type MalformedCredential, type Speaker, type UnixFetch } from "./tend-api"
+import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, kindOf, openTendApi, refusalLine, refusalOf, sessionSpeaker, USER, type MalformedCredential, type Speaker, type UnixFetch } from "./tend-api"
 
 export type CliIo = {
   readonly stdout: (text: string) => void
@@ -65,7 +65,7 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend resolve <board> <comment> [--session <id>] [--station <id>]
   tend sessions [--station <id>]           every session, flat
   tend spawn <station> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]
-  tend send <session> --delivery queue|steer [--request-id <key>] <body…>
+  tend send <session> --delivery queue|steer --when now|running [--request-id <key>] <body…>
                                            mail to a session; the key makes a retry the same send
   tend prompt <session> --delivery queue|steer <message…>
   tend action <station> <name> [--input <json>] [k=v…]
@@ -120,6 +120,7 @@ const FLAGS_WITH_VALUES = new Set([
   "invocation-id",
   "request-id",
   "delivery",
+  "when",
   "deadline",
   "input",
   "station",
@@ -526,11 +527,13 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "send": {
-        const usage = "tend send <session> --delivery queue|steer [--request-id <key>] <body…>"
+        const usage = "tend send <session> --delivery queue|steer --when now|running [--request-id <key>] <body…>"
         const [id, ...words] = need(parsed, 2, usage)
         const delivery = parsed.flags.get("delivery")
         if (delivery !== "queue" && delivery !== "steer") throw new UsageError(`${usage} — delivery is required: queue or steer.`)
-        print(await invoke("sessions.send", { id, body: words.join(" "), delivery, requestId: parsed.flags.get("request-id") ?? mint() }))
+        const when = parsed.flags.get("when")
+        if (when !== "now" && when !== "running") throw new UsageError(`${usage} — when is required: now or running.`)
+        print(await invoke("sessions.send", { id, body: words.join(" "), delivery, when, requestId: parsed.flags.get("request-id") ?? mint() }))
         return EXIT_OK
       }
       case "prompt": {
@@ -577,7 +580,7 @@ export const runTendCli = async (
       return fail(error.message, EXIT_STILL_RUNNING)
     }
     const refusal = refusalOf(error, socketPath)
-    return fail(refusal.sentence, refusal.isUnreachable ? EXIT_UNREACHABLE : EXIT_REFUSED)
+    return fail(refusalLine(refusal), refusal.isUnreachable ? EXIT_UNREACHABLE : EXIT_REFUSED)
   }
 }
 

@@ -465,6 +465,19 @@ describe("the Pull requests page", () => {
 		expect(legendOf(market, "running")).not.toBeNull();
 	});
 
+	test("a tier holding Brian's own PRs and a PR on no project draws both, each its own cell, and React is told no two cells are one", () => {
+		const warned: string[] = [];
+		const original = console.error;
+		console.error = (...args: unknown[]) => { warned.push(args.map(String).join(" ")); };
+		try {
+			const view = pageOf(drawOf({ now: NOW, prs: [red3260(), mine(3080, { isApproved: true, waitingHours: 7 }), mine(3081, { isApproved: true, waitingHours: 9 }), asked3473, { number: 3220, requestedReviewers: ["reviewer-beta"], ci: "running" }, mine(4100, { isDraft: true })] }));
+			expect(rowsIn(view, "needs")).toEqual(expect.arrayContaining(["3260", "3473"]));
+		} finally {
+			console.error = original;
+		}
+		expect(warned.filter((line) => line.includes("same key"))).toEqual([]);
+	});
+
 	test("a Next that speaks for a gate names it in mono and reads in ink, the author before it on a row that is not his; a lane's or a memory's word keeps its source's tone (R15); the trailing facts muted; the age plain until it is warm", () => {
 		const view = pageOf(draw);
 		const asked = tierOf(view, "needs").querySelector('[data-pr="3473"]') as HTMLElement;

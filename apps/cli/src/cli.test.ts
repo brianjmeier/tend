@@ -74,6 +74,7 @@ const SNAPSHOT = {
         {
           id: "sess-1",
           callsign: "called-sess-1",
+          identityRevision: 0,
           displayName: "Retry race regression test",
           alive: true,
           machine: "brian@dev-brian",
@@ -98,6 +99,7 @@ const SNAPSHOT = {
         {
           id: "sess-2",
           callsign: "called-sess-2",
+          identityRevision: 0,
           displayName: "a shell",
           alive: false,
           machine: "local",
@@ -230,7 +232,7 @@ describe("the credential and the replay key", () => {
     }
     expect(await runTendCli(["health"], io)).toBe(EXIT_OK)
     expect(
-      await runTendCli(["send", "sess-1", "hi", "--delivery", "queue"], {
+      await runTendCli(["send", "sess-1", "hi", "--delivery", "queue", "--when", "now"], {
         ...io,
         env: { ...io.env, TEND_SESSION_TOKEN: "a".repeat(32) },
       }),
@@ -245,9 +247,9 @@ describe("the credential and the replay key", () => {
   test("--invocation-id replaces the minted key, --deadline reaches a parked read", async () => {
     const it = world({ "sessions.send": {}, "sessions.await": { woke: true } })
     expect(
-      await runTendCli(["send", "sess-1", "hi", "--delivery", "steer", "--invocation-id", "call-42"], it.io),
+      await runTendCli(["send", "sess-1", "hi", "--delivery", "steer", "--when", "running", "--invocation-id", "call-42"], it.io),
     ).toBe(EXIT_OK)
-    expect(it.rpcCalls().at(-1)?.body).toEqual({ id: "sess-1", body: "hi", delivery: "steer", requestId: "call-42", invocationId: "call-42" })
+    expect(it.rpcCalls().at(-1)?.body).toEqual({ id: "sess-1", body: "hi", delivery: "steer", when: "running", requestId: "call-42", invocationId: "call-42" })
     expect(
       await runTendCli(["call", "sessions.await", "id=sess-1", "--deadline", "60000"], it.io),
     ).toBe(EXIT_OK)
@@ -296,7 +298,7 @@ describe("the commands", () => {
       "sessions.transcript": { items: [] },
       "actions.workers.delegate": { sessionId: "sess-9" },
     })
-    expect(await runTendCli(["send", "sess-1", "look", "at", "the", "diff", "--delivery", "queue"], it.io)).toBe(EXIT_OK)
+    expect(await runTendCli(["send", "sess-1", "look", "at", "the", "diff", "--delivery", "queue", "--when", "now"], it.io)).toBe(EXIT_OK)
     expect(await runTendCli(["call", "sessions.transcript", "id=sess-1"], it.io)).toBe(EXIT_OK)
     expect(
       await runTendCli(
@@ -306,7 +308,7 @@ describe("the commands", () => {
     ).toBe(EXIT_OK)
 
     expect(it.rpcCalls().map((call) => call.body)).toEqual([
-      { id: "sess-1", body: "look at the diff", delivery: "queue", requestId: "inv-1", invocationId: "inv-2" },
+      { id: "sess-1", body: "look at the diff", delivery: "queue", when: "now", requestId: "inv-1", invocationId: "inv-2" },
       { id: "sess-1" },
       { role: "frontline", goal: "Fix it", invocationId: "inv-3" },
     ])
@@ -412,6 +414,20 @@ describe("the commands", () => {
     ])
   })
 
+  test("a coded refusal prints the daemon's sentence with its code", async () => {
+    const base = world()
+    const sentence = 'The session "sess-1" was renamed; its identity is at revision 3, not 2.'
+    const io: CliIo = {
+      ...base.io,
+      fetch: async (input, init) => new URL(String(input)).pathname === "/v1/rpc/sessions.rename"
+        ? Response.json({ error: { code: "identity-revision-moved", message: sentence, moved: { sessionId: "sess-1", expected: 2, current: { identityRevision: 3, displayName: "Renamed", subtitle: null, refs: [] } } } }, { status: 400 })
+        : base.io.fetch!(input, init),
+    }
+    expect(await runTendCli(["call", "sessions.rename", "--input", JSON.stringify({ id: "sess-1", displayName: "x", expectedIdentityRevision: 2 })], io)).toBe(EXIT_REFUSED)
+    expect(base.stderr()).toStartWith('tend: The session "sess-1"')
+    expect(base.stderr()).toEndWith(" (code: identity-revision-moved)\n")
+  })
+
   test("a refusal is the daemon's own sentence, exit 1; no daemon is exit 2; nonsense is usage", async () => {
     const refused = world()
     expect(await runTendCli(["call", "sessions.nope"], refused.io)).toBe(EXIT_REFUSED)
@@ -431,11 +447,15 @@ describe("the commands", () => {
 
     const usage = world()
     expect(await runTendCli(["send"], usage.io)).toBe(EXIT_USAGE)
-    expect(usage.stderr()).toStartWith("tend: tend send <session> --delivery queue|steer [--request-id <key>] <body…>")
+    expect(usage.stderr()).toStartWith("tend: tend send <session> --delivery queue|steer --when now|running [--request-id <key>] <body…>")
     const undelivered = world()
     expect(await runTendCli(["send", "sess-1", "whenever"], undelivered.io)).toBe(EXIT_USAGE)
     expect(undelivered.stderr()).toContain("delivery is required: queue or steer.")
     expect(undelivered.rpcCalls()).toEqual([])
+    const untimed = world()
+    expect(await runTendCli(["send", "sess-1", "whenever", "--delivery", "queue"], untimed.io)).toBe(EXIT_USAGE)
+    expect(untimed.stderr()).toContain("when is required: now or running.")
+    expect(untimed.rpcCalls()).toEqual([])
     expect(await runTendCli(["--bogus"], world().io)).toBe(EXIT_USAGE)
     expect(await runTendCli([], usage.io)).toBe(EXIT_USAGE)
     expect(await runTendCli(["help"], usage.io)).toBe(EXIT_OK)
@@ -486,6 +506,7 @@ describe("the board snapshot off a live stream", () => {
           ...SNAPSHOT.stations[0]!.sessions[1]!,
           id: `sess-${index}`,
           callsign: `called-${`sess-${index}`}`,
+          identityRevision: 0,
           displayName: `session ${index} ${"x".repeat(200)}`,
         })),
       },
@@ -651,7 +672,7 @@ describe("the person's drafts, from a session's shell", () => {
       stations: [{
         id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [],
         sessions: [{
-          id: "sess-plan", callsign: "called-sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+          id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
           token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null },
           run: { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
         }],

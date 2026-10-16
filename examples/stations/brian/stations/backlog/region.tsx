@@ -27,10 +27,12 @@ import {
 import { backlogCommandCenter, type Folds } from "./command-center";
 import { TicketDesk } from "./desk";
 import { toggled, useFolds } from "./lib/folds";
-import { ProjectGroup, projectFoldOf } from "./lib/project-fold";
+import { projectCellKey, projectOfDesk } from "./lib/projects";
+import { ProjectCellRows } from "./lib/projects/group";
+import { ProjectDesk } from "./project-desk";
 import { ColumnHeaders, Line, PhoneLine, type Keys } from "./line";
-import { countOf, flatten, nodesOf, pageOf, type Node } from "./page";
-import { filterChipsOf, MODES, projectOfFilterKey, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
+import { countOf, flatten, nodesOf, pageOf } from "./page";
+import { filterChipsOf, MODES, projectOfFilterKey, projectWord, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
 import { PLATE_LABEL, PLATES } from "./view-presentation";
 import { bandOfDrop, stepOf, type Banded } from "./priority";
 import { intentOf, writesOfDrop } from "./sorting";
@@ -186,7 +188,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 		if (draw === null) return;
 		dispose.current?.();
 		dispose.current = stage.openCommandCenter?.(backlogCommandCenter({
-			draw, ...(scope === undefined ? {} : { scope }), ...(scope === "filters" && project !== null ? { facet: "project" as const, query: project } : {}), highlighted: focused === null ? null : rowById(focused) ?? null, folds,
+			draw, ...(scope === undefined ? {} : { scope }), ...(scope === "filters" && project !== null ? { facet: "project" as const, query: projectWord(project, draw.filter.choices) } : {}), highlighted: focused === null ? null : rowById(focused) ?? null, folds,
 			dispatch: (action, input) => controls.run(controlKey(action, String((input as { id?: string }).id ?? "page")), action, input),
 			open: (id, how) => stage.open(id, how),
 			openPr: hands.openPr, openOutside: hands.openOutside, copy: hands.copy,
@@ -263,21 +265,17 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 									/>
 									{open && screen.kind !== "phone" ? <ColumnHeaders /> : null}
 								</div>
-								{open ? screenOf[id].tiers.flatMap((tier) => tier.cells).flatMap((cell) => {
-									const lines = (nodes: readonly Node[], headed: string | null) => nodes.map((node) => (screen.kind === "phone"
-										? <PhoneLine key={node.row.id} node={node} depth={0} stage={stage} />
-										: <Line key={node.row.id} node={node} depth={0} controls={controls} stage={stage} hands={hands} folds={rowFolds} onFold={toggleRow} keys={keys} carrying={{ carry, zone: id }} headed={headed} />
-									));
-									const members = cell.rows.map((filed) => filed.item);
-									if (!cell.headed || cell.project === null) return lines(members, null);
-									const attention = cell.rows[0]!.attention;
-									const fold = `${id}:${projectFoldOf(attention, cell.project)}`;
-									return [
-										<ProjectGroup key={`${attention}:${cell.project.id}`} project={cell.project} attention={attention} count={cell.rows.length} open={!projectFolds.has(fold)} onToggle={() => toggleProject(fold)}>
-											{lines(members, cell.project.id)}
-										</ProjectGroup>,
-									];
-								}) : null}
+								{open ? screenOf[id].tiers.flatMap((tier) => tier.cells.map((cell, place) => {
+									const headed = cell.headed ? cell.project.id : null;
+									return (
+										<ProjectCellRows key={`${tier.attention}:${projectCellKey(cell, place)}`} cell={cell} scope={`${id}:${tier.attention}`} folds={projectFolds} onToggle={toggleProject}>
+											{cell.rows.map(({ item: node }) => (screen.kind === "phone"
+												? <PhoneLine key={node.row.id} node={node} depth={0} stage={stage} />
+												: <Line key={node.row.id} node={node} depth={0} controls={controls} stage={stage} hands={hands} folds={rowFolds} onFold={toggleRow} keys={keys} carrying={{ carry, zone: id }} headed={headed} />
+											))}
+										</ProjectCellRows>
+									);
+								})) : null}
 								{open && carry.insertAtEnd(id) ? <DropLine /> : null}
 							</div>
 						);
@@ -305,6 +303,8 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 
 export function Desk(props: DeskProps<BacklogDrawLike>) {
 	if (props.staged === "filters" || props.staged.startsWith("filters?")) return <BacklogView {...props} filtersOpen project={projectOfFilterKey(props.staged)} />;
+	const project = projectOfDesk(props.staged);
+	if (project !== null) return <ProjectDesk key={project} project={project} draw={props.draw} dispatch={props.dispatch} stage={props.stage} Conversation={props.Conversation} />;
 	return <TicketDesk {...props} />;
 }
 

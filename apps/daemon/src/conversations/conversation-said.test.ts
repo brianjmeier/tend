@@ -12,7 +12,7 @@ import type { BoardComment } from "../../../../packages/boards/src/board-comment
 import type { ConversationItem, SessionMessage } from "../../../../packages/tend/src/index"
 
 const letter = (revision: number, from: SessionMessage["from"], body: string, meta: SessionMessage["meta"] = { delivery: "queue" }): SessionMessage =>
-  ({ id: `msg-${revision}`, from, body, createdAt: "2026-10-14T00:00:00.000Z", meta, revision })
+  ({ id: `msg-${revision}`, from, body, createdAt: "2026-10-14T00:00:00.000Z", when: "now", meta, revision })
 
 const CALLSIGNS: Readonly<Record<string, string>> = { "sess-lead": "brisk-heron" }
 const callsignOf = (sessionId: string): string => CALLSIGNS[sessionId] ?? sessionId

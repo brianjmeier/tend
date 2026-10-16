@@ -1,0 +1,234 @@
+{
+  "data": {
+    "__type": {
+      "fields": [
+        {
+          "name": "sortOrder",
+          "type": {
+            "kind": "NON_NULL",
+            "name": null,
+            "ofType": {
+              "kind": "SCALAR",
+              "name": "Float"
+            }
+          }
+        },
+        {
+          "name": "prioritySortOrder",
+          "type": {
+            "kind": "NON_NULL",
+            "name": null,
+            "ofType": {
+              "kind": "SCALAR",
+              "name": "Float"
+            }
+          }
+        },
+        {
+          "name": "subIssueSortOrder",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Float",
+            "ofType": null
+          }
+        }
+      ]
+    },
+    "issues": {
+      "nodes": [
+        {
+          "id": "issue-100",
+          "identifier": "THE-100",
+          "title": "Ticket 100 title",
+          "sortOrder": -216246,
+          "prioritySortOrder": -3787209,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-2",
+            "name": "Project 2"
+          },
+          "state": {
+            "type": "triage",
+            "name": "Triage"
+          }
+        },
+        {
+          "id": "issue-101",
+          "identifier": "THE-101",
+          "title": "Ticket 101 title",
+          "sortOrder": -3423283,
+          "prioritySortOrder": -3787181,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-1",
+            "name": "Project 1"
+          },
+          "state": {
+            "type": "unstarted",
+            "name": "Prioritized"
+          }
+        },
+        {
+          "id": "issue-102",
+          "identifier": "THE-102",
+          "title": "Ticket 102 title",
+          "sortOrder": -3422231,
+          "prioritySortOrder": -3787097,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-1",
+            "name": "Project 1"
+          },
+          "state": {
+            "type": "unstarted",
+            "name": "Prioritized"
+          }
+        },
+        {
+          "id": "issue-103",
+          "identifier": "THE-103",
+          "title": "Ticket 103 title",
+          "sortOrder": -3421177,
+          "prioritySortOrder": -3787220,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-1",
+            "name": "Project 1"
+          },
+          "state": {
+            "type": "unstarted",
+            "name": "Prioritized"
+          }
+        },
+        {
+          "id": "issue-104",
+          "identifier": "THE-104",
+          "title": "Ticket 104 title",
+          "sortOrder": -2733272,
+          "prioritySortOrder": -3787079,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-2",
+            "name": "Project 2"
+          },
+          "state": {
+            "type": "started",
+            "name": "In Review"
+          }
+        },
+        {
+          "id": "issue-105",
+          "identifier": "THE-105",
+          "title": "Ticket 105 title",
+          "sortOrder": -1751478,
+          "prioritySortOrder": -3787206,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-1",
+            "name": "Project 1"
+          },
+          "state": {
+            "type": "backlog",
+            "name": "Backlog"
+          }
+        },
+        {
+          "id": "issue-106",
+          "identifier": "THE-106",
+          "title": "Ticket 106 title",
+          "sortOrder": -1749518,
+          "prioritySortOrder": -3787043,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-1",
+            "name": "Project 1"
+          },
+          "state": {
+            "type": "backlog",
+            "name": "Backlog"
+          }
+        },
+        {
+          "id": "issue-107",
+          "identifier": "THE-107",
+          "title": "Ticket 107 title",
+          "sortOrder": -215185,
+          "prioritySortOrder": -3787235,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-2",
+            "name": "Project 2"
+          },
+          "state": {
+            "type": "triage",
+            "name": "Triage"
+          }
+        },
+        {
+          "id": "issue-108",
+          "identifier": "THE-108",
+          "title": "Ticket 108 title",
+          "sortOrder": -214146,
+          "prioritySortOrder": -3786082,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-2",
+            "name": "Project 2"
+          },
+          "state": {
+            "type": "triage",
+            "name": "Triage"
+          }
+        },
+        {
+          "id": "issue-109",
+          "identifier": "THE-109",
+          "title": "Ticket 109 title",
+          "sortOrder": -213057,
+          "prioritySortOrder": -3786182,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-2",
+            "name": "Project 2"
+          },
+          "state": {
+            "type": "triage",
+            "name": "Triage"
+          }
+        },
+        {
+          "id": "issue-110",
+          "identifier": "THE-110",
+          "title": "Ticket 110 title",
+          "sortOrder": -212020,
+          "prioritySortOrder": -3786008,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-2",
+            "name": "Project 2"
+          },
+          "state": {
+            "type": "triage",
+            "name": "Triage"
+          }
+        },
+        {
+          "id": "issue-111",
+          "identifier": "THE-111",
+          "title": "Ticket 111 title",
+          "sortOrder": -211004,
+          "prioritySortOrder": -3786060,
+          "subIssueSortOrder": null,
+          "project": {
+            "id": "project-2",
+            "name": "Project 2"
+          },
+          "state": {
+            "type": "triage",
+            "name": "Triage"
+          }
+        }
+      ]
+    }
+  }
+}

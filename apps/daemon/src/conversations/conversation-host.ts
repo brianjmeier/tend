@@ -44,6 +44,7 @@ import {
   type HandoffStrategy,
   type UploadedFile,
   type UsageLimit,
+  TurnNotRunning,
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
@@ -111,6 +112,7 @@ import {
   type SaidReading,
   withStop,
   NO_STOP,
+  wireStatus,
   type ConversationKeptFacts,
   type HeardEvent,
   type KeptTurns,
@@ -178,7 +180,7 @@ import { CONVERSATION_START_BYTES, type MemoryAdmission, type StartedBy } from "
 import type { Clock, Timers } from "../runtime/timers"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
-import type { ConversationAgentInfoAnswer, LaunchSkills, MessageDelivery, Skills, StoredSkills } from "../../../../packages/tend/src/index"
+import type { ConversationAgentInfoAnswer, LaunchSkills, MessageDelivery, SendWhen, Skills, StoredSkills } from "../../../../packages/tend/src/index"
 
 const LOCAL_MACHINE_ID = "local"
 const MAX_ATTACHMENTS_PER_PROMPT = 8
@@ -266,6 +268,9 @@ const restingSummary = (summary: ConversationSummary): ConversationSummary => {
   const { statusLine: _statusLine, question: _question, ask: _ask, waitingForAgent: _waiting, waitingForMemory: _memory, ...rest } = summary
   return { ...rest, status: "exited", pendingRequests: 0 }
 }
+
+const begunSummary = (begins: ConversationBegins, summary: ConversationSummary): ConversationSummary =>
+  begins === "resting" ? restingSummary(summary) : summary
 
 const rebaseLaunchPath = (launch: LaunchRecord, from: string, to: string): LaunchRecord => ({
   ...launch,
@@ -796,6 +801,13 @@ export type ConversationSpawnInput = {
   unlisted?: true
 }
 
+/** How a spawned conversation begins: its program started now, or recorded
+ *  resting, its program never started until a revive. */
+export type ConversationBegins = "running" | "resting"
+
+/** A conversation recorded resting carries no words to say on its own. */
+export type RestingConversationSpawnInput = Omit<ConversationSpawnInput, "prompt" | "draft" | "handoff" | "kept" | "by">
+
 export type ConversationStreamLine =
   | { type: "hello"; epoch: number }
   | { type: "snapshot"; state: ConversationState }
@@ -962,6 +974,10 @@ export type ConversationHost = {
     stationId: string,
     input: ConversationSpawnInput,
   ): Promise<{ id: string }>
+  spawnRestingInto(
+    stationId: string,
+    input: RestingConversationSpawnInput,
+  ): Promise<{ id: string }>
   revive(id: string, options: ReviveOptions): Promise<void>
   rest(id: string, by: TurnStopper): Promise<void>
   deleteArchived(id: string, source: TranscriptSource): Promise<void>
@@ -975,7 +991,7 @@ export type ConversationHost = {
     },
     voice: PromptVoice,
   ): Promise<ConversationPromptAnswer>
-  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
+  deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
@@ -1902,7 +1918,7 @@ export const createConversationHost = (options: {
     report(entry.scope, () => answerGatedAsk({
       judge: (call) => options.judgeCall(entry.sessionId, door, call),
       answer: (value) => request(entry, { kind: "respond", requestId: ask.requestId, answer: { kind: "choice", value }, ...(ask.detail === undefined ? {} : { detail: ask.detail }) }),
-      tell: (text) => speakInto(entry.sessionId, text, entry.transport.deliveries.includes("steer") ? "steer" : "queue", BY_TEND).then(() => undefined),
+      tell: (text) => speakInto(entry.sessionId, text, entry.transport.deliveries.includes("steer") ? "steer" : "queue", "now", BY_TEND).then(() => undefined),
     }, gated), `[tend] the gate could not answer an ask in "${entry.sessionId}":`)
   }
 
@@ -2142,6 +2158,7 @@ export const createConversationHost = (options: {
     stationId: string,
     input: ConversationSpawnInput,
     fallbackFrom: ConversationFallbackFrom | undefined,
+    begins: ConversationBegins,
   ): Promise<{ id: string }> => {
     if (!scope.accepting) speakably("The daemon is stopping.")
     if (typeof input.displayName !== "string" || input.displayName === "") {
@@ -2235,7 +2252,8 @@ export const createConversationHost = (options: {
                       displayName,
                       ...(subtitle === undefined ? {} : { subtitle }),
                       ...(refs === undefined ? {} : { refs }),
-                      alive: true,
+                      identityRevision: 0,
+                      alive: begins === "running",
                       machine: machineId,
                       terminal: input.program.id,
                       terminalSessionId: null,
@@ -2261,10 +2279,10 @@ export const createConversationHost = (options: {
                         ...(access === undefined ? {} : { transcriptAccess: access }),
                         ...(input.draft === undefined || input.draft === "" ? {} : { draft: input.draft }),
                         ...(handoff === undefined ? {} : { handoff }),
-                        summary: summarizeConversation(
+                        summary: begunSummary(begins, summarizeConversation(
                           initialConversationState(1),
                           input.kept ?? {},
-                        ),
+                        )),
                         keepAlive: input.keepAlive,
                         ...(Object.keys(configured).length === 0 ? {} : { configured }),
                         ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
@@ -2276,6 +2294,10 @@ export const createConversationHost = (options: {
           ),
         }
       })
+      if (begins === "resting") {
+        inLine.resolve()
+        return { id }
+      }
       if (handoff === undefined) nascent.set(id, initialConversationState(1, input.draft ?? "", transport.deliveries))
       const removeRecord = async (): Promise<void> => {
         await writer
@@ -3378,22 +3400,27 @@ export const createConversationHost = (options: {
     return { spoken }
   }
 
-  const deliverMail = (id: string, message: string, delivery: MessageDelivery): Promise<HandedMail> => speakInto(id, message, delivery, MAIL)
+  const deliverMail = (id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail> => speakInto(id, message, delivery, when, MAIL)
 
-  const speakInto = (id: string, message: string, delivery: MessageDelivery, voice: Voice): Promise<HandedMail> => {
+  const speakInto = async (id: string, message: string, delivery: MessageDelivery, when: SendWhen, voice: Voice): Promise<HandedMail> => {
     const admitted = (): Running => {
       const entry = requireRunning(id)
       if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
       if (switching.has(id)) {
         speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
       }
+      if (when === "running" && wireStatus(entry.state) !== "running") throw new TurnNotRunning(id)
       return entry
+    }
+    const held = (entry: Running): HandedMail => {
+      if (when === "running") throw new TurnNotRunning(id)
+      return heldSpoken(entry, message, voice)
     }
     const work = async (): Promise<HandedMail> => {
       const entry = admitted()
-      if (governing.has(id)) return heldSpoken(entry, message, voice)
+      if (governing.has(id)) return held(entry)
       const plan = planOf(entry, delivery)
-      if (plan.kind === "hold") return heldSpoken(entry, message, voice)
+      if (plan.kind === "hold") return held(entry)
       const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true, voice)
       if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
       return { spoken: Promise.resolve() }
@@ -3401,7 +3428,7 @@ export const createConversationHost = (options: {
     if (gateHeld.has(id) && (refreshing.has(id) || memoryWaiting.has(id))) return withGate(id, work)
     if (gateHeld.has(id)) {
       assertOpen()
-      return Promise.resolve(heldSpoken(admitted(), message, voice))
+      return held(admitted())
     }
     return withGateNow(id, work)
   }
@@ -3609,7 +3636,7 @@ export const createConversationHost = (options: {
         ...(launch.env === undefined ? {} : { env: launch.env }),
         ...(ownSkills === undefined ? {} : { skills: ownSkills.sources }),
         guard: assertSourceCurrent,
-      }, undefined)
+      }, undefined, "running")
       for (const { file } of branchImages) {
         await machineFiles.claim(created.id, file).catch((error: unknown) => {
           diagnose(`[tend] a fork could not keep the image "${file.name}" for "${created.id}":`, messageOf(error))
@@ -4344,7 +4371,12 @@ export const createConversationHost = (options: {
 
   const spawnOnLiveAgent = (stationId: string, input: ConversationSpawnInput): Promise<{ id: string }> => {
     const landing = landingOf(stationId, input)
-    return spawnInto(stationId, landing.input, landing.fallbackFrom)
+    return spawnInto(stationId, landing.input, landing.fallbackFrom, "running")
+  }
+
+  const spawnRestingOnLiveAgent = (stationId: string, input: RestingConversationSpawnInput): Promise<{ id: string }> => {
+    const landing = landingOf(stationId, { ...input, by: "automatic" })
+    return spawnInto(stationId, landing.input, landing.fallbackFrom, "resting")
   }
 
   const isSettledState = (state: ConversationState): boolean =>
@@ -4976,6 +5008,7 @@ export const createConversationHost = (options: {
     activeForUpdate,
     leaseOpen: () => updateLease !== undefined,
     spawnInto: admittedStart(spawnOnLiveAgent),
+    spawnRestingInto: admittedStart(spawnRestingOnLiveAgent),
     revive: admittedStart(revive),
     rest: admitted(rest),
     deleteArchived: admitted(deleteArchived),

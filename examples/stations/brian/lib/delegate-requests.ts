@@ -2,6 +2,7 @@
 import type { StationRequest } from "tend";
 
 import { isRecord } from "./decode";
+import { validRefs } from "./delegation-admission";
 import { messageOf } from "./errors";
 import { isStillPending, settleOnce, type Answer, type Held, type RequestPass } from "./request-pass";
 import type { RosterEntry, WorkerLaunchRef } from "./worker-roster";
@@ -39,6 +40,11 @@ const decodeDelegation = (raw: unknown): Delegation => {
 	return raw;
 };
 const isLaunched = (value: unknown): value is Launched => isRecord(value) && isWord(value.slot);
+
+/** The refs a delegate request asks for: a station's as it stamped them, any
+ *  other sender's as a caller's, which never name a project. */
+export const refsAsked = (request: Held<Delegation, Launched>): WorkerLaunchRef[] =>
+	request.from.kind === "station" ? request.input.refs : validRefs(request.input.refs);
 
 export const withDelegation = (request: StationRequest): Held<Delegation, Launched> => ({ ...request, input: decodeDelegation(request.input) }) as Held<Delegation, Launched>;
 

@@ -1,6 +1,7 @@
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, personsWords } from "./lib/lanes/lane"
+import { projectPeerGuidance } from "./lib/projects/peer-guidance"
 import type { Subject } from "./memory"
 import type { Settings } from "./settings"
 
@@ -22,6 +23,8 @@ const BUILD_LANDING = "Landing here is opening the pull request as a draft: open
 const FILE_THE_REPORT = "Finish by filing `actions.backlog.report` — the report is the completion boundary, never prose alone:"
 const HOLDING_A_WRITE = "The same judgment holds for every write you make on the way: `actions.backlog.comment`, `create`, `split` and `update` land on the ticket at once unless you give `hold` — one specific sentence why — and the write then waits for a person as the ticket's one proposal, posted or discarded on the desk."
 
+const peersOf = (subject: Subject) => subject.ticket.project !== null && `\n${projectPeerGuidance("backlog")}\n`
+
 export const assignmentWords = (assignmentId: string) => `Assignment ID: ${assignmentId}. Include \`assignmentId: "${assignmentId}"\` in every \`actions.backlog.report\`.`
 
 export const specBrief = (subject: Subject, settings: Settings, assignmentId: string) => lines([
@@ -37,6 +40,7 @@ export const specBrief = (subject: Subject, settings: Settings, assignmentId: st
   LANDING_JUDGMENT,
   SPEC_LANDING,
   HOLDING_A_WRITE,
+  peersOf(subject),
   FILE_THE_REPORT,
   "- kind `spec` with `body`, `land` and `why`: the spec, in markdown; it goes onto the ticket as a comment, and the builder reads that comment as the plan.",
   "- kind `failed` with `reason` when you could not finish.",
@@ -76,6 +80,7 @@ const buildBriefOf = (subject: Subject, settings: Settings, body: string, instru
   BUILD_LANDING,
   HOLDING_A_WRITE,
   "When the pull request merges, `actions.backlog.update` the ticket with `{status: \"done\"}`.",
+  peersOf(subject),
   FILE_THE_REPORT,
   "- kind `done` with `summary`, `pr` and `why` once the pull request is open;",
   "- kind `ready` with `summary`, `branch` and `why` when you held it — the branch pushed, the pull request not opened;",

@@ -40,6 +40,8 @@ import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../pa
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError, type StreamObjectBudget } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { decodeStationRefusal } from "../../../../packages/protocol/src/station-refusals"
+import { decodeSessionRefusal } from "../../../../packages/protocol/src/session-refusals"
+import { decodeIdentityRevisionMoved } from "../../../../packages/protocol/src/identity-revision-wire"
 import {
   encodeForwardedAgent,
   type ForwardedAgent,
@@ -203,6 +205,7 @@ const decodeConversation = (
 const SESSION_KEYS = [
   "id",
   "callsign",
+  "identityRevision",
   "displayName",
   "alive",
   "machine",
@@ -223,6 +226,7 @@ const decodeSession = (value: unknown): WireSession => {
     id: expectString(record.id),
     callsign: expectString(record.callsign),
     ...(Object.hasOwn(record, "inputRevision") ? { inputRevision: expectRevision(record.inputRevision) } : {}),
+    identityRevision: expectRevision(record.identityRevision),
     displayName: expectString(record.displayName),
     ...(Object.hasOwn(record, "subtitle") ? { subtitle: expectString(record.subtitle) } : {}),
     ...(Object.hasOwn(record, "refs") ? { refs: decodeSessionRefs(record.refs, "refs", refuse) } : {}),
@@ -812,13 +816,14 @@ export const createDaemonChannelClient = (options: {
             try {
               const outer = exact(answer, ["error"])
               const typed = isRecord(outer.error) && Object.hasOwn(outer.error, "code")
-              const error = exact(outer.error, typed ? ["code", "message"] : ["message"])
+              const moved = typed && isRecord(outer.error) && Object.hasOwn(outer.error, "moved")
+              const error = exact(outer.error, ["message", ...(typed ? ["code"] : []), ...(moved ? ["moved"] : [])])
               const message = expectString(error.message)
               if (message.length === 0 || message.length > 1_024) {
                 throw unavailable()
               }
               if (typed) {
-                const failure = decodeConversationReadFailure(error.code, message) ?? decodeStationRefusal(error.code, message)
+                const failure = decodeIdentityRevisionMoved(error.code, error.moved) ?? decodeConversationReadFailure(error.code, message) ?? decodeStationRefusal(error.code, message) ?? decodeSessionRefusal(error.code, message)
                 if (!failure) refuse()
                 throw failure
               }

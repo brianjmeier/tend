@@ -11,7 +11,7 @@ export type FailureError = { category: string; message: string; retryable: boole
 
 export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; briefedAt?: Stamp; inputRevision?: number; lastPromptAt?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; turnEnd?: TurnEnd; progress?: string; reportedFailure?: string; offBoard?: boolean; waitingForAgent?: boolean; waitingForMemory?: boolean }
 
-export type Ref = { kind: string; id: string; url?: string }
+export type Ref = { kind: string; id: string; url?: string; target?: { station: string; desk: string } }
 
 export type Mode = "off" | "on"
 

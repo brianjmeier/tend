@@ -82,7 +82,7 @@ export const observePullRequests = async (
     if (pullRequest === undefined) continue
     const displayName = displayNameFor(pullRequest)
     if (session.displayName !== displayName) {
-      await tend.sessions.rename(session.id, { displayName })
+      await tend.sessions.rename(session.id, { displayName, expectedIdentityRevision: session.identityRevision })
     }
     await tend.sessions.draw(session.id, cardFor(pullRequest))
   }
@@ -111,7 +111,7 @@ export const babysitPullRequest = async (
   if (existing !== undefined) {
     if (!existing.alive) await tend.sessions.revive(existing.id, { then: "continue" })
     if (existing.displayName !== displayName) {
-      await tend.sessions.rename(existing.id, { displayName })
+      await tend.sessions.rename(existing.id, { displayName, expectedIdentityRevision: existing.identityRevision })
     }
     await tend.sessions.draw(existing.id, cardFor(pullRequest))
     return { id: existing.id }

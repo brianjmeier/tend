@@ -10,6 +10,7 @@ const conversation = (
 ): SessionRecord => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: id,
   alive: false,
   machine: extra.machine ?? "local",

@@ -10,7 +10,7 @@ import {
   BOARD_MAX_COMMENTS,
 } from "../../boards/src/board-comments"
 import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
-import type { MessageDelivery, StationChangeMessage, Tend } from "./handle"
+import type { MessageDelivery, SendWhen, StationChangeMessage, Tend } from "./handle"
 import { CARRY_SLOT, wellFormedName } from "./refusals"
 
 type MethodName<Value, Prefix extends string = ""> = {
@@ -36,6 +36,7 @@ type TendHandleOnlyPath =
   | "credentials.read"
   | "credentials.write"
   | "sessions.relay"
+  | "sessions.withdrawMail"
 
 /** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */
@@ -50,6 +51,9 @@ export type TendReadName =
   | "sessions.messages"
   | "sessions.await"
   | "sessions.transcript"
+  | "sessions.peers"
+  | "sessions.mailAmong"
+  | "sessions.identity"
   | "sessions.agentInfo"
   | "sessions.programs"
   | "board.read"
@@ -85,7 +89,7 @@ export type TendToolDefinition = {
   /** A session credential implies its own id. Only entries carrying this
    *  projection are in an agent's direct reach. */
   readonly agent?: { readonly omit: readonly string[] }
-  /** Trusted station code alone; omit this path from direct user tools too. */
+  /** Never a direct user tool: station code reaches it, and an agent when projected. */
   readonly user?: false
 }
 
@@ -129,13 +133,15 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
 
 /** What every agent reaches without a grant: its own card, its own archive,
  *  its own mailbox, waiting, its own station's model catalogue, mail to
- *  any session on its daemon, and Tend's update line. */
+ *  any session on its daemon, Tend's update line, and the sessions that
+ *  share a ref with it — their list, their transcripts and the mail among
+ *  them. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.reveal", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "stations.models", "updates.status", "reports.file",
+  "sessions.draw", "sessions.reveal", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "updates.status", "reports.file",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
-  name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.send" || name === "stations.models" || name === "updates.status" || name === "reports.file" ||
+  (AGENT_BASE_TOOLS.includes(name) && name !== "sessions.messages" && name !== "sessions.await") ||
   (name === "sessions.messages" && (input.id === undefined || input.id === sessionId)) ||
   (name === "sessions.await" && (input.session === undefined ||
     (input.session !== null && typeof input.session === "object" && (input.session as { id?: unknown }).id === sessionId)))
@@ -163,6 +169,25 @@ const stringMapToolSchema = {
   type: "object",
   additionalProperties: { type: "string" },
 } as const satisfies ToolJsonSchema
+
+const conversationSpawnProperties = {
+  program: { type: "string" },
+  cwd: { type: "string" },
+  env: stringMapToolSchema,
+  skills: stringMapToolSchema,
+  model: {
+    type: "object",
+    additionalProperties: false,
+    required: ["modelId"],
+    properties: {
+      provider: { type: "string" },
+      modelId: { type: "string" },
+    },
+  },
+  thinkingLevel: { type: "string" },
+  account: { type: "string" },
+  keepAlive: { type: "boolean" },
+} as const
 
 const stationIdToolSchema = {
   type: "string",
@@ -264,7 +289,12 @@ export const REQUEST_KIND_PATTERN = /^[a-z][a-z0-9-]{0,63}$/
 /** A refusal is one line of at most this many characters. */
 export const REQUEST_REFUSAL_MAX_LENGTH = 1000
 
+/** The most messages one page of mail answers. */
+export const MAIL_MAX_PAGE = 32
+
 export const MESSAGE_DELIVERIES = ["queue", "steer"] as const satisfies readonly MessageDelivery[]
+
+export const SEND_WHENS = ["now", "running"] as const satisfies readonly SendWhen[]
 
 const requestIdToolSchema = {
   type: "string",
@@ -311,7 +341,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.spawn",
     kind: "verb",
     description:
-      "Spawn a session in a station: a terminal launch, or a conversation on the station's agent program.",
+      "Spawn a session in a station: a terminal launch, a conversation on the station's agent program, or a conversation recorded resting, whose program is not started until it is revived.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -326,25 +356,13 @@ export const TEND_TOOL_DEFINITIONS = [
           type: "object",
           additionalProperties: false,
           required: ["keepAlive"],
-          properties: {
-            program: { type: "string" },
-            prompt: { type: "string" },
-            cwd: { type: "string" },
-            env: stringMapToolSchema,
-            skills: stringMapToolSchema,
-            model: {
-              type: "object",
-              additionalProperties: false,
-              required: ["modelId"],
-              properties: {
-                provider: { type: "string" },
-                modelId: { type: "string" },
-              },
-            },
-            thinkingLevel: { type: "string" },
-            account: { type: "string" },
-            keepAlive: { type: "boolean" },
-          },
+          properties: { prompt: { type: "string" }, ...conversationSpawnProperties },
+        },
+        resting: {
+          type: "object",
+          additionalProperties: false,
+          required: ["keepAlive"],
+          properties: conversationSpawnProperties,
         },
         link: {
           type: "object",
@@ -458,13 +476,15 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.rename",
     kind: "verb",
-    description: "Rename a session.",
+    description:
+      "Rename a session: its displayName, subtitle and refs. An omitted subtitle or refs is kept; null clears it. Every rename that lands advances the session's identityRevision. expectedIdentityRevision is required: the identityRevision you read beside the identity you are changing. When another rename landed first it is refused, naming the current revision; read the session again, apply your change to what stands now, and rename from that revision.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id", "displayName"],
+      required: ["id", "displayName", "expectedIdentityRevision"],
       properties: {
         id: nonEmptyStringToolSchema,
+        expectedIdentityRevision: { type: "number", description: "Nonnegative safe integer: the identityRevision the caller read." },
         displayName: displayNameToolSchema,
         subtitle: { type: ["string", "null"] },
         refs: { ...sessionRefsToolSchema, type: ["array", "null"] },
@@ -508,11 +528,11 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable coordination message to any session on this daemon, named by its id or its callsign. delivery is required: \"queue\" waits for a recipient mid-turn to finish; \"steer\" speaks into its running turn now, through its program's steering mode — a settled or resting recipient takes either as its next turn. ANSWERS {delivery}: the delivery the recipient's program offers — \"queue\" when a steer was asked of a program that cannot be steered; read it. Once committed, the daemon delivers the message itself: a running agent hears it at the end of its turn (or now, steered), a settled one takes it as its next turn, and a resting recipient is revived. What you send is stamped with who you are and, when you send through a station action, which one, with the tags that station declares — never write headers or labels into the body. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit. requestId is required: your own idempotency key for this send (a fresh one per message); the same requestId with the same words is the same send, a no-op that answers as the first did, so retry an uncertain send under its key. Ordinary human conversation uses sessions.prompt.",
+      "Send a durable coordination message to any session on this daemon, named by its id or its callsign. delivery is required: \"queue\" waits for a recipient mid-turn to finish; \"steer\" speaks into its running turn now, through its program's steering mode — a settled or resting recipient takes either as its next turn. when is required: \"now\" sends whatever the recipient is doing; \"running\" sends only into a turn already running and is refused, writing nothing, when the recipient is idle, waiting, compacting or resting (turn-not-running), and when the words could reach the turn only after it ends: delivery \"queue\", or a program that cannot be steered (running-needs-steer). So it never starts a turn. ANSWERS {delivery}: the delivery the recipient's program offers — \"queue\" when a steer was asked of a program that cannot be steered; read it. Once committed, the daemon delivers the message itself: a running agent hears it at the end of its turn (or now, steered), a settled one takes it as its next turn, and a resting recipient is revived. Mail sent when \"running\" never starts a turn nor revives a session: it is handed over only while a turn runs, and otherwise waits for the next turn the recipient runs on its own. What you send is stamped with who you are and, when you send through a station action, which one, with the tags that station declares — never write headers or labels into the body. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit. requestId is required: your own idempotency key for this send (a fresh one per message); the same requestId with the same words is the same send, a no-op that answers as the first did, so retry an uncertain send under its key. Ordinary human conversation uses sessions.prompt.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id", "body", "delivery", "requestId"],
+      required: ["id", "body", "delivery", "when", "requestId"],
       properties: {
         id: nonEmptyStringToolSchema,
         body: nonEmptyStringToolSchema,
@@ -521,6 +541,7 @@ export const TEND_TOOL_DEFINITIONS = [
         expectedInputRevision: { type: "number" },
         advanceInputRevision: { type: "boolean" },
         delivery: { type: "string", enum: [...MESSAGE_DELIVERIES] },
+        when: { type: "string", enum: [...SEND_WHENS] },
         tags: { type: "array", items: { type: "string" } },
       },
     },
@@ -870,7 +891,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.transcript",
     kind: "read",
     description:
-      "Read a bounded conversation page: epoch, revision, current state, items and page cursors. Omit read or use recent for the newest turns. Use older/newer with the page's corresponding cursor to continue history. A message with page.entries[].content is a preview; read content with its contentId and successive byte offsets for the exact original JSON. No read returns the entire conversation implicitly.",
+      "Read a bounded conversation page: epoch, revision, current state, items and page cursors. Omit read or use recent for the newest turns. Use older/newer with the page's corresponding cursor to continue history. A message with page.entries[].content is a preview; read content with its contentId and successive byte offsets for the exact original JSON. No read returns the entire conversation implicitly. A session reads, by id or callsign, only a session that shares a ref with it: one sessions.peers lists.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -883,6 +904,70 @@ export const TEND_TOOL_DEFINITIONS = [
         offset: { type: "number", description: "Nonnegative integer byte offset, only for content. Omit for the first segment." },
       },
     },
+    agent: { omit: [] },
+  },
+  {
+    name: "sessions.identity",
+    kind: "read",
+    description:
+      "Read one of your own sessions' identity as it stands: displayName, subtitle (null when it has none), refs, and the identityRevision a sessions.rename of it names.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+    user: false,
+  },
+  {
+    name: "sessions.peers",
+    kind: "read",
+    description:
+      "List the sessions on this daemon that carry a ref: the same kind and id. Ask with a ref you carry yourself; any other is refused. Answers every such session but you, wherever it stands — archived ones included, with archived: true — with its id, callsign, name, refs, station and glance (status, statusLine, question). Reach one with sessions.send by its callsign; read what it did with sessions.transcript.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["ref"],
+      properties: {
+        ref: {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "id"],
+          properties: {
+            kind: sessionRefToolSchema.properties.kind,
+            id: sessionRefToolSchema.properties.id,
+          },
+        },
+      },
+    },
+    agent: { omit: [] },
+    user: false,
+  },
+  {
+    name: "sessions.mailAmong",
+    kind: "read",
+    description:
+      `Read the mail the sessions carrying a ref sent one another: the sessions sessions.peers lists for it, you among them. Ask with a ref you carry yourself; any other is refused. A message counts when its sender, or the agent that pressed the station action that sent it, and its recipient both carry the ref; mail from or to anyone else is left out. Answers the newest limit messages (1 to ${MAIL_MAX_PAGE}) before the cursor in before, or the newest when before is null, oldest first — each with id, at, from and to ({id, callsign}), delivery, body, tags, via, spoken, and revision, its number in the recipient's mailbox — and older, the cursor for the page before, null at the oldest message kept. A mailbox keeps its newest delivered messages, so the oldest mail falls away.`,
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["ref", "before", "limit"],
+      properties: {
+        ref: {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "id"],
+          properties: {
+            kind: sessionRefToolSchema.properties.kind,
+            id: sessionRefToolSchema.properties.id,
+          },
+        },
+        before: { type: ["string", "null"], minLength: 1, maxLength: 4096 },
+        limit: { type: "number" },
+      },
+    },
+    agent: { omit: [] },
+    user: false,
   },
   {
     name: "sessions.agentInfo",
@@ -905,7 +990,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.messages",
     kind: "read",
     description:
-      "Read a page of coordination messages in revision order. A session credential reads only its own mailbox.",
+      "Read a page of coordination messages in revision order, each saying whether the recipient's program has been handed it (spoken). A session credential reads only its own mailbox.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -922,7 +1007,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.await",
     kind: "read",
     description:
-      "Park until a coordination message arrives past a revision, a session reaches a lifecycle state, or the wait times out.",
+      "Park until a coordination message arrives past a revision, a session reaches a lifecycle state (\"running\": its conversation's turn runs), or the wait times out.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -940,7 +1025,7 @@ export const TEND_TOOL_DEFINITIONS = [
           required: ["id", "until"],
           properties: {
             id: nonEmptyStringToolSchema,
-            until: { type: "string", enum: ["resting", "alive", "gone"] },
+            until: { type: "string", enum: ["resting", "alive", "gone", "running"] },
           },
         },
         timeoutMs: { type: "number" },
@@ -1334,6 +1419,12 @@ const expectGrantRevokeInput = (decoded: Record<string, unknown>): void => {
   }
 }
 
+const expectMailAmongInput = (decoded: Record<string, unknown>): void => {
+  if (!isSafeIntegerAtLeast(decoded.limit, 1) || (decoded.limit as number) > MAIL_MAX_PAGE) {
+    throw new Error(`A mail page holds 1 to ${MAIL_MAX_PAGE} messages.`)
+  }
+}
+
 const expectTranscriptReadInput = (decoded: Record<string, unknown>): void => {
   const mode = decoded.read === undefined ? "recent" : (decoded.read as TranscriptRead)
   const allowed = TRANSCRIPT_FIELDS_BY_READ[mode]
@@ -1355,6 +1446,7 @@ export const decodeTendToolInput = (
   if (name === "stations.load") expectStationLoadInput(decoded)
   if (name === "stations.history") expectStationHistoryInput(decoded)
   if (name === "sessions.transcript") expectTranscriptReadInput(decoded)
+  if (name === "sessions.mailAmong") expectMailAmongInput(decoded)
   if (name === "requests.settle") expectRequestSettleInput(decoded)
   if (name === "grants.mint") expectGrantMintInput(decoded)
   if (name === "grants.revoke") expectGrantRevokeInput(decoded)

@@ -1,5 +1,6 @@
 import { testIds } from "../test-support/ids"
 import type { AgentProgram, GatedCall } from "../../../../packages/tend/src/index"
+import { type IdentityRevisionMoved, isIdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 const TEST_IDS = testIds(0)
 import { keptBoard, keptTurn } from "../state/session-files"
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
@@ -531,7 +532,7 @@ test("prepared mail binds the successful reevaluation snapshot and its own recon
   expect(calls).toBe(2)
   expect(mailCalls).toBe(2)
   expect(admission.assertBaseLive).not.toThrow()
-  await host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Fresh base mail", delivery: "queue" },
+  await host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Fresh base mail", delivery: "queue", when: "now" },
     { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })
   expect(sessionsOf(writer, "workers").find(session => session.id === recipient.id)!.mail!.messages).toHaveLength(1)
   expect(admission.assertBaseLive).toThrow("mail authority changed")
@@ -988,7 +989,7 @@ test("prepared base mail is fenced at the mailbox commit when the policy snapsho
     ...station, sessions: station.sessions.map(current => current.id === sender.id
       ? { ...current, refs: [{ kind: "restricted", id: "role" }] } : current),
   })) }))
-  await expect(host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Stale base send", delivery: "queue" },
+  await expect(host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Stale base send", delivery: "queue", when: "now" },
     { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })).rejects.toThrow("mail authority changed")
   expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail).toBeUndefined()
   expect(admission.assertIdentityLive).not.toThrow()
@@ -1006,7 +1007,7 @@ test("base mail receipts include later grant changes but start after their own d
   expect(admission.assertBaseLive).not.toThrow()
   await host.verbsFor("workers").mintGrant!({ sessionId: sender.id, for: "user", resources: [recipient.id],
     operations: ["actions.workers.answer"], epoch: "new-reviewed-scope", review: "issuer" })
-  await expect(host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Cannot skip the new review boundary", delivery: "queue" },
+  await expect(host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Cannot skip the new review boundary", delivery: "queue", when: "now" },
     { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })).rejects.toThrow("mail authority changed")
   expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail).toBeUndefined()
   expect(admission.assertIdentityLive).not.toThrow()
@@ -1021,7 +1022,7 @@ test("another session's grant change leaves a sender's prepared base mail admitt
   const admission = await host.prepareAgentMail(sender.id, "workers")
   await host.verbsFor("workers").mintGrant!({ sessionId: neighbour.id, for: "user", resources: [recipient.id],
     operations: ["actions.workers.answer"], epoch: "neighbour-scope" })
-  await host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Unmoved by the neighbour", delivery: "queue" },
+  await host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Unmoved by the neighbour", delivery: "queue", when: "now" },
     { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })
   expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail!.messages).toHaveLength(1)
 })
@@ -2231,6 +2232,7 @@ describe("the alive poll", () => {
         {
           id: `session-${index}`,
           callsign: `called-${`session-${index}`}`,
+          identityRevision: 0,
           displayName: `Session ${index}`,
           alive: true,
           machine: "local",
@@ -2856,21 +2858,44 @@ describe("archive, restore, rename — amendment 01", () => {
       refs: [onTicket],
       launch: { executable: "sh" },
     })
-    await host.verbsFor("workers").rename(id, { displayName: "Builder" })
+    const at = () => sessionsOf(writer, "workers")[0]!.identityRevision
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", expectedIdentityRevision: at() })
     expect(sessionsOf(writer, "workers")[0]).toMatchObject({ subtitle: "on the ticket", refs: [onTicket] })
-    await host.verbsFor("workers").rename(id, { displayName: "Builder", refs: [onTicket, onPr] })
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", refs: [onTicket, onPr], expectedIdentityRevision: at() })
     expect(sessionsOf(writer, "workers")[0]).toMatchObject({ subtitle: "on the ticket", refs: [onTicket, onPr] })
-    await host.verbsFor("workers").rename(id, { displayName: "Builder", subtitle: null })
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", subtitle: null, expectedIdentityRevision: at() })
     expect(sessionsOf(writer, "workers")[0]).not.toHaveProperty("subtitle")
     expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket, onPr])
-    await host.verbsFor("workers").rename(id, { displayName: "Builder", refs: [] })
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", refs: [], expectedIdentityRevision: at() })
     expect(sessionsOf(writer, "workers")[0]).not.toHaveProperty("refs")
-    await host.verbsFor("workers").rename(id, { displayName: "Builder", subtitle: "again", refs: [onPr] })
-    await host.verbsFor("workers").rename(id, { displayName: "Builder", refs: null })
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", subtitle: "again", refs: [onPr], expectedIdentityRevision: at() })
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", refs: null, expectedIdentityRevision: at() })
     expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "Builder", subtitle: "again" })
     expect(sessionsOf(writer, "workers")[0]).not.toHaveProperty("refs")
-    await expect(host.verbsFor("planner").rename(id, { displayName: "Builder", refs: [onPr] })).rejects.toThrow(/workers/)
-    await expect(host.verbsFor("workers").rename(id, { displayName: "Builder", refs: [{ kind: "pr", id: "41", note: "x" }] as never })).rejects.toThrow(/refs\[0\] does not know the key "note"/)
+    await expect(host.verbsFor("planner").rename(id, { displayName: "Builder", refs: [onPr], expectedIdentityRevision: at() })).rejects.toThrow(/workers/)
+    await expect(host.verbsFor("workers").rename(id, { displayName: "Builder", refs: [{ kind: "pr", id: "41", note: "x" }] as never, expectedIdentityRevision: at() })).rejects.toThrow(/refs\[0\] does not know the key "note"/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("two renames from one identity revision: the second is refused with the identity that stands, and its retry keeps both changes", async () => {
+    const { writer, host } = await openWorld()
+    const onProject = { kind: "project", id: "p-1" }
+    const onPr = { kind: "pr", id: "#41" }
+    const { id } = await host.verbsFor("workers").spawn({ displayName: "Builder", refs: [{ kind: "ticket", id: "THE-1" }], launch: { executable: "sh" } })
+    const read = sessionsOf(writer, "workers")[0]!
+    expect(read.identityRevision).toBe(0)
+    await host.verbsFor("workers").rename(id, { displayName: read.displayName, refs: [...read.refs!, onPr], expectedIdentityRevision: read.identityRevision })
+    const refused = await host.verbsFor("workers").rename(id, { displayName: read.displayName, refs: [...read.refs!, onProject], expectedIdentityRevision: read.identityRevision }).catch((error: unknown) => error)
+    expect(isIdentityRevisionMoved(refused)).toBe(true)
+    const current = (refused as IdentityRevisionMoved).current
+    expect(current).toEqual({ identityRevision: 1, displayName: "Builder", subtitle: null, refs: [{ kind: "ticket", id: "THE-1" }, onPr] })
+    expect((refused as Error).message).toMatch(/expected 0, current 1/)
+    await host.verbsFor("workers").rename(id, { displayName: current.displayName, refs: [...current.refs, onProject], expectedIdentityRevision: current.identityRevision })
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ identityRevision: 2, refs: [{ kind: "ticket", id: "THE-1" }, onPr, onProject] })
+    expect(projectSnapshot(writer.current()).stations.find((station) => station.id === "workers")?.sessions[0]).toMatchObject({ identityRevision: 2 })
+    await expect(host.userVerbs().rename(id, { displayName: "Person", expectedIdentityRevision: -1 })).rejects.toThrow(/nonnegative safe integer/)
+    await host.userVerbs().rename(id, { displayName: "Person", expectedIdentityRevision: 2 })
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "Person", identityRevision: 3, refs: [{ kind: "ticket", id: "THE-1" }, onPr, onProject] })
     await runtime.dispose(); await writer.close()
   })
 
@@ -2929,27 +2954,30 @@ describe("archive, restore, rename — amendment 01", () => {
       subtitle: "Original subtitle",
       launch: { executable: "sh" },
     })
+    const at = () => sessionsOf(writer, "workers")[0]!.identityRevision
     await expect(
-      host.verbsFor("workers").rename(id, { displayName: "  padded  " }),
+      host.verbsFor("workers").rename(id, { displayName: "  padded  ", expectedIdentityRevision: at() }),
     ).rejects.toThrow(/display name/i)
     await expect(
-      host.verbsFor("planner").rename(id, { displayName: "Stolen" }),
+      host.verbsFor("planner").rename(id, { displayName: "Stolen", expectedIdentityRevision: at() }),
     ).rejects.toThrow(/workers/)
-    await host.verbsFor("workers").rename(id, { displayName: "New name" })
+    await host.verbsFor("workers").rename(id, { displayName: "New name", expectedIdentityRevision: at() })
     expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "New name", subtitle: "Original subtitle" })
-    await host.verbsFor("workers").rename(id, { displayName: "Named again", subtitle: "Replacement subtitle" })
+    await host.verbsFor("workers").rename(id, { displayName: "Named again", subtitle: "Replacement subtitle", expectedIdentityRevision: at() })
     expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "Named again", subtitle: "Replacement subtitle" })
-    const setAhead = host.verbsFor("workers").rename(id, { displayName: "Set ahead", subtitle: "Serialized subtitle" })
-    const preserveBehind = host.verbsFor("workers").rename(id, { displayName: "Preserve behind" })
-    await Promise.all([setAhead, preserveBehind])
-    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "Preserve behind", subtitle: "Serialized subtitle" })
-    const mutable = { displayName: "Captured name", subtitle: "Captured subtitle" }
+    const read = at()
+    const setAhead = host.verbsFor("workers").rename(id, { displayName: "Set ahead", subtitle: "Serialized subtitle", expectedIdentityRevision: read })
+    const behind = host.verbsFor("workers").rename(id, { displayName: "Behind", expectedIdentityRevision: read })
+    await setAhead
+    await expect(behind).rejects.toThrow(/identity revision changed/)
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "Set ahead", subtitle: "Serialized subtitle" })
+    const mutable = { displayName: "Captured name", subtitle: "Captured subtitle", expectedIdentityRevision: at() }
     const captured = host.verbsFor("workers").rename(id, mutable)
     mutable.displayName = "Mutated name"
     mutable.subtitle = "Mutated subtitle"
     await captured
     expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "Captured name", subtitle: "Captured subtitle" })
-    await host.verbsFor("workers").rename(id, { displayName: "Final name", subtitle: null })
+    await host.verbsFor("workers").rename(id, { displayName: "Final name", subtitle: null, expectedIdentityRevision: at() })
     expect(sessionsOf(writer, "workers")[0].displayName).toBe("Final name")
     expect(sessionsOf(writer, "workers")[0]).not.toHaveProperty("subtitle")
     await runtime.dispose(); await writer.close()
@@ -3053,7 +3081,7 @@ describe("archive, restore, rename — amendment 01", () => {
                       from: { kind: "user" as const },
                       body: "gone",
                       createdAt: "2026-09-03T10:00:00Z",
-                      meta: { delivery: "queue" as const },
+                      when: "now", meta: { delivery: "queue" as const },
                     },
                   ],
                 },
@@ -3692,7 +3720,7 @@ describe("the arc-C review pins — CAS width", () => {
       launch: { executable: "sh" },
     })
     const death = queueDeathOf(writer, id)
-    const renamed = host.verbsFor("workers").rename(id, { displayName: "Renamed dead" })
+    const renamed = host.verbsFor("workers").rename(id, { displayName: "Renamed dead", expectedIdentityRevision: 0 })
     await Promise.all([death, renamed])
     const [session] = sessionsOf(writer, "workers")
     expect(session.displayName).toBe("Renamed dead")
@@ -4987,6 +5015,7 @@ describe("the user's procedures", () => {
                     {
                       id: "survivor",
                       callsign: "called-survivor",
+                      identityRevision: 0,
                       displayName: "Survivor",
                       alive: true,
                       machine: "local",
@@ -5032,6 +5061,7 @@ describe("the user's procedures", () => {
                 {
                   id: "orphan",
                   callsign: "called-orphan",
+                  identityRevision: 0,
                   displayName: "Orphan",
                   alive: false,
                   machine: "local",
@@ -5069,6 +5099,40 @@ describe("the user's procedures", () => {
         launch: { executable: "sh", extra: true } as never,
       }),
     ).rejects.toThrow(/extra/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a station spawns a conversation resting: its custody records it resting and starts no program; a resting spawn carries no prompt", async () => {
+    const { writer, host } = await openWorld()
+    const started: Array<Record<string, unknown>> = []
+    const rested: Array<Record<string, unknown>> = []
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+        agentProgram: () => ({ id: "pi", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }),
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (_stationId: string, input: unknown) => {
+        started.push(input as Record<string, unknown>)
+        return { id: `conv-${started.length}` }
+      },
+      spawnRestingInto: async (_stationId: string, input: unknown) => {
+        rested.push(input as Record<string, unknown>)
+        return { id: `rest-${rested.length}` }
+      },
+    } as never)
+    const skills = { lead: "---\nname: lead\ndescription: Read first.\n---\nBody.\n" }
+    const refs = [{ kind: "epic", id: "atlas" }]
+
+    expect(await host.verbsFor("planner").spawn({ displayName: "Lead", refs, resting: { skills, keepAlive: false } })).toEqual({ id: "rest-1" })
+
+    expect(started).toEqual([])
+    expect(rested).toEqual([expect.objectContaining({ displayName: "Lead", refs, skills })])
+    expect(rested[0]).not.toHaveProperty("prompt")
+    await expect(host.verbsFor("planner").spawn({ displayName: "X", resting: { keepAlive: false, prompt: "go" } } as never)).rejects.toThrow(/prompt/)
+    await expect(host.verbsFor("planner").spawn({ displayName: "X", resting: { keepAlive: false }, conversation: { keepAlive: false } } as never)).rejects.toThrow(/exactly one of launch, conversation or resting/)
+    expect(started).toEqual([])
     await runtime.dispose(); await writer.close()
   })
 
@@ -5498,6 +5562,7 @@ describe("the user's procedures", () => {
                 {
                   id: "sess-plan",
                   callsign: "called-sess-plan",
+                  identityRevision: 0,
                   displayName: "Planner",
                   alive: true,
                   machine: "local",
@@ -5614,6 +5679,7 @@ describe("the user's procedures", () => {
                 {
                   id: "sess-chooser",
                   callsign: "called-sess-chooser",
+                  identityRevision: 0,
                   displayName: "Chooser",
                   alive: false,
                   machine: "local",
@@ -6327,7 +6393,7 @@ describe("daemon-owned session polling", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-poll-owner-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: owner.scope("writer"), stateDirectory: directory })
     await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
-      id: "worker", callsign: "called-worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
+      id: "worker", callsign: "called-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "held",
       terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
       card: { station: null, agent: null },
     }] }] }))
@@ -6407,7 +6473,7 @@ describe("daemon-owned session polling", () => {
     })
     try {
       await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
-        id: "worker", callsign: "called-worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
+        id: "worker", callsign: "called-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "held",
         terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
         card: { station: null, agent: null },
       }] }] }))
@@ -6490,6 +6556,7 @@ describe("a program switch through sessions.configure", () => {
   const conversationSession = (id: string) => ({
     id,
     callsign: `called-${id}`,
+    identityRevision: 0,
     displayName: "Switchable",
     alive: true,
     machine: "local",

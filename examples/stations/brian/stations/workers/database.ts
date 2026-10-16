@@ -35,7 +35,7 @@ import { settleOnce } from "./lib/request-pass";
 export type DatabaseHolder = { sessionId: string; station: string; cwd: string; repository?: string };
 
 type Requests = Pick<Tend["requests"], "open" | "list" | "forget" | "settle">;
-type Mail = { send(input: { id: string; body: string; delivery: "queue"; requestId: string }): Promise<unknown> };
+type Mail = { send(input: { id: string; body: string; delivery: "queue"; when: "now"; requestId: string }): Promise<unknown> };
 
 export const databaseInput = {
 	mode: {
@@ -318,7 +318,7 @@ export const createDatabases = (deps: {
 					const body = outcome.state === "refused"
 						? `Pantry could not give you a database: ${outcome.refusal}`
 						: "Pantry: your database is ready and your clone's .env points at it (call database to read the URLs).";
-					await tend.sessions.send({ id: holder, body, delivery: "queue", requestId: `pantry-${request.id}-${outcome.state}` }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
+					await tend.sessions.send({ id: holder, body, delivery: "queue", when: "now", requestId: `pantry-${request.id}-${outcome.state}` }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
 				}
 			} catch (error) {
 				report(`could not handle Pantry's ${request.kind} answer ${request.id}: ${messageOf(error)}`);

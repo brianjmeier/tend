@@ -7,7 +7,7 @@ import { createFakeTendClient, type TendClientState } from "../../../protocol/sr
 
 afterEach(() => { cleanup(); window.localStorage.clear(); reloadBoardPreferences() })
 
-const uplifter = { id: "sess-up-1", callsign: "keen-lark", displayName: "R-1 · New report from you", alive: true, machine: "local", terminal: "t", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }
+const uplifter = { id: "sess-up-1", callsign: "keen-lark", identityRevision: 0, displayName: "R-1 · New report from you", alive: true, machine: "local", terminal: "t", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }
 
 test("a bare action pressed from Cmd K carries the page the person was on, and opens the session its answer names", async () => {
   const prs = { id: "prs", title: "Pull requests", updatedRevision: 1, draw: null, sessions: [], frame: null, view: null }

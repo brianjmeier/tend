@@ -29,7 +29,9 @@ const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 }
 
 const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
-	backlog: {},
+	backlog: {
+		projectLead: "a project's lead hears Brian's words as his own turn; no agent speaks to it in his place (ruling 2026-10-16)",
+	},
 	prs: {},
 	workers: {},
 	retrospective: {},

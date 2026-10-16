@@ -91,7 +91,7 @@ describe("what the shell reads", () => {
     expect(presentBacklog({ draw, sessions: [], now: 0 }).navigation?.rows).toEqual(rows)
   })
 
-  test("two shown tickets of one project stand under it, in its most urgent child's state, opening the filters on that project; an idle sibling makes no parent", () => {
+  test("two shown tickets of one project stand under it, in its most urgent child's state, opening that project's desk; an idle sibling makes no parent", () => {
     const shared: World = { now: NOW, tickets: [
       { id: "THE-1", title: "Stream the board", status: "inProgress", project: "Tend", remembered: { specced: true, sessions: { start: { id: "builder-1" } } } },
       { id: "THE-2", title: "Split the queue", status: "prioritized", project: "Tend", remembered: { draft: { body: "## Spec" } } },
@@ -100,7 +100,7 @@ describe("what the shell reads", () => {
     ] }
     const rows = backlogNavigationOf(drawOf(shared))
     expect(rows.map((row) => [row.id, row.parent ?? null])).toEqual([["project:project-Tend", null], ["THE-2", "project:project-Tend"], ["THE-1", "project:project-Tend"], ["THE-3", null]])
-    expect(rows[0]).toEqual({ id: "project:project-Tend", title: "Tend", state: "needs", target: { desk: "filters?project=Tend" } })
+    expect(rows[0]).toEqual({ id: "project:project-Tend", title: "Tend", state: "needs", target: { desk: "project:project-Tend" } })
   })
 
   test("a sub-ticket that needs Brian follows its parent and nests under it; the parent shows the tree's state", () => {
@@ -177,6 +177,8 @@ describe("the filter as chips", () => {
     expect(readout.groups.map((group) => group.map((chip) => chip.text))).toEqual([["Anyone", "Cycle ·"], ["Unassigned", "Project · Tend"]])
     const named = filter({ current: [{ assignee: "75288669-fad6" }], choices: { assignees: [{ id: "75288669-fad6", name: "Dani" }] } })
     expect(filterChipsOf(named).groups).toEqual([[{ facet: "assignee", text: "Dani" }]])
+    const project = filter({ current: [{ project: "8f2c-tend" }], choices: { projects: [{ id: "8f2c-tend", name: "Tend" }] } })
+    expect(filterChipsOf(project).groups).toEqual([[{ facet: "project", text: "Project · Tend" }]])
     expect(filterChipsOf(filter({ current: [{ status: ["inProgress", "inReview"] }] })).groups).toEqual([[{ facet: "status", text: "Status · In progress, In review" }]])
     expect(readout.groups[0]?.[1]).toEqual({ facet: "cycle", text: "Cycle ·", faint: "41" })
     expect(readout.standing).toBe("edited")

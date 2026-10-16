@@ -1,4 +1,6 @@
 import { cloneStationDefaults, cloneComposer, sameVisibleStation, type FrameCondition, type ConversationSummary, type WireStationDefaults, type StationActionFacts, type ComposerRecord, type WireConversationSummary, type WireSession, type WireStation, type WireMachinePin, type WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
+import { IDENTITY_REVISION_MOVED } from "../../../../packages/tend/src/identity-revision"
+import { decodeIdentityRevisionMoved, wireOfIdentityRevisionMoved, type IdentityRevisionMovedWire } from "../../../../packages/protocol/src/identity-revision-wire"
 export { cloneStationDefaults, cloneComposer, sameVisibleStation } from "../../../../packages/protocol/src/board-snapshot"
 export type { FrameCondition, ConversationSummary, WireStationDefaults, StationActionFacts, ComposerRecord, WireConversationSummary, WireSession, WireStation, WireMachinePin, WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
 
@@ -28,7 +30,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type MessageParty, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
@@ -194,6 +196,7 @@ type SessionRecordCommon = {
   displayName: string
   subtitle?: string
   refs?: WireSessionRef[]
+  identityRevision: number
   alive: boolean
   machine: string
   terminal: string
@@ -304,6 +307,12 @@ export type StoredInvocationAnswer =
       outcome: "error"
       message: string
       code?: string
+    }
+  | {
+      outcome: "error"
+      message: string
+      code: typeof IDENTITY_REVISION_MOVED
+      moved: IdentityRevisionMovedWire
     }
 
 export type ArchivedSessionRecord = {
@@ -453,6 +462,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
     id: session.id,
     callsign: session.callsign,
     inputRevision: session.inputRevision ?? 0,
+    identityRevision: session.identityRevision,
     displayName: session.displayName,
     ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
     ...(session.refs === undefined ? {} : { refs: cloneRefs(session.refs) }),
@@ -682,12 +692,17 @@ const decodeMessageRequestId = (value: unknown, where: string): string => {
   return requestId
 }
 
+const decodeMessageWhen = (value: unknown, where: string): SendWhen => {
+  if (value !== "now" && value !== "running") refuse(`${where} must be "now" or "running"`)
+  return value
+}
+
 const decodeMessage = (value: unknown, where: string): SessionMessage => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectKeys(
     record,
-    ["id", "revision", "from", "body", "createdAt", "meta"],
+    ["id", "revision", "from", "body", "createdAt", "meta", "when"],
     ["to", "requestId", "expectedInputRevision", "advanceInputRevision"],
     where,
   )
@@ -714,6 +729,7 @@ const decodeMessage = (value: unknown, where: string): SessionMessage => {
         ? { advanceInputRevision: true as const }
         : refuse(`${where}.advanceInputRevision must be true`)
       : {}),
+    when: decodeMessageWhen(record.when, `${where}.when`),
     meta: decodeMeta(record.meta, `${where}.meta`),
   }
 }
@@ -1150,6 +1166,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "id",
       "callsign",
       "displayName",
+      "identityRevision",
       "alive",
       "machine",
       "terminal",
@@ -1186,6 +1203,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     displayName: expectString(record.displayName, `${where}.displayName`),
     ...(record.subtitle === undefined ? {} : { subtitle: expectString(record.subtitle, `${where}.subtitle`) }),
     ...(record.refs === undefined ? {} : { refs: decodeSessionRefs(record.refs, `${where}.refs`, refuse) }),
+    identityRevision: expectRevision(record.identityRevision, `${where}.identityRevision`),
     alive: expectBoolean(record.alive, `${where}.alive`),
     machine: expectString(record.machine, `${where}.machine`),
     terminal: expectString(record.terminal, `${where}.terminal`),
@@ -1493,6 +1511,12 @@ const decodeInvocation = (
   if (record.outcome === "result") {
     expectExactKeys(record, ["outcome", "result"], where)
     return { outcome: "result", result: record.result }
+  }
+  if (record.outcome === "error" && Object.hasOwn(record, "moved")) {
+    expectExactKeys(record, ["outcome", "message", "code", "moved"], where)
+    const moved = decodeIdentityRevisionMoved(record.code, record.moved)
+    if (moved === undefined) refuse(`${where}.moved must be the identity that stands under the code ${IDENTITY_REVISION_MOVED}`)
+    return { outcome: "error", message: expectString(record.message, `${where}.message`), code: IDENTITY_REVISION_MOVED, moved: wireOfIdentityRevisionMoved(moved) }
   }
   if (record.outcome === "error") {
     expectKeys(record, ["outcome", "message"], ["code"], where)

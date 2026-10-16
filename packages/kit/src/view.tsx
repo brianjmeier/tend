@@ -59,6 +59,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
     /** The word pair people and agents call the session by. */
     callsign: string
     inputRevision?: number
+    identityRevision: number
     displayName: string
     subtitle?: string
     /** What the session is on: `{kind, id, url?, target?}` chips. */
@@ -104,6 +105,10 @@ export type RegionProps<Region = unknown, Card = unknown> = {
 
 export type SessionOpening = "replace" | "beside" | "tab"
 export type SessionCompose = { readonly compose: string }
+/** Lands on the session with the letter its mailbox holds at this mail
+ *  revision in view, open. */
+export type SessionAtMail = { readonly atMail: number }
+export type SessionOpenOptions = SessionCompose | SessionAtMail
 
 export type IntakePrefill = {
   readonly prompt?: string
@@ -179,8 +184,9 @@ export type RegionStage = {
    *  IS a session (the Workers page) calls `open` below with `sessionKey`
    *  and reaches the same tab. Absent in a harness or on the phone.
    *  `compose` puts words in the session's composer, unsent — they replace
-   *  its draft, and the person reads, edits and sends them. */
-  readonly openSession?: (sessionId: string, how: SessionOpening, options?: SessionCompose) => void
+   *  its draft, and the person reads, edits and sends them. `atMail` opens
+   *  its transcript at the letter its mailbox holds at that revision. */
+  readonly openSession?: (sessionId: string, how: SessionOpening, options?: SessionOpenOptions) => void
   /** Take me to a desk in another station (the desk a session's ref
    *  targets, say): `open` above lands on this station's desks alone, and
    *  `openSession` on a session's, so this is the hand for a desk that is

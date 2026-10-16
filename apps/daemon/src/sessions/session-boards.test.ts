@@ -59,6 +59,7 @@ const session = (
 ): SessionRecord => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: id,
   alive: true,
   machine: "local",

@@ -75,6 +75,7 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
     {
       id: "sess-15",
       callsign: "called-sess-15",
+      identityRevision: 0,
       displayName: "PR #15",
       alive: true,
       machine: "local",
@@ -1097,6 +1098,16 @@ describe("the action dispatcher", () => {
     ).rejects.toThrow("The action needs its url.")
   })
 
+  test("a rename another rename moved past rejects with the identity that stands", async () => {
+    const { isIdentityRevisionMoved } = await import("../../../packages/tend/src/identity-revision")
+    const current = { identityRevision: 3, displayName: "Theirs", subtitle: null, refs: [] }
+    const world = createHarness({
+      daemonRequest: () => ({ status: 400, body: { error: { code: "identity-revision-moved", message: "moved", moved: { sessionId: "s1", expected: 2, current } } } }),
+    })
+    const refusal = await world.client.sessions.rename("s1", { displayName: "Mine", expectedIdentityRevision: 2 }).then(() => undefined, (failure: unknown) => failure)
+    expect(isIdentityRevisionMoved(refusal) ? refusal.current : refusal).toEqual(current)
+  })
+
   test("a read finds a machine away transient, under its code or as a 500; a plain refusal is not", async () => {
     const away = 'The machine "dev-brian" is unreachable.'
     const failureOf = (status: number, error: object) =>
@@ -1112,7 +1123,7 @@ describe("the action dispatcher", () => {
 })
 
 describe("the mail routes", () => {
-  test("send rides sessions.send with the id, the body and the delivery, and nothing else", async () => {
+  test("send rides sessions.send with the id, the body, the delivery and when now, and nothing else", async () => {
     const world = createHarness({ daemonRequest: () => ({ status: 200, body: {} }) })
 
     await world.client.sessions.send("sess-15", "use the 3px ring", "queue")
@@ -1123,7 +1134,7 @@ describe("the mail routes", () => {
     expect(request.path).toBe("/v1/rpc/sessions.send")
     expect(
       JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body))),
-    ).toEqual({ id: "sess-15", body: "use the 3px ring", delivery: "queue", invocationId: "inv-1", requestId: "inv-1" })
+    ).toEqual({ id: "sess-15", body: "use the 3px ring", delivery: "queue", when: "now", invocationId: "inv-1", requestId: "inv-1" })
   })
 
   test("messages rides the read with its cursor and decodes the page", async () => {

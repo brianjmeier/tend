@@ -1,9 +1,9 @@
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { SessionRecord } from "../state/state-document"
 
-export const requireRevisionShape = (expectedInputRevision: number | undefined): void => {
-  if (expectedInputRevision !== undefined && (!Number.isSafeInteger(expectedInputRevision) || expectedInputRevision < 0)) {
-    speakably("expectedInputRevision must be a nonnegative safe integer.")
+export const requireRevisionShape = (expected: number | undefined, field: string): void => {
+  if (expected !== undefined && (!Number.isSafeInteger(expected) || expected < 0)) {
+    speakably(`${field} must be a nonnegative safe integer.`)
   }
 }
 

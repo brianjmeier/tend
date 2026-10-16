@@ -49,12 +49,12 @@ const sessionsOf = (...sessions: WorkerSession[]): Map<string, WorkerSession> =>
 type Mail = { id: string; revision: number; from: { kind: string; sessionId?: string; stationId?: string }; body: string; createdAt: string }
 
 const tendOver = (mailbox: Mail[] = [], items: readonly unknown[] = []) => {
-  const sent: { id: string; body: string; delivery: string; requestId: string; tags?: string[] }[] = []
+  const sent: { id: string; body: string; delivery: string; when: string; requestId: string; tags?: string[] }[] = []
   const tend = {
     sessions: {
       messages: async () => ({ messages: mailbox, nextRevision: mailbox.length }),
       transcript: async () => ({ items, status: "exited" }),
-      send: async (input: { id: string; body: string; delivery: string; requestId: string; tags?: string[] }) => {
+      send: async (input: { id: string; body: string; delivery: string; when: string; requestId: string; tags?: string[] }) => {
         sent.push(input)
       },
     },
@@ -198,6 +198,7 @@ test("a launch that failed tells the supervisor once, tagged a launch failure", 
     id: "sess-boss",
     body: `Worker delegation "Fix the thing." (sub) failed before it started: no such repository. Failure claim ${isoAt(-18 * MINUTE)}.`,
     delivery: "queue",
+    when: "now",
     tags: ["launch-failure"],
     requestId: `launch-failure-sub-${isoAt(-18 * MINUTE)}`,
   }])
@@ -217,6 +218,7 @@ test("a leaving failure mails the session that asked, once", async () => {
     id: "sess-boss",
     body: `Worker "Fix the thing." (sub) could not leave: the clone was busy. Tend retries its archive on every pass and keeps its clone until it goes. Leaving claim ${isoAt(-18 * MINUTE)}.`,
     delivery: "queue",
+    when: "now",
     tags: ["leaving-failure"],
     requestId: `leaving-failure-sub-${isoAt(-18 * MINUTE)}`,
   }])

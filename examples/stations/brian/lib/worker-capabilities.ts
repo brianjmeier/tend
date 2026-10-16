@@ -38,6 +38,7 @@ export const workerCapabilityProfile = (entry: RosterEntry & { sessionId: string
 	const actions = [...new Set([
 		...workersGrants.map((action) => `actions.${workersStationId}.${action}`),
 		...COLLABORATION_ACTIONS,
+		`actions.${actionStationIds.backlog}.ticketNote`,
 		...(keepsOwnSubWorkers ? SUB_WORKER_ACTIONS.map((action) => `actions.${ownerStationId}.${action}`) : []),
 		...taskActionsFor(taskStationId, actionStationIds),
 	])];

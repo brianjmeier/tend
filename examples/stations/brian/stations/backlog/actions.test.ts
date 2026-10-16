@@ -24,7 +24,7 @@ const ticket = (given: Given): Ticket => {
   const title = given.title ?? `Ticket ${given.id}`
   const body = given.body ?? ""
   return {
-    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${given.id}`, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], assignee: ME,
+    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${given.id}`, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], sortOrder: 0, assignee: ME,
     updatedAt: new Date(NOW - 60 * MINUTE_MS).toISOString(), isGone: false,
     ...given,
   }
@@ -42,6 +42,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
   let file: string | null = null
   const io: Io = {
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
+    station: "backlog",
     now: () => now,
     file: { read: async () => file, write: async (_path, text) => { file = text } },
     roster: async () => [...roster.values()],
@@ -60,6 +61,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
         return found
       },
       search: async (words) => [...listed, ...everywhere.map(ticket)].filter((candidate) => candidate.text.toLowerCase().includes(words.toLowerCase())),
+      projectTickets: async () => [],
       facets: async () => ({ members: [], projects: [], cycles: [] }),
       index: async () => ({ prefixes: [], projects: [], tickets: [] }),
       create: async (draft) => {

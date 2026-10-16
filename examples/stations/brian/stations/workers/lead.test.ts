@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { handOn } from "./lib/lead";
 import { LEAD_ACTIONS, LEAD_NAME, ORGANIZING, overviewOf, PRESSES, STARTS, workerSubject, workersLead, WORKER_FACTS } from "./lead";
+import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
+import { R16_DRIVES_WORK } from "../../testing/r16-fence";
 import type { WorkerRow } from "./view-model-rows";
 
 const WATCH = { root: "/no-watches", facts: { subject: "Worker", facts: WORKER_FACTS, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
@@ -29,6 +31,8 @@ describe("the Lead Worker", () => {
 	test("its skill names every read, press and organizing action", () => {
 		for (const action of LEAD_ACTIONS) expect(workersLead("workers", WATCH).skill).toContain(`actions.workers.${action}`);
 		expect(workersLead("workers", WATCH).skill).toContain("actions.backlog.collaborate");
+		expect(workersLead("workers", WATCH).skill).toContain(STATION_LEAD_ON_PROJECTS);
+		expect(workersLead("workers", WATCH).skill).not.toMatch(R16_DRIVES_WORK);
 	});
 
 	test("its words to a Worker are ordinary mail, and the Worker's reply comes back to it", () => {

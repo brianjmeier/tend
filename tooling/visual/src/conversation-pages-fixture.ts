@@ -5,7 +5,7 @@ import { presentFixtureStation } from "./presentation-fixtures"
 
 export const createConversationPagesFixture = () => {
   const session: TendBoardSession = {
-    id: "synthetic-paged-session", callsign: "called-synthetic-paged-session", displayName: "Synthetic paged conversation", alive: true,
+    id: "synthetic-paged-session", callsign: "called-synthetic-paged-session", identityRevision: 0, displayName: "Synthetic paged conversation", alive: true,
     machine: "local", terminal: "pi", mail: { revision: 0, count: 0 },
     card: { station: null, agent: null },
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },

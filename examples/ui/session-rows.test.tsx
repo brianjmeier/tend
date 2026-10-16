@@ -10,7 +10,7 @@ afterEach(cleanup)
 
 type Session = TendBoardStation["sessions"][number]
 const session = (id: string, parentId?: string, alive = true): Session => ({
-  id, callsign: `called-${id}`, displayName: id, alive, machine: "local", terminal: "zellij",
+  id, callsign: `called-${id}`, identityRevision: 0, displayName: id, alive, machine: "local", terminal: "zellij",
   mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
   ...(parentId === undefined ? {} : { parentId }),
 })

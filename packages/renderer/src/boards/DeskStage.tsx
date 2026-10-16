@@ -25,6 +25,7 @@ import { rememberDeskFor } from "./desk-memory"
 import { deskFilesFor } from "./desk-files-port"
 import { useFirstBoard } from "./use-first-board"
 import { useInDesk } from "../../../kit/src/desk"
+import { renameAsPerson } from "../client/person-rename"
 
 export const DESK_LOADING_WORDS = "Opening the desk…"
 
@@ -286,9 +287,12 @@ export function DeskStage({
         <Desk
           {...props}
           staged={staged}
-          renameSession={(id, displayName) => station.sessions.some((candidate) => candidate.id === id)
-            ? client.sessions.rename(id, { displayName })
-            : Promise.reject(new Error("This desk can rename only its station's sessions."))}
+          renameSession={(id, displayName) => {
+            const session = station.sessions.find((candidate) => candidate.id === id)
+            return session === undefined
+              ? Promise.reject(new Error("This desk can rename only its station's sessions."))
+              : renameAsPerson(client.sessions.rename, session, displayName)
+          }}
           Conversation={Conversation}
           Boards={Boards}
           rememberDesk={rememberDesk}

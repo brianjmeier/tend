@@ -5,6 +5,7 @@ import { requestTestKit } from "tend/testing"
 
 import { buildersOf } from "./builders"
 import { launchRequested } from "./lib/delegate-requests"
+import { refsOnTicket } from "./lib/projects"
 import type { RequestPass } from "./lib/request-pass"
 import type { RosterEntry, WorkerLaunch } from "./lib/worker-roster"
 import { EXAMPLE_REPOSITORIES } from "../../example-settings"
@@ -19,7 +20,7 @@ const standing = () => {
   })
   let entries: RosterEntry[] = []
   let ticks = 0
-  const builders = buildersOf({ pass: () => pass("backlog"), workers: "workers", me: "backlog", entries: async () => entries, repository: "monorepo", catalog: EXAMPLE_REPOSITORIES, now: () => NOW + ticks++ })
+  const builders = buildersOf({ pass: () => pass("backlog"), workers: "workers", entries: async () => entries, repository: "monorepo", catalog: EXAMPLE_REPOSITORIES, now: () => NOW + ticks++ })
   let slots = 0
   const kindOf = (kind: string) => (request: { kind: string }) => request.kind === kind
   return {
@@ -41,7 +42,7 @@ const standing = () => {
 }
 
 const delegate = (tend: ReturnType<typeof standing>, ticket = "THE-1") =>
-  tend.builders.delegate({ ticket, goal: `Build ticket ${ticket}: the thing.\nThe plan is the last spec comment.`, instruction: null, refs: [{ kind: "ticket", id: ticket, url: `https://linear.app/the/issue/${ticket}` }], assignmentId: "42" })
+  tend.builders.delegate({ ticket, goal: `Build ticket ${ticket}: the thing.\nThe plan is the last spec comment.`, instruction: null, refs: refsOnTicket({ id: ticket, url: `https://linear.app/the/issue/${ticket}`, project: null }, "backlog"), assignmentId: "42" })
 
 describe("a builder asked of Workers", () => {
   test("the ask stands in Workers' inbox with the brief, the ticket ref pointing at the Backlog's desk, and a clone of the default branch — the ticket branch is the builder's to create; the session stands by the request's handle until Workers names it", async () => {

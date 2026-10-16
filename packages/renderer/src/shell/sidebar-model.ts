@@ -12,7 +12,7 @@ import { ownerSessionIdOf } from "../stations/owned-station"
 import type { ViewFailureReport } from "../stations/view-failures"
 import { ageOf, childrenIndexOf } from "../sessions/subagents"
 import { applyCardOrder } from "./card-order"
-import { deskTab, pageTab, sessionDeskTab } from "./tab-id"
+import { deskTab, pageTab, rowTargetTab, sessionDeskTab } from "./tab-id"
 import { isMachineAway } from "./machine-reach"
 
 export const SIDEBAR_ROW_BUDGET = 6
@@ -280,7 +280,7 @@ const homeOf = (
       return {
       ...generic,
       id: row.id,
-      tab: "session" in row.target ? sessionDeskTab(station.id, row.target.session) : deskTab(station.id, row.target.desk),
+      tab: rowTargetTab(station.id, row.target),
       name: row.title,
       ...(row.subtitle !== undefined
         ? { subtitle: row.subtitle }

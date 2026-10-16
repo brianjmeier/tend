@@ -37,8 +37,11 @@ export type StationNavigationRow = {
   /** The row this one nests under, by id; absent, a session row's lineage
    *  is the roster's and any other row stands at the top. */
   readonly parent?: string
-  readonly target: { readonly session: string } | { readonly desk: string }
+  /** A session, a desk of this station, or a desk of the station named. */
+  readonly target: StationRowTarget
 }
+
+export type StationRowTarget = { readonly session: string } | { readonly desk: string } | { readonly station: string; readonly desk: string }
 
 /** Renderer-local search facts, independent of what is pinned in navigation.
  * Targets are authored destinations; the shell never interprets their keys. */

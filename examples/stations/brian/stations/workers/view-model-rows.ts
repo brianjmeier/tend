@@ -7,6 +7,7 @@ import {
 	type FolderRecord,
 	type FolderSort,
 } from "./folders/worker-folders";
+import { branchOf } from "./lib/roster-entry";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { groupBy } from "./lib/group-by";
 import { ageOf, clip } from "./lib/text";
@@ -14,7 +15,8 @@ import { isWaitingForMemory, ROW_WORD, sessionLife, WAITING_FOR_MEMORY, type Row
 import type { Ask } from "./lib/asks";
 import { rowAskOf, type RowAsk } from "./lib/asks-rows";
 import type { ConversationAsk } from "tend/kit";
-import { ATTENTION_LABEL, inboxOf, type Attention, type Inbox, type InboxCell, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox";
+import { ATTENTION_LABEL, inboxOf, type Attention, type Inbox, type InboxCell } from "./lib/inbox";
+import type { Project, TicketKey } from "./lib/projects";
 import type { WorkerFiling } from "./worker-filing";
 
 import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";
@@ -199,9 +201,6 @@ export const handoffChips = (handoffs: Readonly<Record<string, string>>, session
 	return word === undefined ? [] : [{ text: word, title: word }];
 };
 
-const branchOf = (workspace: WorkerSummary["workspace"] | undefined): string | null =>
-	workspace === undefined || workspace.mode !== "isolated" ? null : workspace.branch;
-
 const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorsChip | null =>
 	sessionId === null ? null : monitorsChip(monitors[sessionId] ?? []);
 
@@ -328,21 +327,16 @@ export const attentionOf = (row: Pick<WorkerRow, "work">): Attention => ATTENTIO
 
 const lastActive = (row: WorkerRow): number => stampOf(row.lastActiveAt ?? row.at);
 
-const indexOf = (rows: readonly WorkerRow[], projects: readonly Project[]): ProjectIndex => {
-	const keyed = new Map(rows.flatMap(membersOf).flatMap((row) => (row.ticket === null || row.project === null ? [] : [[row.ticket, row.project] as const])));
-	return { prefixes: [], projects, projectOf: (key) => keyed.get(key) ?? null };
-};
-
 /** Rows arrive with their project resolved; `projects` is only the order of
  *  the cells. A Worker files whole under its most urgent member. */
 export const workInboxOf = (rows: readonly WorkerRow[], projects: readonly Project[] = []): Inbox<WorkerRow> =>
 	inboxOf(rows, {
 		membersOf,
 		attentionOf,
-		ticketOf: (row) => row.ticket,
+		projectOf: (row) => row.project,
 		within: byWork,
 		leadsPage: () => false,
-		index: indexOf(rows, projects),
+		projects,
 	});
 
 export const platesOf = (

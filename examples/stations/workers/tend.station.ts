@@ -51,7 +51,7 @@ export const synchronizeWorkers = async (
 ): Promise<void> => {
   const tickets = await readTickets()
   const activeIdentifiers = new Set(tickets.map(({ identifier }) => identifier))
-  const sessionByIdentifier = new Map<string, Pick<StationProps["sessions"][number], "id" | "displayName" | "subtitle" | "alive">>(
+  const sessionByIdentifier = new Map<string, Pick<StationProps["sessions"][number], "id" | "identityRevision" | "displayName" | "subtitle" | "alive">>(
     ctx.sessions.flatMap((session) => {
       const identifier = identifierFrom(session.displayName)
       return identifier === undefined ? [] : [[identifier, session] as const]
@@ -64,7 +64,7 @@ export const synchronizeWorkers = async (
     if (existing !== undefined) {
       if (!existing.alive) await tend.sessions.revive(existing.id, { then: "continue" })
       if (existing.displayName !== expectedName || existing.subtitle !== ticket.title) {
-        await tend.sessions.rename(existing.id, { displayName: expectedName, subtitle: ticket.title })
+        await tend.sessions.rename(existing.id, { displayName: expectedName, subtitle: ticket.title, expectedIdentityRevision: existing.identityRevision })
       }
       await tend.sessions.draw(existing.id, cardFor(ticket))
       continue
@@ -77,6 +77,7 @@ export const synchronizeWorkers = async (
     })
     sessionByIdentifier.set(ticket.identifier, {
       id: spawned.id,
+      identityRevision: 0,
       displayName: expectedName,
       subtitle: ticket.title,
       alive: true,

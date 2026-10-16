@@ -37,7 +37,7 @@ const reconciliationFixture = async (send: () => Promise<void>) => {
     send: async ({ body }: SessionSendInput) => {
       await send()
       messages.push({ id: String(messages.length + 1), revision: messages.length + 1,
-        from: { kind: "station", stationId: "workers" }, body, createdAt: new Date().toISOString(), meta: { delivery: "queue" } })
+        from: { kind: "station", stationId: "workers" }, body, createdAt: new Date().toISOString(), when: "now", meta: { delivery: "queue" } })
       return { delivery: "queue" as const }
     },
   } } as Tend
@@ -48,8 +48,8 @@ const reconciliationFixture = async (send: () => Promise<void>) => {
     program: scenarioProgram(process.execPath, join(root, "unused.ts")), scenarioEnvironment: () => ({}),
   }
   const props = (alive: boolean): StationProps => ({ machine: "local", id: "workers", title: "Workers", sessions: [
-    { machine: "local", id: "supervisor", callsign: "called-supervisor", displayName: "Supervisor", alive: true },
-    { machine: "local", id: "lane", callsign: "called-lane", displayName: "Lane", alive },
+    { machine: "local", id: "supervisor", callsign: "called-supervisor", identityRevision: 0, displayName: "Supervisor", alive: true },
+    { machine: "local", id: "lane", callsign: "called-lane", identityRevision: 0, displayName: "Lane", alive },
   ], requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   return { owner: () => lifecycleStation(ports), tend, props, store, messages,
     close: () => rm(root, { recursive: true, force: true }) }

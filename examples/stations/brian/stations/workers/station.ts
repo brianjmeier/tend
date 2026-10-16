@@ -31,7 +31,7 @@ import { currentBranch, trackingRef } from "./lib/git-branch";
 import { createOwnCheckouts } from "./lib/own-checkout";
 import { createWorkCarrier } from "./lib/carry-work";
 import type { ManagedCommandRunner } from "./lib/managed-command";
-import { DELEGATE, launchRequested } from "./lib/delegate-requests";
+import { DELEGATE, launchRequested, refsAsked } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { messageOf } from "./lib/errors";
@@ -57,9 +57,10 @@ import { answerCarryConflicts, CARRY_CONFLICT, carryConflictsPath, carryConflict
 import { replacementActions, replacementsPath, replacementsRecord } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import type { NodeSpawn } from "./workflows/workflow-launch";
-import type { DelegateWorkerInput } from "./lib/delegation-admission";
+import { validRefs, type DelegateWorkerInput } from "./lib/delegation-admission";
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
+import { branchOf } from "./lib/roster-entry";
 import type { RosterEntry } from "./lib/worker-roster";
 import { clonesOwnedBy, handingOver, registerArrival, takingOver } from "./lib/clone-transfer";
 import { arrivalBrief } from "./arrival-guidance";
@@ -84,9 +85,11 @@ import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
-import { projectIndexOf } from "./lib/inbox";
-import { itemsPath, readItems } from "./lib/published-items";
-import { workersFiled } from "./worker-filing";
+import { ticketKeyOf, ticketOfRefs, wornOnTicket, type ProjectIndex } from "./lib/projects";
+import { stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
+import { renamedTo, renameSession, wearing } from "./lib/session-identity";
+import { readProjectIndex } from "./lib/published-items";
+import { workersFiled, workerWornTicketOf } from "./worker-filing";
 
 const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	archive: "deletes",
@@ -132,7 +135,7 @@ export type { WorkerRegion } from "./controller";
 
 const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, CARRY_CONFLICT, DATABASE_CONFIGURE, LEASE_WAITING] : [DELEGATE, CARRY_CONFLICT]);
 export const MESSAGE_GONE =
-	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery, requestId } — it reaches any session on this daemon, and a background Worker's last message is carried to its supervisor when it rests.";
+	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery, when, requestId } — it reaches any session on this daemon, and a background Worker's last message is carried to its supervisor when it rests.";
 
 export type WorkersIo = {
 	readonly clock: KitTimers;
@@ -180,10 +183,8 @@ const babysitterOf = (caller: Caller, named: string | undefined): string => {
 const wearPr = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number, prs: { owner: string; repo: string; station: string }) => {
 	const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
 	if (session === undefined) throw new Error("The session is not on this board.");
-	const id = `#${pr}`;
-	const worn = session.refs ?? [];
-	if (worn.some((ref) => ref.kind === "pr" && ref.id === id)) return Promise.resolve();
-	return tend.sessions.rename(sessionId, { displayName: session.displayName, refs: [...worn, { kind: "pr", id, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${pr}`, target: { station: prs.station, desk: String(pr) } }] });
+	if ((session.refs ?? []).some((ref) => ref.kind === "pr" && ref.id === `#${pr}`)) return Promise.resolve();
+	return renameSession(tend.sessions, sessionId, wearing({ kind: "pr", id: `#${pr}`, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${pr}`, target: { station: prs.station, desk: String(pr) } }));
 };
 
 export type WorkerSeams = {
@@ -239,8 +240,30 @@ export const createWorkersStation = (
 
 	const carryConflicts = carryConflictsRecord({ path: carryConflictsPath(environment) });
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, askIdFor: () => `ask:${profile.execution.newId()}`, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }), conflicts: carryConflicts });
+	const backlogId = profile.state.stationId("backlog");
+	const readIndex = () => readProjectIndex(environment);
+	const withTicketProject = async (input: DelegateWorkerInput): Promise<DelegateWorkerInput> => {
+		if (input.role === "background" && input.origin.kind === "session") return input;
+		const index = await readIndex();
+		const refs = input.refs ?? [];
+		const ticket = ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace));
+		return ticket === null ? input : { ...input, refs: wornOnTicket(refs, ticket, index, backlogId) };
+	};
+	const traceStamps = stampFailuresTraced((line) => console.error(`[${id}] ${line}`));
+	const stampWorkers = async (tend: Tend<WorkerRegion, WorkerCard>, sessions: StationProps["sessions"], workers: WorkersProjection["workers"], index: ProjectIndex) => {
+		const known = new Map(workers.flatMap((worker) => (worker.sessionId === null ? [] : [[worker.sessionId, worker] as const])));
+		traceStamps(await stampTickets(tend.sessions, sessions, index, backlogId, {
+			ticketOf: (session) => {
+				const worker = known.get(session.id);
+				return worker === undefined ? null : workerWornTicketOf(index.prefixes, worker);
+			},
+			parentOf: (session) => known.get(session.id)?.supervisor ?? null,
+		}));
+	};
+	const enqueue = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput, selected?: Parameters<typeof workerController.enqueue>[3]) =>
+		workerController.enqueue(tend, ctx, await withTicketProject(input), selected);
 	const launchWorker = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput) =>
-		workerController.enqueue(tend, ctx, input, await workerController.validateSelection(tend, ctx, { program: input.program, model: input.model, thinkingLevel: input.thinkingLevel }));
+		enqueue(tend, ctx, input, await workerController.validateSelection(tend, ctx, { program: input.program, model: input.model, thinkingLevel: input.thinkingLevel }));
 	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
 		launch: (tend, ctx, spawn) => {
 			const workspace = spawn.workspace.mode === "isolated" ? { workspace: { mode: "isolated" as const, repository: repositoryOf(spawn.workspace.repository), branch: spawn.workspace.branch } } : {};
@@ -362,16 +385,14 @@ export const createWorkersStation = (
 	let standing: WorkersProjection | undefined;
 	let hasHeardSpokenDrafts = false;
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
-	const regionOf = async (projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
+	const regionOf = async (projection: WorkersProjection, ctx: StationProps, index: ProjectIndex): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
 		const folders = await foldersOrNone();
 		const defaultRepository = profile.repositories.default;
-		const index = projectIndexOf(await readItems(itemsPath(environment, profile.state.namespace("backlog"))));
-		const rostered = new Set(projection.workers.map((worker) => worker.sessionId));
-		const loose = ctx.sessions.filter((session) => !rostered.has(session.id));
 		return {
 			...projection,
-			...workersFiled(projection.workers, loose, index),
+			...workersFiled(projection.workers, ctx.sessions, index),
+			backlog: backlogId,
 			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,
 			handoffs: standingHandoffs,
@@ -382,13 +403,14 @@ export const createWorkersStation = (
 			machine: machine.transport === "local" ? "local" : machine.host,
 		};
 	};
-	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
+	const publishWith = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, index: ProjectIndex) => {
 		standing = projection;
-		await tend.draw(await regionOf(projection, ctx));
+		await tend.draw(await regionOf(projection, ctx, index));
 	};
+	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => publishWith(tend, ctx, projection, await readIndex());
 	const drafted = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => {
 		standing = projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []);
-		await tend.draw(await regionOf(standing, ctx));
+		await tend.draw(await regionOf(standing, ctx, await readIndex()));
 	};
 	const prestart = async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx: ActionProps) => {
 		if (ctx.agentChoice.kind !== "available") throw new Error(ctx.agentChoice.kind === "unavailable" ? ctx.agentChoice.reason : "Workers has no agent program to start this draft on.");
@@ -396,7 +418,7 @@ export const createWorkersStation = (
 		const model = choice.model === undefined ? undefined : modelValueOf(choice.model);
 		const selection = { program: choice.program, ...opt("model", model), ...opt("thinkingLevel", choice.effort) };
 		const selected = workerController.policySelection(selection);
-		const accepted = await workerController.enqueue(tend, ctx, {
+		const accepted = await enqueue(tend, ctx, {
 			role: "frontline",
 			goal: DRAFT_GOAL,
 			origin: originOf(ctx.caller),
@@ -432,7 +454,7 @@ export const createWorkersStation = (
 
 	const launchRequests = (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) =>
 		launchRequested({ tend, ctx }, async (request) => {
-			const accepted = await workerController.enqueue(tend, ctx, {
+			const accepted = await enqueue(tend, ctx, {
 				role: request.input.role,
 				goal: request.input.goal,
 				...opt("instruction", request.input.instruction),
@@ -440,7 +462,7 @@ export const createWorkersStation = (
 				workspace: request.input.workspace.mode === "conversation"
 					? { mode: "conversation" }
 					: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
-				refs: request.input.refs,
+				refs: refsAsked(request),
 				requestId: request.id,
 				...opt("program", request.input.program),
 				...opt("model", request.input.model),
@@ -568,7 +590,7 @@ export const createWorkersStation = (
 				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
 				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];
 				await quietly(answerCarryConflicts({ tend, ctx: uncarried }, { record: carryConflicts, workers: id, now: stamp,
-					launch: async (conflict, brief) => ({ slot: (await workerController.enqueue(tend, uncarried, {
+					launch: async (conflict, brief) => ({ slot: (await enqueue(tend, uncarried, {
 						role: "frontline", goal: brief, origin: { kind: "station", stationId: conflict.stationId, goal: brief.split("\n")[0] ?? brief },
 						workspace: { mode: "conversation" }, refs: [], requestId: conflict.requestId,
 					})).slot }) }));
@@ -580,6 +602,8 @@ export const createWorkersStation = (
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
+				const index = await readIndex();
+				await quietly(stampWorkers(tend, ctx.sessions, projection.workers, index));
 				await quietly(workflows.settle(tend, ctx));
 				if (profile.providers.pantry) {
 					await quietly(installSupabaseShim(shimDirectoryOf(environment)));
@@ -590,7 +614,7 @@ export const createWorkersStation = (
 				await quietly(lead.tick(tend, ctx.sessions));
 				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
 				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx) : []), ...handoffs]));
-				await publish(tend, ctx, projection);
+				await publishWith(tend, ctx, projection, index);
 				await lead.passWatches(tend, ctx.sessions);
 			},
 		},
@@ -602,9 +626,10 @@ export const createWorkersStation = (
 		},
 		arrival: {
 			run: async (tend, session, ctx) => {
+				await stampArrival(tend.sessions, session, readIndex, backlogId);
 				const arrived = await quietly(peers().then((siblings) => registerArrival(roster, siblings, session.id)));
 				await workerController.adopt(session);
-				if (arrived != null) await quietly(tend.sessions.send({ id: session.id, body: arrivalBrief({ workers: id, prs: prsId }, arrived.goal), delivery: "queue", tags: ["moved-in"], requestId: `moved-in-${session.id}-${stamp()}` }));
+				if (arrived != null) await quietly(tend.sessions.send({ id: session.id, body: arrivalBrief({ workers: id, prs: prsId }, arrived.goal), delivery: "queue", when: "now", tags: ["moved-in"], requestId: `moved-in-${session.id}-${stamp()}` }));
 				const projection = await workerController.settle(tend, ctx);
 				const worker = projection.workers.find((candidate) => candidate.sessionId === session.id);
 				await tend.sessions.draw(session.id, workerCard(worker));
@@ -689,7 +714,7 @@ export const createWorkersStation = (
 							...opt("thinkingLevel", selection.thinkingLevel),
 							...opt("interactive", input.interactive),
 							...opt("link", input.link),
-							...opt("refs", input.refs),
+							...opt("refs", input.refs === undefined ? undefined : validRefs(input.refs)),
 							...opt("workflow", workflow),
 						});
 					if (input.node === undefined) return launch({ ...opt("program", named), ...opt("model", input.model), ...opt("thinkingLevel", input.thinkingLevel) }, undefined);
@@ -862,7 +887,7 @@ export const createWorkersStation = (
 				access: "user",
 				delegable: true,
 				run: async (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => {
-					const region = await regionOf(await projectionNow(ctx), ctx);
+					const region = await regionOf(await projectionNow(ctx), ctx, await readIndex());
 					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
 					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
 					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId)) };
@@ -891,7 +916,7 @@ export const createWorkersStation = (
 					const { session } = await sessionOfWorker(ctx, input.workerId);
 					if (session === undefined) throw new Error("That Worker session is not on Workers' board.");
 					if (input.name.trim() === "") throw new Error("A Worker's name needs words.");
-					await tend.sessions.rename(session.id, { displayName: input.name.trim(), ...(session.refs === undefined ? {} : { refs: session.refs }) });
+					await renameSession(tend.sessions, session.id, renamedTo(input.name.trim()));
 					return { sessionId: session.id, name: input.name.trim() };
 				},
 			}),

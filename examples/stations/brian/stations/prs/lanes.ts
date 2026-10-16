@@ -5,11 +5,14 @@ import { lines, fixBrief, rereviewBrief, reviewBrief, selfReviewBrief, verdictBr
 import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
 import type { Head } from "./facts"
 import type { Items } from "./lib/published-items"
+import type { SessionRef } from "tend"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
 import type { Assignment } from "./lib/rules-engine"
-import { failedWhyOf } from "./lib/lanes/memory"
+import { failedWhyOf, type Ref } from "./lib/lanes/memory"
 import { quietly } from "./lib/errors"
+import type { ProjectIndex, TicketKey } from "./lib/projects"
+import { withProjectPeers } from "./lib/projects/peer-guidance"
 import { EJECTION, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
@@ -26,6 +29,14 @@ export type Io = LaneIo<Report> & {
   backlog: () => Promise<Items>
   /** Asks Backlog to file a ticket and spec it, under the caller's own request id. */
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
+  /** Backlog's station id: the desk a PR's project ref opens. */
+  backlogStation: string
+  /** This station's sessions as the daemon has them, and their stamping
+   *  with the refs of the ticket each is on (`lib/projects/stamp`). */
+  sessions: {
+    list: () => Promise<readonly BoardSession[]>
+    stamp: (onBoard: readonly BoardSession[], index: ProjectIndex, ticketOf: (session: BoardSession) => TicketKey | null) => Promise<void>
+  }
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>
@@ -52,14 +63,20 @@ export type Io = LaneIo<Report> & {
   toWorkers: (session: Session) => Promise<HandoffSent>
 }
 
+export type BoardSession = { readonly id: string; readonly displayName: string; readonly refs?: readonly SessionRef[] }
+
 export type Rebased = { kind: "rebased" } | { kind: "conflict" }
 
-export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName, HeldFor>
+/** What the store hands its lanes: the station's Io, and the refs a PR's
+ *  lane sessions wear — the PR's, and its ticket's and the ticket's project
+ *  from Backlog's index as the store last read it. */
+export type LaneWorld = Io & { refsOf: (pr: PullRequest) => Ref[] }
+
+export type Lane = LaneOf<PullRequest, Review, LaneWorld, SwitchName, LaneName, HeldFor>
 
 /** Whether a fixer reached Workers: `gone` is a session the daemon no longer has anywhere. */
 export type HandoffSent = "sent" | "gone"
 
-const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url })
 
 export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
@@ -79,7 +96,7 @@ const rebriefOf = (pr: PullRequest, said: Said | null, assignment: Assignment): 
   reportCallOf(pr, { kind: "assignment", assignment }),
 ])
 
-export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, brief, execution), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+export const startWorker = (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, brief, execution), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: io.refsOf(pr), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
 
 export const AGENT = "tend"
 const NAME = "Tend"
@@ -206,8 +223,11 @@ const inTend: ReviewRoute = {
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
 export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isAuthor(pr, me) ? inTend : onGitHub)
 
-export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName>, execution: Execution): Promise<Outcome> => {
-  const start = () => startWorker(pr, route.lane, io, brief, pr.memory.instruction, handoff, execution, route.launch(io.settings))
+/** A lane's brief, with its project's other sessions shown when the PR's lane wears a project. */
+const onProject = (brief: string, pr: PullRequest, io: LaneWorld): string => withProjectPeers(brief, io.refsOf(pr), io.backlogStation)
+
+export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: LaneWorld, brief: string, handoff: Handoff<PullRequest, LaneName>, execution: Execution): Promise<Outcome> => {
+  const start = () => startWorker(pr, route.lane, io, onProject(brief, pr, io), pr.memory.instruction, handoff, execution, route.launch(io.settings))
   return route.isPublic ? underClaim(pr, io, start) : start()
 }
 
@@ -218,7 +238,7 @@ const withNewReviewer = async (pr: PullRequest, io: Io, execution: Execution): P
   await quietly(io.workers.retire(previous))
   return { ...pr, memory: { ...pr.memory, sessions: others } }
 }
-const selfReview = async (pr: PullRequest, io: Io, execution: Execution): Promise<Outcome> =>
+const selfReview = async (pr: PullRequest, io: LaneWorld, execution: Execution): Promise<Outcome> =>
   startReviewer(inTend, await withNewReviewer(pr, io, execution), io, inTend.brief(pr, io.settings), fresh(), execution)
 
 export const giveUpComment = (pr: PullRequest, outcome: Outcome): string => {
@@ -240,7 +260,7 @@ export const fixLane: Lane = {
   needsWorker: true,
   rebrief: rebriefOf,
   rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotGivenUp, isFixAllowed],
-  work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me), pr.memory.instruction, handoff, execution),
+  work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution),
 }
 
 const ejectedOf = (pr: PullRequest) => {
@@ -254,7 +274,7 @@ export const verdictLane: Lane = {
   needsWorker: true,
   rebrief: null,
   rules: [isCaughtUp, isMine, isNotMerged, ...unclaimed, isEjected, isNotGivenUp],
-  work: (pr, io, handoff, execution) => startWorker(pr, "verdict", io, verdictBrief(pr, ejectedOf(pr)), null, handoff, execution),
+  work: (pr, io, handoff, execution) => startWorker(pr, "verdict", io, onProject(verdictBrief(pr, ejectedOf(pr)), pr, io), null, handoff, execution),
 }
 
 const STAMP_OF_REBASE: Readonly<Record<Rebased["kind"], (head: Head) => string>> = { rebased: (head) => head, conflict: refusedRebaseAt }

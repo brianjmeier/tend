@@ -9,7 +9,7 @@ import {
 	validGoal,
 	validLink,
 	validOrigin,
-	validRefs,
+	validWornRefs,
 	validWorkflow,
 	validWorkspaceChoice,
 	type DelegateWorkerInput,
@@ -27,7 +27,8 @@ import {
 	withAdoptedSession,
 	workerCard,
 } from "./worker-projection";
-import { slotFromDisplayName, workerIdentity, type RosterEntry, type WorkerLaunch, type WorkerRoster, type WorkerWorkspace } from "./worker-roster";
+import { slotFromDisplayName, workerIdentity, type RosterEntry, type WorkerLaunch, type WorkerLaunchRef, type WorkerRoster, type WorkerWorkspace } from "./worker-roster";
+import { projectOfSession, wearingProject } from "./projects";
 import type { WorkersProjection } from "./worker-projection";
 import type { WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
 
@@ -225,7 +226,10 @@ export const createWorkerLaunches = ({
 				throw new Error(`The worker delegation depth limit of ${depthLimit} has been reached.`);
 			}
 		}
-		const refs = input.refs === undefined || input.refs.length === 0 ? (supervising?.launch ?? supervising?.recipe)?.refs : input.refs;
+		const supervisorRefs = (supervising?.launch ?? supervising?.recipe)?.refs ?? [];
+		const inherited = input.refs === undefined || input.refs.length === 0 ? supervisorRefs : input.refs;
+		const parentRefs = ctx.sessions.find((session) => session.id === supervisor)?.refs ?? supervisorRefs;
+		const refs = wearingProject<WorkerLaunchRef>(inherited, projectOfSession(parentRefs));
 		const requestId = input.requestId === undefined ? undefined : boundedText(input.requestId, "delegate request id", 128);
 		const slot = createSlot();
 		const root = supervising?.root ?? slot;
@@ -238,7 +242,7 @@ export const createWorkerLaunches = ({
 			...(laneThinkingLevel === undefined ? {} : { thinkingLevel: laneThinkingLevel }),
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
 			...(input.link === undefined ? {} : { link: validLink(input.link) }),
-			...(refs === undefined || refs.length === 0 ? {} : { refs: validRefs(refs) }),
+			...(refs.length === 0 ? {} : { refs: validWornRefs(refs) }),
 			...(input.workflow === undefined ? {} : { workflow: validWorkflow(input.workflow) }),
 		};
 		return roster.mutate((current) => {

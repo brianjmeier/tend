@@ -33,7 +33,7 @@ const world = async () => {
     stations: [{
       id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
       conditions: [], sessions: [{
-        id: "sess-conversation", callsign: "called-sess-conversation", displayName: "Conversation", alive: true, machine: "local",
+        id: "sess-conversation", callsign: "called-sess-conversation", identityRevision: 0, displayName: "Conversation", alive: true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { kind: "configured-agent" }, card: { station: null, agent: null },
         run: {
@@ -71,7 +71,7 @@ test("a dialog answer advances input revision before crossing the program bounda
     respond: async () => {
       observed = writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
       await expect(host.mail.send({ requestId: nextKey(),
-        id: "sess-conversation", delivery: "queue", body: "stale fallback", expectedInputRevision: 0,
+        id: "sess-conversation", delivery: "queue", when: "now", body: "stale fallback", expectedInputRevision: 0,
       }, { kind: "station", stationId: "workers", running: STATION_CLOSURE })).rejects.toThrow("input revision changed")
     },
   } as unknown as ConversationCustody)

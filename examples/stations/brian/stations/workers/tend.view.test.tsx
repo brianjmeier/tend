@@ -24,6 +24,7 @@ type Session = RegionProps<WorkerRegion, WorkerCard>["sessions"][number]
 const session = (id: string, displayName: string, status: "idle" | "running" = "idle"): Session => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName,
   alive: true,
   machine,
@@ -52,6 +53,7 @@ const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
   ungrouped: [],
   cleanupFailures: [],
   login: "brian",
+  backlog: "backlog",
   ...over,
 })
 
@@ -188,7 +190,7 @@ describe("a station's own setup", () => {
   test("the Lead Worker stands in its own slot atop the page, never among the Workers, and Open opens it beside", async () => {
     const calls: { action: string; input: unknown }[] = []
     const opened: [string, string][] = []
-    const leadSession = { ...bare, id: "sess-lead", callsign: "called-lead", displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }] }
+    const leadSession = { ...bare, id: "sess-lead", callsign: "called-lead", identityRevision: 0, displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }] }
     const view = render(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={draw()} sessions={[fix, bare, leadSession]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return { sessionId: "sess-lead" } }} stage={{ ...settingsStage({ machine: "local", login: "example", repositories: ["example-org/monorepo"] }), openSession: (id, how) => opened.push([id, how]) }} />

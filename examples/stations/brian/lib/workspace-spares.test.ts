@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ManagedCommandHost, ManagedCommandOptions, ManagedCommandRunner } from "./managed-command";
@@ -36,28 +36,33 @@ const lifecycle = () => {
 	};
 };
 
-const world = async (withStorage: (storage: WorkspaceStorage) => WorkspaceStorage = storage => storage, spare: SpareContents = "ready") => {
-	const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-spare-custody-")));
+const runIn = (scratch: string) => async (argv: readonly string[], options: ManagedCommandOptions = {}) => {
 	const environment = { ...authored, HOME: scratch, PATH: process.env.PATH };
-	const run = async (argv: readonly string[], options: ManagedCommandOptions = {}) => {
-		const child = Bun.spawn([...argv], { cwd: options.cwd, env: environment, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-		const exited = child.exited;
-		const stdout = new Response(child.stdout).text();
-		const stderr = new Response(child.stderr).text();
-		const reaped = Promise.allSettled([exited, stdout, stderr]).then(() => undefined);
-		options.onReaped?.(reaped);
-		const cancel = () => child.kill();
-		options.signal?.addEventListener("abort", cancel, { once: true });
-		try {
-			const [exitCode, out, err] = await Promise.all([exited, stdout, stderr]);
-			return { exitCode, stdout: out, stderr: err };
-		} finally { options.signal?.removeEventListener("abort", cancel); }
-	};
-	const git = async (cwd: string, ...args: string[]) => {
-		const result = await run(["git", ...args], { cwd });
-		if (result.exitCode !== 0) throw new Error(result.stderr);
-		return result.stdout.trim();
-	};
+	const child = Bun.spawn([...argv], { cwd: options.cwd, env: environment, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+	const exited = child.exited;
+	const stdout = new Response(child.stdout).text();
+	const stderr = new Response(child.stderr).text();
+	const reaped = Promise.allSettled([exited, stdout, stderr]).then(() => undefined);
+	options.onReaped?.(reaped);
+	const cancel = () => child.kill();
+	options.signal?.addEventListener("abort", cancel, { once: true });
+	try {
+		const [exitCode, out, err] = await Promise.all([exited, stdout, stderr]);
+		return { exitCode, stdout: out, stderr: err };
+	} finally { options.signal?.removeEventListener("abort", cancel); }
+};
+
+const gitIn = (run: ReturnType<typeof runIn>) => async (cwd: string, ...args: string[]) => {
+	const result = await run(["git", ...args], { cwd });
+	if (result.exitCode !== 0) throw new Error(result.stderr);
+	return result.stdout.trim();
+};
+
+const STAND = `.spare-tend-${createHash("sha256").update("main").digest("hex").slice(0, 16)}`;
+
+const prepared = async (): Promise<{ scratch: string; original: string }> => {
+	const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-spare-template-")));
+	const git = gitIn(runIn(scratch));
 	const seed = join(scratch, "seed");
 	await mkdir(seed);
 	await git(seed, "init", "-q", "-b", "main");
@@ -72,12 +77,32 @@ const world = async (withStorage: (storage: WorkspaceStorage) => WorkspaceStorag
 	await git(seed, "checkout", "-q", "main");
 	const origin = join(scratch, "origin.git");
 	await git(scratch, "clone", "-q", "--bare", seed, origin);
-	const root = join(scratch, "root");
-	await mkdir(root, { mode: 0o700 });
-	const stand = join(root, `.spare-tend-${createHash("sha256").update("main").digest("hex").slice(0, 16)}`);
-	await mkdir(stand, { mode: 0o700 });
+	const stand = join(scratch, "root", STAND);
+	await mkdir(stand, { recursive: true, mode: 0o700 });
 	await git(stand, "clone", "-q", "--depth", "1", "--branch", "main", `file://${origin}`, "checkout");
-	await chmod(join(stand, "checkout"), 0o700);
+	return { scratch, original };
+};
+
+let template: Promise<{ scratch: string; original: string }> | null = null;
+afterAll(async () => { if (template !== null) await rm((await template).scratch, { recursive: true, force: true }); });
+
+const copied = async (from: string, to: string, paths: readonly string[]) => {
+	await cp(from, to, { recursive: true, verbatimSymlinks: true });
+	for (const path of paths) await writeFile(path, (await readFile(path, "utf8")).replaceAll(from, to));
+};
+
+const world = async (withStorage: (storage: WorkspaceStorage) => WorkspaceStorage = storage => storage, spare: SpareContents = "ready") => {
+	template ??= prepared();
+	const { scratch: from, original } = await template;
+	const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-spare-custody-")));
+	const run = runIn(scratch);
+	const git = gitIn(run);
+	const seed = join(scratch, "seed");
+	const origin = join(scratch, "origin.git");
+	const root = join(scratch, "root");
+	const stand = join(root, STAND);
+	await copied(from, scratch, [join(origin, "config"), join(stand, "checkout", ".git", "config")]);
+	for (const directory of [root, stand, join(stand, "checkout")]) await chmod(directory, 0o700);
 	if (spare === "absent") await rm(stand, { recursive: true });
 	if (spare === "wrong-origin") await git(join(stand, "checkout"), "remote", "set-url", "origin", `file://${join(scratch, "different-origin.git")}`);
 	if (spare === "missing-origin") await git(join(stand, "checkout"), "remote", "remove", "origin");

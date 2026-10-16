@@ -186,7 +186,7 @@ describe("a lead's call", () => {
 describe("the reviewer's own calls", () => {
 	test("its verdict is allowed and everything else it tries is refused, without asking anyone", async () => {
 		const { station, tend, ctx } = world({ [RULES]: PI_FILE });
-		const onBoard: StationProps = { ...ctx, sessions: [{ id: "reviewer-9", callsign: "safe-owl", machine: "local", displayName: "Safety reviewer", alive: true, refs: [REVIEWER_REF] }] };
+		const onBoard: StationProps = { ...ctx, sessions: [{ id: "reviewer-9", callsign: "safe-owl", identityRevision: 0, machine: "local", displayName: "Safety reviewer", alive: true, refs: [REVIEWER_REF] }] };
 		const judgeAsReviewer = (call: GatedCall) => Promise.resolve(station.checker!.check(tend, { call: { ...call, sessionId: "reviewer-9" }, transcript: async () => ({ items: [] }) as never }, onBoard));
 		expect(await judgeAsReviewer(callOf({ door: "tend", kind: "tend", tool: "actions.safety.verdict" }))).toMatchObject({ allow: true });
 		expect(await judgeAsReviewer(callOf({ subject: "git status" }))).toEqual({ allow: false, reason: "The Safety reviewer answers checks and runs nothing else." });

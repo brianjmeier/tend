@@ -116,10 +116,10 @@ test("a draft accepted on the own account still starts there after the account p
 		workspace: { mode: "isolated", repository: "tend" }, program: "opencode", account: "own", interactive: true,
 	}), {
 		prepare: async () => { entered.resolve(); await release.promise; },
-		spawn: (input) => kit.sessions.spawn({
-			...input,
-			conversation: { ...input.conversation, account: input.conversation.account ?? policyAccount },
-		}),
+		spawn: (input) => {
+			if (input.conversation === undefined) throw new Error("A worker launch spawns a running conversation.");
+			return kit.sessions.spawn({ ...input, conversation: { ...input.conversation, account: input.conversation.account ?? policyAccount } });
+		},
 	});
 	await entered.promise;
 	policyAccount = "changed";

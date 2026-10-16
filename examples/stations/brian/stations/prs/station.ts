@@ -10,6 +10,9 @@ import { messageOf, quietly } from "./lib/errors";
 import { subWorkerActions } from "./lib/sub-worker-actions";
 import { boardActions } from "tend/kit";
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
+import { stampArrival } from "./lib/projects/stamp";
+import { readProjectIndex } from "./lib/published-items";
+import { PRS_FILE, publishPrs, type PublishedPrs } from "./lib/published-prs";
 import { databaseWritesOf, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
@@ -93,6 +96,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true, runnerFor: profile.execution.commands, environment });
 	const stationId = profile.state.stationId("prs");
+	const backlogStationId = profile.state.stationId("backlog");
 	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const repository = `${settings.owner}/${settings.repo}`;
 	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"), { next: profile.execution.newId, file: mailboxFiles });
@@ -105,7 +109,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers"), backlogStationId: profile.state.stationId("backlog"), squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, newId: profile.execution.newId }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, newId: profile.execution.newId }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -132,9 +136,25 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			readAge: state.refreshedAt === 0 ? null : now() - state.refreshedAt,
 			restingUntil: standing.restingUntil(),
 			unreadable: null,
+			backlog: backlogStationId,
 		};
 	};
-	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, unreadable: why });
+	const prsFile = join(dirname(settings.statePath), PRS_FILE);
+	let publishedText: string | null = null;
+	const publishedOf = (standing: Store): PublishedPrs => ({
+		station: stationId,
+		readAt: new Date(standing.read().refreshedAt).toISOString(),
+		prs: standing.rows().map((row) => ({ number: row.number, title: row.title, url: row.url, ticket: row.ticket, project: row.project?.id ?? null, state: row.state, word: row.plateLabel })),
+	});
+	const publishRows = async (standing: Store) => {
+		if (standing.read().refreshedAt === 0) return;
+		const published = publishedOf(standing);
+		const text = JSON.stringify(published);
+		if (text === publishedText) return;
+		await publishPrs(prsFile, published);
+		publishedText = text;
+	};
+	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, unreadable: why, backlog: backlogStationId });
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;
@@ -234,8 +254,14 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
 					await quietly(tend.draw(drawOf(standing)));
 				});
+				await quietly(publishRows(standing));
 				await tend.draw(drawOf(standing));
 			}),
+		},
+		arrival: {
+			run: async (tend, session) => {
+				await stampArrival(tend.sessions, session, () => readProjectIndex(environment), backlogStationId);
+			},
 		},
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {

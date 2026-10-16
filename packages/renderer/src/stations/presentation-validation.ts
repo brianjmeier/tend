@@ -16,8 +16,8 @@ const state = (value: unknown): boolean => typeof value === "string" &&
 const navigationRow = (row: unknown): row is Record<string, unknown> => record(row) && typeof row.id === "string" &&
   typeof row.title === "string" && optionalString(row.subtitle) && optionalString(row.sessionId) && optionalString(row.stationId) && optionalString(row.parent) &&
   (row.state === undefined || state(row.state)) && record(row.target) &&
-  ((typeof row.target.session === "string" && row.target.desk === undefined) ||
-    (typeof row.target.desk === "string" && row.target.session === undefined))
+  ((typeof row.target.session === "string" && row.target.desk === undefined && row.target.station === undefined) ||
+    (typeof row.target.desk === "string" && row.target.session === undefined && optionalString(row.target.station)))
 
 const press = (verb: unknown): verb is Record<string, unknown> => record(verb) && typeof verb.id === "string" &&
   typeof verb.label === "string" && typeof verb.action === "string" && (verb.input === undefined || record(verb.input))

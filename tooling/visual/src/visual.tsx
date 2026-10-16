@@ -262,6 +262,9 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
 } else if (layoutParam === "b2ticket") {
   setWorkspaceTree({ ...s2Tile(["d:backlog/THE-4335"]), history: { entries: ["backlog", "d:backlog/THE-4335"], at: 1 } })
   setWorkspaceActiveStation("d:backlog/THE-4335")
+} else if (layoutParam === "b4project") {
+  setWorkspaceTree({ ...s2Tile(["d:backlog/project:p-tend"]), history: { entries: ["backlog", "d:backlog/project:p-tend"], at: 1 } })
+  setWorkspaceActiveStation("d:backlog/project:p-tend")
 } else if (layoutParam === "b3refinement") {
   setWorkspaceTree({ ...s2Tile(["d:backlog/refinement"]), history: { entries: ["backlog", "d:backlog/refinement"], at: 1 } })
   setWorkspaceActiveStation("d:backlog/refinement")
@@ -475,7 +478,7 @@ if (layoutParam === "g3configure") {
   }
   window.setTimeout(() => press(0), 200)
 }
-const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3agents|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|b3refinement|r1retro|p1pantry|k1upkeep|k2uplifter)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3agents|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|b3refinement|b4project|r1retro|p1pantry|k1upkeep|k2uplifter)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

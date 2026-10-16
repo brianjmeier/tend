@@ -44,6 +44,7 @@ const populatedDocument = (): StateDocument => ({
         {
           id: "sess-a1",
           callsign: "called-sess-a1",
+          identityRevision: 0,
           displayName: "PR #15",
           subtitle: "Review the parser",
           refs: [{ kind: "pr", id: "15", url: "https://github.com/o/r/pull/15", target: { station: "prs", desk: "15" } }],
@@ -72,6 +73,7 @@ const populatedDocument = (): StateDocument => ({
       session: {
         id: "sess-old",
         callsign: "called-sess-old",
+        identityRevision: 0,
         displayName: "Shelved",
         subtitle: "Archived station",
         alive: false,
@@ -216,6 +218,7 @@ describe("projectSnapshot", () => {
             {
               id: "sess-a1",
               callsign: "called-sess-a1",
+              identityRevision: 0,
               inputRevision: 0,
               displayName: "PR #15",
               subtitle: "Review the parser",
@@ -452,7 +455,7 @@ describe("decodeStateDocument", () => {
                 from: { kind: "user" as const },
                 body: "hello",
                 createdAt: "2026-08-12T09:00:00.000Z",
-                meta: { delivery: "queue" as const },
+                when: "now", meta: { delivery: "queue" as const },
               },
               {
                 id: "msg-2",
@@ -461,7 +464,7 @@ describe("decodeStateDocument", () => {
                 body: "hi",
                 createdAt: "2026-08-12T09:01:00.000Z",
                 requestId: "reply-7",
-                meta: { delivery: "steer" as const, via: { stationId: "workers", action: "reply", pressedBy: { kind: "agent" as const, sessionId: "sess-b2" } }, tags: ["answer"] },
+                when: "now", meta: { delivery: "steer" as const, via: { stationId: "workers", action: "reply", pressedBy: { kind: "agent" as const, sessionId: "sess-b2" } }, tags: ["answer"] },
               },
             ],
           },
@@ -497,7 +500,7 @@ describe("decodeStateDocument", () => {
       from: { kind: "user" },
       body: "hello",
       createdAt: "2026-08-12T09:00:00.000Z",
-      meta: { delivery: "queue" },
+      when: "now", meta: { delivery: "queue" },
     }
 
     expect(() =>
@@ -549,6 +552,7 @@ describe("decodeStateDocument", () => {
             ...rawSession(station.sessions[0]!),
             id: "sess-c9",
             callsign: "called-sess-c9",
+            identityRevision: 0,
             run: {
               kind: "conversation" as const,
               keepAlive: false,
@@ -1205,6 +1209,14 @@ describe("decodeStateDocument", () => {
     ).toThrow(/outcome/)
   })
 
+  test("a stored rename refused for a moved identity keeps the identity that stands, and one carrying a malformed identity is refused", () => {
+    const moved = { sessionId: "s1", expected: 1, current: { identityRevision: 2, displayName: "Theirs", subtitle: null, refs: [] } }
+    const documentWith = (answer: unknown) => ({ revision: 0, stations: [], archived: [], invocations: { "inv-1": answer }, retainedInvocations: [], requests: [] })
+    const answer = { outcome: "error" as const, message: "moved", code: "identity-revision-moved" as const, moved }
+    expect(decodeStateDocument(documentWith(answer)).invocations["inv-1"]).toEqual(answer)
+    expect(() => decodeStateDocument(documentWith({ ...answer, moved: { ...moved, current: { displayName: "Theirs" } } }))).toThrow(/moved/)
+  })
+
   test("retained invocation ids are unique and name stored answers", () => {
     const missing = JSON.parse(JSON.stringify(populatedDocument()))
     missing.retainedInvocations = ["missing"]
@@ -1259,6 +1271,7 @@ describe("the run helpers", () => {
     return {
       id: "sess-a1",
       callsign: "called-sess-a1",
+      identityRevision: 0,
       displayName: "Configured",
       alive: true,
       machine: "local",
@@ -1415,10 +1428,10 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
                 revision: 1,
                 bytes: 5,
                 spoken: 1,
-                messages: [{ id: "m1", revision: 1, from: { kind: "agent", sessionId: "child" }, body: "hello", createdAt: "2026-09-03T10:30:00Z", to: { kind: "user" }, meta: { delivery: "queue" } }],
+                messages: [{ id: "m1", revision: 1, from: { kind: "agent", sessionId: "child" }, body: "hello", createdAt: "2026-09-03T10:30:00Z", to: { kind: "user" }, when: "now", meta: { delivery: "queue" } }],
               },
             },
-            { ...workers.sessions[0]!, id: "child", callsign: "called-child", parentId: workers.sessions[0]!.id, createdAt: "2026-09-03T10:05:00.000Z" },
+            { ...workers.sessions[0]!, id: "child", callsign: "called-child", identityRevision: 0, parentId: workers.sessions[0]!.id, createdAt: "2026-09-03T10:05:00.000Z" },
           ],
         },
       ],
@@ -1484,7 +1497,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, actions: [{ name: "x", takesInput: false }] }] })))).toThrow(/title/)
     expect(() =>
       decodeStateDocument(
-        withSession({ mail: { revision: 1, bytes: 1, spoken: 1, messages: [{ id: "m", revision: 1, from: { kind: "user" }, body: "x", createdAt: "2026-09-03T10:00:00Z", to: { kind: "agent" }, meta: { delivery: "queue" } }] } }),
+        withSession({ mail: { revision: 1, bytes: 1, spoken: 1, messages: [{ id: "m", revision: 1, from: { kind: "user" }, body: "x", createdAt: "2026-09-03T10:00:00Z", to: { kind: "agent" }, when: "now", meta: { delivery: "queue" } }] } }),
       ),
     ).toThrow(/to.kind must be "user"/)
   })
@@ -1640,6 +1653,7 @@ describe("a conversation's captured transcript authority", () => {
             {
               id: "sess-a1",
               callsign: "called-sess-a1",
+              identityRevision: 0,
               displayName: "A",
               alive: false,
               machine: "local",

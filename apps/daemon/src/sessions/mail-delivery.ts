@@ -5,8 +5,10 @@ import type {
   MessageDelivery,
   MessageParty,
   MessageVia,
+  SendWhen,
   SessionMessage,
 } from "../../../../packages/tend/src/index"
+import { isTurnRunning } from "./session-mail"
 import { everySession, type MailboxRecord, type SessionRecord, type StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { sessionMailKept } from "../state/mail-tail"
@@ -14,6 +16,7 @@ import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
 import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
+import { isTurnNotRunning } from "../../../../packages/tend/src/turn-running"
 import { mailDeliveryText, type MailHeader, type HeaderSender, type MailVia, type Presser } from "../../../../packages/protocol/src/conversation-pages"
 
 export type HandedMail = { readonly spoken: Promise<void> }
@@ -21,7 +24,7 @@ export type HandedMail = { readonly spoken: Promise<void> }
 export type MailDeliveryPort = {
   isReadyFor(session: SessionRecord): boolean
   revive(id: string): Promise<void>
-  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
+  deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
 }
 
 export type MailDelivery = {
@@ -64,6 +67,9 @@ export const mailDeliveryMessage = (
 
 const deliveryOf = (messages: readonly SessionMessage[]): MessageDelivery =>
   messages.some((message) => message.meta.delivery === "steer") ? "steer" : "queue"
+
+const whenOf = (messages: readonly SessionMessage[]): SendWhen =>
+  messages.every((message) => message.when === "running") ? "running" : "now"
 
 /** A sender is spoken of by its callsign while its record lasts; a deleted
  *  sender has only the id the message was stamped with. */
@@ -176,16 +182,22 @@ export const createMailDelivery = (options: {
       handOver(id, through, Promise.resolve())
       return true
     }
+    const when = whenOf(waiting)
+    if (when === "running" && !isTurnRunning(session)) {
+      refused.set(id, session)
+      return false
+    }
     try {
       if (!session.alive) await port.revive(id)
       const { spoken } = session.run?.kind === "conversation"
-        ? await port.deliverMail(id, mailDeliveryMessage(waiting, callsignsIn(writer.current())), deliveryOf(waiting))
+        ? await port.deliverMail(id, mailDeliveryMessage(waiting, callsignsIn(writer.current())), deliveryOf(waiting), when)
         : { spoken: Promise.resolve() }
       refused.delete(id)
       handed.set(id, through)
       handOver(id, through, spoken)
     } catch (error) {
       refused.set(id, session)
+      if (when === "running" && isTurnNotRunning(error)) return false
       throw error
     }
     return true

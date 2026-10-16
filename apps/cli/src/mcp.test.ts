@@ -402,6 +402,26 @@ describe("tend mcp", () => {
     expect(refused.result).toEqual({ content: [{ type: "text", text: refusedViaShell.err.replace(/^tend: /, "").trimEnd() }], isError: true })
   })
 
+  test("a coded refusal reaches the agent's tool result and the shell with its code", async () => {
+    const { socketPath } = await daemon()
+    const { client } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
+    await client.notify("notifications/initialized", {})
+    const refusals = [
+      { name: "sessions.send", input: { requestId: "note-steered", id: "sess-plan", body: "a note", delivery: "steer", when: "running" }, code: "turn-not-running" },
+      { name: "sessions.send", input: { requestId: "note-queued", id: "sess-plan", body: "a note", delivery: "queue", when: "running" }, code: "running-needs-steer" },
+      { name: "sessions.peers", input: { ref: { kind: "epic", id: "atlas" } }, code: "ref-out-of-reach" },
+    ]
+    for (const { name, input, code } of refusals) {
+      const called = await client.request("tools/call", { name, arguments: input })
+      const viaShell = await shell(socketPath, ["call", name, "--input", JSON.stringify(input)])
+      const sentence = (called.result?.content as { text: string }[])[0]!.text
+      expect(called.result).toEqual({ content: [{ type: "text", text: sentence }], structuredContent: { refused: sentence, code }, isError: true })
+      expect(viaShell.status).toBe(1)
+      expect(viaShell.err).toBe(`tend: ${sentence} (code: ${code})\n`)
+    }
+  })
+
   test("the update status is a listed read: an agent calls it unstamped and gets the line the shell prints", async () => {
     const { socketPath } = await daemon()
     const { client, requests } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })

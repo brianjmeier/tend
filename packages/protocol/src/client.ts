@@ -129,6 +129,8 @@ export interface TendBoardSession {
   /** The word pair people and agents call the session by. */
   readonly callsign: string
   readonly inputRevision?: number
+  /** Advanced by every rename that lands; a rename names the one it read. */
+  readonly identityRevision: number
   readonly displayName: string
   readonly subtitle?: string
   /** What the session is on: chips beside its name, each a desk to open. */
@@ -464,7 +466,7 @@ export interface TendSessionVerbsPort {
   readonly deleteArchived: () => Promise<TendDeleteArchivedResult>
   readonly rename: (
     id: string,
-    identity: { displayName: string; subtitle?: string | null; refs?: WireSessionRef[] | null },
+    identity: { displayName: string; subtitle?: string | null; refs?: WireSessionRef[] | null; expectedIdentityRevision: number },
   ) => Promise<void>
   readonly desk: (id: string, desk: string | null) => Promise<void>
   /** The session's working folder on its machine, read for the person. */

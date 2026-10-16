@@ -1,5 +1,6 @@
 
 import { sessionKey, sessionOfKey } from "../../../kit/src/session-key"
+import type { StationRowTarget } from "../../../protocol/src/presentation"
 
 export type TabRef =
   | { readonly kind: "session"; readonly sessionId: string }
@@ -23,6 +24,11 @@ export const deskTab = (stationId: string, key: string): string =>
 export const emptyTab = (nonce: string): string => `e:${nonce}`
 export const sessionDeskTab = (stationId: string, sessionId: string): string =>
   deskTab(stationId, sessionKey(sessionId))
+/** The tab an authored row's target opens, from the station that drew it. */
+export const rowTargetTab = (stationId: string, target: StationRowTarget): string => {
+  if ("session" in target) return sessionDeskTab(stationId, target.session)
+  return deskTab("station" in target ? target.station : stationId, target.desk)
+}
 export const settingsTab = (section: string): string => `${SETTINGS_TAB}/${section}`
 
 export const encodeTab = (ref: TabRef): string => {

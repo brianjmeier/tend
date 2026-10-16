@@ -89,6 +89,7 @@ describe("authored conversation presentation modules", () => {
 const aSession = (id: string, displayName: string): TendBoardSession => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName,
   alive: true,
   machine: "local",
@@ -1046,6 +1047,7 @@ describe("RegionView", () => {
         {
           id: "sess-a",
           callsign: "called-sess-a",
+          identityRevision: 0,
           displayName: "PR #15",
           subtitle: "Review the parser",
           refs: [{ kind: "pr", id: "15", url: "https://github.com/o/r/pull/15", target: { station: "prs", desk: "15" } }],

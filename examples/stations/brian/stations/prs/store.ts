@@ -1,23 +1,22 @@
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
-import { builtTicketsOf, NO_PROJECTS, projectIndexOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
-import { projectsOf as projectsNamedBy } from "./page"
+import { builtTicketsOf, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
-import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
+import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
 import { answeredFiling, FILING_PREFIX, newFilingFor, filingRequestIdOf, flakeFilingsPath, flakeFilingsText, readFlakeFilings, type FlakeFiling } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { isUnresolvedEffect, manualEffectId, type EffectIntent } from "./lib/lanes/memory"
+import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, isSelfReviewApprovedIn, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
-import { explainRow, rowOf, type Row } from "./view"
+import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
 
@@ -256,8 +255,7 @@ export type Store = ReturnType<typeof makeStore>
 export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let wallUntil = 0
   let budget: Budget | null = initial.budget ?? null
-  let index: ProjectIndex = NO_PROJECTS
-  let builtTicketOf = (_number: number): TicketKey | null => null
+  let filing: PrFiling = NO_FILING
   let stackWatches = new Map<number, StackWatch>()
   let pushApprovals = new Map<number, PushApproval>()
   let preparedPushes = new Map<number, PreparedPush>()
@@ -343,7 +341,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return task
   }
 
-  const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
+  const refsOf = (pr: PullRequest): Ref[] => {
+    const ticket = prWornTicketOf(filing, pr.gh)
+    const own = [{ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url }]
+    return ticket === null ? own : wornOnTicket(own, ticket, filing.index, outer.backlogStation)
+  }
+  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
   let spent: Budget | null = null
   const account = (page: { rateLimit?: Page["rateLimit"] }) => {
@@ -513,7 +516,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return settleFiled(pr, report, { ...filed, session: { ...guiding.fixer, running: false } }, io)
   }
 
-  const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, Io, HeldFor>({
+  const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, LaneWorld, HeldFor>({
     io: stamped,
     source,
     lanes,
@@ -625,14 +628,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const rows = (): Row[] => {
     const { switches } = core.read()
     const now = io.now()
-    return openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, index, builtTicketOf, departures.get(pr.gh.number) ?? null))
+    return openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, filing, departures.get(pr.gh.number) ?? null))
   }
-  const projectsOf = (rows: readonly Row[]): Project[] => projectsNamedBy(rows, index)
+  const projectsOf = (rows: readonly Row[]): Project[] => projectsNamed(filing.index.projects, rows)
   const tick = async () => {
     await reconcileSelfReviews()
-    const published = await io.backlog()
-    index = projectIndexOf(published)
-    builtTicketOf = builtTicketsOf(published, io.settings.workspaceRepo)
+    const [published, sessions] = await Promise.all([io.backlog(), io.sessions.list()])
+    filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
+    await io.sessions.stamp(sessions, filing.index, (session) => laneTicketOf(session.id))
     await settleDepartures()
     await syncFilings()
     try { await core.tick() }
@@ -647,6 +650,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null => {
     const owner = core.sessionOwnerOf(sessionId)
     return owner === null ? null : { pr: owner.key, lane: owner.lane }
+  }
+  const laneTicketOf = (sessionId: string): TicketKey | null => {
+    const owner = core.sessionOwnerOf(sessionId)
+    const pr = owner === null ? undefined : core.subjectOf(owner.key)
+    return pr === undefined ? null : prWornTicketOf(filing, pr.gh)
   }
   const reportAdmission = (sessionId: string, report: Report) => {
     const owner = core.reportOfSession(sessionId, report)

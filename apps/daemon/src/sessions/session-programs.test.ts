@@ -73,7 +73,7 @@ const world = async (options: { resting?: boolean; empty?: boolean; timers?: Tim
     stations: [{
       id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
       conditions: [], sessions: options.empty ? [] : [{
-        id: "sess-conversation", callsign: "called-sess-conversation", displayName: "Conversation", alive: options.resting !== true, machine: "local",
+        id: "sess-conversation", callsign: "called-sess-conversation", identityRevision: 0, displayName: "Conversation", alive: options.resting !== true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { executable: "test" }, card: { station: null, agent: null },
         run: {

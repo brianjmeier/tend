@@ -567,7 +567,7 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
         await act("sessions.rename", { id, ...identity })
       },
       send: async (id, body, delivery) => {
-        await rideOut((invocationId) => call("sessions.send", { id, body, delivery, invocationId, requestId: invocationId }))
+        await rideOut((invocationId) => call("sessions.send", { id, body, delivery, when: "now", invocationId, requestId: invocationId }))
       },
       messages: async (id, afterRevision) =>
         decodeMailboxPage(await call("sessions.messages", { id, afterRevision })),

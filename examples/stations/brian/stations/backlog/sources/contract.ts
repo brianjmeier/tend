@@ -22,12 +22,18 @@ export type Ticket = {
   status: Status
   state: string
   cycle: number | null
+  sortOrder: number
   blockedBy: readonly string[]
   assignee: string | null
   updatedAt: string
   comments?: readonly TicketComment[]
   isGone: boolean
 }
+
+/** What a ticket's line on a project desk shows. */
+export type TicketGlance = Pick<Ticket, "id" | "title" | "url" | "priority" | "status" | "state" | "cycle" | "sortOrder">
+
+export type TicketStanding = "open" | "closed"
 
 export type Patch = Partial<{ status: Status; priority: Priority; assignee: string | null; parent: string | null; title: string; body: string; project: string | null; cycle: number | null; estimate: number }>
 
@@ -36,7 +42,9 @@ export type Draft = { title: string; body: string; parent?: string; priority?: P
 export type AssigneeChoice = "me" | "anyone" | "unassigned" | { id: string }
 export type CycleChoice = "current" | "next" | "previous" | "any" | { number: number }
 
-export type Clause = { assignee: AssigneeChoice; cycle: CycleChoice; status: readonly Status[]; project: readonly string[] }
+export type ProjectChoice = string | { id: string }
+
+export type Clause = { assignee: AssigneeChoice; cycle: CycleChoice; status: readonly Status[]; project: readonly ProjectChoice[] }
 export type Filter = { clauses: readonly Clause[] }
 
 export const DEFAULT_FILTER: Filter = {
@@ -59,6 +67,8 @@ export type TicketSource = {
   list: (filter: Filter) => Promise<Ticket[]>
   read: (id: string) => Promise<Ticket>
   search: (words: string) => Promise<Ticket[]>
+  /** A project's open or closed tickets, with only what a desk shows. */
+  projectTickets: (project: string, standing: TicketStanding) => Promise<TicketGlance[]>
   facets: () => Promise<Facets>
   /** Every open or recently closed ticket's project, whatever the filter. */
   index: () => Promise<TicketIndex>

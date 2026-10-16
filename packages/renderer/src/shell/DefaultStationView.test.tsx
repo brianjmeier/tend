@@ -18,6 +18,7 @@ const START = Date.parse("2026-09-09T12:00:00Z")
 const session = (id: string, displayName: string, extra: Partial<TendBoardSession> = {}): TendBoardSession => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName,
   alive: true,
   machine: "local",

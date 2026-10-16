@@ -24,6 +24,9 @@ import type {
   ConversationPromptAnswer,
   ConversationRespondInput,
   ConversationSpawnDetails,
+  RestingConversationSpawnDetails,
+  SessionMailWithdrawAnswer,
+  SessionMailWithdrawInput,
   ConversationTranscriptReader,
   GrantMintInput,
   GrantMintAnswer,
@@ -64,9 +67,14 @@ import type {
   SessionAwaitAnswer,
   SessionAwaitInput,
   SessionMessagesAnswer,
-  SessionIdentity,
+  SessionRename,
+  SessionIdentityAt,
   SessionMessagesInput,
   SessionRef,
+  SessionPeerRef,
+  SessionPeersAnswer,
+  SessionMailAmongAnswer,
+  SessionMailAmongInput,
   Tend,
 } from "../../../../packages/tend/src/index"
 import type { ManagedWorkScope } from "../stations/managed-work"
@@ -90,13 +98,15 @@ const paint = (value: unknown, what: string): unknown => {
 export type SessionVerbs = {
   spawn(
     input:
-      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; unlisted?: true }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; resting?: never; unlisted?: true }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; launch?: never; conversation?: never; unlisted?: true }
       | {
           displayName: string
           subtitle?: string
           refs?: SessionRef[]
           conversation: ConversationSpawnDetails
           launch?: never
+          resting?: never
           unlisted?: true
         },
   ): Promise<{ id: string }>
@@ -108,13 +118,15 @@ export type SessionVerbs = {
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
   deleteArchived(): Promise<DeleteArchivedAnswer>
-  rename(id: string, identity: SessionIdentity): Promise<void>
+  rename(id: string, rename: SessionRename): Promise<void>
+  identity(id: string): Promise<SessionIdentityAt>
   show(id: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
   rest(id: string): Promise<void>
   send(input: SessionSendInput, running: StationMailRun): Promise<SessionSendAnswer>
   relay(input: SessionRelayInput, running: StationMailRun): Promise<SessionSendAnswer>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
+  withdrawMail(input: SessionMailWithdrawInput): Promise<SessionMailWithdrawAnswer>
   await(
     input: SessionAwaitInput,
     options?: { signal?: AbortSignal },
@@ -137,6 +149,8 @@ export type SessionVerbs = {
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
   transcript: ConversationTranscriptReader
+  peers(ref: SessionPeerRef): Promise<SessionPeersAnswer>
+  mailAmong(input: SessionMailAmongInput): Promise<SessionMailAmongAnswer>
   agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
@@ -173,6 +187,8 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   delete: () => notBuilt("delete"),
   deleteArchived: () => notBuilt("deleteArchived"),
   rename: () => notBuilt("rename"),
+  identity: () => notBuilt("identity"),
+  withdrawMail: () => notBuilt("withdrawMail"),
   show: () => notBuilt("show"),
   keepAlive: () => notBuilt("keepAlive"),
   rest: () => notBuilt("rest"),
@@ -193,6 +209,8 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   respond: () => notBuilt("respond"),
   configure: () => notBuilt("configure"),
   transcript: () => notBuilt("transcript"),
+  peers: () => notBuilt("peers"),
+  mailAmong: () => notBuilt("mailAmong"),
   agentInfo: () => notBuilt("agentInfo"),
   programs: () => notBuilt("programs"),
   models: () => notBuilt("models"),
@@ -557,6 +575,10 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.rename(id, identity)
       },
+      identity: async (id) => {
+        assertLive()
+        return sessionVerbs.identity(id)
+      },
       show: async (id) => {
         assertLive()
         return sessionVerbs.show(id)
@@ -580,6 +602,10 @@ export const makeTendHandle = (options: {
       messages: async (input) => {
         assertLive()
         return sessionVerbs.messages(input)
+      },
+      withdrawMail: async (input) => {
+        assertLive()
+        return sessionVerbs.withdrawMail(input)
       },
       prompt: async (input) => {
         assertLive()
@@ -617,6 +643,14 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.transcript(input)
       }) as ConversationTranscriptReader,
+      peers: async (ref) => {
+        assertLive()
+        return sessionVerbs.peers(ref)
+      },
+      mailAmong: async (input) => {
+        assertLive()
+        return sessionVerbs.mailAmong(input)
+      },
       agentInfo: async (input) => {
         assertLive()
         return sessionVerbs.agentInfo(input)

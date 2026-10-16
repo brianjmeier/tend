@@ -84,6 +84,38 @@ export const loadDurableFileSync = <T>(
 	return decode(raw, decoder.decode);
 };
 
+const backupOf = (path: string): string => pathsFor(path).backup;
+
+const NO_BACKUP = Symbol("no backup");
+
+/** A reader of the record at `path` that never stalls on a torn file: one
+ *  that does not read is restored from the backup its last save left, and
+ *  with no readable backup the record starts as `decoder.missing()`, so its
+ *  next save rewrites it. Each is said to `log` in one line, once while the
+ *  file stays unreadable. */
+export const restoringReader = <T>(path: string, decoder: DurableFileDecoder<T>, log: (line: string) => void): (() => Promise<T>) => {
+	let told = false;
+	const tell = (line: string) => {
+		if (!told) log(line);
+		told = true;
+	};
+	return async () => {
+		const loaded = await loadDurableFile(path, decoder);
+		if (loaded.ok) {
+			told = false;
+			return loaded.value;
+		}
+		const backup = await loadDurableFile<T | typeof NO_BACKUP>(backupOf(path), { decode: decoder.decode, missing: () => NO_BACKUP });
+		if (backup.ok && backup.value !== NO_BACKUP) {
+			await copyFile(backupOf(path), path);
+			log(`${path} did not read (${loaded.error}); restored it from ${backupOf(path)}.`);
+			return backup.value;
+		}
+		tell(`${path} and its backup did not read; it starts empty and the next save rewrites it: ${loaded.error}; the backup: ${backup.ok ? "there is none" : backup.error}`);
+		return decoder.missing();
+	};
+};
+
 export const saveDurableFile = <T>(path: string, value: T): Promise<void> =>
 	oneSaveAtATime(path, async () => {
 		const paths = pathsFor(path);

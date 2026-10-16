@@ -980,3 +980,37 @@ test("a manual effect after an earlier Review press credits no fresh manual revi
   expect(receipts.filter(receipt => receipt.id.startsWith("manual-review:"))).toEqual([]);
   expect(posted(tend)).toHaveLength(2);
 })
+
+describe("a lane session wears its PR's project", () => {
+	const NAMER = { kind: "project", id: "p-namer", target: { station: "backlog", desk: "project:p-namer" } };
+	const backlog = { source: "Linear · THE", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }], tickets: [{ key: "THE-1", project: "p-namer" }, { key: "THE-2", project: "p-namer" }] } };
+	const prRef = (number: number) => ({ kind: "pr", id: `#${number}`, url: `https://github.com/acme/repo/pull/${number}` });
+	const ON = (ticket: string) => ({ kind: "ticket", id: ticket, target: { station: "backlog", desk: ticket } });
+
+	test("a reviewer for a PR whose branch names a ticket of a project wears the ticket's ref pointing at Backlog and the project beside the PR; a title is words, so a PR only its title ties to a ticket joins none", async () => {
+		const tend = await standing({ backlog, prs: [theirs({ number: 7, branch: "alan/the-1-namer" }), theirs({ number: 8, branch: "alan/namer", title: "THE-2 the namer's tests" }), theirs({ number: 9, branch: "alan/fix-flake", title: "Fix a flake" })] });
+		await tend.tick();
+		for (const number of [7, 8, 9]) await tend.press.review(number);
+		await tend.tick();
+		const refsOf = (number: number) => tend.wornRefs(started(tend).find((event) => event.pr === number)!.session);
+		expect(refsOf(7)).toEqual([prRef(7), ON("THE-1"), NAMER]);
+		expect(refsOf(8)).toEqual([prRef(8)]);
+		expect(refsOf(9)).toEqual([prRef(9)]);
+		expect(tend.renamed()).toEqual([]);
+	});
+
+	test("a reviewer whose PR's ticket Backlog names after it started wears the ticket's ref and project on the next tick, renamed once", async () => {
+		const world = { backlog, prs: [theirs({ number: 9, branch: "alan/fix-flake", title: "Fix a flake" })] };
+		const tend = await standing(world);
+		await tend.tick();
+		await tend.press.review(9);
+		await tend.tick();
+		const session = started(tend).find((event) => event.pr === 9)!.session;
+		expect(tend.wornRefs(session)).toEqual([prRef(9)]);
+		Object.assign(world, { backlog: { ...backlog, items: [{ kind: "ticket", id: "THE-2", key: "THE-2", title: "Namer tests", isDone: false, url: "", repository: "monorepo", prs: [9] }] } });
+		await tend.tick();
+		await tend.tick();
+		expect(tend.wornRefs(session)).toEqual([prRef(9), ON("THE-2"), NAMER]);
+		expect(tend.renamed()).toEqual([session]);
+	});
+});

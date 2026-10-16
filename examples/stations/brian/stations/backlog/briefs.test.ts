@@ -5,6 +5,8 @@ import { requestTestKit } from "tend/testing"
 
 import { BUILD_BRIEF_MAX_BYTES, buildBrief, specBrief } from "./briefs"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
+import { projectPeerGuidance } from "./lib/projects/peer-guidance"
+import { R16_DRIVES_WORK } from "../../testing/r16-fence"
 import { EMPTY_MEMORY, type Mode, type Subject } from "./memory"
 import type { Said } from "./lib/lanes/lane"
 import type { Settings } from "./settings"
@@ -13,7 +15,7 @@ import type { Ticket } from "./sources/contract"
 const SETTINGS: Settings = { me: "me", capacity: 5, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }
 
 const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
-  title: `Ticket ${given.id}`, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], assignee: "me", updatedAt: "2026-09-15T09:00:00Z", isGone: false,
+  title: `Ticket ${given.id}`, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], sortOrder: 0, assignee: "me", updatedAt: "2026-09-15T09:00:00Z", isGone: false,
   ...given,
 })
 const subject = (given: Partial<Ticket> & { id: string }, mode: Mode, instruction: Said | null = null): Subject => ({ ticket: ticket(given), memory: { ...EMPTY_MEMORY, mode, instruction } })
@@ -171,5 +173,22 @@ describe("no brief names a person", () => {
       expect(brief).not.toMatch(/Brian/)
       expect(brief).toContain("when only a person can decide")
     }
+  })
+})
+
+describe("a lane on a project", () => {
+  const DEADLINES = { id: "p1", name: "Deadlines" }
+
+  test("the spec worker and the builder on a ticket of a project are shown its other sessions and the fence; off a project they are not", () => {
+    const guidance = projectPeerGuidance("backlog")
+    expect(specBrief(subject({ id: "THE-1", project: DEADLINES }, "on"), SETTINGS, "42")).toContain(guidance)
+    expect(buildGoal(subject({ id: "THE-1", project: DEADLINES }, "on"), SETTINGS, "42")).toContain(guidance)
+    expect(specBrief(subject({ id: "THE-1" }, "on"), SETTINGS, "42")).not.toContain("## Your project's other sessions")
+    expect(buildGoal(subject({ id: "THE-1" }, "on"), SETTINGS, "42")).not.toContain("## Your project's other sessions")
+  })
+
+  test("R16: neither brief, whole, chains a ticket after this one or frames the project as owed", () => {
+    expect(specBrief(subject({ id: "THE-1", project: DEADLINES }, "on"), SETTINGS, "42")).not.toMatch(R16_DRIVES_WORK)
+    expect(buildGoal(subject({ id: "THE-1", project: DEADLINES }, "on"), SETTINGS, "42")).not.toMatch(R16_DRIVES_WORK)
   })
 })

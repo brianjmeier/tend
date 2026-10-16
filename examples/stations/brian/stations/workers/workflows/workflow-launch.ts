@@ -127,7 +127,7 @@ export const workflowLaunch = <Region, Card>({
 		const held = storeOf(owner);
 		const workspace = (await stays.liveEntry(session))?.workspace;
 		const copied = stored.path !== undefined && workspace?.mode === "isolated" ? held.copyInto(stored.id, workspace.cwd, stored.path) : [];
-		await tend.sessions.send({ id: session, body: handoffMail(stored, copied.length > 0 ? copied.join(", ") : `${held.directory(stored.id)}/files`), delivery: "queue", tags: ["handoff"], requestId: `handoff-${stored.id}-${session}` });
+		await tend.sessions.send({ id: session, body: handoffMail(stored, copied.length > 0 ? copied.join(", ") : `${held.directory(stored.id)}/files`), delivery: "queue", when: "now", tags: ["handoff"], requestId: `handoff-${stored.id}-${session}` });
 		held.deliver(stored.id, { session, at: now() });
 	};
 
@@ -202,7 +202,7 @@ export const workflowLaunch = <Region, Card>({
 			return { record, result: { record, spawners: spawnersOf(held, taken.slot) } };
 		});
 		for (const { node, session } of ended.spawners) {
-			await tend.sessions.send({ id: owner, body: `${taken.slot}, which ${session} started from "${node.title}" along a spawn arrow, came to "${outcome}". ${session} still stands in "${node.title}".`, delivery: "queue", tags: ["spawn-failed"], requestId: `spawn-ended-${taken.slot}-${node.id}` });
+			await tend.sessions.send({ id: owner, body: `${taken.slot}, which ${session} started from "${node.title}" along a spawn arrow, came to "${outcome}". ${session} still stands in "${node.title}".`, delivery: "queue", when: "now", tags: ["spawn-failed"], requestId: `spawn-ended-${taken.slot}-${node.id}` });
 		}
 		await draw(tend, ended.record);
 	};

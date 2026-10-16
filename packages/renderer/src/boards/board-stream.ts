@@ -204,7 +204,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   const record = value
   expectKeys(
     record,
-    ["id", "callsign", "displayName", "alive", "machine", "terminal", "mail", "card"],
+    ["id", "callsign", "identityRevision", "displayName", "alive", "machine", "terminal", "mail", "card"],
     ["conversation", "createdAt", "lastActiveAt", "lastPromptAt", "inputRevision", "parentId", "desk", "reveal", "subtitle", "refs", "unlisted"],
     where,
   )
@@ -218,6 +218,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
     id: expectString(record.id, `${where}.id`),
     callsign: expectString(record.callsign, `${where}.callsign`),
     ...(Object.hasOwn(record, "inputRevision") ? { inputRevision: expectRevision(record.inputRevision, `${where}.inputRevision`) } : {}),
+    identityRevision: expectRevision(record.identityRevision, `${where}.identityRevision`),
     displayName: expectString(record.displayName, `${where}.displayName`),
     ...(Object.hasOwn(record, "subtitle") ? { subtitle: expectString(record.subtitle, `${where}.subtitle`) } : {}),
     ...(Object.hasOwn(record, "refs") ? { refs: decodeSessionRefs(record.refs, `${where}.refs`, refuse) } : {}),

@@ -83,7 +83,7 @@ describe("the Planner station", () => {
         id: "planner",
         title: "Planner",
         sessions: [
-          { machine: "local", id: "plan-live", callsign: "called-plan-live", displayName: "TEN-16 · Ship planner", alive: true },
+          { machine: "local", id: "plan-live", callsign: "called-plan-live", identityRevision: 0, displayName: "TEN-16 · Ship planner", alive: true },
         ],
         requests: [],
         asked: [], fallback: null, signal: new AbortController().signal,
@@ -139,7 +139,7 @@ describe("the Planner station", () => {
       id: "planner",
       title: "Planner",
       sessions: [
-        { machine: "local", id: "plan-live", callsign: "called-plan-live", displayName: "TEN-16 · Ship planner", alive: true },
+        { machine: "local", id: "plan-live", callsign: "called-plan-live", identityRevision: 0, displayName: "TEN-16 · Ship planner", alive: true },
       ],
       requests: [],
       asked: [], fallback: null, signal: new AbortController().signal,
@@ -182,7 +182,7 @@ describe("the Planner station", () => {
           id: "planner",
           title: "Planner",
           sessions: [
-            { machine: "local", id: "plan-dead", callsign: "called-plan-dead", displayName: "TEN-16 · Ship planner", alive: false },
+            { machine: "local", id: "plan-dead", callsign: "called-plan-dead", identityRevision: 0, displayName: "TEN-16 · Ship planner", alive: false },
           ],
           requests: [],
           asked: [], fallback: null, signal: new AbortController().signal,
@@ -228,7 +228,7 @@ describe("the Planner station", () => {
         id: "planner",
         title: "Planner",
         sessions: [
-          { machine: "local", id: "plan-live", callsign: "called-plan-live", displayName: "TEN-16 · Short", alive: true },
+          { machine: "local", id: "plan-live", callsign: "called-plan-live", identityRevision: 0, displayName: "TEN-16 · Short", alive: true },
         ],
         requests: [],
         asked: [], fallback: null, signal: new AbortController().signal,

@@ -1,4 +1,5 @@
-import { inboxOf, type Attention, type Inbox, type Project, type ProjectIndex } from "./lib/inbox"
+import { inboxOf, type Attention, type Inbox } from "./lib/inbox"
+import type { Project } from "./lib/projects"
 import { flatten as flattenTree, forestOf, members, type Node as TreeNode } from "./lib/lanes/tree"
 import { PLATE } from "./view-presentation"
 import type { LaterGroup, Plate, Row } from "./view"
@@ -36,18 +37,6 @@ const nodesUnder = (node: Node): Node[] => [node, ...node.children.flatMap(nodes
 const isIsolated = (row: Row) => row.plate === "muted" || row.plate === "yourDrafts"
 const isCut = (row: Row, base: Row) => row.plate !== base.plate && (isIsolated(row) || isIsolated(base))
 
-/** The index's projects any row names, in the index's order: what a draw
- *  carries instead of the whole index. */
-export const projectsOf = (rows: readonly Row[], index: ProjectIndex): Project[] => {
-  const named = new Set(rows.flatMap((row) => row.project === null ? [] : [row.project.id]))
-  return index.projects.filter((project) => named.has(project.id))
-}
-
-const indexOf = (rows: readonly Row[], projects: readonly Project[]): ProjectIndex => {
-  const keyed = new Map(rows.flatMap((row) => row.ticket === null || row.project === null ? [] : [[row.ticket, row.project] as const]))
-  return { prefixes: [], projects, projectOf: (key) => keyed.get(key) ?? null }
-}
-
 /** Rows arrive with their project resolved; `projects` is only the order
  *  the cells take, Backlog's. */
 export const pageOf = (rows: Row[], projects: readonly Project[] = []): Page => {
@@ -57,7 +46,7 @@ export const pageOf = (rows: Row[], projects: readonly Project[] = []): Page => 
     return base === undefined || isCut(row, base) ? { ...row, parent: null } : row
   })
   const trees = forestOf(standing, { keyOf: (row) => row.number, parentOf: (row) => row.parent })
-  return inboxOf(trees, { membersOf: nodesUnder, attentionOf: (node) => attentionOf(node.row), ticketOf: (node) => node.row.ticket, within, leadsPage: (node) => PLATE[node.row.plate].leadsPage, index: indexOf(standing, projects) })
+  return inboxOf(trees, { membersOf: nodesUnder, attentionOf: (node) => attentionOf(node.row), projectOf: (node) => node.row.project, within, leadsPage: (node) => PLATE[node.row.plate].leadsPage, projects })
 }
 
 export const nodesOf = (page: Page, attention: Attention): Node[] =>

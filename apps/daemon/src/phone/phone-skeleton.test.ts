@@ -251,7 +251,7 @@ describe("the phone's walking skeleton", () => {
       displayName: "worker one",
       launch: { executable: "pi" },
     })
-    await client.sessions.rename(spawned.id as string, { displayName: "renamed from the phone" })
+    await client.sessions.rename(spawned.id as string, { displayName: "renamed from the phone", expectedIdentityRevision: 0 })
     await waitFor(() => {
       const state = client.getState()
       const session = state.snapshot?.stations
@@ -261,7 +261,7 @@ describe("the phone's walking skeleton", () => {
     }, { timeout: 10_000 })
 
     await socketRpc(world, "devices.revoke", { id: deviceId })
-    await client.sessions.rename(spawned.id as string, { displayName: "once more" }).catch(() => {})
+    await client.sessions.rename(spawned.id as string, { displayName: "once more", expectedIdentityRevision: 1 }).catch(() => {})
     await waitFor(() => {
       const state = client.getState()
       expect(state.status === "unavailable" && state.issue.code).toBe(DEVICE_UNPAIRED_CODE)

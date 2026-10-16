@@ -1,13 +1,16 @@
 
 import { describe, expect, test } from "bun:test"
 
+import { isRecord } from "../lib/decode"
 import type { ManagedCommandRunner } from "../lib/managed-command"
 import { DEFAULT_FILTER, TicketNotFound, type Filter, type Patch, type Ticket } from "./contract"
 import { filterOf } from "./linear-filter"
-import { decodeTicket, INDEX_TTL_MS, linearSource, TEAM_FACTS_TTL_MS } from "./linear"
+import { decodeTicket, INDEX_AT_MOST, INDEX_TTL_MS, linearSource, TEAM_FACTS_TTL_MS } from "./linear"
 import pages from "./fixtures/issues-page.json"
 import search from "./fixtures/search.json"
 import team from "./fixtures/team.json"
+import issueNotFound from "./fixtures/issue-not-found.json"
+import sortOrder from "./fixtures/sort-order.json"
 
 type Node = Record<string, unknown> & { identifier: string; state: { name: string; type: string } }
 type Call = { op: string; variables: Record<string, unknown> }
@@ -26,6 +29,8 @@ const node = (identifier: string): Node => {
 
 const OP = /^(?:query|mutation) (\w+)/
 
+const exited = (exitCode: number, stdout: string, stderr: string) => ({ exited: { exitCode, stdout, stderr } })
+
 const linear = (answers: Partial<Record<string, (variables: Record<string, unknown>, call: number) => unknown>> = {}) => {
   const calls: Call[] = []
   let now = NOW
@@ -34,7 +39,7 @@ const linear = (answers: Partial<Record<string, (variables: Record<string, unkno
     BacklogIssues: (variables) => (variables.after === null ? PAGES[0] : PAGES[PAGES.findIndex((page) => page.data.issues.pageInfo.endCursor === variables.after) + 1]),
     BacklogRead: (variables) => {
       const found = [...LISTED, ...FOUND].find((candidate) => candidate.identifier === variables.id)
-      return found === undefined ? { errors: [{ message: "Entity not found: Issue" }], data: null } : { data: { issue: found } }
+      return found === undefined ? exited(1, JSON.stringify(issueNotFound), "") : { data: { issue: found } }
     },
     BacklogSearch: () => search,
     BacklogComment: () => ({ data: { commentCreate: { success: true, comment: { id: "comment-new-1" } } } }),
@@ -47,13 +52,16 @@ const linear = (answers: Partial<Record<string, (variables: Record<string, unkno
       const variables = JSON.parse(argv[4] ?? "{}") as Record<string, unknown>
       calls.push({ op, variables })
       const answer = (answers[op] ?? stock[op] ?? (() => ({ errors: [{ message: `no ${op}` }] })))(variables, calls.filter((call) => call.op === op).length)
+      if (isRecord(answer) && isRecord(answer.exited)) return answer.exited as { exitCode: number; stdout: string; stderr: string }
       return { exitCode: 0, stdout: JSON.stringify(answer), stderr: "" }
     },
   }
-  const source = linearSource({ runner, team: "THE", now: () => now })
+  const logged: string[] = []
+  const source = linearSource({ runner, team: "THE", now: () => now, log: (line) => { logged.push(line) } })
   return {
     source,
     calls,
+    logged,
     ops: () => calls.map((call) => call.op),
     last: (op: string) => calls.filter((call) => call.op === op).at(-1)?.variables,
     wait: (ms: number) => { now += ms },
@@ -124,6 +132,15 @@ describe("what Linear says → what the ticket reads", () => {
     expect(ticket("THE-11").project).toBeNull()
   })
 
+  test("a ticket carries Linear's manual order, the issue's sortOrder: a Float Linear always sends, in no relation to the order it lists issues in", () => {
+    const asked = sortOrder.data.__type.fields.find((field) => field.name === "sortOrder")
+    expect(asked?.type).toEqual({ kind: "NON_NULL", name: null, ofType: { kind: "SCALAR", name: "Float" } })
+    const listed = sortOrder.data.issues.nodes.map((probed) => decodeTicket({ ...node("THE-1"), identifier: probed.identifier, sortOrder: probed.sortOrder }))
+    expect(listed.map((read) => read.sortOrder)).toEqual(sortOrder.data.issues.nodes.map((probed) => probed.sortOrder))
+    expect([...listed].sort((a, b) => a.sortOrder - b.sortOrder).map((read) => read.id)).not.toEqual(listed.map((read) => read.id))
+    expect(() => decodeTicket({ ...node("THE-1"), sortOrder: null })).toThrow("Linear returned an invalid response.")
+  })
+
   test("a node missing its name, its title or its state is refused", () => {
     expect(() => decodeTicket({ ...node("THE-1"), identifier: "" })).toThrow("Linear returned an invalid response.")
     expect(() => decodeTicket({ ...node("THE-1"), title: undefined })).toThrow("Linear returned an invalid response.")
@@ -170,7 +187,7 @@ describe("the index other stations file a ticket's project by", () => {
   const indexed = (identifier: string, project: { id: string; name: string } | null) => ({ identifier, project })
   const page = (nodes: unknown[], endCursor: string | null = null) => ({ data: { issues: { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } } } })
 
-  test("every open or lately closed ticket with a project, whatever the filter, under the team's key; open projects lead in Linear's order, a closed one a ticket names follows", async () => {
+  test("every open or lately closed ticket, whatever the filter, under the team's key, a ticket in no project said so; open projects lead in Linear's order, a closed one a ticket names follows", async () => {
     const world = linear({
       BacklogIndex: (variables) => (variables.after === null
         ? page([indexed("THE-1", { id: "project-2", name: "Project 2" }), indexed("THE-40", { id: "project-old", name: "Shipped" })], "cursor-index-1")
@@ -179,12 +196,11 @@ describe("the index other stations file a ticket's project by", () => {
     expect(await world.source.index()).toEqual({
       prefixes: ["THE"],
       projects: [{ id: "project-6", name: "Project 6" }, { id: "project-2", name: "Project 2" }, { id: "project-7", name: "Project 7" }, { id: "project-8", name: "Project 8" }, { id: "project-9", name: "Project 9" }, { id: "project-old", name: "Shipped" }],
-      tickets: [{ key: "THE-1", project: "project-2" }, { key: "THE-40", project: "project-old" }, { key: "THE-41", project: "project-6" }],
+      tickets: [{ key: "THE-1", project: "project-2" }, { key: "THE-40", project: "project-old" }, { key: "THE-41", project: "project-6" }, { key: "THE-42", project: null }],
     })
     expect(world.calls.filter((call) => call.op === "BacklogIndex").map((call) => call.variables.after)).toEqual([null, "cursor-index-1"])
     expect(world.last("BacklogIndex")?.filter).toEqual({
       team: { key: { eq: "THE" } },
-      project: { null: false },
       or: [{ state: { type: { nin: ["completed", "canceled", "duplicate"] } } }, { completedAt: { gte: "2026-08-16T10:00:00.000Z" } }, { canceledAt: { gte: "2026-08-16T10:00:00.000Z" } }],
     })
   })
@@ -199,6 +215,48 @@ describe("the index other stations file a ticket's project by", () => {
     expect(world.ops().filter((op) => op === "BacklogIndex")).toHaveLength(2)
     const refused = linear({ BacklogIndex: () => ({ errors: [{ message: "Query too complex" }], data: null }) })
     await expect(refused.source.index()).rejects.toThrow("Linear refused: Query too complex")
+  })
+
+  test("past its cap the index stops reading, says so in one line while it stays there, and a ticket past it is one the index does not know", async () => {
+    let open = INDEX_AT_MOST + 1
+    const world = linear({
+      BacklogIndex: (variables) => {
+        const from = variables.after === null ? 0 : Number(variables.after)
+        const nodes = Array.from({ length: Math.max(0, Math.min(250, open - from)) }, (_, at) => indexed(`THE-${from + at + 1}`, null))
+        return page(nodes, from + nodes.length < open ? String(from + nodes.length) : null)
+      },
+    })
+    const capped = await world.source.index()
+    expect(capped.tickets).toHaveLength(INDEX_AT_MOST)
+    expect(capped.tickets.some((ticket) => ticket.key === `THE-${INDEX_AT_MOST + 1}`)).toBe(false)
+    expect(world.logged).toEqual([`Linear's index of team THE reached its cap of ${INDEX_AT_MOST} open or lately closed tickets; a ticket past it is filed by no project until fewer stand.`])
+    world.wait(INDEX_TTL_MS)
+    await world.source.index()
+    expect(world.logged).toHaveLength(1)
+    open = 10
+    world.wait(INDEX_TTL_MS)
+    await world.source.index()
+    open = INDEX_AT_MOST + 1
+    world.wait(INDEX_TTL_MS)
+    await world.source.index()
+    expect(world.logged).toHaveLength(2)
+  })
+})
+
+describe("a project desk's tickets", () => {
+  const glance = (identifier: string, state: { name: string; type: string }, over: Record<string, unknown> = {}) => ({ identifier, title: `Ticket ${identifier}`, url: `https://linear.app/the/issue/${identifier}`, priority: 2, sortOrder: -3.5, state, cycle: { number: 42 }, ...over })
+  const page = (nodes: unknown[]) => ({ data: { issues: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } })
+
+  test("the open ones, or the closed ones, of one project by its id, with only what the desk shows", async () => {
+    const world = linear({ BacklogProjectTickets: () => page([glance("THE-1", { name: "In Progress", type: "started" }), glance("THE-2", { name: "Todo", type: "unstarted" }, { cycle: null, url: null, priority: 0 })]) })
+    expect(await world.source.projectTickets("project-2", "open")).toEqual([
+      { id: "THE-1", title: "Ticket THE-1", url: "https://linear.app/the/issue/THE-1", priority: "high", status: "inProgress", state: "In Progress", cycle: 42, sortOrder: -3.5 },
+      { id: "THE-2", title: "Ticket THE-2", url: null, priority: "none", status: "prioritized", state: "Todo", cycle: null, sortOrder: -3.5 },
+    ])
+    expect(world.last("BacklogProjectTickets")?.filter).toEqual({ team: { key: { eq: "THE" } }, project: { id: { eq: "project-2" } }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } })
+    await world.source.projectTickets("project-2", "closed")
+    expect(world.last("BacklogProjectTickets")?.filter).toEqual({ team: { key: { eq: "THE" } }, project: { id: { eq: "project-2" } }, state: { type: { in: ["completed", "canceled", "duplicate"] } } })
+    expect(world.ops()).toEqual(["BacklogProjectTickets", "BacklogProjectTickets"])
   })
 })
 
@@ -217,6 +275,16 @@ describe("the reads the verbs need", () => {
     const world = linear({ BacklogRead: () => ({ data: { issue: { ...node("THE-20"), trashed: true } } }) })
     expect(await world.source.read("THE-20")).toMatchObject({ id: "THE-20", isGone: true })
     await expect(linear().source.read("THE-20")).resolves.toMatchObject({ isGone: false })
+  })
+
+  test("a read Linear refuses for any other reason is not a ticket that does not exist, whether the CLI exits 1 or 0", async () => {
+    const unauthenticated = '{"errors":[{"message":"Authentication required, not authenticated","extensions":{"type":"authentication error","code":"AUTHENTICATION_ERROR","statusCode":401}}]}'
+    const world = linear({ BacklogRead: () => exited(1, unauthenticated, "") })
+    const refused = await world.source.read("THE-20").catch((error: unknown) => error)
+    expect((refused as Error).message).toContain("Authentication required")
+    expect(refused).not.toBeInstanceOf(TicketNotFound)
+    const exitZero = linear({ BacklogRead: () => ({ errors: [{ message: "Rate limit exceeded" }], data: null }) })
+    await expect(exitZero.source.read("THE-20")).rejects.toThrow("Linear refused: Rate limit exceeded")
   })
 
   test("a search covers every state of the team, done and canceled included, twenty at most", async () => {

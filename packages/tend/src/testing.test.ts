@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { ActionCaller } from "./station-config"
+import { type IdentityRevisionMoved, isIdentityRevisionMoved } from "./identity-revision"
 import { agentCaller, conversationTestKit, fakeAgent, fakeAgentTransport, requestTestKit } from "./testing"
 
 test("an agent's call always names its callsign; a caller without one does not type", () => {
@@ -37,6 +38,7 @@ describe("the conversation test kit", () => {
         subtitle: "fix the loop",
         alive: true,
         inputRevision: 0,
+        identityRevision: 0,
         conversation: {
           program: "test",
           status: "running",
@@ -49,6 +51,25 @@ describe("the conversation test kit", () => {
     ])
   })
 
+  test("a send for a running turn steers or is refused: queued, it is refused with running-needs-steer and records nothing", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({ displayName: "builder", conversation: { keepAlive: false, prompt: "go" } })
+
+    await expect(kit.sessions.send({ requestId: "note-queued", id, body: "a note", delivery: "queue", when: "running" })).rejects.toMatchObject({ code: "running-needs-steer", why: "queued" })
+    expect(kit.get(id).sends).toEqual([])
+    await kit.sessions.send({ requestId: "note-steered", id, body: "a note", delivery: "steer", when: "running" })
+    expect(kit.get(id).sends).toEqual([expect.objectContaining({ body: "a note", delivery: "steer" })])
+  })
+
+  test("a lane spawned resting is recorded resting, with no prompt and no turn, and wakes on a revive", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({ displayName: "lead", resting: { keepAlive: false, skills: { lead: "the brief" } } })
+
+    expect(kit.get(id)).toMatchObject({ alive: false, begins: "resting", prompts: [], details: { skills: { lead: "the brief" } }, glance: { status: "exited" } })
+    await kit.sessions.revive(id, { then: "continue" })
+    expect(kit.get(id)).toMatchObject({ alive: true, prompts: [] })
+  })
+
   test("a lane spawned on a subject carries its refs, and a rename replaces them whole", async () => {
     const kit = conversationTestKit()
     const onTicket = { kind: "ticket", id: "TEN-12", target: { station: "backlog", desk: "TEN-12" } }
@@ -58,13 +79,23 @@ describe("the conversation test kit", () => {
       conversation: { keepAlive: false, prompt: "go" },
     })
     expect(kit.props()[0]).toMatchObject({ refs: [onTicket] })
-    await kit.sessions.rename(id, { displayName: "builder" })
-    expect(kit.props()[0]).toMatchObject({ refs: [onTicket] })
-    await kit.sessions.rename(id, { displayName: "builder", refs: [onTicket, { kind: "pr", id: "41" }] })
+    await kit.sessions.rename(id, { displayName: "builder", expectedIdentityRevision: 0 })
+    expect(kit.props()[0]).toMatchObject({ refs: [onTicket], identityRevision: 1 })
+    await kit.sessions.rename(id, { displayName: "builder", refs: [onTicket, { kind: "pr", id: "41" }], expectedIdentityRevision: 1 })
     expect(kit.props()[0]!.refs).toEqual([onTicket, { kind: "pr", id: "41" }])
-    await kit.sessions.rename(id, { displayName: "builder", subtitle: "on 41", refs: null })
+    await kit.sessions.rename(id, { displayName: "builder", subtitle: "on 41", refs: null, expectedIdentityRevision: 2 })
     expect(kit.props()[0]).toMatchObject({ subtitle: "on 41" })
     expect(kit.props()[0]).not.toHaveProperty("refs")
+  })
+
+  test("a rename naming a revision another rename moved past is refused with the identity that stands", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({ displayName: "builder", conversation: { keepAlive: false, prompt: "go" } })
+    await kit.sessions.rename(id, { displayName: "builder", refs: [{ kind: "pr", id: "41" }], expectedIdentityRevision: 0 })
+    const refused = await kit.sessions.rename(id, { displayName: "renamed", expectedIdentityRevision: 0 }).catch((error: unknown) => error)
+    expect(isIdentityRevisionMoved(refused)).toBe(true)
+    expect((refused as IdentityRevisionMoved).current).toEqual({ identityRevision: 1, displayName: "builder", subtitle: null, refs: [{ kind: "pr", id: "41" }] })
+    expect(kit.props()[0]).toMatchObject({ displayName: "builder", identityRevision: 1 })
   })
 
   test("a prompt keeps the daemon's admission: an exact request id retry says nothing twice, a changed one or a moved revision is refused", async () => {

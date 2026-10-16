@@ -1,7 +1,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { prFilterKey } from "./pr-filters";
+import { projectDeskOf } from "./lib/projects";
 import { presentPullRequests, readWord, prNavigationOf } from "./presentation";
 import { drawOf } from "./testing/board";
 import { departureWord } from "./view-presentation";
@@ -65,7 +65,7 @@ describe("the sidebar's PR rows", () => {
 		expect(prNavigationOf(refused)?.map((row) => [row.id, row.state])).toEqual([["3", "needs"], ["5", "working"]]);
 	});
 
-	test("two shown PRs of one project stand under its row, which opens the PRs filtered to it in its most urgent child's state; a lone one stands alone", () => {
+	test("two shown PRs of one project stand under its row, which opens Backlog's desk for the project in its most urgent child's state; a lone one stands alone", () => {
 		const filed: World = { backlog: BACKLOG, prs: [
 			asked(1, { branch: "brian/the-4932-namer" }),
 			{ number: 2, author: ME, branch: "brian/the-4933-stamp", ci: "failing", remembered: { fix: { state: "running" } } },
@@ -81,7 +81,7 @@ describe("the sidebar's PR rows", () => {
 			["2", "working", "project:namer"],
 		]);
 		const parent = prNavigationOf(drawOf(filed))?.find((row) => row.id === "project:namer");
-		expect(parent).toMatchObject({ title: "Worker namer", target: { desk: prFilterKey({ authors: [], statuses: [], projects: ["Worker namer"] }) } });
+		expect(parent).toMatchObject({ title: "Worker namer", target: { station: "backlog", desk: projectDeskOf({ id: "namer" }) } });
 	});
 
 	test("an idle PR never makes a project row: its one shown sibling stands alone", () => {

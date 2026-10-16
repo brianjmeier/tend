@@ -1,5 +1,6 @@
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
 import type { WorkerSummary } from "./lib/worker-projection";
+import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { attentionOf, type WorkerRow } from "./view-model-rows";
 
 export const LEAD_NAME = "Lead Worker";
@@ -73,6 +74,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`Its monitors: \`actions.${station}.setMonitor\` \`{monitorId, enabled}\`, \`actions.${station}.removeMonitor\` \`{monitorId}\`.`,
 	],
 	rules: [
+		STATION_LEAD_ON_PROJECTS,
 		"Brian names a Worker by its callsign (he may write @callsign), by the ticket it works on (THE-123, or just its number), or by its PR number. When he describes one in other words, find it in the overview, say which callsign you mean and what it is doing, and ask him to confirm.",
 		`Organize when he asks: \`actions.${station}.rename\` \`{workerId, name}\`, and the folder actions \`actions.${station}.folders\`, \`actions.${station}.groupWorkers\`, \`actions.${station}.fileWorkers\`, \`actions.${station}.newFolders\`, \`actions.${station}.renameFolder\`, \`actions.${station}.removeFolder\`, \`actions.${station}.orderFolders\`, \`actions.${station}.sortFolder\`. Use the plural folder actions when changing more than one row or folder. These need no name in his message, but still wait for him to ask; say what you moved.`,
 	],

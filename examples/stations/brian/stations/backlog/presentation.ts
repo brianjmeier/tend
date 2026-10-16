@@ -3,7 +3,8 @@ import type { ContextMenuAction, StationPresenter, StationSearchRow, StationSear
 
 import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, SwitchName, WornRef } from "./memory"
-import { navigationOf, type NavigationRow, type NavigationRowSeed, type Project } from "./lib/inbox"
+import { navigationOf, type NavigationRow, type NavigationRowSeed } from "./lib/inbox"
+import { projectDeskOf, type Project } from "./lib/projects"
 import { attentionOf, countOf, flatten, inboxOfPage, nodesOf, pageOf, type Node } from "./page"
 import { OPEN_STATUSES, type Priority, type Status } from "./sources/contract"
 import type { DeskFacts, Plate, Press, Row } from "./view"
@@ -24,7 +25,7 @@ export type FilterClause = { readonly assignee?: string; readonly cycle?: string
 
 export type Relative = "current" | "next" | "previous"
 export type CycleChoice = { readonly number: number; readonly starts?: string; readonly ends?: string; readonly relative?: Relative }
-export type FilterChoices = { readonly assignees?: readonly { readonly id: string; readonly name: string }[]; readonly cycles?: readonly CycleChoice[]; readonly projects?: readonly string[] }
+export type FilterChoices = { readonly assignees?: readonly { readonly id: string; readonly name: string }[]; readonly cycles?: readonly CycleChoice[]; readonly projects?: readonly { readonly id: string; readonly name: string }[] }
 
 export type FilterState = {
   readonly current: readonly FilterClause[]
@@ -118,6 +119,9 @@ const ASSIGNEE_WORD: Readonly<Record<string, string>> = { me: "Me", anyone: "Any
 export const assigneeWord = (assignee: string, choices?: FilterChoices): string =>
   ASSIGNEE_WORD[assignee] ?? choices?.assignees?.find((member) => member.id === assignee)?.name ?? capitalized(assignee)
 
+export const projectWord = (project: string, choices?: FilterChoices): string =>
+  choices?.projects?.find((known) => known.id === project)?.name ?? project
+
 const isRelative = (cycle: string): cycle is Relative => cycle === "current" || cycle === "next" || cycle === "previous"
 const cycleNumberOf = (relative: Relative, choices: FilterChoices | undefined): string | undefined => {
   const found = choices?.cycles?.find((cycle) => cycle.relative === relative)
@@ -137,7 +141,7 @@ const chipsOfClause = (clause: FilterClause, choices: FilterChoices | undefined)
   ...(clause.assignee === undefined ? [] : [{ facet: "assignee" as const, text: assigneeWord(clause.assignee, choices) }]),
   ...(clause.cycle === undefined ? [] : [cycleChipOf(clause.cycle, choices)]),
   ...(clause.status === undefined || clause.status.length === 0 ? [] : [{ facet: "status" as const, text: `Status · ${statusWordsOf(clause.status)}` }]),
-  ...(clause.project === undefined ? [] : [{ facet: "project" as const, text: `Project · ${clause.project}` }]),
+  ...(clause.project === undefined ? [] : [{ facet: "project" as const, text: `Project · ${projectWord(clause.project, choices)}` }]),
 ]
 
 const costWord = (filter: FilterState): string | null => {
@@ -202,7 +206,7 @@ const readWord = (drawn: Pick<BacklogDrawLike, "readAge" | "restingUntil">, now:
 const isUnspecced = (row: Row) => !row.isSpecced && row.plate !== "notNow"
 
 /** The filters desk opened on the project facet, the project asked for. */
-export const projectFilterKey = (project: Pick<Project, "name">): string => `filters?${new URLSearchParams({ project: project.name })}`
+export const projectFilterKey = (project: Pick<Project, "id">): string => `filters?${new URLSearchParams({ project: project.id })}`
 export const projectOfFilterKey = (key: string): string | null => (key.startsWith("filters?") ? new URLSearchParams(key.slice("filters?".length)).get("project") : null)
 
 const seedOf = (row: Row): NavigationRowSeed => ({ id: row.id, title: ticketName(row), target: { desk: row.id } })
@@ -223,7 +227,7 @@ export const backlogNavigationOf = (drawn: Pick<BacklogDrawLike, "rows" | "proje
   return navigationOf(
     inbox,
     ({ item, attention }) => ({ ...seedOf(item.row), ...(attentionOf(item.row) === attention ? { state: item.row.state } : {}) }),
-    (project) => ({ desk: projectFilterKey(project) }),
+    (project) => ({ desk: projectDeskOf(project) }),
   ).flatMap((row) => {
     const tree = trees.get(row.id)
     return tree === undefined ? [row] : [row, ...childRowsOf(tree, row.id)]

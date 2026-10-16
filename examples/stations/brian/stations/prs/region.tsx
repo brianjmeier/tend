@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, RegionActions, type RegionProps, Segmented, Suggestion, useIntents, useStationView } from "tend/kit";
+import { projectCellKey } from "./lib/projects";
 
 import { toggled, useFolds } from "./lib/folds";
 import { ATTENTION_LABEL, type Attention } from "./lib/inbox";
-import { ProjectGroup, projectFoldOf } from "./lib/project-fold";
+import { ProjectCellRows } from "./lib/projects/group";
 import { flatten, pageOf, type Node } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrFilters } from "./PrFilters";
@@ -19,6 +20,7 @@ import type { PrsDraw, Row } from "./view";
 
 
 const FOLDED_BY_DEFAULT: readonly Attention[] = ["idle"];
+const NO_FOLDS: ReadonlySet<never> = new Set();
 
 const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] =>
 	rows.filter((row) => matchesPrFilters({
@@ -160,16 +162,11 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 										</div>
 									) : null}
 								</div>
-								{open ? cells.map((cell) => {
-									const lines = cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />);
-									if (!cell.headed || cell.project === null) return <Fragment key={cell.project?.id ?? ""}>{lines}</Fragment>;
-									const fold = projectFoldOf(id, cell.project);
-									return (
-										<ProjectGroup key={cell.project.id} project={cell.project} attention={id} count={cell.rows.length} open={filtering || !projectFolds.has(fold)} onToggle={() => toggleProject(fold)}>
-											{lines}
-										</ProjectGroup>
-									);
-								}) : null}
+								{open ? cells.map((cell, place) => (
+									<ProjectCellRows key={projectCellKey(cell, place)} cell={cell} scope={id} folds={filtering ? NO_FOLDS : projectFolds} onToggle={toggleProject}>
+										{cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={filtering ? NO_FOLDS : rowFolds} onFold={toggleRow} />)}
+									</ProjectCellRows>
+								)) : null}
 							</div>
 						);
 					})}

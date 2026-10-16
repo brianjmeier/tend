@@ -1,11 +1,14 @@
 
 import { lines } from "./briefs"
 import type { WorkerLaunchRef as WornRef } from "./lib/worker-roster"
-import type { Ref, Subject } from "./memory"
+import type { Subject } from "./memory"
+import { refsOnTicket, type Project } from "./lib/projects"
+import type { IdentityChange } from "tend"
+import { isSameRef } from "./lib/lanes/memory"
 
 export const SPEC_CONVERSATION = "spec-conversation"
 
-export type ConversationTicket = { id: string; title: string; body: string; url: string | null }
+export type ConversationTicket = { id: string; title: string; body: string; url: string | null; project: Project | null }
 
 export type Seed = { ticket: ConversationTicket | null; notes: string }
 
@@ -45,13 +48,22 @@ export const conversationBrief = (ticket: ConversationTicket | null, reading: Re
   "Never write code, never ask for a builder or offer to build it, and never change the ticket through Linear yourself: the Backlog writes.",
 ])
 
-export const conversationRefs = (ticket: Pick<ConversationTicket, "id" | "url"> | null, station: string, stamp: string): WornRef[] => {
+export const conversationRefs = (ticket: Pick<ConversationTicket, "id" | "url" | "project"> | null, station: string, stamp: string): WornRef[] => {
   if (ticket === null) return [{ kind: SPEC_CONVERSATION, id: `${NEW}${stamp}` }]
-  const ticketRef: Ref = { kind: "ticket", id: ticket.id, ...(ticket.url === null ? {} : { url: ticket.url }) }
-  return [{ kind: SPEC_CONVERSATION, id: ticket.id }, { ...ticketRef, target: { station, desk: ticket.id } }]
+  return [{ kind: SPEC_CONVERSATION, id: ticket.id }, ...refsOnTicket(ticket, station)]
 }
 
 export const displayNameOf = (ticket: Pick<ConversationTicket, "id"> | null) => (ticket === null ? "Spec · New ticket" : `Spec · ${ticket.id}`)
+
+/** A spec conversation wearing its filed ticket: its name and title, the
+ *  ticket's refs in place of the draft's, every other ref it carries kept. */
+export const wearingTicket =
+  (ticket: ConversationTicket, worn: readonly WornRef[]): IdentityChange =>
+  (identity) => ({
+    displayName: displayNameOf(ticket),
+    subtitle: ticket.title,
+    refs: [...worn, ...identity.refs.filter((ref) => ref.kind !== SPEC_CONVERSATION && !worn.some((wearing) => isSameRef(wearing, ref)))],
+  })
 
 const conversationRefOf = (session: Glance) => session.refs?.find((ref) => ref.kind === SPEC_CONVERSATION)
 
@@ -73,8 +85,13 @@ export const withConversations = (subjects: readonly Subject[], conversations: R
     return standing === undefined ? rest : { ...rest, conversation: standing }
   })
 
-export const conversationGrants = (sessionId: string, station: string) => [
-  { operations: ["read", "search", "writeSpec", "update"].map((action) => `actions.${station}.${action}`), resources: ["@action"] },
+/** A Backlog conversation's grants: the station's `actions` it may call,
+ *  and its own session's card, mail and waits. */
+export const backlogSessionGrants = (sessionId: string, station: string, actions: readonly string[]) => [
+  { operations: actions.map((action) => `actions.${station}.${action}`), resources: ["@action"] },
   { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
   { operations: ["sessions.await"], resources: ["@tool"] },
 ]
+
+export const conversationGrants = (sessionId: string, station: string) =>
+  backlogSessionGrants(sessionId, station, ["read", "search", "writeSpec", "update", "ticketNote"])

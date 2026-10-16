@@ -56,7 +56,10 @@ import {
   type StationSourceReceipt,
   type Launch,
   type MessageDelivery,
+  type SendWhen,
   type SessionRef,
+  type SessionPeerRef,
+  type SessionMailAmongInput,
   type SpawnLink,
   type TendReadName,
   type TendToolName,
@@ -502,6 +505,7 @@ export const buildProcedures = (options: {
         ...(body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision as number }),
         ...(body.advanceInputRevision === undefined ? {} : { advanceInputRevision: body.advanceInputRevision as true }),
         delivery: body.delivery as MessageDelivery,
+        when: body.when as SendWhen,
         ...(body.tags === undefined ? {} : { tags: body.tags as string[] }),
       },
       execution?.caller?.kind === "agent"
@@ -607,6 +611,7 @@ export const buildProcedures = (options: {
           displayName: body.displayName as string,
           ...(Object.hasOwn(body, "subtitle") ? { subtitle: body.subtitle as string | null } : {}),
           ...(Object.hasOwn(body, "refs") ? { refs: body.refs as SessionRef[] | null } : {}),
+          expectedIdentityRevision: body.expectedIdentityRevision as number,
         },
       )
     },
@@ -693,6 +698,7 @@ export const buildProcedures = (options: {
 
   const reads = {
     "grants.calls": async () => speakably("Grant calls are read only by trusted station code."),
+    "sessions.identity": async () => speakably("A session's identity is read only by trusted station code; a person reads it on the board."),
     "permissions.checks": async (input, execution) => {
       requireUser(execution)
       return user.permissionChecks(input as PermissionChecksInput)
@@ -708,9 +714,20 @@ export const buildProcedures = (options: {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
       }),
     "sessions.transcript": objectProcedure(async (input, execution) => {
-      requireUser(execution)
+      const caller = execution?.caller
+      if (caller?.kind === "agent") return options.sessions.peers.transcript(input as ConversationTranscriptInput, caller.sessionId)
       return user.transcript(input as ConversationTranscriptInput)
     }),
+    "sessions.peers": async (input, execution) => {
+      const caller = execution?.caller
+      if (caller?.kind !== "agent") speakably("A session asks for the peers of a ref it carries; station code asks through tend.sessions.peers.")
+      return options.sessions.peers.list((input as { ref: SessionPeerRef }).ref, caller.sessionId)
+    },
+    "sessions.mailAmong": async (input, execution) => {
+      const caller = execution?.caller
+      if (caller?.kind !== "agent") speakably("A session reads the mail among the sessions of a ref it carries; station code reads it through tend.sessions.mailAmong.")
+      return options.sessions.peers.mailAmong(input as SessionMailAmongInput, caller.sessionId)
+    },
     "sessions.agentInfo": async (input, execution) => {
       requireUser(execution)
       return user.agentInfo(input as { id: string; program?: string })
@@ -770,6 +787,17 @@ export const buildProcedures = (options: {
 
   const reviewedGrantOver = async (sessionId: string, issuer: string, target: string): Promise<ReviewedReach> => {
     return reviewedReachOf(await options.sessions.agentGrants(sessionId, issuer), target)
+  }
+
+  const callerWordsFor = (name: TendToolName, sessionId: string): string => {
+    if (name === "sessions.peers" || name === "sessions.mailAmong") {
+      const refs = options.sessions.peers.refsOf(sessionId)
+      return refs.length === 0
+        ? " You carry no refs, so no session is your peer."
+        : ` You carry ${unique(refs.map(({ kind, id }) => JSON.stringify({ kind, id }))).join(", ")}: ask with one of them.`
+    }
+    const callsign = name === "sessions.send" ? options.sessions.callsignOf(sessionId) : undefined
+    return callsign === undefined ? "" : ` You are session ${callsign}: name that callsign when you ask to be mailed back.`
   }
 
   const procedures = Object.create(null) as Record<string, Procedure>
@@ -965,7 +993,7 @@ export const buildProcedures = (options: {
         if (!isUsable) return []
 
         let projectedInput = tool.input as unknown as Record<string, unknown>
-        if (paths.length > 0 && (name !== "sessions.send" || mailPolicy === "granted")) {
+        if (paths.length > 0 && name !== "sessions.transcript" && (name !== "sessions.send" || mailPolicy === "granted")) {
           for (const { path, values } of scopedPaths) {
             const scoped = scopedInputOf(projectedInput, [path], values)
             if (scoped === undefined) return []
@@ -1019,10 +1047,7 @@ export const buildProcedures = (options: {
             }
           }
         }
-        const callsign = name === "sessions.send" ? options.sessions.callsignOf(caller.sessionId) : undefined
-        return [callsign === undefined
-          ? { ...tool, input: projectedInput }
-          : { ...tool, description: `${tool.description} You are session ${callsign}: name that callsign when you ask to be mailed back.`, input: projectedInput }]
+        return [{ ...tool, description: `${tool.description}${callerWordsFor(name, caller.sessionId)}`, input: projectedInput }]
       })
       const discoveredActions = projectAgentActionTools(options.actionTools({ kind: "agent", stationId: caller.stationId }), grants)
       options.sessions.noteToolsListed(caller.sessionId)

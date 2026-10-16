@@ -1,5 +1,6 @@
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
 import { PLATES } from "./view-presentation";
+import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { sessionsOf, type Memory } from "./memory";
 import { attentionOf } from "./page";
 import type { Row } from "./view";
@@ -35,6 +36,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,
 	],
 	rules: [
+		STATION_LEAD_ON_PROJECTS,
 		"Brian names a PR by its number, or by @callsign of one of its workers. On an ADR PR, Push and words to its worker stay his own: send him to its desk.",
 		"When Brian tells you to nudge Slack about a PR, use your program's own Slack plugin or MCP tool directly. Do not invent a Tend Slack action, do not post automatically, and say which PR and channel/thread you nudged.",
 	],

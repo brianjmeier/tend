@@ -13,13 +13,16 @@ import { pageOf } from "../page"
 import { SELF_REVIEW_APPROVED } from "../policy"
 import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
+import { BY_TICKET_REF, stampTickets } from "../lib/projects/stamp"
+import type { Renaming } from "../lib/session-identity"
 import { memoryBoard } from "./memory-board"
 import type { TicketRequestOutcome } from "../filings"
 import { prMonitor, tickStation } from "../checks"
 import type { PrsDraw } from "../view"
 import { sessionOfProvided } from "../lib/lane-session"
+import type { Ref } from "../lib/lanes/memory"
 import type { Speaker } from "../lib/lanes/lane"
-import type { InferActionInput, SessionAwaitAnswer, SessionAwaitInput } from "tend"
+import type { InferActionInput, SessionAwaitAnswer, SessionAwaitInput, SessionRef } from "tend"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -363,6 +366,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     happened.push({ kind: "restored", session: session.id })
   }
 
+  const spawnedRefs = new Map<string, readonly Ref[]>()
+  const worn = new Map<string, readonly SessionRef[]>(Object.entries(world.refs ?? {}))
+  const renamed: string[] = []
   const rememberBrief = (session: string, brief: string) => {
     const assignmentId = /assignmentId: "([^"]+)"/.exec(brief)?.[1]
     if (assignmentId !== undefined) assignmentBySession.set(session, assignmentId)
@@ -387,6 +393,13 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     }
   }
   const ticketRequests = new Map<string, TicketRequestOutcome>()
+  const renaming: Renaming = {
+    identity: async (id) => ({ identityRevision: 0, displayName: id, subtitle: null, refs: [...(worn.get(id) ?? [])] }),
+    rename: async (id, identity) => {
+      renamed.push(id)
+      worn.set(id, identity.refs ?? [])
+    },
+  }
   const io: Io = {
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
@@ -399,6 +412,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       },
       standing: async () => [...ticketRequests].map(([id, outcome]) => ({ id, outcome })),
       forget: async (id) => { ticketRequests.delete(id) },
+    },
+    backlogStation: "backlog",
+    sessions: {
+      list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
+      stamp: async (onBoard, index, ticketOf) => { await stampTickets(renaming, onBoard, index, "backlog", { ticketOf, parentOf: BY_TICKET_REF.parentOf }) },
     },
     file: {
       read: async (path) => files.get(path) ?? null,
@@ -528,7 +546,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     roster: async () => [...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id)),
     workers: {
-      findOrCreate: async (remembered, { goal, branch, model, thinkingLevel, checkout }) => {
+      findOrCreate: async (remembered, { goal, branch, refs = [], model, thinkingLevel, checkout }) => {
         const create = async () => {
           if (daemonRefusal !== null) throw new Error(daemonRefusal)
           const meanwhile = whileStarting
@@ -537,6 +555,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           spawns += 1
           const session: Session = { id: `sess-${spawns}`, running: true, heldBy: null, checkout: checkout === undefined || checkout === "" ? `/clones/${branch}` : checkout, startedAt: nowMs, lastActiveAt: nowMs }
           roster.set(session.id, session)
+          spawnedRefs.set(session.id, refs)
+          worn.set(session.id, refs)
           rememberBrief(session.id, goal)
           happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal, ...(model === undefined ? {} : { model }), ...(thinkingLevel === undefined ? {} : { thinkingLevel }) })
           return { id: session.id }
@@ -676,7 +696,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report }])
   }
 
-  const drawOf = (standing: Store): PrsDraw => ({ rows: standing.rows(), projects: standing.projectsOf(standing.rows()), readings: monitor.readingsOf(standing.listed()), switches: standing.read().switches, repository: world.repository ?? "acme/repo", readAge: nowMs - standing.read().refreshedAt, restingUntil: standing.restingUntil(), unreadable: null })
+  const drawOf = (standing: Store): PrsDraw => ({ rows: standing.rows(), projects: standing.projectsOf(standing.rows()), readings: monitor.readingsOf(standing.listed()), switches: standing.read().switches, repository: world.repository ?? "acme/repo", readAge: nowMs - standing.read().refreshedAt, restingUntil: standing.restingUntil(), unreadable: null, backlog: "backlog" })
   const painted: PrsDraw[] = []
   const stationTend: ReportTend = { board: boards.board, draw: async (draw) => { painted.push(draw) } }
   const reportsAction = reportAction<ReportTend, ReportCalled>({ storeOf: async () => store, drawOf, file: async (session, settled) => { hold(session, settled) } })
@@ -703,6 +723,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     happened,
     backlogAnswers: (id: string, outcome: TicketRequestOutcome) => { ticketRequests.set(id, outcome) },
     ticketRequests: () => [...ticketRequests.keys()],
+    spawnedRefs: (session: string) => spawnedRefs.get(session),
+    wornRefs: (session: string) => worn.get(session),
+    renamed: () => [...renamed],
     githubQueries,
     ledger,
     now: () => nowMs,

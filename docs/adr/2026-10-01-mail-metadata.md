@@ -173,3 +173,81 @@ direct mail is withheld from it), but a station addressing its caller now
 reads as the station. The `requestId` keys PR #549 adds to talk-back and
 watch mail rely on (4): the key is separate from the sender, and the sender
 is now stable.
+
+## Amendment 2026-10-15: a send can promise never to start a turn
+
+Backlog mails a ticket note only to a holder whose turn is running, so the
+note never wakes one (projects R16). It looked first and sent after; a turn
+that ended in between turned the steer into a new turn. Mail the daemon had
+committed could also outlive the turn it was meant for: delivery is handed
+over after the commit, and mail held behind a turn starts the next one.
+
+- **`when` is required on every send, as `delivery` is**: `"now"` sends
+  whatever the recipient is doing, as before; `"running"` sends only into a
+  turn already running. A send that names no `when` is refused:
+  `sessions.send needs when: "now" or "running"; there is no default.`
+- **`running` is checked in the write that commits the message**, beside
+  `expectedInputRevision`: unless the recipient is alive and its
+  conversation's status is `running`, the send is refused with
+  `TurnNotRunning` (code `turn-not-running`) and nothing is written — no
+  message, no input revision. Idle, waiting, compacting, failed, resting and
+  terminal sessions all refuse it, and so do archived and deleted ones, so a
+  sender that only tells a running session never meets another refusal.
+  A mailbox read of a session neither standing nor archived is refused with
+  `SessionNotFound` (code `session-not-found`).
+- **`running` must steer.** Words Tend holds behind a turn are spoken as
+  the next turn once it ends, so a `running` send that could only be held is
+  refused at the send, writing nothing, with `RunningNeedsSteer` (code
+  `running-needs-steer`): when it names `delivery: "queue"`, and when the
+  recipient's program cannot be steered.
+- **The message keeps `when: "running"`**, retained like the other send
+  terms: a retry under the same `requestId` must name it too, and delivery
+  honours it. A batch of mail that is all `running` is handed over only while
+  the recipient's turn runs, and is never the reason a session is revived.
+  At hand-over the conversation refuses it with `TurnNotRunning`, under its
+  own lock, wherever it would otherwise hold it past the turn: the turn has
+  ended there, the delivery would be queued, a usage-limit strategy governs
+  the conversation, or another send holds its gate. Such mail waits in the
+  mailbox for the next turn that runs for another reason; the daemon records
+  the refusal and logs no failure. A batch with any `now` mail in it is
+  delivered as before.
+- The person's composer and Tend's own words send `now`; the CLI names it
+  with `--when`.
+- **A wait can name a running turn.** `sessions.await({session: {id, until:
+  "running"}})` answers when that session's conversation turn runs, so a
+  sender holding words for a turn reacts to the turn starting instead of
+  polling for it, and still sends them `when: "running"`.
+- **Every stored message names its `when`**, `now` included: there is no
+  default. The `mailWhen` rung of the state ladder gives `when: "now"` to
+  every message written before it that named none, live and archived, and
+  the decoder refuses a current message without one.
+
+## Amendment 2026-10-15: a mailbox read says what was spoken
+
+Mail committed while its recipient runs can miss the hand-over and wait for
+the recipient's next turn; a session archived first never hears it. Backlog
+must know whether a ticket note was heard before it calls the note mailed,
+and the note's mail is often the station's own, sent from its loop, so it is
+not in `sessions.mailAmong`'s thread.
+
+- **Each message `sessions.messages` answers carries `spoken`**: whether the
+  recipient's program has been handed it, read from the mailbox's own
+  `spoken` revision, as `sessions.mailAmong` reads it. No other record keeps
+  it.
+- Station code already reads any session's mailbox, archived ones included,
+  so it finds its own send by `requestId` and reads `spoken` there.
+
+## Amendment 2026-10-16: a station takes back unheard mail from an archived session
+
+A held ticket note that falls back to a Linear comment was still waiting,
+unspoken, in the mailbox of a holder archived before its next turn. Restored,
+that holder would hear the note as well as find it on the ticket.
+
+- Station code may withdraw its own message from an archived session's
+  mailbox while it is unspoken: `tend.sessions.withdrawMail({id, requestId})`
+  finds the message by the send's identity (recipient, this station as
+  requester, `requestId`) and takes it out, answering `{withdrawn}`. A message
+  already spoken, another station's, or none under that `requestId` leaves
+  the mailbox as it was.
+- A standing session's mailbox is refused: its mail may be in hand-over.
+- It is a handle verb only; no agent tool and no wire verb.

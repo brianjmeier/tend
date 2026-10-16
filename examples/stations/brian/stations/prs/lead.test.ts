@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { handOn, speakable } from "./lib/lead";
 import { LEAD_ACTIONS, overviewOf, prsLead, prSubject, PR_FACTS } from "./lead";
+import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
+import { R16_DRIVES_WORK } from "../../testing/r16-fence";
 import { attentionOf } from "./page";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
@@ -29,6 +31,8 @@ describe("the PRs lead", () => {
 	test("its skill names every read and press", () => {
 		for (const action of LEAD_ACTIONS) expect(prsLead("prs", WATCH).skill).toContain(`actions.prs.${action}`);
 		expect(prsLead("prs", WATCH).skill).toContain("actions.backlog.collaborate");
+		expect(prsLead("prs", WATCH).skill).toContain(STATION_LEAD_ON_PROJECTS);
+		expect(prsLead("prs", WATCH).skill).not.toMatch(R16_DRIVES_WORK);
 		expect(prsLead("prs", WATCH).skill).toContain("use your program's own Slack plugin or MCP tool directly");
 	});
 

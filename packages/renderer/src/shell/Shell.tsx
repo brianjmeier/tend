@@ -133,6 +133,7 @@ import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry } fro
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
+import { MailAimsContext, mailAims } from "../sessions/mail-aim"
 import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
 import { isTransientFailure } from "../../../protocol/src/connection-state"
@@ -176,6 +177,7 @@ import {
   emptyTab,
   HOME_TAB,
   pageTab,
+  rowTargetTab,
   sessionDeskTab,
   sessionOfTab,
   sessionTab,
@@ -188,6 +190,7 @@ import { sessionOfKey } from "../../../kit/src/session-key"
 import { useArchive } from "./use-archive"
 import { useDismiss } from "./use-dismiss"
 import { usePaneDrag } from "./use-pane-drag"
+import { renameAsPerson } from "../client/person-rename"
 
 export type ShellHandle = {
   readonly openTab: (tabId: string, how?: "replace" | "tab" | "beside") => void
@@ -263,6 +266,12 @@ const openOutside = (href: string): void => {
 }
 
 const openDocs = (): void => openOutside(DOCS_HREF)
+
+const isSameTarget = (a: WireSessionRef["target"], b: WireSessionRef["target"]): boolean =>
+  a !== undefined && b !== undefined && a.station === b.station && a.desk === b.desk
+
+const onePerTarget = (refs: readonly WireSessionRef[]): WireSessionRef[] =>
+  refs.filter((ref, at) => ref.target === undefined || refs.findIndex((other) => isSameTarget(other.target, ref.target)) === at)
 
 const openedSessionOf = (answer: object): string | null => {
   const open = (answer as { readonly open?: unknown }).open
@@ -368,6 +377,7 @@ export function Shell({
   const [atHome, setAtHome] = useState(initial?.home ?? phone)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [peeking, setPeeking] = useState(false)
+  const [aims] = useState(mailAims)
 
   const stationsById = useMemo(() => new Map(stations.map((station) => [station.id, station])), [stations])
   const machineRecovery = useMachineRecovery()
@@ -1023,7 +1033,8 @@ export function Shell({
       },
       openSession: (sessionId, how, options) => {
         if (sessionsById.has(sessionId) && !sessionsByIdRef.current.has(sessionId)) return
-        openSessionNow(sessionId, how, undefined, options?.compose)
+        if (options !== undefined && "atMail" in options) aims.aimAt(sessionId, options.atMail)
+        openSessionNow(sessionId, how, undefined, options !== undefined && "compose" in options ? options.compose : undefined)
       },
       openDesk: (target, how = "replace") => openTab(deskTab(target.station, target.desk), how),
       openStation: (stationId, how = "replace") => {
@@ -1355,7 +1366,7 @@ export function Shell({
       case "desk": {
         const presentation = stationsById.get(tabRef.stationId)?.presentation
         const row = [...(presentation?.navigation?.rows ?? []), ...(presentation?.search?.flatMap((section) => section.rows) ?? [])].find(
-          (row) => "desk" in row.target && row.target.desk === tabRef.key,
+          (row) => rowTargetTab(tabRef.stationId, row.target) === deskTab(tabRef.stationId, tabRef.key),
         )
         const of = sessionOfKey(tabRef.key) ?? tabRef.key
         const session = sessionsById.get(of)?.session
@@ -1412,7 +1423,7 @@ export function Shell({
     const chip = linkChipOf(session.id, stations)
     const parentId = childrenIndexOf(station.presentation, station.sessions).get(session.id)?.parent
     const parent = parentId === undefined || parentId === session.id ? undefined : sessionsById.get(parentId)?.session
-    const refs = (session.refs ?? []).map((ref) => refChipOf(ref, path))
+    const refs = onePerTarget(session.refs ?? []).map((ref) => refChipOf(ref, path))
     return (
       <SessionPane
         key={session.id}
@@ -1430,7 +1441,7 @@ export function Shell({
         {...(boardRequests[session.id] === undefined ? {} : { boardRequest: boardRequests[session.id] })}
         consumeBoardRequest={(id) => consumeBoardRequest(session.id, id)}
         verbs={{
-          rename: (name) => void client.sessions.rename(session.id, { displayName: name }).catch(refuse),
+          rename: (name) => void renameAsPerson(client.sessions.rename, session, name).catch(refuse),
           split: (edge) => split(edge, path),
           board: () => toggleSheet(session.id),
           move: (stationId) => void client.sessions.move(session.id, stationId).catch(refuse),
@@ -1964,6 +1975,7 @@ export function Shell({
   const phoneOpening = phone && atHome && opening
 
   return (
+    <MailAimsContext.Provider value={aims}>
     <div
       ref={root}
       className={cx(
@@ -2168,7 +2180,7 @@ export function Shell({
         <RenameSessionDialog
           key={renaming}
           name={sessionsById.get(renaming)!.session.displayName || renaming}
-          onSave={(displayName) => client.sessions.rename(renaming, { displayName })}
+          onSave={(displayName) => renameAsPerson(client.sessions.rename, sessionsById.get(renaming)!.session, displayName)}
           onCancel={() => setRenaming(null)}
         />
       )}
@@ -2197,5 +2209,6 @@ export function Shell({
         </div>
       )}
     </div>
+    </MailAimsContext.Provider>
   )
 }

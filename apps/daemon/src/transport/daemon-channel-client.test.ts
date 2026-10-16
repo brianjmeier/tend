@@ -980,7 +980,7 @@ test("a remote session carries its input revision through the board stream", asy
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
           id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, frame: null,
-          sessions: [{ id: "worker-1", callsign: "called-worker-1", displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, inputRevision }],
+          sessions: [{ id: "worker-1", callsign: "called-worker-1", identityRevision: 0, displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, inputRevision }],
         }] } }),
       ]),
     })
@@ -1025,6 +1025,7 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
   const session = (conversation: unknown) => ({
     id: "sess-plan",
     callsign: "called-sess-plan",
+    identityRevision: 0,
     displayName: "Planner",
     alive: true,
     machine: "brian@dev.internal",
@@ -1100,7 +1101,7 @@ test("a remote conversation's reboot interruption crosses the board stream and m
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
           id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, frame: null,
-          sessions: [{ id: "sess-1", callsign: "called-sess-1", displayName: "Worker", alive: false, machine: "brian@dev.internal", terminal: "zellij",
+          sessions: [{ id: "sess-1", callsign: "called-sess-1", identityRevision: 0, displayName: "Worker", alive: false, machine: "brian@dev.internal", terminal: "zellij",
             mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
             conversation: { ...summary, ...(present ? { interruptedTurn } : {}) } }],
         }] } }),
@@ -1136,7 +1137,7 @@ test("a remote conversation waiting for an agent says so across the board stream
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
           id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, frame: null,
-          sessions: [{ id: "sess-1", callsign: "called-sess-1", displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij",
+          sessions: [{ id: "sess-1", callsign: "called-sess-1", identityRevision: 0, displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij",
             mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
             conversation: { ...summary, waitingForAgent } }],
         }] } }),
@@ -1169,7 +1170,7 @@ test("a hosting daemon's glance names its conversation's program by id and name,
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
             id: "planner", title: "Planner", updatedRevision: 1, draw: null, view: null, frame: null,
-            sessions: [{ id: "sess-plan", callsign: "called-sess-plan", displayName: "Planner", alive: true, machine: "brian@dev.internal", terminal: "zellij",
+            sessions: [{ id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Planner", alive: true, machine: "brian@dev.internal", terminal: "zellij",
               mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation }],
           }] } }),
         ]),
@@ -1192,7 +1193,7 @@ test("a remote snapshot carries an optional string subtitle and refuses null or 
   const read = async (subtitle: unknown, present = true) => {
     let seen: unknown
     const session = {
-      id: "sess-1", callsign: "called-sess-1", displayName: "Name", ...(present ? { subtitle } : {}), alive: true,
+      id: "sess-1", callsign: "called-sess-1", identityRevision: 0, displayName: "Name", ...(present ? { subtitle } : {}), alive: true,
       machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     }
     const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, sessions: [session], frame: null }
@@ -1217,7 +1218,7 @@ test("a remote session carrying refs is accepted whole; a ref it cannot read mak
   const read = async (refs: unknown, present = true) => {
     let seen: unknown
     const session = {
-      id: "sess-1", callsign: "called-sess-1", displayName: "Name", ...(present ? { refs } : {}), alive: true,
+      id: "sess-1", callsign: "called-sess-1", identityRevision: 0, displayName: "Name", ...(present ? { refs } : {}), alive: true,
       machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     }
     const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, sessions: [session], frame: null }
@@ -1752,6 +1753,14 @@ test("a host's not-held refusal arrives as the coded TransferNotHeld", async () 
   const { TransferNotHeld } = await import("../../../../packages/protocol/src/station-refusals")
   const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/sync.sock", machineId: "remote", fetch: async () => Response.json({ error: { code: "transfer-not-held", message: "The hosted station transfer is not held." } }, { status: 400 }) })
   expect(await client.rpc("host.sync", { stationId: "workers" }).catch(e => e)).toBeInstanceOf(TransferNotHeld)
+})
+
+test("a remote's moved-identity refusal arrives whole, with the identity that stands", async () => {
+  const { isIdentityRevisionMoved } = await import("../../../../packages/tend/src/identity-revision")
+  const current = { identityRevision: 3, displayName: "Theirs", subtitle: null, refs: [] }
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/rename.sock", machineId: "remote", fetch: async () => Response.json({ error: { code: "identity-revision-moved", message: "moved", moved: { sessionId: "s1", expected: 2, current } } }, { status: 400 }) })
+  const refusal = await client.rpc("sessions.rename", { id: "s1", displayName: "Mine", expectedIdentityRevision: 2 }).catch(e => e)
+  expect(isIdentityRevisionMoved(refusal) ? refusal.current : refusal).toEqual(current)
 })
 
 test("remote transcript refuses oversized encoded bodies and cancels the source", async () => {

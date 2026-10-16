@@ -36,6 +36,11 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   Workers file a ticket key under its project. Each published ticket item
   names, as `prs`, the pull request numbers its builders reported (its `pr`
   refs), so PRs files a PR on a bare branch under its builder's ticket.
+  `linear api` exits 1 when Linear answers with `errors`, printing that
+  answer on stdout (a missing issue: `Entity not found: Issue`, code
+  `INPUT_ERROR`, `data: null`; `issue-not-found.json` is the live answer), so
+  the source reads that answer as Linear's refusal; a missing ticket is told
+  by its message, since `INPUT_ERROR` covers any bad input.
   Not Linear's to hold: a mute, `specced`, refs, asks, the band-then-age order.
   Dropped on purpose: estimates, labels, sub-issue sort order, Triage-vs-Backlog
   as anything but `later`. Fixtures under `sources/fixtures` are recorded from
@@ -58,7 +63,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **settings.ts** — `BACKLOG_*` with defaults: `me`, capacity, the state
   path (`backlog/backlog.json`), the builders' branch prefix and repository,
   the team, `BACKLOG_PRODUCT_CHANNEL`.
-- **briefs.ts** — what a spec worker and a builder are told: the verbs by
+- **briefs.ts** — what a spec worker and a builder are told (on a ticket of a
+  project, `projectPeerGuidance` from `lib/projects` too: its peers, how to
+  tell one, a ticket note, the R16 fence): the verbs by
   name, `ask` before assuming (`to: you` · the ticket · the product channel,
   posted through the worker's own Slack tool behind its per-message
   permission and recorded as `to: {slack}`), the landing judgment
@@ -178,6 +185,145 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   names the session; Workers' `done` rests it and gives it the `#PR` ref;
   a dismissed builder is forgotten; a refusal or a failed launch is the
   builder's `failed` report, filed once.
+- **project-desk-model.ts** · **project-desk.tsx** — the project desk, staged
+  at `project:<id>` (`projectDeskOf` / `projectOfDesk` in `lib/projects`), the
+  desk a session's project chip and every sidebar project row open (Workers'
+  and PRs' through `projectDeskTarget`, on the Backlog station their draw
+  names). The
+  `projectDesk` action reads the project's open tickets, with only the
+  fields the desk shows, asking the source by the project's id (two projects
+  of one name stay apart), the sessions
+  `sessions.peers` lists for the project ref, the open pull requests the
+  PRs station last published (`prs.rows.json`, `lib/published-prs`) under
+  the project, as PRs files each row (`prsUnder`), with when PRs read GitHub,
+  and the newest page (20) of
+  `sessions.mailAmong`; `projectThread` reads the page before a cursor, and
+  `projectClosed` the closed tickets, asked only once the person unfolds
+  them. The station holds each project's open and closed lists for five
+  minutes, by its injected clock, shared by every desk open on it
+  (`desk-tickets.ts`), so a desk reading every 30 seconds asks the source at
+  most once in five minutes. A read names `tickets: "cached" | "fresh"`:
+  the desk's Read again asks `fresh`, honoured only when the person asks
+  (an agent's read, the lead's too, is served cached; the station decides
+  from the verified caller), and a ticket Backlog creates or
+  updates through its source drops every held list. An
+  agent granted them reads only a project whose ref it carries, as
+  `sessions.peers` would let it, or the project it leads.
+  `projectDeskOf` turns a read into the desk: open tickets, then closed ones
+  (folded under a press, read when it unfolds and then counted, their titles muted), each in Linear's manual order
+  (`sortOrder`, lowest first), with Linear's status (a closed one's own
+  state: Done, Canceled), priority and cycle and the live work on it (filed by `onTickets`;
+  a session's name never repeats its ticket's title), then the pull requests
+  no working session wears as a `pr` ref (`prsWorn`), each with PRs' state
+  dot and word and opening the PR's desk on the PRs station that published
+  it, or GitHub where the shell cannot open another station's desk (filed
+  by `filedOnTickets`), work and pull requests on a ticket the project no
+  longer lists apart. The facts say how long ago PRs read GitHub whenever a
+  pull request shows, so rows PRs stopped refreshing read as old. The desk holds the thread it has read:
+  `caughtUp` joins each fresh newest page to it, and when the page does not
+  meet it reads the pages before until one does, so no message drops out;
+  past five pages it begins again from what it read. `withOlder` adds the
+  page before the cursor. `threadOf` orders it oldest first, names each end
+  by its session's callsign, and names each message's place in the recipient's
+  transcript `(to.id, revision)`: the sender's chip opens the sender, the
+  recipient's chip opens the recipient at that message. A search press opens
+  Backlog's filters on the project. The desk reads again every 30 seconds and
+  keeps what it holds when a read fails. Below the thread stands the project
+  lead: its callsign and state and its conversation in place, found among
+  Backlog's own sessions by its lead role, else among the project's peers
+  wherever it stands (`projectLeadAmongPeers`), and in no work row though the
+  desk's read lists it among the project's sessions; with none standing, a
+  composer whose words go through `projectLead`. Nothing on the desk starts,
+  wakes or proposes work.
+- **project-lead.ts** — the project lead (spec §5, R13/R14/R16). One per
+  project at most: a Backlog session wearing the project ref like any member
+  and the role `{kind: "project-lead", id: <project id>, target: <the
+  project desk>}` beside it (`projectLeadRefsOf` in `lib/projects`). It is a
+  peer: `sessions.peers` lists it, its mail is in the thread, and it reads
+  peers' transcripts by the shared ref. The role keeps every stamp off it
+  (`isLeadRef`), names it in the desk's lead slot, and leaves it out of the
+  project's live peers and work rows. Each pass `tendLeads` follows each
+  project's live peers (standing, unarchived, not the lead, the conversation
+  running, waiting, compacting or idle) against what the last pass saw,
+  kept in `backlog.project-lives.json` so a restart reads the same: on a
+  project's first live peer with no lead standing, on Backlog or on any
+  station its peers show it on, it spawns one `resting`
+  (core records it resting and never starts its program); on its last
+  live peer going it rests an
+  idle lead of its own, and a busy one once it stands idle; a lead moved to
+  another station is that station's to rest. No pass revives, prompts or
+  mails a lead, and an archived one is not replaced until the next first
+  live peer. The person's `projectLead` (access `user`, his alone) says his
+  words as his own turn, reviving a resting lead or opening one when none
+  (a pass and his words take turns per project, so they never open two)
+  stands. Its grants (`projectLeadGrants`) are `ticketNote`, `projectDesk`,
+  `projectThread`, `projectClosed` and its own session's card and mail; `sessions.send` is
+  every agent's base reach. The brief names what it reads and whom it
+  tells, and the R16 fence: no ticket started, ranked or owed, each
+  session's ticket its own scope, Brian deciding what is worked on.
+- **ticket-note.ts** — words for a ticket the sender does not hold, a
+  durable `ticket-note` request (`{ticket, from, body}`) Backlog settles by
+  one table, no model involved. Who it is from is the request's verified
+  author, never its input: an agent's own callsign (one Backlog cannot name
+  is refused, pointing at the `ticketNote` action), another station's id,
+  or the caller Backlog's own action verified. A comment already carrying the note's
+  marker settles `commented`. A holder is a peer of the ticket's `ticket`
+  ref with a conversation, not the sender; a session with no conversation (a
+  terminal) holds nothing. Each pass reads every holder's mailbox
+  (`sessions.messages`) for the note's `requestId`. Every working holder
+  without the note hears it as a steer, once Linear has answered that no
+  comment carries the marker: a pass Linear cannot be read on leaves the note
+  pending, so a comment whose receipt was lost is never mailed too. A holder
+  that already has the note is never mailed again. The note settles `mailed`
+  with every holder that was handed it (`to`, a list, archived ones
+  included) only once every live holder's program was handed it (`spoken`).
+  Until then the request stays pending. The action answers `sent` with the
+  holders whose mailboxes took the steer in this call (`to`): the note is in
+  them and not yet heard. The live holders it still waits for are named
+  beside them (`for`). When none took it, it answers `held` with the live
+  holders that have not heard it (`for`). A holder that rests, idles,
+  waits or compacts between turns is mailed when it next runs on its own;
+  mail to a session that is not running would start a turn, so nothing is
+  sent early and nothing is woken, and Linear is not read while live
+  holders keep it and nobody is to be mailed. The steer is sent `when: "running"`: a holder whose turn ended
+  after Backlog last looked refuses it (`turn-not-running`) with nothing
+  written. A holder whose program cannot be steered refuses it too
+  (`running-needs-steer`): it could take the note only by a turn of its own,
+  so the note counts it as holding nothing and is weighed again without it,
+  becoming the comment when no other holder can take it. Mail committed while a holder runs can wait for its next turn; a
+  holder archived with it unspoken holds it no longer, and with no live
+  holder left and none that heard it, the note is
+  the comment below. Otherwise it is a comment on the ticket signed with
+  the sender's callsign and the project the sender wears (found among the
+  peers of each project ref, which point at Backlog), settled `commented`.
+  The source tells a ticket it does not have (`TicketNotFound`) from a read
+  that failed: a ticket that does not exist has no comment to carry the note,
+  so a running holder is mailed at once, and with no holder the note is
+  refused with the source's reason; a read that failed leaves the note pending
+  for the next pass, held or not. Nothing
+  is started. A peers read refused as out of reach (`ref-out-of-reach`) means
+  nobody Backlog may see holds it; any other failure, like a failed write,
+  leaves the request pending for the next pass. Agents send one through the `ticketNote`
+  action (`access: "all"`, granted to every lane, Worker and spec
+  conversation), which opens the request in Backlog's own name with an id
+  hashed from the caller, ticket and words, settles it at once when it can
+  (a comment, or holders that all heard it), and forgets it once settled; the marker and the send's `requestId` keep a repeat from saying it twice.
+  A call and a pass that reach the same note share one take of it
+  (`createNoteTaker`), and a holder mailed in the sender's call is not
+  mailed again by a later pass: Tend names a station's send by the station
+  and its `requestId`, whichever way its code ran.
+  Who each note was sent to and who heard it is kept in Backlog's own
+  `backlog.note-hearings.json` (`note-hearings.ts`): a holder recorded as
+  having heard it, or sent it and no longer finding it in a mailbox that
+  trims heard mail, has heard it. A note held for holders waits on each
+  one's turn (`sessions.await` until `running`) and is sent as that turn
+  starts, still `when: "running"`; the pass only re-arms the wait. A note
+  whose sender is deleted (`session-not-found`) is held for live holders
+  like any other; when it becomes a comment it is signed `— through Tend`. When a note becomes a
+  comment, Backlog first takes it back (`sessions.withdrawMail`) from the
+  mailbox of every archived holder that never heard it, and then tells
+  a standing sender by a `when: "running"` steer; a sender not running is
+  not told.
 - **station.ts** — the declaration to Tend: one store built once from
   `io.ts`'s Io, Brian's presses (`spec · start · open · post · keep ·
   discard · stop · notNow · unmute · setSwitch · filters · saveFilters ·
@@ -237,7 +383,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   (inside Now: In review first, then priority bands Urgent → None, then
   the longest unchanged first; elsewhere bands then age). Inside a plate and
   its attention, tickets of one project share a cell in the projects' order,
-  headed at two or more. A sub-issue nests under its parent only when both
+  headed at two or more (`lib/projects`): a started ticket files by the
+  project ref its builder wears, else by the project its ticket names. A sub-issue nests under its parent only when both
   share a plate, and the tree files by its most urgent member.
   `inboxOfPage` is every plate's trees as one inbox, plates in order, for the
   sidebar. `PLATE_OF_STATUS` lives here, not in

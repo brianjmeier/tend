@@ -834,6 +834,7 @@ describe("/v1/board/stream", () => {
             {
               id: "s",
               callsign: "called-s",
+              identityRevision: 0,
               displayName: "S",
               alive: true,
               machine: "local",
@@ -1299,6 +1300,9 @@ describe("starting agent authorization", () => {
       expect.objectContaining({ name: "sessions.reveal" }),
       expect.objectContaining({ name: "sessions.archive" }),
       expect.objectContaining({ name: "sessions.send" }),
+      expect.objectContaining({ name: "sessions.transcript" }),
+      expect.objectContaining({ name: "sessions.peers" }),
+      expect.objectContaining({ name: "sessions.mailAmong" }),
       expect.objectContaining({ name: "sessions.messages" }),
       expect.objectContaining({ name: "sessions.await" }),
       expect.objectContaining({ name: "stations.models" }),
@@ -3113,7 +3117,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
   await writer.write((document) => ({ ...document, stations: [{
     id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
     conditions: [], sessions: [{
-      id: "local-conversation", callsign: "called-local-conversation", displayName: "Local", alive: true, machine: "local",
+      id: "local-conversation", callsign: "called-local-conversation", identityRevision: 0, displayName: "Local", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
       launch: { executable: "test" }, card: { station: null, agent: null },
       run: { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/unused/test.jsonl",
@@ -3664,6 +3668,18 @@ test("a station held on another machine answers with its code and a host-naming 
   expect(await response.json()).toEqual({ error: { code: "station-held-elsewhere", message: '"alpha" is loaded on dev-box. Unload it there (Settings › Machines › Release) before loading it here.' } })
 })
 
+test("a rename another rename moved past answers with its code and the identity that stands, which a client rebuilds whole", async () => {
+  const { IdentityRevisionMoved } = await import("../../../../packages/tend/src/identity-revision")
+  const { decodeIdentityRevisionMoved } = await import("../../../../packages/protocol/src/identity-revision-wire")
+  const current = { identityRevision: 2, displayName: "Theirs", subtitle: null, refs: [{ kind: "pr", id: "#7" }] }
+  const { socketPath } = await startTestDaemon({ "test.rename": async () => { throw new IdentityRevisionMoved("s1", 1, current) } })
+  const response = await rpc(socketPath, "test.rename")
+  expect(response.status).toBe(400)
+  const { error } = await response.json() as { error: { code: string; message: string; moved: unknown } }
+  expect(error).toEqual({ code: "identity-revision-moved", message: expect.stringContaining('The session "s1" identity revision changed'), moved: { sessionId: "s1", expected: 1, current } })
+  expect(decodeIdentityRevisionMoved(error.code, error.moved)?.current).toEqual(current)
+})
+
 test("a hosted transfer the host does not hold answers with its code", async () => {
   const { TransferNotHeld } = await import("../../../../packages/protocol/src/station-refusals")
   const { socketPath } = await startTestDaemon({ "test.sync": async () => { throw new TransferNotHeld() } })
@@ -3785,6 +3801,7 @@ describe("board comments over the wire", () => {
   const conversation = (id: string, token: string) => ({
     id,
     callsign: `called-${id}`,
+    identityRevision: 0,
     displayName: id,
     alive: true,
     machine: "local",

@@ -1,6 +1,7 @@
 
 import type { HeldFor } from "../lib/landing-judgment";
 import type { FileAndSpec, Items } from "../lib/item-shapes";
+import type { SessionPeerRef } from "tend";
 import type { QuestionOption } from "../memory";
 
 import type { Plate } from "../view-presentation";
@@ -118,6 +119,8 @@ export type World = {
 	holdApprovalsFrom?: string[];
 	/** What Backlog last published; none means no index. */
 	backlog?: Items;
+	/** The refs each session wears, by session id; none means no session wears any. */
+	refs?: Readonly<Record<string, readonly SessionPeerRef[]>>;
 	prs: WorldPull[];
 };
 

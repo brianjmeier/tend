@@ -2,9 +2,14 @@ import type { SessionMessage } from "../../../../packages/tend/src/index"
 import { preRenameDigest } from "./pre-rename-spelling"
 import type { ForgottenSend, MailboxRecord, SessionRecord, StateDocument } from "./state-document"
 
-export const MAIL_SETTLED_KEPT = 8
-export const MAIL_SETTLED_KEPT_BYTES = 32 * 1024
+export type MailTail = { readonly messages: number; readonly bytes: number }
+
+export const MAIL_TAIL: MailTail = { messages: 8, bytes: 32 * 1024 }
+export const MAIL_TAIL_WITH_REFS: MailTail = { messages: 64, bytes: 128 * 1024 }
 export const MAIL_FORGOTTEN_KEPT = 256
+
+const mailTailOf = (session: SessionRecord): MailTail =>
+  (session.refs ?? []).length > 0 ? MAIL_TAIL_WITH_REFS : MAIL_TAIL
 
 const bodyBytes = (body: string): number => Buffer.byteLength(body, "utf8")
 
@@ -28,13 +33,13 @@ export const sendFingerprintOf = (message: Omit<SessionMessage, "revision">): st
 
 const forgottenOf = (message: SessionMessage): ForgottenSend => ({ id: message.id, send: sendFingerprintOf(message) })
 
-export const settledMailKept = (mailbox: MailboxRecord): MailboxRecord => {
+export const settledMailKept = (mailbox: MailboxRecord, tail: MailTail): MailboxRecord => {
   const settled = mailbox.messages.filter((message) => message.revision <= mailbox.spoken)
   let keptFrom = settled.length
   let keptBytes = 0
-  while (keptFrom > 0 && settled.length - keptFrom < MAIL_SETTLED_KEPT) {
+  while (keptFrom > 0 && settled.length - keptFrom < tail.messages) {
     const next = keptBytes + bodyBytes(settled[keptFrom - 1]!.body)
-    if (keptFrom < settled.length && next > MAIL_SETTLED_KEPT_BYTES) break
+    if (keptFrom < settled.length && next > tail.bytes) break
     keptBytes = next
     keptFrom -= 1
   }
@@ -52,7 +57,7 @@ export const settledMailKept = (mailbox: MailboxRecord): MailboxRecord => {
 
 export const sessionMailKept = (session: SessionRecord): SessionRecord => {
   if (session.mail === undefined || session.run?.kind !== "conversation") return session
-  const mail = settledMailKept(session.mail)
+  const mail = settledMailKept(session.mail, mailTailOf(session))
   return mail === session.mail ? session : { ...session, mail }
 }
 

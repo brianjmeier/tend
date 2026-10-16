@@ -40,14 +40,14 @@ export default defineStation({
       input: { id: "string", words: "string" },
       mail: { tags: ["answer"] },
       async run(tend, input: { id: string; words: string }) {
-        return tend.sessions.relay({ id: input.id, body: input.words, delivery: "queue", requestId: "answer-" + input.id, said: { kind: "user" } })
+        return tend.sessions.relay({ id: input.id, body: input.words, delivery: "queue", when: "now", requestId: "answer-" + input.id, said: { kind: "user" } })
       },
     },
     brief: {
       description: "Brief a session in the station's own words.",
       input: { id: "string" },
       async run(tend, input: { id: string }) {
-        return tend.sessions.send({ id: input.id, body: "Rebase onto main.", delivery: "queue", requestId: "brief-" + input.id })
+        return tend.sessions.send({ id: input.id, body: "Rebase onto main.", delivery: "queue", when: "now", requestId: "brief-" + input.id })
       },
     },
   },
@@ -99,7 +99,7 @@ describe("a hosted station stamps the mail it carries", () => {
     expect(daemon.mailOf(recipient)).toMatchObject([{
       from: { kind: "user" },
       body: "Yes, ship it",
-      meta: { delivery: "queue", via: { stationId: "courier", action: "answer", pressedBy: { kind: "user" } }, tags: ["answer"] },
+      when: "now", meta: { delivery: "queue", via: { stationId: "courier", action: "answer", pressedBy: { kind: "user" } }, tags: ["answer"] },
     }])
   })
 
@@ -122,8 +122,8 @@ describe("a hosted station stamps the mail it carries", () => {
     const worker = await daemon.seat("Worker", supervisor)
     const stranger = await daemon.seat("Stranger")
 
-    await daemon.sessions.mail.send({ requestId: "done-1", id: supervisor, body: "Done.", delivery: "queue" }, { kind: "agent", sessionId: worker })
-    await daemon.sessions.mail.send({ requestId: "hello-1", id: stranger, body: "Hello.", delivery: "queue" }, { kind: "agent", sessionId: worker })
+    await daemon.sessions.mail.send({ requestId: "done-1", id: supervisor, body: "Done.", delivery: "queue", when: "now" }, { kind: "agent", sessionId: worker })
+    await daemon.sessions.mail.send({ requestId: "hello-1", id: stranger, body: "Hello.", delivery: "queue", when: "now" }, { kind: "agent", sessionId: worker })
 
     expect(daemon.mailOf(supervisor)[0]!.meta).toEqual({ delivery: "queue", via: { stationId: "courier" }, tags: ["report"] })
     expect(daemon.mailOf(stranger)[0]!.meta).toEqual({ delivery: "queue" })

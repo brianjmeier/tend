@@ -9,7 +9,7 @@ type SlotSession = { readonly id: string; readonly alive: boolean; readonly refs
 
 export const isLeadSession = (session: SlotSession, ref: string): boolean => session.refs?.some((worn) => worn.kind === ref) ?? false;
 
-const sessionIdOf = (answer: unknown): string | null => {
+export const sessionIdOf = (answer: unknown): string | null => {
 	const sessionId = (answer as { sessionId?: unknown } | null)?.sessionId;
 	return typeof sessionId === "string" ? sessionId : null;
 };

@@ -1,6 +1,7 @@
 import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, Tend } from "tend";
 
 import { findOrCreateSession } from "./find-or-create-session";
+import { leadRefOf } from "./lead-ref";
 import { createLeadWatches, factLinesOf, WATCH_ACTIONS, type LeadWatchConfig } from "./lead-watch";
 
 export type { LeadWatchConfig };
@@ -114,7 +115,7 @@ export const createLead = (spec: LeadConfig) => {
 		authorized.add(sessionId);
 	};
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
-		tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { keepAlive: false, cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
+		tend.sessions.spawn({ displayName: spec.name, refs: [leadRefOf(spec.ref)], conversation: { keepAlive: false, cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
 	const watches = createLeadWatches({ ...spec.watch, leadOf });
 	return {
 		spec,
@@ -129,7 +130,7 @@ export const createLead = (spec: LeadConfig) => {
 		leadOf,
 		policed: <Region, Card>(actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> =>
 			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: { callerRef: spec.ref, words: leadPolicyOf(spec.name) } } : action])),
-		refs: () => [{ kind: spec.ref, id: "lead" }],
+		refs: () => [leadRefOf(spec.ref)],
 		grants: (sessionId: string) => [
 			{ operations: [...spec.actions, ...WATCH_ACTIONS, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`).concat([...spec.extraActions]), resources: ["@action"] },
 			{ operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },

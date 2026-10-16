@@ -77,6 +77,7 @@ describe("presentProfileWorkers", () => {
 	const session = (id: string, displayName: string) => ({
 		id,
 		callsign: `called-${id}`,
+		identityRevision: 0,
 		displayName,
 		alive: true,
 		machine: "local",
@@ -98,6 +99,7 @@ describe("presentProfileWorkers", () => {
 		workers: [worker("s-1", one.id, one.displayName)],
 		ungrouped: [],
 		cleanupFailures: [],
+		backlog: "backlog",
 	};
 
 	test("⌘K's rows are the sidebar's rows with their state, work word and age; both open the same desk", () => {
@@ -148,19 +150,31 @@ describe("presentProfileWorkers", () => {
 			expect(presented.search?.[0]?.rows.map((entry) => entry.id)).toEqual(["w-runs", "w-quiet"]);
 		});
 
-		test("two shown Workers of one project stand under a project row that opens the first; one alone stands bare", () => {
+		test("two shown Workers of one project stand under a project row that opens Backlog's desk for the project; one alone stands bare", () => {
 			const a = session("w-a", "Shared inbox lib");
 			const b = session("w-b", "Workers adopt inbox");
 			const c = session("w-c", "Namer prompt");
 			const quiet = settled("w-quiet", "Inbox spike");
 			const filed = { "s-w-a": { ticket: "THE-1", project: inbox }, "s-w-b": { ticket: "THE-2", project: inbox }, "s-w-quiet": { ticket: "THE-3", project: inbox }, "s-w-c": { ticket: "THE-4", project: { id: "p-namer", name: "Namer" } } };
 			const presented = presentProfileWorkers({ draw: filedDraw([a, b, c, quiet], filed, [inbox, { id: "p-namer", name: "Namer" }]), sessions: [a, b, c, quiet], now: NOW });
-			expect(presented.navigation?.rows.map((entry) => [entry.id, entry.title, entry.parent ?? null, entry.target])).toEqual([
-				["project:p-inbox", "Inbox", null, { desk: sessionKey("w-a") }],
+			expect(presented.navigation?.rows.map((entry) => [entry.id, entry.title, entry.parent ?? null, entry.target] as const)).toEqual([
+				["project:p-inbox", "Inbox", null, { station: "backlog", desk: "project:p-inbox" }],
 				["w-a", "Shared inbox lib", "project:p-inbox", { desk: sessionKey("w-a") }],
 				["w-b", "Workers adopt inbox", "project:p-inbox", { desk: sessionKey("w-b") }],
 				["w-c", "Namer prompt", null, { desk: sessionKey("w-c") }],
 			]);
+		});
+
+		test("a project row opens the project's desk on the Backlog station the draw names", () => {
+			const a = session("w-a", "Shared inbox lib");
+			const b = session("w-b", "Workers adopt inbox");
+			const filed = { "s-w-a": { ticket: "THE-1", project: inbox }, "s-w-b": { ticket: "THE-2", project: inbox } };
+			const presented = presentProfileWorkers({ draw: { ...filedDraw([a, b], filed, [inbox]), backlog: "backlog-2" }, sessions: [a, b], now: NOW });
+			expect(presented.navigation?.rows[0]).toMatchObject({ id: "project:p-inbox", target: { station: "backlog-2", desk: "project:p-inbox" } });
+		});
+
+		test("before Workers' first draw the sidebar lists nothing: the draw names the projects its rows file under and Backlog's station their desks stand on", () => {
+			expect(presentProfileWorkers({ draw: null, sessions: [one], now: NOW }).navigation?.rows).toEqual([]);
 		});
 
 		test("a running sub-Worker follows its Worker with no parent of its own, and the Worker wears the running dot; an idle one is left out", () => {

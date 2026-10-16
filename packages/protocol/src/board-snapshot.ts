@@ -53,6 +53,7 @@ export type WireSession = {
   id: string
   callsign: string
   inputRevision?: number
+  identityRevision: number
   displayName: string
   subtitle?: string
   refs?: WireSessionRef[]

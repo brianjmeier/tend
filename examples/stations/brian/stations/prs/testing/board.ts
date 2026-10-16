@@ -2,10 +2,11 @@
 import { isReviewFeedbackComment, owesCommentedReview, rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
-import { ATTENTION_ORDER, builtTicketsOf, projectIndexOf, type Attention } from "../lib/inbox"
+import { ATTENTION_ORDER, type Attention } from "../lib/inbox"
+import { builtTicketsOf, projectIndexOf, projectsNamed } from "../lib/projects"
 import { NO_ITEMS } from "../lib/item-shapes"
 import { emptyLedger } from "../lib/rules-engine"
-import { flatten, nodesOf, pageOf, projectsOf, rowsOfPage, type Page } from "../page"
+import { flatten, nodesOf, pageOf, rowsOfPage, type Page } from "../page"
 import { withParents } from "../store"
 import { prReadingOf } from "../checks"
 import { isOnlyWaiting, PRESS, rowOf, type ChecksReading, type Row } from "../view"
@@ -168,7 +169,7 @@ export const pullsOf = (world: World): PullRequest[] => {
 export const indexOfWorld = (world: World) => projectIndexOf(world.backlog ?? NO_ITEMS)
 
 export const rowsOf = (world: World): Row[] =>
-  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW), emptyLedger(), indexOfWorld(world), builtTicketsOf(world.backlog ?? NO_ITEMS, "monorepo"), null))
+  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW), emptyLedger(), { index: indexOfWorld(world), builtTicketOf: builtTicketsOf(world.backlog ?? NO_ITEMS, "monorepo"), refs: new Map(Object.entries(world.refs ?? {})) }, null))
 
 const seenOf = (row: Row): Seen => ({
   number: row.number,
@@ -207,13 +208,14 @@ const checksReadingOf = (pull: WorldPull, at: number): ChecksReading => {
 
 export const drawOf = (world: World) => ({
   rows: rowsOf(world),
-  projects: projectsOf(rowsOf(world), indexOfWorld(world)),
+  projects: projectsNamed(indexOfWorld(world).projects, rowsOf(world)),
   readings: Object.fromEntries(world.prs.filter((pull) => pull.isMerged !== true).map((pull) => [pull.number, prReadingOf(factsOf(pull, world), checksReadingOf(pull, Date.parse(world.now ?? NOW) - 60_000))])),
   switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
   repository: world.repository ?? "acme/repo",
   readAge: 60_000,
   restingUntil: null,
   unreadable: null,
+  backlog: "backlog",
 })
 
 export const seenPr = (world: World, number: number): Seen => {
@@ -238,7 +240,7 @@ export const cellsOfPage = (drawn: Page): Partial<Record<Attention, CellSeen[]>>
 
 export const cells = (world: World): Partial<Record<Attention, CellSeen[]>> => {
   const rows = rowsOf(world)
-  return cellsOfPage(pageOf(rows, projectsOf(rows, indexOfWorld(world))))
+  return cellsOfPage(pageOf(rows, projectsNamed(indexOfWorld(world).projects, rows)))
 }
 
 export { ME }

@@ -8,7 +8,7 @@ import type { Item } from "./lib/published-items"
 import type { Patch, Ticket } from "./sources/contract"
 
 const published: Item[] = [{ kind: "ticket", id: "THE-1", key: "THE-1", title: "Ticket", isDone: false, url: "https://linear.app/the/issue/THE-1", repository: "repo" }]
-const ticket = (status: Ticket["status"] = "inProgress"): Ticket => ({ id: "THE-1", title: "Ticket", body: "", text: "Ticket", url: null, project: null, parent: null, priority: "none", status, state: status, cycle: null, blockedBy: [], assignee: null, updatedAt: "2026-09-15T10:00:00Z", comments: [], isGone: false })
+const ticket = (status: Ticket["status"] = "inProgress"): Ticket => ({ id: "THE-1", title: "Ticket", body: "", text: "Ticket", url: null, project: null, parent: null, priority: "none", status, state: status, cycle: null, blockedBy: [], sortOrder: 0, assignee: null, updatedAt: "2026-09-15T10:00:00Z", comments: [], isGone: false })
 const input = (changes: unknown[]) => ({ reportId: "report-1", revision: "rev-3", applyId: "apply-1", source: { name: "Linear · THE", publishedAt: 42 }, changes })
 const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })

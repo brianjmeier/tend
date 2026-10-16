@@ -30,6 +30,7 @@ const board: BoardRecord = {
 const hand: TendBoardSession = {
   id: "sess-hand",
   callsign: "called-sess-hand",
+  identityRevision: 0,
   displayName: "hand on #3075",
   alive: true,
   machine: "dev-brian",

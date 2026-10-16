@@ -76,7 +76,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   boundary. The head stamps (`handled` per lane, `acted.nudge`) are the
   durable half: a read shows only the last ten comments, and a chatty bot can
   push our ask out of them.
-- **briefs.ts** — what a worker is told: `fixBrief` (with the current head's
+- **briefs.ts** — what a worker is told (a fixer's and a reviewer's brief on
+  a PR whose lane wears a project ref also carries `projectPeerGuidance`,
+  added in `lanes.ts`; the guided executor's does not): `fixBrief` (with the current head's
   held self-review in it), `reviewBrief`, `rereviewBrief` (a public draft of a
   head that moved), `selfReviewBrief` (with the last round's findings), and
   `reviewForAuthor` — a self-review as its author reads it, held or landed. Every brief
@@ -353,15 +355,24 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   each tick the store reads Backlog's published index (`items.json`), the
   row's ticket is the first key among the index's prefixes in its branch,
   then its title, then the listed ticket whose builder Backlog says opened
-  the PR in PRs' workspace repository (a ticket item's `prs`), and the draw
-  carries the projects its rows name. Two or
+  the PR in PRs' workspace repository (a ticket item's `prs`); a project ref
+  one of its sessions wears wins over the ticket's (`lib/projects`), and the
+  draw carries the projects its rows name. Each
+  GitHub read publishes the open rows it draws to `prs.rows.json` beside its
+  state (`lib/published-prs`): the station's id and when it read GitHub,
+  then each row's number, title, URL, ticket, project, state dot and plate
+  word, so Backlog's project desk shows them without a second reader of
+  GitHub. A lane session wears the ticket
+  of the PR's branch, else of the builder Backlog names (not the title), as
+  a ticket ref pointing at Backlog's desk for it, with the ticket's project:
+  at start, and on each tick once the ticket is learnt (`stampTickets`). Two or
   more rows of one project stand under its name; a lone row wears the
   project as a leading chip that opens the project filter; rows with no
   ticket, or one the index does not know, file last with neither. With
   Backlog not running, every tier is one unheaded list.
   The sidebar shows only Needs you and Running, in the page's order. Two or
   more shown rows of one project stand under the project's row, which opens
-  the project filter; a stack shows as its root, with its members that need
+  Backlog's desk for the project; a stack shows as its root, with its members that need
   Brian or run nested under their nearest shown base. Idle rows stay on the
   page and in ⌘K.
 - **One conversation per side, for the PR's life.** A PR keeps two

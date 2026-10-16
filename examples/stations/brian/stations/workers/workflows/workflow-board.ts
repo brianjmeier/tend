@@ -138,7 +138,7 @@ export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<W
 		const after = plan.ops.length === 0 ? board : await readWorkflowBoard(tend, record);
 		const standing = new Map(after.shapes.map((shape) => [shape.id, shape]));
 		const drawn = Object.fromEntries(wanted.flatMap((want) => (standing.has(want.id) ? [[want.id, { wanted: fingerprint(want), board: fingerprint(standing.get(want.id)) }]] : [])));
-		for (const body of withLooseText(record.notes, loose)) await tend.sessions.send({ id: record.owner, body, delivery: "queue", tags: ["workflow"], requestId: `workflow-note-${fingerprint(body)}` });
+		for (const body of withLooseText(record.notes, loose)) await tend.sessions.send({ id: record.owner, body, delivery: "queue", when: "now", tags: ["workflow"], requestId: `workflow-note-${fingerprint(body)}` });
 		const isSame = loose.length === 0 && canonical({ place: record.drawing.place, drawn: record.drawing.drawn, replaced: record.drawing.replaced, notes: record.notes }) === canonical({ place: { kind: "at", ...at }, drawn, replaced: [], notes: [] });
 		if (isSame) return { kind: "drawn", record, redrew: plan.redrew };
 		const updated = await records.update(record.owner, (current) => ({ ...current, drawing: { place: { kind: "at", x: at.x, y: at.y }, drawn, replaced: [] }, notes: current.notes.filter((note) => !record.notes.includes(note)) }));

@@ -74,7 +74,7 @@ export const delegateInput = (profile: WorkflowProfile) =>
 			type: "array",
 			optional: true,
 			description:
-				"What the Worker is on — a ticket, a PR — worn as chips from the start: [{kind, id, url?}], at most eight.",
+				"What the Worker is on — a ticket, a PR — worn as chips from the start: [{kind, id, url?}], at most eight. Never a project: a Worker wears its ticket's project, or its parent's.",
 			items: { type: "object", properties: { kind: "string", id: "string", url: { type: "string", optional: true } } },
 		},
 		workspace: {

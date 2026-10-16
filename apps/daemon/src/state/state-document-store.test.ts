@@ -119,6 +119,7 @@ const KEPT_GENERATIONS = [0, 1, 2, 3] as const
 const sessionNamed = (id: string, displayName: string) => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName,
   alive: false,
   machine: "local",

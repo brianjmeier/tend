@@ -556,6 +556,46 @@ const conversationKeepAlive: StateDocumentRung = {
   },
 }
 
+const sessionIdentityRevisions: StateDocumentRung = {
+  summary: "a session's identity carries the revision every rename advances",
+  apply: (raw) => {
+    const revised = ifRecord((session) => ({ identityRevision: 0, ...session }))
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "sessions", (sessions) => mapArray(sessions, revised)),
+      })))),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+        ...entry,
+        ...mapped(entry, "session", revised),
+      })))),
+    }
+  },
+}
+
+const mailWhen: StateDocumentRung = {
+  summary: "every message names when it may be spoken; mail that named none was sent now",
+  apply: (raw) => {
+    const named = ifRecord((message) => ({ when: "now", ...message }))
+    const mailed = ifRecord((session) => ({
+      ...session,
+      ...mapped(session, "mail", ifRecord((mail) => ({ ...mail, ...mapped(mail, "messages", (messages) => mapArray(messages, named)) }))),
+    }))
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "sessions", (sessions) => mapArray(sessions, mailed)),
+      })))),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+        ...entry,
+        ...mapped(entry, "session", mailed),
+      })))),
+    }
+  },
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -581,6 +621,8 @@ const LADDER: readonly StateDocumentRung[] = [
   sessionReveals,
   mailPressedBy,
   conversationKeepAlive,
+  sessionIdentityRevisions,
+  mailWhen,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

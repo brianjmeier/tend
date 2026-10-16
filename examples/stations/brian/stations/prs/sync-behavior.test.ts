@@ -22,6 +22,10 @@ import type { PrExplanation } from "./store"
 import { DEV, headOf, ME, NOW, type World } from "./testing/world"
 import type { Io } from "./lanes"
 import { NO_ITEMS } from "./lib/item-shapes"
+import { itemsPath, publishItems } from "./lib/published-items"
+import { prsPath, readPrs } from "./lib/published-prs"
+import { projectPeerGuidance } from "./lib/projects/peer-guidance"
+import { R16_DRIVES_WORK } from "../../testing/r16-fence"
 
 test("a review the reviewer holds waits for Post, whatever the switch", async () => {
   const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: 1, requestedReviewers: [ME] }] })
@@ -57,6 +61,8 @@ test("queued work remains Pending until launch and failed launch restores its pr
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
     backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    backlogStation: "backlog",
+    sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
@@ -90,6 +96,8 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
     backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    backlogStation: "backlog",
+    sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
@@ -115,6 +123,8 @@ test("a prs.json an older Tend wrote without a rules ledger is refused with the 
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "prs.json" },
     backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    backlogStation: "backlog",
+    sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async (path) => path === "prs.json" ? text : null, write: async () => {} },
@@ -190,6 +200,40 @@ test("a PR on a bare branch files under the ticket whose builder opened it, in t
     { project: "Inbox", headed: false, prs: [2] },
     { project: null, headed: false, prs: [3] },
   ])
+})
+
+test("a fixer on a PR whose ticket is in a project is shown its project's other sessions and the fence; a fixer on a PR in no project is not", async () => {
+  const world: World = {
+    backlog: { source: "backlog", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "namer", name: "Worker namer" }], tickets: [{ key: "THE-4932", project: "namer" }] } },
+    prs: [{ number: 1, author: ME, ci: "failing", branch: "brian/the-4932-namer" }, { number: 2, author: ME, ci: "failing", branch: "brian/tidy-docs" }],
+  }
+  const tend = await tendOf(world)
+  await tend.tick()
+  await tend.press.fix(1)
+  await tend.press.fix(2)
+  await tend.tick()
+  const goals = new Map(tend.happened.flatMap((event) => (event.kind === "started" ? [[event.pr, event.goal] as const] : [])))
+  expect(goals.get(1)).toContain(projectPeerGuidance("backlog"))
+  expect(goals.get(1)).not.toMatch(R16_DRIVES_WORK)
+  expect(goals.get(2)).toBeDefined()
+  expect(goals.get(2)).not.toContain("## Your project's other sessions")
+})
+
+test("a PR whose session wears a project ref files under that project, over its branch's ticket; a PR nobody works files by its ticket", async () => {
+  const index = { prefixes: ["THE"], projects: [{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }], tickets: [{ key: "THE-4932", project: "namer" }, { key: "THE-80", project: "inbox" }] }
+  const world: World = {
+    backlog: { source: "backlog", publishedAt: 0, items: [], index },
+    refs: { "fixer-1": [{ kind: "ticket", id: "THE-4932" }, { kind: "project", id: "inbox" }], "fixer-3": [{ kind: "project", id: "inbox" }] },
+    prs: [
+      { number: 1, author: ME, branch: "brian/the-4932-namer", remembered: { session: { id: "fixer-1", state: "resting", role: "fix" } } },
+      { number: 2, author: ME, branch: "brian/the-4932-stamp" },
+      { number: 3, author: ME, branch: "frontline-c3d4", remembered: { session: { id: "fixer-3", state: "resting", role: "fix" } } },
+    ],
+  }
+  const tend = await tendOf(world)
+  await tend.tick()
+  const projectOf = new Map(Object.values(tend.cells()).flat().flatMap((cell) => cell.prs.map((pr) => [pr, cell.project] as const)))
+  expect([1, 2, 3].map((pr) => projectOf.get(pr))).toEqual(["Inbox", "Worker namer", "Inbox"])
 })
 
 test("the explain action takes only a PR and returns current work and opening moves without writes", async () => {
@@ -314,6 +358,65 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", text: "look at the flake" })
     const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0, flakeFiling: null }, settings.me)
     expect(brief.endsWith("\nswift-heron says: look at the flake")).toBe(true)
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+})
+
+test("each GitHub read publishes the open pull requests as drawn, each with its ticket, the project its row files under, its state dot and plate word, beside the station and when it read, for Backlog's project desk to read without asking GitHub again", async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-published-")))
+  try {
+    let now = Date.parse(NOW)
+    const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+    await publishItems(itemsPath(environment, "backlog"), { source: "Linear · THE", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }], tickets: [{ key: "THE-1", project: "p-namer" }] } })
+    const world: World = { prs: [{ number: 1, author: ME, ci: "failing", branch: "brian/the-1-namer" }] }
+    const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+    const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
+      if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
+      return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [nodeOf(world.prs![0]!, world, now, now - 60_000)], pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+    } }) } }
+    const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+    world.me = settings.me
+    await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
+    await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
+    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+    const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+    const draws: PrsDraw[] = []
+    const tend = { sessions: conversationTestKit().sessions, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }) }, draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null } as unknown as StationProps
+    expect(await readPrs(prsPath(environment, "prs"))).toEqual({ kind: "unpublished" })
+    await station.loop!.run(tend, ctx)
+    const row = draws.at(-1)!.rows[0]!
+    const published = (readAt: number) => ({ kind: "published" as const, published: { station: "prs", readAt: new Date(readAt).toISOString(), prs: [{ number: 1, title: row.title, url: row.url, ticket: "THE-1", project: "p-namer", state: row.state, word: row.plateLabel }] } })
+    const firstRead = Date.parse(NOW)
+    expect(await readPrs(prsPath(environment, "prs"))).toEqual(published(firstRead))
+    now += 10 * 60_000
+    await station.loop!.run(tend, ctx)
+    expect(await readPrs(prsPath(environment, "prs"))).toEqual(published(now))
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+})
+
+test("a session moved into PRs wearing a ticket of a project is stamped with it on arrival, every ref kept; the PRs lead and a session on no ticket are left as they are", async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-arrival-")))
+  try {
+    const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+    await publishItems(itemsPath(environment, "backlog"), { source: "Linear · THE", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }], tickets: [{ key: "THE-1", project: "p-namer" }] } })
+    const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+    const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), { now: () => 100, environment, sleep: async () => {}, random: () => 0 })
+    const kit = conversationTestKit()
+    const tend = { sessions: kit.sessions } as unknown as Tend<PrsDraw, WorkerCard>
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], asked: [], fallback: null } as unknown as StationProps
+    const arrive = async (refs: { kind: string; id: string }[]) => {
+      const { id } = await kit.sessions.spawn({ displayName: "Moved in", refs, conversation: { keepAlive: false } })
+      await station.arrival!.run(tend, { id, displayName: "Moved in", refs, alive: true }, ctx)
+      return kit.get(id).refs
+    }
+    const namer = { kind: "project", id: "p-namer", target: { station: "backlog", desk: "project:p-namer" } }
+    expect(await arrive([{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#7" }])).toEqual([{ kind: "ticket", id: "THE-1", target: { station: "backlog", desk: "THE-1" } }, { kind: "pr", id: "#7" }, namer])
+    expect(await arrive([{ kind: "pr", id: "#7" }])).toEqual([{ kind: "pr", id: "#7" }])
+    expect(await arrive([{ kind: "prs-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }])).toEqual([{ kind: "prs-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }])
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }

@@ -217,9 +217,10 @@ adapter can vary; they are not themselves a measure of depth.
   crash left beside the document.
 - `apps/daemon/src/state/mail-tail.ts` — what a conversation's mailbox
   keeps once its mail is spoken: every message not yet spoken, and of the
-  spoken ones only the newest `MAIL_SETTLED_KEPT` (8) within
-  `MAIL_SETTLED_KEPT_BYTES` (32 KiB, never fewer than one); `bytes` counts
-  what is kept. Mail delivery applies it each time it records how far mail
+  spoken ones only a newest tail, never fewer than one: `MAIL_TAIL` (8
+  within 32 KiB), or `MAIL_TAIL_WITH_REFS` (64 within 128 KiB) for a
+  session that carries any ref, so the mail among a ref keeps its history
+  (ADR 2026-10-15 mail among a ref); `bytes` counts what is kept. Mail delivery applies it each time it records how far mail
   was spoken, and the writer applies it once at open. A session that is not
   a conversation reads its own mail through `sessions.messages`, so its
   mailbox is never trimmed.
@@ -387,12 +388,14 @@ chunking or an absent `Content-Length` does not bypass the budget.
 
 The stream and every read are open to socket holders — the socket is
 user-private — with mail the one deliberate exception: a call carrying a
-session credential reads only that session's own inbox, and naming another
-is refused. That is not secrecy against the user, who holds the socket; it
+session credential reads only that session's own inbox through
+`sessions.messages` and `sessions.await`, and naming another is refused. The
+one widening is `sessions.mailAmong`, which answers the mail between the
+sessions that share a ref the caller carries. That is not secrecy against the user, who holds the socket; it
 is the guarantee that an agent never reads as someone else. Authorship on
 `sessions.send` is stamped from the same verified credential and never from
-the body, and so is its metadata: the wire refuses `tags`, and `delivery` is
-required. `ProcedureExecutionContext` is what carries that: the resolved
+the body, and so is its metadata: the wire refuses `tags`, and `delivery` and
+`when` are required. `ProcedureExecutionContext` is what carries that: the resolved
 `caller` (user or agent, with its session and station) and the caller's
 `AbortSignal`, so a bounded `sessions.await` ends when its request does
 rather than outliving it.
@@ -978,6 +981,19 @@ badge, or mailbox composer. The durable mailbox and its public
 `sessions.send`, `sessions.messages`, and `sessions.await` operations remain
 available to trusted stations, agents, and authorized callers under their
 existing scopes. The optional `to: user` addressee remains durable metadata.
+
+**Peers by shared ref.** `sessions.peers({ref})` lists every session on the
+daemon carrying a ref with the same kind and id — standing anywhere or
+archived, never unlisted — and an agent reads a peer's transcript without a
+grant. An agent asks only with a ref it carries; station code with a ref one of
+its sessions carries, or one a listed session points at it through
+`target.station`. `apps/daemon/src/sessions/session-peers.ts` owns the
+equality and the reach; core never reads a kind
+([peers by shared ref](adr/2026-10-15-peers-by-shared-ref.md)).
+`sessions.mailAmong({ref, before, limit})`, with the same reach, pages the
+mail those sessions sent one another, read from their mailboxes: both ends
+carrying the ref, newest page first, oldest first within it, at most 32 to a
+page ([mail among a ref](adr/2026-10-15-mail-among-a-ref.md)).
 
 **Messages in the transcript.** A delivered coordination message rides the
 program's transcript as words, because words are the only thing an agent hears;

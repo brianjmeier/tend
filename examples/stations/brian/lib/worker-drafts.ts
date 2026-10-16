@@ -7,6 +7,7 @@ import { isOpenDraft, isSpoken } from "./draft-session";
 import { quietly } from "./errors";
 import { inSeries } from "./in-series";
 import { wordsOf } from "./lead";
+import { renamedTo, renameSession, subtitled, type Renaming } from "./session-identity";
 import { goalTitle } from "./text";
 import { slotFromDisplayName, workerIdentity } from "./worker-identity";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
@@ -24,7 +25,8 @@ export interface DraftTend {
 		revive(id: string, options: { then: "words" }): Promise<unknown>;
 		show(id: string): Promise<void>;
 		keepAlive(id: string, keepAlive: boolean): Promise<void>;
-		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
+		identity: Renaming["identity"];
+		rename: Renaming["rename"];
 		transcript(input: { id: string }): Promise<{ items: readonly ConversationTranscriptRow[] }>;
 	};
 }
@@ -106,7 +108,7 @@ export const createWorkerDrafts = ({
 		const entry = await draftOf(sessionId);
 		if (entry === undefined) return false;
 		const goal = validGoal(words.trim() === "" ? DRAFT_GOAL : words.trim());
-		await tend.sessions.rename(sessionId, { displayName: boundedDisplayName(workerIdentity(entry.slot), goalTitle(goal)), subtitle: goal });
+		await renameSession(tend.sessions, sessionId, (identity) => subtitled(goal)(renamedTo(boundedDisplayName(workerIdentity(entry.slot), goalTitle(goal)))(identity)));
 		await tend.sessions.show(sessionId);
 		await tend.sessions.keepAlive(sessionId, false);
 		await roster.patch(entry.slot, (held) => {

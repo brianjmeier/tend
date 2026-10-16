@@ -1,5 +1,5 @@
 
-import type { AssigneeChoice, Clause, CycleChoice, Filter, Status } from "./contract"
+import type { AssigneeChoice, Clause, CycleChoice, Filter, ProjectChoice, Status } from "./contract"
 
 export type LinearFilter = Record<string, unknown>
 export type StateOfStatus = readonly { id: string; status: Status }[]
@@ -24,7 +24,14 @@ const cycleClause = (choice: CycleChoice): LinearFilter[] =>
 const statusClause = (statuses: readonly Status[], states: StateOfStatus): LinearFilter[] =>
   statuses.length === 0 ? [] : [{ state: { id: { in: states.filter((state) => statuses.includes(state.status)).map((state) => state.id) } } }]
 
-const projectClause = (projects: readonly string[]): LinearFilter[] => (projects.length === 0 ? [] : [{ project: { name: { in: [...projects] } } }])
+const isNamed = (choice: ProjectChoice): choice is string => typeof choice === "string"
+
+const projectClause = (projects: readonly ProjectChoice[]): LinearFilter[] => {
+  const names = projects.filter(isNamed)
+  const ids = projects.flatMap((choice) => (isNamed(choice) ? [] : [choice.id]))
+  const asked: LinearFilter[] = [...(names.length === 0 ? [] : [{ project: { name: { in: names } } }]), ...(ids.length === 0 ? [] : [{ project: { id: { in: ids } } }])]
+  return asked.length < 2 ? asked : [{ or: asked }]
+}
 
 const facetsOf = (clause: Clause, states: StateOfStatus): LinearFilter[] => [
   ...assigneeClause(clause.assignee),

@@ -150,6 +150,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
   const session: SessionRecord = {
     id: "sess-a1",
     callsign: "called-sess-a1",
+    identityRevision: 0,
     displayName: "PR #15",
     alive: false,
     machine: "local",

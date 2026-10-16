@@ -283,7 +283,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			await tend.sessions.move(session, io.home);
 			const owner = standing.record.owner;
 			await stays.depart(tend, owner, standing.node.id, session, outcome, endedBy(session, outcome));
-			await tend.sessions.send({ id: owner, body: `${session} left "${standing.node.title}": ${outcome}`, delivery: "queue", tags: ["left"], requestId: `left-${session}-${io.newId()}` });
+			await tend.sessions.send({ id: owner, body: `${session} left "${standing.node.title}": ${outcome}`, delivery: "queue", when: "now", tags: ["left"], requestId: `left-${session}-${io.newId()}` });
 			return { home: io.home };
 		},
 	};

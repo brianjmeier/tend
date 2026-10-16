@@ -56,7 +56,7 @@ export class MachineUpdating extends MachineUnavailable {
 }
 
 const READS_WHILE_UPDATING: ReadonlySet<string> = new Set([
-  "sessions.messages", "sessions.await", "sessions.transcript", "sessions.agentInfo", "sessions.programs", "sessions.archived",
+  "sessions.messages", "sessions.await", "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived",
   "board.read", "board.comments.list", "boards.archived", "boards.present", "boards.absent",
   "requests.list", "stations.programs", "stations.models", "stations.source", "stations.history",
   "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",

@@ -21,6 +21,7 @@ import { installMachineFileLinkPort } from "../platform/machine-file-links"
 import type { ConversationAskRequest, ConversationItem, ProgramDescription } from "../../../tend/src/index"
 import { SessionSurface } from "./SessionSurface"
 import { Ask } from "./Transcript"
+import { MailAimsContext, mailAims, type MailAims } from "./mail-aim"
 import { ClockContext, makeMinuteClock, MINUTE_MS, type Clock } from "../shell/clock"
 import { MachineRecoveryProvider, type MachineRecovery } from "../shell/machine-recovery"
 import { manualTimers } from "../shell/manual-timers.test-support"
@@ -39,6 +40,7 @@ const render = (element: ReactNode) => renderWithClock(element, testClock({ star
 const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSession => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: "Extract Sprint",
   alive,
   machine,
@@ -168,7 +170,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"]; recovery?: MachineRecovery } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"]; recovery?: MachineRecovery; aims?: MailAims } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: [] as string[], mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
@@ -199,7 +201,8 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   }
   const surface = options.aliveToggle === true ? <Surface /> : surfaceFor(home)
   const recovered = options.recovery === undefined ? surface : <MachineRecoveryProvider value={options.recovery}>{surface}</MachineRecoveryProvider>
-  const element = options.clock === undefined ? recovered : <ClockContext.Provider value={options.clock}>{recovered}</ClockContext.Provider>
+  const aimed = options.aims === undefined ? recovered : <MailAimsContext.Provider value={options.aims}>{recovered}</MailAimsContext.Provider>
+  const element = options.clock === undefined ? aimed : <ClockContext.Provider value={options.clock}>{aimed}</ClockContext.Provider>
   const clock = testClock({ startsAt: SURFACE_START })
   const { view, advance } = renderWithClock(element, clock)
   return { view, spoken, client, advanceSettled: advance, setAlive: (alive: boolean) => setAlive(alive), remount: () => renderWithClock(element, clock).view }
@@ -739,8 +742,8 @@ describe("the composer", () => {
   })
 
   test("@ completes another session's callsign from the board: the list narrows as you type, Enter puts @callsign in the draft, Esc closes it", async () => {
-    const otter = { ...session("w-otter"), callsign: "amber-otter", displayName: "Fix the registry" }
-    const heron = { ...session("w-heron"), callsign: "quiet-heron", displayName: "Docs pass" }
+    const otter = { ...session("w-otter"), callsign: "amber-otter", identityRevision: 0, displayName: "Fix the registry" }
+    const heron = { ...session("w-heron"), callsign: "quiet-heron", identityRevision: 0, displayName: "Docs pass" }
     const { view, spoken } = mount({ status: "idle", items: [] }, { also: [otter, heron] })
     await ready(view)
     const box = field(view)
@@ -830,6 +833,34 @@ describe("the composer", () => {
       expect(row.querySelector("[data-said-provenance]")!.textContent).toBe("via workers/reply · workers/brief · message 2")
       fireEvent.click(toggle)
       expect(row.querySelector("[data-folded-body]")).toBeNull()
+    })
+
+    test("a transcript aimed at a message brings that letter into view, open, and spends the aim", async () => {
+      const scrolled: string[] = []
+      const scrollIntoView = HTMLElement.prototype.scrollIntoView
+      HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { scrolled.push(this.dataset.mailRevision ?? "") }
+      try {
+        const earlier = { letters: [{ ...mail.letters[0]!, mail: { ...mail.letters[0]!.mail, revision: 1 }, content: { kind: "words" as const, body: "Earlier words." } }] }
+        const aims = mailAims()
+        aims.aimAt("s1", 2)
+        const { view } = mount({ status: "idle", items: [{ item: user("[tend mail] earlier"), cursor: "c1", said: earlier }, { item: user(framed), cursor: "c2", said: mail }, say("On it.")] }, { also: [lead], onOpenSession: () => {}, aims })
+        const row = await shown(view, '[data-mail-revision="2"]')
+        await waitFor(() => expect(scrolled).toEqual(["2"]))
+        expect(row.querySelector("[data-folded-body]")!.textContent).toContain("Then run every gate and report back.")
+        expect(view.container.querySelector('[data-mail-revision="1"] [data-folded-body]')).toBeNull()
+        expect(aims.aimOf("s1")).toBeNull()
+      } finally {
+        HTMLElement.prototype.scrollIntoView = scrollIntoView
+      }
+    })
+
+    test("an aim at a letter the transcript never shows is spent once there is nothing earlier, and nothing opens", async () => {
+      const aims = mailAims()
+      aims.aimAt("s1", 9)
+      const { view } = mount({ status: "idle", items: [{ item: user(framed), cursor: "c2", said: mail }] }, { also: [lead], onOpenSession: () => {}, aims })
+      await shown(view, '[data-mail-revision="2"]')
+      await waitFor(() => expect(aims.aimOf("s1")).toBeNull())
+      expect(view.container.querySelector("[data-folded-body]")).toBeNull()
     })
 
     test("the sender opens its own session and leaves the row folded", async () => {
@@ -2609,6 +2640,21 @@ test("the earlier button reads an actual older page and prepends its messages", 
   await view.findByText("history-0")
   expect(queries).toEqual([{ read: "older", cursor: "older-cursor" }])
   expect(view.getByText("history-29")).toBeDefined()
+})
+
+test("a transcript aimed at a message on an older page reads earlier pages until the letter is drawn, then opens it", async () => {
+  const letter = { letters: [{ from: { kind: "session" as const, name: "called-s2" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words" as const, body: "The payload moved to ISO dates." } }] }
+  const older = paged(0, 20, "older")
+  const queries: unknown[] = []
+  const aims = mailAims()
+  aims.aimAt("s1", 4)
+  const { view } = mount(paged(20, 30), { aims, transcript: async (_id, query) => {
+    queries.push(query)
+    return { ...older, items: older.items.map((entry, at) => (at === 3 ? { ...entry, said: letter } : entry)), held: true }
+  } })
+  await waitFor(() => expect(view.container.querySelector('[data-mail-revision="4"] [data-folded-body]')?.textContent).toContain("The payload moved to ISO dates."))
+  expect(queries).toEqual([{ read: "older", cursor: "older-cursor" }])
+  expect(aims.aimOf("s1")).toBeNull()
 })
 
 test("a deferred draft is explicit and cannot be edited as a truncated draft", async () => {

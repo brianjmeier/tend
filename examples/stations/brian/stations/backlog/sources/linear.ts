@@ -2,13 +2,14 @@
 import { boundedLine, CONTROLS, isRecord, isTimestamp, opt, stringOrNull } from "../lib/decode"
 import type { IndexProject, TicketIndex } from "../lib/item-shapes"
 import { runJson, type ManagedCommandRunner } from "../lib/managed-command"
-import { TicketNotFound, type Draft, type Facets, type Filter, type Patch, type Priority, type Status, type Ticket, type TicketComment, type TicketSource } from "./contract"
+import { TicketNotFound, type Draft, type Facets, type Filter, type Patch, type Priority, type Status, type Ticket, type TicketComment, type TicketGlance, type TicketSource, type TicketStanding } from "./contract"
 import { filterOf } from "./linear-filter"
 
 export type LinearOptions = {
   runner: ManagedCommandRunner
   team: string
   now: () => number
+  log: (line: string) => void
 }
 
 export const TEAM_FACTS_TTL_MS = 60 * 60 * 1_000
@@ -18,7 +19,7 @@ export const INDEX_AT_MOST = 5_000
 export const COMMENTS_PER_TICKET = 50
 export const SEARCH_LIMIT = 20
 
-const ISSUE_FIELDS = `id identifier title description url updatedAt priority trashed
+const ISSUE_FIELDS = `id identifier title description url updatedAt priority sortOrder trashed
       project { id name }
       parent { identifier }
       assignee { id isMe displayName }
@@ -45,6 +46,13 @@ export const SEARCH_QUERY = `query BacklogSearch($term: String!, $filter: IssueF
 export const INDEX_QUERY = `query BacklogIndex($filter: IssueFilter!, $after: String) {
   issues(filter: $filter, first: 250, after: $after) {
     nodes { identifier project { id name } }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
+export const PROJECT_TICKETS_QUERY = `query BacklogProjectTickets($filter: IssueFilter!, $after: String) {
+  issues(filter: $filter, first: 100, after: $after) {
+    nodes { identifier title url priority sortOrder state { name type } cycle { number } }
     pageInfo { hasNextPage endCursor }
   }
 }`
@@ -131,6 +139,7 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
   if (!isRecord(node) || !boundedLine(node.id, 64) || !boundedLine(node.identifier, 32) || !boundedLine(node.title, 500) || !isTimestamp(node.updatedAt) || !isRecord(node.state)) return invalid()
   const { state } = node
   if (typeof state.type !== "string" || typeof state.name !== "string") return invalid()
+  if (typeof node.sortOrder !== "number") return invalid()
   const status = statusOf(state.type, state.name)
   const priority = priorityOf(node.priority)
   const project = isRecord(node.project) ? decodeProject(node.project) : null
@@ -154,6 +163,7 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
       status,
       state: state.name,
       cycle,
+      sortOrder: node.sortOrder,
       blockedBy: blockersOf(node),
       assignee,
       updatedAt: node.updatedAt,
@@ -164,6 +174,22 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
 }
 
 export const decodeTicket = (node: unknown): Ticket => decodeIssue(node).ticket
+
+export const decodeGlance = (node: unknown): TicketGlance => {
+  if (!isRecord(node) || !boundedLine(node.identifier, 32) || !boundedLine(node.title, 500) || !isRecord(node.state) || typeof node.sortOrder !== "number") return invalid()
+  const { state } = node
+  if (typeof state.type !== "string" || typeof state.name !== "string") return invalid()
+  const status = statusOf(state.type, state.name)
+  const priority = priorityOf(node.priority)
+  const cycle = cycleOf(node)
+  if (status === undefined || priority === undefined || cycle === undefined) return invalid()
+  return { id: node.identifier, title: node.title, url: typeof node.url === "string" ? node.url : null, priority, status, state: state.name, cycle, sortOrder: node.sortOrder }
+}
+
+const STANDING_FILTER: Readonly<Record<TicketStanding, Record<string, unknown>>> = {
+  open: { state: { type: { nin: CLOSED_TYPES } } },
+  closed: { state: { type: { in: CLOSED_TYPES } } },
+}
 
 export type TeamState = { id: string; name: string; type: string; status: Status; position: number }
 /** `cycleIds` names each cycle by its number, as an update writes it; a project is found among the facets' projects. */
@@ -218,18 +244,18 @@ export const decodeTeam = (data: unknown): TeamFacts => {
   }
 }
 
-type Indexed = { key: string; project: IndexProject }
+type Indexed = { key: string; project: IndexProject | null }
 
 const decodeIndexed = (node: unknown): Indexed[] => {
   if (!isRecord(node) || !boundedLine(node.identifier, 32)) return invalid()
-  return node.project === null || node.project === undefined ? [] : [{ key: node.identifier, project: decodeProject(node.project) }]
+  return [{ key: node.identifier, project: node.project === null || node.project === undefined ? null : decodeProject(node.project) }]
 }
 
 /** The team's open projects in Linear's order lead; a closed project a recent ticket names follows, as first seen. */
 export const indexOf = (key: string, open: Facets["projects"], indexed: readonly Indexed[]): TicketIndex => {
   const projects = new Map(open.map((project) => [project.id, project]))
-  for (const { project } of indexed) if (!projects.has(project.id)) projects.set(project.id, project)
-  const tickets = new Map(indexed.map((ticket) => [ticket.key, ticket.project.id]))
+  for (const { project } of indexed) if (project !== null && !projects.has(project.id)) projects.set(project.id, project)
+  const tickets = new Map(indexed.map((ticket) => [ticket.key, ticket.project?.id ?? null]))
   return { prefixes: [key], projects: [...projects.values()], tickets: [...tickets].map(([ticket, project]) => ({ key: ticket, project })) }
 }
 
@@ -268,19 +294,33 @@ export const stateFor = (states: readonly TeamState[], status: Status, team: str
   return state
 }
 
+const refusedErrorsOf = (stdout: string): unknown[] | null => {
+  try {
+    const parsed: unknown = JSON.parse(stdout)
+    return isRecord(parsed) && Array.isArray(parsed.errors) ? parsed.errors : null
+  } catch {
+    return null
+  }
+}
+
 const messageOf = (errors: unknown[]): string =>
   errors.map((error) => (isRecord(error) && typeof error.message === "string" ? error.message : "an unnamed error")).join("; ")
 const isNotFound = (error: unknown) => isRecord(error) && typeof error.message === "string" && error.message.startsWith("Entity not found")
 const refusalOf = (errors: unknown[]): Error =>
   errors.length > 0 && errors.every(isNotFound) ? new TicketNotFound(`Linear refused: ${messageOf(errors)}`) : new Error(`Linear refused: ${messageOf(errors)}`)
 
-export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource => {
+export const linearSource = ({ runner, team, now, log }: LinearOptions): TicketSource => {
   const uuids = new Map<string, string>()
   let facts: { readAt: number; team: TeamFacts } | null = null
   let indexed: { readAt: number; index: TicketIndex } | null = null
+  let wasCapped = false
 
   const api = async (query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> => {
-    const parsed = await runJson(runner, ["linear", "api", query, "--variables-json", JSON.stringify(variables)])
+    const argv = ["linear", "api", query, "--variables-json", JSON.stringify(variables)]
+    const run = await runner.run(argv)
+    const refused = run.exitCode === 0 ? null : refusedErrorsOf(run.stdout)
+    if (refused !== null) throw refusalOf(refused)
+    const parsed = await runJson({ run: async () => run }, argv)
     if (!isRecord(parsed)) return invalid()
     if (Array.isArray(parsed.errors)) throw refusalOf(parsed.errors)
     return isRecord(parsed.data) ? parsed.data : invalid()
@@ -340,16 +380,25 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     return tickets
   }
 
-  /** Read again past five minutes: open tickets and those closed in the last thirty days, each with a project. */
+  /** Read again past five minutes: open tickets and those closed in the last thirty days, each with its project or none. */
   const index = async (): Promise<TicketIndex> => {
     if (indexed !== null && now() - indexed.readAt < INDEX_TTL_MS) return indexed.index
     const { key, facets } = await teamFacts()
     const since = new Date(now() - RECENTLY_CLOSED_MS).toISOString()
-    const filter = { team: { key: { eq: team } }, project: { null: false }, or: [{ state: { type: { nin: CLOSED_TYPES } } }, { completedAt: { gte: since } }, { canceledAt: { gte: since } }] }
+    const filter = { team: { key: { eq: team } }, or: [{ state: { type: { nin: CLOSED_TYPES } } }, { completedAt: { gte: since } }, { canceledAt: { gte: since } }] }
     const found: Indexed[] = []
     await pages(INDEX_QUERY, filter, (node) => { found.push(...decodeIndexed(node)) }, () => found.length >= INDEX_AT_MOST)
+    const capped = found.length >= INDEX_AT_MOST
+    if (capped && !wasCapped) log(`Linear's index of team ${team} reached its cap of ${INDEX_AT_MOST} open or lately closed tickets; a ticket past it is filed by no project until fewer stand.`)
+    wasCapped = capped
     indexed = { readAt: now(), index: indexOf(key, facets.projects, found.slice(0, INDEX_AT_MOST)) }
     return indexed.index
+  }
+
+  const projectTickets = async (project: string, standing: TicketStanding): Promise<TicketGlance[]> => {
+    const found: TicketGlance[] = []
+    await pages(PROJECT_TICKETS_QUERY, { team: { key: { eq: team } }, project: { id: { eq: project } }, ...STANDING_FILTER[standing] }, (node) => { found.push(decodeGlance(node)) })
+    return found
   }
 
   const search = async (words: string): Promise<Ticket[]> => {
@@ -427,6 +476,7 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     list,
     read,
     search,
+    projectTickets,
     facets: async () => (await teamFacts()).facets,
     index,
     comment,

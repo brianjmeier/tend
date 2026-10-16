@@ -29,6 +29,7 @@ const world = async () => {
   const session: SessionRecord = {
     id: "s1",
     callsign: "quiet-otter",
+    identityRevision: 0,
     displayName: "Worker",
     alive: true,
     machine: "local",

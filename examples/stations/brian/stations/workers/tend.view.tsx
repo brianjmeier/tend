@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
 	Banner,
 	CarryGhost,
@@ -53,8 +53,9 @@ import {
 	type WorkerRow,
 } from "./view-model-rows";
 import { toggled, useFolds } from "./lib/folds";
-import { ATTENTION_LABEL, type InboxCell, type Project } from "./lib/inbox";
-import { ProjectGroup, projectFoldOf } from "./lib/project-fold";
+import { ATTENTION_LABEL } from "./lib/inbox";
+import { projectCellKey, type Project } from "./lib/projects";
+import { isProjectCellOpen, ProjectCellRows } from "./lib/projects/group";
 
 export { Desk, conversation } from "./desk";
 
@@ -171,13 +172,8 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 	const [folded, togglePlate] = useFolds<string>(`tend.workers.${station.id}.plates.v1`, [ATTENTION_LABEL.idle]);
 	const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 	const [projectFolds, toggleProject] = useFolds<string>(`tend.workers.${station.id}.projects.v1`);
-	const projectFold = (cell: InboxCell<WorkerRow>): string | null => (cell.headed && cell.project !== null ? projectFoldOf(cell.rows[0]!.attention, cell.project) : null);
-	const isCellOpen = (cell: InboxCell<WorkerRow>): boolean => {
-		const fold = projectFold(cell);
-		return fold === null || !projectFolds.has(fold);
-	};
 	const shownRows = (plate: WorkerPlate): readonly WorkerRow[] =>
-		plate.cells === undefined ? plate.rows : plate.cells.flatMap((cell) => (isCellOpen(cell) ? cell.rows.map(({ item }) => item) : []));
+		plate.cells === undefined ? plate.rows : plate.cells.flatMap((cell) => (isProjectCellOpen(cell.rows[0]!.attention, cell, projectFolds) ? cell.rows.map(({ item }) => item) : []));
 	const rename = useSessionRename(sessions);
 	const screen = useMemo(() => workersScreen(draw, sessions), [draw, sessions]);
 	const now = Math.floor(useNow() / 60_000) * 60_000;
@@ -608,15 +604,11 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 										) : null}
 									</div>
 								)}
-								{!open ? null : plate.cells === undefined ? plate.rows.map((row) => withMetaClick(row, <Row {...rowProps(row, false, zone)} />)) : plate.cells.map((cell) => {
-									const lines = cell.rows.map(({ item: row }) => withMetaClick(row, <Row {...rowProps(row, false, zone, cell.headed ? null : cell.project)} />));
-									const fold = projectFold(cell);
-									return fold !== null && cell.project !== null ? (
-										<ProjectGroup key={cell.project.id} project={cell.project} attention={cell.rows[0]!.attention} count={cell.rows.length} open={isCellOpen(cell)} onToggle={() => toggleProject(fold)}>
-											{lines}
-										</ProjectGroup>
-									) : <Fragment key={cell.project?.id ?? ""}>{lines}</Fragment>;
-								})}
+								{!open ? null : plate.cells === undefined ? plate.rows.map((row) => withMetaClick(row, <Row {...rowProps(row, false, zone)} />)) : plate.cells.map((cell, place) => (
+									<ProjectCellRows key={projectCellKey(cell, place)} cell={cell} scope={cell.rows[0]!.attention} folds={projectFolds} onToggle={toggleProject}>
+										{cell.rows.map(({ item: row }) => withMetaClick(row, <Row {...rowProps(row, false, zone, cell.headed ? null : cell.project)} />))}
+									</ProjectCellRows>
+								))}
 								{
 }
 								{open && zone !== undefined && carry.insertAtEnd(zone) ? <DropLine /> : null}

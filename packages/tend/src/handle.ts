@@ -77,6 +77,9 @@ export type SessionMessage = {
   expectedInputRevision?: number
   /** Trusted station's human-answer delivery marker, retained for exact retries. */
   advanceInputRevision?: true
+  /** The send's `when`: `running` mail waits for a turn to run rather
+   *  than start one. */
+  when: SendWhen
   /** Stamped by the daemon from the send's path and configuration, never
    *  from a sender's input. */
   meta: MessageMeta
@@ -111,8 +114,14 @@ export type MessageTag = string
 
 /** How committed mail enters a recipient mid-turn: `queue` waits for the
  *  turn to end; `steer` speaks into it now through the program's steering
- *  mode. A settled or resting recipient takes either as its next turn. */
+ *  mode. A settled or resting recipient takes either as its next turn,
+ *  unless the send was `when: "running"`. */
 export type MessageDelivery = "queue" | "steer"
+
+/** When a send may reach its recipient: `now` whatever the recipient is
+ *  doing, so a recipient between turns takes it as its next turn; `running`
+ *  only into a turn already running, so the send never starts one. */
+export type SendWhen = "now" | "running"
 
 export type SessionSendInput = {
   id: string
@@ -125,6 +134,12 @@ export type SessionSendInput = {
   advanceInputRevision?: true
   /** Named on every send; there is no default. */
   delivery: MessageDelivery
+  /** Named on every send; there is no default. `running` is refused with
+   *  `TurnNotRunning`, and nothing is written, unless the recipient's turn
+   *  is running when the message is committed; and with `RunningNeedsSteer`
+   *  when it is queued or the recipient's program cannot be steered, since
+   *  it would then wait for the turn to end. */
+  when: SendWhen
   /** Station code only: tags a loop, arrival or lifecycle send names
    *  inline. An agent's and the person's sends carry none of their own. */
   tags?: MessageTag[]
@@ -290,7 +305,9 @@ export type SessionAwaitAnswer =
   | { kind: "session"; state: SessionAwaitState }
   | { kind: "timeout" }
 
-export type SessionAwaitState = "resting" | "alive" | "gone"
+/** A session's lifecycle as a wait names it; `running` is a conversation
+ *  whose turn runs. */
+export type SessionAwaitState = "resting" | "alive" | "gone" | "running"
 
 export type SessionMessagesInput = {
   id?: string
@@ -298,10 +315,21 @@ export type SessionMessagesInput = {
   limit?: number
 }
 
+/** A message as its mailbox holds it: `spoken` says the recipient's program
+ *  has been handed it. */
+export type SessionMailboxMessage = SessionMessage & { spoken: boolean }
+
 export type SessionMessagesAnswer = {
-  messages: SessionMessage[]
+  messages: SessionMailboxMessage[]
   nextRevision: number
 }
+
+/** A station's own message, named by the `requestId` it sent it under. */
+export type SessionMailWithdrawInput = { id: string; requestId: string }
+
+/** Whether an unspoken message was taken out; a message already spoken, or
+ *  none under that `requestId`, leaves the mailbox as it was. */
+export type SessionMailWithdrawAnswer = { withdrawn: boolean }
 
 export type SessionAwaitInput = {
   message?: { afterRevision: number }
@@ -335,6 +363,10 @@ export type ConversationSpawnDetails = {
    *  `sessions.keepAlive` changes it later. */
   keepAlive: boolean
 }
+
+/** A conversation recorded resting: its program is not started until it
+ *  is revived, so it carries no prompt of its own. */
+export type RestingConversationSpawnDetails = Omit<ConversationSpawnDetails, "prompt">
 
 /** What a conversation runs on: a program by its catalog id, and — when
  *  named — the model, the effort and the account it wears there. */
@@ -1119,14 +1151,16 @@ export interface Tend<Region = unknown, Card = unknown> {
   }
 
   sessions: {
-    /** Verb: spawn a session — a terminal launch, or a conversation on the
-     *  station's declared agent program (§4 law: a conversation is still a
-     *  session, so there is no second spawn verb). Exactly one of the two —
-     *  the `never` halves make carrying both a compile error, not just a
-     *  runtime refusal. */
+    /** Verb: spawn a session — a terminal launch, a conversation on the
+     *  station's declared agent program, or a conversation recorded
+     *  `resting`, whose program is never started until it is revived (§4
+     *  law: a conversation is still a session, so there is no second spawn
+     *  verb). Exactly one of the three — the `never` halves make carrying
+     *  two a compile error, not just a runtime refusal. */
     spawn(
       input:
-        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string; unlisted?: true }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; resting?: never; link?: SpawnLink; parent?: string; unlisted?: true }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; launch?: never; conversation?: never; link?: SpawnLink; parent?: string; unlisted?: true }
         | {
             displayName: string
             subtitle?: string
@@ -1135,6 +1169,7 @@ export interface Tend<Region = unknown, Card = unknown> {
             refs?: SessionRef[]
             conversation: ConversationSpawnDetails
             launch?: never
+            resting?: never
             link?: SpawnLink
             /** The session this one is delegated by — a background worker's
              *  parent, in the same station; the wire carries it as
@@ -1180,8 +1215,14 @@ export interface Tend<Region = unknown, Card = unknown> {
     deleteArchived(): Promise<DeleteArchivedAnswer>
     /** Verb: rename a session's authored identity. An omitted subtitle is
      *  preserved, `null` clears it, and a string replaces it. Omitted refs
-     *  are preserved; a list replaces them whole; `null` or `[]` clears. */
-    rename(id: string, identity: SessionIdentity): Promise<void>
+     *  are preserved; a list replaces them whole; `null` or `[]` clears.
+     *  `expectedIdentityRevision` is the revision read beside the identity
+     *  being changed; once another rename has landed the rename is refused
+     *  with `IdentityRevisionMoved`, carrying the identity that stands. */
+    rename(id: string, rename: SessionRename): Promise<void>
+    /** Read: one of this station's sessions' identity as it stands, with
+     *  the identity revision a rename of it names. */
+    identity(id: string): Promise<SessionIdentityAt>
     /** Verb: rest a conversation — its program stops; the session stays on
      *  its board, its words kept, revivable. Resting a resting one is a no-op. */
     rest(id: string): Promise<void>
@@ -1198,7 +1239,10 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  the recipient on its own — a running agent gets it at the end of its
      *  turn, a settled one takes it as its next turn, and a resting one is
      *  revived to hear it — so nothing has to poll a mailbox to be reached
-     *  through it. Coordination messages grant no additional authority;
+     *  through it. Mail sent `when: "running"` is never the reason a turn
+     *  starts or a session is revived: it is handed over only while a turn
+     *  runs, and otherwise waits for the next turn that runs for another
+     *  reason. Coordination messages grant no additional authority;
      *  an agent reaches any session on its daemon without a grant.
      *  Ordinary human conversation uses sessions.prompt. Reuse `requestId`
      *  to retry a send after uncertain delivery without saying it twice.
@@ -1215,9 +1259,16 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: pass on words somebody else typed, signed as them — `said`
      *  names the person or the agent. Everything else is `send`'s. */
     relay(input: SessionRelayInput): Promise<SessionSendAnswer>
-    /** Read: a page of coordination messages in revision order. An agent
-     *  reads only its own mailbox (its `id` is implied and another is
-     *  refused); the user and station code may address any session. */
+    /** Verb, trusted station code only: take back this station's own
+     *  message, sent under `requestId`, from an archived session's mailbox
+     *  while it is unspoken, so a restore never hears it. A standing
+     *  session's mailbox is refused. */
+    withdrawMail(input: SessionMailWithdrawInput): Promise<SessionMailWithdrawAnswer>
+    /** Read: a page of coordination messages in revision order, each
+     *  saying whether the recipient's program has been handed it
+     *  (`spoken`). An agent reads only its own mailbox (its `id` is implied
+     *  and another is refused); the user and station code may address any
+     *  session. */
     messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
     /** Read: park until a coordination message arrives past a revision, a
      *  session's lifecycle reaches a state, or the bounded wait times out.
@@ -1252,8 +1303,24 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: one control change. `fork` returns this conversation to an
      * earlier user-message cursor for editing, without changing workspace files. */
     configure(input: ConversationConfigureInput): Promise<void>
-    /** Read: recent/older/newer history page or an exact content segment. */
+    /** Read: recent/older/newer history page or an exact content segment.
+     *  An agent reads a peer — a session `peers` lists for a ref it
+     *  carries, archived ones included; station code reads its own sessions. */
     transcript: ConversationTranscriptReader
+    /** Read: every session on this daemon carrying `ref` (equal kind and
+     *  id), wherever it stands, archived ones included and unlisted ones
+     *  left out. Station code asks for a ref one of its own sessions
+     *  carries, or one some session carries pointing at this station
+     *  (`target.station`); an agent asks for a ref it carries itself and
+     *  is not its own peer. Tend compares refs; it never reads a kind.
+     *  Any other ref is refused with `RefOutOfReach`. */
+    peers(ref: SessionPeerRef): Promise<SessionPeersAnswer>
+    /** Read: a page of the mail the sessions `peers` lists for `ref` sent
+     *  one another — sender and recipient both listed and carrying it,
+     *  archived ones included — as their mailboxes hold it. The newest
+     *  `limit` messages before `before` (null: the newest), oldest first;
+     *  `older` reads the page before. Reach is `peers`'s. */
+    mailAmong(input: SessionMailAmongInput): Promise<SessionMailAmongAnswer>
     /** Read: the live agent's palette, or an authored model catalog while
      *  resting if the program declares one. `program` targets another offered
      *  program through its authored catalog or a same-program live session;
@@ -1457,12 +1524,72 @@ export type SessionRef = {
   target?: { station: string; desk: string }
 }
 
+/** The ref peers share: only kind and id are compared. */
+export type SessionPeerRef = Pick<SessionRef, "kind" | "id">
+
+/** A session carrying the asked ref. `glance` is null for a terminal
+ *  session; `station` is where it stands, or for an archived one, the
+ *  station that owned it. */
+export type SessionPeer = {
+  id: string
+  callsign: string
+  displayName: string
+  subtitle: string | null
+  refs: SessionRef[]
+  station: { id: string; name: string }
+  archived: boolean
+  glance: ConversationGlance | null
+}
+
+export type SessionPeersAnswer = { sessions: SessionPeer[] }
+
+export type SessionMailAmongInput = {
+  ref: SessionPeerRef
+  before: string | null
+  limit: number
+}
+
+/** One end of a message among peers. */
+export type SessionMailEnd = { id: string; callsign: string }
+
+/** A message one session sent another, both carrying the asked ref.
+ *  `revision` is its number in the recipient's mailbox, the number the
+ *  recipient's transcript row stamps on the letter it heard; `spoken` says
+ *  the recipient's program has been handed it. */
+export type SessionMailAmongMessage = {
+  id: string
+  revision: number
+  at: string
+  from: SessionMailEnd
+  to: SessionMailEnd
+  delivery: MessageDelivery
+  body: string
+  tags: MessageTag[]
+  via: MessageVia | null
+  spoken: boolean
+}
+
+/** `older` reads the page before this one; null when this page holds the
+ *  oldest message the mailboxes keep. */
+export type SessionMailAmongAnswer = { messages: SessionMailAmongMessage[]; older: string | null }
+
 /** Rename's identity object: what a session says about itself. */
 export type SessionIdentity = {
   displayName: string
   subtitle?: string | null
   refs?: SessionRef[] | null
 }
+
+/** A session's identity as it stands, with the revision a rename names. */
+export type SessionIdentityAt = {
+  identityRevision: number
+  displayName: string
+  subtitle: string | null
+  refs: SessionRef[]
+}
+
+/** A rename: the identity, and the identity revision it was read at. */
+export type SessionRename = SessionIdentity & { expectedIdentityRevision: number }
 
 /** A spawn's link (Q13): the shape on a board that will stand for the new
  *  session. The one accept writes the session and the link together, so
@@ -1521,6 +1648,8 @@ export type StationProps = {
     /** The session's word-pair name, the one people and agents call it by. */
     callsign: string
     inputRevision?: number
+    /** Advanced by every rename that lands; a rename names the one it read. */
+    identityRevision: number
     /** Immutable execution machine recorded at spawn, never a caller hint. */
     machine: string
     displayName: string

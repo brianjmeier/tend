@@ -1,5 +1,6 @@
 import { decodeConversationReadFailure } from "../../../protocol/src/conversation-pages"
 import { decodeStationRefusal } from "../../../protocol/src/station-refusals"
+import { decodeIdentityRevisionMoved } from "../../../protocol/src/identity-revision-wire"
 import { MACHINE_UNAVAILABLE_CODE, TransientFailure } from "../../../protocol/src/connection-state"
 import { STREAM_OBJECT_ACCEPT, isStreamObjectContentType } from "../../../protocol/src/stream-objects"
 import { decodeStreamObjectBytes, STREAM_INPUT_MAX_BYTES } from "../../../protocol/src/stream-objects"
@@ -292,14 +293,16 @@ export const createPageTendClient = (
       }
       let message = `${name} refused (${response.status})`
       let code: string | undefined
+      let moved: unknown
       try {
-        const parsed = JSON.parse(text) as { error?: { message?: string; code?: string } }
+        const parsed = JSON.parse(text) as { error?: { message?: string; code?: string; moved?: unknown } }
         if (typeof parsed.error?.message === "string") message = parsed.error.message
         if (typeof parsed.error?.code === "string") code = parsed.error.code
+        moved = parsed.error?.moved
       } catch {
       }
       if (response.status >= 500 || code === MACHINE_UNAVAILABLE_CODE) throw new TransientFailure(message)
-      throw decodeConversationReadFailure(code, message) ?? decodeStationRefusal(code, message) ?? new Error(message)
+      throw decodeIdentityRevisionMoved(code, moved) ?? decodeConversationReadFailure(code, message) ?? decodeStationRefusal(code, message) ?? new Error(message)
     }
     return text === "" ? {} : (JSON.parse(text) as unknown)
   }

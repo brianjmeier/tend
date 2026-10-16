@@ -142,3 +142,16 @@ long gone. Both now keep a bounded history.
 
 This replaces "there is no fixed lifetime count or document-size ceiling on
 past calls or grants" above. Each read page and input stays bounded.
+
+## Amendment 2026-10-15: peers by shared ref
+
+An agent lists the sessions that carry a ref it carries (`sessions.peers`) and
+reads their transcripts (`sessions.transcript`) without a grant. Both are base
+reach; the procedure admits only the peers `sessions.peers` lists for a ref
+the caller carries (equal kind and id, archived ones included, unlisted ones
+never), and no grant widens either. See
+[peers by shared ref](2026-10-15-peers-by-shared-ref.md).
+
+The same agents read the mail those sessions sent one another
+(`sessions.mailAmong`), as base reach under the same rule. See
+[mail among a ref](2026-10-15-mail-among-a-ref.md).

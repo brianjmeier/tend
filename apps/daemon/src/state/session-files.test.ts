@@ -20,6 +20,7 @@ afterEach(async () => { await runtime.dispose() })
 const conversation = (id: string, closed: readonly string[] = []): SessionRecord => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: id,
   alive: true,
   machine: "local",

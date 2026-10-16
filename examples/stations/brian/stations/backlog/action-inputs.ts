@@ -10,7 +10,7 @@ export const clauseInput = {
     assignee: { type: "string", optional: true, description: "me, anyone, unassigned, or a member's id." },
     cycle: { type: "string", optional: true, description: "current, next, previous, any, or a cycle number." },
     status: { type: "array", items: { type: "string", enum: ["triage", "backlog", "prioritized", "inProgress", "inReview", "done"] }, optional: true },
-    project: { type: "string", optional: true },
+    project: { type: "string", optional: true, description: "A project's id, or its name." },
   },
 } as const
 export const filtersInput = { clauses: { type: "array", items: clauseInput, description: "The clauses, OR-ed; each an AND of its facets." } } as const
@@ -34,6 +34,7 @@ export const patchInput = {
     },
   },
 } as const
+export const noteInput = { ticket: { type: "string", description: "The ticket's id, as the source names it: THE-4335." }, body: { type: "string", description: "The note, in markdown: what you learned that changes this ticket." } } as const
 export const searchInput = { words: { type: "string", description: "What to search for: a few words from the title or the body." } } as const
 export const commentInput = { ...idInput, text: { type: "string", description: "The comment, in markdown." }, ...holdInput } as const
 export const createInput = {
@@ -60,3 +61,7 @@ export const writeSpecInput = {
   priority: { type: "string", optional: true, enum: ["urgent", "high", "medium", "low", "none"] },
   spec: { type: "string", description: "The spec the person agreed, in markdown: it goes onto the ticket as a comment, and a builder reads it as the plan." },
 } as const
+const projectInput = { project: { type: "string", description: "The project's id, as its project ref and desk name it." } } as const
+export const projectDeskInput = { ...projectInput, tickets: { type: "string", enum: ["cached", "fresh"], description: "cached: the project's tickets as Backlog read them in the last five minutes. fresh: read from the source now, for the person; an agent is served cached." } } as const
+export const projectThreadInput = { ...projectInput, before: { type: "string", description: "The `older` cursor of the page read last." } } as const
+export const projectLeadInput = { ...projectInput, words: { type: "string", description: "The person's words to the project's lead." } } as const

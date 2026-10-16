@@ -1,7 +1,7 @@
 
 import { delegations, type Standing } from "./lib/delegate-requests"
 import type { RequestPass } from "./lib/request-pass"
-import type { RosterEntry, WorkerLaunchRef } from "./lib/worker-roster"
+import type { RosterEntry } from "./lib/worker-roster"
 import type { Builders } from "./lanes"
 import type { Report, Session, WornRef } from "./memory"
 import { managedDefaultBranch, type ManagedRepositories, type ManagedRepository } from "./lib/managed-workspaces"
@@ -9,7 +9,6 @@ import { managedDefaultBranch, type ManagedRepositories, type ManagedRepository 
 type BuilderWorld = {
   pass: () => RequestPass
   workers: string
-  me: string
   entries: () => Promise<readonly RosterEntry[]>
   repository: ManagedRepository
   catalog: ManagedRepositories
@@ -21,8 +20,6 @@ const isDone = (entry: RosterEntry) => entry.done !== undefined || entry.outcome
 const isNamed = (entry: RosterEntry): entry is RosterEntry & { sessionId: string } => entry.sessionId !== undefined && !isGone(entry)
 
 const requestIdOf = (ticket: string, now: number, assignmentId: string) => `start-${ticket.toLowerCase()}-${now.toString(36)}-a${assignmentId}`
-
-export const withTarget = (ref: WornRef, station: string): WorkerLaunchRef => ({ ...ref, target: { station, desk: ref.id } })
 
 type Read = { session: Session; failed: string | null } | null
 
@@ -51,7 +48,7 @@ export const buildersOf = (world: BuilderWorld) => {
     delegate: async ({ ticket, goal, instruction, refs, assignmentId }) => {
       const now = world.now()
       const id = requestIdOf(ticket, now, assignmentId)
-      await asked.open(world.pass(), id, { role: "frontline", goal, ...(instruction === null ? {} : { instruction }), refs: refs.map((ref) => withTarget(ref, world.me)), workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
+      await asked.open(world.pass(), id, { role: "frontline", goal, ...(instruction === null ? {} : { instruction }), refs, workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
       return sessionOf(id, id, true, now)
     },
   }

@@ -10,8 +10,8 @@ import { sessionVerbs, tabCloseVerbs, type SessionMenuFacts, type SessionVerbId,
 import { addVerbOf, stationIcon, primaryActionOf, sessionState } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
-  deskTab,
   pageTab,
+  rowTargetTab,
   sessionDeskTab,
   SETTINGS_TAB,
 } from "./tab-id"
@@ -111,7 +111,7 @@ const authoredRowOfTab = (
   if (search === undefined) return undefined
   for (const section of search) {
     for (const row of section.rows) {
-      const target = "session" in row.target ? sessionDeskTab(station.id, row.target.session) : deskTab(station.id, row.target.desk)
+      const target = rowTargetTab(station.id, row.target)
       if (target === tab) return row
     }
   }
@@ -251,7 +251,7 @@ export const paletteSections = (
         ...(keywords.length === 0 ? {} : { keywords }),
         ...("preview" in row ? { preview: row.preview } : {}),
         ...(row.state === undefined ? {} : { state: row.state }),
-        run: { kind: "open", tab: "session" in row.target ? sessionDeskTab(station.id, row.target.session) : deskTab(station.id, row.target.desk) },
+        run: { kind: "open", tab: rowTargetTab(station.id, row.target) },
         })
       }),
     })))
