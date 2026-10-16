@@ -124,10 +124,10 @@ branch builds it.
 on the Mac. Adding "spawn on machine X" to core would make placement a core
 decision; the station's own machine already decides it.
 
-**Removal.** Once G2 lands, delete `stations.repair`, `repairBrief`,
-`station-repair.ts` and both Fix presses. Keep what `repairBrief` does for
-*settings refusals*: that is Configure's job (`needsSetup`), not a fix, and
-moves to the Configure press rather than dying with repair.
+**Removal (done).** `stations.repair`, `repairBrief`, `station-repair.ts`,
+the repair program and both Fix presses are gone. A settings refusal wears its
+own frame, `settings-refused`, whose recovery is Configure; no station lends a
+press to it.
 
 ## The brief
 

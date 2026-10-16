@@ -764,7 +764,7 @@ export function Shell({
     openSessionNow(wanted.id, wanted.how, wanted.at, wanted.compose)
   }, [sessionsById, openSessionNow])
   const openSessionIn = (sessionId: string, stationId: string) => {
-    if (!sessionsByIdRef.current.has(sessionId)) openTab(pageTab(stationId), "replace", undefined)
+    if (!sessionsByIdRef.current.has(sessionId)) openTab(pageTab(stationId), "replace")
     openSessionNow(sessionId, "replace", undefined)
   }
   const closeTab = useCallback(

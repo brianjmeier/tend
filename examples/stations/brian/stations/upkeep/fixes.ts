@@ -1,6 +1,6 @@
-import { FRAME_KINDS, frameTraitOf, type StationHealth, type StationHealthListing } from "tend"
+import { FRAME_KINDS, FRAME_TRAITS, type StationHealth, type StationHealthListing } from "tend"
 
-import { isOpen, type FixPhase } from "./fix-phase"
+import { FIX_PHASES, isOpen, type FixPhase } from "./fix-phase"
 import { isInstant, isRecord, isString } from "./lib/decode"
 import { engineFor } from "./lib/rules-engine/table"
 
@@ -35,7 +35,7 @@ export const EMPTY_BOOK: FixBook = { next: 1, fixes: [] }
 
 export const FIX_HOLD_MS = 10 * 60 * 1000
 
-const CODE_FAILURES: readonly string[] = FRAME_KINDS.filter((kind) => frameTraitOf(kind)?.failure === "code")
+const CODE_FAILURES: readonly string[] = FRAME_KINDS.filter((kind) => FRAME_TRAITS[kind].failure === "code")
 
 export const failureOf = (station: StationHealth): Failure | null => {
   const first = CODE_FAILURES.flatMap((kind) => station.conditions.filter((condition) => condition.kind === kind))[0]
@@ -173,8 +173,7 @@ const textOrNull = (value: unknown): string | null => value === null ? null : te
 const instant = (value: unknown): number => isInstant(value) ? value : refused()
 const instantOrNull = (value: unknown): number | null => value === null ? null : instant(value)
 const list = (value: unknown): readonly unknown[] => Array.isArray(value) ? value : refused()
-const PHASES: readonly FixPhase[] = ["fixing", "waiting", "watching", "healthy", "failed-again", "needs-you", "let-go"]
-const phaseOf = (value: unknown): FixPhase => PHASES.includes(value as FixPhase) ? value as FixPhase : refused()
+const phaseOf = (value: unknown): FixPhase => (FIX_PHASES as readonly unknown[]).includes(value) ? value as FixPhase : refused()
 
 const decodeFailure = (value: unknown): Failure => {
   const failure = record(value)

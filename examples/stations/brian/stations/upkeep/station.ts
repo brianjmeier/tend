@@ -1,4 +1,4 @@
-import { local, OWN_ACCOUNT, skillNameOf, type ActionProps, type InferActionInput, type LogGroup, type LogGroupListing, type ReportListing, type StationHealth, type StationHealthListing, type StationProps, type Tend } from "tend"
+import { local, OWN_ACCOUNT, skillNameOf, type ActionProps, type InferActionInput, type LogGroup, type LogGroupListing, type ReportListing, type StationHealthListing, type StationProps, type Tend } from "tend"
 import { agentProgramsFor, withSkills } from "tend/agents"
 import { zellij } from "tend/terminals"
 
@@ -7,6 +7,7 @@ import { afterHealth, cannotFix, decodeBook, EMPTY_BOOK, encodeBook, failingStat
 import { changeOf, landFixFrom, type LandingIo } from "./landing"
 import { titled } from "./lib/action-titles"
 import { agentSessionOf } from "./lib/caller"
+import { messageOf } from "./lib/errors"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import type { ManagedCommandHost, ManagedCommandRunner } from "./lib/managed-command"
@@ -176,7 +177,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         })
         return worker.sessionId
       } catch (error) {
-        failures.push(`${pickLabel(pick)}: ${error instanceof Error ? error.message : String(error)}`)
+        failures.push(`${pickLabel(pick)}: ${messageOf(error)}`)
       }
     }
     throw new Error(`No uplifter could start — ${failures.join("; ")}`)
@@ -270,8 +271,10 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   }
 
   const startFixer = async (tend: UpkeepTend, ctx: StationProps, fix: Fix): Promise<{ id: string }> => {
-    const history = await tend.stations.history({ stationId: fix.stationId, limit: HISTORY_SHOWN })
-    const read = await tend.logs.groups().catch((): LogGroupListing => ({ hosts: [], unreachable: [] }))
+    const [history, read] = await Promise.all([
+      tend.stations.history({ stationId: fix.stationId, limit: HISTORY_SHOWN }),
+      tend.logs.groups().catch((): LogGroupListing => ({ hosts: [], unreachable: [] })),
+    ])
     const trouble = read.hosts.filter((host) => host.machine === fix.machine).flatMap((host) => host.groups.filter((group) => mentions(group, fix.stationId)))
     const session = await delegateOnLadder(tend, ctx, fixBrief(fix, settings.setup, { history: history.changes, groups: trouble }), settings.setup.repository)
     await updateBook((standing) => ({ book: withFixer(standing, fix.id, session), value: null }))
@@ -280,9 +283,12 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     return { id: session }
   }
 
-  const openFix = async (tend: UpkeepTend, station: StationHealth, machine: string): Promise<Fix> => {
-    const standing = openFixOf(await loadBook(), station.stationId, machine)
+  const openFix = async (tend: UpkeepTend, failingId: string, machine: string): Promise<Fix> => {
+    const standing = openFixOf(await loadBook(), failingId, machine)
     if (standing !== null) return standing
+    health = await tend.stations.health()
+    const station = stationOn(health, machine, failingId)
+    if (station === null) throw new Error(`No station ${failingId} runs on ${machine}.`)
     const failure = failureOf(station)
     if (failure === null) throw new Error(`${station.title} on ${machine} is not failing.`)
     const source = await tend.stations.source({ stationId: station.stationId })
@@ -495,11 +501,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         input: fixInput, access: "user",
         run: async (tend, input: InferActionInput<typeof fixInput>, ctx: ActionProps) => {
           if (input.stationId === stationId) throw new Error("Upkeep does not fix itself: press Restart, or start a Worker on it.")
-          const read = await (tend as UpkeepTend).stations.health()
-          health = read
-          const station = stationOn(read, input.machine, input.stationId)
-          if (station === null) throw new Error(`No station ${input.stationId} runs on ${input.machine}.`)
-          const fix = await openFix(tend as UpkeepTend, station, input.machine)
+          const fix = await openFix(tend as UpkeepTend, input.stationId, input.machine)
           const provided = await fixerOf(tend as UpkeepTend, ctx, fix.id)
           await draw(tend)
           return { fix: fix.id, session: provided.id, open: { session: provided.id } }

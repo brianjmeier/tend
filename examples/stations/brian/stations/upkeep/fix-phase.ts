@@ -1,4 +1,6 @@
-export type FixPhase = "fixing" | "waiting" | "watching" | "healthy" | "failed-again" | "needs-you" | "let-go"
+export const FIX_PHASES = ["fixing", "waiting", "watching", "healthy", "failed-again", "needs-you", "let-go"] as const
+
+export type FixPhase = (typeof FIX_PHASES)[number]
 
 const CLOSED_PHASES: readonly FixPhase[] = ["healthy", "let-go"]
 

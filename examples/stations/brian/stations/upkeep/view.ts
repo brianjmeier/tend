@@ -176,7 +176,6 @@ export const STATION_NEEDS: readonly StationPhase[] = ["failing", "needs-you"]
 
 const CLOSED_KEPT = 5
 
-
 const landingMeta = (fix: Fix): string[] => {
   const landing = fix.landings.at(-1)
   if (landing === undefined) return []

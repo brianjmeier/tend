@@ -2,6 +2,7 @@ import { join } from "node:path"
 import type { StationChangeMessage, StationLoadInput, StationLoadReceipt } from "tend"
 
 import type { ManagedCommandResult } from "./lib/managed-command"
+import { messageOf } from "./lib/errors"
 import { clip, goalTitle } from "./lib/text"
 import type { Fix, Landing, Recorded } from "./fixes"
 import type { Setup } from "./settings"
@@ -134,8 +135,7 @@ export const landFixFrom = async (io: LandingIo, setup: Setup, fix: Fix, clone: 
     operation: { kind: "replace", expectedStationId: fix.stationId, expectedSourceDigest: fix.expectedSourceDigest },
     change,
   }).catch((error: unknown) => {
-    const said = error instanceof Error ? error.message : String(error)
-    throw new Error(`Tend refused the landing: ${said} When the station's source moved since you started, take the new source into your clone, re-apply your change, and call landFix again.`)
+    throw new Error(`Tend refused the landing: ${messageOf(error)} When the station's source moved since you started, take the new source into your clone, re-apply your change, and call landFix again.`)
   })
   const recorded = await recordInSetup(live, target, change, parent)
   return { at: io.now(), summary: change.subject, sourceDigest: receipt.sourceDigest, fingerprint: receipt.activation.fingerprint, recorded }

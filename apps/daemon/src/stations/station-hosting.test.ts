@@ -66,8 +66,7 @@ import {
   type RemoteMachineGateway,
 } from "../machines/remote-stations"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
-import { createSessionHost, type ConversationCustody, type SessionHost } from "../sessions/session-host"
-import type { PromptVoice } from "../conversations/conversation-host"
+import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
