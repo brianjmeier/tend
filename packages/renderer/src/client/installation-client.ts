@@ -2,7 +2,7 @@ import { decodeDeleteArchivedReceipt, unreachableReceipt } from "../../../protoc
 import { collectInstallationArchiveClaims, createInstallationArchiveCache, createInstallationView, INSTALLATION_READS_WHILE_UPDATING, installationProcedureTarget, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationOwner } from "../../../protocol/src/installation-view"
 import { isRecord } from "../../../protocol/src/wire-vocabulary"
 import { duplicateSessionMessage, duplicateStationMessage, type WireMachineUpdate, type WireSnapshot } from "../../../protocol/src/board-snapshot"
-import { machineUpdatingRefusal, type ConnectionState } from "../../../protocol/src/connection-state"
+import { machineUpdatingRefusal, TransientFailure, type ConnectionState } from "../../../protocol/src/connection-state"
 import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/station-view-surface"
 import { standingOfUpdate, type MachineSettling, type RemoteSnapshotMachine, type RemoteSnapshotStream } from "../../../protocol/src/snapshot-merge"
 import type { TendBoardSnapshot, TendClientPort, TendClientState, TendSettings } from "../../../protocol/src/client"
@@ -73,7 +73,7 @@ export const createInstallationTendClient = (options: {
   const refuseWhileUpdating = (owner: InstallationOwner, name: string): void => {
     if (owner.kind !== "machine" || INSTALLATION_READS_WHILE_UPDATING.has(name)) return
     const update = homeUpdates.get(owner.machineId)
-    if (update?.phase === "updating") throw new Error(machineUpdatingRefusal(update.label, update.to))
+    if (update?.phase === "updating") throw new TransientFailure(machineUpdatingRefusal(update.label, update.to))
   }
   const prefetchArchives = (): void => {
     if (stopped || prefetchQueued) return

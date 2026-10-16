@@ -2,8 +2,9 @@ import { expect, test } from "bun:test"
 import { createFakeTendClient, type TendBoardSnapshot } from "../../../protocol/src/client"
 import type { PageTendClient } from "./page-client"
 import { createInstallationTendClient } from "./installation-client"
-import { createRideOut } from "../../../protocol/src/ride-out"
+import { createRideOut, SustainedAway } from "../../../protocol/src/ride-out"
 import { testClock } from "../../../protocol/src/test-clock"
+import { UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
 
 const immediate = createRideOut({ clock: testClock({ startsAt: 0 }), mintInvocationId: () => "inv" })
 
@@ -115,24 +116,32 @@ test("an action naming a station no machine serves is refused before any client 
   await client.stop()
 })
 
-test("a peer HOME says is updating keeps its rows under HOME's words, and a press there gets the desktop's refusal without reaching the peer", async () => {
+test("a peer HOME says is updating keeps its rows under HOME's words, and a press there rides the update out as on the desktop, never reaching the peer until it ends", async () => {
   const updating = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "updating" as const }] }
   const home = source(updating), peer = source(snapshot("workers"))
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  const clock = testClock({ startsAt: 0 })
+  const client = createInstallationTendClient({ rideOut: createRideOut({ clock, mintInvocationId: () => "inv" }), machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
   const workers = () => client.getState().snapshot?.stations.find(station => station.id === "workers")
+  const pressed = () => peer.calls.filter(call => call !== "sessions.archived:{}" && call !== "sessions.transcript:{\"id\":\"workers-session\"}")
   expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
-  await expect(client.dispatchAction("workers", "run", {})).rejects.toThrow(new Error("dev-brian is updating to alpha.86"))
+  const away = client.dispatchAction("workers", "run", {})
+  await clock.advance(UNREACHABLE_AFTER_MS)
+  await expect(away).rejects.toThrow(new SustainedAway("dev-brian is updating to alpha.86"))
+  expect(pressed()).toEqual([])
   await client.chat.transcript("workers-session")
   peer.publish({ status: "unavailable", settings, snapshot: snapshot("workers"), issue: { code: "daemon-unavailable", message: "restarting" } })
   expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
   expect(workers()?.sessions.map(session => session.id)).toEqual(["workers-session"])
-  await expect(client.dispatchAction("workers", "run", {})).rejects.toThrow(new Error("dev-brian is updating to alpha.86"))
+  const riding = client.dispatchAction("workers", "run", {})
+  await clock.advance(1_000)
+  expect(pressed()).toEqual([])
   peer.publish({ status: "ready", settings, snapshot: { ...snapshot("workers"), revision: 2 } })
   home.publish({ status: "ready", settings, snapshot: { ...snapshot("tunnels"), revision: 3 } })
   expect(workers()?.frame).toBeNull()
-  await client.dispatchAction("workers", "run", {})
-  expect(peer.calls.filter(call => call !== "sessions.archived:{}")).toEqual(["sessions.transcript:{\"id\":\"workers-session\"}", "actions.workers.run:{\"invocationId\":\"inv\"}"])
+  await clock.advance(2_000)
+  await riding
+  expect(pressed()).toEqual(["actions.workers.run:{\"invocationId\":\"inv\"}"])
   await client.stop()
 })
 

@@ -1273,12 +1273,7 @@ an adoption 60 s (`REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS`,
 passes fails as `RemoteDaemonNotReady` — still `MachineUnavailable` to the
 supervisor, with the typed reason `daemon-not-running` (CS-03) — with the
 bound and the remote daemon log's last 40 lines in its message and in the
-daemon log. The one-time D037 maintenance cutover
-(`remote-maintenance-cutover.ts`) restores availability when any step after
-the legacy stop fails — a fresh provisioner deployment, which brings back the
-legacy daemon while the authority probe still says legacy and starts the
-persistent service once the migration has published — and reports the
-primary cause joined by a failed restore.
+daemon log.
 A wrong identity after start invokes the exact failed-start cleanup.
 
 Post-health artifact GC remains inside that transaction lock. It validates the
@@ -1353,7 +1348,8 @@ own link: HOME's phone snapshot carries `machineUpdates`, one entry per peer
 HOME is updating or settling, with its `phase`. While the phase is `updating`
 the phone's installation client freezes that peer's rows under the same frame
 and refuses the same procedures with the same sentence before the peer is
-asked; while it is `settling` the peer takes calls and the phone counts the
+asked, as a transient failure a press rides out as it does on the desktop;
+while it is `settling` the peer takes calls and the phone counts the
 peer's own building rows into the same `loading N of M` words. HOME's word holds only while HOME is reachable: when
 HOME's link drops, the phone forgets every `machineUpdates` entry and each peer
 stands on its own link again.
@@ -1912,8 +1908,7 @@ pipe whose backlog either way passes `ROUTE_PIPE_BACKLOG_BOUND` (two request
 frames, about 29 MiB) is closed (`4413`) and the endpoint is told
 `pipe-close`. The endpoint counts its own unacknowledged bytes toward the
 phone as held, so the sealed door's 4 MiB send ceiling and 30 s stall cutoff
-pace an answer end to end and a well-behaved home never meets the bound. A
-direct LAN door ignores a phone's acknowledgements.
+pace an answer end to end and a well-behaved home never meets the bound.
 
 **Admission.** A sealed door closes a pipe that has not sealed within
 `SEAL_OPEN_DEADLINE_MS` (10 s), and a sealed pipe that has not opened an
