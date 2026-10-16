@@ -345,7 +345,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
     for (const id of [...heldNotes.keys()].filter((held) => !pending.some((request) => request.id === held) && !notes.isAtWork(held))) heldNotes.delete(id)
     await forgetAnsweredNotes(pass)
-    await noteHearings.keep(new Set([...pending.map((request) => request.id), ...notes.atWork()]))
+    await noteHearings.keep(async () => new Set([...(await pass.tend.requests.list({ stationId })).requests.filter((request) => request.kind === TICKET_NOTE && request.outcome.state === "pending").map((request) => request.id), ...notes.atWork()]))
   }
   const noted = (standing: NoteStanding) => {
     if (standing.kind === "pending") return { outcome: "pending", why: `Backlog keeps the note and tries again on its next pass: ${standing.why}` }

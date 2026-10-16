@@ -11,7 +11,7 @@ export type NoteHearings = {
   readonly sent: (id: string, sessionId: string) => Promise<void>
   readonly heard: (id: string, sessionId: string) => Promise<void>
   readonly withdrawn: (id: string, sessionId: string) => Promise<void>
-  readonly keep: (ids: ReadonlySet<string>) => Promise<void>
+  readonly keep: (standing: () => Promise<ReadonlySet<string>>) => Promise<void>
 }
 
 const HEARINGS_VERSION = 1 as const
@@ -47,10 +47,10 @@ export const noteHearingsFile = (path: string): NoteHearings => {
     turn = done.catch(() => undefined)
     return done
   }
-  const change = (next: (file: HearingsFile) => HearingsFile | null) => inTurn(async () => {
-    const changed = next(await read())
+  const save = async (changed: HearingsFile | null) => {
     if (changed !== null) await saveDurableFile<HearingsFile>(path, changed)
-  })
+  }
+  const change = (next: (file: HearingsFile) => HearingsFile | null) => inTurn(async () => save(next(await read())))
   const mark = (side: keyof Entry) => (id: string, sessionId: string) => change((file) => {
     const entry = file.notes[id] ?? EMPTY
     if (entry[side].includes(sessionId)) return null
@@ -68,9 +68,13 @@ export const noteHearingsFile = (path: string): NoteHearings => {
       if (!entry.sent.includes(sessionId)) return null
       return { ...file, notes: { ...file.notes, [id]: { ...entry, sent: entry.sent.filter((sent) => sent !== sessionId) } } }
     }),
-    keep: (ids) => change((file) => {
-      const kept = Object.entries(file.notes).filter(([id]) => ids.has(id))
-      return kept.length === Object.keys(file.notes).length ? null : { ...file, notes: Object.fromEntries(kept) }
+    keep: (standing) => inTurn(async () => {
+      const file = await read()
+      const held = Object.entries(file.notes)
+      if (held.length === 0) return
+      const ids = await standing()
+      const kept = held.filter(([id]) => ids.has(id))
+      await save(kept.length === held.length ? null : { ...file, notes: Object.fromEntries(kept) })
     }),
   }
 }
