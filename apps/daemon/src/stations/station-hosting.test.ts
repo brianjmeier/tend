@@ -8581,4 +8581,59 @@ export default defineStation({
       ])
     })
   })
+
+  const stoppedLeaky = async () => {
+    const seam: { leakOnStart: boolean; contain: (reason: unknown) => boolean } = { leakOnStart: false, contain: () => false }
+    const slots = globalThis as unknown as Record<symbol, unknown>
+    slots[Symbol.for(SEAM)] = seam
+    restores.push(() => { delete slots[Symbol.for(SEAM)] })
+    const world = await openWorld()
+    seam.contain = (reason) => world.host.containFailure(reason)
+    const directory = await writeStationDirectory(world.stationsRoot, "leaky", leakingStation)
+    await world.host.tick()
+    await eventually(() => { expect(stationsOf(world.writer).find((station) => station.id === "leaky")?.conditions).toEqual([]) })
+    seam.leakOnStart = true
+    await world.host.invokeAction("leaky", "leak", {})
+    await eventually(() => { expect(stationsOf(world.writer).find((station) => station.id === "leaky")?.conditions.map((condition) => condition.kind)).toEqual(["stopped-after-failure"]) })
+    return { ...world, directory, seam }
+  }
+
+  test("a stopped station's source can still be read and replaced, so a fix lands on it and runs", async () => {
+    const { host, writer, stationsRoot, stateDirectory } = await stoppedLeaky()
+    const loads = createTestStationLoads({ runtime, stationsRoot, stateDirectory, hosting: host })
+    const read = await loads.source({ stationId: "leaky" })
+    expect(read.destinationName).toBe("leaky")
+    const fixed = join(realpathSync(await temporary.create("tend-hosting-fixed-")), "leaky")
+    await mkdir(fixed, { recursive: true })
+    await writeFile(join(fixed, "tend.station.ts"), leakingStation.replace('title: "Leaky"', 'title: "Leaky fixed"'))
+    const landed = await loads.load({ kind: "user" }, {
+      requestId: "fix-leaky", source: { machine: "local", directory: fixed }, destinationName: "leaky",
+      operation: { kind: "replace", expectedStationId: "leaky", expectedSourceDigest: read.sourceDigest },
+      change: { subject: "Stop leaking on start" },
+    })
+    expect(landed).toMatchObject({ stationId: "leaky", activation: { machine: "local" } })
+    await eventually(() => {
+      const record = stationsOf(writer).find((station) => station.id === "leaky")
+      expect(record?.title).toBe("Leaky fixed")
+      expect(record?.conditions).toEqual([])
+    })
+  })
+
+  test("a source change starts a stopped station again on the new version, which has its own restart to spend", async () => {
+    const { host, writer, directory } = await stoppedLeaky()
+    await writeFile(join(directory, "tend.station.ts"), leakingStation.replace('title: "Leaky"', 'title: "Leaky two"'))
+    await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS)
+    await eventually(() => {
+      const record = stationsOf(writer).find((station) => station.id === "leaky")
+      expect(record?.title).toBe("Leaky two")
+      expect(record?.conditions).toEqual([])
+    })
+    await host.invokeAction("leaky", "leak", {})
+    await eventually(() => {
+      expect(stationsOf(writer).find((station) => station.id === "leaky")?.conditions).toEqual([
+        { kind: "restarted-after-failure", detail: expect.stringContaining("The first failure.") },
+      ])
+    })
+  })
 })

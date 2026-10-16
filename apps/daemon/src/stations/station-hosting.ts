@@ -2405,6 +2405,7 @@ export const startStationHosting = (options: {
   }
 
   const handlingFailure = new Set<Activation>()
+  const heldStationId = (state: DirectoryState): string | undefined => state.activation?.config.id ?? state.stoppedAfterFailure?.stationId
   const restartedAfterFailure = new WeakSet<StationConfig>()
   const versionOf = (activation: Activation): ReadyVersion => Object.freeze({
     versionFingerprint: activation.versionFingerprint,
@@ -3273,7 +3274,7 @@ export const startStationHosting = (options: {
       const held = directories.get(directoryName)
       if (held !== undefined && held.origin === "native") return { status: "rejected", reason: "native" }
       const remoteOwner = options.remoteStations?.publicationOwnershipForSource?.(directoryName)
-      if (directories.get(directoryName)?.activation?.config.id !== expectedStationId && remoteOwner?.stationId !== expectedStationId) return { status: "rejected", reason: "expected-station" }
+      if ((held === undefined ? undefined : heldStationId(held)) !== expectedStationId && remoteOwner?.stationId !== expectedStationId) return { status: "rejected", reason: "expected-station" }
       if (remoteOwner && !isSameDirectory(remoteOwner.sourceDirectory, join(realpathSync(stationsRoot), directoryName))) return { status: "rejected", reason: "ownership" }
       if (!remoteOwner && (options.remoteStations?.ownershipForSource(directoryName) !== undefined || durableOwnershipClaims.some(claim => claim.sourceName === directoryName))) return { status: "rejected", reason: "ownership" }
       const parent = filesystem.openRoot(realpathSync(stationsRoot))
@@ -3697,7 +3698,7 @@ export const startStationHosting = (options: {
       assertHostingOpen()
       if (machineId !== "local") return { status: "unavailable", reason: "only the configuration owner reads a station's source" }
       const directoryName =
-        [...directories].find(([, state]) => state.activation?.config.id === stationId || state.delegatedStationId === stationId)?.[0] ??
+        [...directories].find(([, state]) => heldStationId(state) === stationId || state.delegatedStationId === stationId)?.[0] ??
         options.remoteStations?.ownershipClaims().find(claim => claim.stationId === stationId)?.sourceName ??
         durableOwnershipClaims.find(claim => claim.stationId === stationId)?.sourceName
       if (directoryName === undefined) return { status: "unavailable", reason: `no running station "${stationId}"` }
@@ -3982,7 +3983,7 @@ export const startStationHosting = (options: {
       const oldActivation = existing.activation
       const oldRemote = options.remoteStations?.publicationOwnershipForSource?.(directoryName)
       if (oldRemote && (!isSameDirectory(oldRemote.sourceDirectory, existing.directory) || !options.remoteStations?.retirePublication)) reject("ownership", "the previous execution host cannot be retired")
-      if (oldActivation?.config.id !== expectedStationId &&
+      if (heldStationId(existing) !== expectedStationId &&
           oldRemote?.stationId !== expectedStationId &&
           !(recovery?.layout === "exchanged" && oldRemote?.stationId === generation.config.id && oldRemote.fingerprint === generation.fingerprints.whole) &&
           !(recovery !== undefined && retainedReceipt !== undefined && oldActivation?.config.id === generation.config.id &&
