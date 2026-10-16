@@ -34,9 +34,9 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     const stranger = await expectOk(world, "sessions.spawn", { stationId: "answerer", displayName: "Elsewhere", launch })
     const tokenOf = (id: string) => sessionById(world, id).token
 
-    await expectOk(world, "sessions.send", { id: spec.id, body: "THE-2 assumes the old schema", delivery: "steer", when: "now" }, tokenOf(builder.id))
-    await expectOk(world, "sessions.send", { id: builder.id, body: "revised, thanks", delivery: "queue", when: "now" }, tokenOf(spec.id))
-    await expectOk(world, "sessions.send", { id: spec.id, body: "not on the project", delivery: "queue", when: "now" }, tokenOf(stranger.id))
+    await expectOk(world, "sessions.send", { requestId: "schema-note", id: spec.id, body: "THE-2 assumes the old schema", delivery: "steer", when: "now" }, tokenOf(builder.id))
+    await expectOk(world, "sessions.send", { requestId: "revised-reply", id: builder.id, body: "revised, thanks", delivery: "queue", when: "now" }, tokenOf(spec.id))
+    await expectOk(world, "sessions.send", { requestId: "stranger-note", id: spec.id, body: "not on the project", delivery: "queue", when: "now" }, tokenOf(stranger.id))
 
     const ask = { ref: { kind: "project", id: "p-thread" }, before: null, limit: 32 }
     const thread = await expectOk(world, "sessions.mailAmong", ask, tokenOf(spec.id))
@@ -61,7 +61,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
     const found = await expectOk(world, "sessions.peers", { ref: { kind: "project", id: "p-lead" } }, tokenOf(builder.id))
     expect(found.sessions).toMatchObject([{ id: lead.id, station: { id: "answerer" } }])
-    await expectOk(world, "sessions.send", { id: builder.id, body: "the payload moved to ISO dates", delivery: "steer", when: "now" }, tokenOf(lead.id))
+    await expectOk(world, "sessions.send", { requestId: "lead-note", id: builder.id, body: "the payload moved to ISO dates", delivery: "steer", when: "now" }, tokenOf(lead.id))
     const thread = await expectOk(world, "sessions.mailAmong", { ref: { kind: "project", id: "p-lead" }, before: null, limit: 32 }, tokenOf(builder.id))
     expect(thread.messages).toEqual([expect.objectContaining({ from: { id: lead.id, callsign: expect.any(String) }, to: { id: builder.id, callsign: expect.any(String) }, body: "the payload moved to ISO dates" })])
   }, TEST_TIMEOUT_MS)
