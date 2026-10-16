@@ -77,6 +77,21 @@ describe("hearing station health", () => {
     expect(most).toBe(1)
   })
 
+  test("a change whose health reads the same as the last run heard runs nothing, so a run that moves its own frame cannot loop", async () => {
+    const { frames, change } = manualFrames()
+    let runs = 0
+    watchStationHealth({
+      scope: runtime.scope("hosting"), stationId: "upkeep", frames, timers: testClock({ startsAt: 0 }).timers,
+      read: async () => listing("same"),
+      run: async () => { runs += 1; change(); change() },
+      report: () => {},
+    })
+    await settled()
+    change()
+    await settled()
+    expect(runs).toBe(1)
+  })
+
   test("a failing run is reported and the next change runs it again; a closed scope hears nothing more", async () => {
     const { frames, change, listening } = manualFrames()
     const scope = runtime.scope("hosting").child()

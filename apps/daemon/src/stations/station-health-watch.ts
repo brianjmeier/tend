@@ -32,7 +32,9 @@ export const stationFramesOf = (snapshots: SnapshotSource): StationFramesSignal 
 
 /** Runs a station's stationHealth closure once now and again after every
  *  frame change, never two at once: a change during a run makes one more run
- *  after it. A failure is reported; the next change runs it again. */
+ *  after it. A run is skipped when health reads as the last good run heard
+ *  it, so a run that moves frames without changing health cannot loop. A
+ *  failure is reported; the next change runs it again. */
 export const watchStationHealth = (options: {
   scope: DaemonScope
   stationId: string
@@ -52,9 +54,17 @@ export const watchStationHealth = (options: {
     work: `The ${stationId} station health run`,
     report: (unjoined: Error) => options.report("[tend] a station health run ignored its stop signal and was let go:", unjoined),
   }
+  let heard: string | null = null
   const once = foreignPromise(async (signal) => {
-    try { await options.run(await options.read(), signal) }
-    catch (error) { if (scope.accepting) options.report(`[tend] the station "${stationId}" failed hearing station health:`, error) }
+    try {
+      const health = await options.read()
+      const key = JSON.stringify(health)
+      if (key === heard) return
+      await options.run(health, signal)
+      heard = key
+    } catch (error) {
+      if (scope.accepting) options.report(`[tend] the station "${stationId}" failed hearing station health:`, error)
+    }
   }, bound)
   const pass = (): void => {
     if (!scope.accepting) return
