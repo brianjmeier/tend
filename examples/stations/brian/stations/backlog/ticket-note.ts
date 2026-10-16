@@ -31,6 +31,8 @@ export type Mailing = "sent" | "refused"
 export type NoteWorld = {
   source: string
   holders: (ticket: string) => Promise<readonly SessionPeer[]>
+  /** The callsign of the session `sessionId`, as the sessions Backlog reaches name it. */
+  callsignOf: (sessionId: string) => Promise<string | null>
   projectOf: (callsign: string) => Promise<string | null>
   read: (ticket: string) => Promise<Ticket>
   comment: (ticket: string, text: string) => Promise<string>
@@ -46,15 +48,39 @@ const isWords = (value: unknown): value is string => isString(value) && value.tr
 
 export const ticketKeyOf = (ticket: string): string => ticket.trim().toUpperCase()
 
-const senderOf = (input: Record<string, unknown>, author: MessageAuthor): NoteSender => {
-  if (author.kind === "agent") return { kind: "session", sessionId: author.sessionId }
-  return isWords(input.session) ? { kind: "session", sessionId: input.session } : { kind: "unknown" }
+const SHAPELESS = "A ticket-note carries the ticket, who it is from, and the note."
+const UNNAMED = "Backlog cannot name the session that opened this note; leave it with Backlog's ticketNote action, which names you."
+const PERSON = "A ticket note is an agent's word; comment on the ticket yourself."
+
+/** Who a note is from, by the request's verified author: Backlog's own
+ *  action names the caller it verified; another station is itself; an
+ *  agent is named by its session. */
+type Opener = { kind: "named"; from: string; sender: NoteSender } | { kind: "agent"; sessionId: string } | { kind: "refused"; why: string }
+
+const openerOf = (input: Record<string, unknown>, author: MessageAuthor, me: string): Opener => {
+  switch (author.kind) {
+    case "agent": return { kind: "agent", sessionId: author.sessionId }
+    case "user": return { kind: "refused", why: PERSON }
+    case "station": {
+      if (author.stationId !== me) return { kind: "named", from: author.stationId, sender: { kind: "unknown" } }
+      if (!isWords(input.from)) return { kind: "refused", why: SHAPELESS }
+      return { kind: "named", from: input.from, sender: isWords(input.session) ? { kind: "session", sessionId: input.session } : { kind: "unknown" } }
+    }
+  }
 }
 
-export const decodeTicketNote = (input: unknown, author: MessageAuthor): TicketNote | null =>
-  isRecord(input) && isWords(input.ticket) && isWords(input.from) && isWords(input.body)
-    ? { ticket: ticketKeyOf(input.ticket), from: input.from, body: input.body, sender: senderOf(input, author) }
-    : null
+type Asked = { kind: "note"; note: TicketNote } | { kind: "refused"; why: string }
+
+const noteOf = async (world: NoteWorld, request: Pick<StationRequest, "input" | "from">, me: string): Promise<Asked> => {
+  const { input } = request
+  if (!isRecord(input) || !isWords(input.ticket) || !isWords(input.body)) return { kind: "refused", why: SHAPELESS }
+  const opener = openerOf(input, request.from, me)
+  const asked = { ticket: ticketKeyOf(input.ticket), body: input.body }
+  if (opener.kind === "refused") return opener
+  if (opener.kind === "named") return { kind: "note", note: { ...asked, from: opener.from, sender: opener.sender } }
+  const callsign = await world.callsignOf(opener.sessionId)
+  return callsign === null ? { kind: "refused", why: UNNAMED } : { kind: "note", note: { ...asked, from: callsign, sender: { kind: "session", sessionId: opener.sessionId } } }
+}
 
 export const noteIdOf = (sessionId: string, note: Pick<TicketNote, "ticket" | "body">): string =>
   `note-${createHash("sha256").update(JSON.stringify([sessionId, note.ticket, note.body])).digest("hex").slice(0, 32)}`
@@ -214,10 +240,11 @@ const run = async (world: NoteWorld, f: Facts, step: Step): Promise<NoteStanding
   }
 }
 
-const standingOf = async (world: NoteWorld, request: Pick<StationRequest, "id" | "input" | "from">): Promise<NoteStanding> => {
-  const note = decodeTicketNote(request.input, request.from)
-  if (note === null) return { kind: "answered", answer: { refusal: "A ticket-note carries the ticket, who it is from, and the note." } }
+const standingOf = async (world: NoteWorld, request: Pick<StationRequest, "id" | "input" | "from">, me: string): Promise<NoteStanding> => {
   try {
+    const asked = await noteOf(world, request, me)
+    if (asked.kind === "refused") return { kind: "answered", answer: { refusal: asked.why } }
+    const { note } = asked
     const facts = await factsOf(world, request.id, note)
     return await run(world, facts, notes.show(NOTE, facts).value)
   }
@@ -227,7 +254,7 @@ const standingOf = async (world: NoteWorld, request: Pick<StationRequest, "id" |
 const isSelfOpened = (request: StationRequest, me: string) => request.from.kind === "station" && request.from.stationId === me
 
 const noteOnce = async (pass: RequestPass, request: StationRequest, world: NoteWorld): Promise<NoteStanding> => {
-  const standing = await standingOf(world, request)
+  const standing = await standingOf(world, request, pass.ctx.id)
   if (standing.kind !== "answered") return standing
   await settleOnce(pass.tend.requests, request.id, standing.answer)
   if (isSelfOpened(request, pass.ctx.id)) await pass.tend.requests.forget({ id: request.id })

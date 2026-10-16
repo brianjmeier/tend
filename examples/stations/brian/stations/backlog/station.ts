@@ -264,15 +264,18 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       throw error
     })
   const toldInCall = async () => {}
-  const noteWorldOf = (standing: Store, tend: BacklogTend, telling: "in-call" | "by-steer"): NoteWorld => ({
+  const peerAmongProjects = async (tend: BacklogTend, holds: (peer: SessionPeer) => boolean): Promise<{ peer: SessionPeer; project: Project } | null> => {
+    for (const project of (await projectIndexNow()).projects) {
+      const found = (await peersOn(tend, { kind: "project", id: project.id })).find(holds)
+      if (found !== undefined) return { peer: found, project }
+    }
+    return null
+  }
+  const noteWorldOf = (standing: Store, tend: BacklogTend, sessions: StationProps["sessions"], telling: "in-call" | "by-steer"): NoteWorld => ({
     source: standing.io.tickets.name,
     holders: (ticket) => peersOn(tend, { kind: "ticket", id: ticket }),
-    projectOf: async (callsign) => {
-      for (const project of (await projectIndexNow()).projects) {
-        if ((await peersOn(tend, { kind: "project", id: project.id })).some((peer) => peer.callsign === callsign)) return project.name
-      }
-      return null
-    },
+    callsignOf: async (sessionId) => sessions.find((session) => session.id === sessionId)?.callsign ?? (await peerAmongProjects(tend, (peer) => peer.id === sessionId))?.peer.callsign ?? null,
+    projectOf: async (callsign) => (await peerAmongProjects(tend, (peer) => peer.callsign === callsign))?.project.name ?? null,
     read: (id) => standing.io.tickets.read(id),
     comment: (id, text) => standing.io.tickets.comment(id, text),
     mail: (to, body, requestId) => tend.sessions.send({ id: to.id, body, delivery: "steer", when: "running", requestId }).then((): Mailing => "sent", (error: unknown): Mailing => {
@@ -317,7 +320,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const pass = loopPass
     if (pass === null) return
     for (const [id] of [...heldNotes].filter(([, holders]) => holders.has(holder))) {
-      await within(pass, () => takeNote(pass, id, noteWorldOf(store, pass.tend, "by-steer")))
+      await within(pass, () => takeNote(pass, id, noteWorldOf(store, pass.tend, pass.ctx.sessions, "by-steer")))
     }
   }
   const watchTurn = (pass: NotePass, holder: string) => {
@@ -335,7 +338,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     loopPass = pass
     const pending = pass.ctx.requests.filter((asked) => asked.kind === TICKET_NOTE && !carried.has(asked.id))
     for (const request of pending.filter((asked) => !notes.isAtWork(asked.id))) {
-      await takeNote(pass, request.id, noteWorldOf(standing, pass.tend, "by-steer"))
+      await takeNote(pass, request.id, noteWorldOf(standing, pass.tend, pass.ctx.sessions, "by-steer"))
     }
     for (const id of [...heldNotes.keys()].filter((held) => !pending.some((request) => request.id === held) && !notes.isAtWork(held))) heldNotes.delete(id)
     await forgetAnsweredNotes(pass)
@@ -353,7 +356,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const note = { ticket: ticketKeyOf(input.ticket), from: ctx.caller.callsign, body: input.body, session: ctx.caller.sessionId }
     const id = noteIdOf(ctx.caller.sessionId, note)
     await tend.requests.open({ to: stationId, kind: TICKET_NOTE, input: note, id })
-    const standing = await takeNote({ tend: tend as BacklogTend, ctx }, id, noteWorldOf(await storeOf(), tend as BacklogTend, "in-call"))
+    const standing = await takeNote({ tend: tend as BacklogTend, ctx }, id, noteWorldOf(await storeOf(), tend as BacklogTend, ctx.sessions, "in-call"))
     if (standing === null) throw new Error(`Backlog lost the note ${id} it just opened.`)
     return noted(standing)
   })

@@ -1687,7 +1687,7 @@ test("a note mailed but never spoken to a holder archived before its next turn l
   await f.loop()
   await f.loop()
   expect(outcome()).toMatchObject({ state: "settled", result: { outcome: "commented", ticket: "THE-1" } })
-  expect(commentBodies(f)).toEqual([expect.stringContaining("— brave-heron, through Tend")])
+  expect(commentBodies(f)).toEqual([expect.stringContaining("— asker, through Tend")])
   expect(f.mail.map((sent) => sent.id)).toEqual(["w-builder"])
 })
 
@@ -1740,7 +1740,7 @@ test("a peers read that fails for any reason but reach keeps the note pending an
 test("a ticket-note request for a ticket the source does not know is refused with the reason, and nothing is written", async () => {
   const f = await fixture()
   await f.requests.handle("asker").open({ to: "backlog", kind: TICKET_NOTE, input: { ticket: "THE-9", from: "brave-heron", body: NOTE }, id: "note-unknown" })
-  await f.requests.handle("asker").open({ to: "backlog", kind: TICKET_NOTE, input: { ticket: "THE-1", body: NOTE }, id: "note-shapeless" })
+  await f.requests.handle("asker").open({ to: "backlog", kind: TICKET_NOTE, input: { ticket: "THE-1", from: "brave-heron" }, id: "note-shapeless" })
   await f.loop()
   const outcomeOf = (id: string) => f.requests.props("asker").asked.find((request) => request.id === id)?.outcome
   expect(outcomeOf("note-unknown")).toMatchObject({ state: "refused", refusal: "THE-9 is not a ticket on Linear · THE, and nobody holds it, so the note has nowhere to go: Linear refused: Entity not found: Issue" })

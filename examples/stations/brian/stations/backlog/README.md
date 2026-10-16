@@ -248,7 +248,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   session's ticket its own scope, Brian deciding what is worked on.
 - **ticket-note.ts** — words for a ticket the sender does not hold, a
   durable `ticket-note` request (`{ticket, from, body}`) Backlog settles by
-  one table, no model involved: a comment already carrying the note's
+  one table, no model involved. Who it is from is the request's verified
+  author, never its input: an agent's own callsign (one Backlog cannot name
+  is refused, pointing at the `ticketNote` action), another station's id,
+  or the caller Backlog's own action verified. A comment already carrying the note's
   marker settles `commented`. A holder is a peer of the ticket's `ticket`
   ref with a conversation, not the sender; a session with no conversation (a
   terminal) holds nothing. Each pass reads every holder's mailbox
