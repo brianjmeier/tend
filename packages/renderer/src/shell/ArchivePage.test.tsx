@@ -34,6 +34,7 @@ const ready = (
   restoring: null,
   deleting: null,
   clearing: false,
+  cleared: null,
   unreachable: [],
 })
 

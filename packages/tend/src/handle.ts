@@ -140,6 +140,12 @@ export type RelayedSpeaker = { kind: "user" } | { kind: "agent"; session: string
  *  that declares no steering mode is queued instead, and says so here. */
 export type SessionSendAnswer = { delivery: MessageDelivery }
 
+export type DeleteArchivedAnswer = {
+  deleted: number
+  alreadyDeleting: number
+  refused: { id: string; title: string; reason: string }[]
+}
+
 export type MessageAddressee = { kind: "user" }
 
 /** Where a request stands. A request is answered once: settled with a
@@ -1139,8 +1145,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: permanently delete one session, live or archived — a running
      *  one stops first; its station's removal hook runs either way. */
     delete(id: string): Promise<void>
-    /** Verb: permanently delete every archived session this caller owns. */
-    deleteArchived(): Promise<{ deleted: number; skipped: number }>
+    /** Verb: permanently delete every archived session this caller owns.
+     *  Each is attempted on its own: one already being deleted counts as
+     *  on its way out, and each that could not be deleted is named with
+     *  its reason. */
+    deleteArchived(): Promise<DeleteArchivedAnswer>
     /** Verb: rename a session's authored identity. An omitted subtitle is
      *  preserved, `null` clears it, and a string replaces it. Omitted refs
      *  are preserved; a list replaces them whole; `null` or `[]` clears. */

@@ -150,7 +150,11 @@ const world = (options?: {
         }
       }
       if (name === "sessions.deleteArchived") {
-        return { deleted: 2, skipped: 1 }
+        return {
+          deleted: 2,
+          alreadyDeleting: 1,
+          refused: [{ id: "sess-remote-busy", title: "Busy", reason: "clone busy" }],
+        }
       }
       return { remote: name }
     },
@@ -221,7 +225,11 @@ const world = (options?: {
           return { sessions: options?.localArchived ?? [] }
         }
         if (name === "sessions.deleteArchived") {
-          return { deleted: 1, skipped: 0 }
+          return {
+            deleted: 1,
+            alreadyDeleting: 0,
+            refused: [{ id: "sess-local-held", title: "Held", reason: "being restored" }],
+          }
         }
         if (name === "tools") return { tools: options?.localTools ?? [] }
         if (name === "credentials.list") {
@@ -2071,15 +2079,23 @@ test("delete refuses when another machine's archive cannot be read", async () =>
   )
 })
 
-test("deleteArchived fans out, sums counts, and reports an unreachable machine", async () => {
+test("deleteArchived fans out, sums counts, names every refusal, and reports an unreachable machine", async () => {
   const machineId = "brian@dev.internal"
   const reachable = world()
   await expect(
     reachable.routed.procedures["sessions.deleteArchived"]!({}),
-  ).resolves.toEqual({ deleted: 3, skipped: 1, unreachable: [] })
+  ).resolves.toEqual({
+    deleted: 3,
+    alreadyDeleting: 1,
+    refused: [
+      { id: "sess-local-held", title: "Held", reason: "being restored" },
+      { id: "sess-remote-busy", title: "Busy", reason: "clone busy" },
+    ],
+    unreachable: [],
+  })
   expect(
     reachable.remoteCalls.filter(({ name }) => name === "sessions.deleteArchived"),
-  ).toEqual([{ name: "sessions.deleteArchived", input: {} }])
+  ).toEqual([{ name: "sessions.deleteArchived", input: {}, deadlineMs: 70_000 }])
 
   const unavailable = world({
     remoteRpc: async (name) => {
@@ -2093,7 +2109,8 @@ test("deleteArchived fans out, sums counts, and reports an unreachable machine",
     unavailable.routed.procedures["sessions.deleteArchived"]!({}),
   ).resolves.toEqual({
     deleted: 1,
-    skipped: 0,
+    alreadyDeleting: 0,
+    refused: [{ id: "sess-local-held", title: "Held", reason: "being restored" }],
     unreachable: [
       { machineId, detail: `The machine "${machineId}" is unreachable.` },
     ],

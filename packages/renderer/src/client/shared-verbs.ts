@@ -1,4 +1,5 @@
 
+import { decodeDeleteArchivedReceipt, MALFORMED_DELETE_RECEIPT } from "../../../protocol/src/archive-delete-wire"
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
 import { uploadMachineFile } from "../../../protocol/src/machine-file-upload"
 import { encodeBase64 } from "../../../protocol/src/frames"
@@ -154,18 +155,12 @@ const decodeStationHistory = (value: unknown): readonly TendStationChange[] => {
   return value.changes.map(decodeStationChange)
 }
 
-const decodeDeleteArchivedResult = (value: unknown): TendDeleteArchivedResult => {
-  if (!isObject(value) || typeof value.deleted !== "number" || typeof value.skipped !== "number") {
-    throw new Error("The daemon answered a malformed archived-session delete receipt.")
-  }
-  return {
-    deleted: value.deleted,
-    skipped: value.skipped,
-    ...(value.unreachable === undefined
-      ? {}
-      : { unreachable: decodeUnreachable(value.unreachable) }),
-  }
-}
+const decodeDeleteArchivedResult = (value: unknown): TendDeleteArchivedResult => ({
+  ...decodeDeleteArchivedReceipt(value, MALFORMED_DELETE_RECEIPT),
+  ...(isObject(value) && value.unreachable !== undefined
+    ? { unreachable: decodeUnreachable(value.unreachable) }
+    : {}),
+})
 
 const malformedArchive = (): never => {
   throw new Error("The daemon answered a malformed archived-sessions list.")

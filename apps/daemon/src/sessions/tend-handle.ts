@@ -71,7 +71,7 @@ import type {
 import type { ManagedWorkScope } from "../stations/managed-work"
 import type { StationMailRun } from "./session-mail"
 
-import type { SessionRevealInput } from "../../../../packages/tend/src/handle"
+import type { DeleteArchivedAnswer, SessionRevealInput } from "../../../../packages/tend/src/handle"
 export { sameJsonPaint, toJsonPaint }
 
 const paint = (value: unknown, what: string): unknown => {
@@ -106,7 +106,7 @@ export type SessionVerbs = {
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
-  deleteArchived(): Promise<{ deleted: number; skipped: number }>
+  deleteArchived(): Promise<DeleteArchivedAnswer>
   rename(id: string, identity: SessionIdentity): Promise<void>
   show(id: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>

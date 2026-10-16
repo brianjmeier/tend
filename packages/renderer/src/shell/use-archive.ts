@@ -5,11 +5,18 @@ import { useTimers } from "../../../kit/src/clock"
 import { createRideOut } from "../../../protocol/src/ride-out"
 import { useMintId } from "../platform/ids"
 
-import type { TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
+import type { TendArchiveRefusal, TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
 
 export type ArchiveRow =
   | { readonly kind: "session"; readonly key: string; readonly stationId: string; readonly id: string; readonly title: string; readonly subtitle?: string }
   | { readonly kind: "board"; readonly key: string; readonly sessionId: string; readonly boardId: string; readonly title: string; readonly owner: string }
+
+export type ArchiveClearOutcome = {
+  readonly summary: string
+  readonly refused: readonly Pick<TendArchiveRefusal, "title" | "reason">[]
+}
+
+type Unreachable = { readonly machineId: string; readonly detail: string }
 
 export type ArchiveSessionRow = Extract<ArchiveRow, { readonly kind: "session" }>
 export type ArchiveBoardRow = Extract<ArchiveRow, { readonly kind: "board" }>
@@ -23,11 +30,28 @@ export type ArchiveSurface =
       readonly restoring: string | null
       readonly deleting: string | null
       readonly clearing: boolean
-      readonly unreachable: readonly { readonly machineId: string; readonly detail: string }[]
+      readonly cleared: ArchiveClearOutcome | null
+      readonly unreachable: readonly Unreachable[]
     }
 
 const speakable = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message.length > 0 ? error.message : fallback
+
+const counted = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`
+
+export const clearOutcomeOf = (answer: {
+  readonly deleted: number
+  readonly alreadyDeleting: number
+  readonly refused: readonly Pick<TendArchiveRefusal, "title" | "reason">[]
+}): ArchiveClearOutcome => ({
+  summary: [
+    `Deleted ${answer.deleted}`,
+    ...(answer.alreadyDeleting === 0 ? [] : [`${counted(answer.alreadyDeleting, "was", "were")} already being deleted`]),
+    ...(answer.refused.length === 0 ? [] : [`${answer.refused.length} could not be deleted`]),
+  ].join("; ") + ".",
+  refused: answer.refused,
+})
 
 const failedBy = (error: unknown, fallback: string): ArchiveSurface => ({
   phase: "failed",
@@ -50,7 +74,7 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
   )
   const ownersKey = owners.map((owner) => `${owner.id}\u0000${owner.title}`).join("\u0001")
   const read = useCallback(async (
-    preservedUnreachable: readonly { readonly machineId: string; readonly detail: string }[] = [],
+    carried: { readonly unreachable: readonly Unreachable[]; readonly cleared: ArchiveClearOutcome | null } = { unreachable: [], cleared: null },
   ) => {
     const stamp = ++request.current
     try {
@@ -65,13 +89,14 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
       if (request.current !== stamp) return
       const titles = new Map(owners.map((owner) => [owner.id, owner.title]))
       const allUnreachable = new Map(
-        [...unreachable, ...preservedUnreachable].map((machine) => [machine.machineId, machine]),
+        [...unreachable, ...carried.unreachable].map((machine) => [machine.machineId, machine]),
       )
       setSurface({
         phase: "ready",
         restoring: null,
         deleting: null,
         clearing: false,
+        cleared: carried.cleared,
         unreachable: [...allUnreachable.values()],
         rows: [
           ...boardGroups.flat().map((board) => ({
@@ -144,11 +169,24 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
     const boards = surface.rows.filter((row): row is ArchiveBoardRow => row.kind === "board")
     const sweep = async () => {
       const answer = await client.sessions.deleteArchived()
-      for (const board of boards) await deleteBoard(board)
-      return answer
+      const boardOutcomes = await Promise.allSettled(boards.map(deleteBoard))
+      const boardRefusals = boards.flatMap((board, index) => {
+        const outcome = boardOutcomes[index]
+        return outcome?.status === "rejected"
+          ? [{ title: board.title, reason: speakable(outcome.reason, "Tend could not delete this board.") }]
+          : []
+      })
+      return {
+        unreachable: answer.unreachable ?? [],
+        cleared: clearOutcomeOf({
+          deleted: answer.deleted + boards.length - boardRefusals.length,
+          alreadyDeleting: answer.alreadyDeleting,
+          refused: [...answer.refused, ...boardRefusals],
+        }),
+      }
     }
     void sweep().then(
-      (answer) => read(answer.unreachable ?? []),
+      (carried) => read(carried),
       (error: unknown) => {
         request.current += 1
         setSurface(failedBy(error, "Tend could not clear the archive."))

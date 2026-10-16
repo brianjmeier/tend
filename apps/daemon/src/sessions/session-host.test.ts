@@ -3138,7 +3138,7 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await twice.writer.close()
   })
 
-  test("deleteArchived commits every permitted deletion once and counts skips", async () => {
+  test("deleteArchived commits every permitted deletion once and names the archive it could not delete", async () => {
     const { writer, host } = await openWorld()
     for (const [stationId, displayName] of [
       ["workers", "Owned archive"],
@@ -3173,7 +3173,8 @@ describe("archive, restore, rename — amendment 01", () => {
 
     await expect(host.verbsFor("workers").deleteArchived()).resolves.toEqual({
       deleted: 1,
-      skipped: 2,
+      alreadyDeleting: 0,
+      refused: [{ id: collision.id, title: "Live collision", reason: `The session "${collision.id}" is still on the board.` }],
     })
 
     expect(writer.current().revision).toBe(before + 1)
@@ -3245,7 +3246,8 @@ describe("archive, restore, rename — amendment 01", () => {
 
     await expect(host.userVerbs().deleteArchived()).resolves.toEqual({
       deleted: 2,
-      skipped: 0,
+      alreadyDeleting: 0,
+      refused: [],
     })
     expect(backingWriter.current().archived).toEqual([])
     await backingWriter.close()
@@ -5729,11 +5731,97 @@ describe("session lifecycle hooks (§6)", () => {
     await world.host.userVerbs().archive(first)
     await world.host.userVerbs().archive(second)
     world.hooks.onRemove = () => { throw new Error("clone busy") }
-    await expect(world.host.userVerbs().deleteArchived()).rejects.toThrow("clone busy")
+    await expect(world.host.userVerbs().deleteArchived()).resolves.toEqual({
+      deleted: 0,
+      alreadyDeleting: 0,
+      refused: [
+        { id: first, title: "First", reason: `The station "workers" could not release "${first}" before the delete: clone busy` },
+        { id: second, title: "Second", reason: `The station "workers" could not release "${second}" before the delete: clone busy` },
+      ],
+    })
     expect(world.writer.current().archived).toHaveLength(2)
     world.hooks.onRemove = undefined
-    await expect(world.host.userVerbs().deleteArchived()).resolves.toEqual({ deleted: 2, skipped: 0 })
-    expect(world.hooks.removals.filter(call => call.reason === "delete").map(call => call.session.id)).toEqual([first, first, second])
+    await expect(world.host.userVerbs().deleteArchived()).resolves.toEqual({ deleted: 2, alreadyDeleting: 0, refused: [] })
+    expect(world.hooks.removals.filter(call => call.reason === "delete").map(call => call.session.id)).toEqual([first, second, first, second])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("clear all deletes everything it can: a session already being deleted is on its way out, and a refusal is named with its reason", async () => {
+    const world = await lifecycleWorld()
+    const deletable = await spawnOwned(world, "Deletable")
+    const leaving = await spawnOwned(world, "Leaving")
+    const busy = await spawnOwned(world, "Busy")
+    for (const id of [deletable, leaving, busy]) await world.host.userVerbs().archive(id)
+    let entered!: () => void
+    const inside = new Promise<void>((resolve) => { entered = resolve })
+    let finish!: () => void
+    const held = new Promise<void>((resolve) => { finish = resolve })
+    world.hooks.onRemove = async (call) => {
+      if (call.reason !== "delete") return
+      if (call.session.id === busy) throw new Error("clone busy")
+      if (call.session.id === leaving) {
+        entered()
+        await held
+      }
+    }
+    const single = world.host.userVerbs().delete(leaving)
+    await inside
+
+    await expect(world.host.userVerbs().deleteArchived()).resolves.toEqual({
+      deleted: 1,
+      alreadyDeleting: 1,
+      refused: [
+        { id: busy, title: "Busy", reason: `The station "workers" could not release "${busy}" before the delete: clone busy` },
+      ],
+    })
+    expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([leaving, busy])
+    finish()
+    await single
+    expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([busy])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a clear whose hook outruns its sixty seconds names that session and leaves it deletable by the next clear", async () => {
+    const scheduled: Array<{ callback: () => void; delayMs: number }> = []
+    const world = await lifecycleWorld({
+      clock: { now: () => 0, ...{
+        setTimeout: (callback: () => void, delayMs: number) => {
+          const entry = { callback, delayMs }
+          scheduled.push(entry)
+          return entry
+        },
+        clearTimeout: () => {},
+      } },
+    })
+    const hung = await spawnOwned(world, "Hung")
+    const quick = await spawnOwned(world, "Quick")
+    await world.host.userVerbs().archive(hung)
+    await world.host.userVerbs().archive(quick)
+    let entered!: () => void
+    const inside = new Promise<void>((resolve) => { entered = resolve })
+    world.hooks.onRemove = (call) => {
+      if (call.session.id !== hung) return
+      entered()
+      return new Promise<void>(() => {})
+    }
+
+    const armedBefore = scheduled.length
+    const clear = world.host.userVerbs().deleteArchived()
+    await inside
+    const bound = scheduled.slice(armedBefore).find((entry) => entry.delayMs === 60_000)
+    expect(bound).toBeDefined()
+    bound!.callback()
+
+    await expect(clear).resolves.toEqual({
+      deleted: 1,
+      alreadyDeleting: 0,
+      refused: [
+        { id: hung, title: "Hung", reason: `The station "workers" could not release "${hung}" before the delete: the hook did not answer within 60 seconds` },
+      ],
+    })
+    world.hooks.onRemove = undefined
+    await expect(world.host.userVerbs().deleteArchived()).resolves.toEqual({ deleted: 1, alreadyDeleting: 0, refused: [] })
+    expect(world.writer.current().archived).toEqual([])
     await runtime.dispose(); await world.writer.close()
   })
 
@@ -5901,7 +5989,7 @@ describe("session lifecycle hooks (§6)", () => {
     const id = await spawnOwned(world, "Returning")
     await world.host.userVerbs().archive(id)
     const refusals: string[] = []
-    let clear: { deleted: number; skipped: number } | undefined
+    let clear: Awaited<ReturnType<ReturnType<typeof world.host.userVerbs>["deleteArchived"]>> | undefined
     world.hooks.onRestore = async () => {
       await world.host
         .userVerbs()
@@ -5915,7 +6003,11 @@ describe("session lifecycle hooks (§6)", () => {
     expect(refusals).toEqual([
       `The session "${id}" is being restored; it can be deleted once that finishes.`,
     ])
-    expect(clear).toEqual({ deleted: 0, skipped: 1 })
+    expect(clear).toEqual({
+      deleted: 0,
+      alreadyDeleting: 0,
+      refused: [{ id, title: "Returning", reason: `The session "${id}" is being restored; it can be deleted once that finishes.` }],
+    })
     expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([id])
     await world.host.userVerbs().delete(id)
     expect(sessionsOf(world.writer, "workers")).toEqual([])

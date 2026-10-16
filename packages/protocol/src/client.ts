@@ -386,9 +386,16 @@ export interface TendArchiveListing {
   readonly unreachable: readonly { readonly machineId: string; readonly detail: string }[]
 }
 
+export interface TendArchiveRefusal {
+  readonly id: string
+  readonly title: string
+  readonly reason: string
+}
+
 export interface TendDeleteArchivedResult {
   readonly deleted: number
-  readonly skipped: number
+  readonly alreadyDeleting: number
+  readonly refused: readonly TendArchiveRefusal[]
   readonly unreachable?: readonly { readonly machineId: string; readonly detail: string }[]
 }
 

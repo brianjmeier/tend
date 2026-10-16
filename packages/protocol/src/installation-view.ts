@@ -120,12 +120,17 @@ export const mergeInstallationHostListings = <Host extends { readonly local: boo
   unreachable: answers.flatMap(answer => [...answer.unreachable]),
 })
 
-export const mergeInstallationDeleteArchivedAnswers = <Unreachable>(answers: readonly {
+export const mergeInstallationDeleteArchivedAnswers = <Refusal, Unreachable>(answers: readonly {
   readonly deleted: number
-  readonly skipped: number
+  readonly alreadyDeleting: number
+  readonly refused: readonly Refusal[]
   readonly unreachable: readonly Unreachable[]
-}[]): { readonly deleted: number; readonly skipped: number; readonly unreachable: Unreachable[] } =>
-  answers.reduce<{ deleted: number; skipped: number; unreachable: Unreachable[] }>((total, answer) => ({ deleted: total.deleted + answer.deleted, skipped: total.skipped + answer.skipped, unreachable: [...total.unreachable, ...answer.unreachable] }), { deleted: 0, skipped: 0, unreachable: [] })
+}[]): { readonly deleted: number; readonly alreadyDeleting: number; readonly refused: Refusal[]; readonly unreachable: Unreachable[] } => ({
+  deleted: answers.reduce((total, answer) => total + answer.deleted, 0),
+  alreadyDeleting: answers.reduce((total, answer) => total + answer.alreadyDeleting, 0),
+  refused: answers.flatMap(answer => [...answer.refused]),
+  unreachable: answers.flatMap(answer => [...answer.unreachable]),
+})
 
 export type InstallationView = SnapshotSource & {
   stationOwner(stationId: string): InstallationOwner

@@ -88,8 +88,14 @@ export function ArchivePage({
             {surface.message}
           </Banner>
         ) : null}
-        {
-}
+        {surface.phase === "ready" && surface.cleared !== null ? (
+          <div role="status" data-archive-cleared="" className="px-3 py-2 text-meta text-muted">
+            <p className="m-0">{surface.cleared.summary}</p>
+            {surface.cleared.refused.map((refusal, index) => (
+              <p key={index} className="m-0 text-ink">{`${refusal.title}: ${refusal.reason}`}</p>
+            ))}
+          </div>
+        ) : null}
         {surface.phase === "ready"
           ? surface.unreachable.map((machine) => (
               <p key={machine.machineId} role="status" data-archive-waiting={machine.machineId} title={machine.detail} className="m-0 px-3 py-2 text-meta text-muted">

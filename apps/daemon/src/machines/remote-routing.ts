@@ -1,4 +1,5 @@
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
+import { decodeDeleteArchivedReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
 import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
 
@@ -235,41 +236,30 @@ const decodeArchived = (
   return { sessions: value.sessions, unreachable }
 }
 
-type DeleteArchivedAnswer = {
-  deleted: number
-  skipped: number
+type DeleteArchivedAnswer = DeleteArchivedReceipt & {
   unreachable: { machineId: string; detail: string }[]
 }
 
+const REFUSED_DELETE_RECEIPT = "The remote archive deletion response was refused."
+
+const isUnreachableEntry = (entry: unknown): boolean =>
+  isRecord(entry) &&
+  hasExactKeys(entry, ["machineId", "detail"]) &&
+  typeof entry.machineId === "string" &&
+  typeof entry.detail === "string"
+
 const decodeDeleteArchived = (value: unknown): DeleteArchivedAnswer => {
+  if (!isRecord(value)) throw new Error(REFUSED_DELETE_RECEIPT)
+  const { unreachable = [], ...receipt } = value
   if (
-    !isRecord(value) ||
-    !Number.isSafeInteger(value.deleted) ||
-    (value.deleted as number) < 0 ||
-    !Number.isSafeInteger(value.skipped) ||
-    (value.skipped as number) < 0 ||
-    (value.unreachable !== undefined && !Array.isArray(value.unreachable)) ||
-    Object.keys(value).some(
-      (key) => !["deleted", "skipped", "unreachable"].includes(key),
-    )
+    !Array.isArray(unreachable) ||
+    !unreachable.every(isUnreachableEntry) ||
+    !hasExactKeys(receipt, ["deleted", "alreadyDeleting", "refused"])
   ) {
-    throw new Error("The remote archive deletion response was refused.")
-  }
-  const unreachable = (value.unreachable ?? []) as unknown[]
-  if (
-    unreachable.some(
-      (entry) =>
-        !isRecord(entry) ||
-        !hasExactKeys(entry, ["machineId", "detail"]) ||
-        typeof entry.machineId !== "string" ||
-        typeof entry.detail !== "string",
-    )
-  ) {
-    throw new Error("The remote archive deletion response was refused.")
+    throw new Error(REFUSED_DELETE_RECEIPT)
   }
   return {
-    deleted: value.deleted as number,
-    skipped: value.skipped as number,
+    ...decodeDeleteArchivedReceipt(receipt, REFUSED_DELETE_RECEIPT),
     unreachable: unreachable as DeleteArchivedAnswer["unreachable"],
   }
 }
@@ -806,13 +796,15 @@ export const createRemoteProcedureRouter = (options: {
                 "sessions.deleteArchived",
                 input,
                 execution,
+                { deadlineMs: LIFECYCLE_FORWARD_DEADLINE_MS },
               ),
             )
           } catch (error) {
             if (!isMachineUnavailable(error, machineId)) throw error
             return {
               deleted: 0,
-              skipped: 0,
+              alreadyDeleting: 0,
+              refused: [],
               unreachable: [
                 { machineId, detail: (error as MachineUnavailable).message },
               ],

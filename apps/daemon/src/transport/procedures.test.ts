@@ -406,7 +406,8 @@ describe("the user's session procedures", () => {
     await spawnArchived("Third archive")
     await expect(procedures["sessions.deleteArchived"]({})).resolves.toEqual({
       deleted: 2,
-      skipped: 0,
+      alreadyDeleting: 0,
+      refused: [],
     })
     expect(writer.current().archived).toEqual([])
     await expect(

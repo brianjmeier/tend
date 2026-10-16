@@ -33,7 +33,7 @@ const sessions = (
   archive: async () => {},
   restore: async () => {},
   delete: async () => {},
-  deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
+  deleteArchived: async () => ({ deleted: 0, alreadyDeleting: 0, refused: [] }),
   desk: async () => {},
   files: { list: async () => { throw new Error("no files here") }, read: async () => { throw new Error("no files here") } },
   rename: async () => {},
@@ -55,6 +55,20 @@ const clientWith = (sessionPort: TendSessionVerbsPort) =>
 
 function ArchiveHarness({ sessionPort }: { readonly sessionPort: TendSessionVerbsPort }) {
   const client = useMemo(() => clientWith(sessionPort), [sessionPort])
+  const archive = useArchive(client, client.getState().snapshot)
+  return (
+    <ArchivePage
+      surface={archive.surface}
+      stations={[]}
+      onRestore={archive.restore}
+      onRemove={archive.remove}
+      onClear={archive.clear}
+      onRetry={() => void archive.read()}
+    />
+  )
+}
+
+function HarnessOver({ client }: { readonly client: ReturnType<typeof clientWith> }) {
   const archive = useArchive(client, client.getState().snapshot)
   return (
     <ArchivePage
@@ -150,7 +164,8 @@ describe("the archive surface", () => {
             shelf.splice(0, shelf.length)
             return {
               deleted: 2,
-              skipped: 0,
+              alreadyDeleting: 0,
+              refused: [],
               unreachable: [{ machineId: "brian@dev-brian", detail: 'The machine "brian@dev-brian" is unreachable.' }],
             }
           },
@@ -184,7 +199,7 @@ describe("the archive surface", () => {
           archiveListing: async () => ({ sessions: [...shelf], unreachable: [] }),
           deleteArchived: async () => {
             shelf.splice(0, shelf.length)
-            return { deleted: 1, skipped: 0 }
+            return { deleted: 1, alreadyDeleting: 0, refused: [] }
           },
         }),
         boardArchive: {
@@ -206,6 +221,56 @@ describe("the archive surface", () => {
 
     await waitFor(() => expect(hook.result.current.surface.phase === "ready" ? hook.result.current.surface.rows : undefined).toEqual([]))
     expect(deletedBoards).toEqual(["live/plan"])
+  })
+
+  test("clear all deletes everything it can and says, per session and board, what it could not delete", async () => {
+    const shelf = [archived("s1", "Deletable"), archived("s2", "Leaving"), archived("s3", "Busy")]
+    const boards = [
+      { sessionId: "live", boardId: "plan", name: "Plan" },
+      { sessionId: "live", boardId: "notes", name: "Notes" },
+    ]
+    const deletedBoards: string[] = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: { appearance: "light", stationsDirectory: "/tmp/stations" },
+        snapshot: { revision: 1, stations: [{ id: "toolwrights", title: "Toolwrights", sessions: [{ id: "live", callsign: "called-live", displayName: "Live", conversation: {} }] }] } as never,
+      },
+      {
+        sessions: sessions({
+          archiveListing: async () => ({ sessions: [...shelf], unreachable: [] }),
+          deleteArchived: async () => {
+            shelf.splice(0, 2)
+            return {
+              deleted: 1,
+              alreadyDeleting: 1,
+              refused: [{ id: "s3", title: "Busy", reason: "The station \"workers\" could not release \"s3\" before the delete: clone busy" }],
+            }
+          },
+        }),
+        boardArchive: {
+          archived: async (sessionId) => boards.filter((board) => board.sessionId === sessionId),
+          restore: async () => {},
+          delete: async (sessionId, boardId) => {
+            if (boardId === "plan") throw new Error("The board is still open.")
+            deletedBoards.push(`${sessionId}/${boardId}`)
+            boards.splice(boards.findIndex((board) => board.boardId === boardId), 1)
+          },
+        },
+      },
+    )
+    const view = render(<HarnessOver client={client} />)
+
+    await waitFor(() => expect(view.getByRole("button", { name: "Clear all" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Clear all" }))
+    const confirm = view.getByRole("alertdialog", { name: "Delete everything in the archive" })
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete 5 forever" }))
+
+    await waitFor(() => expect(view.getByText("Deleted 2; 1 was already being deleted; 2 could not be deleted.")).toBeDefined())
+    expect(view.getByText("Busy: The station \"workers\" could not release \"s3\" before the delete: clone busy")).toBeDefined()
+    expect(view.getByText("Plan: The board is still open.")).toBeDefined()
+    expect(view.queryByRole("alert")).toBeNull()
+    expect(deletedBoards).toEqual(["live/notes"])
   })
 
   test("prints a delete refusal as the failed surface", async () => {
