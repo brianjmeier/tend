@@ -1,5 +1,5 @@
 import { speakably } from "../../../../packages/protocol/src/errors"
-import type { SessionMailAmongAnswer, SessionMailAmongInput, SessionMailAmongMessage, SessionMailEnd, SessionPeerRef, SessionPeersAnswer } from "../../../../packages/tend/src/index"
+import type { SessionMailAmongAnswer, SessionMailAmongInput, SessionMailAmongMessage, SessionMailEnd, SessionMessage, SessionPeerRef, SessionPeersAnswer } from "../../../../packages/tend/src/index"
 import { RefOutOfReach } from "../../../../packages/tend/src/ref-reach"
 import { stationTitlesOf } from "../conversations/conversation-state"
 import { cloneRefs, type SessionRecord, type StateDocument } from "../state/state-document"
@@ -98,9 +98,18 @@ const keyOfCursor = (cursor: string): MailKey => {
 
 const endOf = (session: SessionRecord): SessionMailEnd => ({ id: session.id, callsign: session.callsign })
 
+/** Who said a message among peers: the agent that sent it, or the agent
+ *  that pressed the station action whose code sent it. */
+const speakerOf = (message: SessionMessage): string | undefined => {
+  if (message.from.kind === "agent") return message.from.sessionId
+  const pressedBy = message.from.kind === "station" ? message.meta.via?.pressedBy : undefined
+  return pressedBy?.kind === "agent" ? pressedBy.sessionId : undefined
+}
+
 const mailTo = (recipient: SessionRecord, members: ReadonlyMap<string, SessionRecord>): SessionMailAmongMessage[] =>
   (recipient.mail?.messages ?? []).flatMap((message) => {
-    const sender = message.from.kind === "agent" ? members.get(message.from.sessionId) : undefined
+    const speaker = speakerOf(message)
+    const sender = speaker === undefined ? undefined : members.get(speaker)
     if (sender === undefined || sender.id === recipient.id || message.to !== undefined) return []
     return [{
       id: message.id,

@@ -37,18 +37,22 @@ so no caller can gather the thread. Only the daemon holds every mailbox.
    have to be read whole on every draw.
 
 3. **Both ends carry the ref.** A message counts when its recipient is a
-   member and its sender is another member's session (`from.kind: "agent"`),
-   as §1.3 says: "whose sender also carries it". Left out:
+   member and its speaker is another member's session, as §1.3 says: "whose
+   sender also carries it". The speaker is the agent that sent it
+   (`from.kind: "agent"`), or the agent that pressed the station action whose
+   code sent it (`from.kind: "station"`, `via.pressedBy` an agent). Left out:
    - mail between a member and a session without the ref, either way;
-   - mail from a station or from the person, and mail addressed to the person
+   - mail a station sent on no member's press, mail from the person, and mail
+     addressed to the person
      (`to: { kind: "user" }`);
    - mail from an unlisted session or to one, and mail from a deleted session;
    - mail a session sent itself through a station action (recipient and
      sender the same session).
 
-   Mail a station's action sends while a member's call runs is that member's:
-   the mailbox records the calling agent as `from` and the action as `via`.
-   Delivered to another member it is in the thread like any other message.
+   Mail a station's action sends while a member's call runs is signed by the
+   station, with the action and the member as its presser in `via`
+   (mail-metadata amendment 2026-10-15). Delivered to another member it is in
+   the thread in the presser's name, like any other message.
 
    An archived member's mail is in, sent or received.
 
@@ -64,7 +68,7 @@ so no caller can gather the thread. Only the daemon holds every mailbox.
      delivery: "queue" | "steer"
      body: string
      tags: string[]                  // the station's declared tags, unprefixed; [] when none
-     via: { stationId: string; action?: string } | null
+     via: { stationId: string; action?: string; pressedBy?: MessageParty } | null
      spoken: boolean                 // the recipient's program has been handed it
    }
    ```
@@ -118,10 +122,11 @@ so no caller can gather the thread. Only the daemon holds every mailbox.
   keeps more of its heard mail (ruling, Brian, 2026-10-15: "sessions that
   carry a shared ref keep more delivered mail"). See *Thread depth* below.
 - A `ticket-note` Backlog delivers while the sender's `ticketNote` call runs
-  is the sender's mail, `via` Backlog `ticketNote` (ruling, Brian,
-  2026-10-15): when sender and holder both carry the project ref it is in
-  the project's thread. A note Backlog holds and delivers from a later pass
-  of its loop has no call running, so it is station mail and is not in the
+  is Backlog's mail pressed by the sender, `via` Backlog `ticketNote`
+  (ruling, Brian, 2026-10-15): when sender and holder both carry the project
+  ref it is in the project's thread. A note Backlog holds and delivers from a
+  later pass of its loop has no call running, so it names no presser and is
+  not in the
   thread; carrying the sender's name across the hold needs a core seam that
   does not exist yet.
 - Like `peers`, the read sees one daemon's sessions (R7).

@@ -947,7 +947,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.mailAmong",
     kind: "read",
     description:
-      `Read the mail the sessions carrying a ref sent one another: the sessions sessions.peers lists for it, you among them. Ask with a ref you carry yourself; any other is refused. A message counts when its sender and its recipient both carry the ref; mail from or to anyone else is left out. Answers the newest limit messages (1 to ${MAIL_MAX_PAGE}) before the cursor in before, or the newest when before is null, oldest first — each with id, at, from and to ({id, callsign}), delivery, body, tags, via, spoken, and revision, its number in the recipient's mailbox — and older, the cursor for the page before, null at the oldest message kept. A mailbox keeps its newest delivered messages, so the oldest mail falls away.`,
+      `Read the mail the sessions carrying a ref sent one another: the sessions sessions.peers lists for it, you among them. Ask with a ref you carry yourself; any other is refused. A message counts when its sender, or the agent that pressed the station action that sent it, and its recipient both carry the ref; mail from or to anyone else is left out. Answers the newest limit messages (1 to ${MAIL_MAX_PAGE}) before the cursor in before, or the newest when before is null, oldest first — each with id, at, from and to ({id, callsign}), delivery, body, tags, via, spoken, and revision, its number in the recipient's mailbox — and older, the cursor for the page before, null at the oldest message kept. A mailbox keeps its newest delivered messages, so the oldest mail falls away.`,
     input: {
       type: "object",
       additionalProperties: false,

@@ -146,7 +146,7 @@ test("mail from a station, the person, a session without the ref or a deleted on
   }
 })
 
-test("a note a member leaves through a station's action and the station delivers to another member is in the thread, in the sender's name, via that action", async () => {
+test("a note a member leaves through a station's action and the station delivers to another member is in the thread, in the presser's name, via that action", async () => {
   const { actionOf, mailAmong } = await openWorld("never")
   await actionOf("backlog", "ticketNote", "builder", "workers").sessions.send({ id: "spec", body: "called-builder left a note on THE-1", delivery: "steer", when: "now", requestId: "note-1" })
   const page = await mailAmong("spec", "backlog", ATLAS_ASK)
@@ -155,7 +155,7 @@ test("a note a member leaves through a station's action and the station delivers
     to: { id: "spec", callsign: "called-spec" },
     delivery: "steer",
     body: "called-builder left a note on THE-1",
-    via: { stationId: "backlog", action: "ticketNote" },
+    via: { stationId: "backlog", action: "ticketNote", pressedBy: { kind: "agent", sessionId: "builder" } },
   })])
 })
 
@@ -219,7 +219,7 @@ test("the thread keeps the members' heard mail deeper than a lone conversation's
   const { mailAmong, sessions } = await openWorld("at once")
   const told = Array.from({ length: 40 }, (_, index) => `tell ${index + 1}`)
   for (const body of told) {
-    await sessions.mail.send({ requestId: body, id: "spec", delivery: "queue", when: "now", body }, { kind: "agent", sessionId: "builder" })
+    await sessions.mail.send({ requestId: body.replace(" ", "-"), id: "spec", delivery: "queue", when: "now", body }, { kind: "agent", sessionId: "builder" })
     await sessions.mailDelivery.settled()
   }
   const pages: Array<Array<Record<string, unknown>>> = []
