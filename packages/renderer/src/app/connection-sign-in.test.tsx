@@ -17,14 +17,14 @@ const disconnected = (reason: "auth-required" | "transport" = "auth-required") =
 })
 
 test("an expired login is a standing Sign in on the machine, with no pop-up, that runs the computer's sign-in", async () => {
-  let logins = 0
-  const client = createFakeTendClient(disconnected(), { redialMachines: async () => {} })
-  const view = render(<TendApp client={client} googleCloudAuthentication={{ login: async () => { logins += 1 } }} />)
+  const steps: string[] = []
+  const client = createFakeTendClient(disconnected(), { redialMachines: async () => { steps.push("redial") } })
+  const view = render(<TendApp client={client} googleCloudAuthentication={{ login: async () => { steps.push("login") } }} />)
   expect(view.queryByRole("alertdialog")).toBeNull()
   const signIn = view.getByRole("button", { name: "Sign in" })
   expect(signIn.querySelector("svg.lucide-key-round")).not.toBeNull()
   fireEvent.click(signIn)
-  await waitFor(() => expect(logins).toBe(1))
+  await waitFor(() => expect(steps).toEqual(["login", "redial"]))
   act(() => client.publish({ ...disconnected(), snapshot: { revision: 2, stations: [] } }))
   await waitFor(() => expect(view.queryByRole("button", { name: "Sign in" })).toBeNull())
 })

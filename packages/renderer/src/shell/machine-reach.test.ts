@@ -84,6 +84,7 @@ describe("one reach per machine, resolved from the clock", () => {
     await clock.advance(UNREACHABLE_AFTER_MS)
     expect(machineAwayOf(reach.resolve([away("prs")], sameMachine)[0]!)).toBe("unreachable")
     expect(machineAwayOf(station("prs", null))).toBeNull()
+    expect(machineAwayOf(signIn("prs"))).toBe("sign-in")
     stop()
   })
 

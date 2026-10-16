@@ -19,7 +19,10 @@ export const createMachineRecovery = (
   const redial = client.redialMachines
   if (redial === null) return NO_MACHINE_RECOVERY
   return {
-    signIn: authentication === undefined ? null : () => authentication.login(),
+    signIn: authentication === undefined ? null : async () => {
+      await authentication.login()
+      await redial()
+    },
     retry: async () => {
       await Promise.all([redial(), client.retry()])
     },

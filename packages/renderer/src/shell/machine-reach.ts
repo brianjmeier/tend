@@ -36,8 +36,11 @@ const AWAY_OF_FRAME: Readonly<Partial<Record<TendFrameKind, MachineAway>>> = {
   "machine-sign-in": "sign-in",
 }
 
-export const machineAwayOf = (station: Pick<TendBoardStation, "frame">): MachineAway | null =>
-  station.frame === null ? null : AWAY_OF_FRAME[station.frame.kind] ?? null
+export const machineAwayOf = (station: Pick<TendBoardStation, "frame">): MachineAway | null => {
+  if (station.frame === null) return null
+  if (isSignedOut(station.frame)) return "sign-in"
+  return AWAY_OF_FRAME[station.frame.kind] ?? null
+}
 
 export const isMachineAway = (station: Pick<TendBoardStation, "frame">): boolean =>
   machineAwayOf(station) !== null
