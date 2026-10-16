@@ -246,6 +246,7 @@ export const startDaemonServer = async (options: {
   gatewaySnapshots?: SnapshotSource
   subscribeToolChanges?: (listener: () => void) => () => void
   agentToolInputs?: (sessionId: string) => string | undefined
+  agentBridgeClosed?: (child: { readonly sessionId: string; readonly token: string }) => void
   procedures: Record<string, Procedure>
   machineSealBinding?: (expected: MachineSealBindingRequest) => Omit<MachineSealBinding, "daemonInstanceId"> | undefined
   /** Private managed-channel grant owner; never part of the SDK or phone arm. */
@@ -661,9 +662,16 @@ export const startDaemonServer = async (options: {
       const answer = await runProcedure("tools", procedure, {}, executionFor(caller, signal))
       return createHash("sha256").update(JSON.stringify(answer)).digest("hex")
     }
-    return (changed) => watchToolList({
-      readList, inputs: () => inputsOf(identity.sessionId), changed, report,
-    })
+    return (changed) => {
+      const feed = watchToolList({ readList, inputs: () => inputsOf(identity.sessionId), changed, report })
+      return {
+        poke: feed.poke,
+        stop: () => {
+          feed.stop()
+          options.agentBridgeClosed?.({ sessionId: identity.sessionId, token })
+        },
+      }
+    }
   }
 
   const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes", agentToolFeed: ((changed: () => void) => ToolListFeed) | undefined) => {

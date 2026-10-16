@@ -38,6 +38,7 @@ import {
   createConversationHost,
   reportConversationDiagnostic,
   type AgentProgramSpawn,
+  type ConversationChild,
   type ConversationHost,
   type ConversationPolicy,
   type ConversationStreamLine,
@@ -390,7 +391,7 @@ const world = async (fileOptions: {
   policy?: ConversationPolicy
   memory?: Parameters<typeof createConversationHost>[0]["memory"]
   gate?: { gated: (door: string) => boolean; judgeCall: Parameters<typeof createConversationHost>[0]["judgeCall"] }
-  toolsListed?: (sessionId: string) => Promise<void>
+  toolsListed?: (child: ConversationChild) => Promise<void>
 } = {}): Promise<{
   host: ConversationHost
   writer: StateWriter
@@ -681,7 +682,7 @@ test("a late stop acknowledgement cannot offer Continue for a newer turn", async
 test("a fresh conversation's first prompt waits until its Tend tools are listed", async () => {
   const listed = Promise.withResolvers<void>()
   const asked: string[] = []
-  const { host } = await world({ toolsListed: (sessionId) => { asked.push(sessionId); return listed.promise } })
+  const { host } = await world({ toolsListed: ({ sessionId }) => { asked.push(sessionId); return listed.promise } })
   const spawned = host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Fresh", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
   const id = await until(() => asked[0], "the wait for its tools")
   expect(said(host, id)).not.toContain("hello")
@@ -692,7 +693,7 @@ test("a fresh conversation's first prompt waits until its Tend tools are listed"
 
 test("every child of a conversation holds its first prompt until that child lists its Tend tools, whichever path sends it", async () => {
   const waits: { readonly sessionId: string; readonly listed: ReturnType<typeof Promise.withResolvers<void>> }[] = []
-  const { host } = await world({ toolsListed: (sessionId) => { const listed = Promise.withResolvers<void>(); waits.push({ sessionId, listed }); return listed.promise } })
+  const { host } = await world({ toolsListed: ({ sessionId }) => { const listed = Promise.withResolvers<void>(); waits.push({ sessionId, listed }); return listed.promise } })
   const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Later", program: fakeProgram })
   expect(waits.map((wait) => wait.sessionId)).toEqual([id])
   const first = host.prompt(id, { delivery: "queue", message: "hello", recall: null }, PERSON)

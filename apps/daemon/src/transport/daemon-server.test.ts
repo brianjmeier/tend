@@ -88,7 +88,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Partial<Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "subscribeToolChanges" | "agentToolInputs" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "relayOwnerProof" | "clock" | "randomId" | "listen" | "updates" | "report"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "subscribeToolChanges" | "agentToolInputs" | "agentBridgeClosed" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "relayOwnerProof" | "clock" | "randomId" | "listen" | "updates" | "report"
   >> = {},
   testRuntime = runtime,
 ) => {
@@ -2808,7 +2808,7 @@ test("server stop removes the board subscription and heartbeat on both arms", as
   }
 })
 
-const agentToolFeedWorld = async () => {
+const agentToolFeedWorld = async (agentBridgeClosed: (child: { sessionId: string; token: string }) => void = () => {}) => {
   const token = "0123456789abcdef0123456789abcdef"
   const clock = testClock({ startsAt: 0 })
   let current = { revision: 7, stations: [
@@ -2830,6 +2830,7 @@ const agentToolFeedWorld = async () => {
     clock,
     subscribeToolChanges(listener) { toolListeners.add(listener); return () => { toolListeners.delete(listener) } },
     agentToolInputs: agentToolInputsOf({ surfaceOf: (sessionId) => inputs.get(sessionId), actionToolsRevision: () => "local", snapshots: source }),
+    agentBridgeClosed,
   })
   const changes = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/changes", { headers: { authorization: `Bearer ${token}` } }), 3)
   const settle = async () => { for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve)) }
@@ -2863,6 +2864,15 @@ test("a session's changes feed says changed when its own tool list changes, and 
   world.grantsMove("grants-3")
   expect((await heard)[0]).toMatchObject({ type: "changed", sequence: world.opened + 1 })
   await world.changes.cancel()
+})
+
+test("a session's bridge hanging up its changes feed is heard as that bridge's close, naming the session and the credential it spoke with", async () => {
+  const closed: { sessionId: string; token: string }[] = []
+  const world = await agentToolFeedWorld((child) => { closed.push(child) })
+  expect(closed).toEqual([])
+  await world.changes.cancel()
+  await world.settle()
+  expect(closed).toEqual([{ sessionId: "sess-own", token: "0123456789abcdef0123456789abcdef" }])
 })
 
 test("a reload on another machine that changes only an action's input schema is heard at once, through the station's published action fingerprint", async () => {

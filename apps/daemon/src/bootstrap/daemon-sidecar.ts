@@ -457,7 +457,7 @@ const boot = bootDaemonWithRollback({
     const conversations = createConversationHost({ memory: machineMemory.admission, randomId: () => crypto.randomUUID(), launchEnvironment, scope: runtime.scope("services"),
       turnBegan: (sessionId) => sessions.gate.turnBegan(sessionId),
       personPrompted: (sessionId, words) => sessions.personPrompted(sessionId, words),
-      toolsListed: (sessionId, abandon) => sessions.whenToolsListed(sessionId, abandon),
+      toolsListed: (child, abandon) => sessions.whenToolsListed(child, abandon),
       gated: (door) => sessions.gate.covers(door),
       judgeCall: (sessionId, door, call) => sessions.judgeMappedCall(sessionId, door, call),
       writer,
@@ -868,6 +868,7 @@ const boot = bootDaemonWithRollback({
           }
         : {}),
       resolveAgent: (token) => sessions.resolveAgent(token),
+      agentBridgeClosed: (child) => sessions.noteBridgeClosed(child),
       resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
       resolveProcedure:
         routedProcedures?.resolveProcedure ?? localActionResolver,

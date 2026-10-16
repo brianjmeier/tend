@@ -1106,6 +1106,8 @@ const boundedStatusRun = (timers: Timers): ProgramStatusRun => async (argv, { en
   }
 }
 
+export type ConversationChild = { readonly sessionId: string; readonly token: string }
+
 type Told = { readonly spoken: () => void; readonly dropped: (why: string) => void }
 
 const UNTOLD: Told = { spoken: () => {}, dropped: () => {} }
@@ -1136,7 +1138,7 @@ export const createConversationHost = (options: {
   /** Asked as each child starts: settles once that child lists its Tend
    *  tools, when its wait is given up, or when `abandon` aborts; it never
    *  rejects. Every prompt to the child waits on it. */
-  toolsListed: (sessionId: string, abandon: AbortSignal) => Promise<void>
+  toolsListed: (child: ConversationChild, abandon: AbortSignal) => Promise<void>
   gated: (door: string) => boolean
   judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>
   /** The machine's memory line: every program start waits in it. */
@@ -1998,7 +2000,7 @@ export const createConversationHost = (options: {
     const ledgerId = ledgerIdOf(input.sessionId, input.epoch)
     const abandon = new AbortController()
     childScope.own(() => abandon.abort())
-    const toolsListed = options.toolsListed(input.sessionId, abandon.signal)
+    const toolsListed = options.toolsListed({ sessionId: input.sessionId, token: input.token }, abandon.signal)
     let client: TransportClient
     try {
       client = await spawnTransport({

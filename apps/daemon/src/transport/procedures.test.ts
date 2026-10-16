@@ -1179,7 +1179,7 @@ test("a session listing its Tend tools is what its first turn waits for", async 
   const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Fresh", launch: { executable: "sh" } })) as { id: string }).id
   const as = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   let listed = false
-  const waiting = sessions.whenToolsListed(sessionId, new AbortController().signal).then(() => { listed = true })
+  const waiting = sessions.whenToolsListed({ sessionId, token: "0123456789abcdef0123456789abcdef" }, new AbortController().signal).then(() => { listed = true })
   await procedures.tools!({}, as)
   await waiting
   expect(listed).toBe(true)

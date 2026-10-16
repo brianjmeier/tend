@@ -116,7 +116,7 @@ import {
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import { PERSON, spokenByStation, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
+import { PERSON, spokenByStation, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
@@ -542,7 +542,8 @@ export type SessionHost = {
   personPrompted(sessionId: string, words: string): void
   judgeProgramCall(sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer>
   noteToolsListed(sessionId: string): void
-  whenToolsListed(sessionId: string, abandon: AbortSignal): Promise<void>
+  noteBridgeClosed(child: ConversationChild): void
+  whenToolsListed(child: ConversationChild, abandon: AbortSignal): Promise<void>
   judgeMappedCall(sessionId: string, door: string, call: ProgramCall): Promise<ProgramCallAnswer>
   readStationCalls(stationId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
   recordPersonCall<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
@@ -1192,23 +1193,31 @@ export const createSessionHost = (options: {
     return judgeMappedCall(sessionId, request.door, programCallOf(request.door, request.tool, request.input), request.input, request.cwd)
   }
 
-  const toolListingWaiters = new Map<string, (listing: "listed" | "abandoned") => void>()
+  type ToolListing = "listed" | "abandoned" | "bridge-closed"
+  type ToolListingWaiter = { readonly token: string; readonly hear: (listing: ToolListing) => void }
+  const toolListingWaiters = new Map<string, ToolListingWaiter>()
   const noteToolsListed = (sessionId: string): void => {
-    toolListingWaiters.get(sessionId)?.("listed")
+    toolListingWaiters.get(sessionId)?.hear("listed")
   }
-  const whenToolsListed = async (sessionId: string, abandon: AbortSignal): Promise<void> => {
-    toolListingWaiters.get(sessionId)?.("abandoned")
-    const heard = Promise.withResolvers<"listed" | "abandoned">()
+  const noteBridgeClosed = (child: ConversationChild): void => {
+    const waiter = toolListingWaiters.get(child.sessionId)
+    if (waiter?.token === child.token) waiter.hear("bridge-closed")
+  }
+  const whenToolsListed = async ({ sessionId, token }: ConversationChild, abandon: AbortSignal): Promise<void> => {
+    toolListingWaiters.get(sessionId)?.hear("abandoned")
+    const heard = Promise.withResolvers<ToolListing>()
+    const waiter: ToolListingWaiter = { token, hear: heard.resolve }
     const onAbandon = () => heard.resolve("abandoned")
-    toolListingWaiters.set(sessionId, heard.resolve)
+    toolListingWaiters.set(sessionId, waiter)
     abandon.addEventListener("abort", onAbandon, { once: true })
     if (abandon.aborted) heard.resolve("abandoned")
     try {
-      const listing = await withDeadline<"listed" | "abandoned" | "given-up">(heard.promise, { ms: FIRST_TURN_TOOLS_MS, timers: options.clock, expired: () => "given-up" })
+      const listing = await withDeadline<ToolListing | "given-up">(heard.promise, { ms: FIRST_TURN_TOOLS_MS, timers: options.clock, expired: () => "given-up" })
       if (listing === "given-up") report(`[tend] the session "${sessionId}" had not listed its Tend tools ${String(FIRST_TURN_TOOLS_MS / 1000)} seconds after its program started; its prompts no longer wait for them.`)
+      if (listing === "bridge-closed") report(`[tend] the Tend bridge of the session "${sessionId}" hung up before it listed its tools; its prompts no longer wait for them.`)
     } finally {
       abandon.removeEventListener("abort", onAbandon)
-      if (toolListingWaiters.get(sessionId) === heard.resolve) toolListingWaiters.delete(sessionId)
+      if (toolListingWaiters.get(sessionId) === waiter) toolListingWaiters.delete(sessionId)
     }
   }
 
@@ -3722,6 +3731,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     },
     judgeProgramCall,
     noteToolsListed,
+    noteBridgeClosed,
     whenToolsListed,
     judgeMappedCall: (sessionId, door, call) => judgeMappedCall(sessionId, door, call, call.subject, null),
     recordPersonCall,
