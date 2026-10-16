@@ -6,7 +6,6 @@ import { monorepo } from "./lib/database-adapters/monorepo";
 import { linesOf } from "./lib/text";
 import { realStationIo } from "./lib/station-io";
 import { NEEDS, apiOf, type DatabaseConnect, type Need } from "./lib/pantry-protocol";
-import { goldenKeyOf, goldenProjectOf } from "./golden";
 import { createSupabaseDriver, NEED_OF, PROJECT_LABEL, prepareWorkdir, preflightOf, supabaseDigest } from "./kinds/supabase";
 
 const USAGE = "bun run stations/pantry/smoke.ts <checkout>/supabase [--cli <supabase>] [--during <command run in the checkout on the auth database>]";
@@ -58,12 +57,11 @@ try {
 	const problem = await preflightOf(source);
 	if (problem !== null) throw new Error(problem);
 	const version = (await driver.cliVersion()).trim();
-	const key = goldenKeyOf(await supabaseDigest(source), version);
-	const golden = { workdir: join(root, "golden"), project: goldenProjectOf(key) };
+	const golden = { workdir: join(root, "golden"), project: "pantry-smoke-golden" };
 	projects.push(golden);
 	await prepareWorkdir(source, golden.workdir, golden.project, FIRST_BLOCK);
 	const built = await timed(() => driver.buildGolden(golden.workdir, golden.project));
-	console.log(`golden ${golden.project} on CLI ${version}: built in ${built.seconds.toFixed(1)} s, image ${built.value.image}`);
+	console.log(`golden of ${(await supabaseDigest(source)).slice(0, 12)} on CLI ${version}: built in ${built.seconds.toFixed(1)} s, image ${built.value.image}`);
 	for (const [index, needs] of NEEDS.entries()) {
 		const lease = { workdir: join(root, needs), project: `pantry-smoke-${needs}` };
 		projects.push(lease);
