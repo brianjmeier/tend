@@ -174,3 +174,9 @@ Ruling: Brian, 2026-10-15. Backlog reads a refusal from `sessions.peers` as
   message is unchanged. It follows `IdentityRevisionMoved`.
 - Station code treats only that code as an empty answer. Every other failure
   is a failure.
+- The code crosses the wire beside the message, as `turn-not-running` and
+  `running-needs-steer` do (`packages/protocol/src/session-refusals.ts`):
+  every client rebuilds a refusal carrying it, an agent's tool result
+  carries it as `structuredContent: {refused, code}`, and the CLI prints it
+  after the sentence as `(code: ref-out-of-reach)`. The ref itself does not
+  cross; only station code, inside the daemon, reads it.

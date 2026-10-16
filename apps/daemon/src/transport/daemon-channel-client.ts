@@ -40,6 +40,7 @@ import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../pa
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError, type StreamObjectBudget } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { decodeStationRefusal } from "../../../../packages/protocol/src/station-refusals"
+import { decodeSessionRefusal } from "../../../../packages/protocol/src/session-refusals"
 import { decodeIdentityRevisionMoved } from "../../../../packages/protocol/src/identity-revision-wire"
 import {
   encodeForwardedAgent,
@@ -822,7 +823,7 @@ export const createDaemonChannelClient = (options: {
                 throw unavailable()
               }
               if (typed) {
-                const failure = decodeIdentityRevisionMoved(error.code, error.moved) ?? decodeConversationReadFailure(error.code, message) ?? decodeStationRefusal(error.code, message)
+                const failure = decodeIdentityRevisionMoved(error.code, error.moved) ?? decodeConversationReadFailure(error.code, message) ?? decodeStationRefusal(error.code, message) ?? decodeSessionRefusal(error.code, message)
                 if (!failure) refuse()
                 throw failure
               }

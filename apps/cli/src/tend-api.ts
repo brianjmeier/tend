@@ -4,6 +4,7 @@ import { createDaemonChannelClient } from "../../daemon/src/transport/daemon-cha
 import { isMachineUnavailable } from "../../daemon/src/machines/machine-failures"
 import type { Report } from "../../daemon/src/runtime/report"
 import { TEND_TOOL_DEFINITIONS } from "../../../packages/tend/src/index"
+import { refusalCodeOf } from "../../../packages/protocol/src/session-refusals"
 
 export const EXIT_OK = 0
 export const EXIT_REFUSED = 1
@@ -134,13 +135,18 @@ export const openTendApi = (options: {
   }
 }
 
-export type Refusal = { readonly sentence: string; readonly isUnreachable: boolean }
+export type Refusal = { readonly sentence: string; readonly isUnreachable: boolean; readonly code: string | null }
 
-/** What a failed call says, word for word, in every projection. */
+/** What a failed call says, word for word, in every projection, with the
+ *  code of a refusal that carries one. */
 export const refusalOf = (error: unknown, socketPath: string): Refusal =>
   isMachineUnavailable(error, "local")
-    ? { sentence: `no daemon at ${socketPath} — is Tend running?`, isUnreachable: true }
-    : { sentence: error instanceof Error ? error.message : String(error), isUnreachable: false }
+    ? { sentence: `no daemon at ${socketPath} — is Tend running?`, isUnreachable: true, code: null }
+    : { sentence: error instanceof Error ? error.message : String(error), isUnreachable: false, code: refusalCodeOf(error) }
+
+/** A refusal as one line: the sentence, then its code when it has one. */
+export const refusalLine = (refusal: Refusal): string =>
+  refusal.code === null ? refusal.sentence : `${refusal.sentence} (code: ${refusal.code})`
 
 /** An answer's words: pretty for a person, one line for a pipe or a tool. */
 export const answerText = (answer: unknown, pretty: boolean): string =>

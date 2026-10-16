@@ -414,6 +414,20 @@ describe("the commands", () => {
     ])
   })
 
+  test("a coded refusal prints the daemon's sentence with its code", async () => {
+    const base = world()
+    const sentence = 'The session "sess-1" was renamed; its identity is at revision 3, not 2.'
+    const io: CliIo = {
+      ...base.io,
+      fetch: async (input, init) => new URL(String(input)).pathname === "/v1/rpc/sessions.rename"
+        ? Response.json({ error: { code: "identity-revision-moved", message: sentence, moved: { sessionId: "sess-1", expected: 2, current: { identityRevision: 3, displayName: "Renamed", subtitle: null, refs: [] } } } }, { status: 400 })
+        : base.io.fetch!(input, init),
+    }
+    expect(await runTendCli(["call", "sessions.rename", "--input", JSON.stringify({ id: "sess-1", displayName: "x", expectedIdentityRevision: 2 })], io)).toBe(EXIT_REFUSED)
+    expect(base.stderr()).toStartWith('tend: The session "sess-1"')
+    expect(base.stderr()).toEndWith(" (code: identity-revision-moved)\n")
+  })
+
   test("a refusal is the daemon's own sentence, exit 1; no daemon is exit 2; nonsense is usage", async () => {
     const refused = world()
     expect(await runTendCli(["call", "sessions.nope"], refused.io)).toBe(EXIT_REFUSED)

@@ -10,7 +10,7 @@ import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
 
 import { nodeRollbackIo, runTendRollback } from "./rollback"
-import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, kindOf, openTendApi, refusalOf, sessionSpeaker, USER, type MalformedCredential, type Speaker, type UnixFetch } from "./tend-api"
+import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, kindOf, openTendApi, refusalLine, refusalOf, sessionSpeaker, USER, type MalformedCredential, type Speaker, type UnixFetch } from "./tend-api"
 
 export type CliIo = {
   readonly stdout: (text: string) => void
@@ -580,7 +580,7 @@ export const runTendCli = async (
       return fail(error.message, EXIT_STILL_RUNNING)
     }
     const refusal = refusalOf(error, socketPath)
-    return fail(refusal.sentence, refusal.isUnreachable ? EXIT_UNREACHABLE : EXIT_REFUSED)
+    return fail(refusalLine(refusal), refusal.isUnreachable ? EXIT_UNREACHABLE : EXIT_REFUSED)
   }
 }
 

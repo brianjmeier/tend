@@ -10,6 +10,7 @@ import { ConversationReadFailure } from "../../../../packages/protocol/src/conve
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { refusalSentenceOf } from "../../../../packages/protocol/src/refusal-sentence"
 import { CREDENTIAL_CANNOT_REACH, CREDENTIAL_INVALID, isStationRefusal } from "../../../../packages/protocol/src/station-refusals"
+import { sessionRefusalCodeOf } from "../../../../packages/protocol/src/session-refusals"
 import { isIdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { wireOfIdentityRevisionMoved } from "../../../../packages/protocol/src/identity-revision-wire"
 import { STREAM_BOARD_MAX_BYTES, STREAM_CHAT_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
@@ -842,6 +843,8 @@ export const startDaemonServer = async (options: {
       if (error instanceof MachineUnavailable) return { outcome: "error", message: speakable(error), code: MACHINE_UNAVAILABLE_CODE }
       if (isStationRefusal(error)) return { outcome: "error", message: speakable(error), code: error.code }
       if (isIdentityRevisionMoved(error)) return { outcome: "error", message: speakable(error), code: error.code, moved: wireOfIdentityRevisionMoved(error) }
+      const refused = sessionRefusalCodeOf(error)
+      if (refused !== undefined) return { outcome: "error", message: speakable(error), code: refused }
       return { outcome: "error", message: speakable(error) }
     }
   }
