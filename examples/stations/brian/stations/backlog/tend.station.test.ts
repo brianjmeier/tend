@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { RefOutOfReach, TurnNotRunning, type ActionProps, type SessionMailAmongMessage, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
+import { RefOutOfReach, SessionNotFound, TurnNotRunning, type ActionProps, type SessionMailAmongMessage, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
@@ -124,6 +124,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const amongAsked: unknown[] = []
   const spokenThrough = new Map<string, number>()
   const trimmed = new Set<object>()
+  const deleted = new Set<string>()
   const mailboxOf = (id: string) => mail.filter((held) => held.id === id).flatMap((held, index) => (trimmed.has(held) ? [] : [{ ...held, revision: index + 1, spoken: index < (spokenThrough.get(id) ?? 0) }]))
   let peersFailure: Error | null = null
   let beforeSend: (() => unknown) | null = null
@@ -167,6 +168,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         return { messages: among.slice(-input.limit), older: null }
       },
       messages: async ({ id, afterRevision }: { id: string; afterRevision: number }) => {
+        if (deleted.has(id)) throw new SessionNotFound(id)
         const messages = mailboxOf(id).filter((held) => held.revision > afterRevision)
         return { messages, nextRevision: messages.at(-1)?.revision ?? afterRevision }
       },
@@ -202,6 +204,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     onNextRead: (hook: () => unknown) => { duringRead = hook },
     onNextSend: (hook: () => unknown) => { beforeSend = hook },
     speak: (id: string) => { spokenThrough.set(id, mail.filter((held) => held.id === id).length) },
+    deleteSession: (id: string) => { deleted.add(id) },
     trim: (id: string) => { for (const held of mail.filter((each) => each.id === id).slice(0, spokenThrough.get(id) ?? 0)) trimmed.add(held) },
     lastDraw: () => draws.at(-1)!,
     assignmentId: (sessionId: string) => {
@@ -1509,6 +1512,21 @@ test("a held note whose holder is archived before it runs lands on the ticket, s
   await f.loop()
   expect(commentBodies(f)).toEqual([expect.stringContaining(NOTE)])
   expect(commentBodies(f)[0]).toContain("— called-s-sender, through Tend")
+  expect(f.mail).toEqual([])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
+})
+
+test("a held note whose sender is deleted lands on the ticket signed only through Tend, and nobody is mailed", async () => {
+  const f = await fixture()
+  f.elsewhere.push({ ...workerOn("w-parked", "THE-1", "idle"), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-parked"] })
+  await f.loop()
+  expect(commentBodies(f)).toEqual([])
+  f.deleteSession("s-sender")
+  await f.loop()
+  expect(commentBodies(f)).toEqual([expect.stringContaining(NOTE)])
+  expect(commentBodies(f)[0]).toContain("\n— through Tend\n")
+  expect(commentBodies(f)[0]).not.toContain("called-s-sender")
   expect(f.mail).toEqual([])
   expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
 })

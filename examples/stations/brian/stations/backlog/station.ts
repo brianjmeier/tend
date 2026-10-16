@@ -1,7 +1,7 @@
 
 import { dirname, join } from "node:path"
 
-import { defineStation, isRefOutOfReach, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
+import { defineStation, isRefOutOfReach, isSessionNotFound, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
@@ -268,6 +268,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }),
     hearing: (holder, requestId) => hearingOf(tend, holder.id, requestId, 0),
     hearings: noteHearings,
+    senderStands: (sessionId) => tend.sessions.messages({ id: sessionId, afterRevision: 0, limit: 1 }).then(() => true, (error: unknown) => {
+      if (isSessionNotFound(error)) return false
+      throw error
+    }),
   })
   const notes = createNoteTaker()
   const noteHearings = noteHearingsFile(join(dirname(settings.statePath), NOTE_HEARINGS_FILE))
@@ -300,7 +304,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   }
   const ticketNote = (tend: Tend<BacklogDraw, WorkerCard>, input: InferActionInput<typeof noteInput>, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, async () => {
     if (ctx.caller.kind !== "agent") throw new Error("A ticket note is an agent's word; comment on the ticket yourself.")
-    const note = { ticket: ticketKeyOf(input.ticket), from: ctx.caller.callsign, body: input.body }
+    const note = { ticket: ticketKeyOf(input.ticket), from: ctx.caller.callsign, body: input.body, session: ctx.caller.sessionId }
     const id = noteIdOf(ctx.caller.sessionId, note)
     await tend.requests.open({ to: stationId, kind: TICKET_NOTE, input: note, id })
     const standing = await notes.now({ tend, ctx }, id, noteWorldOf(await storeOf(), tend as BacklogTend))

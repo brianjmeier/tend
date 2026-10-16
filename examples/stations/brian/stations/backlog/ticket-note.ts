@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import type { SessionPeer, StationRequest } from "tend"
+import type { MessageAuthor, SessionPeer, StationRequest } from "tend"
 
 import { isRecord, isString } from "./lib/decode"
 import { messageOf } from "./lib/errors"
@@ -11,7 +11,10 @@ import { TicketNotFound, type Ticket } from "./sources/contract"
 
 export const TICKET_NOTE = "ticket-note"
 
-export type TicketNote = { ticket: string; from: string; body: string }
+/** The session a note came from, when the request says. */
+export type NoteSender = { kind: "session"; sessionId: string } | { kind: "unknown" }
+
+export type TicketNote = { ticket: string; from: string; body: string; sender: NoteSender }
 
 export type Noted = { outcome: "mailed"; to: readonly string[] } | { outcome: "commented"; ticket: string }
 
@@ -34,25 +37,38 @@ export type NoteWorld = {
   mail: (to: SessionPeer, body: string, requestId: string) => Promise<Mailing>
   hearing: (holder: SessionPeer, requestId: string) => Promise<Hearing>
   hearings: NoteHearings
+  senderStands: (sessionId: string) => Promise<boolean>
 }
 
 const isWords = (value: unknown): value is string => isString(value) && value.trim() !== ""
 
 export const ticketKeyOf = (ticket: string): string => ticket.trim().toUpperCase()
 
-export const decodeTicketNote = (input: unknown): TicketNote | null =>
+const senderOf = (input: Record<string, unknown>, author: MessageAuthor): NoteSender => {
+  if (isWords(input.session)) return { kind: "session", sessionId: input.session }
+  return author.kind === "agent" ? { kind: "session", sessionId: author.sessionId } : { kind: "unknown" }
+}
+
+export const decodeTicketNote = (input: unknown, author: MessageAuthor): TicketNote | null =>
   isRecord(input) && isWords(input.ticket) && isWords(input.from) && isWords(input.body)
-    ? { ticket: ticketKeyOf(input.ticket), from: input.from, body: input.body }
+    ? { ticket: ticketKeyOf(input.ticket), from: input.from, body: input.body, sender: senderOf(input, author) }
     : null
 
-export const noteIdOf = (sessionId: string, note: TicketNote): string =>
+export const noteIdOf = (sessionId: string, note: Pick<TicketNote, "ticket" | "body">): string =>
   `note-${createHash("sha256").update(JSON.stringify([sessionId, note.ticket, note.body])).digest("hex").slice(0, 32)}`
 
 const markerOf = (id: string) => `<!-- tend-backlog-note:${id} -->`
 
-const signatureOf = (from: string, project: string | null) => (project === null ? `— ${from}, through Tend` : `— ${from}, on ${project}, through Tend`)
+/** Who a comment is signed by: the sender with its project, or Tend alone
+ *  once the sender is deleted and its callsign names no one. */
+type Signer = { kind: "sender"; from: string; project: string | null } | { kind: "tend" }
 
-const commentOf = (id: string, note: TicketNote, project: string | null) => [note.body, "", signatureOf(note.from, project), "", markerOf(id)].join("\n")
+const signatureOf = (signer: Signer): string => {
+  if (signer.kind === "tend") return "— through Tend"
+  return signer.project === null ? `— ${signer.from}, through Tend` : `— ${signer.from}, on ${signer.project}, through Tend`
+}
+
+const commentOf = (id: string, note: TicketNote, signer: Signer) => [note.body, "", signatureOf(signer), "", markerOf(id)].join("\n")
 
 const mailOf = (note: TicketNote) => `${note.from} left a note on ${note.ticket}, which you hold:\n\n${note.body}`
 
@@ -62,7 +78,9 @@ type Holder = { peer: SessionPeer; hearing: Hearing }
 
 type Holders = { live: readonly Holder[]; gone: readonly Holder[] }
 
-type Facts = Holders & { id: string; note: TicketNote; source: string; read: Read }
+type SenderState = "stands" | "gone" | "unknown"
+
+type Facts = Holders & { id: string; note: TicketNote; source: string; read: Read; sender: SenderState }
 
 type Step =
   | { kind: "answer"; noted: Noted }
@@ -99,6 +117,8 @@ const NOTE = notes.table<Step>([
   notes.branch("heard", [notes.check("isHeld", "no session holds the ticket", (f) => f.live.length > 0), notes.check("isHeardByAll", "a holder has not been handed the note yet", (f) => f.live.every(isSpoken))], (f) => ({ kind: "answer", noted: { outcome: "mailed", to: heardByOf(f) } })),
   notes.branch("worked", [notes.check("isWorked", "no working session holds the ticket without the note", (f) => toMailOf(f).length > 0), notes.check("isChecked", "the ticket could not be read for this note's comment", isChecked)], (f) => ({ kind: "mail", to: toMailOf(f), unheard: unheardOf(f) })),
   notes.branch("unchecked", [notes.check("isWorked", "no working session holds the ticket without the note", (f) => toMailOf(f).length > 0)], (f) => ({ kind: "retry", why: `${f.note.ticket} could not be read to see whether this note is already on it: ${whyOf(f.read)}` })),
+  notes.branch("orphaned", [notes.check("isSenderGone", "the note's sender still stands", (f) => f.sender === "gone"), notes.check("isUnheard", "a holder heard the note", (f) => heardByOf(f).length === 0), notes.guard("isRead", "the source could not read the ticket", (f): f is Facts & { read: { kind: "read" } } => f.read.kind === "read")], (f) => ({ kind: "comment", ticket: f.read.ticket })),
+  notes.branch("orphanedHeard", [notes.check("isSenderGone", "the note's sender still stands", (f) => f.sender === "gone"), notes.check("isHeardByOne", "no holder was handed the note", (f) => heardByOf(f).length > 0)], (f) => ({ kind: "answer", noted: { outcome: "mailed", to: heardByOf(f) } })),
   notes.branch("waiting", [notes.check("isWaitedOn", "no session holds the ticket", (f) => f.live.length > 0)], (f) => ({ kind: "hold", for: unheardOf(f) })),
   notes.branch("heardBeforeLeaving", [notes.check("isHeardByOne", "no holder that left was handed the note", (f) => heardByOf(f).length > 0)], (f) => ({ kind: "answer", noted: { outcome: "mailed", to: heardByOf(f) } })),
   notes.branch("unheld", [notes.guard("isRead", "the source could not read the ticket", (f): f is Facts & { read: { kind: "read" } } => f.read.kind === "read")], (f) => ({ kind: "comment", ticket: f.read.ticket })),
@@ -126,14 +146,24 @@ const holdersOf = async (world: NoteWorld, id: string, note: TicketNote): Promis
   return { live: holders.filter((holder) => !holder.peer.archived), gone: holders.filter((holder) => holder.peer.archived) }
 }
 
-const isReadNeeded = (seen: Holders): boolean => toMailOf(seen).length > 0 || (seen.live.length === 0 && heardByOf(seen).length === 0)
+const isReadNeeded = (seen: Holders, sender: SenderState): boolean =>
+  toMailOf(seen).length > 0 || ((seen.live.length === 0 || sender === "gone") && heardByOf(seen).length === 0)
+
+const senderStateOf = async (world: NoteWorld, sender: NoteSender): Promise<SenderState> => {
+  if (sender.kind === "unknown") return "unknown"
+  return (await world.senderStands(sender.sessionId)) ? "stands" : "gone"
+}
 
 const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<Facts> => {
+  const sender = await senderStateOf(world, note.sender)
   const seen = await holdersOf(world, id, note)
-  if (!isReadNeeded(seen)) return { id, note, source: world.source, ...seen, read: UNASKED }
+  if (!isReadNeeded(seen, sender)) return { id, note, source: world.source, ...seen, read: UNASKED, sender }
   const read = await readOf(world, note.ticket)
-  return { id, note, source: world.source, ...(await holdersOf(world, id, note)), read }
+  return { id, note, source: world.source, ...(await holdersOf(world, id, note)), read, sender }
 }
+
+const signerOf = async (world: NoteWorld, f: Facts): Promise<Signer> =>
+  f.sender === "gone" ? { kind: "tend" } : { kind: "sender", from: f.note.from, project: await world.projectOf(f.note.from) }
 
 const mailedOf = async (world: NoteWorld, id: string, note: TicketNote, to: readonly SessionPeer[], unheard: readonly SessionPeer[]): Promise<NoteStanding> => {
   const sent: string[] = []
@@ -147,7 +177,8 @@ const mailedOf = async (world: NoteWorld, id: string, note: TicketNote, to: read
   return sent.length > 0 ? { kind: "sent", to: sent, for: waiting } : { kind: "held", for: waiting }
 }
 
-const run = async (world: NoteWorld, id: string, note: TicketNote, step: Step): Promise<NoteStanding> => {
+const run = async (world: NoteWorld, f: Facts, step: Step): Promise<NoteStanding> => {
+  const { id, note } = f
   switch (step.kind) {
     case "answer": return { kind: "answered", answer: { result: step.noted } }
     case "refuse": return { kind: "answered", answer: { refusal: step.why } }
@@ -155,15 +186,18 @@ const run = async (world: NoteWorld, id: string, note: TicketNote, step: Step): 
     case "retry": return { kind: "pending", why: step.why }
     case "mail": return mailedOf(world, id, note, step.to, step.unheard)
     case "comment":
-      await world.comment(step.ticket.id, commentOf(id, note, await world.projectOf(note.from)))
+      await world.comment(step.ticket.id, commentOf(id, note, await signerOf(world, f)))
       return { kind: "answered", answer: { result: { outcome: "commented", ticket: note.ticket } } }
   }
 }
 
-const standingOf = async (world: NoteWorld, request: Pick<StationRequest, "id" | "input">): Promise<NoteStanding> => {
-  const note = decodeTicketNote(request.input)
+const standingOf = async (world: NoteWorld, request: Pick<StationRequest, "id" | "input" | "from">): Promise<NoteStanding> => {
+  const note = decodeTicketNote(request.input, request.from)
   if (note === null) return { kind: "answered", answer: { refusal: "A ticket-note carries the ticket, who it is from, and the note." } }
-  try { return await run(world, request.id, note, notes.show(NOTE, await factsOf(world, request.id, note)).value) }
+  try {
+    const facts = await factsOf(world, request.id, note)
+    return await run(world, facts, notes.show(NOTE, facts).value)
+  }
   catch (error) { return { kind: "pending", why: messageOf(error) } }
 }
 
