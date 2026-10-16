@@ -78,7 +78,7 @@ import {
   STATE_DOCUMENT_FILENAME,
   type StateWriter,
 } from "../state/state-writer"
-import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { TEND_BUILD_ID, frameTraitOf } from "../../../../packages/protocol/src/wire-vocabulary"
 import { MachineUnavailable, PublicationAuthorityBusy } from "../machines/machine-failures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
@@ -7071,6 +7071,42 @@ export default defineStation({
     await host.tick()
 
     expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "reload-failing", detail: thrown }])
+    expect(host.stations()[0]!.needsSetup).toBeUndefined()
+  })
+
+  const checkedSettingsSource = (refusal: string) =>
+    settingsSource("alpha", "Alpha", 'cap: setting.text({ title: "Cap", default: "5" })')
+      .replace('import { defineStation, local, setting, type Terminal } from "tend"', 'import { defineStation, local, setting, settingsOf, SettingsRefusal, type Terminal } from "tend"\nimport values from "tend/settings"')
+      .replace("export default defineStation({", `const cap = Number(settingsOf({ cap: setting.text({ title: "Cap", default: "5" }) }, values, "alpha").cap)\nif (!Number.isSafeInteger(cap) || cap < 1 || cap > 9) throw ${refusal}\nexport default defineStation({`)
+
+  test("a station whose own settings check throws SettingsRefusal from tend wears settings-refused and stands as needs setup, so Configure fixes it", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    await writeStationDirectory(stationsRoot, "alpha", checkedSettingsSource('new SettingsRefusal(`Alpha\'s cap is a whole number from 1 to 9 — got ${JSON.stringify(cap)}.`)'))
+    await host.tick()
+    expect(stationsOf(writer)[0].conditions).toEqual([])
+
+    await host.configureStation("alpha", { cap: "0" })
+    await host.tick()
+    const refusal = "Alpha's cap is a whole number from 1 to 9 — got 0."
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "settings-refused", detail: refusal }])
+    expect(frameTraitOf("settings-refused")?.recovery).toBe("configure")
+    expect(host.stations()[0]!.needsSetup).toBe(refusal)
+    expect(host.stations()[0]!.settings?.schema).toEqual({ cap: { kind: "text", title: "Cap", default: "5" } })
+
+    await host.configureStation("alpha", { cap: "3" })
+    await host.tick()
+    expect(stationsOf(writer)[0].conditions).toEqual([])
+    expect(host.stations()[0]!.needsSetup).toBeUndefined()
+  })
+
+  test("a station whose own settings check throws a plain Error wears reload-failing, not settings-refused", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    await writeStationDirectory(stationsRoot, "alpha", checkedSettingsSource('new Error(`Alpha\'s cap is a whole number from 1 to 9 — got ${JSON.stringify(cap)}.`)'))
+    await writeSettings(stationsRoot, "alpha", { cap: "0" })
+    await host.tick()
+
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "reload-failing", detail: "The station's top level failed: Alpha's cap is a whole number from 1 to 9 — got 0." }])
+    expect(frameTraitOf("reload-failing")?.recovery).not.toBe("configure")
     expect(host.stations()[0]!.needsSetup).toBeUndefined()
   })
 

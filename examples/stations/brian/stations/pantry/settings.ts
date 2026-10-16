@@ -1,4 +1,4 @@
-import { setting, settingsOf, type CarriedTreeDeclaration, type SettingsOf } from "tend";
+import { setting, settingsOf, SettingsRefusal, type CarriedTreeDeclaration, type SettingsOf } from "tend";
 
 import { DEFAULT_EXCLUDED } from "./kinds/supabase";
 import { DEFAULT_POOL_SETTINGS, type PoolSettings } from "./pool";
@@ -20,6 +20,6 @@ export const pantryCarriesOf = (settings: PantrySettings): CarriedTreeDeclaratio
 
 export const poolSettingsOf = (settings: PantrySettings): PoolSettings => {
 	const cap = Number(settings.maxInstances);
-	if (!Number.isSafeInteger(cap) || cap < 1 || cap > 99) throw new Error(`Pantry's most databases running at once is a whole number from 1 to 99 — got ${JSON.stringify(settings.maxInstances)}.`);
+	if (!Number.isSafeInteger(cap) || cap < 1 || cap > 99) throw new SettingsRefusal(`Pantry's most databases running at once is a whole number from 1 to 99 — got ${JSON.stringify(settings.maxInstances)}.`);
 	return { ...DEFAULT_POOL_SETTINGS, maxInstances: cap };
 };

@@ -208,6 +208,7 @@ export const loadStationBundle = async (options: {
     )) as { default?: unknown }
   } catch (error) {
     if (error === timeout) throw timeout
+    if (error instanceof tendSdk.SettingsRefusal) throw error
     throw new Error(
       describeFailure("The station's top level failed", error),
     )

@@ -1,6 +1,7 @@
 import { stationIoFixture } from "../../testing/station-io";
 
 import { expect, test } from "bun:test";
+import { SettingsRefusal } from "tend";
 
 import { DEFAULT_EXCLUDED } from "./kinds/supabase";
 import { pantrySettingsOf, poolSettingsOf } from "./settings";
@@ -22,7 +23,8 @@ test("a Pantry configured with only its machine and setup caps at 15 and exclude
 	expect(station.actions?.releaseLease).toMatchObject({ access: "user" });
 });
 
-test("a cap that is not a whole number from 1 to 99 is refused when the station loads", () => {
+test("a cap that is not a whole number from 1 to 99 is a settings refusal when the station loads", () => {
+	expect(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "0" }))).toThrow(SettingsRefusal);
 	expect(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "0" }))).toThrow("a whole number from 1 to 99");
 	expect(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "lots" }))).toThrow("a whole number from 1 to 99");
 	expect(poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "4" })).maxInstances).toBe(4);
