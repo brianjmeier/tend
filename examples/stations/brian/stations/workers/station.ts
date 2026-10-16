@@ -31,7 +31,7 @@ import { currentBranch, trackingRef } from "./lib/git-branch";
 import { createOwnCheckouts } from "./lib/own-checkout";
 import { createWorkCarrier } from "./lib/carry-work";
 import type { ManagedCommandRunner } from "./lib/managed-command";
-import { DELEGATE, launchRequested } from "./lib/delegate-requests";
+import { DELEGATE, launchRequested, refsAsked } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { messageOf } from "./lib/errors";
@@ -57,7 +57,7 @@ import { answerCarryConflicts, CARRY_CONFLICT, carryConflictsPath, carryConflict
 import { replacementActions, replacementsPath, replacementsRecord } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import type { NodeSpawn } from "./workflows/workflow-launch";
-import type { DelegateWorkerInput } from "./lib/delegation-admission";
+import { validRefs, type DelegateWorkerInput } from "./lib/delegation-admission";
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
 import { branchOf } from "./lib/roster-entry";
@@ -462,7 +462,7 @@ export const createWorkersStation = (
 				workspace: request.input.workspace.mode === "conversation"
 					? { mode: "conversation" }
 					: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
-				refs: request.input.refs,
+				refs: refsAsked(request),
 				requestId: request.id,
 				...opt("program", request.input.program),
 				...opt("model", request.input.model),
@@ -714,7 +714,7 @@ export const createWorkersStation = (
 							...opt("thinkingLevel", selection.thinkingLevel),
 							...opt("interactive", input.interactive),
 							...opt("link", input.link),
-							...opt("refs", input.refs),
+							...opt("refs", input.refs === undefined ? undefined : validRefs(input.refs)),
 							...opt("workflow", workflow),
 						});
 					if (input.node === undefined) return launch({ ...opt("program", named), ...opt("model", input.model), ...opt("thinkingLevel", input.thinkingLevel) }, undefined);

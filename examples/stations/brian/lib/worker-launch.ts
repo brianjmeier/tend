@@ -9,7 +9,7 @@ import {
 	validGoal,
 	validLink,
 	validOrigin,
-	validRefs,
+	validWornRefs,
 	validWorkflow,
 	validWorkspaceChoice,
 	type DelegateWorkerInput,
@@ -242,7 +242,7 @@ export const createWorkerLaunches = ({
 			...(laneThinkingLevel === undefined ? {} : { thinkingLevel: laneThinkingLevel }),
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
 			...(input.link === undefined ? {} : { link: validLink(input.link) }),
-			...(refs.length === 0 ? {} : { refs: validRefs(refs) }),
+			...(refs.length === 0 ? {} : { refs: validWornRefs(refs) }),
 			...(input.workflow === undefined ? {} : { workflow: validWorkflow(input.workflow) }),
 		};
 		return roster.mutate((current) => {

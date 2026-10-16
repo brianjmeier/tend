@@ -521,7 +521,10 @@ off by calling `actions.workers.delegate` with role `frontline`. The new
 Worker is a peer here: it does not report to the lane, and the lane stays on
 its own work. Its origin records the calling session. `refs` on the input
 (`[{kind, id, url?}]`, at most eight) are what the Worker is on — worn as chips
-from spawn, kept in the durable launch recipe.
+from spawn, kept in the durable launch recipe. A caller never names a project
+(R9): a project ref is refused, from an agent's delegate and from any delegate
+request a station did not open. The Worker wears its ticket's project, or a
+sub-Worker its parent's, as Workers stamps it.
 
 
 A session in another station may instead delegate `role: "background"` for a

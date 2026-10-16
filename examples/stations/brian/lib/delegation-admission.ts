@@ -3,6 +3,7 @@ import { isLeadRef } from "./lead-ref";
 import type { AgentLaunchPreview } from "tend";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
+import { PROJECT_REF_KIND } from "./projects";
 import { goalTitle } from "./text";
 import { REPOSITORY_NOT_CONFIGURED } from "./workflow-settings";
 import type { WorkerLaunchLink, WorkerLaunchRef, WorkerLaunchWorkflow, WorkerOrigin, WorkerRole } from "./worker-roster";
@@ -81,10 +82,18 @@ export const validWorkflow = (workflow: WorkerLaunchWorkflow): WorkerLaunchWorkf
 	...(workflow.handoff === undefined ? {} : { handoff: boundedText(workflow.handoff, "workflow handoff", 80) }),
 });
 
-export const validRefs = (refs: WorkerLaunchRef[]): WorkerLaunchRef[] => {
+/** The refs a Worker launches wearing: what its caller gave, and the
+ *  project a station stamped from its ticket or its parent. */
+export const validWornRefs = (refs: WorkerLaunchRef[]): WorkerLaunchRef[] => {
 	if (refs.length > REFS_AT_MOST) throw new Error(`A Worker wears at most ${REFS_AT_MOST} refs.`);
 	if (refs.some(isLeadRef)) throw new Error("A lead's role is its station's to give: a delegated Worker never wears a lead's ref.");
 	return refs.map(validRef);
+};
+
+/** The refs a caller gives a Worker: never a lead's, never a project's. */
+export const validRefs = (refs: WorkerLaunchRef[]): WorkerLaunchRef[] => {
+	if (refs.some((ref) => ref.kind === PROJECT_REF_KIND)) throw new Error("A project follows the ticket: a Worker wears one only as its ticket's or its parent's, stamped by its station.");
+	return validWornRefs(refs);
 };
 
 const validTendSessionId = (value: string): string => {

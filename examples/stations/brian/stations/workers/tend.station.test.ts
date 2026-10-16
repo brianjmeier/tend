@@ -1678,6 +1678,29 @@ test("a sub-Worker wears its parent's project, whatever ticket its goal names; a
   expect(await launchedRefs(f, loose.slot)).toBeUndefined()
 })
 
+test("no caller gives a Worker a project: a delegate wearing a project ref is refused, on a ticket or none, a sub-Worker's too, and nothing launches", async () => {
+  const f = await fixture()
+  await publishProjects()
+  Object.assign(f.tend, { manage: () => Promise.resolve() })
+  await f.kit.sessions.rename(f.isolated.id, { expectedIdentityRevision: f.kit.get(f.isolated.id).identityRevision, displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }, NAMER] })
+  const before = (await f.roster.entries()).length
+  await expect(f.invoke("delegate", { role: "frontline", goal: "Read the namer's peers", workspace: { mode: "conversation" }, refs: [NAMER] }, agentCaller(f.shared.id))).rejects.toThrow("A project follows the ticket")
+  await expect(f.invoke("delegate", { role: "frontline", goal: "Finish it", workspace: { mode: "conversation" }, refs: [{ kind: "ticket", id: "THE-3" }, NAMER] }, agentCaller(f.shared.id))).rejects.toThrow("A project follows the ticket")
+  await expect(f.invoke("delegate", { role: "background", goal: "Check the inbox", workspace: { mode: "conversation" }, refs: [INBOX] }, agentCaller(f.isolated.id))).rejects.toThrow("A project follows the ticket")
+  expect(await f.roster.entries()).toHaveLength(before)
+  const delegated = (await f.invoke("delegate", { role: "background", goal: "Check the fixture", workspace: { mode: "conversation" } }, agentCaller(f.isolated.id))) as { slot: string }
+  expect(await launchedRefs(f, delegated.slot)).toEqual([NAMER])
+})
+
+test("a delegate request no station opened is refused a project ref; a station's keeps the project it stamped", async () => {
+  const f = await fixture()
+  await publishProjects()
+  const requests = requestTestKit({ stations: ["backlog", "workers"] })
+  await requests.person().open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Read the namer's peers", refs: [NAMER], workspace: { mode: "conversation" } }, id: "posing" })
+  await requestPass(f, requests)
+  expect(requests.standing.find((request) => request.id === "posing")!.outcome).toMatchObject({ state: "refused", refusal: expect.stringContaining("A project follows the ticket") })
+})
+
 test("a sub-Worker on no ticket follows its parent's project on the next pass when the parent's ticket moves to another project", async () => {
   const f = await fixture()
   await publishProjects()
