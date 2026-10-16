@@ -355,7 +355,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   then its title, then the listed ticket whose builder Backlog says opened
   the PR in PRs' workspace repository (a ticket item's `prs`); a project ref
   one of its sessions wears wins over the ticket's (`lib/projects`), and the
-  draw carries the projects its rows name. A lane session wears the ticket
+  draw carries the projects its rows name. Once GitHub has been read, each
+  tick publishes the open rows it draws to `prs.rows.json` beside its state
+  (`lib/published-prs`): number, title, URL, ticket, state dot and plate
+  word, rewritten only when they change, so Backlog's project desk shows
+  them without a second reader of GitHub. A lane session wears the ticket
   of the PR's branch, else of the builder Backlog names (not the title), as
   a ticket ref pointing at Backlog's desk for it, with the ticket's project:
   at start, and on each tick once the ticket is learnt (`stampTickets`). Two or

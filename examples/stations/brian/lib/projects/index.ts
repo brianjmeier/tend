@@ -221,18 +221,33 @@ export const wornOnTicket = (refs: readonly SessionRef[], ticket: TicketKey, ind
 
 export type OnTickets<S> = { readonly byTicket: ReadonlyMap<TicketKey, readonly S[]>; readonly elsewhere: readonly S[] };
 
-/** Sessions filed under the listed ticket their ticket ref names, in the
- *  tickets' order; a session on no listed ticket stands elsewhere. */
-export const onTickets = <S extends { readonly refs: readonly SessionPeerRef[] }>(sessions: readonly S[], keys: readonly TicketKey[]): OnTickets<S> => {
+/** Rows filed under the listed ticket `ticketOf` names, in the tickets'
+ *  order; a row on no listed ticket stands elsewhere. */
+export const filedOnTickets = <S>(rows: readonly S[], keys: readonly TicketKey[], ticketOf: (row: S) => TicketKey | null): OnTickets<S> => {
 	const listed = new Set(keys.map((key) => key.toUpperCase()));
-	const keyOf = (session: S): TicketKey | null => ticketOfRefs(session.refs)?.toUpperCase() ?? null;
-	const isListed = (session: S): boolean => listed.has(keyOf(session) ?? "");
-	const filed = groupBy(sessions.filter(isListed), keyOf);
+	const keyOf = (row: S): TicketKey | null => ticketOf(row)?.toUpperCase() ?? null;
+	const isListed = (row: S): boolean => listed.has(keyOf(row) ?? "");
+	const filed = groupBy(rows.filter(isListed), keyOf);
 	return {
 		byTicket: new Map(keys.map((key) => [key, filed.get(key.toUpperCase()) ?? []])),
-		elsewhere: sessions.filter((session) => !isListed(session)),
+		elsewhere: rows.filter((row) => !isListed(row)),
 	};
 };
+
+/** Sessions filed under the listed ticket their ticket ref names. */
+export const onTickets = <S extends { readonly refs: readonly SessionPeerRef[] }>(sessions: readonly S[], keys: readonly TicketKey[]): OnTickets<S> =>
+	filedOnTickets(sessions, keys, (session) => ticketOfRefs(session.refs));
+
+export const PR_REF_KIND = "pr";
+
+const PR_ID = /^#(\d+)$/;
+
+/** The pull requests a session's `pr` refs name, by number. */
+export const prsWorn = (refs: readonly SessionPeerRef[]): number[] =>
+	[...new Set(refs.flatMap((ref) => {
+		const match = ref.kind === PR_REF_KIND ? PR_ID.exec(ref.id) : null;
+		return match === null ? [] : [Number(match[1])];
+	}))];
 
 export type ProjectFacts = { readonly refs: readonly SessionPeerRef[]; readonly ticket: TicketKey | null };
 

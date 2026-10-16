@@ -23,7 +23,12 @@ const READ: DeskRead = {
 	] },
 	peers: [
 		{ id: "w-build", callsign: "brave-heron", displayName: "Deadline digest", refs: onTicket("THE-3"), station: { id: "workers", name: "Workers" }, archived: false, status: "running" },
-		{ id: "p-review", callsign: "quiet-otter", displayName: "Review #212", refs: onTicket("THE-3"), station: { id: "prs", name: "Pull Requests" }, archived: false, status: "waiting" },
+		{ id: "p-review", callsign: "quiet-otter", displayName: "Review #212", refs: [...onTicket("THE-3"), { kind: "pr", id: "#212" }], station: { id: "prs", name: "Pull Requests" }, archived: false, status: "waiting" },
+	],
+	prs: [
+		{ number: 212, title: "Ship the deadline digest", url: "https://github.com/acme/repo/pull/212", ticket: "THE-3", state: "needs", word: "Needs you" },
+		{ number: 218, title: "Draft the digest template", url: "https://github.com/acme/repo/pull/218", ticket: "THE-3", state: "resting", word: "Your drafts" },
+		{ number: 230, title: "Drop the polling fallback", url: "https://github.com/acme/repo/pull/230", ticket: "THE-9", state: "needs", word: "Needs you" },
 	],
 	thread: { messages: [message("m2", 30, "The payload moved to ISO dates.\nParse them as such.")], older: "c1" },
 };
@@ -123,6 +128,19 @@ test("a lead standing on another station is the desk's lead, found among the pro
 	expect(within(slot).getByText("still-heron")).toBeTruthy();
 	expect(slot.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe("lead-p1");
 	expect(slot.querySelector("textarea")).toBeNull();
+});
+
+test("a pull request no session works stands under its ticket with its state, opening on GitHub; one on a ticket the desk does not list stands with the other tickets; one its lane works shows once, as the lane; none is a press", async () => {
+	const { view } = mount();
+	await settled();
+	const digest = view.container.querySelector("[data-ticket='THE-3']") as HTMLElement;
+	expect([...digest.querySelectorAll("[data-pr]")].map((row) => [row.getAttribute("data-pr"), row.querySelector("[data-standing]")?.textContent])).toEqual([["218", "Your drafts"]]);
+	const link = digest.querySelector("[data-pr='218'] a") as HTMLAnchorElement;
+	expect(link.getAttribute("href")).toBe("https://github.com/acme/repo/pull/218");
+	expect(digest.querySelector("[data-pr='218'] button")).toBeNull();
+	expect(view.container.querySelector("[data-pr='212']")).toBeNull();
+	const elsewhere = view.container.querySelector("[data-project-elsewhere]") as HTMLElement;
+	expect([...elsewhere.querySelectorAll("[data-pr]")].map((row) => row.textContent)).toEqual([expect.stringContaining("THE-9#230Drop the polling fallback")]);
 });
 
 test("with no lead standing, the desk offers Brian's words to the project's lead; sending them asks Backlog for it and its conversation opens in place, and no press starts, wakes or proposes work", async () => {

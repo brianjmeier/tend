@@ -12,6 +12,7 @@ import { boardActions } from "tend/kit";
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
 import { stampArrival } from "./lib/projects/stamp";
 import { readProjectIndex } from "./lib/published-items";
+import { PRS_FILE, publishPrs, type PublishedPrs } from "./lib/published-prs";
 import { databaseWritesOf, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
@@ -138,6 +139,17 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			backlog: backlogStationId,
 		};
 	};
+	const prsFile = join(dirname(settings.statePath), PRS_FILE);
+	let publishedText: string | null = null;
+	const publishedOf = (standing: Store): PublishedPrs => ({ prs: standing.rows().map((row) => ({ number: row.number, title: row.title, url: row.url, ticket: row.ticket, state: row.state, word: row.plateLabel })) });
+	const publishRows = async (standing: Store) => {
+		if (standing.read().refreshedAt === 0) return;
+		const prs = publishedOf(standing);
+		const text = JSON.stringify(prs);
+		if (text === publishedText) return;
+		await publishPrs(prsFile, prs);
+		publishedText = text;
+	};
 	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, unreadable: why, backlog: backlogStationId });
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
@@ -238,6 +250,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
 					await quietly(tend.draw(drawOf(standing)));
 				});
+				await quietly(publishRows(standing));
 				await tend.draw(drawOf(standing));
 			}),
 		},

@@ -1,5 +1,6 @@
 
 import { quietly } from "./lib/errors"
+import { prsWorn } from "./lib/projects"
 import type { Built, Item, Items, ItemTicket, Readiness, Resolved, Specs, SpecState } from "./lib/published-items"
 import type { Facts, Subject } from "./memory"
 import { isSpeccing } from "./rules"
@@ -47,14 +48,9 @@ const readinessOf = (subject: Facts, resting: ReadonlySet<string>): Readiness =>
   return { spec: specStateOf(subject), ...(session === undefined ? {} : { specSessionId: session }), ...(isWaitingOn(subject, session, resting) ? { isSpecWaiting: true } : {}), blockedBy: [...subject.ticket.blockedBy] }
 }
 
-const PR_ID = /^#(\d+)$/
-
 const builtOf = (subject: Subject): Built => {
-  const prs = subject.memory.refs.flatMap((ref) => {
-    const match = ref.kind === "pr" ? PR_ID.exec(ref.id) : null
-    return match === null ? [] : [Number(match[1])]
-  })
-  return prs.length === 0 ? {} : { prs: [...new Set(prs)] }
+  const prs = prsWorn(subject.memory.refs)
+  return prs.length === 0 ? {} : { prs }
 }
 
 const publishedTicket = (repository: string, resting: ReadonlySet<string>) => (subject: Facts): Item => ({ ...ticketItem(repository)(subject.ticket), ...readinessOf(subject, resting), ...builtOf(subject) })

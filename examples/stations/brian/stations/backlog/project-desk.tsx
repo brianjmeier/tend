@@ -4,7 +4,7 @@ import { ageOf, Banner, Chip, cx, type DeskProps, EmptyState, FoldedTurn, Icon, 
 import { messageOf } from "./lib/errors";
 import { sessionIdOf } from "./lib/lead-slot";
 import { projectLeadAmongPeers, projectLeadOf } from "./lib/projects";
-import { caughtUp, conversationStanding, peerStanding, PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, projectDeskOf, threadOf, withOlder, type ClosedRead, type ClosedRows, type DeskPeer, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type HeldThread, type Standing, type ThreadPage, type ThreadParty, type ThreadRow, type TicketsRead } from "./project-desk-model";
+import { caughtUp, conversationStanding, peerStanding, PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, projectDeskOf, threadOf, withOlder, type ClosedRead, type ClosedRows, type DeskOnTicket, type DeskPeer, type DeskPrRow, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type HeldThread, type Standing, type ThreadPage, type ThreadParty, type ThreadRow, type TicketsRead } from "./project-desk-model";
 import { projectFilterKey, type BacklogDrawLike } from "./presentation";
 import type { PROJECT_LEAD_ACTION } from "./project-lead";
 import type { TicketRead } from "./desk-tickets";
@@ -57,6 +57,28 @@ function TicketHead({ row, stage, closed }: { readonly row: DeskTicketRow; reado
 	}
 }
 
+function PrLine({ pr, showTicket }: { readonly pr: DeskPrRow; readonly showTicket: boolean }) {
+	return (
+		<li data-pr={pr.number} className="flex min-w-0 items-center gap-2 py-[3px]">
+			<StandingMark standing={pr.standing} />
+			<Link href={pr.url} label={`#${pr.number} on GitHub`} className="flex min-w-0 flex-1 items-center gap-2 text-ui text-ink no-underline hover:text-accent-text">
+				{showTicket && pr.ticket !== null ? <span className="flex-none font-mono text-fact text-faint">{pr.ticket}</span> : null}
+				<span className="flex-none font-mono text-fact text-faint">#{pr.number}</span>
+				<span className="min-w-0 truncate">{pr.title}</span>
+			</Link>
+		</li>
+	);
+}
+
+function OnTicketLines({ on, stage, showTicket }: { readonly on: DeskOnTicket; readonly stage: Stage; readonly showTicket: boolean }) {
+	return (
+		<>
+			{on.work.map((work) => <WorkLine key={work.id} work={work} stage={stage} showTicket={showTicket} />)}
+			{on.prs.map((pr) => <PrLine key={pr.number} pr={pr} showTicket={showTicket} />)}
+		</>
+	);
+}
+
 function TicketLine({ row, stage, closed }: { readonly row: DeskTicketRow; readonly stage: Stage; readonly closed: boolean }) {
 	const facts = [row.facts.status, row.facts.priority, ...(row.facts.cycle === null ? [] : [row.facts.cycle])];
 	return (
@@ -65,9 +87,9 @@ function TicketLine({ row, stage, closed }: { readonly row: DeskTicketRow; reado
 				<TicketHead row={row} stage={stage} closed={closed} />
 				<span data-ticket-facts="" className="flex-none whitespace-nowrap text-note text-muted phone:w-full">{facts.join(" · ")}</span>
 			</div>
-			{row.work.length === 0 ? null : (
+			{row.work.length + row.prs.length === 0 ? null : (
 				<ul className="m-0 list-none pl-[2px] pt-1">
-					{row.work.map((work) => <WorkLine key={work.id} work={work} stage={stage} showTicket={false} />)}
+					<OnTicketLines on={row} stage={stage} showTicket={false} />
 				</ul>
 			)}
 		</li>
@@ -121,10 +143,10 @@ function WorkSection({ work, onAskClosed, stage }: { readonly work: DeskWorkRead
 	if (work.kind === "unread") {
 		return (
 			<section data-project-tickets="" aria-label="Sessions" className="mt-[22px]">
-				<SectionHead title="Sessions" count={work.sessions.length} />
+				<SectionHead title="Sessions" count={work.sessions.length + work.prs.length} />
 				<p role="alert" className="m-0 pb-2 text-note text-red">{work.why}</p>
 				<ul className="m-0 list-none border-t border-line p-0 pt-1">
-					{work.sessions.map((session) => <WorkLine key={session.id} work={session} stage={stage} showTicket />)}
+					<OnTicketLines on={{ work: work.sessions, prs: work.prs }} stage={stage} showTicket />
 				</ul>
 			</section>
 		);
@@ -140,11 +162,11 @@ function WorkSection({ work, onAskClosed, stage }: { readonly work: DeskWorkRead
 				)}
 				<ClosedTickets closed={work.closed} onAsk={onAskClosed} stage={stage} />
 			</section>
-			{work.elsewhere.length === 0 ? null : (
+			{work.elsewhere.work.length + work.elsewhere.prs.length === 0 ? null : (
 				<section data-project-elsewhere="" aria-label="Other tickets" className="mt-[22px]">
-					<SectionHead title="Other tickets" count={work.elsewhere.length} />
+					<SectionHead title="Other tickets" count={work.elsewhere.work.length + work.elsewhere.prs.length} />
 					<ul className="m-0 list-none border-t border-line p-0 pt-1">
-						{work.elsewhere.map((session) => <WorkLine key={session.id} work={session} stage={stage} showTicket />)}
+						<OnTicketLines on={work.elsewhere} stage={stage} showTicket />
 					</ul>
 				</section>
 			)}

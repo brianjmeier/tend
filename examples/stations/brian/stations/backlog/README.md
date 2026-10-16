@@ -191,7 +191,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   `projectDesk` action reads the project's open tickets, with only the
   fields the desk shows, asking the source by the project's id (two projects
   of one name stay apart), the sessions
-  `sessions.peers` lists for the project ref, and the newest page (20) of
+  `sessions.peers` lists for the project ref, the open pull requests the
+  PRs station last published (`prs.rows.json`, `lib/published-prs`) whose
+  ticket `projectFiled` files under the project, and the newest page (20) of
   `sessions.mailAmong`; `projectThread` reads the page before a cursor, and
   `projectClosed` the closed tickets, asked only once the person unfolds
   them. The station holds each project's open and closed lists for five
@@ -206,8 +208,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   (folded under a press, read when it unfolds and then counted, their titles muted), each in Linear's manual order
   (`sortOrder`, lowest first), with Linear's status (a closed one's own
   state: Done, Canceled), priority and cycle and the live work on it (filed by `onTickets`;
-  a session's name never repeats its ticket's title), work on a ticket the project
-  no longer lists apart. The desk holds the thread it has read:
+  a session's name never repeats its ticket's title), then the pull requests
+  no working session wears as a `pr` ref (`prsWorn`), each with PRs' state
+  dot and word and opening on GitHub (filed by `filedOnTickets`), work and
+  pull requests on a ticket the project no longer lists apart. The desk holds the thread it has read:
   `caughtUp` joins each fresh newest page to it, and when the page does not
   meet it reads the pages before until one does, so no message drops out;
   past five pages it begins again from what it read. `withOlder` adds the

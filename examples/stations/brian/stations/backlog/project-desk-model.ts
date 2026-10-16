@@ -2,7 +2,8 @@ import type { SessionMailAmongMessage, SessionPeer, SessionPeerRef } from "tend"
 import type { DotState } from "tend/kit"
 
 import { messageOf } from "./lib/errors"
-import { onTickets, PROJECT_REF_KIND, projectLedBy, ticketOfRefs, type Project, type TicketKey } from "./lib/projects"
+import { filedOnTickets, onTickets, PROJECT_REF_KIND, projectLedBy, prsWorn, ticketOfRefs, type Project, type TicketKey } from "./lib/projects"
+import type { PublishedPr } from "./lib/published-prs"
 import { PRIORITY_WORD, STATUS_WORD } from "./presentation"
 import type { TicketRead } from "./desk-tickets"
 import type { TicketGlance, TicketStanding } from "./sources/contract"
@@ -10,6 +11,7 @@ import type { TicketGlance, TicketStanding } from "./sources/contract"
 type ConversationStatus = NonNullable<SessionPeer["glance"]>["status"]
 
 export type DeskTicket = TicketGlance
+export type DeskPr = PublishedPr
 export type DeskPeer = Pick<SessionPeer, "id" | "callsign" | "displayName" | "refs" | "station" | "archived"> & { readonly status: ConversationStatus | null }
 export type DeskMessage = Pick<SessionMailAmongMessage, "id" | "revision" | "at" | "from" | "to" | "delivery" | "body">
 export type ThreadPage = { readonly messages: readonly DeskMessage[]; readonly older: string | null }
@@ -18,12 +20,14 @@ export type TicketsRead = { readonly kind: "read"; readonly tickets: readonly De
 
 export type DeskRead =
   | { readonly kind: "unknown"; readonly project: string }
-  | { readonly kind: "known"; readonly project: Project; readonly tickets: TicketsRead; readonly peers: readonly DeskPeer[]; readonly thread: ThreadPage }
+  | { readonly kind: "known"; readonly project: Project; readonly tickets: TicketsRead; readonly peers: readonly DeskPeer[]; readonly prs: readonly DeskPr[]; readonly thread: ThreadPage }
 
 export type DeskIo = {
   readonly projectWithId: (id: string) => Promise<Project | null>
   readonly tickets: (project: Project, standing: TicketStanding, how: TicketRead) => Promise<readonly DeskTicket[]>
   readonly peers: (ref: SessionPeerRef) => Promise<readonly DeskPeer[]>
+  /** The project's open pull requests as the PRs station last published them. */
+  readonly prs: (project: Project) => Promise<readonly DeskPr[]>
   readonly thread: (ref: SessionPeerRef, before: string | null) => Promise<ThreadPage>
 }
 
@@ -48,14 +52,14 @@ const peersReached = async (io: DeskIo, id: string, reader: DeskReader): Promise
 
 /** What the project's desk shows, read through `io`: the project's open
  *  tickets from the source, `how` the reader asks, the sessions carrying its
- *  ref, and the newest page of the mail among them. An agent reads it only
- *  for a project it is on. */
+ *  ref, its open pull requests, and the newest page of the mail among them.
+ *  An agent reads it only for a project it is on. */
 export const readProjectDesk = async (io: DeskIo, id: string, reader: DeskReader, how: TicketRead): Promise<DeskRead> => {
   const project = await io.projectWithId(id)
   if (project === null) return { kind: "unknown", project: id }
   const peers = await peersReached(io, id, reader)
-  const [tickets, thread] = await Promise.all([ticketsOf(io, project, "open", how), io.thread(refOf(id), null)])
-  return { kind: "known", project, tickets, peers: [...peers], thread }
+  const [tickets, prs, thread] = await Promise.all([ticketsOf(io, project, "open", how), io.prs(project), io.thread(refOf(id), null)])
+  return { kind: "known", project, tickets, peers: [...peers], prs: [...prs], thread }
 }
 
 /** The project's closed tickets, read once someone unfolds them, for a
@@ -105,7 +109,13 @@ export type TicketOpening = { readonly kind: "desk" } | { readonly kind: "linear
 
 export type TicketFacts = { readonly status: string; readonly priority: string; readonly cycle: string | null }
 
-export type DeskTicketRow = { readonly key: TicketKey; readonly title: string; readonly facts: TicketFacts; readonly opens: TicketOpening; readonly work: readonly DeskWork[] }
+/** A pull request no session works on: its state as PRs draws it, opening on GitHub. */
+export type DeskPrRow = { readonly number: number; readonly title: string; readonly url: string; readonly ticket: TicketKey | null; readonly standing: Standing }
+
+/** What stands on a ticket: the sessions working it, and its pull requests no session works. */
+export type DeskOnTicket = { readonly work: readonly DeskWork[]; readonly prs: readonly DeskPrRow[] }
+
+export type DeskTicketRow = { readonly key: TicketKey; readonly title: string; readonly facts: TicketFacts; readonly opens: TicketOpening } & DeskOnTicket
 
 /** The closed tickets as the desk holds them: not asked for until someone
  *  unfolds them, then being read, then read or not. */
@@ -114,8 +124,8 @@ export type ClosedRead = { readonly kind: "unasked" } | { readonly kind: "asking
 export type ClosedRows = { readonly kind: "unasked" } | { readonly kind: "asking" } | { readonly kind: "read"; readonly rows: readonly DeskTicketRow[] } | { readonly kind: "unread"; readonly why: string }
 
 export type DeskWorkRead =
-  | { readonly kind: "byTicket"; readonly tickets: readonly DeskTicketRow[]; readonly closed: ClosedRows; readonly elsewhere: readonly DeskWork[] }
-  | { readonly kind: "unread"; readonly why: string; readonly sessions: readonly DeskWork[] }
+  | { readonly kind: "byTicket"; readonly tickets: readonly DeskTicketRow[]; readonly closed: ClosedRows; readonly elsewhere: DeskOnTicket }
+  | { readonly kind: "unread"; readonly why: string; readonly sessions: readonly DeskWork[]; readonly prs: readonly DeskPrRow[] }
 
 export type ProjectDesk =
   | { readonly kind: "unknown"; readonly project: string }
@@ -147,27 +157,43 @@ const closedTicketsOf = (closed: ClosedRead): readonly DeskTicket[] => (closed.k
 
 const closedRowsOf = (closed: ClosedRead, rows: readonly DeskTicketRow[]): ClosedRows => (closed.kind === "read" ? { kind: "read", rows } : closed)
 
-const workRead = (tickets: TicketsRead, closed: ClosedRead, working: readonly DeskPeer[], onPage: ReadonlySet<string>): DeskWorkRead => {
-  if (tickets.kind === "unread") return { kind: "unread", why: tickets.why, sessions: working.map((peer) => workOf(peer, null)) }
+const prRowOf = (pr: DeskPr): DeskPrRow => ({ number: pr.number, title: pr.title, url: pr.url, ticket: pr.ticket, standing: { dot: pr.state, word: pr.word } })
+
+const workRead = (tickets: TicketsRead, closed: ClosedRead, working: readonly DeskPeer[], bare: readonly DeskPr[], onPage: ReadonlySet<string>): DeskWorkRead => {
+  if (tickets.kind === "unread") return { kind: "unread", why: tickets.why, sessions: working.map((peer) => workOf(peer, null)), prs: bare.map(prRowOf) }
   const open = [...tickets.tickets].sort(byManualOrder)
   const shut = [...closedTicketsOf(closed)].sort(byManualOrder)
-  const filed = onTickets(working, [...open, ...shut].map((ticket) => ticket.id))
-  const rowOf = (ticket: DeskTicket): DeskTicketRow => ({ key: ticket.id, title: ticket.title, facts: factsOf(ticket), opens: opensOf(ticket, onPage), work: (filed.byTicket.get(ticket.id) ?? []).map((peer) => workOf(peer, ticket.title)) })
+  const keys = [...open, ...shut].map((ticket) => ticket.id)
+  const filed = onTickets(working, keys)
+  const prsFiled = filedOnTickets(bare, keys, (pr) => pr.ticket)
+  const rowOf = (ticket: DeskTicket): DeskTicketRow => ({
+    key: ticket.id, title: ticket.title, facts: factsOf(ticket), opens: opensOf(ticket, onPage),
+    work: (filed.byTicket.get(ticket.id) ?? []).map((peer) => workOf(peer, ticket.title)),
+    prs: (prsFiled.byTicket.get(ticket.id) ?? []).map(prRowOf),
+  })
   return {
     kind: "byTicket",
     tickets: open.map(rowOf),
     closed: closedRowsOf(closed, shut.map(rowOf)),
-    elsewhere: filed.elsewhere.map((peer) => workOf(peer, null)),
+    elsewhere: { work: filed.elsewhere.map((peer) => workOf(peer, null)), prs: prsFiled.elsewhere.map(prRowOf) },
   }
 }
 
+/** The pull requests no working session wears: a PR its lane works shows
+ *  once, as that session. */
+const barePrs = (prs: readonly DeskPr[], working: readonly DeskPeer[]): DeskPr[] => {
+  const worked = new Set(working.flatMap((peer) => prsWorn(peer.refs)))
+  return prs.filter((pr) => !worked.has(pr.number))
+}
+
 /** The desk a read draws: open tickets, then closed ones once read, each in
- *  the order Brian drags them into in Linear, with the live work on each;
- *  and a ticket opening its own desk when the page (`onPage`) lists it. */
+ *  the order Brian drags them into in Linear, with the live work and the
+ *  pull requests no session works on each; and a ticket opening its own
+ *  desk when the page (`onPage`) lists it. */
 export const projectDeskOf = (read: DeskRead, closed: ClosedRead, onPage: ReadonlySet<string>): ProjectDesk => {
   if (read.kind === "unknown") return read
   const working = read.peers.filter((peer) => !peer.archived && projectLedBy(peer.refs) === null)
-  return { kind: "known", project: read.project, work: workRead(read.tickets, closed, working, onPage), live: working.length }
+  return { kind: "known", project: read.project, work: workRead(read.tickets, closed, working, barePrs(read.prs, working), onPage), live: working.length }
 }
 
 export type ThreadParty = { readonly id: string; readonly callsign: string }

@@ -23,6 +23,7 @@ import { DEV, headOf, ME, NOW, type World } from "./testing/world"
 import type { Io } from "./lanes"
 import { NO_ITEMS } from "./lib/item-shapes"
 import { itemsPath, publishItems } from "./lib/published-items"
+import { prsPath, readPrs } from "./lib/published-prs"
 
 test("a review the reviewer holds waits for Post, whatever the switch", async () => {
   const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: 1, requestedReviewers: [ME] }] })
@@ -338,6 +339,36 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", text: "look at the flake" })
     const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0, flakeFiling: null }, settings.me)
     expect(brief.endsWith("\nswift-heron says: look at the flake")).toBe(true)
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+})
+
+test("each pass publishes the open pull requests as drawn, each with its ticket, its row's state dot and plate word, for Backlog's project desk to read without asking GitHub again", async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-published-")))
+  try {
+    const now = Date.parse(NOW)
+    const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+    await publishItems(itemsPath(environment, "backlog"), { source: "Linear · THE", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }], tickets: [{ key: "THE-1", project: "p-namer" }] } })
+    const world: World = { prs: [{ number: 1, author: ME, ci: "failing", branch: "brian/the-1-namer" }] }
+    const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+    const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
+      if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
+      return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [nodeOf(world.prs![0]!, world, now, now - 60_000)], pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+    } }) } }
+    const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+    world.me = settings.me
+    await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
+    await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
+    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+    const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+    const draws: PrsDraw[] = []
+    const tend = { sessions: conversationTestKit().sessions, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }) }, draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null } as unknown as StationProps
+    expect(await readPrs(prsPath(environment, "prs"))).toEqual({ prs: [] })
+    await station.loop!.run(tend, ctx)
+    const row = draws.at(-1)!.rows[0]!
+    expect(await readPrs(prsPath(environment, "prs"))).toEqual({ prs: [{ number: 1, title: row.title, url: row.url, ticket: "THE-1", state: row.state, word: row.plateLabel }] })
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }
