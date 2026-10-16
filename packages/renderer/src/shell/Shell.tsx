@@ -133,7 +133,7 @@ import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry } fro
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
-import { aimAtMail } from "../sessions/mail-aim"
+import { MailAimsContext, mailAims } from "../sessions/mail-aim"
 import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
 import { isTransientFailure } from "../../../protocol/src/connection-state"
@@ -370,6 +370,7 @@ export function Shell({
   const [atHome, setAtHome] = useState(initial?.home ?? phone)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [peeking, setPeeking] = useState(false)
+  const [aims] = useState(mailAims)
 
   const stationsById = useMemo(() => new Map(stations.map((station) => [station.id, station])), [stations])
   const machineRecovery = useMachineRecovery()
@@ -1025,7 +1026,7 @@ export function Shell({
       },
       openSession: (sessionId, how, options) => {
         if (sessionsById.has(sessionId) && !sessionsByIdRef.current.has(sessionId)) return
-        if (options !== undefined && "atMail" in options) aimAtMail(sessionId, options.atMail)
+        if (options !== undefined && "atMail" in options) aims.aimAt(sessionId, options.atMail)
         openSessionNow(sessionId, how, undefined, options !== undefined && "compose" in options ? options.compose : undefined)
       },
       openDesk: (target, how = "replace") => openTab(deskTab(target.station, target.desk), how),
@@ -1967,6 +1968,7 @@ export function Shell({
   const phoneOpening = phone && atHome && opening
 
   return (
+    <MailAimsContext.Provider value={aims}>
     <div
       ref={root}
       className={cx(
@@ -2200,5 +2202,6 @@ export function Shell({
         </div>
       )}
     </div>
+    </MailAimsContext.Provider>
   )
 }

@@ -72,7 +72,7 @@ import { isLongMessage, longMessageFile } from "../../../protocol/src/long-messa
 import { completeMention, composerCommandOf, mentionQueryOf, mentionRowsOf, slashQueryOf } from "./composer-keys"
 import { useFileDrop } from "./file-drop"
 import { shortMachine, shortModel } from "./names"
-import { AimedMailContext, settleMailAim, useMailAim } from "./mail-aim"
+import { AimedMailContext, useMailAim, useMailAims } from "./mail-aim"
 import { askOf, nextCardOf } from "./option-cards"
 import { placeholderOf } from "./placeholder"
 import { printFactsOf } from "./print-line"
@@ -1202,6 +1202,7 @@ function Connected({
   const lost = model.exit !== null && alive || model.connection === "lost" || model.connection === "over"
   const loading = !machineAway && !model.hasSynced && !lost && model.entries.length === 0 && model.live === null
   const needsYou = pendingAsks.length > 0
+  const mailAims = useMailAims()
   const mailAim = useMailAim(sessionId)
   useLayoutEffect(() => {
     if (mailAim === null || loading) return
@@ -1209,12 +1210,12 @@ function Connected({
     if (letter) {
       pinned.current = false
       letter.scrollIntoView({ block: "center" })
-      settleMailAim(sessionId, mailAim)
+      mailAims.settle(sessionId, mailAim)
     } else if (start > 0) setReveal({ boundary, count: model.entries.length })
     else if (model.history?.before) {
       if (!model.history.loading) void loadHistory("older")
-    } else settleMailAim(sessionId, mailAim)
-  }, [mailAim, loading, model.entries, model.history, start])
+    } else mailAims.settle(sessionId, mailAim)
+  }, [mailAim, mailAims, loading, model.entries, model.history, start])
   const asks: readonly ConversationAskRequest[] = [
     ...model.pendingRequests,
     ...Object.values(answered)

@@ -16,7 +16,6 @@ import { manualTimers } from "./manual-timers.test-support"
 import { resetViewFailures } from "../stations/view-failures"
 import { installExternalLinkPort } from "../platform/external-links"
 import { DOCS_HREF } from "./palette-index"
-import { mailAimOf } from "../sessions/mail-aim"
 import {
   createFakeTendClient,
   type TendBoardStation,
@@ -1870,10 +1869,26 @@ describe("a view opens a session with words waiting in its composer", () => {
     const state = world()
     const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/mailfp", fingerprint: "mailfp" } }
     const drafts: [string, string][] = []
+    const letter = (revision: number, body: string) => ({
+      item: { role: "user", parts: [{ kind: "text", text: `[tend mail] ${body}` }] },
+      cursor: `c${revision}`,
+      said: { letters: [{ from: { kind: "session", name: "called-w2" }, mail: { via: null, tags: [], revision }, content: { kind: "words", body } }] },
+    })
+    const composing = composingChat(drafts, [])
+    const lettered: TendChatPort = {
+      ...composing,
+      subscribe: (sessionId, handlers) => {
+        queueMicrotask(() => {
+          handlers.onLine({ kind: "hello", epoch: 1 })
+          handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", items: [letter(6, "Earlier words."), letter(7, "Rebase onto main first.")] } })
+        })
+        return () => {}
+      },
+    }
     const client = createFakeTendClient(
       { ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } },
       {
-        chat: composingChat(drafts, []),
+        chat: lettered,
         fetchViewBundle: async () =>
           [
             `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
@@ -1883,8 +1898,9 @@ describe("a view opens a session with words waiting in its composer", () => {
     )
     const view = render(<TendApp client={client} />)
     fireEvent.click(await view.findByRole("button", { name: "Open at the message" }))
-    expect(mailAimOf("w1")).toBe(7)
     await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"]))
+    await waitFor(() => expect(view.container.querySelector('[data-mail-revision="7"] [data-folded-body]')?.textContent).toContain("Rebase onto main first."))
+    expect(view.container.querySelector('[data-mail-revision="6"] [data-folded-body]')).toBeNull()
     expect(drafts).toEqual([])
   })
 
