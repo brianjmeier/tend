@@ -698,7 +698,7 @@ test("every child of a conversation holds its first prompt until that child list
   waits[0]!.listed.resolve()
   await first
   await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the first prompt")
-  await host.rest(id)
+  await host.rest(id, "person")
   const revived = host.revive(id, { by: "person", then: "continue", program: fakeProgram })
   await until(() => waits[1], "the revived child's wait for its tools")
   const again = host.prompt(id, { delivery: "queue", message: "again", recall: null }, PERSON)
@@ -2190,7 +2190,7 @@ describe("the conversation host", () => {
     expect(prompted).toEqual([])
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Fix the flaky test", recall: "Fix the flaky test" }, PERSON), "You said: Fix the flaky test")
     expect(prompted).toEqual([{ sessionId: id, words: "Fix the flaky test" }])
-    await host.rest(id)
+    await host.rest(id, "person")
 
     const refusing = handDrivenPiChild(command => command === "prompt")
     const denied = await world({ spawnProcess: () => refusing.process as never })
