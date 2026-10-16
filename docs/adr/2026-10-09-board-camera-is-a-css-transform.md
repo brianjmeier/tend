@@ -101,3 +101,19 @@ changes those displayed coordinates and label pixels, while stored coordinates
 remain native offsets from the region. The visible-ink headed WebKit cap probe
 passes below 100 ms at 2,000 shapes; its results follow the initial cap proof in
 `backlog/board-artifacts/evidence/board-camera-perf/ba12-anchors.md`.
+
+## Pages outside the drawing (2026-10-16)
+
+WebKit lays out an iframe inside a `foreignObject` with the window's page zoom
+but draws it without. Under ⌘ zoom 0.8 a 744-unit page laid its text out
+930 px wide and clipped it; at 1.1 the text underfilled the page. So the camera
+now sits on an HTML element, not on an `<svg>`: one `div` carries the same
+`translate(x, y) scale(s)` and holds the board's layers in paint order. Each run
+of drawings between pages is its own `<svg>` with the identity `viewBox`; each
+page is a plain `div` at its board box holding its frame, after an `<svg>` with
+its background, edge band and ring. Handles and previews are the last `<svg>`.
+Drawings before a page stay under it and drawings after it paint over it,
+without any `foreignObject`. Everything else in this record holds: the camera
+is one transform, input maps through it, and pages settle with the resting
+camera. The probe and its screenshots at zoom 0.5, 0.8, 1.0, 1.1 and 2.0 are in
+`.cache/evidence/pages-outside-svg/` on the branch that made the change.

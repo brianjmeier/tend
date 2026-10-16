@@ -244,7 +244,7 @@ const press = async (locator: Locator, touch: boolean): Promise<void> => {
 }
 
 const boardOf = (page: Page, profile: Profile): BoardReader => {
-  const svg = () => page.locator("svg[data-board]").first()
+  const svg = () => page.locator("div[data-board]").first()
   const board: BoardReader = {
     open: async () => {
       const planner = page.getByText("Planner", { exact: true }).first()
@@ -256,7 +256,7 @@ const boardOf = (page: Page, profile: Profile): BoardReader => {
       const session = page.getByText("Notifications rollout", { exact: true }).first()
       await session.waitFor({ state: "visible" })
       await press(session, profile.hasTouch)
-      await page.locator('svg[data-board="plan"]').waitFor({ timeout: 15_000 })
+      await page.locator('div[data-board="plan"]').waitFor({ timeout: 15_000 })
       await page.evaluate(() => document.fonts.ready)
       await page.waitForTimeout(400)
     },
@@ -287,7 +287,7 @@ const boardOf = (page: Page, profile: Profile): BoardReader => {
       page.evaluate((shapeId) => {
         const group = document.querySelector(`[data-shape="${shapeId}"]`)
         if (group === null) return null
-        const primitive = group.querySelector(":scope > rect, :scope > ellipse, :scope > polygon, :scope > polyline, :scope > path, :scope > line, :scope > foreignObject, :scope > text")
+        const primitive = group.querySelector(":scope > rect, :scope > ellipse, :scope > polygon, :scope > polyline, :scope > path, :scope > line, :scope > text")
         const target = (primitive ?? group) as SVGGraphicsElement
         const bbox = target.getBBox()
         return { x: bbox.x, y: bbox.y, w: bbox.width, h: bbox.height, selected: group.getAttribute("data-selected") }
@@ -300,8 +300,8 @@ const boardOf = (page: Page, profile: Profile): BoardReader => {
         const width = Number.parseFloat(primitive.style.strokeWidth)
         return Number.isFinite(width) ? width : null
       }, id),
-    shapeIds: () => page.locator("svg[data-board] [data-shape]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-shape") ?? "")),
-    selectedIds: () => page.locator("svg[data-board] [data-shape][data-selected]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-shape") ?? "")),
+    shapeIds: () => page.locator("div[data-board] [data-shape]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-shape") ?? "")),
+    selectedIds: () => page.locator("div[data-board] [data-shape][data-selected]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-shape") ?? "")),
     label: (id) =>
       page.evaluate((shapeId) => {
         const label = document.querySelector(`[data-shape="${shapeId}"] [data-label]`)

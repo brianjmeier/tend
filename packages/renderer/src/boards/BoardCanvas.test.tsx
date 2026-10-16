@@ -156,7 +156,7 @@ describe("the Board", () => {
       selection: [],
     }
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawing })} />)
-    const svg = view.container.querySelector("svg[data-board]")!
+    const svg = view.container.querySelector("div[data-board]")!
     const camera = fitCamera(drawing.shapes, { width: 800, height: 600 })
     const from = { x: 50 * camera.scale + camera.x, y: 20 * camera.scale + camera.y }
     const to = { x: from.x, y: from.y + 100 * camera.scale - 3 }
@@ -185,7 +185,7 @@ describe("the Board", () => {
       selection: kind === "resize" ? ["intake"] : [],
     }
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawing })} />)
-    const svg = view.container.querySelector("svg[data-board]")!
+    const svg = view.container.querySelector("div[data-board]")!
     const camera = fitCamera(drawing.shapes, { width: 800, height: 600 })
     const screen = (x: number, y: number) => ({ x: x * camera.scale + camera.x, y: y * camera.scale + camera.y })
     const from = kind === "move" ? screen(50, 20) : kind === "resize" ? screen(100, 40) : screen(120, 50)
@@ -872,7 +872,7 @@ describe("the Board", () => {
 
     expect(canvas.style.transform).toBe("translate(30px, -20px) scale(2)")
     expect(shownBoard(canvas)).toEqual([-15, 10, 400, 300])
-    expect(canvas.getAttribute("viewBox")).toBe("0 0 1 1")
+    expect(new Set([...canvas.querySelectorAll(":scope > svg")].map((layer) => layer.getAttribute("viewBox")))).toEqual(new Set(["0 0 1 1"]))
     expect(canvas.querySelector("g[transform]")).toBeNull()
   })
 
@@ -2171,7 +2171,7 @@ describe("the Board", () => {
       }
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn })} onOpenCard={(card) => opened.push(card)} />)
       const fc = view.container.querySelector('[data-shape="fc"]')!
-      const sheet = view.container.querySelector("svg")!.parentElement!
+      const sheet = view.getByRole("img", { name: "files" }).parentElement!
       const camera = fitCamera(drawn.shapes, { width: 800, height: 600 })
       const onScreen = (point: { x: number; y: number }) => ({ x: point.x * camera.scale + camera.x, y: point.y * camera.scale + camera.y })
       const captured: number[] = []
@@ -3337,7 +3337,7 @@ test("two shapes with colliding UUID prefixes both remain on the board", async (
       <BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session({ plan: initial })} />
     </IdsContext.Provider>,
   )
-  const svg = view.container.querySelector("svg[data-board]")!
+  const svg = view.container.querySelector("div[data-board]")!
   fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
   press(svg, { x: 300, y: 300 })
   await settleBoardRequests()

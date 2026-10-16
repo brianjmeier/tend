@@ -20,7 +20,7 @@ const goTo = async ({ page, board, finger }: Proof, state: string): Promise<void
   }
   if (!(await visible("Notifications rollout").isVisible().catch(() => false))) await tap("Planner")
   await tap("Notifications rollout")
-  const sheet = page.locator('svg[data-board="plan"]')
+  const sheet = page.locator('div[data-board="plan"]')
   if (!(await sheet.isVisible().catch(() => false))) {
     const opener = page.getByRole("button", { name: /board/i }).filter({ visible: true }).first()
     await finger.tap(centreOf((await opener.boundingBox())!))
@@ -62,7 +62,7 @@ const islandFit = (page: Page) =>
   page.evaluate(() => {
     const island = document.querySelector("[data-island]")
     const pill = island?.querySelector('[role="toolbar"]')
-    const sheet = document.querySelector("svg[data-board]")?.parentElement?.parentElement
+    const sheet = document.querySelector("div[data-board]")?.parentElement?.parentElement
     if (!island || !pill || !sheet) return null
     const i = pill.getBoundingClientRect()
     const s = sheet.getBoundingClientRect()

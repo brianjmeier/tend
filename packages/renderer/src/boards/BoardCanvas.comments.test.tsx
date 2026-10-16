@@ -658,7 +658,7 @@ describe("an HTML page on the board (D4)", () => {
     const board: BoardRecord = { name: "review", revision: 3, shapes: Array.from({ length: 6 }, (_, index) => report(index)), comments: [changed] }
     const { view, svg } = open(it, board, { pageFrames: pages.frames, initialCamera: { x: 0, y: 0, scale: 0.1 } })
     const standIns = () => [...view.container.querySelectorAll("[data-page-stand-in]")]
-    const shownFrames = () => [...view.container.querySelectorAll("foreignObject")].filter((held) => held.querySelector("iframe") !== null && held.getAttribute("visibility") !== "hidden")
+    const shownFrames = () => [...view.container.querySelectorAll("[data-page-frame]")].filter((held) => !held.classList.contains("invisible"))
     expect(standIns()).toHaveLength(6)
     expect(view.getByRole("img", { name: "Report 3" }).textContent).toBe("Report 3Runners")
     expect(view.container.querySelectorAll("iframe")).toHaveLength(6)
@@ -684,17 +684,35 @@ describe("an HTML page on the board (D4)", () => {
     expect(view.container.querySelectorAll("iframe")).toHaveLength(6)
   })
 
+  test("is an HTML layer under the board's camera, never inside an SVG, at its board box; ink drawn before it stays under it and ink drawn after it paints over it", () => {
+    const it = world()
+    const board: BoardRecord = { name: "review", revision: 3, shapes: [
+      { id: "under", kind: "rect", x: 420, y: 20, w: 100, h: 40 },
+      { id: "page", kind: "html", x: 400, y: 0, w: 600, h: 400, html: "<h1 id='t'>Title</h1>" },
+      { id: "over", kind: "ellipse", x: 440, y: 60, w: 100, h: 40 },
+    ] }
+    const { view, svg } = open(it, board)
+    const frame = view.container.querySelector("iframe")!
+    const layer = frame.closest<HTMLElement>("[data-page-frame]")!
+    expect(frame.closest("svg, foreignObject")).toBeNull()
+    expect(svg.contains(layer)).toBe(true)
+    expect([layer.style.left, layer.style.top, layer.style.width, layer.style.height]).toEqual(["400px", "0px", "600px", "400px"])
+    const order = (shape: string) => layer.compareDocumentPosition(view.container.querySelector(`[data-shape="${shape}"]`)!)
+    expect(order("under") & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    expect(order("over") & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   test("is as tall as its content, at its authored width: the frame, the selection ring, and a new comment's box all take the height the page measures, and follow it when it changes", async () => {
     const it = world()
     const pages = bridgedPages(headingAbove(30))
     const { view, svg } = open(it, drawing([], ["page"]), { pageFrames: pages.frames })
-    const object = () => view.container.querySelector('[data-shape="page"] foreignObject')!
+    const object = () => view.container.querySelector<HTMLElement>('[data-page-frame="page"]')!
     const ring = () => view.container.querySelector('[data-shape="page"] [data-ring]')!
-    expect([object().getAttribute("width"), object().getAttribute("height")]).toEqual(["600", "400"])
+    expect([object().style.width, object().style.height]).toEqual(["600px", "400px"])
     await waitFor(() => expect(pages.pages).toHaveLength(1))
     act(() => pages.latest().report(640))
-    await waitFor(() => expect(object().getAttribute("height")).toBe("640"))
-    expect(object().getAttribute("width")).toBe("600")
+    await waitFor(() => expect(object().style.height).toBe("640px"))
+    expect(object().style.width).toBe("600px")
     expect(Number(ring().getAttribute("height")) - Number(ring().getAttribute("width"))).toBe(640 - 600)
     fireEvent.click(view.getByRole("button", { name: "Comment" }))
     act(() => {
@@ -707,7 +725,7 @@ describe("an HTML page on the board (D4)", () => {
     expect(targetOf(it.calls.drafts[0])).toEqual({ shape: "page", at: { x: 500, y: 600 }, box: { x: 400, y: 0, w: 600, h: 640 } })
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     act(() => pages.latest().report(120))
-    await waitFor(() => expect(object().getAttribute("height")).toBe("120"))
+    await waitFor(() => expect(object().style.height).toBe("120px"))
   })
 })
 

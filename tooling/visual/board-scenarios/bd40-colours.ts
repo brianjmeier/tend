@@ -16,7 +16,7 @@ const paintedStrokes = (proof: Proof, accent: string) =>
       return element === null ? null : getComputedStyle(element).stroke
     }
     const probe = document.createElementNS("http://www.w3.org/2000/svg", "rect")
-    document.querySelector("svg[data-board]")?.appendChild(probe)
+    document.querySelector("div[data-board] > svg")?.appendChild(probe)
     const tokenOf = (name: string) => {
       probe.setAttribute("class", `stroke-board-${name}`)
       return getComputedStyle(probe).stroke

@@ -35,9 +35,9 @@ const trusted = <T extends Event>(event: T): T => {
 }
 
 const screenOf = (frame: HTMLIFrameElement) => {
-  const object = frame.closest("foreignObject")
-  const read = (name: string) => Number(object?.getAttribute(name) ?? 0)
-  return { left: read("x"), top: read("y"), width: read("width") }
+  const layer = frame.closest<HTMLElement>("[data-page-frame]")
+  const read = (name: "left" | "top" | "width") => Number.parseFloat(layer?.style[name] ?? "") || 0
+  return { left: read("left"), top: read("top"), width: read("width") }
 }
 
 export const bridgedPages = (layout: PageLayout) => {

@@ -221,7 +221,7 @@ try {
     return [await measure("board-tool-selection", target, { selector: '[aria-label="Board"][data-sheet]', kind: "attribute", attribute: "data-tool", value: "rect" }, () => target.click())]
   })
   await record("board-draw-preview", async () => {
-    const target = page.locator("svg[data-board]")
+    const target = page.locator("div[data-board]")
     const box = await target.boundingBox(); assert.ok(box)
     await page.mouse.move(box.x + 180, box.y + 160)
     await page.mouse.down()
@@ -230,7 +230,7 @@ try {
     return [id]
   })
   await record("board-tool-selection-500-shapes", async () => {
-    const board = await page.locator("svg[data-board]").getAttribute("data-board")
+    const board = await page.locator("div[data-board]").getAttribute("data-board")
     const shapes = Array.from({ length: 499 }, (_, index) => ({ op: "add", shape: { id: `dense-${index}`, kind: "rect", x: (index % 25) * 20, y: Math.floor(index / 25) * 20, w: 16, h: 16 } }))
     for (let start = 0; start < shapes.length; start += 200) await rpc("board.patch", { session: chatId, board, ops: shapes.slice(start, start + 200) })
     await page.locator('[data-shape="dense-498"]').waitFor()

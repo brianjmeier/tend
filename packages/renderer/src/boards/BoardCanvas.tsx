@@ -1,9 +1,9 @@
-import { DrawingLayer, drawingLayers } from "./drawing-layer"
+import { drawingLayers } from "./drawing-layer"
 import { dragRegion, type RegionDrag } from "./region-drag"
 import { boardAnchorParts, boardPageOrigin, lineAnchorPages, pageIds, sameElementAnchor, type BoardAnchorMeasure } from "../../../boards/src/board-anchors"
 
 import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
-import { browserPageFrames, type PageFrames, type PageRegion, type PageLabelEdit } from "./page-bridge"
+import { browserPageFrames, type PageFrames, type PageHit, type PageRegion, type PageLabelEdit } from "./page-bridge"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { useCommentOutbox } from "./comment-outboxes"
@@ -11,7 +11,7 @@ import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, t
 import { strokeHaloOf } from "./bind-halo"
 import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
 import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react"
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 
 import { BoardGo, BoardSteps, type BoardGoHow, type BoardGoMark } from "../../../kit/src/board"
@@ -1234,20 +1234,9 @@ const paintedOf = (shapes: readonly BoardShape[]): Painted => ({ shapes, byId: n
 
 const NO_SHAPES: readonly BoardShape[] = []
 
-const STILL_PAGE: HtmlShapeHooks = {
-  onEdit: () => Promise.resolve(false),
-  onEditing: () => {},
-  regions: [],
-  regionView: { phone: false, screenScale: 1, wheelPage: 1 },
-  drawings: [],
-  goes: PLAIN_GOES,
-  picking: false,
-  live: false,
-  frames: browserPageFrames,
-  diagrams: NO_PAGE_DIAGRAMS,
-  onFrame: () => {},
-  onHeight: () => {},
-}
+const NO_PAGE_REGIONS: readonly PageRegion[] = []
+
+const NO_PAGE_HITS: readonly PageHit[] = []
 
 const fittedPages = (board: BoardRecord | undefined, heights: ReadonlyMap<string, number>): BoardRecord | undefined => {
   if (board === undefined || !board.shapes.some((shape) => shape.kind === "html" && (heights.get(shape.id) ?? shape.h) !== shape.h)) return board
@@ -1299,6 +1288,14 @@ export const hitDrawingShape = (shapes: readonly BoardShape[], at: BoardPoint, e
   }
   return undefined
 }
+
+const InkLayer = ({ children }: { readonly children: ReactNode }) =>
+  <svg viewBox="0 0 1 1" className="absolute left-0 top-0 block size-px overflow-visible">{children}</svg>
+
+const PageLayer = ({ shape, showing, hooks }: { readonly shape: Extract<BoardShape, { kind: "html" }>; readonly showing: PageShowing; readonly hooks: HtmlShapeHooks }) =>
+  <div data-page-frame={shape.id} className={`pointer-events-none absolute${showing === "live" ? "" : " invisible"}`} style={{ left: shape.x, top: shape.y, width: shape.w, height: shape.h }}>
+    <HtmlShape html={shape.html} title={shape.id} {...hooks} />
+  </div>
 
 const Shape = memo(({
   html,
@@ -1480,9 +1477,6 @@ const Shape = memo(({
       return <g {...common}>
         <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="fill-surface" />
         {html?.live === true && (selected || html.picking) ? <PageEdge shape={shape} scale={scale} picking={html.picking} /> : null}
-        <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="pointer-events-none" {...(page === "live" ? {} : { visibility: "hidden" })}>
-          <HtmlShape html={shape.html} title={shape.id} {...(html ?? STILL_PAGE)} />
-        </foreignObject>
         {page === "stand-in" ? <HtmlPageStandIn box={shape} outline={pageOutlineOf(shape.html, shape.id)} /> : null}
         {selected ? <SelectionRing box={shape} pad={pad} presence={presence} /> : null}
       </g>
@@ -2003,7 +1997,7 @@ export function BoardCanvas({
     editorRef.current = next
     setEditorState(next)
   }
-  const svg = useRef<SVGSVGElement>(null)
+  const svg = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const [canvasViewport, setCanvasViewport] = useState(BOARD_FALLBACK_VIEWPORT)
   const sheet = useRef<HTMLDivElement>(null)
@@ -3540,7 +3534,7 @@ export function BoardCanvas({
   const regionView = useMemo(() => ({ phone, screenScale: restCamera.scale, wheelPage: restRoom.viewport.height }), [phone, restCamera.scale, restRoom.viewport.height])
   const pageDrawings = useMemo(() => new Map(shapes.flatMap((page, index) => {
     if (page.kind !== "html") return []
-    const hits = shapes.slice(index + 1).flatMap((shape): import("./page-bridge").PageHit[] => {
+    const hits = shapes.slice(index + 1).flatMap((shape): PageHit[] => {
       if (shape.kind === "html") return []
       const box = boundsIn([shape], shapes, byId)
       const clip = shape.anchor === undefined ? undefined : regionClips.get(JSON.stringify(shape.anchor))?.box
@@ -3561,8 +3555,8 @@ export function BoardCanvas({
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
-    const regions = pageRegions.get(shape.id) ?? STILL_PAGE.regions
-    const drawings = pageDrawings.get(shape.id) ?? STILL_PAGE.drawings
+    const regions = pageRegions.get(shape.id) ?? NO_PAGE_REGIONS
+    const drawings = pageDrawings.get(shape.id) ?? NO_PAGE_HITS
     const live = (pagesLive || editingPage === shape.id) && pageShowingOf(shape) === "live"
     if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === live && held.frames === pageFrames && held.drawings === drawings && held.regions === regions && held.regionView === regionView) return held
     const id = shape.id
@@ -3648,43 +3642,7 @@ export function BoardCanvas({
     )
   }
   const shownShapes = paintedShapes.filter(shape => shape.anchor === undefined || pagesShowing.get(shape.anchor.page) === "live").map(shape => live?.touched.has(shape.id) === true ? livePainted.byId.get(shape.id) ?? shape : shape)
-  const union = (boxes: readonly Box[]): Box | undefined => {
-    if (boxes.length === 0) return undefined
-    const x = Math.min(...boxes.map(box => box.x)), y = Math.min(...boxes.map(box => box.y))
-    return { x, y, w: Math.max(...boxes.map(box => box.x + box.w)) - x, h: Math.max(...boxes.map(box => box.y + box.h)) - y }
-  }
-  const drawingBox = (shapes: readonly BoardShape[]): Box | undefined => {
-    const shown = live?.touched.size ? livePainted : painted
-    const boxes = shapes.flatMap(shape => {
-      const units = shape.anchor === undefined ? 1 : anchorUnits({ anchor: shape.anchor, placement: shape.placement }, htmlFrames.current)
-      let box = boundsIn([shape], shown.shapes, shown.byId)
-      if (shape.kind === "text" && units !== 1) {
-        const natural = transformBoardShape(shape, { x: 0, y: 0 }, 1 / units)
-        const bounds = boardShapeBounds(natural)
-        if (bounds !== undefined) box = { x: bounds.x0 * units, y: bounds.y0 * units, w: (bounds.x1 - bounds.x0) * units, h: (bounds.y1 - bounds.y0) * units }
-      }
-      const clip = live?.touched.has(shape.id) === true || shape.anchor === undefined ? undefined : regionClips.get(JSON.stringify(shape.anchor))?.box
-      if (box === undefined || (clip !== undefined && !boxesTouch(box, clip))) return []
-      if (clip === undefined) return [box]
-      const x = Math.max(box.x, clip.x), y = Math.max(box.y, clip.y)
-      return [{ x, y, w: Math.min(box.x + box.w, clip.x + clip.w) - x, h: Math.min(box.y + box.h, clip.y + clip.h) - y }]
-    })
-    const box = union(boxes)
-    if (box === undefined) return undefined
-    const pad = Math.max(12, 6 / camera.scale)
-    return { x: box.x - pad, y: box.y - pad, w: box.w + 2 * pad, h: box.h + 2 * pad }
-  }
   const inkLayers = drawingLayers(shownShapes)
-  const hudBoxes = [drawingBox(preview), cornerBox, groupBox, marquee, focusMark?.box, bindTargetExtent, carried === null ? undefined : { ...carried.at, ...CARD_DROP_BOX[carried.kind] }].flatMap(box => box === undefined ? [] : [box])
-  for (const { point } of endHandles) hudBoxes.push({ x: point.x, y: point.y, w: 0, h: 0 })
-  for (const point of waypointArrow?.points ?? []) hudBoxes.push({ x: point.x, y: point.y, w: 0, h: 0 })
-  for (const guide of gesture.snap?.guides ?? []) {
-    if (guide.axis === "x") hudBoxes.push({ x: guide.at, y: guide.from, w: 0, h: guide.to - guide.from })
-    else hudBoxes.push({ x: guide.from, y: guide.at, w: guide.to - guide.from, h: 0 })
-  }
-  const hudBounds = union(hudBoxes)
-  const hudPad = Math.max(handleReach + handleSize, 8 / camera.scale)
-  const hudBox = hudBounds === undefined ? undefined : { x: hudBounds.x - hudPad, y: hudBounds.y - hudPad, w: hudBounds.w + 2 * hudPad, h: hudBounds.h + 2 * hudPad }
 
   return (
     <section
@@ -3722,28 +3680,27 @@ export function BoardCanvas({
             onDragLeave={() => setCarried(null)}
             onDrop={onDrop}
           >
-          <svg
+          <div
             ref={svg}
             className="absolute left-0 top-0 block size-px overflow-visible outline-none"
             role="img"
             tabIndex={-1}
             aria-label={board?.name ?? activeId ?? "empty"}
             data-board={activeId}
-            viewBox="0 0 1 1"
             style={{
               transform: cameraTransformOf(camera),
               transformOrigin: "0 0",
               willChange: "transform",
             }}
           >
+            {inkLayers.map(layer => layer.kind === "page"
+              ? <Fragment key={`page:${activeId}:${layer.shape.id}`}>
+                  <InkLayer>{paintShape(layer.shape)}</InkLayer>
+                  <PageLayer shape={layer.shape} showing={pageShowingOf(layer.shape)} hooks={htmlHooksOf(layer.shape)} />
+                </Fragment>
+              : <InkLayer key={`ink:${layer.shapes[0]!.id}`}>{layer.shapes.map(paintShape)}</InkLayer>)}
+            <InkLayer>
             <defs>{[...regionClips.values()].map(({ id, box }) => <clipPath key={id} id={id} clipPathUnits="userSpaceOnUse"><rect x={box.x} y={box.y} width={box.w} height={box.h} /></clipPath>)}</defs>
-            {inkLayers.map(layer => {
-              if (layer.kind === "page") return paintShape(layer.shape)
-              const box = drawingBox(layer.shapes)
-              const children = layer.shapes.map(paintShape)
-              return box === undefined ? children : <DrawingLayer key={`ink:${layer.shapes[0]!.id}`} box={box}>{children}</DrawingLayer>
-            })}
-            {hudBox === undefined ? null : <DrawingLayer box={hudBox}>
             {carried === null ? null : (
               <rect
                 data-board-drop-footprint={carried.kind}
@@ -3875,8 +3832,8 @@ export function BoardCanvas({
             )}
             { }
             {bindTarget === undefined ? null : <BindTarget shape={bindTarget} extent={bindTargetExtent} route={bindTargetRoute} label={bindTargetLabel} scale={camera.scale} />}
-            </DrawingLayer>}
-          </svg>
+            </InkLayer>
+          </div>
           </div>
           <span
             ref={penDot}

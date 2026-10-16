@@ -16,7 +16,7 @@ type Halo = { readonly id: string | null; readonly tag: string; readonly strokeW
 
 const halos = (proof: Proof): Promise<readonly Halo[]> =>
   proof.page.evaluate(() =>
-    [...document.querySelectorAll("svg[data-board] [data-bind-target]")].map((element) => {
+    [...document.querySelectorAll("div[data-board] [data-bind-target]")].map((element) => {
       const box = (element as SVGGraphicsElement).getBBox()
       return {
         id: element.getAttribute("data-bind-target"),
@@ -29,7 +29,7 @@ const halos = (proof: Proof): Promise<readonly Halo[]> =>
 
 const drawnEnds = (proof: Proof, id: string): Promise<{ readonly from: Point; readonly to: Point } | null> =>
   proof.page.evaluate((lineId) => {
-    const line = document.querySelector(`svg[data-board] [data-shape="${CSS.escape(lineId)}"]`)
+    const line = document.querySelector(`div[data-board] [data-shape="${CSS.escape(lineId)}"]`)
     if (line === null) return null
     const straight = line.querySelector(":scope > line")
     const shaft = line.querySelector(":scope > polyline:not([data-arrowhead])")
@@ -47,7 +47,7 @@ const drawnEnds = (proof: Proof, id: string): Promise<{ readonly from: Point; re
   }, id)
 
 const endHandle = async (proof: Proof, end: "from" | "to") => {
-  const handle = proof.page.locator(`svg[data-board] [data-endpoint="${end}"]:not([data-hit])`).first()
+  const handle = proof.page.locator(`div[data-board] [data-endpoint="${end}"]:not([data-hit])`).first()
   return (await handle.count()) === 0 ? null : handle.boundingBox()
 }
 

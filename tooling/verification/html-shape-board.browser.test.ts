@@ -10,7 +10,8 @@ import { ZOOM_PER_100PX } from "../../packages/renderer/src/boards/BoardCanvas"
 const browserProof = process.env.TEND_HTML_SHAPE_BROWSER_PROOF === "1" ? test : test.skip
 
 const PAGE = 'iframe[title="HTML landing"]'
-const SHAPE = '[data-shape="landing"]'
+const PAGE_ID = "landing"
+const SHAPE = `[data-shape="${PAGE_ID}"]`
 
 type Point = { readonly x: number; readonly y: number }
 type Camera = { readonly x: number; readonly y: number; readonly w: number; readonly scale: number; readonly left: number; readonly top: number }
@@ -24,24 +25,28 @@ const nextFrames = (page: Page) => page.evaluate(() => new Promise((resolve) => 
 
 const cameraOf = (page: Page): Promise<Camera> =>
   page.evaluate((selector) => {
-    const svg = document.querySelector(selector)!.closest("svg")!
-    const sheet = svg.parentElement!.getBoundingClientRect()
-    const drawn = svg.getScreenCTM()!
+    const camera = document.querySelector(selector)!.closest("[data-board]")!
+    const sheet = camera.parentElement!.getBoundingClientRect()
+    const transform = new DOMMatrix(getComputedStyle(camera).transform)
+    const drawn = { a: transform.a, e: sheet.left + transform.e, f: sheet.top + transform.f }
     return { x: (sheet.left - drawn.e) / drawn.a, y: (sheet.top - drawn.f) / drawn.a, w: sheet.width / drawn.a, scale: drawn.a, left: sheet.left, top: sheet.top }
   }, PAGE)
 
 const drawnChanged = (page: Page, from: Camera) =>
   page.waitForFunction(([selector, held]) => {
-    const drawn = document.querySelector(selector)!.closest("svg")!.getScreenCTM()!
-    const sheet = document.querySelector(selector)!.closest("svg")!.parentElement!.getBoundingClientRect()
+    const camera = document.querySelector(selector)!.closest("[data-board]")!
+    const sheet = camera.parentElement!.getBoundingClientRect()
+    const transform = new DOMMatrix(getComputedStyle(camera).transform)
+    const drawn = { a: transform.a, e: sheet.left + transform.e, f: sheet.top + transform.f }
     return Math.abs(drawn.a - held.scale) > 1e-9 || Math.abs((sheet.top - drawn.f) / drawn.a - held.y) > 1e-9 || Math.abs((sheet.left - drawn.e) / drawn.a - held.x) > 1e-9
   }, [PAGE, from] as const, { timeout: 3_000 })
 
 const boardPointAt = (page: Page, at: Point): Promise<Point> =>
   page.evaluate(([selector, point]) => {
-    const svg = document.querySelector(selector)!.closest("svg")!
-    const mapped = new DOMPoint(point.x, point.y).matrixTransform(svg.getScreenCTM()!.inverse())
-    return { x: mapped.x, y: mapped.y }
+    const camera = document.querySelector(selector)!.closest("[data-board]")!
+    const sheet = camera.parentElement!.getBoundingClientRect()
+    const transform = new DOMMatrix(getComputedStyle(camera).transform)
+    return { x: (point.x - sheet.left - transform.e) / transform.a, y: (point.y - sheet.top - transform.f) / transform.a }
   }, [PAGE, at] as const)
 
 const pageFrame = async (page: Page): Promise<Frame> => {
@@ -80,19 +85,19 @@ const selected = (page: Page) => page.evaluate((shape) => document.querySelector
 
 const shapeAt = (page: Page) =>
   page.evaluate((shape) => {
-    const object = document.querySelector(`${shape} foreignObject`) as SVGForeignObjectElement
-    return { x: object.x.baseVal.value, y: object.y.baseVal.value }
-  }, SHAPE)
+    const layer = document.querySelector<HTMLElement>(`[data-page-frame="${shape}"]`)!
+    return { x: Number.parseFloat(layer.style.left), y: Number.parseFloat(layer.style.top) }
+  }, PAGE_ID)
 
 const emptyPoint = (page: Page): Promise<Point> =>
   page.evaluate((selector) => {
-    const svg = document.querySelector(selector)!.closest("svg")!
-    const surface = svg.parentElement!
+    const camera = document.querySelector(selector)!.closest("[data-board]")!
+    const surface = camera.parentElement!
     const sheet = surface.getBoundingClientRect()
     for (let y = sheet.bottom - 30; y > sheet.top + 80; y -= 40) {
       for (let x = sheet.left + 30; x < sheet.right - 30; x += 40) {
         const under = document.elementFromPoint(x, y)
-        if (under === surface || (under !== null && svg.contains(under) && under.closest("[data-shape], foreignObject, [data-page-edge]") === null)) return { x, y }
+        if (under === surface || (under !== null && camera.contains(under) && under.closest("[data-shape], [data-page-frame], [data-page-edge]") === null)) return { x, y }
       }
     }
     throw new Error("The board has no empty point on screen.")
@@ -237,10 +242,10 @@ const proveOn = async (base: string, engine: BrowserType) => {
     expect(await page.evaluate((selector) => document.querySelector<HTMLIFrameElement>(selector)!.contentDocument, PAGE)).toBeNull()
     await page.waitForFunction((selector) => {
       const frame = document.querySelector<HTMLIFrameElement>(selector)!
-      return Math.abs((frame.closest("foreignObject") as SVGForeignObjectElement).height.baseVal.value - 400) > 1
+      return Math.abs(Number.parseFloat(frame.closest<HTMLElement>("[data-page-frame]")!.style.height) - 400) > 1
     }, PAGE, { timeout: 3_000 })
     const fitted = await frame.evaluate(() => ({ content: document.documentElement.getBoundingClientRect().height, overflow: document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight }))
-    const drawn = await page.evaluate((shape) => (document.querySelector(`${shape} foreignObject`) as SVGForeignObjectElement).height.baseVal.value, SHAPE)
+    const drawn = await page.evaluate((shape) => Number.parseFloat(document.querySelector<HTMLElement>(`[data-page-frame="${shape}"]`)!.style.height), PAGE_ID)
     expect(Math.abs(drawn - fitted.content)).toBeLessThanOrEqual(1)
     expect(fitted.overflow).toBeLessThanOrEqual(0)
 
@@ -259,9 +264,9 @@ const proveOn = async (base: string, engine: BrowserType) => {
 
     const pinch = await pageCentre(page)
     await page.evaluate((selector) => {
-      const svg = document.querySelector(selector)!.closest("svg")!
-      svg.addEventListener("wheel", (event) => {
-        svg.dataset.heardWheel = JSON.stringify({ x: event.clientX, y: event.clientY, zoom: event.ctrlKey, dy: event.deltaY })
+      const camera = document.querySelector<HTMLElement>(selector)!.closest<HTMLElement>("[data-board]")!
+      camera.addEventListener("wheel", (event) => {
+        camera.dataset.heardWheel = JSON.stringify({ x: event.clientX, y: event.clientY, zoom: event.ctrlKey, dy: event.deltaY })
       })
     }, PAGE)
     await page.mouse.move(pinch.x, pinch.y)
@@ -273,7 +278,7 @@ const proveOn = async (base: string, engine: BrowserType) => {
     await drawnChanged(page, wide)
     await nextFrames(page)
     expect((await cameraOf(page)).w).toBeLessThan(wide.w)
-    const heard = JSON.parse(await page.evaluate((selector) => document.querySelector(selector)!.closest("svg")!.dataset.heardWheel ?? "null", PAGE)) as { x: number; y: number; zoom: boolean; dy: number }
+    const heard = JSON.parse(await page.evaluate((selector) => document.querySelector(selector)!.closest<HTMLElement>("[data-board]")!.dataset.heardWheel ?? "null", PAGE)) as { x: number; y: number; zoom: boolean; dy: number }
     expect(heard.zoom).toBe(true)
     expect(heard.dy).toBe(-120)
     expect(Math.abs(heard.x - pinch.x)).toBeLessThanOrEqual(1.5)
@@ -333,7 +338,7 @@ const proveOn = async (base: string, engine: BrowserType) => {
     await page.mouse.down()
     await page.mouse.move(band.x + 40, band.y + 30, { steps: 6 })
     await page.mouse.up()
-    await page.waitForFunction(([shape, x]) => (document.querySelector(`${shape} foreignObject`) as SVGForeignObjectElement).x.baseVal.value !== x, [SHAPE, placed.x] as const, { timeout: 3_000 })
+    await page.waitForFunction(([shape, x]) => Number.parseFloat(document.querySelector<HTMLElement>(`[data-page-frame="${shape}"]`)!.style.left) !== x, [PAGE_ID, placed.x] as const, { timeout: 3_000 })
     const moved = await shapeAt(page)
     expect(moved.x - placed.x).toBeCloseTo(40, 0)
     expect(moved.y - placed.y).toBeCloseTo(30, 0)
@@ -416,7 +421,7 @@ const proveOn = async (base: string, engine: BrowserType) => {
     await page.mouse.down()
     await page.mouse.move(small.x + 30, small.y + 15, { steps: 6 })
     await page.mouse.up()
-    await page.waitForFunction(([shape, x]) => (document.querySelector(`${shape} foreignObject`) as SVGForeignObjectElement).x.baseVal.value !== x, [SHAPE, farOut.x] as const, { timeout: 3_000 })
+    await page.waitForFunction(([shape, x]) => Number.parseFloat(document.querySelector<HTMLElement>(`[data-page-frame="${shape}"]`)!.style.left) !== x, [PAGE_ID, farOut.x] as const, { timeout: 3_000 })
     await zoomTo(page, 1)
     await page.mouse.click((await pageCentre(page)).x, (await pageCentre(page)).y)
     await page.waitForFunction((shape) => document.querySelector(shape)?.getAttribute("data-selected") === "true", SHAPE, { timeout: 3_000 })

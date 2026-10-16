@@ -39,13 +39,13 @@ type Reading = {
 const read = (proof: Proof, id: string, lines: readonly string[]): Promise<Reading> =>
   proof.page.evaluate(
     ({ id, lines }) => {
-      const group = document.querySelector(`svg[data-board] [data-shape="${CSS.escape(id)}"]`)
+      const group = document.querySelector(`div[data-board] [data-shape="${CSS.escape(id)}"]`)
       const primitive = group?.querySelector(":scope > rect, :scope > ellipse, :scope > polygon") as SVGGraphicsElement | null | undefined
       const dashed = (element: Element | null | undefined): boolean =>
         element !== null && element !== undefined && (element.hasAttribute("stroke-dasharray") || getComputedStyle(element).strokeDasharray !== "none")
       const bbox = primitive?.getBBox()
       const ends = (lineId: string) => {
-        const line = document.querySelector(`svg[data-board] [data-shape="${CSS.escape(lineId)}"]`)
+        const line = document.querySelector(`div[data-board] [data-shape="${CSS.escape(lineId)}"]`)
         if (line === null) return null
         const straight = line.querySelector(":scope > line")
         const shaft = line.querySelector(":scope > polyline:not([data-arrowhead])")
@@ -65,7 +65,7 @@ const read = (proof: Proof, id: string, lines: readonly string[]): Promise<Readi
         drawn: group !== null,
         dashed: dashed(group) || dashed(primitive),
         box: bbox === undefined ? null : { x: bbox.x, y: bbox.y, w: bbox.width, h: bbox.height },
-        previews: document.querySelectorAll("svg[data-board] [data-preview]").length,
+        previews: document.querySelectorAll("div[data-board] [data-preview]").length,
         lines: Object.fromEntries(lines.map((lineId) => [lineId, ends(lineId)])),
       }
     },

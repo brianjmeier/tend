@@ -569,7 +569,7 @@ describe("a hostile source", () => {
         const seen = await it.page.evaluate(() => {
           const sheet = document.querySelector("[data-sheet]")!
           return {
-            scripts: [...sheet.querySelectorAll("script, iframe, object, embed, foreignObject, a, img")].filter((element) => !(element.matches("[data-board-drawing-layer]") && element.closest("[data-diagram-drawing]") === null)).length,
+            scripts: sheet.querySelectorAll("script, iframe, object, embed, foreignObject, a, img").length,
             handlers: [...sheet.querySelectorAll("*")].filter((element) => [...element.attributes].some((attribute) => attribute.name.toLowerCase().startsWith("on"))).length,
             outside: [...sheet.querySelectorAll("*")].some((element) => [...element.attributes].some((attribute) => /https?:|javascript:/i.test(attribute.value) && attribute.name !== "xmlns")),
             styles: [...sheet.querySelectorAll("[data-diagram-drawing] style")].map((style) => style.textContent ?? ""),
