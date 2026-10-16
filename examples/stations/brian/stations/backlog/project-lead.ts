@@ -3,7 +3,7 @@ import type { SessionPeer, SessionPeerRef, SessionRef } from "tend"
 import { lines } from "./briefs"
 import { backlogSessionGrants } from "./conversation"
 import { isRecord, isStringArray } from "./lib/decode"
-import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
+import { restoringReader, saveDurableFile } from "./lib/durable-file"
 import { engineFor } from "./lib/rules-engine/table"
 import { PROJECT_REF_KIND, projectLeadOf, projectLeadRefsOf, projectLedBy, type Project } from "./lib/projects"
 import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION } from "./project-desk-model"
@@ -104,15 +104,15 @@ const livesOf = (path: string) => (raw: unknown): LivesFile => {
   return { version: LIVES_VERSION, live: raw.live }
 }
 
-/** The projects live at the last pass, in the file at `path`. */
-export const leadLivesFile = (path: string): LeadLives => ({
-  read: async () => {
-    const loaded = await loadDurableFile(path, { decode: livesOf(path), missing: () => ({ version: LIVES_VERSION, live: [] }) })
-    if (!loaded.ok) throw loaded.cause
-    return new Set(loaded.value.live)
-  },
-  write: (live) => saveDurableFile<LivesFile>(path, { version: LIVES_VERSION, live: [...live] }),
-})
+/** The projects live at the last pass, in the file at `path`. A torn file
+ *  is read from its backup, or starts empty, said to `log`. */
+export const leadLivesFile = (path: string, log: (line: string) => void): LeadLives => {
+  const read = restoringReader(path, { decode: livesOf(path), missing: (): LivesFile => ({ version: LIVES_VERSION, live: [] }) }, log)
+  return {
+    read: async () => new Set((await read()).live),
+    write: (live) => saveDurableFile<LivesFile>(path, { version: LIVES_VERSION, live: [...live] }),
+  }
+}
 
 type LeadStanding = { readonly kind: "none" } | { readonly kind: "idle"; readonly id: string } | { readonly kind: "busy" } | { readonly kind: "away" }
 

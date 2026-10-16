@@ -286,7 +286,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     tell: telling === "in-call" ? toldInCall : tellRunning(tend),
   })
   const notes = createNoteTaker()
-  const noteHearings = noteHearingsFile(join(dirname(settings.statePath), NOTE_HEARINGS_FILE))
+  const logLine = (line: string) => console.error(`[${stationId}] ${line}`)
+  const noteHearings = noteHearingsFile(join(dirname(settings.statePath), NOTE_HEARINGS_FILE), logLine)
   const deskTickets = new Map<string, { readonly at: number; readonly read: Promise<readonly DeskTicket[]> }>()
   const deskTicketsOf = (source: TicketSource, project: string, standing: TicketStanding): Promise<readonly DeskTicket[]> => {
     const key = `${standing}:${project}`
@@ -364,7 +365,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     return noted(standing)
   })
 
-  const leadLives = leadLivesFile(join(dirname(settings.statePath), LEAD_LIVES_FILE))
+  const leadLives = leadLivesFile(join(dirname(settings.statePath), LEAD_LIVES_FILE), logLine)
   const leadTurns = new Map<string, Promise<unknown>>()
   const spawnedLeads = new Map<string, string>()
   const inLeadTurn = <T>(project: string, work: () => Promise<T>): Promise<T> => {

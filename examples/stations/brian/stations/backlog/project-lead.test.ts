@@ -1,8 +1,11 @@
-import { expect, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { SessionPeer, SessionPeerRef } from "tend"
 
 import { projectLeadRefsOf, type Project } from "./lib/projects"
-import { isLivePeer, PROJECT_LEAD_SKILL, projectLeadGrants, projectLeadSkill, projectLeadSpawn, tendLeads, type LeadGlance } from "./project-lead"
+import { isLivePeer, leadLivesFile, PROJECT_LEAD_SKILL, projectLeadGrants, projectLeadSkill, projectLeadSpawn, tendLeads, type LeadGlance } from "./project-lead"
 
 const DEADLINES = { id: "p1", name: "Deadlines" }
 const DIGEST = { id: "p2", name: "Digest" }
@@ -171,4 +174,26 @@ test("a project whose peers cannot be read keeps what the last pass knew, and it
   await tendLeads(f.life, [DEADLINES, DIGEST], [lead("lead-p1", "p1", "idle")])
   expect([...f.spawned, ...f.rested]).toEqual([])
   expect([...f.remembered.live]).toEqual(["p1"])
+})
+
+const roots: string[] = []
+afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
+
+test("torn project lives are read from their backup, and with no readable backup they start empty and say so once, so a pass never stalls on them", async () => {
+  const root = mkdtempSync(join(tmpdir(), "backlog-project-lives-"))
+  roots.push(root)
+  const path = join(root, "backlog.project-lives.json")
+  const lines: string[] = []
+  const lives = leadLivesFile(path, (line) => lines.push(line))
+  await lives.write(new Set(["p1"]))
+  await lives.write(new Set(["p1", "p2"]))
+  writeFileSync(path, "{ torn")
+  expect([...(await lives.read())]).toEqual(["p1"])
+  writeFileSync(path, "{ torn")
+  writeFileSync(`${path}.bak`, "{ torn")
+  const f = world({ p1: [peer("w-builder")] })
+  await tendLeads({ ...f.life, lives }, [DEADLINES], [])
+  expect(f.spawned).toEqual(["p1"])
+  expect([...(await lives.read())]).toEqual(["p1"])
+  expect(lines).toHaveLength(2)
 })

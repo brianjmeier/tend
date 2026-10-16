@@ -1,5 +1,5 @@
 import { isRecord, isStringArray } from "./lib/decode"
-import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
+import { restoringReader, saveDurableFile } from "./lib/durable-file"
 
 /** Who a note was handed to, and who heard it, as Backlog recorded them. */
 export type NoteHeard = { readonly sent: ReadonlySet<string>; readonly heard: ReadonlySet<string> }
@@ -34,14 +34,11 @@ const hearingsOf = (path: string) => (raw: unknown): HearingsFile => {
 const withSession = (sessions: readonly string[], sessionId: string): readonly string[] =>
   sessions.includes(sessionId) ? sessions : [...sessions, sessionId]
 
-/** The record in the file at `path`; one change at a time. */
-export const noteHearingsFile = (path: string): NoteHearings => {
+/** The record in the file at `path`; one change at a time. A torn file is
+ *  read from its backup, or starts empty, said to `log`. */
+export const noteHearingsFile = (path: string, log: (line: string) => void): NoteHearings => {
   let turn: Promise<unknown> = Promise.resolve()
-  const read = async (): Promise<HearingsFile> => {
-    const loaded = await loadDurableFile(path, { decode: hearingsOf(path), missing: () => ({ version: HEARINGS_VERSION, notes: {} }) })
-    if (!loaded.ok) throw loaded.cause
-    return loaded.value
-  }
+  const read = restoringReader(path, { decode: hearingsOf(path), missing: (): HearingsFile => ({ version: HEARINGS_VERSION, notes: {} }) }, log)
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const done = turn.then(work, work)
     turn = done.catch(() => undefined)
