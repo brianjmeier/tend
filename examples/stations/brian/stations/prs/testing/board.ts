@@ -215,6 +215,7 @@ export const drawOf = (world: World) => ({
   readAge: 60_000,
   restingUntil: null,
   unreadable: null,
+  backlog: "backlog",
 })
 
 export const seenPr = (world: World, number: number): Seen => {

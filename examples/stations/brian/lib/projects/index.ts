@@ -86,13 +86,18 @@ export const PROJECT_REF_KIND = "project";
 export type ProjectRef = {
 	readonly kind: typeof PROJECT_REF_KIND;
 	readonly id: string;
-	readonly target: { readonly station: string; readonly desk: string };
+	readonly target: ProjectDeskTarget;
 };
 
 const PROJECT_DESK = "project:";
 
 /** Backlog's desk for one project. */
 export const projectDeskOf = (project: Pick<Project, "id">): string => `${PROJECT_DESK}${project.id}`;
+
+export type ProjectDeskTarget = { readonly station: string; readonly desk: string };
+
+/** Backlog's desk for `project` on the Backlog station `backlog`. */
+export const projectDeskTarget = (project: Pick<Project, "id">, backlog: string): ProjectDeskTarget => ({ station: backlog, desk: projectDeskOf(project) });
 
 /** The project a project desk names; null for any other desk. */
 export const projectOfDesk = (desk: string): string | null =>
@@ -106,7 +111,7 @@ export const projectRefOf = (index: ProjectIndex, ticket: TicketKey | null, back
 /** The ref a session on a ticket wears when the ticket names its own
  *  project, as Backlog's source does. */
 export const ticketProjectRef = (project: Project | null, backlog: string): ProjectRef | null =>
-	project === null ? null : { kind: PROJECT_REF_KIND, id: project.id, target: { station: backlog, desk: projectDeskOf(project) } };
+	project === null ? null : { kind: PROJECT_REF_KIND, id: project.id, target: projectDeskTarget(project, backlog) };
 
 const isProjectRef = (ref: SessionPeerRef): boolean => ref.kind === PROJECT_REF_KIND;
 

@@ -389,6 +389,7 @@ export const createWorkersStation = (
 		return {
 			...projection,
 			...workersFiled(projection.workers, ctx.sessions, index),
+			backlog: backlogId,
 			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,
 			handoffs: standingHandoffs,

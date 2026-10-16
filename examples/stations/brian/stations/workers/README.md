@@ -302,7 +302,7 @@ model's reply, so "unlike THE-12" never joins THE-12's project, and the one
 it takes from the branch is the branch's already. Each pass `stampTickets` (`lib/projects/stamp`) gives the session that ticket's ref,
 pointing at Backlog's desk for it, and the ticket's project, so Backlog's
 peers reach it and a ticket note finds it. The sidebar shows only what needs you or runs, a project row over
-two or more that opens the first, and running or asking sub-Workers after
+two or more that opens Backlog's desk for the project, and running or asking sub-Workers after
 their Worker, nested by the session tree; every Worker stays in ⌘K. Folder,
 branch, machine and no grouping are unchanged.
 

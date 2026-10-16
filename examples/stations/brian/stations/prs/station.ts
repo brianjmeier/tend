@@ -135,9 +135,10 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			readAge: state.refreshedAt === 0 ? null : now() - state.refreshedAt,
 			restingUntil: standing.restingUntil(),
 			unreadable: null,
+			backlog: backlogStationId,
 		};
 	};
-	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, unreadable: why });
+	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, unreadable: why, backlog: backlogStationId });
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;

@@ -1,7 +1,7 @@
 import type { LifeState } from "tend/kit";
 
 import { groupBy } from "./group-by";
-import { projectCellsOf, projectDeskOf, type Project, type ProjectCell } from "./projects";
+import { projectCellsOf, projectDeskOf, type Project, type ProjectCell, type ProjectDeskTarget } from "./projects";
 
 /* One inbox for every station: what needs Brian first, then what runs, then
    the rest; inside a tier, one cell per Linear project in the index's order,
@@ -60,7 +60,7 @@ export const inboxOf = <T>(trees: readonly T[], filing: Filing<T>): Inbox<T> => 
 
 export const LIFE_OF_ATTENTION: Readonly<Record<Attention, LifeState>> = { needs: "needs", running: "working", idle: "resting" };
 
-export type NavigationTarget = { readonly session: string } | { readonly desk: string };
+export type NavigationTarget = { readonly session: string } | { readonly desk: string } | ProjectDeskTarget;
 /** A filed row as the sidebar shows it; `state` defaults to its attention's. */
 export type NavigationRowSeed = { readonly id: string; readonly title: string; readonly state?: LifeState; readonly sessionId?: string; readonly target: NavigationTarget };
 export type NavigationRow = NavigationRowSeed & { readonly state: LifeState; readonly parent?: string };

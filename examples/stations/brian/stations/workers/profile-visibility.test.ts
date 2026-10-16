@@ -138,6 +138,7 @@ describe("presentProfileWorkers", () => {
 			workers: sessions.map((each) => worker(`s-${each.id}`, each.id, each.displayName)),
 			...(filed === undefined ? {} : { filed }),
 			...(projects === undefined ? {} : { projects }),
+			backlog: "backlog",
 		});
 		const inbox = { id: "p-inbox", name: "Inbox" };
 
@@ -149,15 +150,15 @@ describe("presentProfileWorkers", () => {
 			expect(presented.search?.[0]?.rows.map((entry) => entry.id)).toEqual(["w-runs", "w-quiet"]);
 		});
 
-		test("two shown Workers of one project stand under a project row that opens the first; one alone stands bare", () => {
+		test("two shown Workers of one project stand under a project row that opens Backlog's desk for the project; one alone stands bare", () => {
 			const a = session("w-a", "Shared inbox lib");
 			const b = session("w-b", "Workers adopt inbox");
 			const c = session("w-c", "Namer prompt");
 			const quiet = settled("w-quiet", "Inbox spike");
 			const filed = { "s-w-a": { ticket: "THE-1", project: inbox }, "s-w-b": { ticket: "THE-2", project: inbox }, "s-w-quiet": { ticket: "THE-3", project: inbox }, "s-w-c": { ticket: "THE-4", project: { id: "p-namer", name: "Namer" } } };
 			const presented = presentProfileWorkers({ draw: filedDraw([a, b, c, quiet], filed, [inbox, { id: "p-namer", name: "Namer" }]), sessions: [a, b, c, quiet], now: NOW });
-			expect(presented.navigation?.rows.map((entry) => [entry.id, entry.title, entry.parent ?? null, entry.target])).toEqual([
-				["project:p-inbox", "Inbox", null, { desk: sessionKey("w-a") }],
+			expect(presented.navigation?.rows.map((entry) => [entry.id, entry.title, entry.parent ?? null, entry.target] as const)).toEqual([
+				["project:p-inbox", "Inbox", null, { station: "backlog", desk: "project:p-inbox" }],
 				["w-a", "Shared inbox lib", "project:p-inbox", { desk: sessionKey("w-a") }],
 				["w-b", "Workers adopt inbox", "project:p-inbox", { desk: sessionKey("w-b") }],
 				["w-c", "Namer prompt", null, { desk: sessionKey("w-c") }],

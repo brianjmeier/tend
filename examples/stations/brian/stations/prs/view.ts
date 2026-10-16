@@ -477,6 +477,7 @@ export type PrsDraw = {
   readAge: number | null
   restingUntil: number | null
   unreadable: string | null
+  backlog: string
 }
 
 /** What files a PR under a project: Backlog's index, the ticket its builder

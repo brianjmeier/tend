@@ -185,7 +185,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   builder's `failed` report, filed once.
 - **project-desk-model.ts** · **project-desk.tsx** — the project desk, staged
   at `project:<id>` (`projectDeskOf` / `projectOfDesk` in `lib/projects`), the
-  desk a session's project chip and Backlog's sidebar project row open. The
+  desk a session's project chip and every sidebar project row open (Workers'
+  and PRs' through `projectDeskTarget`, on the Backlog station their draw
+  names). The
   `projectDesk` action reads every ticket of the project, open or closed,
   asking the source by the project's id (two projects of one name stay
   apart), the sessions

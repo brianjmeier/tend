@@ -365,7 +365,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   Backlog not running, every tier is one unheaded list.
   The sidebar shows only Needs you and Running, in the page's order. Two or
   more shown rows of one project stand under the project's row, which opens
-  the project filter; a stack shows as its root, with its members that need
+  Backlog's desk for the project; a stack shows as its root, with its members that need
   Brian or run nested under their nearest shown base. Idle rows stay on the
   page and in ⌘K.
 - **One conversation per side, for the PR's life.** A PR keeps two

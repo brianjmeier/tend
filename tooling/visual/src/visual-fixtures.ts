@@ -2061,6 +2061,7 @@ const prsLanesDraw: PrsDrawLike = {
   repository: "example-org/monorepo",
   readAge: 2 * 60_000,
   restingUntil: null,
+  backlog: "backlog",
 }
 const PRS_READY_HEAD = "5212a1b2c3d4e5f6"
 const prsReadyDraw: PrsDrawLike = {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
-import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectOfSession, projectRefOf, projectsNamed, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
+import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectOfSession, projectRefOf, projectsNamed, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
 import { NO_OTHER_TICKET, stampTickets } from "./stamp";
 import { createLead } from "../lead";
 import type { SessionRef } from "tend";
@@ -285,6 +285,13 @@ describe("projectOfDesk", () => {
 		expect(projectOfDesk("THE-1")).toBeNull();
 		expect(projectOfDesk("filters?project=Inbox")).toBeNull();
 		expect(projectOfDesk("project:")).toBeNull();
+	});
+});
+
+describe("projectDeskTarget", () => {
+	test("names Backlog's desk for the project on the Backlog station given, the desk a project ref opens", () => {
+		expect(projectDeskTarget(NAMER, "backlog-2")).toEqual({ station: "backlog-2", desk: "project:p-namer" });
+		expect(projectRefOf(projectIndexOfTickets([NAMER], [["THE-1", NAMER]]), "THE-1", "backlog-2")?.target).toEqual(projectDeskTarget(NAMER, "backlog-2"));
 	});
 });
 
