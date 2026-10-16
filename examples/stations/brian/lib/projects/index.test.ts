@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
 import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectLeadOf, projectLeadRefsOf, projectLedBy, projectOfSession, projectRefOf, projectsNamed, refsOnTicket, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
-import { NO_OTHER_TICKET, stampFailuresTraced, stampTickets } from "./stamp";
+import { BY_TICKET_REF, stampFailuresTraced, stampTickets, type Worn } from "./stamp";
 import { createLead } from "../lead";
 import type { SessionRef } from "tend";
 import { conversationTestKit } from "tend/testing";
@@ -171,9 +171,11 @@ const identityOf = ({ identityRevision, displayName, refs }: { identityRevision:
 
 describe("stampTickets", () => {
 	const index = projectIndexOf(indexed);
-	const stamp = async (sessions: { id: string; identityRevision: number; displayName: string; refs?: SessionRef[] }[], ticketOf: (session: { id: string; refs?: readonly SessionRef[] }) => string | null = NO_OTHER_TICKET) => {
+	type OnBoard = { id: string; identityRevision: number; displayName: string; refs?: SessionRef[] };
+	const stamp = async (sessions: OnBoard[], ticketOf: (session: OnBoard) => string | null = () => null, parentOf: (session: OnBoard) => string | null = () => null) => {
 		const renamed: { id: string; identity: unknown }[] = [];
-		await stampTickets({ identity: async (id) => identityOf(sessions.find((session) => session.id === id)!), rename: async (id, identity) => { renamed.push({ id, identity }); } }, sessions, index, "backlog", ticketOf);
+		const worn: Worn<OnBoard> = { ticketOf, parentOf };
+		await stampTickets({ identity: async (id) => identityOf(sessions.find((session) => session.id === id)!), rename: async (id, identity) => { renamed.push({ id, identity }); } }, sessions, index, "backlog", worn);
 		return renamed;
 	};
 	const NAMER = { kind: "project", id: "p-namer", target: { station: "backlog", desk: "project:p-namer" } };
@@ -223,7 +225,7 @@ describe("stampTickets", () => {
 		const filtered = projectIndexOf({ source: "Linear · ENG", publishedAt: 0, items: [{ kind: "ticket", id: "THE-5", key: "THE-5", title: "Out of the filter", isDone: false, url: "", repository: "" }] });
 		const renamed: string[] = [];
 		const onBoard = [{ id: "filtered", identityRevision: 0, displayName: "Filtered", refs: [ticketRefOf("THE-5", "backlog"), inbox] }];
-		await stampTickets({ identity: async () => identityOf(onBoard[0]!), rename: async (id) => { renamed.push(id); } }, onBoard, filtered, "backlog", NO_OTHER_TICKET);
+		await stampTickets({ identity: async () => identityOf(onBoard[0]!), rename: async (id) => { renamed.push(id); } }, onBoard, filtered, "backlog", BY_TICKET_REF);
 		expect(renamed).toEqual([]);
 	});
 
@@ -231,6 +233,41 @@ describe("stampTickets", () => {
 		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
 		const pr = { kind: "pr", id: "#12" };
 		expect(await stamp([{ id: "left", identityRevision: 4, displayName: "Left", refs: [ticketRefOf("THE-5", "backlog"), inbox, pr] }])).toEqual([{ id: "left", identity: { displayName: "Left", subtitle: null, refs: [ticketRefOf("THE-5", "backlog"), pr], expectedIdentityRevision: 4 } }]);
+	});
+
+	describe("a sub-Worker on no ticket", () => {
+		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
+		const parentOf = (session: { id: string }) => ({ child: "parent", grandchild: "child", orphan: "gone", "lead-child": "lead" } as Record<string, string>)[session.id] ?? null;
+		const parent = (refs: SessionRef[]) => ({ id: "parent", identityRevision: 1, displayName: "Parent", refs });
+		const child = { id: "child", identityRevision: 2, displayName: "Child", refs: [{ kind: "pr", id: "#7" }, inbox] };
+
+		test("follows its parent's project when the parent's ticket moves, and so does its own sub-Worker", async () => {
+			const grandchild = { id: "grandchild", identityRevision: 0, displayName: "Grandchild", refs: [inbox] };
+			const renamed = await stamp([parent([ticketRefOf("THE-1", "backlog"), inbox]), child, grandchild], () => null, parentOf);
+			expect(renamed.map(({ id, identity }) => [id, (identity as { refs: SessionRef[] }).refs])).toEqual([
+				["parent", [ticketRefOf("THE-1", "backlog"), NAMER]],
+				["child", [{ kind: "pr", id: "#7" }, NAMER]],
+				["grandchild", [NAMER]],
+			]);
+		});
+
+		test("drops its project when its parent's ticket leaves every project", async () => {
+			const renamed = await stamp([parent([ticketRefOf("THE-5", "backlog"), inbox]), child], () => null, parentOf);
+			expect(renamed.map(({ id, identity }) => [id, (identity as { refs: SessionRef[] }).refs])).toEqual([
+				["parent", [ticketRefOf("THE-5", "backlog")]],
+				["child", [{ kind: "pr", id: "#7" }]],
+			]);
+		});
+
+		test("keeps its project while its parent's stands, or when its parent is off the board or a lead", async () => {
+			const lead = { id: "lead", identityRevision: 0, displayName: "Lead", refs: createLead({ station: "workers", name: "Workers lead", ref: "workers-lead", actions: [], skill: "" }).refs() };
+			expect(await stamp([parent([ticketRefOf("THE-3", "backlog"), inbox]), child, { ...child, id: "orphan" }, lead, { ...child, id: "lead-child" }], () => null, parentOf)).toEqual([]);
+		});
+
+		test("on its own ticket, follows that ticket and not its parent", async () => {
+			const own = { id: "child", identityRevision: 2, displayName: "Child", refs: [ticketRefOf("THE-3", "backlog"), inbox] };
+			expect(await stamp([parent([ticketRefOf("THE-1", "backlog"), NAMER]), own], () => null, parentOf)).toEqual([]);
+		});
 	});
 
 	test("a project's lead keeps its project when its ticket has none", async () => {
@@ -246,7 +283,7 @@ describe("stampTickets", () => {
 		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
 		const pr = { kind: "pr", id: "#12", target: { station: "prs", desk: "12" } };
 		const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [ticketRefOf("THE-1", "backlog"), inbox], conversation: { prompt: "go" } });
-		await Promise.all([renameSession(sessions, id, wearing(pr)), stampTickets(sessions, kit.props(), index, "backlog", NO_OTHER_TICKET)]);
+		await Promise.all([renameSession(sessions, id, wearing(pr)), stampTickets(sessions, kit.props(), index, "backlog", BY_TICKET_REF)]);
 		expect(refused).toEqual([id]);
 		expect(new Set(kit.props()[0]!.refs)).toEqual(new Set([ticketRefOf("THE-1", "backlog"), pr, NAMER]));
 	});
@@ -255,7 +292,7 @@ describe("stampTickets", () => {
 		const renamed: string[] = [];
 		const onBoard = [{ id: "gone", identityRevision: 0, displayName: "Gone", refs: [{ kind: "ticket", id: "THE-1" }] }, { id: "here", identityRevision: 0, displayName: "Here", refs: [{ kind: "ticket", id: "THE-3" }] }];
 		const sessions = { identity: async (id: string) => identityOf(onBoard.find((session) => session.id === id)!), rename: async (id: string) => { if (id === "gone") throw new Error("left the board"); renamed.push(id); } };
-		expect(await stampTickets(sessions, onBoard, index, "backlog", NO_OTHER_TICKET)).toEqual([{ session: "gone", why: "left the board" }]);
+		expect(await stampTickets(sessions, onBoard, index, "backlog", BY_TICKET_REF)).toEqual([{ session: "gone", why: "left the board" }]);
 		expect(renamed).toEqual(["here"]);
 	});
 
@@ -297,7 +334,7 @@ describe("stampTickets", () => {
 			const ticket = { kind: "ticket", id: "THE-1" };
 			const pr = { kind: "pr", id: "#12", target: { station: "prs", desk: "12" } };
 			const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [ticket], conversation: { prompt: "go" } });
-			const stamp = () => stampTickets(sessions, kit.props(), index, "backlog", NO_OTHER_TICKET);
+			const stamp = () => stampTickets(sessions, kit.props(), index, "backlog", BY_TICKET_REF);
 			const wearPr = () => renameSession(sessions, id, wearing(pr));
 			await Promise.all(order === "stamp first" ? [stamp(), wearPr()] : [wearPr(), stamp()]);
 			expect(refused).toEqual([id]);

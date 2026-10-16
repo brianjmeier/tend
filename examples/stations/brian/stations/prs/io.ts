@@ -12,7 +12,7 @@ import { FILE_AND_SPEC, fileAndSpecOf, readBacklogItems } from "./lib/published-
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
-import { stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
+import { BY_TICKET_REF, stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { messageOf } from "./lib/errors";
@@ -109,7 +109,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		backlogStation: world.backlogStationId,
 		sessions: {
 			list: async () => current().ctx.sessions,
-			stamp: (onBoard, index, ticketOf) => stampTickets(current().tend.sessions, onBoard, index, world.backlogStationId, ticketOf).then(traceStamps),
+			stamp: (onBoard, index, ticketOf) => stampTickets(current().tend.sessions, onBoard, index, world.backlogStationId, { ticketOf, parentOf: BY_TICKET_REF.parentOf }).then(traceStamps),
 		},
 		file: {
 			read: async (path) => {

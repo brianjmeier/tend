@@ -251,8 +251,14 @@ export const createWorkersStation = (
 	};
 	const traceStamps = stampFailuresTraced((line) => console.error(`[${id}] ${line}`));
 	const stampWorkers = async (tend: Tend<WorkerRegion, WorkerCard>, sessions: StationProps["sessions"], workers: WorkersProjection["workers"], index: ProjectIndex) => {
-		const tickets = new Map(workers.flatMap((worker) => (worker.sessionId === null ? [] : [[worker.sessionId, workerWornTicketOf(index.prefixes, worker)] as const])));
-		traceStamps(await stampTickets(tend.sessions, sessions, index, backlogId, (session) => tickets.get(session.id) ?? null));
+		const known = new Map(workers.flatMap((worker) => (worker.sessionId === null ? [] : [[worker.sessionId, worker] as const])));
+		traceStamps(await stampTickets(tend.sessions, sessions, index, backlogId, {
+			ticketOf: (session) => {
+				const worker = known.get(session.id);
+				return worker === undefined ? null : workerWornTicketOf(index.prefixes, worker);
+			},
+			parentOf: (session) => known.get(session.id)?.supervisor ?? null,
+		}));
 	};
 	const enqueue = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput, selected?: Parameters<typeof workerController.enqueue>[3]) =>
 		workerController.enqueue(tend, ctx, await withTicketProject(input), selected);

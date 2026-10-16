@@ -13,7 +13,7 @@ import { pageOf } from "../page"
 import { SELF_REVIEW_APPROVED } from "../policy"
 import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
-import { stampTickets } from "../lib/projects/stamp"
+import { BY_TICKET_REF, stampTickets } from "../lib/projects/stamp"
 import type { Renaming } from "../lib/session-identity"
 import { memoryBoard } from "./memory-board"
 import type { TicketRequestOutcome } from "../filings"
@@ -416,7 +416,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     backlogStation: "backlog",
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
-      stamp: async (onBoard, index, ticketOf) => { await stampTickets(renaming, onBoard, index, "backlog", ticketOf) },
+      stamp: async (onBoard, index, ticketOf) => { await stampTickets(renaming, onBoard, index, "backlog", { ticketOf, parentOf: BY_TICKET_REF.parentOf }) },
     },
     file: {
       read: async (path) => files.get(path) ?? null,

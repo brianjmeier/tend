@@ -204,6 +204,11 @@ const followingProject = (refs: readonly SessionRef[], found: TicketProject, bac
 	return wearingProject(refs.filter((ref) => !isProjectRef(ref) || ref.id === found.project.id), ticketProjectRef(found.project, backlog));
 };
 
+/** `refs` of a sub-Worker on no ticket: its parent's project in place of
+ *  any it wears, none when its parent wears none. A lead's are kept. */
+export const wornUnderParent = <R extends SessionPeerRef>(refs: readonly R[], project: R | null): R[] =>
+	refs.some(isLeadRef) ? [...refs] : wearingProject(refs.filter((ref) => !isProjectRef(ref) || ref.id === project?.id), project);
+
 /** `refs` of a session on `ticket`: its ticket ref pointing at Backlog and
  *  the project the index names for the ticket now, in place of one it left. */
 export const wornOnTicket = (refs: readonly SessionRef[], ticket: TicketKey, index: ProjectIndex, backlog: string): SessionRef[] =>
