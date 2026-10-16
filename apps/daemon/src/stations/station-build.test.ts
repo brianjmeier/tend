@@ -14,6 +14,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
+import { SettingsRefusal } from "../../../../packages/tend/src/settings"
 
 import {
   buildStationBundle,
@@ -313,12 +314,16 @@ describe("buildStationBundle", () => {
     expect(config.title).toBe("{}")
   })
 
-  test("a settings.json that does not parse fails the build with the settings sentence", async () => {
-    const options = await writeStation(VALID_STATION)
+  test("a settings.json that does not parse still builds, and settingsOf refuses it in the settings sentence with the settings it judged", async () => {
+    const options = await writeStation(SETTINGS_STATION.replace(
+      'import { defineStation, local, type Terminal } from "tend"',
+      'import { defineStation, local, setting, settingsOf, type Terminal } from "tend"',
+    ).replace("export default", 'settingsOf({ login: setting.text({ title: "Login" }) }, values, "sample")\n      export default'))
     await writeFile(join(dirname(options.entryPath), "settings.json"), "{ nope")
-    await expect(buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime })).rejects.toThrow(
-      'The settings file of "sample" is not valid JSON:',
-    )
+    const refusal = await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...options, runtime }).then(() => null, (error: unknown) => error)
+    expect(refusal).toBeInstanceOf(SettingsRefusal)
+    expect((refusal as SettingsRefusal).message).toStartWith('The settings file of "sample" is not valid JSON:')
+    expect((refusal as SettingsRefusal).settings).toEqual({ login: { kind: "text", title: "Login" } })
   })
 
   test("an unknown tend submodule fails the build, naming itself", async () => {
