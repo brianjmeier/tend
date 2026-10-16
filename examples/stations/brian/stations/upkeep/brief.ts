@@ -156,7 +156,7 @@ export const fixBrief = (fix: Fix, setup: Setup, facts: FixFacts): string => {
     `- Read ${join(inClone, "README.md")} and how Brian's stations decide: ${STATION_RULES}.`,
     `- Write the failing test first from the failure, then the fix. The tests run from ${setup.root}: \`${testCommandOf(setup, fix.destinationName)}\`.`,
     `- Change only ${inClone}/. Its lib/ is this station's own copy: a cause in a lib other stations also copy goes in your summary as a follow-up, not into other stations.`,
-    "- Never touch ~/.config/tend/. Commit on a branch in your clone.",
+    "- Never touch ~/.config/tend/. Commit on a branch in your clone, based on origin/main: landFix refuses a clone whose base is behind a change origin made to this station.",
     "- When the tests pass, call Upkeep's `landFix` with a one-line summary. Upkeep runs the tests itself, lands the station through a guarded replace, commits only this station's files in the live checkout and pushes it. Or call `cannotFix` with the reason.",
   ].join("\n")
 }

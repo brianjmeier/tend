@@ -65,6 +65,8 @@ const fixture = () => {
   const answers = new Map<string, ManagedCommandResult>([
     ["git rev-parse --abbrev-ref HEAD", { exitCode: 0, stdout: "main\n", stderr: "" }],
     ["git rev-parse HEAD", { exitCode: 0, stdout: "abc1234def5678\n", stderr: "" }],
+    ["git rev-list --left-right --count", { exitCode: 0, stdout: "0\t0\n", stderr: "" }],
+    ["git merge-base", { exitCode: 0, stdout: "base0000\n", stderr: "" }],
   ])
   const runner = { run: async (argv: readonly string[], options?: { cwd?: string }) => {
     ran.push({ argv, cwd: options?.cwd ?? "" })
@@ -475,12 +477,19 @@ test("landFix loads the clone's station through the guarded replace, then commit
     operation: { kind: "replace", expectedStationId: "prs", expectedSourceDigest: "d-0" },
     change: { subject: "Read the queue's head only when the queue holds one", body: expect.stringContaining(`Upkeep fixer F-1 (called-${session}) for Pull requests on ${DEVBOX}`) },
   }])
+  const live = "/setup/brian-setup/tend"
   expect(f.ran.slice(1)).toEqual([
-    { argv: ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd: "/setup/brian-setup/tend" },
-    { argv: ["git", "add", "-A", "--", "contexts/prs"], cwd: "/setup/brian-setup/tend" },
-    { argv: ["git", "commit", "-m", "Read the queue's head only when the queue holds one", "-m", expect.stringContaining("Upkeep fixer F-1"), "--", "contexts/prs"], cwd: "/setup/brian-setup/tend" },
-    { argv: ["git", "rev-parse", "HEAD"], cwd: "/setup/brian-setup/tend" },
-    { argv: ["git", "push", "origin", "HEAD:main"], cwd: "/setup/brian-setup/tend" },
+    { argv: ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd: live },
+    { argv: ["git", "status", "--porcelain", "--", "contexts/prs"], cwd: live },
+    { argv: ["git", "fetch", "--quiet", "origin", "main"], cwd: live },
+    { argv: ["git", "rev-list", "--left-right", "--count", "HEAD...FETCH_HEAD"], cwd: live },
+    { argv: ["git", "fetch", "--quiet", "origin", "main"], cwd: clone },
+    { argv: ["git", "merge-base", "HEAD", "FETCH_HEAD"], cwd: clone },
+    { argv: ["git", "diff", "--quiet", "base0000", "FETCH_HEAD", "--", "contexts/prs"], cwd: clone },
+    { argv: ["git", "add", "-A", "--", "contexts/prs"], cwd: live },
+    { argv: ["git", "commit", "--quiet", "-m", "Read the queue's head only when the queue holds one", "-m", expect.stringContaining("Upkeep fixer F-1"), "--", "contexts/prs"], cwd: live },
+    { argv: ["git", "rev-parse", "HEAD"], cwd: live },
+    { argv: ["git", "push", "--quiet", "origin", "HEAD:main"], cwd: live },
   ])
   expect(f.row("F-1")).toMatchObject({ phase: "waiting", meta: `F-1 · ${DEVBOX} · ${STOPPED} · landed d-1 · pushed abc1234de` })
 })
@@ -491,17 +500,18 @@ test("a landing Tend refuses because the source moved tells the fixer to take th
   const { session } = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
   f.refuseLoad("Station load upkeep-F-1 was refused: the source digest moved.")
   await expect(f.invoke("landFix", { summary: "Guard the head" }, f.as(session))).rejects.toThrow("take the new source into your clone, re-apply your change, and call landFix again")
-  expect(f.ran.map((call) => call.argv[0])).toEqual(["bun"])
+  expect(f.ran.filter((call) => ["add", "commit", "push"].includes(call.argv[1]!))).toEqual([])
   expect(f.row("F-1")?.phase).toBe("fixing")
 })
 
-test("a live checkout off main keeps the landing but commits nothing, and the row says why", async () => {
+test("a live checkout off main refuses the landing before anything loads, and the fix stays with its fixer", async () => {
   const f = fixture()
   f.answers.set("git rev-parse --abbrev-ref HEAD", { exitCode: 0, stdout: "brian/try\n", stderr: "" })
-  const session = await landedOnce(f)
-  expect(f.ran.map((call) => call.argv.slice(0, 2).join(" "))).toEqual(["bun test", "git rev-parse"])
-  expect(f.row("F-1")?.meta).toContain("not pushed: the live checkout is on brian/try, not main; commit contexts/prs there by hand")
-  expect(f.kit.get(session).displayName).toBe("F-1 · fix · Pull requests")
+  f.health([], [stoppedPrs])
+  const { session } = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
+  await expect(f.invoke("landFix", { summary: "Guard the head" }, f.as(session))).rejects.toThrow("The live checkout is on brian/try, not main; Brian lands contexts/prs there by hand. Nothing landed.")
+  expect(f.loads).toEqual([])
+  expect(f.row("F-1")?.phase).toBe("fixing")
 })
 
 test("Upkeep watches the landed version run: ten quiet minutes read Healthy, and the fixer hears it and stops", async () => {

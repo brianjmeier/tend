@@ -112,6 +112,12 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   let groups: readonly GroupSeen[] = []
   let offered: readonly AgentPick[] = []
   let tail: Promise<unknown> = Promise.resolve()
+  let landings: Promise<unknown> = Promise.resolve()
+  const oneLandingAtATime = <T>(work: () => Promise<T>): Promise<T> => {
+    const result = landings.then(work)
+    landings = result.then(() => undefined, () => undefined)
+    return result
+  }
   const load = async (): Promise<State> => {
     if (state !== null) return state
     const loaded = await loadDurableFile(settings.statePath, { decode: decodeState, missing: () => EMPTY_STATE })
@@ -495,16 +501,19 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         },
       },
       landFix: {
-        description: "Land your fix: Upkeep runs the station's tests in your clone, loads the station from your clone through a guarded replace, commits only that station's files in the live checkout and pushes it. A red test or a moved source refuses with what to do.",
+        description: "Land your fix: Upkeep runs the station's tests in your clone, checks the live checkout is on main with nothing uncommitted in the station and your clone's base still matches origin's station, loads the station from your clone through a guarded replace, commits only that station's files in the live checkout and pushes main. Every refusal says what to do, and lands nothing.",
         input: landFixInput,
         run: async (tend, input: InferActionInput<typeof landFixInput>, ctx: ActionProps) => {
           const session = agentSessionOf(ctx.caller, "Only a fix's fixer lands it.")
           const callsign = ctx.caller.kind === "agent" ? ctx.caller.callsign : session
-          const fix = landable(await loadBook(), session)
-          const landing = await landFixFrom(io(tend as UpkeepTend), settings.setup, fix, await cloneOf(session), changeOf(fix, input.summary, callsign))
-          const landed = await updateBook((standing) => {
-            const done = landedFix(standing, session, landing)
-            return { book: done.book, value: done.fix }
+          const { landed, landing } = await oneLandingAtATime(async () => {
+            const fix = landable(await loadBook(), session)
+            const landing = await landFixFrom(io(tend as UpkeepTend), settings.setup, fix, await cloneOf(session), changeOf(fix, input.summary, callsign))
+            const landed = await updateBook((standing) => {
+              const done = landedFix(standing, session, landing)
+              return { book: done.book, value: done.fix }
+            })
+            return { landed, landing }
           })
           await draw(tend)
           return { fix: landed.id, sourceDigest: landing.sourceDigest, recorded: landing.recorded, next: landedWords(landed) }
