@@ -8,26 +8,49 @@ import { isLeadRef, PROJECT_LEAD_KIND } from "../lead-ref";
 export type Project = { readonly id: string; readonly name: string };
 export type TicketKey = string;
 
+/** What the index says of a ticket's project: the project Linear names,
+ *  Linear's word that it is in none, or nothing, for a ticket it does not list. */
+export type TicketProject = { readonly kind: "project"; readonly project: Project } | { readonly kind: "none" } | { readonly kind: "unknown" };
+
+const UNKNOWN: TicketProject = { kind: "unknown" };
+const NONE: TicketProject = { kind: "none" };
+const inProject = (project: Project): TicketProject => ({ kind: "project", project });
+
 export type ProjectIndex = {
 	readonly prefixes: readonly string[];
 	readonly projects: readonly Project[];
-	readonly projectOf: (key: TicketKey) => Project | null;
+	readonly projectOf: (key: TicketKey) => TicketProject;
 	readonly projectWithId: (id: string) => Project | null;
 };
 
-export const NO_PROJECTS: ProjectIndex = { prefixes: [], projects: [], projectOf: () => null, projectWithId: () => null };
+export const NO_PROJECTS: ProjectIndex = { prefixes: [], projects: [], projectOf: () => UNKNOWN, projectWithId: () => null };
+
+/** A ticket's project, when the index names one. */
+export const projectIn = (index: ProjectIndex, key: TicketKey): Project | null => {
+	const found = index.projectOf(key);
+	return found.kind === "project" ? found.project : null;
+};
 
 const PREFIX_OF_KEY = /^([A-Za-z][A-Za-z0-9]*)-\d+$/;
 
-const indexOf = (prefixes: readonly string[], projects: readonly Project[], keyed: ReadonlyMap<TicketKey, Project>): ProjectIndex => {
+const projectsKeyed = (keyed: ReadonlyMap<TicketKey, TicketProject>): Project[] =>
+	[...keyed.values()].flatMap((found) => (found.kind === "project" ? [found.project] : []));
+
+const indexOf = (prefixes: readonly string[], projects: readonly Project[], keyed: ReadonlyMap<TicketKey, TicketProject>): ProjectIndex => {
 	if (prefixes.length === 0 && projects.length === 0 && keyed.size === 0) return NO_PROJECTS;
-	const byId = new Map([...keyed.values(), ...projects].map((project) => [project.id, project]));
+	const byId = new Map([...projectsKeyed(keyed), ...projects].map((project) => [project.id, project]));
 	return {
 		prefixes,
 		projects,
-		projectOf: (key) => keyed.get(key.toUpperCase()) ?? null,
+		projectOf: (key) => keyed.get(key.toUpperCase()) ?? UNKNOWN,
 		projectWithId: (id) => byId.get(id) ?? null,
 	};
+};
+
+const indexedProject = (byId: ReadonlyMap<string, Project>, project: string | null): TicketProject[] => {
+	if (project === null) return [NONE];
+	const known = byId.get(project);
+	return known === undefined ? [] : [inProject(known)];
 };
 
 const prefixesOf = (keys: readonly string[]): string[] => [...new Set(keys.flatMap((key) => {
@@ -41,21 +64,18 @@ export const projectIndexOf = (items: Items): ProjectIndex => {
 	if (items.index !== undefined) {
 		const projects = items.index.projects.map(({ id, name }) => ({ id, name }));
 		const byId = new Map(projects.map((project) => [project.id, project]));
-		const keyed = new Map(items.index.tickets.flatMap(({ key, project }) => {
-			const known = byId.get(project);
-			return known === undefined ? [] : [[key.toUpperCase(), known] as const];
-		}));
+		const keyed = new Map(items.index.tickets.flatMap(({ key, project }) => indexedProject(byId, project).map((found) => [key.toUpperCase(), found] as const)));
 		return indexOf(items.index.prefixes.map((prefix) => prefix.toUpperCase()), projects, keyed);
 	}
 	const grouped = items.items.flatMap((item) => (item.kind === "project" ? [{ project: { id: item.id, name: item.title }, tickets: item.tickets }] : []));
-	const keyed = new Map(grouped.flatMap(({ project, tickets }) => tickets.map((ticket) => [ticket.key.toUpperCase(), project] as const)));
+	const keyed = new Map(grouped.flatMap(({ project, tickets }) => tickets.map((ticket) => [ticket.key.toUpperCase(), inProject(project)] as const)));
 	const keys = items.items.flatMap((item) => [item.key, ...(item.kind === "project" ? item.tickets.map((ticket) => ticket.key) : [])]);
 	return indexOf(prefixesOf(keys), grouped.map(({ project }) => project), keyed);
 };
 
 /** An index over a source that names each ticket's project itself. */
 export const projectIndexOfTickets = (projects: readonly Project[], tickets: readonly (readonly [TicketKey, Project])[]): ProjectIndex =>
-	indexOf([], projects, new Map(tickets.map(([key, project]) => [key.toUpperCase(), project])));
+	indexOf([], projects, new Map(tickets.map(([key, project]) => [key.toUpperCase(), inProject(project)])));
 
 /** A pull request's ticket by the builder that opened it, as Backlog last
  *  published: the ticket items in `repository` that name the PR's number. */
@@ -106,7 +126,7 @@ export const projectOfDesk = (desk: string): string | null =>
 /** The ref a session on `ticket` wears for its project, opening the project's
  *  desk on the Backlog station `backlog`. */
 export const projectRefOf = (index: ProjectIndex, ticket: TicketKey | null, backlog: string): ProjectRef | null =>
-	ticketProjectRef(ticket === null ? null : index.projectOf(ticket), backlog);
+	ticketProjectRef(ticket === null ? null : projectIn(index, ticket), backlog);
 
 /** The ref a session on a ticket wears when the ticket names its own
  *  project, as Backlog's source does. */
@@ -174,15 +194,20 @@ const wearingTicket = (refs: readonly SessionRef[], ticket: TicketKey, backlog: 
 	return refs.map((ref) => (ref.kind === TICKET_REF_KIND && ref.id === ticket ? withTarget(ref, backlog) : ref));
 };
 
-/** `refs` wearing `project` in place of any other project. A lead's refs,
- *  and refs when the ticket names no project, are kept as they are. */
-const followingProject = (refs: readonly SessionRef[], project: SessionRef | null): SessionRef[] =>
-	project === null || refs.some(isLeadRef) ? [...refs] : wearingProject(refs.filter((ref) => !isProjectRef(ref) || ref.id === project.id), project);
+/** `refs` following what the index says of their ticket's project: that
+ *  project in place of any other, no project once Linear says it is in
+ *  none, and as they are when the index does not know. A lead's refs are
+ *  kept as they are. */
+const followingProject = (refs: readonly SessionRef[], found: TicketProject, backlog: string): SessionRef[] => {
+	if (refs.some(isLeadRef) || found.kind === "unknown") return [...refs];
+	if (found.kind === "none") return refs.filter((ref) => !isProjectRef(ref));
+	return wearingProject(refs.filter((ref) => !isProjectRef(ref) || ref.id === found.project.id), ticketProjectRef(found.project, backlog));
+};
 
 /** `refs` of a session on `ticket`: its ticket ref pointing at Backlog and
  *  the project the index names for the ticket now, in place of one it left. */
 export const wornOnTicket = (refs: readonly SessionRef[], ticket: TicketKey, index: ProjectIndex, backlog: string): SessionRef[] =>
-	followingProject(wearingTicket(refs, ticket, backlog), projectRefOf(index, ticket, backlog));
+	followingProject(wearingTicket(refs, ticket, backlog), index.projectOf(ticket), backlog);
 
 export type OnTickets<S> = { readonly byTicket: ReadonlyMap<TicketKey, readonly S[]>; readonly elsewhere: readonly S[] };
 
@@ -207,7 +232,7 @@ const projectWorn = (index: ProjectIndex, refs: readonly SessionPeerRef[]): Proj
 /** A row's project: the first project ref its session wears that the index
  *  can name, else its ticket's. */
 export const projectFiled = (index: ProjectIndex, { refs, ticket }: ProjectFacts): Project | null =>
-	projectWorn(index, refs) ?? (ticket === null ? null : index.projectOf(ticket));
+	projectWorn(index, refs) ?? (ticket === null ? null : projectIn(index, ticket));
 
 /** The projects some row files under, in `order`: what a draw carries. */
 export const projectsNamed = (order: readonly Project[], filed: readonly { readonly project: Project | null }[]): Project[] => {

@@ -661,9 +661,9 @@ test("beside its items each tick publishes the source's index, whatever the filt
   const index = projectIndexOf(await readItems(path))
   expect(index.prefixes).toEqual(["THE"])
   expect(index.projects).toEqual([{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }])
-  expect(index.projectOf("THE-80")).toEqual({ id: "p0", name: "Shipped" })
-  expect(index.projectOf("THE-1")).toEqual({ id: "p1", name: "Deadlines" })
-  expect(index.projectOf("THE-81")).toBeNull()
+  expect(index.projectOf("THE-80")).toEqual({ kind: "project", project: { id: "p0", name: "Shipped" } })
+  expect(index.projectOf("THE-1")).toEqual({ kind: "project", project: { id: "p1", name: "Deadlines" } })
+  expect(index.projectOf("THE-81")).toEqual({ kind: "unknown" })
 })
 
 test("Apply is one Backlog request: current published tickets get per-item outcomes and the same request id does not write twice", async () => {

@@ -185,7 +185,7 @@ describe("the index other stations file a ticket's project by", () => {
   const indexed = (identifier: string, project: { id: string; name: string } | null) => ({ identifier, project })
   const page = (nodes: unknown[], endCursor: string | null = null) => ({ data: { issues: { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } } } })
 
-  test("every open or lately closed ticket with a project, whatever the filter, under the team's key; open projects lead in Linear's order, a closed one a ticket names follows", async () => {
+  test("every open or lately closed ticket, whatever the filter, under the team's key, a ticket in no project said so; open projects lead in Linear's order, a closed one a ticket names follows", async () => {
     const world = linear({
       BacklogIndex: (variables) => (variables.after === null
         ? page([indexed("THE-1", { id: "project-2", name: "Project 2" }), indexed("THE-40", { id: "project-old", name: "Shipped" })], "cursor-index-1")
@@ -194,12 +194,11 @@ describe("the index other stations file a ticket's project by", () => {
     expect(await world.source.index()).toEqual({
       prefixes: ["THE"],
       projects: [{ id: "project-6", name: "Project 6" }, { id: "project-2", name: "Project 2" }, { id: "project-7", name: "Project 7" }, { id: "project-8", name: "Project 8" }, { id: "project-9", name: "Project 9" }, { id: "project-old", name: "Shipped" }],
-      tickets: [{ key: "THE-1", project: "project-2" }, { key: "THE-40", project: "project-old" }, { key: "THE-41", project: "project-6" }],
+      tickets: [{ key: "THE-1", project: "project-2" }, { key: "THE-40", project: "project-old" }, { key: "THE-41", project: "project-6" }, { key: "THE-42", project: null }],
     })
     expect(world.calls.filter((call) => call.op === "BacklogIndex").map((call) => call.variables.after)).toEqual([null, "cursor-index-1"])
     expect(world.last("BacklogIndex")?.filter).toEqual({
       team: { key: { eq: "THE" } },
-      project: { null: false },
       or: [{ state: { type: { nin: ["completed", "canceled", "duplicate"] } } }, { completedAt: { gte: "2026-08-16T10:00:00.000Z" } }, { canceledAt: { gte: "2026-08-16T10:00:00.000Z" } }],
     })
   })

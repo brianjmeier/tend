@@ -243,18 +243,18 @@ export const decodeTeam = (data: unknown): TeamFacts => {
   }
 }
 
-type Indexed = { key: string; project: IndexProject }
+type Indexed = { key: string; project: IndexProject | null }
 
 const decodeIndexed = (node: unknown): Indexed[] => {
   if (!isRecord(node) || !boundedLine(node.identifier, 32)) return invalid()
-  return node.project === null || node.project === undefined ? [] : [{ key: node.identifier, project: decodeProject(node.project) }]
+  return [{ key: node.identifier, project: node.project === null || node.project === undefined ? null : decodeProject(node.project) }]
 }
 
 /** The team's open projects in Linear's order lead; a closed project a recent ticket names follows, as first seen. */
 export const indexOf = (key: string, open: Facets["projects"], indexed: readonly Indexed[]): TicketIndex => {
   const projects = new Map(open.map((project) => [project.id, project]))
-  for (const { project } of indexed) if (!projects.has(project.id)) projects.set(project.id, project)
-  const tickets = new Map(indexed.map((ticket) => [ticket.key, ticket.project.id]))
+  for (const { project } of indexed) if (project !== null && !projects.has(project.id)) projects.set(project.id, project)
+  const tickets = new Map(indexed.map((ticket) => [ticket.key, ticket.project?.id ?? null]))
   return { prefixes: [key], projects: [...projects.values()], tickets: [...tickets].map(([ticket, project]) => ({ key: ticket, project })) }
 }
 
@@ -378,12 +378,12 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     return tickets
   }
 
-  /** Read again past five minutes: open tickets and those closed in the last thirty days, each with a project. */
+  /** Read again past five minutes: open tickets and those closed in the last thirty days, each with its project or none. */
   const index = async (): Promise<TicketIndex> => {
     if (indexed !== null && now() - indexed.readAt < INDEX_TTL_MS) return indexed.index
     const { key, facets } = await teamFacts()
     const since = new Date(now() - RECENTLY_CLOSED_MS).toISOString()
-    const filter = { team: { key: { eq: team } }, project: { null: false }, or: [{ state: { type: { nin: CLOSED_TYPES } } }, { completedAt: { gte: since } }, { canceledAt: { gte: since } }] }
+    const filter = { team: { key: { eq: team } }, or: [{ state: { type: { nin: CLOSED_TYPES } } }, { completedAt: { gte: since } }, { canceledAt: { gte: since } }] }
     const found: Indexed[] = []
     await pages(INDEX_QUERY, filter, (node) => { found.push(...decodeIndexed(node)) }, () => found.length >= INDEX_AT_MOST)
     indexed = { readAt: now(), index: indexOf(key, facets.projects, found.slice(0, INDEX_AT_MOST)) }

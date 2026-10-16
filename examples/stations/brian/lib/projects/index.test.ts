@@ -15,7 +15,7 @@ const indexed: Items = {
 	index: {
 		prefixes: ["THE"],
 		projects: [{ id: "p-namer", name: "Worker namer" }, { id: "p-inbox", name: "Inbox" }],
-		tickets: [{ key: "THE-1", project: "p-namer" }, { key: "THE-2", project: "p-namer" }, { key: "THE-3", project: "p-inbox" }, { key: "THE-4", project: "p-inbox" }],
+		tickets: [{ key: "THE-1", project: "p-namer" }, { key: "THE-2", project: "p-namer" }, { key: "THE-3", project: "p-inbox" }, { key: "THE-4", project: "p-inbox" }, { key: "THE-5", project: null }],
 	},
 };
 
@@ -44,17 +44,19 @@ describe("ticketKeyOf", () => {
 });
 
 describe("projectIndexOf", () => {
-	test("the published index resolves keys to projects in its order", () => {
+	test("the published index resolves keys to projects in its order, says when Linear names no project, and knows nothing of a ticket it does not list", () => {
 		const index = projectIndexOf(indexed);
 		expect(index.prefixes).toEqual(["THE"]);
 		expect(index.projects.map((project) => project.name)).toEqual(["Worker namer", "Inbox"]);
-		expect(index.projectOf("the-3")).toEqual({ id: "p-inbox", name: "Inbox" });
-		expect(index.projectOf("THE-99")).toBeNull();
+		expect(index.projectOf("the-3")).toEqual({ kind: "project", project: { id: "p-inbox", name: "Inbox" } });
+		expect(index.projectOf("THE-5")).toEqual({ kind: "none" });
+		expect(index.projectOf("THE-99")).toEqual({ kind: "unknown" });
 	});
 
 	test("survives publishing", () => {
-		const read = decodeItems(JSON.parse(JSON.stringify(encodeItems(indexed))));
-		expect(projectIndexOf(read).projectOf("THE-1")?.name).toBe("Worker namer");
+		const read = projectIndexOf(decodeItems(JSON.parse(JSON.stringify(encodeItems(indexed)))));
+		expect(read.projectOf("THE-1")).toEqual({ kind: "project", project: NAMER });
+		expect(read.projectOf("THE-5")).toEqual({ kind: "none" });
 	});
 
 	test("without an index the project items resolve what the filter lists", () => {
@@ -67,8 +69,8 @@ describe("projectIndexOf", () => {
 			],
 		});
 		expect(index.prefixes).toEqual(["OPS", "THE"]);
-		expect(index.projectOf("THE-1")?.name).toBe("Day");
-		expect(index.projectOf("OPS-7")).toBeNull();
+		expect(index.projectOf("THE-1")).toEqual({ kind: "project", project: { id: "p-day", name: "Day" } });
+		expect(index.projectOf("OPS-7")).toEqual({ kind: "unknown" });
 	});
 
 	test("nothing published is no projects", () => {
@@ -109,7 +111,8 @@ describe("projectRefOf", () => {
 		expect(projectRefOf(projectIndexOf(indexed), "the-3", "backlog-brian")).toEqual({ kind: "project", id: "p-inbox", target: { station: "backlog-brian", desk: "project:p-inbox" } });
 	});
 
-	test("a ticket the index does not know has no project ref", () => {
+	test("a ticket in no project, or one the index does not know, has no project ref", () => {
+		expect(projectRefOf(projectIndexOf(indexed), "THE-5", "backlog")).toBeNull();
 		expect(projectRefOf(projectIndexOf(indexed), "THE-99", "backlog")).toBeNull();
 		expect(projectRefOf(NO_PROJECTS, "THE-1", "backlog")).toBeNull();
 	});
@@ -214,9 +217,24 @@ describe("stampTickets", () => {
 		expect(await stamp([{ id: "moved", identityRevision: 3, displayName: "Moved", refs: [ticketRefOf("THE-1", "backlog"), inbox, pr] }])).toEqual([{ id: "moved", identity: { displayName: "Moved", subtitle: null, refs: [ticketRefOf("THE-1", "backlog"), pr, NAMER], expectedIdentityRevision: 3 } }]);
 	});
 
-	test("a ticket the index names no project for leaves the project a session wears", async () => {
+	test("a ticket the index does not know leaves the project a session wears", async () => {
 		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
 		expect(await stamp([{ id: "unknown", identityRevision: 0, displayName: "Unknown", refs: [ticketRefOf("THE-99", "backlog"), inbox] }])).toEqual([]);
+		const filtered = projectIndexOf({ source: "Linear · ENG", publishedAt: 0, items: [{ kind: "ticket", id: "THE-5", key: "THE-5", title: "Out of the filter", isDone: false, url: "", repository: "" }] });
+		const renamed: string[] = [];
+		const onBoard = [{ id: "filtered", identityRevision: 0, displayName: "Filtered", refs: [ticketRefOf("THE-5", "backlog"), inbox] }];
+		await stampTickets({ identity: async () => identityOf(onBoard[0]!), rename: async (id) => { renamed.push(id); } }, onBoard, filtered, "backlog", NO_OTHER_TICKET);
+		expect(renamed).toEqual([]);
+	});
+
+	test("a ticket Linear moved out of every project drops the project a session wears, every other ref kept", async () => {
+		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
+		const pr = { kind: "pr", id: "#12" };
+		expect(await stamp([{ id: "left", identityRevision: 4, displayName: "Left", refs: [ticketRefOf("THE-5", "backlog"), inbox, pr] }])).toEqual([{ id: "left", identity: { displayName: "Left", subtitle: null, refs: [ticketRefOf("THE-5", "backlog"), pr], expectedIdentityRevision: 4 } }]);
+	});
+
+	test("a project's lead keeps its project when its ticket has none", async () => {
+		expect(await stamp([{ id: "lead", identityRevision: 0, displayName: "Lead · Inbox", refs: [...projectLeadRefsOf({ id: "p-inbox" }, "backlog"), ticketRefOf("THE-5", "backlog")] }])).toEqual([]);
 	});
 
 	test("a project's lead on a ticket of another project is never moved", async () => {
@@ -296,6 +314,7 @@ describe("projectFiled", () => {
 		expect(projectFiled(index, { refs: [], ticket: "THE-1" })).toEqual(NAMER);
 		expect(projectFiled(index, { refs: [{ kind: "ticket", id: "THE-3" }], ticket: "THE-3" })).toEqual(INBOX);
 		expect(projectFiled(index, { refs: [], ticket: "THE-99" })).toBeNull();
+		expect(projectFiled(index, { refs: [], ticket: "THE-5" })).toBeNull();
 		expect(projectFiled(index, { refs: [], ticket: null })).toBeNull();
 	});
 

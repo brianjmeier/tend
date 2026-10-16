@@ -13,7 +13,8 @@ export type Item = ({ kind: "ticket" } & ItemTicket & Placed & Readiness & Built
 /** Every open-or-recent ticket's project, whatever the filter: the team keys
  *  Linear knows, its projects in display order, and ticket key → project id. */
 export type IndexProject = { id: string; name: string };
-export type IndexedTicket = { key: string; project: string };
+/** A ticket's project id, or null when Linear says it is in none. */
+export type IndexedTicket = { key: string; project: string | null };
 export type TicketIndex = { prefixes: string[]; projects: IndexProject[]; tickets: IndexedTicket[] };
 export type Items = { source: string; publishedAt: number; items: Item[]; index?: TicketIndex };
 
@@ -121,7 +122,7 @@ const itemOf = (value: WrittenItem): Item =>
 	boundedItem({ ...value, url: isUrl(value.url) ? value.url : NO_URL, repository: isRepository(value.repository) ? value.repository : NO_REPOSITORY } as Item);
 
 const isIndexProject = (value: unknown): value is IndexProject => isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isTitle(value.name);
-const isIndexedTicket = (value: unknown): value is IndexedTicket => isRecord(value) && isKey(value.key) && boundedLine(value.project, ID_AT_MOST);
+const isIndexedTicket = (value: unknown): value is IndexedTicket => isRecord(value) && isKey(value.key) && (value.project === null || boundedLine(value.project, ID_AT_MOST));
 const isBoundedList = <T>(value: unknown, atMost: number, holds: (entry: unknown) => entry is T): value is T[] =>
 	Array.isArray(value) && value.length <= atMost && value.every(holds);
 

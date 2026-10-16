@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Items } from "./item-shapes";
 import { inboxOf, navigationOf, type Attention, type Filing } from "./inbox";
-import { NO_PROJECTS, projectIndexOf, type ProjectIndex } from "./projects";
+import { NO_PROJECTS, projectIn, projectIndexOf, type ProjectIndex } from "./projects";
 
 type Row = { id: string; attention: Attention; ticket: string | null; age: number; leads?: boolean; children?: Row[] };
 
@@ -22,7 +22,7 @@ const indexed: Items = {
 const filingOf = (index: ProjectIndex = projectIndexOf(indexed)): Filing<Row> => ({
 	membersOf,
 	attentionOf: (row) => row.attention,
-	projectOf: (row) => (row.ticket === null ? null : index.projectOf(row.ticket)),
+	projectOf: (row) => (row.ticket === null ? null : projectIn(index, row.ticket)),
 	within: (a, b) => a.age - b.age,
 	leadsPage: (row) => row.leads === true,
 	projects: index.projects,
