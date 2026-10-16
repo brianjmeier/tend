@@ -38,12 +38,24 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 	const discarded: string[] = [];
 	const renamed: Array<{ id: string; subtitle?: string | null }> = [];
 	const order: string[] = [];
+	const holding: Array<{ reached(): void; gate: Promise<void> }> = [];
+	const holdNextRemoval = () => {
+		const reached = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		holding.push({ reached: reached.resolve, gate: gate.promise });
+		return { reached: reached.promise, release: gate.resolve };
+	};
 	const workspaces = {
 		stopServices: async (slot: string) => { order.push(`stop ${slot}`); if (releaseRefuses) throw new Error("docker rm failed"); return [`stack-${slot}`]; },
 		dropServiceData: async (projects: readonly string[]) => { order.push(`drop ${projects.join(" ")}`); },
-		prepare: async ({ slot }: { slot: string }) => ({ checkout: `/clones/${slot}/checkout` }),
+		prepare: async ({ slot }: { slot: string }) => { order.push(`prepare ${slot}`); onDisk.add(slot); return { checkout: `/clones/${slot}/checkout` }; },
 		remove: async (slot: string, options?: { discardLocalWork: true }) => {
 			order.push(`remove ${slot}`);
+			const held = holding.shift();
+			if (held !== undefined) {
+				held.reached();
+				await held.gate;
+			}
 			const discard = options?.discardLocalWork === true;
 			const refusal = refuses(slot, discard);
 			if (refusal !== null) throw refusal;
@@ -55,9 +67,11 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 	const asked: string[] = [];
 	const lifecycle = createWorkerLifecycle({ now: () => new Date(fixture.clock.now()).toISOString(), roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, workspacesAt: (_tend, namespace) => { asked.push(namespace); return workspaces; }, catalog });
 	const managed = new Set<Promise<unknown>>();
+	const teardowns: Array<() => void | Promise<void>> = [];
 	const tend = {
-		manage: <T>(start: () => { result: Promise<T> }): Promise<T> => {
-			const { result } = start();
+		manage: <T>(start: () => { result: Promise<T>; teardown(): void | Promise<void> }): Promise<T> => {
+			const { result, teardown } = start();
+			teardowns.push(teardown);
 			managed.add(result);
 			void result.finally(() => managed.delete(result)).catch(() => {});
 			return result;
@@ -68,15 +82,16 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 			rename: async (id: string, identity: { displayName: string; subtitle?: string | null }) => { renamed.push({ id, subtitle: identity.subtitle }); },
 		},
 	};
+	const settled = async () => { while (managed.size > 0) await Promise.allSettled([...managed]); };
+	const retire = () => Promise.all(teardowns.splice(0).map((teardown) => teardown()));
 	const cleanedUp = async (onBoard: ReturnType<typeof here>[] = []) => {
-		const settled = async () => { while (managed.size > 0) await Promise.allSettled([...managed]); };
 		await lifecycle.reconcileCleanup(tend, onBoard, await roster.entries());
 		await settled();
 		const failures = await lifecycle.reconcileCleanup(tend, onBoard, await roster.entries());
 		await settled();
 		return failures;
 	};
-	return { roster, lifecycle, removed, discarded, renamed, order, tend, asked, cleanedUp };
+	return { roster, lifecycle, removed, discarded, renamed, order, tend, asked, cleanedUp, settled, retire, holdNextRemoval };
 };
 
 const gone = (id: string) => ({ id, displayName: id, alive: false });
@@ -136,6 +151,73 @@ describe("what a Worker started in its clone", () => {
 		const { lifecycle, order, tend } = await standing([entry("joined", { sessionId: "sess-joined", workspace: { mode: "shared", cwd: "/shared/tend" } })]);
 		await lifecycle.remove(tend, { reason: "archive", session: here("sess-joined") }, { sessions: [here("sess-joined")] });
 		expect(order).toEqual([]);
+	});
+});
+
+describe("the background teardown meeting the hooks", () => {
+	test("a Worker restored while its clone is being torn down waits for it, comes back on a fresh clone and stays restored", async () => {
+		const { lifecycle, order, roster, tend, settled, holdNextRemoval } = await standing([entry("a", { sessionId: "sess-a" })]);
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-a") }, { sessions: [here("sess-a")] });
+		const { reached, release } = holdNextRemoval();
+		await lifecycle.reconcileCleanup(tend, [], await roster.entries());
+		await reached;
+		const restoring = lifecycle.restore(tend, { id: "sess-a", displayName: "sess-a" });
+		release();
+		await restoring;
+		await settled();
+		expect(order).toEqual(["stop a", "remove a", "drop stack-a", "prepare a"]);
+		const restored = (await roster.entries())[0]!;
+		expect(restored.archived).toBeUndefined();
+		expect(await lifecycle.reconcileCleanup(tend, [here("sess-a")], await roster.entries())).toEqual([]);
+		await settled();
+		expect(order.at(-1)).toBe("prepare a");
+	});
+
+	test("a delete that lands while the archive's teardown runs still takes the clone the archive kept", async () => {
+		const { lifecycle, discarded, roster, tend, settled, cleanedUp, holdNextRemoval } = await standing(
+			[entry("k", { sessionId: "sess-k" })],
+			(slot, discard) => (discard ? null : dirtyFor(slot)),
+		);
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-k") }, { sessions: [here("sess-k")] });
+		const { reached, release } = holdNextRemoval();
+		await lifecycle.reconcileCleanup(tend, [], await roster.entries());
+		await reached;
+		const deleting = lifecycle.remove(tend, { reason: "delete", session: gone("sess-k") }, { sessions: [] });
+		release();
+		await deleting;
+		await settled();
+		await cleanedUp();
+		expect(discarded).toEqual(["k"]);
+	});
+
+	test("a Worker that leaves the board while the run is busy is torn down in that same run", async () => {
+		const { lifecycle, removed, roster, tend, settled, holdNextRemoval } = await standing([entry("a", { sessionId: "sess-a" }), entry("b", { sessionId: "sess-b" })]);
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-a") }, { sessions: [here("sess-a"), here("sess-b")] });
+		const { reached, release } = holdNextRemoval();
+		await lifecycle.reconcileCleanup(tend, [here("sess-b")], await roster.entries());
+		await reached;
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-b") }, { sessions: [here("sess-b")] });
+		await lifecycle.reconcileCleanup(tend, [], await roster.entries());
+		release();
+		await settled();
+		expect(removed).toEqual(["a", "b"]);
+	});
+
+	test("a station that stops waits for the clone in hand and touches no other", async () => {
+		const { lifecycle, removed, roster, tend, retire, settled, holdNextRemoval } = await standing([entry("a", { sessionId: "sess-a" }), entry("b", { sessionId: "sess-b" })]);
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-a") }, { sessions: [] });
+		await lifecycle.remove(tend, { reason: "archive", session: here("sess-b") }, { sessions: [] });
+		const { reached, release } = holdNextRemoval();
+		await lifecycle.reconcileCleanup(tend, [], await roster.entries());
+		await reached;
+		let stopped = false;
+		const stopping = retire().then(() => { stopped = true; });
+		for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+		expect(stopped).toBe(false);
+		release();
+		await stopping;
+		await settled();
+		expect(removed).toEqual(["a"]);
 	});
 });
 

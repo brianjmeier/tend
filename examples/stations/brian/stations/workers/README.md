@@ -78,7 +78,10 @@ through Tend's one `sessions.archive` path, so the Workers
    intent to one background run that checks each clone in the validated managed
    root, removes it unless it holds work nothing else does, and drops the
    intent after recording removal or retention. A run that fails names the
-   Worker on the board and the next reconcile tries again.
+   Worker on the board and the next reconcile tries again. A restore or a
+   delete of a Worker whose clone the run has in hand waits for that clone,
+   and the run never picks up a Worker a hook is still working on; a station
+   that stops lets the clone in hand finish and starts no other.
 
 A Worker's processes end with it. The daemon starts each conversation's
 agent in a process group of its own, so a shell, test runner or browser the

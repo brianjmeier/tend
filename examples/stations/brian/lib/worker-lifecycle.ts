@@ -92,6 +92,26 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		now,
 	});
 
+	const provenGone = new Set<string>();
+	const failures = new Map<string, CleanupFailure>();
+	let isDisposing = false;
+	let board: ReadonlySet<string> = new Set();
+	const held = new Set<string>();
+	let holds = 0;
+	let inHand: { slot: string; done: Promise<void> } | undefined;
+
+	const holding = async (slot: string, work: () => Promise<void>): Promise<void> => {
+		held.add(slot);
+		holds += 1;
+		try {
+			while (inHand?.slot === slot) await inHand.done;
+			await work();
+		} finally {
+			held.delete(slot);
+			holds += 1;
+		}
+	};
+
 	const intentOf = (entry: RosterEntry, reason: CleanupIntent["reason"], sessionId?: string): CleanupIntent | undefined =>
 		entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited"
 			? { slot: entry.slot, reason, cwd: entry.workspace.cwd, at: now(), ...(sessionId === undefined ? {} : { sessionId }) }
@@ -113,12 +133,14 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const entries = await roster.entries();
 		const entry = entryFor(entries, event.session);
 		if (entry === undefined) return;
-		const intent = intentOf(entry, event.reason, event.session.id);
-		if (intent !== undefined) await queue(intent);
-		for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions).filter(isLanded)) {
-			await endLanded(tend, child, event.reason);
-		}
-		await leaveForDisposal(entry, intent);
+		await holding(entry.slot, async () => {
+			const intent = intentOf(entry, event.reason, event.session.id);
+			if (intent !== undefined) await queue(intent);
+			for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions).filter(isLanded)) {
+				await endLanded(tend, child, event.reason);
+			}
+			await leaveForDisposal(entry, intent);
+		});
 	};
 
 	const discardPending = async (_tend: Handle, slot: string): Promise<void> => {
@@ -127,9 +149,11 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		if (entry.sessionId !== undefined) {
 			throw new Error(`Worker ${slot} has a session; archive it instead.`);
 		}
-		const intent = intentOf(entry, "archive");
-		if (intent !== undefined) await queue(intent);
-		await leaveForDisposal(entry, intent);
+		await holding(entry.slot, async () => {
+			const intent = intentOf(entry, "archive");
+			if (intent !== undefined) await queue(intent);
+			await leaveForDisposal(entry, intent);
+		});
 	};
 
 	const restore = async (
@@ -139,38 +163,36 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const entries = await roster.entries();
 		const entry = entryFor(entries, session);
 		if (entry === undefined) return;
-		for (const clone of ownedClonesOf(tend, entry)) {
-			const prepared = await clone.workspaces.prepare({
-				slot: clone.slot,
-				repository: managedRepository(clone.repository, entry.slot),
-				branch: clone.branch,
-			});
-			if (prepared.checkout !== clone.cwd) {
-				throw new Error(
-					`The restored clone for worker ${entry.slot} is not at its recorded path.`,
-				);
+		await holding(entry.slot, async () => {
+			for (const clone of ownedClonesOf(tend, entry)) {
+				const prepared = await clone.workspaces.prepare({
+					slot: clone.slot,
+					repository: managedRepository(clone.repository, entry.slot),
+					branch: clone.branch,
+				});
+				if (prepared.checkout !== clone.cwd) {
+					throw new Error(
+						`The restored clone for worker ${entry.slot} is not at its recorded path.`,
+					);
+				}
 			}
-		}
-		await roster.patch(entry.slot, (candidate) => ({
-			...omit(candidate, "archived", "cloneRetention", "serviceData"),
-			sessionId: session.id,
-		}));
-		await forgetIntent(entry.slot);
+			await roster.patch(entry.slot, (candidate) => ({
+				...omit(candidate, "archived", "cloneRetention", "serviceData"),
+				sessionId: session.id,
+			}));
+			await forgetIntent(entry.slot);
+		});
 	};
-
-	const provenGone = new Set<string>();
-	const failures = new Map<string, CleanupFailure>();
-	let isDisposing = false;
 
 	type Disposal = { entry: RosterEntry; how: "discard" | "release" | "reclaim" };
 	const howOf = (intent: CleanupIntent): Disposal["how"] => {
 		if (intent.reason === "delete") return "discard";
 		return intent.sessionId === undefined ? "reclaim" : "release";
 	};
-	const pendingDisposals = async (tend: Handle, onBoard: ReadonlySet<string>): Promise<Disposal[]> => {
+	const pendingDisposals = async (tend: Handle): Promise<Disposal[]> => {
 		const entries = await roster.entries();
 		const bySlot = new Map(entries.map((entry) => [entry.slot, entry]));
-		const isOnBoard = (entry: RosterEntry): boolean => entry.sessionId !== undefined && onBoard.has(entry.sessionId);
+		const isOnBoard = (entry: RosterEntry): boolean => entry.sessionId !== undefined && board.has(entry.sessionId);
 		const isDisposable = (entry: RosterEntry, reason: CleanupIntent["reason"]): boolean =>
 			reason === "delete" ? ownsClone(entry) : hasUnretainedClone(entry) && (entry.archived === true || entry.departed !== true);
 		const queued = await cleanup.intents();
@@ -205,32 +227,39 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		else if (serviceData.length > 0) await roster.patch(entry.slot, (current) => ({ ...current, serviceData }));
 	};
 
-	const disposeAll = async (tend: Handle, onBoard: ReadonlySet<string>, signal: AbortSignal): Promise<void> => {
+	const disposeAll = async (tend: Handle, signal: AbortSignal): Promise<void> => {
 		const tried = new Set<string>();
 		while (!signal.aborted) {
-			const next = (await pendingDisposals(tend, onBoard)).find((disposal) => !tried.has(disposal.entry.slot));
+			const holdsBefore = holds;
+			const pending = await pendingDisposals(tend);
+			if (holds !== holdsBefore) continue;
+			const next = pending.find(({ entry }) => !tried.has(entry.slot) && !held.has(entry.slot));
 			if (next === undefined) return;
-			tried.add(next.entry.slot);
-			try {
-				await dispose(tend, next);
-				failures.delete(next.entry.slot);
-				provenGone.add(next.entry.slot);
-			} catch (error) {
-				failures.set(next.entry.slot, { slot: next.entry.slot, message: messageOf(error) });
-			}
+			const { slot } = next.entry;
+			tried.add(slot);
+			const done = dispose(tend, next).then(
+				() => { failures.delete(slot); provenGone.add(slot); },
+				(error) => { failures.set(slot, { slot, message: messageOf(error) }); },
+			);
+			inHand = { slot, done };
+			await done;
+			inHand = undefined;
 		}
 	};
 
 	const startDisposing = async (tend: Handle, sessions: readonly LifecycleSession[]): Promise<void> => {
+		board = new Set(sessions.map((session) => session.id));
 		if (isDisposing) return;
-		const onBoard = new Set(sessions.map((session) => session.id));
-		const waiting = new Set((await pendingDisposals(tend, onBoard)).map((disposal) => disposal.entry.slot));
+		const waiting = new Set((await pendingDisposals(tend)).map((disposal) => disposal.entry.slot));
 		for (const slot of failures.keys()) if (!waiting.has(slot)) failures.delete(slot);
 		if (waiting.size === 0 || isDisposing) return;
 		isDisposing = true;
-		const controller = new AbortController();
 		const finished = () => { isDisposing = false; };
-		void Promise.resolve(tend.manage(() => ({ result: disposeAll(tend, onBoard, controller.signal).finally(finished), teardown: () => controller.abort() }))).catch(finished);
+		void Promise.resolve(tend.manage(() => {
+			const controller = new AbortController();
+			const run = disposeAll(tend, controller.signal).finally(finished);
+			return { result: run, teardown: () => { controller.abort(); return run.catch(() => undefined); } };
+		})).catch(finished);
 	};
 
 	const reconcileCleanup = async (
