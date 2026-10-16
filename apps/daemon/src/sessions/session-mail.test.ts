@@ -1020,8 +1020,9 @@ describe("a send that reaches only a running turn", () => {
     const world = await openWorld()
     const { id } = await world.host.verbsFor("planner").spawn({ displayName: "Planner lane", launch: { executable: "pi" } })
     await becomeConversation(world, id, { status: "running", revision: 4 })
+    let revived = 0
     world.host.wireConversations({
-      revive: async () => { throw new Error("a running-only send never revives") },
+      revive: async () => { revived += 1 },
       deliverMail: async (recipientId: string) => { throw new TurnNotRunning(recipientId) },
       canSteer: () => true,
     } as never)
@@ -1030,7 +1031,7 @@ describe("a send that reaches only a running turn", () => {
     await becomeConversation(world, id, { status: "idle", revision: 5 })
     const spoken: Spoken[] = []
     world.host.wireConversations({
-      revive: async () => { throw new Error("a running-only send never revives") },
+      revive: async () => { revived += 1 },
       deliverMail: async (recipientId: string, message: string, delivery: string, when: string) => {
         spoken.push({ id: recipientId, message, delivery, when })
         return { spoken: Promise.resolve() }
@@ -1042,6 +1043,7 @@ describe("a send that reaches only a running turn", () => {
     await world.host.mailDelivery.settled()
 
     expect(spoken).toEqual([])
+    expect(revived).toBe(0)
 
     await becomeConversation(world, id, { status: "running", revision: 8 })
     await world.host.mailDelivery.settled()
@@ -1049,6 +1051,7 @@ describe("a send that reaches only a running turn", () => {
     await world.host.mailDelivery.settled()
 
     expect(spoken).toEqual([expect.objectContaining({ id, delivery: "steer", when: "running" })])
+    expect(revived).toBe(0)
   })
 
   test("refused at hand-over because the turn ended there, it is recorded as refused, logs no failure, and is handed once a turn runs", async () => {

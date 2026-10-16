@@ -987,7 +987,6 @@ test("a forwarded remote action keeps the originating agent identity and callsig
                     kind: "agent",
                     sessionId: caller.sessionId,
                     callsign: caller.callsign,
-                    identityRevision: 0,
                     stationId: caller.stationId,
                   },
                 }
@@ -1078,7 +1077,6 @@ test("a forwarded remote action keeps the originating agent identity and callsig
         kind: "agent",
         sessionId: "session-local",
         callsign: "amber-otter",
-        identityRevision: 0,
         stationId: "local",
       },
     })

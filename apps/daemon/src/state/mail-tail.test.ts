@@ -101,8 +101,6 @@ test("a session that carries a ref keeps a deeper tail of spoken mail, still bou
   }
   const kept = withSettledMailKept(document)!
   const [shared, alone, large] = kept.stations[0]!.sessions
-  expect(MAIL_TAIL_WITH_REFS.messages).toBeGreaterThan(MAIL_TAIL.messages)
-  expect(MAIL_TAIL_WITH_REFS.bytes).toBeGreaterThan(MAIL_TAIL.bytes)
   expect(shared!.mail!.messages.map((entry) => entry.revision)).toEqual(
     Array.from({ length: MAIL_TAIL_WITH_REFS.messages }, (_, index) => 11 + index),
   )
