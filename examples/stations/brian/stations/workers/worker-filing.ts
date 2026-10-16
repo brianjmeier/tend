@@ -1,6 +1,7 @@
 import type { SessionPeerRef } from "tend";
 
 import { projectFiled, projectsNamed, ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/projects";
+import { branchOf } from "./lib/roster-entry";
 import type { WorkerSummary } from "./lib/worker-delegation";
 import { looseSlot } from "./view-model-rows";
 
@@ -16,9 +17,6 @@ export type WorkersFiled = {
 type Ticketed = Pick<WorkerSummary, "launchTicket" | "workspace" | "ticket" | "goal">;
 type Filable = Ticketed & Pick<WorkerSummary, "slot" | "sessionId">;
 type FiledSession = { readonly id: string; readonly displayName?: string; readonly refs?: readonly SessionPeerRef[] };
-
-const branchOf = (workspace: WorkerSummary["workspace"]): string | null =>
-	workspace !== undefined && "branch" in workspace ? workspace.branch : null;
 
 /** The ticket a Worker's session wears: the launch's ticket ref, then the branch. */
 export const workerWornTicketOf = (prefixes: readonly string[], worker: Pick<Ticketed, "launchTicket" | "workspace">): TicketKey | null =>

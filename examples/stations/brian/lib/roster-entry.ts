@@ -17,6 +17,9 @@ export type WorkerWorkspace =
 	| { mode: "inherited"; cwd: string; repository: string; branch: string; clone: { namespace: string; slot: string } }
 	| { mode: "foreign" };
 
+export const branchOf = (workspace: object | undefined): string | null =>
+	workspace !== undefined && "branch" in workspace && typeof workspace.branch === "string" ? workspace.branch : null;
+
 export type WorkerLaunchWorkspace =
 	| { mode: "conversation" }
 	| {

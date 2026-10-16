@@ -457,6 +457,15 @@ describe("topRowsOf", () => {
 		expect(rows[0]!.chips).toEqual([{ text: "tend" }, { text: "the-4932-review-bot-v0-…", title: "brian/the-4932-review-bot-v0-run-review-prompt" }]);
 		expect(rows[0]!.branch).toBe("brian/the-4932-review-bot-v0-run-review-prompt");
 	});
+	test("a sub-Worker on its parent's checkout carries the parent's branch, so By branch groups it with the parent", () => {
+		const sessions = [session("parent"), session("child")];
+		const workers = [worker("w-parent", "parent"), worker("w-child", "child", { workspace: { mode: "inherited", cwd: "/clones/x", repository: "tend", branch: "brian/the-4932-review-bot-v0-run-review-prompt", clone: { namespace: "isolated", slot: "w-parent" } } })];
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
+		expect(rows.map((each) => [each.slot, each.branch])).toEqual([
+			["w-parent", "brian/the-4932-review-bot-v0-run-review-prompt"],
+			["w-child", "brian/the-4932-review-bot-v0-run-review-prompt"],
+		]);
+	});
 	test("a Worker whose program waits for its machine's memory reads waiting for memory, queued", () => {
 		const sessions = [session("held", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, waitingForMemory: { since: ago(1) } } })];
 		const workers = [worker("w-held", "held")];

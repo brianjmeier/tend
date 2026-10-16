@@ -57,9 +57,10 @@ import { answerCarryConflicts, CARRY_CONFLICT, carryConflictsPath, carryConflict
 import { replacementActions, replacementsPath, replacementsRecord } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import type { NodeSpawn } from "./workflows/workflow-launch";
-import type { DelegateWorkerInput, WorkspaceChoice } from "./lib/delegation-admission";
+import type { DelegateWorkerInput } from "./lib/delegation-admission";
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
+import { branchOf } from "./lib/roster-entry";
 import type { RosterEntry } from "./lib/worker-roster";
 import { clonesOwnedBy, handingOver, registerArrival, takingOver } from "./lib/clone-transfer";
 import { arrivalBrief } from "./arrival-guidance";
@@ -173,8 +174,6 @@ const needOf = (needs: unknown): Need => {
 	if (!isNeed(needs)) throw new Error("Choose what the database needs: db, auth or full.");
 	return needs;
 };
-const branchOf = (workspace: WorkspaceChoice | RosterEntry["workspace"] | undefined): string | undefined =>
-	workspace !== undefined && "branch" in workspace ? workspace.branch : undefined;
 
 const babysitterOf = (caller: Caller, named: string | undefined): string => {
 	if (caller.kind === "agent") return caller.sessionId;

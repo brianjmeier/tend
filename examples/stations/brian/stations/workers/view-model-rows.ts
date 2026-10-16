@@ -7,6 +7,7 @@ import {
 	type FolderRecord,
 	type FolderSort,
 } from "./folders/worker-folders";
+import { branchOf } from "./lib/roster-entry";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { groupBy } from "./lib/group-by";
 import { ageOf, clip } from "./lib/text";
@@ -199,9 +200,6 @@ export const handoffChips = (handoffs: Readonly<Record<string, string>>, session
 	const word = sessionId === null ? undefined : handoffs[sessionId];
 	return word === undefined ? [] : [{ text: word, title: word }];
 };
-
-const branchOf = (workspace: WorkerSummary["workspace"] | undefined): string | null =>
-	workspace === undefined || workspace.mode !== "isolated" ? null : workspace.branch;
 
 const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorsChip | null =>
 	sessionId === null ? null : monitorsChip(monitors[sessionId] ?? []);
