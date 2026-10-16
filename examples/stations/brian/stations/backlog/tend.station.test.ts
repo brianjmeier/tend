@@ -1536,6 +1536,7 @@ test("a held note reaches its holder when the holder next runs on its own, once,
 
 test("a held note reaches its holder as the holder's turn starts, within that turn, with no pass between", async () => {
   const f = await fixture()
+  await f.loop()
   f.elsewhere.push({ ...workerOn("w-parked", "THE-1", "idle"), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
   expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-parked"] })
   expect(f.mail).toEqual([])

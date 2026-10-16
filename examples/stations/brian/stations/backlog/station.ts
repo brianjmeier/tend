@@ -306,7 +306,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     watchHeld(pass, id, standing)
     return standing
   }
-  const takeHeldFor = async (pass: NotePass, holder: string) => {
+  let loopPass: NotePass | null = null
+  const takeHeldFor = async (holder: string) => {
+    const pass = loopPass
+    if (pass === null) return
     for (const [id] of [...heldNotes].filter(([, holders]) => holders.has(holder))) {
       await within(pass, () => takeNote(pass, id, noteWorldOf(store, pass.tend, "by-steer")))
     }
@@ -314,7 +317,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const watchTurn = (pass: NotePass, holder: string) => {
     watchedTurns.add(holder)
     void quietly(pass.tend.sessions.await({ session: { id: holder, until: "running" }, timeoutMs: TURN_WATCH_MS })
-      .then((answer) => (answer.kind === "session" ? takeHeldFor(pass, holder) : undefined)))
+      .then((answer) => (answer.kind === "session" ? takeHeldFor(holder) : undefined)))
       .finally(() => { watchedTurns.delete(holder) })
   }
   const watchHeld = (pass: NotePass, id: string, standing: NoteStanding | null) => {
@@ -323,6 +326,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     for (const holder of awaiting.filter((each) => !watchedTurns.has(each))) watchTurn(pass, holder)
   }
   const settleNotes = async (standing: Store, pass: NotePass, carried: ReadonlySet<string>) => {
+    loopPass = pass
     const pending = pass.ctx.requests.filter((asked) => asked.kind === TICKET_NOTE && !carried.has(asked.id))
     for (const request of pending.filter((asked) => !notes.isAtWork(asked.id))) {
       await takeNote(pass, request.id, noteWorldOf(standing, pass.tend, "by-steer"))
