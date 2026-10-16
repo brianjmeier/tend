@@ -127,6 +127,18 @@ describe("the station page's frame in the header state slot", () => {
     expect(restarts).toBe(1)
   })
 
+  test("a stopped station and a restarted one both wear the press another station lends, the stopped one beside Restart", () => {
+    const fixes: string[] = []
+    const lent = [{ label: "Fix in Upkeep", icon: "wrench" as const, onPress: () => fixes.push("pressed") }]
+    const stopped = mount({ frame: { kind: "stopped-after-failure", detail: "Stopped: boom" } }, () => {}, lent)
+    expect(stopped.getByRole("button", { name: "Restart" })).toBeDefined()
+    fireEvent.click(stopped.getByRole("button", { name: "Fix in Upkeep" }))
+    cleanup()
+    const restarted = mount({ frame: { kind: "restarted-after-failure", detail: "Restarted after boom" } }, () => {}, lent)
+    fireEvent.click(restarted.getByRole("button", { name: "Fix in Upkeep" }))
+    expect(fixes).toEqual(["pressed", "pressed"])
+  })
+
   test("a station restarted after a failure says so and offers nothing to press", () => {
     const view = mount({ frame: { kind: "restarted-after-failure", detail: "Restarted after its code failed with nobody listening: boom" } }, () => {})
 

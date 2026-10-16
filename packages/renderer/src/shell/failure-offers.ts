@@ -4,7 +4,10 @@ import { isIconName, isStationFailureFrame } from "../../../protocol/src/wire-vo
 
 export type LentPress = { readonly offerer: string; readonly action: string }
 
-const isDown = (station: TendBoardStation): boolean => station.frame !== null && isStationFailureFrame(station.frame.kind)
+const RUNNING_AGAIN = "restarted-after-failure"
+
+const isDown = (station: TendBoardStation): boolean =>
+  station.frame !== null && station.frame.kind !== RUNNING_AGAIN && isStationFailureFrame(station.frame.kind)
 
 export const failureOffersFor = (
   failing: TendBoardStation,

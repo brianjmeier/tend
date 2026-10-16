@@ -24,6 +24,15 @@ describe("the presses stations lend a failing station", () => {
     expect(failureOffersFor(failing, [upkeep, other], () => {}).map(({ label }) => label)).toEqual(["Fix in Upkeep", "Look into it"])
   })
 
+  test("a station stopped after its one restart, or restarted after a failure, wears the press; an offerer restarted after a failure runs again and still lends it, a stopped one does not", () => {
+    const stopped = station("prs", { frame: { kind: "stopped-after-failure", detail: "Stopped: it failed again." } })
+    const restarted = station("prs", { frame: { kind: "restarted-after-failure", detail: "Restarted after it failed." } })
+    expect(failureOffersFor(stopped, [stopped, upkeep], () => {}).map(({ label }) => label)).toEqual(["Fix in Upkeep"])
+    expect(failureOffersFor(restarted, [restarted, upkeep], () => {}).map(({ label }) => label)).toEqual(["Fix in Upkeep"])
+    expect(failureOffersFor(failing, [{ ...upkeep, frame: restarted.frame }], () => {}).map(({ label }) => label)).toEqual(["Fix in Upkeep"])
+    expect(failureOffersFor(failing, [{ ...upkeep, frame: stopped.frame }], () => {})).toEqual([])
+  })
+
   test("the answer opens the session it names, and nothing when it names none", () => {
     expect(sessionToOpen({ fix: "F-1", open: { session: "sess-1" } })).toBe("sess-1")
     expect(sessionToOpen({ fix: "F-1" })).toBeNull()
