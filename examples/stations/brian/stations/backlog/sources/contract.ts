@@ -36,7 +36,9 @@ export type Draft = { title: string; body: string; parent?: string; priority?: P
 export type AssigneeChoice = "me" | "anyone" | "unassigned" | { id: string }
 export type CycleChoice = "current" | "next" | "previous" | "any" | { number: number }
 
-export type Clause = { assignee: AssigneeChoice; cycle: CycleChoice; status: readonly Status[]; project: readonly string[] }
+export type ProjectChoice = string | { id: string }
+
+export type Clause = { assignee: AssigneeChoice; cycle: CycleChoice; status: readonly Status[]; project: readonly ProjectChoice[] }
 export type Filter = { clauses: readonly Clause[] }
 
 export const DEFAULT_FILTER: Filter = {

@@ -54,6 +54,11 @@ describe("the saved filter as Linear's filter", () => {
     expect(one({ project: ["Billing", "Search"] })).toEqual({ and: [TEAM, { or: [{ and: [{ project: { name: { in: ["Billing", "Search"] } } }] }] }] })
   })
 
+  test("a project asked for by id is that one project, so two projects named alike stay apart; ids and names in one clause widen each other", () => {
+    expect(one({ project: [{ id: "project-a" }] })).toEqual({ and: [TEAM, { or: [{ and: [{ project: { id: { in: ["project-a"] } } }] }] }] })
+    expect(one({ project: ["Billing", { id: "project-a" }] })).toEqual({ and: [TEAM, { or: [{ and: [{ or: [{ project: { name: { in: ["Billing"] } } }, { project: { id: { in: ["project-a"] } } }] }] }] }] })
+  })
+
   test("a clause naming nothing is the whole team, and so is no clause at all", () => {
     expect(one({})).toEqual({ and: [TEAM] })
     expect(filterOf({ clauses: [clause({ assignee: "me" }), clause({})] }, "THE", STATES)).toEqual({ and: [TEAM] })

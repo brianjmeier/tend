@@ -3,7 +3,7 @@ import { isRecord, isStringArray } from "./lib/decode"
 import { loadDurableFileSync, saveDurableFileSync } from "./lib/durable-file"
 import { engineFor } from "./lib/rules-engine/table"
 import type { FilterClause, FilterChoices } from "./presentation"
-import { DEFAULT_FILTER, STATUSES, type AssigneeChoice, type Clause, type CycleChoice, type Facets, type Filter, type Status } from "./sources/contract"
+import { DEFAULT_FILTER, STATUSES, type AssigneeChoice, type Clause, type CycleChoice, type Facets, type Filter, type ProjectChoice, type Status } from "./sources/contract"
 
 const VERSION = 1
 
@@ -70,12 +70,13 @@ export const filtersFile = (path: string) => {
 
 const assigneeWord = (choice: AssigneeChoice): string => (typeof choice === "string" ? choice : choice.id)
 const cycleWord = (choice: CycleChoice): string => (typeof choice === "string" ? choice : String(choice.number))
+const projectWord = (choice: ProjectChoice): string => (typeof choice === "string" ? choice : choice.id)
 
 export const clauseDrawn = (clause: Clause): FilterClause => ({
   ...(clause.assignee === "anyone" ? {} : { assignee: assigneeWord(clause.assignee) }),
   ...(clause.cycle === "any" ? {} : { cycle: cycleWord(clause.cycle) }),
   status: clause.status,
-  ...(clause.project.length === 0 ? {} : { project: clause.project[0] }),
+  ...(clause.project.length === 0 ? {} : { project: projectWord(clause.project[0]!) }),
 })
 
 const assigneeChoiceOf = (word: string): AssigneeChoice => (isNamedAssignee(word) ? word : { id: word })
