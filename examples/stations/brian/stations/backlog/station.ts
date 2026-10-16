@@ -139,7 +139,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const builders = buildersOf({
     pass: () => current(),
     workers: workersId,
-    me: stationId,
     entries: seams.entries ?? (() => workersRoster.entries()),
     repository: settings.workspaceRepo,
     catalog: profile.repositories.catalog,

@@ -7,7 +7,6 @@ import type { StationProps, Tend } from "tend"
 import { ticketAnswers } from "./asks"
 import { conversationsOf } from "./conversation"
 import { buildersOf } from "./builders"
-import { withTarget } from "./lib/projects"
 import type { Filters } from "./filters"
 import type { Io, RosterRead } from "./lanes"
 import type { Ask } from "./lib/asks"
@@ -161,7 +160,7 @@ export const backlogIo = (world: IoWorld): Io => {
             goal,
             origin: { kind: "station", stationId, goal: goal.split("\n")[0] ?? goal },
             workspace: { mode: "isolated", repository: settings.workspaceRepo, branch: managedDefaultBranch(settings.workspaceRepo, catalog) },
-            refs: refs.map((ref) => withTarget(ref, stationId)),
+            refs,
           })
           return { id: worker.sessionId }
         }

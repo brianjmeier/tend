@@ -1,6 +1,5 @@
 
 import { delegations, type Standing } from "./lib/delegate-requests"
-import { withTarget } from "./lib/projects"
 import type { RequestPass } from "./lib/request-pass"
 import type { RosterEntry } from "./lib/worker-roster"
 import type { Builders } from "./lanes"
@@ -10,7 +9,6 @@ import { managedDefaultBranch, type ManagedRepositories, type ManagedRepository 
 type BuilderWorld = {
   pass: () => RequestPass
   workers: string
-  me: string
   entries: () => Promise<readonly RosterEntry[]>
   repository: ManagedRepository
   catalog: ManagedRepositories
@@ -50,7 +48,7 @@ export const buildersOf = (world: BuilderWorld) => {
     delegate: async ({ ticket, goal, instruction, refs, assignmentId }) => {
       const now = world.now()
       const id = requestIdOf(ticket, now, assignmentId)
-      await asked.open(world.pass(), id, { role: "frontline", goal, ...(instruction === null ? {} : { instruction }), refs: refs.map((ref) => withTarget(ref, world.me)), workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
+      await asked.open(world.pass(), id, { role: "frontline", goal, ...(instruction === null ? {} : { instruction }), refs, workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
       return sessionOf(id, id, true, now)
     },
   }

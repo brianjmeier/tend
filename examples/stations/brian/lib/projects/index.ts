@@ -149,11 +149,18 @@ export const wearingProject = <R extends SessionPeerRef>(refs: readonly R[], pro
 
 /** A ref pointing at the Backlog station `backlog`, at the desk its id
  *  names, unless it already points somewhere. */
-export const withTarget = <R extends SessionRef>(ref: R, backlog: string): R => ({ ...ref, target: ref.target ?? { station: backlog, desk: ref.id } });
+const withTarget = <R extends SessionRef>(ref: R, backlog: string): R => ({ ...ref, target: ref.target ?? { station: backlog, desk: ref.id } });
 
 /** The ref a session on `ticket` wears, opening the ticket's desk on the
  *  Backlog station `backlog`: the shape Backlog's own builders wear. */
 export const ticketRefOf = (ticket: TicketKey, backlog: string): SessionRef => withTarget({ kind: TICKET_REF_KIND, id: ticket }, backlog);
+
+export type LinkedTicket = { readonly id: TicketKey; readonly url: string | null; readonly project: Project | null };
+
+/** The refs a session started on `ticket` wears: the ticket's ref with its
+ *  link, opening its desk on the Backlog station `backlog`, then its project's. */
+export const refsOnTicket = (ticket: LinkedTicket, backlog: string): SessionRef[] =>
+	wearingProject<SessionRef>([{ ...ticketRefOf(ticket.id, backlog), ...(ticket.url === null ? {} : { url: ticket.url }) }], ticketProjectRef(ticket.project, backlog));
 
 /** The ticket a session's ticket ref names. */
 export const ticketOfRefs = (refs: readonly SessionPeerRef[]): TicketKey | null => refs.find((ref) => ref.kind === TICKET_REF_KIND)?.id ?? null;

@@ -1,8 +1,8 @@
 
 import { lines } from "./briefs"
 import type { WorkerLaunchRef as WornRef } from "./lib/worker-roster"
-import type { Ref, Subject } from "./memory"
-import { ticketProjectRef, wearingProject, type Project } from "./lib/projects"
+import type { Subject } from "./memory"
+import { refsOnTicket, type Project } from "./lib/projects"
 import type { IdentityChange } from "tend"
 import { isSameRef } from "./lib/lanes/memory"
 
@@ -50,8 +50,7 @@ export const conversationBrief = (ticket: ConversationTicket | null, reading: Re
 
 export const conversationRefs = (ticket: Pick<ConversationTicket, "id" | "url" | "project"> | null, station: string, stamp: string): WornRef[] => {
   if (ticket === null) return [{ kind: SPEC_CONVERSATION, id: `${NEW}${stamp}` }]
-  const ticketRef: Ref = { kind: "ticket", id: ticket.id, ...(ticket.url === null ? {} : { url: ticket.url }) }
-  return wearingProject<WornRef>([{ kind: SPEC_CONVERSATION, id: ticket.id }, { ...ticketRef, target: { station, desk: ticket.id } }], ticketProjectRef(ticket.project, station))
+  return [{ kind: SPEC_CONVERSATION, id: ticket.id }, ...refsOnTicket(ticket, station)]
 }
 
 export const displayNameOf = (ticket: Pick<ConversationTicket, "id"> | null) => (ticket === null ? "Spec · New ticket" : `Spec · ${ticket.id}`)

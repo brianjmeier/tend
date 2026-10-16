@@ -5,14 +5,14 @@ import type { Filed } from "./lib/lanes/store"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief } from "./briefs"
 import { reportRefusalOf } from "./report"
-import type { LaneName, Outcome, Proposal, Ref, Report, Session, Subject, SwitchName, WornRef } from "./memory"
+import type { LaneName, Outcome, Proposal, Report, Session, Subject, SwitchName, WornRef } from "./memory"
 import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowedOrBuilding, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
 import type { Builds } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
-import { ticketProjectRef, wearingProject } from "./lib/projects"
+import { refsOnTicket } from "./lib/projects"
 
 
 export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: WornRef[]; assignmentId: string }) => Promise<Session> }
@@ -38,8 +38,7 @@ export type Io = LaneIo<Report> & {
 
 export type Lane = LaneOf<Subject, Proposal, Io, SwitchName, LaneName>
 
-const ticketWornBy = (subject: Subject): Ref => ({ kind: "ticket", id: subject.ticket.id, ...(subject.ticket.url === null ? {} : { url: subject.ticket.url }) })
-const refsOf = (subject: Subject, io: Io): WornRef[] => wearingProject<WornRef>([ticketWornBy(subject)], ticketProjectRef(subject.ticket.project, io.station))
+const refsOf = (subject: Subject, io: Io): WornRef[] => refsOnTicket(subject.ticket, io.station)
 
 const assignmentIdOf = (execution: Execution): string => {
   if (execution.kind !== "assignment") throw new Error("Backlog work needs a captured assignment")

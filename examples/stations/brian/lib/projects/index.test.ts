@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
-import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectLeadOf, projectLeadRefsOf, projectLedBy, projectOfSession, projectRefOf, projectsNamed, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
+import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectLeadOf, projectLeadRefsOf, projectLedBy, projectOfSession, projectRefOf, projectsNamed, refsOnTicket, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
 import { NO_OTHER_TICKET, stampTickets } from "./stamp";
 import { createLead } from "../lead";
 import type { SessionRef } from "tend";
@@ -118,6 +118,19 @@ describe("projectRefOf", () => {
 		const ref = projectRefOf(projectIndexOf(indexed), "THE-1", "backlog")!;
 		expect(projectOfSession([{ kind: "ticket", id: "THE-1" }, ref])).toEqual(ref);
 		expect(projectOfSession([{ kind: "ticket", id: "THE-1" }])).toBeNull();
+	});
+});
+
+describe("refsOnTicket", () => {
+	test("a session started on a ticket wears the ticket's link opening its desk on Backlog, then the ticket's project", () => {
+		expect(refsOnTicket({ id: "THE-1", url: "https://linear.app/the/issue/THE-1", project: NAMER }, "backlog")).toEqual([
+			{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { station: "backlog", desk: "THE-1" } },
+			{ kind: "project", id: "p-namer", target: { station: "backlog", desk: "project:p-namer" } },
+		]);
+	});
+
+	test("a ticket with no link and no project wears its ref alone", () => {
+		expect(refsOnTicket({ id: "THE-2", url: null, project: null }, "backlog")).toEqual([{ kind: "ticket", id: "THE-2", target: { station: "backlog", desk: "THE-2" } }]);
 	});
 });
 
