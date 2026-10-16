@@ -261,6 +261,7 @@ export const createInstallationTendClient = (options: {
   const attachmentOwners = new Map<string, Source>()
   const client: InstallationTendClient = {
     ...ports,
+    redialMachines: null,
     getState: () => state,
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
     start: () => starting ??= track((async () => {

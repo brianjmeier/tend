@@ -637,7 +637,7 @@ export interface TendClientPort {
   readonly enterCredential: (name: string, value: string) => Promise<void>
   readonly loadStation: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
   readonly stationHistory: (stationId: string) => Promise<readonly TendStationChange[]>
-  readonly redialMachines: () => Promise<void>
+  readonly redialMachines: (() => Promise<void>) | null
   readonly listRequests: (stationId: string) => Promise<readonly TendStationRequest[]>
   readonly refuseRequest: (stationId: string, id: string, refusal: string) => Promise<void>
   readonly sessions: TendSessionVerbsPort
@@ -877,7 +877,7 @@ export const createFakeTendClient = (
     enterCredential: options.enterCredential ?? noDaemon,
     loadStation: options.loadStation ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,
-    redialMachines: options.redialMachines ?? noDaemon,
+    redialMachines: options.redialMachines ?? null,
     listRequests: options.listRequests ?? noDaemon,
     refuseRequest: options.refuseRequest ?? noDaemon,
     configureStationDefaults: options.configureStationDefaults ?? noDaemon,

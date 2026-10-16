@@ -11,6 +11,7 @@ import { StationPage } from "./StationPage"
 
 afterEach(cleanup)
 
+import { MachineRecoveryProvider, NO_MACHINE_RECOVERY, type MachineRecovery } from "./machine-recovery"
 const historyDate = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
 
 const pin: TendBoardMachinePin = { stationId: "prs", pinned: "brian@dev-brian", declared: "brian@dev-brian" }
@@ -28,8 +29,11 @@ const station = (extra: Partial<TendBoardStation>): TendBoardStation => ({
 
 const verbs = { release: () => {}, reload: () => {}, history: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }
 
-const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, onFix?: () => void) =>
+const DESKTOP_RECOVERY: MachineRecovery = { signIn: async () => {}, retry: async () => {} }
+
+const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, onFix?: () => void, recovery: MachineRecovery = DESKTOP_RECOVERY) =>
   render(
+    <MachineRecoveryProvider value={recovery}>
     <StationPage now={0}
       station={station(extra)}
       pin={pin}
@@ -39,7 +43,8 @@ const mount = (extra: Partial<TendBoardStation>, onRetry?: () => void, onFix?: (
       {...(onRetry === undefined ? {} : { onRetry })}
       {...(onFix === undefined ? {} : { onFix })}
       renderBody={() => <p>the body</p>}
-    />,
+    />
+    </MachineRecoveryProvider>,
   )
 
 const slot = () => document.querySelector("[data-page-header] [data-header-state]") as HTMLElement | null
@@ -87,6 +92,15 @@ describe("the station page's frame in the header state slot", () => {
     expect(sentenceOf()).toBe('The machine "dev-brian" needs you to sign in again.')
     fireEvent.click(view.getByRole("button", { name: "Sign in" }))
     expect(presses).toBe(1)
+  })
+
+  test("on a phone a signed-out or unreachable machine is named, with nothing to press", () => {
+    for (const frame of [{ kind: "machine-sign-in" as const, detail: "needs sign-in" }, { kind: "machine-unreachable" as const, detail: "unreachable" }]) {
+      const view = mount({ frame }, () => {}, undefined, NO_MACHINE_RECOVERY)
+      expect(view.queryByRole("button", { name: "Sign in" })).toBeNull()
+      expect(view.queryByRole("button", { name: "Retry connection" })).toBeNull()
+      cleanup()
+    }
   })
 
   test("a failing loop offers Retry, not Reload", () => {
@@ -186,6 +200,7 @@ describe("the station page's frame in the header state slot", () => {
     expect(document.activeElement).toBe(reload)
 
     view.rerender(
+      <MachineRecoveryProvider value={DESKTOP_RECOVERY}>
       <StationPage now={0}
         station={station({})}
         pin={pin}
@@ -194,7 +209,8 @@ describe("the station page's frame in the header state slot", () => {
         onRefuse={() => {}}
         onRetry={() => {}}
         renderBody={() => <p>the body</p>}
-      />,
+      />
+      </MachineRecoveryProvider>,
     )
 
     expect(slot()).toBeNull()

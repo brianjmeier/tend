@@ -2485,6 +2485,17 @@ describe("the composer's one live-work indicator", () => {
     expect(retries).toBe(1)
   })
 
+  test("on a phone a chat on a signed-out machine says so and offers no press it cannot honour", async () => {
+    const { view } = mount(
+      { status: "idle", revision: 1, items: [user("go")] },
+      { stationFrame: { kind: "machine-sign-in", detail: "dev-brian needs you to sign in again." }, recovery: { signIn: null, retry: null } },
+    )
+    await waitFor(() => expect(view.getByText("go")).toBeDefined())
+    expect(view.getByRole("alert").textContent).toContain("dev-brian needs you to sign in. This chat stopped updating.")
+    expect(view.queryByRole("button", { name: "Sign in" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
+  })
+
   test("a chat whose machine came back carries no machine banner", async () => {
     const { view } = mount({ status: "idle", revision: 1, items: [user("go")] })
     await waitFor(() => expect(view.getByText("go")).toBeDefined())

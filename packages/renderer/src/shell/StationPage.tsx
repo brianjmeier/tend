@@ -16,6 +16,7 @@ import { modelsFromInfo, paletteOf, type ModelChoice } from "../sessions/use-cha
 import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
 import { stationIcon, sessionState } from "./sidebar-model"
 import { focusIsDropped, useDismiss } from "./use-dismiss"
+import { useMachineRecovery, type MachineRecovery } from "./machine-recovery"
 
 export const subtitleOf = (station: TendBoardStation, machine: string | undefined): string => {
   if (station.presentation?.subtitle !== undefined) return station.presentation.subtitle
@@ -79,11 +80,17 @@ const FRAME_RECOVERY: Readonly<Record<string, FrameRecovery | null>> = {
   "reload-failing": { label: "Reload station", icon: "refresh", verb: "reload" },
   "stopped-after-failure": { label: "Restart", icon: "refresh", verb: "restart" },
   "restarted-after-failure": null,
-  "machine-unreachable": { label: "Retry connection", icon: "refresh", verb: "redial" },
-  "machine-sign-in": { label: "Sign in", icon: "external", verb: "sign-in" },
 }
 
-export const frameRecovery = (kind: string): FrameRecovery | null => {
+const machineFrameRecovery = (kind: string, machine: MachineRecovery): FrameRecovery | null | undefined => {
+  if (kind === "machine-sign-in" && machine.signIn !== null) return { label: "Sign in", icon: "key", verb: "sign-in" }
+  if (kind !== "machine-sign-in" && kind !== "machine-unreachable") return undefined
+  return machine.retry === null ? null : { label: "Retry connection", icon: "refresh", verb: "redial" }
+}
+
+export const frameRecovery = (kind: string, machine: MachineRecovery): FrameRecovery | null => {
+  const forMachine = machineFrameRecovery(kind, machine)
+  if (forMachine !== undefined) return forMachine
   if (Object.hasOwn(FRAME_RECOVERY, kind)) return FRAME_RECOVERY[kind]!
   return kind.startsWith("carry-") ? null : { label: "Retry connection", icon: "refresh", verb: "retry" }
 }
@@ -297,7 +304,8 @@ export function StationPage({
   }
   const phoneTitleId = useId()
   const frame = station.frame
-  const recovery = frame === null ? null : frameRecovery(frame.kind)
+  const machineRecovery = useMachineRecovery()
+  const recovery = frame === null ? null : frameRecovery(frame.kind, machineRecovery)
   const frameState: HeaderStateProps | undefined =
     frame === null
       ? undefined

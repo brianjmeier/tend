@@ -7,23 +7,26 @@ import type { MachineAway } from "./machine-reach"
 
 export type MachineRecovery = {
   readonly signIn: (() => Promise<void>) | null
-  readonly retry: () => Promise<void>
+  readonly retry: (() => Promise<void>) | null
 }
+
+export const NO_MACHINE_RECOVERY: MachineRecovery = { signIn: null, retry: null }
 
 export const createMachineRecovery = (
   client: Pick<TendClientPort, "redialMachines" | "retry">,
   authentication: GoogleCloudAuthenticationPort | undefined,
-): MachineRecovery => ({
-  signIn: authentication === undefined ? null : async () => {
-    await authentication.login()
-    await Promise.allSettled([client.redialMachines()])
-  },
-  retry: async () => {
-    await Promise.allSettled([client.redialMachines(), client.retry()])
-  },
-})
+): MachineRecovery => {
+  const redial = client.redialMachines
+  if (redial === null) return NO_MACHINE_RECOVERY
+  return {
+    signIn: authentication === undefined ? null : () => authentication.login(),
+    retry: async () => {
+      await Promise.all([redial(), client.retry()])
+    },
+  }
+}
 
-const MachineRecoveryContext = createContext<MachineRecovery>({ signIn: null, retry: async () => {} })
+const MachineRecoveryContext = createContext<MachineRecovery>(NO_MACHINE_RECOVERY)
 
 export const MachineRecoveryProvider = MachineRecoveryContext.Provider
 
@@ -33,12 +36,12 @@ export const machineRecoveryAction = (
   away: Exclude<MachineAway, "reconnecting">,
   recovery: MachineRecovery,
   onFailure: (error: unknown) => void,
-): BannerAction => {
-  const signIn = recovery.signIn
+): BannerAction | null => {
+  const { signIn, retry } = recovery
   if (away === "sign-in" && signIn !== null) {
-    return { label: "Sign in", icon: "external", onPress: () => void signIn().catch(onFailure) }
+    return { label: "Sign in", icon: "key", onPress: () => void signIn().catch(onFailure) }
   }
-  return { label: "Retry", icon: "refresh", onPress: () => void recovery.retry().catch(onFailure) }
+  return retry === null ? null : { label: "Retry", icon: "refresh", onPress: () => void retry().catch(onFailure) }
 }
 
 const awaySentence = (away: MachineAway, machine: string): string => {
@@ -59,12 +62,9 @@ export function MachineAwayBanner({
   readonly onFailure: (error: unknown) => void
 }) {
   const recovery = useMachineRecovery()
+  const action = away === "reconnecting" ? null : machineRecoveryAction(away, recovery, onFailure)
   return (
-    <Banner
-      tone={away === "reconnecting" ? "warn" : "lost"}
-      busy={away === "reconnecting"}
-      {...(away === "reconnecting" ? {} : { action: machineRecoveryAction(away, recovery, onFailure) })}
-    >
+    <Banner tone={away === "reconnecting" ? "warn" : "lost"} busy={away === "reconnecting"} {...(action === null ? {} : { action })}>
       {awaySentence(away, machine)}
     </Banner>
   )

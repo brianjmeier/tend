@@ -2,6 +2,9 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "../../test-support/render"
 import { Sidebar, type SidebarHandlers } from "./Sidebar"
 import type { SidebarSectionModel } from "./sidebar-model"
+import { MachineRecoveryProvider } from "./machine-recovery"
+
+const desktop = (sidebar: React.ReactElement) => <MachineRecoveryProvider value={{ signIn: async () => {}, retry: async () => {} }}>{sidebar}</MachineRecoveryProvider>
 
 afterEach(cleanup)
 
@@ -20,7 +23,7 @@ for (const kind of ["arrival-failing", "reload-failing"] as const) {
       add: false, frame: { kind, detail: "The arrival was refused." }, reach: null,
       open: true, expanded: false, rows: [],
     }
-    const view = render(<Sidebar sections={[section]} activeTab={null} machines={1} openMenu={null} handlers={handlers} />)
+    const view = render(desktop(<Sidebar sections={[section]} activeTab={null} machines={1} openMenu={null} handlers={handlers} />))
     const retry = view.getByRole("button", { name: kind === "reload-failing" ? "Reload station" : "Retry connection" })
     fireEvent.click(retry)
     expect(calls).toEqual(["custom"])
@@ -49,7 +52,7 @@ for (const [kind, word] of [
       add: false, frame: { kind, detail: "../setup → setup, 2,950 files" }, reach: null,
       open: true, expanded: false, rows: [],
     }
-    const view = render(<Sidebar sections={[section]} activeTab={null} machines={1} openMenu={null} handlers={handlers} />)
+    const view = render(desktop(<Sidebar sections={[section]} activeTab={null} machines={1} openMenu={null} handlers={handlers} />))
     expect(view.getByRole("status").textContent).toContain(word)
     expect(view.queryByRole("button", { name: "Retry connection" })).toBeNull()
   })
@@ -68,16 +71,16 @@ test("a machine away reads once, named by the machine, with Retry only past the 
     stationId, title: stationId, icon: "leaf", machine: "dev-brian", count: 0, needsYou: 0, hidden: 0,
     add: false, frame: null, reach, open: true, expanded: false, rows: [],
   })
-  const calm = render(<Sidebar sections={[section("prs", { machine: "dev-brian", frame: { kind: "reconnecting", detail: "Reconnecting to dev-brian." } }), section("backlog", null)]} activeTab={null} machines={2} openMenu={null} handlers={handlers} />)
+  const calm = render(desktop(<Sidebar sections={[section("prs", { machine: "dev-brian", frame: { kind: "reconnecting", detail: "Reconnecting to dev-brian." } }), section("backlog", null)]} activeTab={null} machines={2} openMenu={null} handlers={handlers} />))
   expect(calm.getAllByRole("status").map(status => status.textContent)).toEqual(["dev-brianReconnecting"])
   expect(calm.queryByRole("button", { name: "Retry connection" })).toBeNull()
   cleanup()
-  const sustained = render(<Sidebar sections={[section("prs", { machine: "dev-brian", frame: { kind: "machine-unreachable", detail: 'The machine "dev-brian" is unreachable.' } }), section("backlog", null)]} activeTab={null} machines={2} openMenu={null} handlers={handlers} />)
+  const sustained = render(desktop(<Sidebar sections={[section("prs", { machine: "dev-brian", frame: { kind: "machine-unreachable", detail: 'The machine "dev-brian" is unreachable.' } }), section("backlog", null)]} activeTab={null} machines={2} openMenu={null} handlers={handlers} />))
   expect(sustained.getAllByRole("status").map(status => status.textContent)).toEqual(["dev-brianUnreachableRetry"])
   fireEvent.click(sustained.getByRole("button", { name: "Retry connection" }))
   expect(calls).toEqual(["prs"])
   cleanup()
-  const signedOut = render(<Sidebar sections={[section("prs", { machine: "dev-brian", frame: { kind: "machine-sign-in", detail: 'The machine "dev-brian" needs you to sign in again.' } }), section("backlog", null)]} activeTab={null} machines={2} openMenu={null} handlers={handlers} />)
+  const signedOut = render(desktop(<Sidebar sections={[section("prs", { machine: "dev-brian", frame: { kind: "machine-sign-in", detail: 'The machine "dev-brian" needs you to sign in again.' } }), section("backlog", null)]} activeTab={null} machines={2} openMenu={null} handlers={handlers} />))
   expect(signedOut.getAllByRole("status").map(status => status.textContent)).toEqual(["dev-brianSigned outSign in"])
   expect(signedOut.container.querySelector("[data-busy]")).toBeNull()
   fireEvent.click(signedOut.getByRole("button", { name: "Sign in" }))

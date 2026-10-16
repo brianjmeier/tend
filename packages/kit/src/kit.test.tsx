@@ -961,6 +961,10 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     expect([...ICON_NAMES].map(String).sort()).toEqual(Object.keys(ICONS).sort())
   })
 
+  test("the key is a glyph a station may draw: a machine's Sign in wears it", () => {
+    expect(ICON_NAMES).toContain("key")
+  })
+
   test("the moon is a glyph a station may draw: Day's Wrap up wears it", () => {
     expect(ICON_NAMES).toContain("moon")
   })

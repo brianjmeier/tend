@@ -1748,12 +1748,12 @@ export function Shell({
     },
     onRetryFrame: (stationId: string) => {
       const kind = stationsById.get(stationId)?.frame?.kind
-      const verb = kind === undefined ? "retry" : frameRecovery(kind)?.verb
+      const verb = kind === undefined ? "retry" : frameRecovery(kind, machineRecovery)?.verb
       if (verb === "reload") onReload([stationId])
       else if (verb === "restart") void client.restartStation(stationId).catch(refuse)
       else if (verb === "retry") void client.retry().catch(refuse)
-      else if (verb === "redial") void machineRecovery.retry().catch(refuse)
-      else if (verb === "sign-in") void (machineRecovery.signIn ?? machineRecovery.retry)().catch(refuse)
+      else if (verb === "redial") void machineRecovery.retry?.().catch(refuse)
+      else if (verb === "sign-in") void machineRecovery.signIn?.().catch(refuse)
     },
   }
 

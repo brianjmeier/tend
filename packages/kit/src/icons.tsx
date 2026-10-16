@@ -46,6 +46,7 @@ import {
   Square,
   Sun,
   Sunset,
+  KeyRound,
   Terminal,
   Trash2,
   Type,
@@ -110,6 +111,7 @@ export const ICONS = {
   moon: Moon,
   sun: Sun,
   sunset: Sunset,
+  key: KeyRound,
 } as const
 
 export { ICON_NAMES, type IconName } from "../../protocol/src/wire-vocabulary"

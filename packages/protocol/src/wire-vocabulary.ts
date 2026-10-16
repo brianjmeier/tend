@@ -70,6 +70,7 @@ export const ICON_NAMES = Object.freeze([
   "moon",
   "sun",
   "sunset",
+  "key",
 ] as const)
 
 export type IconName = (typeof ICON_NAMES)[number]

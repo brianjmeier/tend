@@ -423,7 +423,7 @@ export interface ProcedurePorts {
   readonly enterCredential: TendClientPort["enterCredential"]
   readonly loadStation: TendClientPort["loadStation"]
   readonly stationHistory: TendClientPort["stationHistory"]
-  readonly redialMachines: TendClientPort["redialMachines"]
+  readonly redialMachines: NonNullable<TendClientPort["redialMachines"]>
   readonly listRequests: TendClientPort["listRequests"]
   readonly refuseRequest: TendClientPort["refuseRequest"]
   readonly configureStationDefaults: TendClientPort["configureStationDefaults"]
