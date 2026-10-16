@@ -226,12 +226,14 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   project's live peers (standing, unarchived, not the lead, the conversation
   running, waiting, compacting or idle) against what the last pass saw,
   kept in `backlog.project-lives.json` so a restart reads the same: on a
-  project's first live peer with no lead standing it spawns one resting (no
-  words, so no turn, then rested); on its last live peer going it rests an
+  project's first live peer with no lead standing it spawns one `resting`
+  (core records it resting and never starts its program); on its last
+  live peer going it rests an
   idle lead, and a busy one once it stands idle. No pass revives, prompts or
   mails a lead, and an archived one is not replaced until the next first
   live peer. The person's `projectLead` (access `user`, his alone) says his
   words as his own turn, reviving a resting lead or opening one when none
+  (a pass and his words take turns per project, so they never open two)
   stands. Its grants (`projectLeadGrants`) are `ticketNote`, `projectDesk`,
   `projectThread` and its own session's card and mail; `sessions.send` is
   every agent's base reach. The brief names what it reads and whom it
@@ -282,6 +284,18 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   (`createNoteTaker`), and a holder mailed in the sender's call is not
   mailed again by a later pass: Tend names a station's send by the station
   and its `requestId`, whichever way its code ran.
+  Who each note was sent to and who heard it is kept in Backlog's own
+  `backlog.note-hearings.json` (`note-hearings.ts`): a holder recorded as
+  having heard it, or sent it and no longer finding it in a mailbox that
+  trims heard mail, has heard it. A note held for holders waits on each
+  one's turn (`sessions.await` until `running`) and is sent as that turn
+  starts, still `when: "running"`; the pass only re-arms the wait. A note
+  whose sender is deleted (`session-not-found`) is not held for anyone: it
+  lands on the ticket signed `— through Tend`. When a note becomes a
+  comment, Backlog first takes it back (`sessions.withdrawMail`) from the
+  mailbox of every archived holder that never heard it, and then tells
+  a standing sender by a `when: "running"` steer; a sender not running is
+  not told.
 - **station.ts** — the declaration to Tend: one store built once from
   `io.ts`'s Io, Brian's presses (`spec · start · open · post · keep ·
   discard · stop · notNow · unmute · setSwitch · filters · saveFilters ·
