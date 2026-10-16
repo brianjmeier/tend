@@ -99,7 +99,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
 
     const grantStore = await openSessionGrantStore({ id: world.dependencies.id, path: join(world.stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: world.dependencies.id, path: join(world.stateDirectory, "grant-calls.json") })
-    const sessions = createSessionHost({ launchEnvironment: launchEnvironmentOf(() => process.env), randomId: () => crypto.randomUUID(),  clock: { now: world.dependencies.clock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
+    const sessions = createSessionHost({ launchEnvironment: launchEnvironmentOf(process.env), randomId: () => crypto.randomUUID(),  clock: { now: world.dependencies.clock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
       grantStore, grantJournal })
     const machineFiles = createMachineFileStore({ randomId: world.dependencies.id, timers: realClock, now: realClock.now,
       scope: runtime.scope("services"),
@@ -107,7 +107,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       directory: join(world.stateDirectory, "files"),
       availableBytes: async () => 1024 ** 4,
     })
-    const conversations = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), launchEnvironment: launchEnvironmentOf(() => process.env), timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
+    const conversations = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), launchEnvironment: launchEnvironmentOf(process.env), timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
       writer,
       socketPath: world.socketPath,
       conversationsDirectory: join(world.stateDirectory, "conversations"),

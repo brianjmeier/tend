@@ -7,14 +7,14 @@ import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 
-const TEST_LAUNCH_ENVIRONMENT = launchEnvironmentOf(() => ({ PATH: "/usr/bin:/bin" }))
+const TEST_LAUNCH_ENVIRONMENT = launchEnvironmentOf({ PATH: "/usr/bin:/bin" })
 const realPty = createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds), launchEnvironment: TEST_LAUNCH_ENVIRONMENT })
 
 test("an attachment runs on the launch environment, beneath its own TERM and its command's environment", async () => {
   if (typeof Bun.Terminal !== "function") return
   const ended = Promise.withResolvers<void>()
   let output = ""
-  const launchEnvironment = launchEnvironmentOf(() => ({ PATH: "/launch/bin:/usr/bin:/bin", TERM: "dumb", LAUNCH_ONLY: "kept", AUTHORED: "launch" }))
+  const launchEnvironment = launchEnvironmentOf({ PATH: "/launch/bin:/usr/bin:/bin", TERM: "dumb", LAUNCH_ONLY: "kept", AUTHORED: "launch" })
   const attachment = createAttachmentPty({ sleep: testClock({ startsAt: 0 }).wait, launchEnvironment })({
     command: { argv: ["/bin/sh", "-c", `printf '%s|%s|%s|%s\\n' "$PATH" "$TERM" "$LAUNCH_ONLY" "$AUTHORED"`], env: { AUTHORED: "command" } },
     rows: 24, cols: 80,

@@ -166,7 +166,7 @@ const failNextDirectorySync = () => {
 test("a carry step runs on the launch environment, its authored environment laid over it", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-carry-launch-"))
   try {
-    const run = carryStepRunner(launchEnvironmentOf(() => ({ PATH: "/launch/bin:/usr/bin:/bin", LAUNCH_ONLY: "kept", AUTHORED: "launch" })))
+    const run = carryStepRunner(launchEnvironmentOf({ PATH: "/launch/bin:/usr/bin:/bin", LAUNCH_ONLY: "kept", AUTHORED: "launch" }))
     const result = await run({
       command: `printf '%s|%s|%s' "$PATH" "$LAUNCH_ONLY" "$AUTHORED" >&2`,
       cwd: directory,

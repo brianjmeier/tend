@@ -8184,7 +8184,7 @@ export default defineStation({
 
   test("a station that declares programs it cannot find wears only its terminal's install guidance, before anything spawns", async () => {
     const path = await fakePath()
-    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: fixtureClock}) })
+    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: fixtureClock}) })
     await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await host.tick()
     await eventually(() => {
@@ -8200,7 +8200,7 @@ export default defineStation({
   test("a present terminal with a missing configured agent wears no global problem", async () => {
     const path = await fakePath()
     await path.install("zellij", `echo "zellij ${MINIMUM_ZELLIJ_VERSION}"`)
-    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: fixtureClock}) })
+    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: fixtureClock}) })
     await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await host.tick()
     await host.stop()
@@ -8210,7 +8210,7 @@ export default defineStation({
 
   test("a reload checks again: an installed program leaves the frame, an old one is named by its version", async () => {
     const path = await fakePath()
-    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: fixtureClock}) })
+    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: fixtureClock}) })
     const directory = await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await host.tick()
     await eventually(() => expect(frameOf(writer)?.detail).toContain("zellij is not on PATH"))
@@ -8238,7 +8238,7 @@ export default defineStation({
 
   test("a reload failure takes precedence over the programs it cannot find on the frame", async () => {
     const path = await fakePath()
-    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: fixtureClock}) })
+    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: fixtureClock}) })
     const directory = await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await writeFile(join(stationsRoot, "outside.ts"), "export const value = 1")
     await host.tick()
@@ -8279,7 +8279,7 @@ export default defineStation({
 
   test("an unchanged station does not reload, so an install after the check waits for a changed source or a restart", async () => {
     const path = await fakePath()
-    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: fixtureClock}) })
+    const { stationsRoot, writer, host } = await openWorld({ programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: fixtureClock}) })
     await writeStationDirectory(stationsRoot, "first-run", programsSource("First run"))
     await host.tick()
     await eventually(() => expect(frameOf(writer)?.detail).toContain("zellij is not on PATH"))
@@ -8298,7 +8298,7 @@ export default defineStation({
     await path.install("zellij", `echo $$ > ${JSON.stringify(pidFile)}\nexec /bin/sleep 30`)
     try {
       const { stationsRoot, host } = await openWorld({
-        programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: fixtureClock}),
+        programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: fixtureClock}),
       })
       await writeStationDirectory(stationsRoot, "first-run", terminalOnlySource("First run"))
       await host.tick()
@@ -8334,7 +8334,7 @@ export default defineStation({
         },
       })
       const { stationsRoot, writer, host } = await openWorld({
-        programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), runner }),
+        programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), runner }),
       })
       await writeStationDirectory(stationsRoot, "first-run", terminalOnlySource("First run"))
       await host.tick()
@@ -8387,7 +8387,7 @@ export default defineStation({
 test("a declared program warms its catalog without a session", async () => {
   const clock = testClock({ startsAt: Date.parse("2026-10-02T12:00:00.000Z") })
   const { host, stationsRoot, writer } = await openWorld({ modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
-    spawn: (command, options) => Bun.spawn(command, options), launchEnvironment: launchEnvironmentOf(() => ({})),
+    spawn: (command, options) => Bun.spawn(command, options), launchEnvironment: launchEnvironmentOf({}),
     files: { lease: async () => { throw new Error("The catalog fixture declares no program files.") } },
     timers: clock.timers, groupSignals: hostProcessGroupSignals,
   }), clock, timers: clock.timers } })

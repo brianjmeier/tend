@@ -166,7 +166,7 @@ const openWorld = async (
     writer,
     report: reports.report,
     ...hostOptions,
-    ...(launchPath === undefined ? {} : { launchEnvironment: launchEnvironmentOf(() => ({ PATH: launchPath })) }),
+    ...(launchPath === undefined ? {} : { launchEnvironment: launchEnvironmentOf({ PATH: launchPath }) }),
     ...(grantStore === undefined ? {} : { grantStore }),
     ...(grantJournal === undefined ? {} : { grantJournal }),
   })

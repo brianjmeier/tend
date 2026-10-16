@@ -1402,6 +1402,12 @@ export const createConversationHost = (options: {
     authored: Readonly<Record<string, string>> | undefined,
   ): Readonly<Record<string, string>> => Object.freeze({ ...inherited, ...authored })
 
+  const lookupPathOf = (
+    authored: Readonly<Record<string, string>> | undefined,
+    derived: Readonly<Record<string, string>> | undefined,
+    inherited: Readonly<Record<string, string>>,
+  ): string | undefined => authored?.PATH ?? derived?.PATH ?? inherited.PATH
+
   const effectiveEnv = (
     inherited: Readonly<Record<string, string>>,
     derived: Readonly<Record<string, string>> | undefined,
@@ -1413,18 +1419,10 @@ export const createConversationHost = (options: {
     ...authored,
     ...(pathPolicy === undefined
       ? {}
-      : pathPolicy.environmentFor(
-          authored?.PATH ?? derived?.PATH ?? inherited.PATH,
-        )),
+      : pathPolicy.environmentFor(lookupPathOf(authored, derived, inherited))),
     TEND_SOCKET: socketPath,
     TEND_SESSION_TOKEN: token,
   })
-
-  const lookupPathOf = (
-    authored: Readonly<Record<string, string>> | undefined,
-    derived: Readonly<Record<string, string>> | undefined,
-    inherited: Readonly<Record<string, string>>,
-  ): string | undefined => authored?.PATH ?? derived?.PATH ?? inherited.PATH
 
   const requireInstalled = async (
     program: Pick<AgentProgram, "id" | "label" | "install">,
@@ -4759,8 +4757,7 @@ export const createConversationHost = (options: {
     const { env } = input
     const inherited = launchEnvironment.variables()
     const actualCwd = await canonicalLaunchCwd(daemonCwd(), input.cwd)
-    const pathFor = (derived: Readonly<Record<string, string>> | undefined) =>
-      env?.PATH ?? derived?.PATH ?? inherited.PATH
+    const pathFor = (derived: Readonly<Record<string, string>> | undefined) => lookupPathOf(env, derived, inherited)
     const rows = await programAvailability({ newId: randomId,
       root: conversationsDirectory,
       sessionId: input.sessionId,

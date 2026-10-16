@@ -409,8 +409,7 @@ const boot = bootDaemonWithRollback({
       sessionOf: (sessionId) => reportSessionOf(writer.current(), sessionId, stationVersionOf),
       stationVersionOf,
     })
-    const launchVariables = { ...process.env, PATH: await launchPathAnswer }
-    const launchEnvironment = launchEnvironmentOf(() => launchVariables)
+    const launchEnvironment = launchEnvironmentOf({ ...process.env, PATH: await launchPathAnswer })
     stamp("launch PATH read")
     const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     stamp("grants and agent accounts opened")

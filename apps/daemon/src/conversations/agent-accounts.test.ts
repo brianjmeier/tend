@@ -83,11 +83,11 @@ const open = (options: { timers?: ManualTimers; path?: string; clock?: Pick<Cloc
     randomId: testIds(0),
     stateDirectory,
     scope: runtime.scope("services"),
-    launchEnvironment: launchEnvironmentOf(() => ({
+    launchEnvironment: launchEnvironmentOf({
       PATH: options.path ?? `${fakeBin}:/bin:/usr/bin`,
       HOME: join(root, "home"),
       TRIGGER: trigger,
-    })),
+    }),
     timers: options.timers?.timers ?? testClock({ startsAt: 0 }).timers,
     clock: options.clock ?? OPENED,
   })

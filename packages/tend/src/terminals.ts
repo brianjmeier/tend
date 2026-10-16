@@ -460,8 +460,9 @@ export const zellij = (options: {
   const socketEnvironment = { ZELLIJ_SOCKET_DIR: `/tmp/tend-zellij-${userId()}` }
   const environmentDirectory =
     options.environmentDirectory ?? `/tmp/tend-zellij-env-${userId()}`
+  const makeRunner = options.runnerIn ?? makeCommandRunner
   const runnerIn = (environment: LaunchVariables): CommandRunner =>
-    (options.runnerIn ?? makeCommandRunner)({ ...environment, ...socketEnvironment })
+    makeRunner({ ...environment, ...socketEnvironment })
 
   const listSessions = async (runner: CommandRunner): Promise<Map<string, boolean>> => {
     const result = await runner.run(["zellij", "list-sessions", "--no-formatting"])

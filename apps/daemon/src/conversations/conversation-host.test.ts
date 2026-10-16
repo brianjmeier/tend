@@ -431,7 +431,7 @@ const world = async (fileOptions: {
   const prompted: { sessionId: string; words: string }[] = []
   const { launchPath } = fileOptions
   const host = createConversationHost({ memory: fileOptions.memory ?? plentyOfMemory, randomId: fileOptions.randomId ?? TEST_IDS,
-    launchEnvironment: launchEnvironmentOf(() => launchPath === undefined ? TEST_ENVIRONMENT : { ...TEST_ENVIRONMENT, PATH: launchPath }),
+    launchEnvironment: launchEnvironmentOf(launchPath === undefined ? TEST_ENVIRONMENT : { ...TEST_ENVIRONMENT, PATH: launchPath }),
     scope: owner,
     turnBegan: (id) => { turns.push(id) },
     personPrompted: (sessionId, words) => { prompted.push({ sessionId, words }) },
@@ -471,7 +471,7 @@ const rebootedWorld = async (
     machineId: "local",
     directory: join(directory, "files"),
   })
-  const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(() => TEST_ENVIRONMENT),
+  const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(TEST_ENVIRONMENT),
     scope: runtime.scope("services"),
     turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
     writer,
@@ -1128,7 +1128,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(() => TEST_ENVIRONMENT), scope: runtime.scope("services"), turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(TEST_ENVIRONMENT), scope: runtime.scope("services"), turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", { keepAlive: false, by: "person",
       displayName: "Uncertain source",
@@ -4658,11 +4658,11 @@ describe("configured agent launch storage", () => {
     }
   })
 
-  test("a launch reads one environment snapshot before any await, so a later TEST_ENVIRONMENT change cannot reach the child", async () => {
+  test("a launch runs on the launch environment as it was bound, so a later TEST_ENVIRONMENT change cannot reach the child", async () => {
     const launches: ChildSpawn[] = []
-    const { host, writer } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const previous = TEST_ENVIRONMENT.TEND_SNAPSHOT
     TEST_ENVIRONMENT.TEND_SNAPSHOT = "captured"
+    const { host, writer } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
     try {
       const program: AgentProgram = {
         ...fakeProgram,
@@ -4684,9 +4684,9 @@ describe("configured agent launch storage", () => {
 
   test("the adapter derives its configuration from the captured base, so a caller HOME override is respected", async () => {
     const launches: ChildSpawn[] = []
-    const { host } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const previous = TEST_ENVIRONMENT.HOME
     TEST_ENVIRONMENT.HOME = "/daemon/home"
+    const { host } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
     try {
       const program: AgentProgram = {
         ...fakeProgram,
@@ -7409,6 +7409,7 @@ describe("actual child working directory", () => {
     let daemonCwd = first
     const previous = TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT
     try {
+      TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT = "before-revive"
       const { host, writer } = await world({ spawnProcess: spawns.spawn, cwd: () => daemonCwd })
       const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Revive snapshot", program, cwd: "leaf" })
       await host.rest(id, "person")
@@ -7416,7 +7417,6 @@ describe("actual child working directory", () => {
       rootCwds.length = 0
       rootEnvironments.length = 0
       spawns.calls.length = 0
-      TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT = "before-revive"
       const pending = host.revive(id, { by: "person", then: "continue", program })
       daemonCwd = second
       TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT = "after-call"

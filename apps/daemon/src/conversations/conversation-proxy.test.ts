@@ -15,7 +15,7 @@ const mkdtempSync = (prefix: string): string => {
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtempSync as createTemporaryDirectory } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { realClock, realTimers } from "../runtime/timers"
@@ -32,8 +32,7 @@ import {
 import { piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
 import type { AgentProgram } from "../../../../packages/tend/src/index"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import { NO_ATTACHMENTS } from "../test-support/launch-environment"
-import { launchEnvironmentOf } from "../runtime/launch-environment"
+import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 const FAKE_PI = new URL("../../../../tests/acceptance/agents/fake-pi.ts", import.meta.url)
   .pathname
@@ -77,7 +76,7 @@ const hostingWorld = async (): Promise<{
   }))
   const socketPath = join(directory, "hosting.sock")
   cleanups.push({ label: "hosting runtime", run: () => runtime.dispose() })
-  const host = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(() => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` })),
+  const host = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, launchEnvironment: TEST_LAUNCH_ENVIRONMENT,
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,

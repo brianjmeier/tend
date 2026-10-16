@@ -41,7 +41,7 @@ import {buildProcedures,makeActionProcedureResolver} from ${module("transport/pr
 import {reconcileDaemonBeforeServing} from ${module("bootstrap/daemon-boot.ts")};
 const paths=${JSON.stringify(paths)},runtime=createDaemonRuntime();
 const writer=await openStateWriter({now:()=>Date.now(),scope:runtime.scope("writer"),stateDirectory:paths.state});
-const sessions=createSessionHost({launchEnvironment:launchEnvironmentOf(()=>process.env),randomId:()=>crypto.randomUUID(),clock:realClock,scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
+const sessions=createSessionHost({launchEnvironment:launchEnvironmentOf(process.env),randomId:()=>crypto.randomUUID(),clock:realClock,scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
 const changes=createStationChangeLog({scope:runtime.scope("services"),stateDirectory:paths.state,clock:realClock});
 const merger=createSnapshotMerger({local:writer});runtime.own(()=>merger.stop(),"merger");
 const authority=await openSourcePublicationAuthority({runtime,stateDirectory:paths.state,machineId:"local"});

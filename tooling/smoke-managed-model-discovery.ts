@@ -26,7 +26,7 @@ try {
   for (const program of [codex(), opencode()]) {
     try {
       const inventory = await discoverModelInventory(program, root, new AbortController().signal,
-        { files: discoveryFileLeases(join(root, "sources"), () => crypto.randomUUID()), spawn: (command, options) => Bun.spawn(command, { ...options, env: environment }), timers: realTimers, launchEnvironment: launchEnvironmentOf(() => environment), groupSignals: hostProcessGroupSignals })
+        { files: discoveryFileLeases(join(root, "sources"), () => crypto.randomUUID()), spawn: (command, options) => Bun.spawn(command, { ...options, env: environment }), timers: realTimers, launchEnvironment: launchEnvironmentOf(environment), groupSignals: hostProcessGroupSignals })
       console.log(`${program.id}: ${inventory.rows.length} catalog rows with an isolated, empty profile`)
     } catch {
       console.log(`${program.id}: catalog unavailable with an isolated, empty profile`)

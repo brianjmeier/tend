@@ -61,7 +61,7 @@ const pidFrom = async (file: string): Promise<number | undefined> => {
 describe("the first-run check on a station's declared programs", () => {
   test("a shipped terminal whose program is not on PATH is named with how to install it", async () => {
     const path = await fakePath()
-    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: testClock({ startsAt: 0 })})
+    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 })})
     expect(await preflight.check(local({ terminal: zellij() }))).toBe(
       `zellij is not on PATH: install zellij ${MINIMUM_ZELLIJ_VERSION} or newer (https://zellij.dev/documentation/installation). ${CHECKS_AGAIN}`,
     )
@@ -73,7 +73,7 @@ describe("the first-run check on a station's declared programs", () => {
   test("a present zellij is asked its version on that same PATH, and an old one is named as itself", async () => {
     const path = await fakePath()
     await path.install("zellij", 'echo "zellij 0.44.0"')
-    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: testClock({ startsAt: 0 })})
+    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 })})
     expect(await preflight.check(local({ terminal: zellij() }))).toBe(
       `zellij 0.44.0 is older than the ${MINIMUM_ZELLIJ_VERSION} Tend needs (--layout-string). ${CHECKS_AGAIN}`,
     )
@@ -84,7 +84,7 @@ describe("the first-run check on a station's declared programs", () => {
   test("a zellij named by path is asked its version as that file, not as whatever PATH holds", async () => {
     const path = await fakePath()
     await path.install(join("opt", "zellij"), 'echo "zellij 0.44.0"')
-    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: testClock({ startsAt: 0 })})
+    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 })})
     expect(await preflight.check(local({ terminal: authoredTerminal(join(path.directory, "opt", "zellij")) }))).toBe(
       `zellij 0.44.0 is older than the ${MINIMUM_ZELLIJ_VERSION} Tend needs (--layout-string). ${CHECKS_AGAIN}`,
     )
@@ -96,7 +96,7 @@ describe("the first-run check on a station's declared programs", () => {
 
   test("an authored adapter's program is checked for presence only, by the program its attach names", async () => {
     const path = await fakePath()
-    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: testClock({ startsAt: 0 })})
+    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 })})
     expect(await preflight.check(local({ terminal: authoredTerminal("mymux") }))).toBe(
       `The terminal "mine" runs "mymux", which is not on PATH. ${CHECKS_AGAIN}`,
     )
@@ -107,7 +107,7 @@ describe("the first-run check on a station's declared programs", () => {
   test("a present terminal with a missing configured agent program is not a global problem", async () => {
     const path = await fakePath()
     await path.install("mymux")
-    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: testClock({ startsAt: 0 })})
+    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 })})
     const guided = pi({ guidance: { source: "---\nname: my-pairing\ndescription: Mine.\n---\nAsk first.\n" } })
     expect(await preflight.check(local({ terminal: authoredTerminal("mymux"), agent: pi() }))).toBeNull()
     expect(await preflight.check(local({ terminal: authoredTerminal("mymux"), agent: guided }))).toBeNull()
@@ -141,14 +141,14 @@ describe("the first-run check on a station's declared programs", () => {
         throw new Error("the preflight must not ask an agent program")
       },
     }
-    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: testClock({ startsAt: 0 })})
+    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 })})
     expect(await preflight.check(local({ terminal: authoredTerminal("mymux"), agent }))).toBeNull()
     expect(asked).toBe(0)
   })
 
   test("a program named by path is taken as itself and reported as the adapter's choice, and a file that is not executable does not count", async () => {
     const path = await fakePath()
-    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: testClock({ startsAt: 0 })})
+    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 })})
     const elsewhere = join(path.directory, "opt", "mymux")
     expect(await preflight.check(local({ terminal: authoredTerminal(elsewhere) }))).toBe(
       `The terminal "mine" runs "${elsewhere}", which is not an executable file. ${CHECKS_AGAIN}`,
@@ -179,18 +179,18 @@ describe("the first-run check on a station's declared programs", () => {
     cleanups.push(bin)
     const launchPath = createProgramAdapterPathPolicy(bin)
     const declared = local({ terminal: authoredTerminal("mymux"), agent: pi() })
-    expect(await createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: `./bin:${path.directory}` })), timers: testClock({ startsAt: 0 }), launchPath }).check(declared)).toBe(
+    expect(await createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: `./bin:${path.directory}` }), timers: testClock({ startsAt: 0 }), launchPath }).check(declared)).toBe(
       `Tend's Pi program adapter cannot prepare a safe PATH. Every entry of the PATH the daemon inherited must be an absolute directory. ${CHECKS_AGAIN}`,
     )
-    expect(await createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: `${path.directory}:` })), timers: testClock({ startsAt: 0 }), launchPath }).check(declared)).toBe(
+    expect(await createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: `${path.directory}:` }), timers: testClock({ startsAt: 0 }), launchPath }).check(declared)).toBe(
       `Tend's Pi program adapter cannot prepare a safe PATH. Every entry of the PATH the daemon inherited must be an absolute directory. ${CHECKS_AGAIN}`,
     )
-    expect(await createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: testClock({ startsAt: 0 }), launchPath }).check(declared)).toBeNull()
+    expect(await createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 }), launchPath }).check(declared)).toBeNull()
   })
 
   test("an adapter that refuses the ask is left to speak at spawn", async () => {
     const path = await fakePath()
-    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: testClock({ startsAt: 0 })})
+    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 })})
     const refusing: Terminal = {
       ...authoredTerminal("mymux"),
       attach: () => {
@@ -205,7 +205,7 @@ describe("the first-run check on a station's declared programs", () => {
     const pidFile = join(path.directory, "zellij.pid")
     const controller = new AbortController()
     await path.install("zellij", `echo $$ > ${JSON.stringify(pidFile)}\nexec /bin/sleep 30`)
-    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf(() => ({ PATH: path.directory })), timers: testClock({ startsAt: 0 })})
+    const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 })})
     const checking = preflight.check(local({ terminal: zellij() }), controller.signal)
     const pid = await pidFrom(pidFile)
     expect(pid).toBeNumber()
