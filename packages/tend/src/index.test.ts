@@ -523,6 +523,9 @@ test("coordination messages are served to agents with nothing implied away", () 
     "a resting recipient is revived",
   )
   expect(messageEntries[0]!.description).toContain(
+    'Mail sent when "running" is never the reason a turn starts or a session is revived',
+  )
+  expect(messageEntries[0]!.description).toContain(
     "Ordinary human conversation uses sessions.prompt",
   )
   expect(JSON.stringify(messageEntries[0]!.input)).toContain('"delivery":{"type":"string","enum":["queue","steer"]}')

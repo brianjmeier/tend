@@ -134,7 +134,9 @@ stamp could put back a title the namer had just changed.
    again, through the same `renameFrom` the stations use
    (`packages/tend/src/identity-revision.ts`); only when someone else renamed
    the session meanwhile is the person told, in plain words ("Someone renamed
-   this session just now: <name>"). The whole-identity revision check stays.
+   this session just now: <name>"), or, when others kept renaming it
+   through all four tries, "Others kept renaming this session while you did,
+   so your name was not put on it." The whole-identity revision check stays.
    The refusal crosses the wire whole: the error carries `moved: {sessionId,
    expected, current}` beside its code, and every client rebuilds
    `IdentityRevisionMoved` from it. Agents have no `sessions.rename`. The tool description states the

@@ -388,12 +388,14 @@ chunking or an absent `Content-Length` does not bypass the budget.
 
 The stream and every read are open to socket holders — the socket is
 user-private — with mail the one deliberate exception: a call carrying a
-session credential reads only that session's own inbox, and naming another
-is refused. That is not secrecy against the user, who holds the socket; it
+session credential reads only that session's own inbox through
+`sessions.messages` and `sessions.await`, and naming another is refused. The
+one widening is `sessions.mailAmong`, which answers the mail between the
+sessions that share a ref the caller carries. That is not secrecy against the user, who holds the socket; it
 is the guarantee that an agent never reads as someone else. Authorship on
 `sessions.send` is stamped from the same verified credential and never from
-the body, and so is its metadata: the wire refuses `tags`, and `delivery` is
-required. `ProcedureExecutionContext` is what carries that: the resolved
+the body, and so is its metadata: the wire refuses `tags`, and `delivery` and
+`when` are required. `ProcedureExecutionContext` is what carries that: the resolved
 `caller` (user or agent, with its session and station) and the caller's
 `AbortSignal`, so a bounded `sessions.await` ends when its request does
 rather than outliving it.
@@ -984,7 +986,8 @@ existing scopes. The optional `to: user` addressee remains durable metadata.
 daemon carrying a ref with the same kind and id — standing anywhere or
 archived, never unlisted — and an agent reads a peer's transcript without a
 grant. An agent asks only with a ref it carries; station code with a ref one of
-its sessions carries. `apps/daemon/src/sessions/session-peers.ts` owns the
+its sessions carries, or one a listed session points at it through
+`target.station`. `apps/daemon/src/sessions/session-peers.ts` owns the
 equality and the reach; core never reads a kind
 ([peers by shared ref](adr/2026-10-15-peers-by-shared-ref.md)).
 `sessions.mailAmong({ref, before, limit})`, with the same reach, pages the

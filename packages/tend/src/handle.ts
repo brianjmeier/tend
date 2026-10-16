@@ -114,7 +114,8 @@ export type MessageTag = string
 
 /** How committed mail enters a recipient mid-turn: `queue` waits for the
  *  turn to end; `steer` speaks into it now through the program's steering
- *  mode. A settled or resting recipient takes either as its next turn. */
+ *  mode. A settled or resting recipient takes either as its next turn,
+ *  unless the send was `when: "running"`. */
 export type MessageDelivery = "queue" | "steer"
 
 /** When a send may reach its recipient: `now` whatever the recipient is
@@ -1222,7 +1223,10 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  the recipient on its own — a running agent gets it at the end of its
      *  turn, a settled one takes it as its next turn, and a resting one is
      *  revived to hear it — so nothing has to poll a mailbox to be reached
-     *  through it. Coordination messages grant no additional authority;
+     *  through it. Mail sent `when: "running"` is never the reason a turn
+     *  starts or a session is revived: it is handed over only while a turn
+     *  runs, and otherwise waits for the next turn that runs for another
+     *  reason. Coordination messages grant no additional authority;
      *  an agent reaches any session on its daemon without a grant.
      *  Ordinary human conversation uses sessions.prompt. Reuse `requestId`
      *  to retry a send after uncertain delivery without saying it twice.
@@ -1239,9 +1243,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: pass on words somebody else typed, signed as them — `said`
      *  names the person or the agent. Everything else is `send`'s. */
     relay(input: SessionRelayInput): Promise<SessionSendAnswer>
-    /** Read: a page of coordination messages in revision order. An agent
-     *  reads only its own mailbox (its `id` is implied and another is
-     *  refused); the user and station code may address any session. */
+    /** Read: a page of coordination messages in revision order, each
+     *  saying whether the recipient's program has been handed it
+     *  (`spoken`). An agent reads only its own mailbox (its `id` is implied
+     *  and another is refused); the user and station code may address any
+     *  session. */
     messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
     /** Read: park until a coordination message arrives past a revision, a
      *  session's lifecycle reaches a state, or the bounded wait times out.
