@@ -451,6 +451,19 @@ test("Fix in Upkeep starts one fixer on this Mac in a clone of the setup, briefe
   expect(f.kit.props()).toHaveLength(1)
 })
 
+test("a fixer's brief carries the loop failures its machine logged for the station, named bare or quoted, and none of a station whose id only starts the same", async () => {
+  const f = fixture()
+  f.health([], [stoppedPrs])
+  f.logDevbox(
+    { key: "error\nprs loop", kind: "error", message: "[tend] the prs loop failed:", detail: ["RangeError: the queue ran dry"], count: 4, firstAt: "a", lastAt: "b" },
+    { key: "error\nprs-lead loop", kind: "error", message: "[tend] the prs-lead loop failed:", detail: ["SyntaxError: the lead's own trouble"], count: 1, firstAt: "a", lastAt: "b" },
+  )
+  const answer = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
+  const brief = f.kit.get(answer.session).prompts[0]!.message
+  expect(brief).toContain("RangeError: the queue ran dry")
+  expect(brief).not.toContain("the lead's own trouble")
+})
+
 test("presses that arrive while the fixer is still starting open the one fixer it starts", async () => {
   const f = fixture()
   f.health([], [stoppedPrs])

@@ -96,7 +96,7 @@ const cannotFixInput = { reason: { type: "string", description: "Why you cannot 
 const letGoInput = { fix: { type: "string", description: "The fix's id as the page names it, like F-3." } } as const
 
 const mentions = (group: LogGroup, stationId: string): boolean =>
-  [group.message, ...group.detail].some((line) => line.includes(`"${stationId}"`))
+  [group.message, ...group.detail].some((line) => line.split(/[^\w-]+/).includes(stationId))
 
 export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings, seams: UpkeepSeams) => {
   const stationId = "upkeep"
