@@ -29,6 +29,12 @@ stands and whether it is archived.
    glance` — `glance` is the station props' `ConversationGlance`, null for a
    terminal session.
 
+   `refs` is every ref the peer carries, not only the one asked for. A peer
+   may already read the other's whole transcript without a grant (decision
+   3), so its refs are no more private than that transcript. And agents need
+   them: a session finds its peer's ticket ref there to address a ticket
+   note to that ticket.
+
 2. **Reach is the shared ref itself; no grant.** An agent asks only with a ref
    it carries and is not its own peer; any other ref is refused with the reason.
    Station code (`tend.sessions.peers(ref)`) asks for a ref one of its own
