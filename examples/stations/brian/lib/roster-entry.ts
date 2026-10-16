@@ -90,7 +90,7 @@ export type RosterEntry = {
 	owed?: readonly Owed[];
 	/** Replies claimed for their senders, kept until their mail is sent. */
 	answering?: readonly Answering[];
-	leaving?: { at: string; reach: "worker" | "tree"; by?: Extract<WorkerOrigin, { kind: "user" | "session" }> };
+	leaving?: { at: string; reach: "worker" | "tree"; end: "archive" | "delete"; by?: Extract<WorkerOrigin, { kind: "user" | "session" }> };
 	/** Why this Worker's archive did not land, and when. */
 	leavingFailure?: { at: string; message: string };
 	/** When the session that asked was told the archive did not land. */

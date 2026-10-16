@@ -960,6 +960,7 @@ test("the removal hook brings the sub-Workers standing in a Worker's workflow ho
   const f = await fixture()
   const { sub, held, archived } = await standingInANode(f)
   await f.tend.sessions.archive(f.isolated.id)
+  await f.awaitManaged()
   expect(held.get(sub.id)).toBe("workers")
   expect(archived.sort()).toEqual([sub.id, f.isolated.id].sort())
   expect(await workflowRecords({ root: stateRoot(environment, "workflows") }).read(f.isolated.id)).toBeNull()

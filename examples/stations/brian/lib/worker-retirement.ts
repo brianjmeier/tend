@@ -4,7 +4,7 @@ import { groupBy } from "./group-by";
 import type { Descendant, DescendantEnd } from "./supervised-descendants";
 import { grouped, projectWorkers, type WorkerSummary, type WorkersProjection } from "./worker-projection";
 import type { WorkerRecovery } from "./worker-recovery";
-import type { WorkerOrigin, WorkerRole, WorkerRoster } from "./worker-roster";
+import type { RosterEntry, WorkerOrigin, WorkerRole, WorkerRoster } from "./worker-roster";
 import type { WorkerStation, WorkerTend } from "./worker-tend";
 
 export const BACKGROUND_DONE_REFUSAL =
@@ -15,9 +15,16 @@ type ArchiveReach = "worker" | "tree";
 type ArchiveRequest = { by: "workerId" | "sessionId" | "slot"; id: string; reach: ArchiveReach };
 type ArchiveAccepted = { slot: string; sessionId: string | null; role: WorkerRole; reach: ArchiveReach };
 type ArchiveRefused = { workerId: string; reason: string };
+type Leaving = NonNullable<RosterEntry["leaving"]>;
 
 const descendantOf = (worker: Pick<WorkerSummary, "slot" | "sessionId">): Descendant =>
 	worker.sessionId === null ? { kind: "pending", slot: worker.slot } : { kind: "landed", slot: worker.slot, sessionId: worker.sessionId };
+
+const leavingEndOf = (entries: readonly RosterEntry[], slot: string): Leaving["end"] => {
+	const leaving = entries.find((entry) => entry.slot === slot)?.leaving;
+	if (leaving === undefined) throw new Error(`Worker ${slot} is not leaving.`);
+	return leaving.end;
+};
 
 const archiveNameFrom = (input: ArchiveRequest): ArchiveName => ({ [input.by]: input.id });
 
@@ -128,13 +135,14 @@ export const createWorkerRetirement = ({
 		draining = (async () => {
 			const failed = new Set<string>();
 			while (true) {
-				const projection = projectWorkers(await roster.entries(), ctx.sessions);
+				const entries = await roster.entries();
+				const projection = projectWorkers(entries, ctx.sessions);
 				const next = projection.workers
 					.filter((worker) => worker.state === "leaving" && !failed.has(worker.slot))
 					.sort((left, right) => right.depth - left.depth || left.slot.localeCompare(right.slot))[0];
 				if (next === undefined) return;
 				try {
-					await end(tend, descendantOf(next), "archive");
+					await end(tend, descendantOf(next), leavingEndOf(entries, next.slot));
 				} catch (error) {
 					failed.add(next.slot);
 					const at = now();
@@ -182,19 +190,21 @@ export const createWorkerRetirement = ({
 			}
 		}
 		const marked = [...accepted.values()];
-		if (marked.length > 0) {
-			const at = now();
-			const bySlot = new Map(marked.map((worker) => [worker.slot, worker]));
-			await roster.mutate((entries) => ({
-				entries: entries.map((entry) => {
-					const worker = bySlot.get(entry.slot);
-					return worker === undefined || entry.archived === true ? entry : { ...entry, leaving: { at, reach: worker.reach, by: requestedBy } };
-				}),
-				result: undefined,
-			}));
-			startDraining(tend, ctx);
-		}
+		await leave(tend, ctx, new Map(marked.map((worker) => [worker.slot, { reach: worker.reach, end: "archive", by: requestedBy }])));
 		return { accepted: marked, refused };
+	};
+
+	const leave = async (tend: WorkerTend, ctx: WorkerStation, marks: ReadonlyMap<string, Omit<Leaving, "at">>): Promise<void> => {
+		if (marks.size === 0) return;
+		const at = now();
+		await roster.mutate((entries) => ({
+			entries: entries.map((entry) => {
+				const mark = marks.get(entry.slot);
+				return mark === undefined || entry.archived === true ? entry : { ...entry, leaving: { at, ...mark } };
+			}),
+			result: undefined,
+		}));
+		startDraining(tend, ctx);
 	};
 
 	const done = async (
@@ -305,5 +315,5 @@ export const createWorkerRetirement = ({
 			failures,
 		};
 	};
-	return { archiveMany, drainLeaving, startDraining, done, closeDone, clearSettled, stopTree };
+	return { archiveMany, leave, drainLeaving, startDraining, done, closeDone, clearSettled, stopTree };
 };

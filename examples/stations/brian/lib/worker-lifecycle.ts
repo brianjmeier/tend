@@ -4,7 +4,6 @@ import { messageOf } from "./errors";
 import type { ManagedCommandHost } from "./managed-command";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import type { CleanupIntent, RosterEntry } from "./roster-entry";
-import { endLanded, isLanded, supervisedDescendants } from "./supervised-descendants";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 
 export { isRetired } from "./roster-entry";
@@ -136,9 +135,6 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		await holding(entry.slot, async () => {
 			const intent = intentOf(entry, event.reason, event.session.id);
 			if (intent !== undefined) await queue(intent);
-			for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions).filter(isLanded)) {
-				await endLanded(tend, child, event.reason);
-			}
 			await leaveForDisposal(entry, intent);
 		});
 	};
@@ -266,14 +262,15 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		tend: Handle,
 		sessions: readonly LifecycleSession[],
 		entries: readonly RosterEntry[],
-	): Promise<CleanupFailure[]> => {
+	): Promise<void> => {
 		await startDisposing(tend, sessions);
 		for (const session of sessions.filter((each) => each.subtitle?.startsWith(`${CLONE_KEPT} · `) === true)) {
 			const entry = entries.find((candidate) => candidate.sessionId === session.id && candidate.archived !== true);
 			if (entry !== undefined) await tend.sessions.rename(session.id, { displayName: session.displayName, subtitle: entry.goal });
 		}
-		return [...failures.values()];
 	};
 
-	return { remove, restore, reconcileCleanup, discardPending };
+	const cleanupFailures = (): CleanupFailure[] => [...failures.values()];
+
+	return { remove, restore, reconcileCleanup, cleanupFailures, discardPending };
 };

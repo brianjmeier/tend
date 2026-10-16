@@ -1178,7 +1178,7 @@ test("a spec worker that could not be archived shows on its ticket with Retry, a
   await roster.mutate(() => ({ entries: [{
     slot: "spc", role: "background", origin: { kind: "station", stationId: "backlog", goal: "Spec THE-1" }, supervisor: null, root: "spc", goal: "Spec THE-1",
     sessionId: f.worker.id, workspace: { mode: "conversation" }, recipe: { workspace: { mode: "conversation" }, refs: [{ kind: "ticket", id: "THE-1" }] },
-    createdAt: new Date(NOW).toISOString(), leaving: { at: new Date(NOW).toISOString(), reach: "worker", by: { kind: "user" } },
+    createdAt: new Date(NOW).toISOString(), leaving: { at: new Date(NOW).toISOString(), reach: "worker", end: "archive", by: { kind: "user" } },
     leavingFailure: { at: new Date(NOW).toISOString(), message: "the clone was busy" },
   }], result: undefined }))
   const archived: string[] = []

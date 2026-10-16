@@ -229,10 +229,16 @@ const exactLeavingBy = (value: unknown): Extract<WorkerOrigin, { kind: "user" | 
 	return origin;
 };
 
+const leavingEnd = (value: unknown): "archive" | "delete" => {
+	if (value === undefined) return "archive";
+	if (value === "archive" || value === "delete") return value;
+	return shape();
+};
+
 const exactLeaving = (value: unknown): NonNullable<RosterEntry["leaving"]> => {
-	const leaving = exactly(value, ["at", "reach"], ["by"]);
+	const leaving = exactly(value, ["at", "reach"], ["by", "end"]);
 	if (leaving.reach !== "worker" && leaving.reach !== "tree") return shape();
-	return { at: text(leaving.at), reach: leaving.reach, ...optional(leaving, "by", exactLeavingBy) };
+	return { at: text(leaving.at), reach: leaving.reach, end: leavingEnd(leaving.end), ...optional(leaving, "by", exactLeavingBy) };
 };
 
 const exactHeard = (value: unknown): NonNullable<RosterEntry["heard"]> => {

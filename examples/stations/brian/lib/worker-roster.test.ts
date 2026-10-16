@@ -65,6 +65,18 @@ test("a roster written before the station rename reads its station origin as a s
   expect(entry!.origin).toEqual({ kind: "station", stationId: "backlog", goal: "Build" })
 })
 
+test("a leaving mark written before a mark said how it ends reads as an archive; a delete mark stays a delete", async () => {
+  const at = "2026-10-09T00:00:00.000Z"
+  const before = rosterHolding({ ...lane, leaving: { at, reach: "worker" } })
+  const deleting = rosterHolding({ ...lane, leaving: { at, reach: "worker", end: "delete" } })
+
+  const [archived] = await createWorkerRoster({ root: before, catalog }).entries()
+  const [deleted] = await createWorkerRoster({ root: deleting, catalog }).entries()
+
+  expect(archived!.leaving).toEqual({ at, reach: "worker", end: "archive" })
+  expect(deleted!.leaving).toEqual({ at, reach: "worker", end: "delete" })
+})
+
 test("a key the roster never knew is still refused", async () => {
   const root = rosterHolding({ ...lane, somethingElse: "no" })
 

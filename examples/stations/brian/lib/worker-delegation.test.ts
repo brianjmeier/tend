@@ -435,8 +435,8 @@ test("a leaving mark a daemon left behind is drained on the next pass, deepest f
 	const at = "2026-10-09T00:00:00.000Z";
 	const entries = [
 		worker("a", "sess-a"),
-		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a", leaving: { at, reach: "worker" } }),
-		worker("c", "sess-c", { role: "background", supervisor: "sess-b", root: "a", leaving: { at, reach: "worker" } }),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a", leaving: { at, reach: "worker", end: "archive" } }),
+		worker("c", "sess-c", { role: "background", supervisor: "sess-b", root: "a", leaving: { at, reach: "worker", end: "archive" } }),
 	];
 	const { roster, read } = rosterOf(entries);
 	const clones = clonesOf(entries.map((entry) => entry.slot));
@@ -481,9 +481,9 @@ test("a leaving mark whose archive fails keeps its mark, records the failure, an
 	const fixture = stationIoFixture();
 	const at = "2026-10-09T00:00:00.000Z";
 	const entries = [
-		worker("a", "sess-a", { leaving: { at, reach: "worker" } }),
+		worker("a", "sess-a", { leaving: { at, reach: "worker", end: "archive" } }),
 		worker("c", "sess-c"),
-		worker("b", "sess-b", { role: "background", supervisor: "sess-c", root: "c", leaving: { at, reach: "worker" } }),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-c", root: "c", leaving: { at, reach: "worker", end: "archive" } }),
 	];
 	const { roster, read } = rosterOf(entries);
 	const clones = clonesOn(entries.map((entry) => entry.slot));
@@ -515,7 +515,7 @@ test("a leaving mark whose archive fails keeps its mark, records the failure, an
 	await delegation.drainLeaving(tend, ctx);
 
 	const failed = read().find((entry) => entry.slot === "b");
-	expect(failed?.leaving).toEqual({ at, reach: "worker" });
+	expect(failed?.leaving).toEqual({ at, reach: "worker", end: "archive" });
 	expect(failed?.leavingFailure).toEqual({ at: new Date(fixture.clock.now()).toISOString(), message: "the clone was busy" });
 	expect(read().find((entry) => entry.slot === "a")?.archived).toBe(true);
 	await cleaning(delegation, tend, ctx.sessions.filter((session: { id: string }) => session.id !== "sess-a"));
@@ -890,11 +890,62 @@ test("deleting a Worker deletes its live background children the way a Worker is
 		worker("c", "sess-c"),
 	])
 	await delegation.remove(tend, { reason: "delete", session: { id: "sess-a", displayName: "sess-a", alive: true } }, ctx)
+	await delegation.drainLeaving(tend, ctx)
 	await cleanedUp()
 	expect(deleted).toEqual(["sess-b"])
 	expect(discarded.sort()).toEqual(["a", "b"])
 	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b", "p"])
 	expect(retired).toEqual(["p"])
+})
+
+test("a lead's remove hook answers before its landed descendants are archived; the background drain archives them one by one, and a deleted lead's descendants are deleted", async () => {
+	for (const reason of ["archive", "delete"] as const) {
+		const fixture = stationIoFixture();
+		const children = Array.from({ length: 45 }, (_, index) => worker(`k${index}`, `sess-k${index}`, { role: "background", supervisor: "sess-lead", root: "lead" }));
+		const entries = [worker("lead", "sess-lead"), ...children];
+		const { roster, read } = rosterOf(entries);
+		const clones = clonesOn(entries.map((entry) => entry.slot));
+		const ctx = { sessions: entries.map((entry) => glance(entry.sessionId)) as never[] };
+		const ended: { how: string; id: string }[] = [];
+		const childrenMayEnd = Promise.withResolvers<void>();
+		const managed: Promise<unknown>[] = [];
+		let delegation!: ReturnType<typeof createWorkerDelegation>;
+		const endChild = (how: "archive" | "delete") => async (id: string) => {
+			ended.push({ how, id });
+			await childrenMayEnd.promise;
+			await delegation.remove(tend as never, { reason: how, session: { id, displayName: id, alive: false } }, ctx);
+		};
+		const tend = {
+			sessions: new Proxy({
+				archive: endChild("archive"),
+				delete: endChild("delete"),
+				messages: async () => ({ messages: [], revision: 0 }),
+			}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }),
+			manage: (start: () => { result: Promise<unknown>; teardown(): void }) => {
+				const result = start().result;
+				managed.push(result);
+				return result;
+			},
+		} as unknown as WorkerTend;
+		delegation = createWorkerDelegation({ monitors: async () => [], createSlot: fixture.io.newId,
+			roster: roster as never,
+			cleanup: cleanupOf() as never,
+			workspacesFor: () => clones.workspaces as never,
+			workspacesAt: () => clones.workspaces as never,
+			settleHandovers: async () => {},
+			now: () => new Date(fixture.clock.now()).toISOString(),
+			policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+		});
+
+		await delegation.remove(tend, { reason, session: { id: "sess-lead", displayName: "sess-lead", alive: false } }, ctx);
+		expect(ended).toHaveLength(1);
+		expect(read().filter((entry) => entry.leaving !== undefined).map((entry) => entry.slot).sort()).toEqual(children.map((child) => child.slot).sort());
+		childrenMayEnd.resolve();
+		await Promise.all(managed);
+		expect(ended).toHaveLength(45);
+		expect(new Set(ended.map((each) => each.how))).toEqual(new Set([reason]));
+		expect(read().filter((entry) => entry.archived === true)).toHaveLength(46);
+	}
 })
 
 test("stopping a tree discards the background slots under it that have not landed, so none launches afterwards; a failed launch stays to be retried", async () => {
@@ -999,7 +1050,7 @@ test("a running Worker's projection drops a stale result and lastError; a restin
 
 test("a reconcile that finds a Worker leaving starts the drain itself, so every station that archives through the batch retries it", async () => {
 	const at = "2026-10-15T12:00:00.000Z"
-	const { delegation, tend, ctx } = standing([worker("a", "sess-a", { leaving: { at, reach: "worker" } }), worker("b", "sess-b")])
+	const { delegation, tend, ctx } = standing([worker("a", "sess-a", { leaving: { at, reach: "worker", end: "archive" } }), worker("b", "sess-b")])
 	const managed: unknown[] = []
 	const managing = { ...tend, manage: (start: unknown) => { managed.push(start); return new Promise(() => {}) } } as unknown as WorkerTend
 	await delegation.reconcile(managing, ctx)
@@ -1008,4 +1059,25 @@ test("a reconcile that finds a Worker leaving starts the drain itself, so every 
 	const unmanaged: unknown[] = []
 	await quiet.delegation.reconcile({ ...quiet.tend, manage: (start: unknown) => { unmanaged.push(start); return new Promise(() => {}) } } as unknown as WorkerTend, quiet.ctx)
 	expect(unmanaged).toEqual([])
+})
+
+test("a settle pass reads the roster store four times: twice for talk-back, once for clone disposals, and once shared by its cleanup and the projection it answers", async () => {
+	const fixture = stationIoFixture();
+	const { roster, read } = rosterOf([worker("a", "sess-a")]);
+	let reads = 0;
+	const counted = { ...roster, entries: async () => { reads += 1; return roster.entries(); } };
+	const clones = clonesOn(["a"]);
+	const delegation = createWorkerDelegation({ monitors: async () => [], createSlot: fixture.io.newId,
+		roster: counted as never,
+		cleanup: cleanupOf() as never,
+		workspacesFor: () => clones.workspaces as never,
+		workspacesAt: () => clones.workspaces as never,
+		settleHandovers: async () => {},
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	});
+	const tend = { sessions: new Proxy({ messages: async () => ({ messages: [], revision: 0 }) }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }), manage: () => new Promise(() => {}) } as unknown as WorkerTend;
+	const projection = await delegation.settle(tend, { sessions: [glance("sess-a")] as never[] });
+	expect(projection.workers.map((each) => each.slot)).toEqual(read().map((entry) => entry.slot));
+	expect(reads).toBe(4);
 })

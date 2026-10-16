@@ -206,7 +206,7 @@ test("a launch that failed tells the supervisor once, tagged a launch failure", 
 
 test("a leaving failure mails the session that asked, once", async () => {
   const { roster, read } = rosterHolding([background({
-    leaving: { at: isoAt(-20 * MINUTE), reach: "worker", by: { kind: "session", sessionId: "sess-boss" } },
+    leaving: { at: isoAt(-20 * MINUTE), reach: "worker", end: "archive", by: { kind: "session", sessionId: "sess-boss" } },
     leavingFailure: { at: isoAt(-18 * MINUTE), message: "the clone was busy" },
   })])
   const { tend, sent } = tendOver()
@@ -228,9 +228,9 @@ test("a leaving failure mails the session that asked, once", async () => {
 
 test("a leaving failure no session asked for is mailed to nobody", async () => {
   const { roster, read } = rosterHolding([
-    background({ slot: "by-user", leaving: { at: isoAt(-20 * MINUTE), reach: "worker", by: { kind: "user" } }, leavingFailure: { at: isoAt(-18 * MINUTE), message: "the clone was busy" } }),
-    background({ slot: "no-by", leaving: { at: isoAt(-20 * MINUTE), reach: "worker" }, leavingFailure: { at: isoAt(-18 * MINUTE), message: "the clone was busy" } }),
-    background({ slot: "gone", leaving: { at: isoAt(-20 * MINUTE), reach: "worker", by: { kind: "session", sessionId: "sess-gone" } }, leavingFailure: { at: isoAt(-18 * MINUTE), message: "the clone was busy" } }),
+    background({ slot: "by-user", leaving: { at: isoAt(-20 * MINUTE), reach: "worker", end: "archive", by: { kind: "user" } }, leavingFailure: { at: isoAt(-18 * MINUTE), message: "the clone was busy" } }),
+    background({ slot: "no-by", leaving: { at: isoAt(-20 * MINUTE), reach: "worker", end: "archive" }, leavingFailure: { at: isoAt(-18 * MINUTE), message: "the clone was busy" } }),
+    background({ slot: "gone", leaving: { at: isoAt(-20 * MINUTE), reach: "worker", end: "archive", by: { kind: "session", sessionId: "sess-gone" } }, leavingFailure: { at: isoAt(-18 * MINUTE), message: "the clone was busy" } }),
   ])
   const { tend, sent } = tendOver()
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
@@ -243,7 +243,7 @@ test("a leaving failure no session asked for is mailed to nobody", async () => {
 test("a leaving failure a Worker later left anyway is mailed to nobody", async () => {
   const { roster, read } = rosterHolding([background({
     archived: true,
-    leaving: { at: isoAt(-20 * MINUTE), reach: "worker", by: { kind: "session", sessionId: "sess-boss" } },
+    leaving: { at: isoAt(-20 * MINUTE), reach: "worker", end: "archive", by: { kind: "session", sessionId: "sess-boss" } },
     leavingFailure: { at: isoAt(-18 * MINUTE), message: "the clone was busy" },
   })])
   const { tend, sent } = tendOver()

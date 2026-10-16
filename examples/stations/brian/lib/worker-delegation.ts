@@ -9,8 +9,8 @@ import { createTalkBack } from "./talk-back";
 import { createSupervisorMail, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
-import { createWorkerLifecycle, supervisedDescendants, type CleanupFailure } from "./worker-lifecycle";
-import { endLanded, type Descendant, type DescendantEnd } from "./supervised-descendants";
+import { createWorkerLifecycle, supervisedDescendants } from "./worker-lifecycle";
+import { endLanded, isLanded, type Descendant, type DescendantEnd } from "./supervised-descendants";
 import { projectWorkers, reconciledEntries, type WorkersProjection } from "./worker-projection";
 import { createWorkerDrafts } from "./worker-drafts";
 import { createWorkerRecovery } from "./worker-recovery";
@@ -116,9 +116,9 @@ export const createWorkerDelegation = ({
 		child.kind === "pending" ? discardPending(tend, child.slot) : endLanded(tend, child, how);
 	const remove: typeof lifecycle.remove = async (tend, event, ctx) => {
 		await lifecycle.remove(tend, event, ctx);
-		for (const child of supervisedDescendants(await roster.entries(), event.session.id, ctx.sessions)) {
-			if (child.kind === "pending") await end(tend, child, event.reason);
-		}
+		const descendants = supervisedDescendants(await roster.entries(), event.session.id, ctx.sessions);
+		for (const child of descendants) if (child.kind === "pending") await discardPending(tend, child.slot);
+		await retirement.leave(tend, ctx, new Map(descendants.filter(isLanded).map((child) => [child.slot, { reach: "worker", end: event.reason }])));
 	};
 	const capabilitiesFor = async (session: Pick<WorkerStation["sessions"][number], "id" | "displayName">, ctx: { asked?: { id: string; from?: { kind: string; sessionId?: string } }[] } = {}) => {
 		const entries = await roster.entries();
@@ -132,9 +132,9 @@ export const createWorkerDelegation = ({
 		].map(({ resources, operations }) => ({ resources, operations }));
 	};
 
-	let cleanupFailuresSeen: readonly CleanupFailure[] = [];
-	const standingProjection = async (ctx: WorkerStation): Promise<WorkersProjection> =>
-		projectWorkers(await roster.entries(), ctx.sessions, cleanupFailuresSeen);
+	const projectionOf = (entries: readonly RosterEntry[], ctx: WorkerStation): WorkersProjection =>
+		projectWorkers(entries, ctx.sessions, lifecycle.cleanupFailures());
+	const standingProjection = async (ctx: WorkerStation): Promise<WorkersProjection> => projectionOf(await roster.entries(), ctx);
 
 	const reconcileOnce = async (
 		tend: WorkerTend,
@@ -156,8 +156,8 @@ export const createWorkerDelegation = ({
 		const notificationFailures = await mailCompletions(tend, sessions, claimed);
 		const talkBackFailures = await talkBack.pass(tend, sessions, repairedAtStart);
 		const entries = await roster.entries();
-		cleanupFailuresSeen = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
-		const projection = await standingProjection(ctx);
+		await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
+		const projection = projectionOf(entries, ctx);
 		const failures = [
 			...report("Worker launch failure notifications failed", launchFailures),
 			...report("Worker leaving failure notifications failed", leavingFailures),

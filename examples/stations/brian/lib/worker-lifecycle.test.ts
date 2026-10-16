@@ -87,9 +87,9 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 	const cleanedUp = async (onBoard: ReturnType<typeof here>[] = []) => {
 		await lifecycle.reconcileCleanup(tend, onBoard, await roster.entries());
 		await settled();
-		const failures = await lifecycle.reconcileCleanup(tend, onBoard, await roster.entries());
+		await lifecycle.reconcileCleanup(tend, onBoard, await roster.entries());
 		await settled();
-		return failures;
+		return lifecycle.cleanupFailures();
 	};
 	return { roster, lifecycle, removed, discarded, renamed, order, tend, asked, cleanedUp, settled, retire, holdNextRemoval };
 };
@@ -122,6 +122,14 @@ describe("what a Worker started in its clone", () => {
 		const restored = await standing([entry("back", { sessionId: "sess-old", archived: true, serviceData: ["stack-back"] })]);
 		await restored.lifecycle.restore(restored.tend, { id: "sess-old", displayName: "back" });
 		expect((await restored.roster.entries())[0]!.serviceData).toBeUndefined();
+	});
+
+	test("a teardown the background run fails on is named as soon as the run records it, without waiting for another pass", async () => {
+		const archived = await standing([entry("done", { sessionId: "sess-done" })], () => null, true);
+		await archived.lifecycle.remove(archived.tend, { reason: "archive", session: here("sess-done") }, { sessions: [here("sess-done")] });
+		await archived.lifecycle.reconcileCleanup(archived.tend, [], await archived.roster.entries());
+		await archived.settled();
+		expect(archived.lifecycle.cleanupFailures()).toEqual([{ slot: "done", message: "docker rm failed" }]);
 	});
 
 	test("a teardown that fails leaves the clone where it is and names the failure, and the next pass tries again; a delete still goes", async () => {
@@ -168,7 +176,8 @@ describe("the background teardown meeting the hooks", () => {
 		expect(order).toEqual(["stop a", "remove a", "drop stack-a", "prepare a"]);
 		const restored = (await roster.entries())[0]!;
 		expect(restored.archived).toBeUndefined();
-		expect(await lifecycle.reconcileCleanup(tend, [here("sess-a")], await roster.entries())).toEqual([]);
+		await lifecycle.reconcileCleanup(tend, [here("sess-a")], await roster.entries());
+		expect(lifecycle.cleanupFailures()).toEqual([]);
 		await settled();
 		expect(order.at(-1)).toBe("prepare a");
 	});
