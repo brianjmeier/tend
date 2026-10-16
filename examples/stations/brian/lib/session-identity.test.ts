@@ -6,7 +6,7 @@ import { renamedTo, renameSession, wearing, type Renaming } from "./session-iden
 
 test("a change that changes nothing renames nothing", async () => {
 	const kit = conversationTestKit();
-	const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [{ kind: "pr", id: "#1" }], conversation: { prompt: "go" } });
+	const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [{ kind: "pr", id: "#1" }], conversation: { keepAlive: false, prompt: "go" } });
 	await renameSession(kit.sessions, id, wearing({ kind: "pr", id: "#1" }));
 	await renameSession(kit.sessions, id, renamedTo("Builder"));
 	expect(kit.props()[0]!.identityRevision).toBe(0);
@@ -14,7 +14,7 @@ test("a change that changes nothing renames nothing", async () => {
 
 test("a writer that keeps losing the race gives up after a bounded number of attempts, naming the refusal", async () => {
 	const kit = conversationTestKit();
-	const { id } = await kit.sessions.spawn({ displayName: "Builder", conversation: { prompt: "go" } });
+	const { id } = await kit.sessions.spawn({ displayName: "Builder", conversation: { keepAlive: false, prompt: "go" } });
 	let attempts = 0;
 	const sessions: Renaming = {
 		identity: kit.sessions.identity,

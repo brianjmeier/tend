@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -59,7 +60,7 @@ const openWorld = async (heard: "never" | "at once") => {
       station("backlog", "Backlog", [
         conversation("spec", [ATLAS], mailbox(2, [
           letter("finished-to-spec", 1, agentFrom("finished"), "1"),
-          letter("builder-to-spec", 2, agentFrom("builder"), "3", { meta: { delivery: "steer", via: { stationId: "workers", action: "tell" }, tags: ["review"] } }),
+          letter("builder-to-spec", 2, agentFrom("builder"), "3", { meta: { delivery: "steer", via: { stationId: "workers", action: "tell", pressedBy: { kind: "user" } }, tags: ["review"] } }),
           letter("station-to-spec", 3, { kind: "station", stationId: "backlog" }, "4"),
           letter("person-to-spec", 4, { kind: "user" }, "4"),
           letter("loner-to-spec", 5, agentFrom("loner"), "4"),
@@ -74,7 +75,7 @@ const openWorld = async (heard: "never" | "at once") => {
         conversation("builder", [ATLAS], mailbox(0, [
           letter("spec-to-builder", 1, agentFrom("spec"), "2", { meta: { delivery: "queue" } }),
           letter("spec-to-person", 2, agentFrom("spec"), "4", { to: { kind: "user" } }),
-          letter("builder-to-itself", 3, agentFrom("builder"), "4", { meta: { delivery: "queue", via: { stationId: "workers", action: "remind" } } }),
+          letter("builder-to-itself", 3, agentFrom("builder"), "4", { meta: { delivery: "queue", via: { stationId: "workers", action: "remind", pressedBy: { kind: "user" } } } }),
           letter("spec-again", 4, agentFrom("spec"), "5"),
         ])),
         conversation("loner", null, mailbox(0, [letter("spec-to-loner", 1, agentFrom("spec"), "4")])),
@@ -87,7 +88,7 @@ const openWorld = async (heard: "never" | "at once") => {
       { stationId: "backlog", session: conversation("shelved", [ATLAS], { alive: false, unlisted: true, ...mailbox(0, [letter("spec-to-shelved", 1, agentFrom("spec"), "4")]) }) },
     ],
   }))
-  const sessions = createSessionHost({ randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "x.sock") })
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "x.sock") })
   sessions.wireConversations({
     deliverMail: async () => ({ spoken: heard === "at once" ? Promise.resolve() : new Promise<void>(() => {}) }),
     canSteer: () => true,
@@ -98,6 +99,7 @@ const openWorld = async (heard: "never" | "at once") => {
     drawStation: async () => {},
     actionTools: () => [],
     releaseMachinePin: async () => {},
+    restartStation: async () => {},
     reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
   })
   const agent = (sessionId: string, stationId: string) => ({
@@ -130,7 +132,7 @@ test("the mail among the sessions carrying a ref, oldest first, names both ends 
     delivery: "steer",
     body: "words of builder-to-spec",
     tags: ["review"],
-    via: { stationId: "workers", action: "tell" },
+    via: { stationId: "workers", action: "tell", pressedBy: { kind: "user" } },
     spoken: true,
   })
   expect(page.messages[2]).toMatchObject({ delivery: "queue", tags: [], via: null, spoken: false })
@@ -217,7 +219,7 @@ test("the thread keeps the members' heard mail deeper than a lone conversation's
   const { mailAmong, sessions } = await openWorld("at once")
   const told = Array.from({ length: 40 }, (_, index) => `tell ${index + 1}`)
   for (const body of told) {
-    await sessions.mail.send({ id: "spec", delivery: "queue", when: "now", body }, { kind: "agent", sessionId: "builder" })
+    await sessions.mail.send({ requestId: body, id: "spec", delivery: "queue", when: "now", body }, { kind: "agent", sessionId: "builder" })
     await sessions.mailDelivery.settled()
   }
   const pages: Array<Array<Record<string, unknown>>> = []

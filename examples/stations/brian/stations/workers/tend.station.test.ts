@@ -1707,7 +1707,7 @@ test("a sub-Worker on no ticket follows its parent's project on the next pass wh
   const tend = { ...f.tend, manage: () => Promise.resolve(), requests: requestTestKit({ stations: ["workers"] }).handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
   const pass = () => f.station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   await f.kit.sessions.rename(f.isolated.id, { expectedIdentityRevision: f.kit.get(f.isolated.id).identityRevision, displayName: "worker:iso · Fix the thing", refs: [ON("THE-3"), NAMER] })
-  const sub = await f.kit.sessions.spawn({ displayName: "Check the fixture", refs: [NAMER], conversation: {} })
+  const sub = await f.kit.sessions.spawn({ displayName: "Check the fixture", refs: [NAMER], conversation: { keepAlive: false } })
   await f.roster.mutate((entries) => ({
     entries: [...entries, { slot: "sub", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "Check the fixture", sessionId: sub.id, workspace: { mode: "isolated", cwd: temp("tend-clone-"), repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" }],
     result: undefined,

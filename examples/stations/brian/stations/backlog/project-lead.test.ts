@@ -78,7 +78,7 @@ test("a lead is spawned resting, wearing its project's ref and the lead's role, 
       { kind: "project", id: "p1", target: { station: "backlog", desk: "project:p1" } },
       { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } },
     ],
-    resting: { skills: { [PROJECT_LEAD_SKILL]: projectLeadSkill(DEADLINES, "backlog") } },
+    resting: { keepAlive: false, skills: { [PROJECT_LEAD_SKILL]: projectLeadSkill(DEADLINES, "backlog") } },
   })
 })
 

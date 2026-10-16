@@ -5125,7 +5125,7 @@ describe("the user's procedures", () => {
     const skills = { lead: "---\nname: lead\ndescription: Read first.\n---\nBody.\n" }
     const refs = [{ kind: "epic", id: "atlas" }]
 
-    expect(await host.verbsFor("planner").spawn({ displayName: "Lead", refs, resting: { skills } })).toEqual({ id: "rest-1" })
+    expect(await host.verbsFor("planner").spawn({ displayName: "Lead", refs, resting: { skills, keepAlive: false } })).toEqual({ id: "rest-1" })
 
     expect(started).toEqual([])
     expect(rested).toEqual([expect.objectContaining({ displayName: "Lead", refs, skills })])

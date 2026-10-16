@@ -993,7 +993,7 @@ describe("a send that reaches only a running turn", () => {
     await world.host.userVerbs().delete(deleted)
 
     for (const id of [archived, deleted]) {
-      expect(isTurnNotRunning(await refusalOf(world.host.verbsFor("backlog").send({ id, body: "a note", delivery: "steer", when: "running" }, STATION_CLOSURE)))).toBe(true)
+      expect(isTurnNotRunning(await refusalOf(world.host.verbsFor("backlog").send({ requestId: nextKey(), id, body: "a note", delivery: "steer", when: "running" }, STATION_CLOSURE)))).toBe(true)
     }
     expect(await refusalOf(world.host.mail.messages({ id: deleted }, asUser))).toMatchObject({ code: "session-not-found", sessionId: deleted })
     expect((await world.host.mail.messages({ id: archived }, asUser)).messages).toEqual([])
@@ -1585,11 +1585,11 @@ describe("messages", () => {
       revive: async () => {},
       deliverMail: async () => ({ spoken: speaking }),
     } as never)
-    await world.host.mail.send({ id, delivery: "queue", when: "now", body: "heard" }, asUser)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "heard" }, asUser)
     await world.host.mailDelivery.settled()
     const held = Promise.withResolvers<void>()
     speaking = held.promise
-    await world.host.mail.send({ id, delivery: "queue", when: "now", body: "not yet" }, asUser)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "not yet" }, asUser)
     const spokenOf = async () => (await world.host.mail.messages({ id }, asUser)).messages.map(({ body, spoken }) => ({ body, spoken }))
 
     expect(await spokenOf()).toEqual([{ body: "heard", spoken: true }, { body: "not yet", spoken: false }])

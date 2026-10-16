@@ -1363,7 +1363,7 @@ test("a session moved into Backlog wearing a ticket of a project is stamped with
   const tend = { sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
   const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal }
   const arrive = async (refs: { kind: string; id: string }[]) => {
-    const { id } = await f.kit.sessions.spawn({ displayName: "Moved in", refs, conversation: {} })
+    const { id } = await f.kit.sessions.spawn({ displayName: "Moved in", refs, conversation: { keepAlive: false } })
     await f.station.arrival!.run(tend, { id, displayName: "Moved in", refs, alive: true }, ctx)
     return f.kit.get(id).refs
   }
@@ -1374,8 +1374,8 @@ test("a session moved into Backlog wearing a ticket of a project is stamped with
 
 test("a session on Backlog's board whose ticket ref a project holds wears it on the next pass, once; a ticket in no project joins none", async () => {
   const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", title: "Loose end", project: null }])
-  const late = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-80", refs: [{ kind: "ticket", id: "THE-80" }], conversation: {} })
-  const loose = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-2", refs: [{ kind: "ticket", id: "THE-2" }], conversation: {} })
+  const late = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-80", refs: [{ kind: "ticket", id: "THE-80" }], conversation: { keepAlive: false } })
+  const loose = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-2", refs: [{ kind: "ticket", id: "THE-2" }], conversation: { keepAlive: false } })
   await f.loop()
   await f.loop()
   expect(f.kit.get(late.id).refs).toEqual([AT_BACKLOG("THE-80"), { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }])
@@ -1385,7 +1385,7 @@ test("a session on Backlog's board whose ticket ref a project holds wears it on 
 test("a session whose ticket moved to another project in Linear wears the new project on the next pass, not the old, and the ticket's row files under the new one", async () => {
   const f = await fixture()
   const SHIPPED = { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }
-  const moved = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-1", refs: [AT_BACKLOG("THE-1"), SHIPPED], conversation: {} })
+  const moved = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-1", refs: [AT_BACKLOG("THE-1"), SHIPPED], conversation: { keepAlive: false } })
   await f.loop()
   expect(f.kit.get(moved.id).refs).toEqual([AT_BACKLOG("THE-1"), DEADLINES])
   expect(f.lastDraw().rows.map((row) => [row.id, row.project?.name ?? null])).toEqual([["THE-1", "Deadlines"]])

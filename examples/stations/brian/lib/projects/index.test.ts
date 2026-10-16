@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
 import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectLeadOf, projectLeadRefsOf, projectLedBy, projectOfSession, projectRefOf, projectsNamed, refsOnTicket, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
 import { BY_TICKET_REF, stampFailuresTraced, stampTickets, type Worn } from "./stamp";
-import { createLead } from "../lead";
+import { leadRefOf } from "../lead-ref";
 import type { SessionRef } from "tend";
 import { conversationTestKit } from "tend/testing";
 import { renameSession, wearing } from "../session-identity";
@@ -155,7 +155,7 @@ describe("wearingProject", () => {
 	});
 
 	test("a station lead never wears a project", () => {
-		const lead = createLead({ station: "prs", name: "PRs lead", ref: "prs-lead", actions: [], skill: "" }).refs();
+		const lead = [leadRefOf("prs-lead")];
 		expect(wearingProject(lead, inbox)).toEqual(lead);
 		expect(wearingProject([...lead, ticket], inbox)).toEqual([...lead, ticket]);
 	});
@@ -207,7 +207,7 @@ describe("stampTickets", () => {
 			{ id: "bare", identityRevision: 0, displayName: "Fix THE-1 by hand" },
 			{ id: "pr", identityRevision: 0, displayName: "PR", refs: [{ kind: "pr", id: "#12" }] },
 			{ id: "worn", identityRevision: 0, displayName: "Worn", refs: [ticketRefOf("THE-3", "backlog"), { kind: "project", id: "p-inbox" }] },
-			{ id: "lead", identityRevision: 0, displayName: "Lead", refs: [...createLead({ station: "desk", name: "Desk lead", ref: "desk-lead", actions: [], skill: "" }).refs(), { kind: "ticket", id: "THE-1" }] },
+			{ id: "lead", identityRevision: 0, displayName: "Lead", refs: [leadRefOf("desk-lead"), { kind: "ticket", id: "THE-1" }] },
 			{ id: "project-lead", identityRevision: 0, displayName: "Lead · Inbox", refs: [...projectLeadRefsOf({ id: "p-inbox" }, "backlog"), { kind: "ticket", id: "THE-1" }] },
 			{ id: "bare-project-lead", identityRevision: 0, displayName: "Lead · Inbox", refs: [...projectLeadRefsOf({ id: "p-inbox" }, "backlog")] },
 		])).toEqual([]);
@@ -260,7 +260,7 @@ describe("stampTickets", () => {
 		});
 
 		test("keeps its project while its parent's stands, or when its parent is off the board or a lead", async () => {
-			const lead = { id: "lead", identityRevision: 0, displayName: "Lead", refs: createLead({ station: "workers", name: "Workers lead", ref: "workers-lead", actions: [], skill: "" }).refs() };
+			const lead = { id: "lead", identityRevision: 0, displayName: "Lead", refs: [leadRefOf("workers-lead")] };
 			expect(await stamp([parent([ticketRefOf("THE-3", "backlog"), inbox]), child, { ...child, id: "orphan" }, lead, { ...child, id: "lead-child" }], () => null, parentOf)).toEqual([]);
 		});
 
@@ -282,7 +282,7 @@ describe("stampTickets", () => {
 		const { kit, sessions, refused } = racing();
 		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
 		const pr = { kind: "pr", id: "#12", target: { station: "prs", desk: "12" } };
-		const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [ticketRefOf("THE-1", "backlog"), inbox], conversation: { prompt: "go" } });
+		const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [ticketRefOf("THE-1", "backlog"), inbox], conversation: { keepAlive: false, prompt: "go" } });
 		await Promise.all([renameSession(sessions, id, wearing(pr)), stampTickets(sessions, kit.props(), index, "backlog", BY_TICKET_REF)]);
 		expect(refused).toEqual([id]);
 		expect(new Set(kit.props()[0]!.refs)).toEqual(new Set([ticketRefOf("THE-1", "backlog"), pr, NAMER]));
@@ -333,7 +333,7 @@ describe("stampTickets", () => {
 			const { kit, sessions, refused } = racing();
 			const ticket = { kind: "ticket", id: "THE-1" };
 			const pr = { kind: "pr", id: "#12", target: { station: "prs", desk: "12" } };
-			const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [ticket], conversation: { prompt: "go" } });
+			const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [ticket], conversation: { keepAlive: false, prompt: "go" } });
 			const stamp = () => stampTickets(sessions, kit.props(), index, "backlog", BY_TICKET_REF);
 			const wearPr = () => renameSession(sessions, id, wearing(pr));
 			await Promise.all(order === "stamp first" ? [stamp(), wearPr()] : [wearPr(), stamp()]);

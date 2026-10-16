@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -77,7 +78,7 @@ const openWorld = async () => {
       { stationId: "backlog", session: conversation("shelved", [ATLAS], { alive: false, unlisted: true }) },
     ],
   }))
-  const sessions = createSessionHost({ randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "x.sock") })
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "x.sock") })
   const state = { ...initialConversationState(1), revision: 3 }
   sessions.wireConversations({
     transcript: (id: string) => RESTING.has(id) ? undefined : state,
@@ -89,6 +90,7 @@ const openWorld = async () => {
     drawStation: async () => {},
     actionTools: () => [],
     releaseMachinePin: async () => {},
+    restartStation: async () => {},
     reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
   })
   const agent = (sessionId: string, stationId: string) => ({

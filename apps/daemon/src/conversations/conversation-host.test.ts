@@ -735,9 +735,9 @@ test("a turn the program starts on its own tells the host a turn began too", asy
 test("a conversation spawned with no prompt starts no turn, and rests with none: its program is sent no prompt and the host hears of no turn", async () => {
   const child = controlledPiChild()
   const { host, turns } = await world({ spawnProcess: () => child.process as never })
-  const { id } = await host.spawnInto("workers", { by: "automatic", displayName: "Wordless", program: fakeProgram })
+  const { id } = await host.spawnInto("workers", { keepAlive: false, by: "automatic", displayName: "Wordless", program: fakeProgram })
   expect(host.transcript(id)?.status).toBe("idle")
-  await host.rest(id)
+  await host.rest(id, "person")
   expect(child.written.filter(frame => frame.type === "prompt")).toEqual([])
   expect(turns).toEqual([])
 })
@@ -746,7 +746,7 @@ test("a conversation spawned resting is recorded resting and never launches its 
   const child = controlledPiChild()
   let launched = 0
   const { host, writer, turns } = await world({ spawnProcess: () => { launched += 1; return child.process as never } })
-  const { id } = await host.spawnRestingInto("workers", { displayName: "Resting", program: fakeProgram, skills: { brief: "---\nname: brief\ndescription: the brief\n---\nthe brief" } })
+  const { id } = await host.spawnRestingInto("workers", { keepAlive: false, displayName: "Resting", program: fakeProgram, skills: { brief: "---\nname: brief\ndescription: the brief\n---\nthe brief" } })
 
   expect(launched).toBe(0)
   expect(recordOf(writer, id)).toMatchObject({ alive: false, displayName: "Resting", run: { kind: "conversation", program: fakeProgram.id, summary: { status: "exited", epoch: 1 } } })
@@ -757,7 +757,7 @@ test("a conversation spawned resting is recorded resting and never launches its 
   expect(host.transcript(id)?.status).toBe("idle")
   expect(child.written.filter(frame => frame.type === "prompt")).toEqual([])
   expect(turns).toEqual([])
-  await host.rest(id)
+  await host.rest(id, "person")
 })
 
 test("a new prompt consumes Continue as soon as it is accepted, before start events arrive", async () => {
@@ -3325,7 +3325,7 @@ describe("the conversation host", () => {
   test("mail that may reach only a running turn is refused, never held, when it would wait for the turn to end", async () => {
     const child = controlledPiChild()
     const { host } = await world({ spawnProcess: () => child.process as never })
-    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Queued while running", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Queued while running", program: fakeProgram })
     child.speak({ type: "agent_start" })
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
 
@@ -3339,7 +3339,7 @@ describe("the conversation host", () => {
     const child = controlledPiChild()
     const unsteerable: AgentProgramSpawn = { ...controlledProgram("unsteerable"), transport: { ...piTransport(), deliveries: [] } }
     const { host } = await world({ spawnProcess: () => child.process as never })
-    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Unsteerable", program: unsteerable })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Unsteerable", program: unsteerable })
     child.speak({ type: "agent_start" })
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
 
@@ -3351,7 +3351,7 @@ describe("the conversation host", () => {
   test("mail that may reach only a running turn is refused, never held, while another send holds the conversation's gate", async () => {
     const child = controlledPiChild("prompt")
     const { host } = await world({ spawnProcess: () => child.process as never })
-    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Gated", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Gated", program: fakeProgram })
     child.speak({ type: "agent_start" })
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
     const steering = host.prompt(id, { delivery: "steer", recall: null, message: "the person steers" }, PERSON)
@@ -9656,14 +9656,14 @@ describe("a usage limit", () => {
     const { policy } = policyOf([source, plainAgent("fake-b")], [slow])
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "slow")
-    const { id } = await spawnSettled(host, writer, { displayName: "Moving", program: source }, "first attempt")
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Moving", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => isGoverning && host.transcript(id)?.status === "running" ? true : undefined, "the strategy's own turn")
 
     await expect(host.deliverMail(id, "a note", "steer", "running")).rejects.toMatchObject({ code: "turn-not-running", sessionId: id })
 
     expect(host.transcript(id)?.queue).toEqual([])
-    await host.rest(id)
+    await host.rest(id, "person")
   })
 
   test("a spent limit with nothing left on the ladder says the conversation waits for an agent and switches nothing", async () => {
