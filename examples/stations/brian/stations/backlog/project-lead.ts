@@ -59,7 +59,7 @@ const leadSkillsOf = (project: Project, station: string) => ({ skills: { [PROJEC
 export const projectLeadSpawn = (project: Project, station: string) => ({
   displayName: `Lead · ${project.name}`,
   refs: projectLeadRefsOf(project, station),
-  resting: leadSkillsOf(project, station),
+  resting: { keepAlive: false, ...leadSkillsOf(project, station) },
 })
 
 /** A lead's session as Brian's words open it: started, with no words of
@@ -67,7 +67,7 @@ export const projectLeadSpawn = (project: Project, station: string) => ({
 export const projectLeadAsked = (project: Project, station: string) => ({
   displayName: `Lead · ${project.name}`,
   refs: projectLeadRefsOf(project, station),
-  conversation: leadSkillsOf(project, station),
+  conversation: { keepAlive: false, ...leadSkillsOf(project, station) },
 })
 
 const LIVE: readonly ConversationStatus[] = ["running", "waiting", "compacting", "idle"]

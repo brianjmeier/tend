@@ -45,7 +45,7 @@ const requireReach = (document: StateDocument, ref: SessionPeerRef, asker: PeerA
 export const peersOf = (document: StateDocument, ref: SessionPeerRef, asker: PeerAsker): SessionPeersAnswer => {
   requireReach(document, ref, asker)
   const askerId = asker.kind === "agent" ? asker.sessionId : null
-  const titleOf = stationTitlesOf(() => document)
+  const titles = stationTitlesOf(() => document)
   return {
     sessions: placedSessions(document)
       .filter((placed) => isPeer(placed, ref, askerId))
@@ -55,7 +55,7 @@ export const peersOf = (document: StateDocument, ref: SessionPeerRef, asker: Pee
         displayName: session.displayName,
         subtitle: session.subtitle ?? null,
         refs: cloneRefs(session.refs ?? []),
-        station: { id: stationId, name: titleOf(stationId) },
+        station: { id: stationId, name: titles.station(stationId) },
         archived,
         glance: session.run?.kind === "conversation" ? { program: session.run.program, ...session.run.summary } : null,
       })),

@@ -32,7 +32,7 @@ export const sessionOfProvided = (provided: ProvidedSession, remembered: Session
 type ContinuationSessions = Parameters<typeof sendSessionContinuation>[0] & Parameters<typeof promptSessionContinuation>[0];
 
 type RelayingSessions = ContinuationSessions & {
-	relay(input: { id: string; body: string; delivery: "queue"; requestId: string; said: { kind: "agent"; session: string } }): Promise<unknown>;
+	relay(input: { id: string; body: string; delivery: "queue"; when: "now"; requestId: string; said: { kind: "agent"; session: string } }): Promise<unknown>;
 };
 
 /** `requestId` names one logical send: a retry of it with the same words is
@@ -48,5 +48,5 @@ export const continueSession = (sessions: ContinuationSessions, session: Pick<Se
 export const relaySaid = async (sessions: RelayingSessions, session: { id: string; isAlive: boolean }, said: Said, requestId: string): Promise<void> => {
 	if (said.by === "user") return promptSessionContinuation(sessions, { id: session.id, message: said.text, revive: !session.isAlive, delivery: "queue", recall: said.text, requestId });
 	if (said.by === "station") return sendSessionContinuation(sessions, { id: session.id, body: said.text, tags: [], requestId });
-	await sessions.relay({ id: session.id, body: said.text, delivery: "queue", requestId, said: { kind: "agent", session: said.callsign } });
+	await sessions.relay({ id: session.id, body: said.text, delivery: "queue", when: "now", requestId, said: { kind: "agent", session: said.callsign } });
 };

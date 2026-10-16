@@ -245,7 +245,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     const trouble = read.hosts.filter((host) => host.machine === fix.machine).flatMap((host) => host.groups.filter((group) => mentions(group, fix.stationId)))
     const session = await delegateOnLadder(tend, ctx, fixBrief(fix, settings.setup, { history: history.changes, groups: trouble }), settings.setup.repository)
     await fixesFile.update((standing) => ({ next: withFixer(standing, fix.id, session), value: null }))
-    try { await tend.sessions.rename(session, { displayName: `${fix.id} · fix · ${fix.title}` }) }
+    try { await renameSession(tend.sessions, session, renamedTo(`${fix.id} · fix · ${fix.title}`)) }
     catch (error) { console.error(`[upkeep] ${fix.id}: could not name its fixer:`, error) }
     return { id: session }
   }

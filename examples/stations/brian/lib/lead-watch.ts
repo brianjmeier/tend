@@ -182,7 +182,7 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: LeadWatch
 		 *  lead exactly once, under the watch's own key, and is then gone. A
 		 *  mail that cannot be sent is sent again on the next pass under the
 		 *  same key. A watch whose lead no longer stands on the board is let go. */
-		pass: async (send: (input: { id: string; body: string; delivery: "queue"; requestId: string; tags: string[] }) => Promise<unknown>, sessions: readonly { id: string }[]): Promise<WatchFailure[]> => {
+		pass: async (send: (input: { id: string; body: string; delivery: "queue"; when: "now"; requestId: string; tags: string[] }) => Promise<unknown>, sessions: readonly { id: string }[]): Promise<WatchFailure[]> => {
 			const watches = await list.read();
 			if (watches.length === 0) return [];
 			const leads = new Set(sessions.map((session) => session.id));
@@ -190,7 +190,7 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: LeadWatch
 			const failures: WatchFailure[] = [];
 			for (const due of (await list.read()).filter((each): each is LeadWatchRecord & { met: { body: string } } => each.met !== undefined)) {
 				try {
-					await send({ id: due.lead, body: due.met.body, delivery: "queue", requestId: `watch-${due.id}`, tags: [WATCH_TAG] });
+					await send({ id: due.lead, body: due.met.body, delivery: "queue", when: "now", requestId: `watch-${due.id}`, tags: [WATCH_TAG] });
 					await sent(due.id);
 				} catch (error) {
 					failures.push({ id: due.id, message: messageOf(error) });

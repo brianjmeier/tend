@@ -409,7 +409,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       spawnedLeads.set(project.id, created.id)
       return { id: created.id, isAlive: true }
     })
-    await relaySaid(tend.sessions, provided, { text: input.words, by: "user" })
+    await relaySaid(tend.sessions, provided, { text: input.words, by: "user" }, `project-lead-${profile.execution.newId()}`)
     return { sessionId: provided.id }
   }
 
