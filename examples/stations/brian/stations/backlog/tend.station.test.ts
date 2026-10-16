@@ -126,6 +126,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const trimmed = new Set<object>()
   const deleted = new Set<string>()
   const withdrawn: { id: string; requestId: string }[] = []
+  const turnWaiters: { id: string; resolve: (answer: unknown) => void }[] = []
+  let onSent: (() => void) | null = null
   const mailboxOf = (id: string) => mail.filter((held) => held.id === id).flatMap((held, index) => (trimmed.has(held) ? [] : [{ ...held, revision: index + 1, spoken: index < (spokenThrough.get(id) ?? 0) }]))
   let peersFailure: Error | null = null
   let beforeSend: (() => unknown) | null = null
@@ -154,6 +156,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         const isRunning = peer === undefined ? lane !== undefined && lane.alive && lane.glance.status === "running" : !peer.archived && peer.glance?.status === "running"
         if (input.when === "running" && !isRunning) throw new TurnNotRunning(input.id)
         mail.push(input)
+        onSent?.()
         return { delivery: "steer" }
       },
       peers,
@@ -181,7 +184,10 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         const messages = mailboxOf(id).filter((held) => held.revision > afterRevision)
         return { messages, nextRevision: messages.at(-1)?.revision ?? afterRevision }
       },
-      await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
+      await: async ({ session }: { session: { id: string; until: string } }) => {
+        if (session.until === "running") return new Promise((resolve) => { turnWaiters.push({ id: session.id, resolve }) })
+        return kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }
+      },
     },
   } as unknown as Tend<BacklogDraw, WorkerCard>
   const machine = "brian@dev.internal"
@@ -214,6 +220,13 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     onNextSend: (hook: () => unknown) => { beforeSend = hook },
     speak: (id: string) => { spokenThrough.set(id, mail.filter((held) => held.id === id).length) },
     deleteSession: (id: string) => { deleted.add(id) },
+    startTurn: (id: string) => {
+      const at = elsewhere.findIndex((peer) => peer.id === id)
+      elsewhere.splice(at, 1, { ...elsewhere[at]!, glance: { ...elsewhere[at]!.glance!, status: "running" } })
+      for (const waiter of turnWaiters.filter((each) => each.id === id)) waiter.resolve({ kind: "session", state: "running" })
+    },
+    nextSend: () => new Promise<void>((resolve) => { onSent = () => { onSent = null; resolve() } }),
+    turnWatches: (id: string) => turnWaiters.filter((each) => each.id === id).length,
     mailboxOf,
     withdrawn,
     trim: (id: string) => { for (const held of mail.filter((each) => each.id === id).slice(0, spokenThrough.get(id) ?? 0)) trimmed.add(held) },
@@ -1511,6 +1524,18 @@ test("a held note reaches its holder when the holder next runs on its own, once,
   expect(f.mail).toEqual([expect.objectContaining({ id: "w-parked", delivery: "steer", body: expect.stringContaining(NOTE) })])
   expect(commentBodies(f)).toEqual([])
   expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
+})
+
+test("a held note reaches its holder as the holder's turn starts, within that turn, with no pass between", async () => {
+  const f = await fixture()
+  f.elsewhere.push({ ...workerOn("w-parked", "THE-1", "idle"), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-parked"] })
+  expect(f.mail).toEqual([])
+  expect(f.turnWatches("w-parked")).toBe(1)
+  const sent = f.nextSend()
+  f.startTurn("w-parked")
+  await sent
+  expect(f.mail).toEqual([expect.objectContaining({ id: "w-parked", delivery: "steer", when: "running", body: expect.stringContaining(NOTE) })])
 })
 
 test("a held note whose holder is archived before it runs lands on the ticket, signed with the sender's callsign, and nobody is mailed", async () => {

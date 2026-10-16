@@ -116,6 +116,7 @@ const FILTERS_FILE = "backlog.filters.json"
 const REPORT_APPLIES_FILE = "backlog.report-applies.json"
 const LEAD_LIVES_FILE = "backlog.project-lives.json"
 const NOTE_HEARINGS_FILE = "backlog.note-hearings.json"
+const TURN_WATCH_MS = 10 * 60 * 1000
 const RESOLVES_PER_TICK = 10
 const THREAD_PAGE = 20
 
@@ -295,11 +296,38 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       throw error
     }),
   })
-  const settleNotes = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
+  const awaitingOf = (standing: NoteStanding | null): readonly string[] =>
+    standing !== null && (standing.kind === "held" || standing.kind === "sent") ? standing.awaiting : []
+  const heldNotes = new Map<string, ReadonlySet<string>>()
+  const watchedTurns = new Set<string>()
+  type NotePass = { tend: BacklogTend; ctx: StationProps }
+  const takeNote = async (pass: NotePass, id: string, world: NoteWorld): Promise<NoteStanding | null> => {
+    const standing = await notes.now(pass, id, world)
+    watchHeld(pass, id, standing)
+    return standing
+  }
+  const takeHeldFor = async (pass: NotePass, holder: string) => {
+    for (const [id] of [...heldNotes].filter(([, holders]) => holders.has(holder))) {
+      await within(pass, () => takeNote(pass, id, noteWorldOf(store, pass.tend, "by-steer")))
+    }
+  }
+  const watchTurn = (pass: NotePass, holder: string) => {
+    watchedTurns.add(holder)
+    void quietly(pass.tend.sessions.await({ session: { id: holder, until: "running" }, timeoutMs: TURN_WATCH_MS })
+      .then((answer) => (answer.kind === "session" ? takeHeldFor(pass, holder) : undefined)))
+      .finally(() => { watchedTurns.delete(holder) })
+  }
+  const watchHeld = (pass: NotePass, id: string, standing: NoteStanding | null) => {
+    const awaiting = awaitingOf(standing)
+    heldNotes.set(id, new Set(awaiting))
+    for (const holder of awaiting.filter((each) => !watchedTurns.has(each))) watchTurn(pass, holder)
+  }
+  const settleNotes = async (standing: Store, pass: NotePass, carried: ReadonlySet<string>) => {
     const pending = pass.ctx.requests.filter((asked) => asked.kind === TICKET_NOTE && !carried.has(asked.id))
     for (const request of pending.filter((asked) => !notes.isAtWork(asked.id))) {
-      await notes.now(pass, request.id, noteWorldOf(standing, pass.tend as BacklogTend, "by-steer"))
+      await takeNote(pass, request.id, noteWorldOf(standing, pass.tend, "by-steer"))
     }
+    for (const id of [...heldNotes.keys()].filter((held) => !pending.some((request) => request.id === held) && !notes.isAtWork(held))) heldNotes.delete(id)
     await forgetAnsweredNotes(pass)
     await noteHearings.keep(new Set([...pending.map((request) => request.id), ...notes.atWork()]))
   }
@@ -315,7 +343,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const note = { ticket: ticketKeyOf(input.ticket), from: ctx.caller.callsign, body: input.body, session: ctx.caller.sessionId }
     const id = noteIdOf(ctx.caller.sessionId, note)
     await tend.requests.open({ to: stationId, kind: TICKET_NOTE, input: note, id })
-    const standing = await notes.now({ tend, ctx }, id, noteWorldOf(await storeOf(), tend as BacklogTend, "in-call"))
+    const standing = await takeNote({ tend: tend as BacklogTend, ctx }, id, noteWorldOf(await storeOf(), tend as BacklogTend, "in-call"))
     if (standing === null) throw new Error(`Backlog lost the note ${id} it just opened.`)
     return noted(standing)
   })
@@ -483,7 +511,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await settleFiles(standing, pass, carried)
           await settleFileAndSpecs(standing, pass, ctx, carried)
           await settleReportApplies(standing, pass, ctx, carried)
-          await settleNotes(standing, pass, carried)
+          await settleNotes(standing, { tend: tend as BacklogTend, ctx }, carried)
           await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, TICKET_NOTE], "Backlog"))
           await quietly(checkouts.warm(settings.workspaceRepo))
           await tend.draw(drawOf(standing))
