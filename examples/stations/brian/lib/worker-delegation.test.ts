@@ -1081,3 +1081,26 @@ test("a settle pass reads the roster store four times: twice for talk-back, once
 	expect(projection.workers.map((each) => each.slot)).toEqual(read().map((entry) => entry.slot));
 	expect(reads).toBe(4);
 })
+
+test("a descendant restored after the drain archived it stays on the board: no later pass archives it again", async () => {
+	const { delegation, tend, ctx, read } = standing([
+		worker("lead", "sess-lead", { workspace: { mode: "conversation" } }),
+		worker("k", "sess-k", { role: "background", supervisor: "sess-lead", root: "lead", workspace: { mode: "conversation" } }),
+	])
+	const archived: string[] = []
+	const sessions = tend.sessions as unknown as Record<string, (id: string) => Promise<void>>
+	const counting = { ...tend, sessions: new Proxy(sessions, { get: (target, key: string) => key === "archive" ? async (id: string) => { archived.push(id); await target.archive!(id) } : target[key] }) } as unknown as WorkerTend
+	await delegation.remove(counting, { reason: "archive", session: { id: "sess-lead", displayName: "sess-lead", alive: false } }, ctx)
+	await delegation.drainLeaving(counting, ctx)
+	expect(archived).toEqual(["sess-k"])
+
+	await delegation.restore(counting, { id: "sess-k", displayName: "sess-k" })
+	const back = { sessions: [glance("sess-k")] as never[] }
+	await delegation.reconcile(counting, back)
+	await delegation.drainLeaving(counting, back)
+
+	expect(archived).toEqual(["sess-k"])
+	const restored = read().find((entry) => entry.slot === "k")
+	expect(restored?.archived).toBeUndefined()
+	expect(restored?.leaving).toBeUndefined()
+})

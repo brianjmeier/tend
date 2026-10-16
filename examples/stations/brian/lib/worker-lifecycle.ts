@@ -173,7 +173,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 				}
 			}
 			await roster.patch(entry.slot, (candidate) => ({
-				...omit(candidate, "archived", "cloneRetention", "serviceData"),
+				...omit(candidate, "archived", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt"),
 				sessionId: session.id,
 			}));
 			await forgetIntent(entry.slot);
