@@ -20,6 +20,7 @@ const createHarnessServer = (config: typeof desktopConfig | typeof mobileConfig)
     configFile: false,
     server: { ...config.server, middlewareMode: true, ws: false },
     appType: "custom",
+    optimizeDeps: { noDiscovery: true, include: [] },
     logLevel: "silent",
   })
 
