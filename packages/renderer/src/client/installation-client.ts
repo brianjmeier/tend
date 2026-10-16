@@ -178,7 +178,7 @@ export const createInstallationTendClient = (options: {
   const requireMachine = (machineId: string): Source => {
     if (stopped) throw new Error("This Tend connection is closed.")
     const source = sources.get(machineId)
-    if (source === undefined || source.client.getState().status !== "ready" || !source.client.connected()) throw new Error(`The machine "${machineId}" is unavailable.`)
+    if (source === undefined || source.client.getState().status !== "ready" || !source.client.connected()) throw new TransientFailure(`The machine "${machineId}" is unavailable.`)
     return source
   }
   const resolveOwner = (owner: InstallationOwner, kind: "station" | "session", id: string): Source => {

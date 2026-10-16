@@ -2,11 +2,15 @@ import { expect, test } from "bun:test"
 import { createFakeTendClient, type TendBoardSnapshot } from "../../../protocol/src/client"
 import type { PageTendClient } from "./page-client"
 import { createInstallationTendClient } from "./installation-client"
-import { createRideOut, SustainedAway } from "../../../protocol/src/ride-out"
+import { createRideOut } from "../../../protocol/src/ride-out"
 import { testClock } from "../../../protocol/src/test-clock"
 import { UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
 
 const immediate = createRideOut({ clock: testClock({ startsAt: 0 }), mintInvocationId: () => "inv" })
+const ridingOut = () => {
+  const clock = testClock({ startsAt: 0 })
+  return { clock, rideOut: createRideOut({ clock, mintInvocationId: () => "inv" }) }
+}
 
 const settings = { appearance: "system" as const, stationsDirectory: "stations" }
 const snapshot = (station: string, session = `${station}-session`): TendBoardSnapshot => ({ revision: 1, stations: [{
@@ -91,18 +95,39 @@ test("with a frame every machine's view is fetched through the frame, the page's
 
 test("home loss and peer loss retain only that source's reconnect frame, while another owner stays usable", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers")), other = source(snapshot("other"))
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }, { machineId: "other", client: other.client }], isolatedViews: null })
+  const { clock, rideOut } = ridingOut()
+  const client = createInstallationTendClient({ rideOut, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }, { machineId: "other", client: other.client }], isolatedViews: null })
   await client.start()
   home.publish({ status: "unavailable", settings, snapshot: snapshot("tunnels"), issue: { code: "daemon-unavailable", message: "Mac is off" } })
   expect(client.getState().status).toBe("ready")
   expect(client.getState().snapshot?.stations.find(station => station.id === "workers")?.frame).toBeNull()
   await client.dispatchAction("workers", "run", {})
   peer.publish({ status: "unavailable", settings, snapshot: snapshot("workers"), issue: { code: "device-unpaired", message: "revoked" } })
-  await expect(client.dispatchAction("workers", "run", {})).rejects.toThrow("unavailable")
+  const away = client.dispatchAction("workers", "run", {})
+  const gaveUp = away.then(() => null, (error: unknown) => error)
   await client.dispatchAction("other", "run", {})
+  await clock.advance(UNREACHABLE_AFTER_MS)
+  expect(await gaveUp).toMatchObject({ name: "SustainedAway", message: 'The machine "peer" is unavailable.' })
   expect(home.calls.every(call => call === "sessions.archived:{}")).toBe(true)
   expect(peer.calls.filter(call => call !== "sessions.archived:{}")).toEqual(["actions.workers.run:{\"invocationId\":\"inv\"}"])
   expect(other.calls.filter(call => call !== "sessions.archived:{}")).toEqual(["actions.other.run:{\"invocationId\":\"inv\"}"])
+  await client.stop()
+})
+
+test("a press to a peer whose link is down rides the outage out as on the desktop and lands once the peer is back", async () => {
+  const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
+  const { clock, rideOut } = ridingOut()
+  const client = createInstallationTendClient({ rideOut, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+  const pressed = () => peer.calls.filter(call => call !== "sessions.archived:{}")
+  peer.publish({ status: "unavailable", settings, snapshot: snapshot("workers"), issue: { code: "daemon-unavailable", message: "restarting" } })
+  const riding = client.dispatchAction("workers", "run", {})
+  await clock.advance(1_000)
+  expect(pressed()).toEqual([])
+  peer.publish({ status: "ready", settings, snapshot: { ...snapshot("workers"), revision: 2 } })
+  await clock.advance(2_000)
+  await riding
+  expect(pressed()).toEqual(["actions.workers.run:{\"invocationId\":\"inv\"}"])
   await client.stop()
 })
 
@@ -126,8 +151,9 @@ test("a peer HOME says is updating keeps its rows under HOME's words, and a pres
   const pressed = () => peer.calls.filter(call => call !== "sessions.archived:{}" && call !== "sessions.transcript:{\"id\":\"workers-session\"}")
   expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
   const away = client.dispatchAction("workers", "run", {})
+  const gaveUp = away.then(() => null, (error: unknown) => error)
   await clock.advance(UNREACHABLE_AFTER_MS)
-  await expect(away).rejects.toThrow(new SustainedAway("dev-brian is updating to alpha.86"))
+  expect(await gaveUp).toMatchObject({ name: "SustainedAway", message: "dev-brian is updating to alpha.86" })
   expect(pressed()).toEqual([])
   await client.chat.transcript("workers-session")
   peer.publish({ status: "unavailable", settings, snapshot: snapshot("workers"), issue: { code: "daemon-unavailable", message: "restarting" } })
@@ -328,7 +354,8 @@ test("retiring a source aborts its pending heartbeat catalog callback before it 
 test("home plus two peers survive a cold reopen with home off and no peer falls back to home", async () => {
   const home = source(snapshot("tunnels")), p = source(snapshot("p-station")), q = source(snapshot("q-station"))
   home.publish({ status: "unavailable", settings, snapshot: snapshot("tunnels"), issue: { code: "daemon-unavailable", message: "Mac is off" } })
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer-p", client: p.client }, { machineId: "peer-q", client: q.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
+  const { clock, rideOut } = ridingOut()
+  const client = createInstallationTendClient({ rideOut, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer-p", client: p.client }, { machineId: "peer-q", client: q.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
   await client.start()
   expect(client.getState().status).toBe("ready")
   expect(client.getState().snapshot?.stations.map(station => station.id)).toEqual(["tunnels", "p-station", "q-station"])
@@ -342,7 +369,10 @@ test("home plus two peers survive a cold reopen with home off and no peer falls 
   expect(home.calls.filter(call => call.includes("q-station"))).toEqual([])
   p.publish({ status: "unavailable", settings, snapshot: snapshot("p-station"), issue: { code: "device-unpaired", message: "revoked" } })
   expect(client.getState().snapshot?.stations.find(station => station.id === "p-station")?.frame?.kind).toBe("reconnecting")
-  await expect(client.dispatchAction("p-station", "run", {})).rejects.toThrow("unavailable")
+  const away = client.dispatchAction("p-station", "run", {})
+  const gaveUp = away.then(() => null, (error: unknown) => error)
+  await clock.advance(UNREACHABLE_AFTER_MS)
+  expect(await gaveUp).toMatchObject({ name: "SustainedAway", message: 'The machine "peer-p" is unavailable.' })
   expect(home.calls.filter(call => call.includes("p-station"))).toEqual([])
   expect(q.calls.filter(call => call.includes("p-station"))).toEqual([])
   await client.stop()
