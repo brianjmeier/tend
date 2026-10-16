@@ -22,7 +22,6 @@ import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startStationHosting } from "../stations/station-hosting"
 import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/station-view-surface"
 import { createProgramPreflight } from "../stations/program-preflight"
-import { createVersionProbeRunner } from "../stations/program-preflight-runner"
 import { shellLaunchPath } from "./shell-launch-path"
 import { repairStation } from "../stations/station-repair"
 import { createStationLoadService } from "../stations/station-load"
@@ -272,7 +271,6 @@ const runCarryStep: CarryRunner = async ({ command, cwd, environment, signal }) 
   return { exitCode, stderr }
 }
 
-const LAUNCH_PATH_TIMEOUT_MS = 10_000
 const lockPath = `${socketPath}.lock`
 const stateDirectory = (() => {
   const value = argumentValue("--state-directory")
@@ -339,9 +337,12 @@ const boot = bootDaemonWithRollback({
     runtime.checkpoint()
     const stamp = createBootStamps({ clock: realClock, log: daemonLog })
     const launchPathAnswer = shellLaunchPath({
-      shell: process.env.SHELL ?? userInfo().shell ?? undefined,
+      scope: runtime.scope("services"),
+      shell: process.env.SHELL || userInfo().shell || undefined,
       inherited: process.env.PATH,
-      run: createVersionProbeRunner({ timers: realTimers, environment: process.env, timeoutMs: LAUNCH_PATH_TIMEOUT_MS }).run,
+      spawn: (argv) => Bun.spawn(argv, { env: process.env, stdin: "ignore", stdout: "pipe", stderr: "ignore", detached: true }),
+      groupSignals: hostProcessGroupSignals,
+      timers: realTimers,
       report: daemonReport,
     })
     const artifactGeneration =
@@ -414,7 +415,7 @@ const boot = bootDaemonWithRollback({
       stationVersionOf,
     })
     const launchPath = await launchPathAnswer
-    const launchEnvironment = { ...process.env, ...(launchPath === undefined ? {} : { PATH: launchPath }) }
+    const launchEnvironment = { ...process.env, PATH: launchPath }
     stamp("launch PATH read")
     const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), environment: launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     stamp("grants and agent accounts opened")
@@ -429,7 +430,7 @@ const boot = bootDaemonWithRollback({
       socketPath,
       machineId,
       programAdapterBinDirectory: programAdapters.binDirectory,
-      ...(launchPath === undefined ? {} : { inheritedPath: launchPath }),
+      inheritedPath: launchPath,
     })
 
     const machineFiles = createMachineFileStore({ timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(),

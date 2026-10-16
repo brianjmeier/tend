@@ -1,13 +1,16 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { chmod, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import { createVersionProbeRunner } from "../stations/program-preflight-runner"
+import { hostProcessGroupSignals } from "../conversations/process-groups"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { temporaryDirectories } from "../test-support/temporary-directories"
-import { shellLaunchPath } from "./shell-launch-path"
+import { LAUNCH_PATH_BUDGET_MS, shellLaunchPath } from "./shell-launch-path"
 
 const temporary = temporaryDirectories()
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+afterEach(async () => { await Promise.all(runtimes.splice(0).map((runtime) => runtime.dispose())) })
 
 const DAEMON_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
@@ -19,7 +22,22 @@ const personShell = async (body: string): Promise<string> => {
   return shell
 }
 
-const realRun = createVersionProbeRunner({ timers: testClock({ startsAt: 0 }), environment: { PATH: DAEMON_PATH } }).run
+const launchPathOf = (shell: string | undefined) => {
+  const runtime = createDaemonRuntime()
+  runtimes.push(runtime)
+  const clock = testClock({ startsAt: 0 })
+  const reports: string[] = []
+  const answer = shellLaunchPath({
+    scope: runtime.scope("services"),
+    shell,
+    inherited: DAEMON_PATH,
+    spawn: (argv) => Bun.spawn(argv, { env: { PATH: DAEMON_PATH }, stdin: "ignore", stdout: "pipe", stderr: "ignore", detached: true }),
+    groupSignals: hostProcessGroupSignals,
+    timers: clock.timers,
+    report: (message) => reports.push(message),
+  })
+  return { answer, reports, clock, runtime }
+}
 
 describe("the launch PATH a daemon hands its programs", () => {
   test("a program only the person's interactive login shell finds is on it, ahead of the daemon's own directories", async () => {
@@ -28,41 +46,62 @@ describe("the launch PATH a daemon hands its programs", () => {
       `[ "$1" = "-ilc" ] || exit 9`,
       `PATH=/Users/person/.local/bin:/usr/bin:/bin /bin/sh -c "$2"`,
     ].join("\n"))
-    const reports: string[] = []
+    const { answer, reports } = launchPathOf(shell)
 
-    const path = await shellLaunchPath({ shell, inherited: DAEMON_PATH, run: realRun, report: (message) => reports.push(message) })
-
-    expect(path).toBe("/Users/person/.local/bin:/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin")
+    expect(await answer).toBe("/Users/person/.local/bin:/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin")
     expect(reports).toEqual([])
+  })
+
+  test("a shell whose startup leaves something running on its output still answers at once", async () => {
+    const shell = await personShell([
+      `sleep 30 &`,
+      `PATH=/Users/person/.local/bin /bin/sh -c "$2"`,
+    ].join("\n"))
+    const { answer, reports } = launchPathOf(shell)
+
+    expect(await answer).toBe(`/Users/person/.local/bin:${DAEMON_PATH}`)
+    expect(reports).toEqual([])
+  })
+
+  test("a shell that hangs is given up on after its budget and leaves the daemon's own", async () => {
+    const shell = await personShell("exec sleep 30")
+    const { answer, reports, clock } = launchPathOf(shell)
+
+    await clock.whenPending((pending) => pending.length > 0)
+    await clock.advance(LAUNCH_PATH_BUDGET_MS)
+
+    expect(await answer).toBe(DAEMON_PATH)
+    expect(reports).toEqual([`[tend] ${shell} did not tell the launch PATH within ${LAUNCH_PATH_BUDGET_MS} ms; programs launch on the daemon's own PATH.`])
+  })
+
+  test("a daemon stopping while the shell hangs stops waiting for it", async () => {
+    const shell = await personShell("exec sleep 30")
+    const { answer, runtime } = launchPathOf(shell)
+
+    await runtime.dispose()
+
+    expect(await answer).toBe(DAEMON_PATH)
   })
 
   test("a shell that answers no PATH leaves the daemon's own and says why", async () => {
     const shell = await personShell("exit 1")
-    const reports: string[] = []
+    const { answer, reports } = launchPathOf(shell)
 
-    const path = await shellLaunchPath({ shell, inherited: DAEMON_PATH, run: realRun, report: (message) => reports.push(message) })
-
-    expect(path).toBe(DAEMON_PATH)
+    expect(await answer).toBe(DAEMON_PATH)
     expect(reports).toEqual([`[tend] ${shell} answered no PATH; programs launch on the daemon's own PATH.`])
   })
 
-  test("a shell that cannot run leaves the daemon's own and says why", async () => {
-    const reports: string[] = []
+  test("a shell that cannot start leaves the daemon's own and says why", async () => {
+    const shell = join(await temporary.create("tend-shell-launch-path-"), "missing-shell")
+    const { answer, reports } = launchPathOf(shell)
 
-    const path = await shellLaunchPath({
-      shell: "/bin/zsh",
-      inherited: DAEMON_PATH,
-      run: () => Promise.reject(new Error("The version probe timed out after 10000 ms.")),
-      report: (message) => reports.push(message),
-    })
-
-    expect(path).toBe(DAEMON_PATH)
-    expect(reports).toEqual(["[tend] /bin/zsh could not tell the launch PATH; programs launch on the daemon's own PATH."])
+    expect(await answer).toBe(DAEMON_PATH)
+    expect(reports).toEqual([`[tend] ${shell} could not start; programs launch on the daemon's own PATH.`])
   })
 
   test("with no shell named the daemon's own stands", async () => {
-    const path = await shellLaunchPath({ shell: undefined, inherited: DAEMON_PATH, run: () => Promise.reject(new Error("never run")), report: () => {} })
+    const { answer } = launchPathOf(undefined)
 
-    expect(path).toBe(DAEMON_PATH)
+    expect(await answer).toBe(DAEMON_PATH)
   })
 })
