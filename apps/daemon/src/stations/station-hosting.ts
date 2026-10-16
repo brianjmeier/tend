@@ -112,6 +112,7 @@ import {
   stationAgentCallableActions,
   parseEvery,
   settingsOf,
+  SettingsRefusal,
   type ActionCaller,
   type ActionAgentChoice,
   type AgentProgram,
@@ -1444,7 +1445,6 @@ export const startStationHosting = (options: {
     machineId === "local" && config.machine.transport === "ssh"
 
   const evaluate = async (state: DirectoryState, fingerprint: string) => {
-    let declared: StationConfig | undefined
     try {
       const bundle = await buildStationBundle({ timers: timers,
         ...discovery,
@@ -1452,7 +1452,6 @@ export const startStationHosting = (options: {
         directoryName: state.name,
         stateDirectory,
       })
-      declared = bundle.config
       const file = await readStationSettingsFile(state.directory, state.name)
       const admitted = admitStationSettings(bundle.config, file.values, state.name)
       const config = admitted.config
@@ -1488,7 +1487,7 @@ export const startStationHosting = (options: {
       const failed = reloadFailureOf(fingerprint, error)
       state.failed = state.fingerprint === undefined ? failed : { ...failed, whole: state.fingerprint.whole }
       state.evaluated = undefined
-      state.refusedSettings = failed.cause === "settings" ? declared?.settings : undefined
+      state.refusedSettings = error instanceof SettingsRefusal ? error.settings : undefined
     }
   }
 

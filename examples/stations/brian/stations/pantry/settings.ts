@@ -20,6 +20,6 @@ export const pantryCarriesOf = (settings: PantrySettings): CarriedTreeDeclaratio
 
 export const poolSettingsOf = (settings: PantrySettings): PoolSettings => {
 	const cap = Number(settings.maxInstances);
-	if (!Number.isSafeInteger(cap) || cap < 1 || cap > 99) throw new SettingsRefusal(`Pantry's most databases running at once is a whole number from 1 to 99 — got ${JSON.stringify(settings.maxInstances)}.`);
+	if (!Number.isSafeInteger(cap) || cap < 1 || cap > 99) throw new SettingsRefusal(`Pantry's most databases running at once is a whole number from 1 to 99 — got ${JSON.stringify(settings.maxInstances)}.`, PANTRY_SETTINGS);
 	return { ...DEFAULT_POOL_SETTINGS, maxInstances: cap };
 };

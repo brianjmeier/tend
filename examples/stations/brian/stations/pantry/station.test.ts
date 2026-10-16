@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { SettingsRefusal } from "tend";
 
 import { DEFAULT_EXCLUDED } from "./kinds/supabase";
-import { pantrySettingsOf, poolSettingsOf } from "./settings";
+import { PANTRY_SETTINGS, pantrySettingsOf, poolSettingsOf } from "./settings";
 import { createPantryStation } from "./station";
 import { subtitleOf, type DrawnInstance } from "./view";
 
@@ -23,9 +23,16 @@ test("a Pantry configured with only its machine and setup caps at 15 and exclude
 	expect(station.actions?.releaseLease).toMatchObject({ access: "user" });
 });
 
-test("a cap that is not a whole number from 1 to 99 is a settings refusal when the station loads", () => {
-	expect(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "0" }))).toThrow(SettingsRefusal);
-	expect(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "0" }))).toThrow("a whole number from 1 to 99");
+const refusalOf = (work: () => unknown): unknown => {
+	try { work(); } catch (error) { return error; }
+	throw new Error("expected a refusal");
+};
+
+test("a cap that is not a whole number from 1 to 99 is a settings refusal carrying Pantry's settings, so Configure offers them even on a first load", () => {
+	const refusal = refusalOf(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "0" })));
+	expect(refusal).toBeInstanceOf(SettingsRefusal);
+	expect((refusal as SettingsRefusal).settings).toBe(PANTRY_SETTINGS);
+	expect((refusal as SettingsRefusal).message).toContain("a whole number from 1 to 99");
 	expect(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "lots" }))).toThrow("a whole number from 1 to 99");
 	expect(poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "4" })).maxInstances).toBe(4);
 });

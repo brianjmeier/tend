@@ -1,4 +1,3 @@
-import { SettingsRefusal } from "tend";
 
 export type ManagedRepositories = Readonly<
 	Record<string, Readonly<{ origin: string; defaultBranch: string }>>
@@ -28,7 +27,7 @@ export const managedRepositoryOf = (
 	catalog: ManagedRepositories,
 ): ManagedRepository => {
 	if (!isManagedRepository(value, catalog)) {
-		throw new SettingsRefusal(`${where} must be one of: ${Object.keys(catalog).join(", ")}.`);
+		throw new Error(`${where} must be one of: ${Object.keys(catalog).join(", ")}.`);
 	}
 	return value;
 };

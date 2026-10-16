@@ -7,7 +7,7 @@ import {
   settingsOf,
   type StationConfig,
 } from "../../../../packages/tend/src/index"
-import { SettingsRefusal } from "../../../../packages/tend/src/settings"
+import { SettingsRefusal, unreadableSettings } from "../../../../packages/tend/src/settings"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 
 export const stationSettingsFilename = "settings.json"
@@ -40,7 +40,7 @@ export const parseStationSettings = (text: string, name: string): unknown => {
   try {
     return JSON.parse(text) as unknown
   } catch (error) {
-    throw new SettingsRefusal(
+    return unreadableSettings(
       `The settings file of "${name}" is not valid JSON: ${messageOf(error)}.`,
     )
   }

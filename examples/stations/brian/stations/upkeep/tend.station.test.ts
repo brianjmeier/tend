@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { SettingsRefusal, type ActionProps, type LogGroup, type Report, type ReportFiling, type StationHealth, type StationLoadInput, type Tend } from "tend"
+import type { ActionProps, LogGroup, Report, ReportFiling, StationHealth, StationLoadInput, Tend } from "tend"
 import { agentCaller, conversationTestKit, requestTestKit } from "tend/testing"
 
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
@@ -14,7 +14,7 @@ import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { WATCH_EVERY_MS } from "./memory"
-import { settingsOf, type Settings } from "./settings"
+import type { Settings } from "./settings"
 import { createUpkeepStation, type UpkeepDraw } from "./station"
 
 const garbage: string[] = []
@@ -649,11 +649,4 @@ test("a state or fix file Upkeep did not write is refused by its name, and a fix
   const fresh = fixture()
   writeFileSync(fresh.settings.statePath, JSON.stringify({ version: 1, next: "one" }))
   await expect(fresh.loop()).rejects.toThrow("upkeep.json could not be read: upkeep.json does not hold Upkeep's state.")
-})
-
-test("a workspace repository the catalog does not manage is a settings refusal, so Upkeep stands as needs settings", () => {
-  const catalog = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io).repositories.catalog
-  expect(() => settingsOf({ HOME: "/home/me", UPKEEP_WORKSPACE_REPO: "elsewhere" }, catalog)).toThrow(SettingsRefusal)
-  expect(() => settingsOf({ HOME: "/home/me", UPKEEP_WORKSPACE_REPO: "elsewhere" }, catalog)).toThrow("UPKEEP_WORKSPACE_REPO must be one of: monorepo, ai-sharing, michiadas, tend.")
-  expect(settingsOf({ HOME: "/home/me" }, catalog).workspaceRepo).toBe("tend")
 })

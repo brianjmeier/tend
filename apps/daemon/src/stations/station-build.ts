@@ -16,6 +16,7 @@ import { withDeadline } from "../runtime/deadline"
 import { invokeStationDiscoveryWorker } from "./station-discovery-worker-dispatch"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
 import { parseStationSettings, stationSettingsFilename } from "./station-settings"
+import { UNREADABLE_SETTINGS_KEY, unreadableReasonOf } from "../../../../packages/tend/src/settings"
 
 const TEND_SDK_SYMBOL_KEY = "tend.sdk"
 Reflect.set(globalThis, Symbol.for(TEND_SDK_SYMBOL_KEY), tendSdk)
@@ -61,7 +62,11 @@ export const settingsModuleSource = (
   name: string,
 ): string => {
   if (text === undefined) return "export default {}"
-  return `export default ${JSON.stringify(parseStationSettings(text, name))}`
+  const values = parseStationSettings(text, name)
+  const unreadable = unreadableReasonOf(values)
+  return unreadable === undefined
+    ? `export default ${JSON.stringify(values)}`
+    : `export default { [Symbol.for(${JSON.stringify(UNREADABLE_SETTINGS_KEY)})]: ${JSON.stringify(unreadable)} }`
 }
 
 const settingsModuleSourceFor = async (entryPath: string): Promise<string> => {

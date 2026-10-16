@@ -31,6 +31,11 @@ const config = (extra: Partial<StationConfig> = {}): StationConfig => ({
   ...extra,
 })
 
+const refusalOf = (work: () => unknown): unknown => {
+  try { work() } catch (error) { return error }
+  throw new Error("expected a refusal")
+}
+
 const withDirectory = async (
   run: (directory: string) => Promise<void>,
 ): Promise<void> => {
@@ -62,12 +67,15 @@ describe("reading a station's settings file", () => {
     })
   })
 
-  test("an unreadable file refuses in the station's own sentence", async () => {
+  test("an unreadable file is admitted against the station's settings as a refusal in the station's own sentence", async () => {
     await withDirectory(async (directory) => {
       await writeFile(join(directory, "settings.json"), "{ nope")
-      await expect(readStationSettingsFile(directory, "alpha")).rejects.toThrow(
+      const file = await readStationSettingsFile(directory, "alpha")
+      const settings = { login: setting.text({ title: "Login" }) }
+      expect(() => admitStationSettings(config({ settings }), file.values, "alpha")).toThrow(
         /^The settings file of "alpha" is not valid JSON: .+\.$/,
       )
+      expect(failureCauseOf(refusalOf(() => admitStationSettings(config({ settings }), file.values, "alpha")))).toBe("settings")
     })
   })
 })
@@ -121,11 +129,6 @@ describe("admitting a station's settings", () => {
 })
 
 describe("a failure's cause", () => {
-  const refusalOf = (work: () => unknown): unknown => {
-    try { work() } catch (error) { return error }
-    throw new Error("expected a refusal")
-  }
-
   test("is settings for what the settings refused, and code for anything a station's code throws, whatever its words", () => {
     const schema = config({ settings: { login: setting.text({ title: "Login" }) } })
     expect(failureCauseOf(refusalOf(() => admitStationSettings(schema, {}, "alpha")))).toBe("settings")

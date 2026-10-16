@@ -6,12 +6,13 @@ import {
   resolveStationMachine,
   setting,
   settingsOf,
+  SettingsRefusal,
   ssh,
   type SettingsOf,
   type SettingsSchema,
   type Terminal,
 } from "./index"
-import { isSettingsSchema } from "./settings"
+import { isSettingsSchema, unreadableReasonOf, unreadableSettings } from "./settings"
 
 const fakeTerminal = (): Terminal => ({
   id: "fake",
@@ -113,6 +114,25 @@ describe("settingsOf", () => {
     expect(() => settingsOf(workersSchema, { repositories: [] }, "workers")).toThrow(
       'The setting "login" of "workers" is not set — enter it in Settings › Stations or in workers/settings.json.',
     )
+  })
+
+  test("every refusal carries the settings it judged against, so Configure can offer them", () => {
+    const refusalOf = (values: unknown): unknown => {
+      try { settingsOf(workersSchema, values, "workers") } catch (error) { return error }
+      throw new Error("expected a refusal")
+    }
+    for (const values of [[], { untracked: true }, { repositories: [] }, { login: 5, repositories: [] }, unreadableSettings("unreadable")]) {
+      expect(refusalOf(values)).toBeInstanceOf(SettingsRefusal)
+      expect((refusalOf(values) as SettingsRefusal).settings).toBe(workersSchema)
+    }
+  })
+
+  test("values that could not be read are refused in the words they carry", () => {
+    expect(() => settingsOf(workersSchema, unreadableSettings('The settings file of "workers" is not valid JSON: oops.'), "workers")).toThrow(
+      'The settings file of "workers" is not valid JSON: oops.',
+    )
+    expect(unreadableReasonOf(unreadableSettings("why"))).toBe("why")
+    expect(unreadableReasonOf({})).toBeUndefined()
   })
 
   test("a wrong type is refused, naming the setting", () => {

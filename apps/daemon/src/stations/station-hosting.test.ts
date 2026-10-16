@@ -7074,14 +7074,16 @@ export default defineStation({
     expect(host.stations()[0]!.needsSetup).toBeUndefined()
   })
 
+  const topLevelSettingsSource = (settings: string, check: string) =>
+    settingsSource("alpha", "Alpha", settings)
+      .replace('import { defineStation, local, setting, type Terminal } from "tend"', `import { defineStation, local, setting, settingsOf, SettingsRefusal, type Terminal } from "tend"\nimport values from "tend/settings"\nconst SETTINGS = { ${settings} }`)
+      .replace("export default defineStation({", `const admitted = settingsOf(SETTINGS, values, "alpha")\n${check}\nexport default defineStation({`)
   const checkedSettingsSource = (refusal: string) =>
-    settingsSource("alpha", "Alpha", 'cap: setting.text({ title: "Cap", default: "5" })')
-      .replace('import { defineStation, local, setting, type Terminal } from "tend"', 'import { defineStation, local, setting, settingsOf, SettingsRefusal, type Terminal } from "tend"\nimport values from "tend/settings"')
-      .replace("export default defineStation({", `const cap = Number(settingsOf({ cap: setting.text({ title: "Cap", default: "5" }) }, values, "alpha").cap)\nif (!Number.isSafeInteger(cap) || cap < 1 || cap > 9) throw ${refusal}\nexport default defineStation({`)
+    topLevelSettingsSource('cap: setting.text({ title: "Cap", default: "5" })', `const cap = Number(admitted.cap)\nif (!Number.isSafeInteger(cap) || cap < 1 || cap > 9) throw ${refusal}`)
 
   test("a station whose own settings check throws SettingsRefusal from tend wears settings-refused and stands as needs setup, so Configure fixes it", async () => {
     const { stationsRoot, writer, host } = await openWorld()
-    await writeStationDirectory(stationsRoot, "alpha", checkedSettingsSource('new SettingsRefusal(`Alpha\'s cap is a whole number from 1 to 9 — got ${JSON.stringify(cap)}.`)'))
+    await writeStationDirectory(stationsRoot, "alpha", checkedSettingsSource('new SettingsRefusal(`Alpha\'s cap is a whole number from 1 to 9 — got ${JSON.stringify(cap)}.`, SETTINGS)'))
     await host.tick()
     expect(stationsOf(writer)[0].conditions).toEqual([])
 
@@ -7110,6 +7112,51 @@ export default defineStation({
     expect(host.stations()[0]!.needsSetup).toBeUndefined()
   })
 
+  test("a station whose own settings check refuses on its very first load still offers its settings to Configure", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    await writeStationDirectory(stationsRoot, "alpha", checkedSettingsSource('new SettingsRefusal(`Alpha\'s cap is a whole number from 1 to 9 — got ${JSON.stringify(cap)}.`, SETTINGS)'))
+    await writeSettings(stationsRoot, "alpha", { cap: "0" })
+    await host.tick()
+
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "settings-refused", detail: "Alpha's cap is a whole number from 1 to 9 — got 0." }])
+    expect(host.stations()[0]!.settings?.schema).toEqual({ cap: { kind: "text", title: "Cap", default: "5" } })
+
+    await host.configureStation("alpha", { cap: "3" })
+    await host.tick()
+    expect(stationsOf(writer)[0].conditions).toEqual([])
+    expect(host.stations()[0]!.settings?.values).toEqual({ cap: "3" })
+  })
+
+  test("a station whose top level reads a required setting that is not set offers its settings to Configure on its very first load", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    await writeStationDirectory(stationsRoot, "alpha", topLevelSettingsSource('login: setting.text({ title: "Login" })', "void admitted"))
+    await host.tick()
+
+    const refusal = 'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "settings-refused", detail: refusal }])
+    expect(host.stations()[0]!.needsSetup).toBe(refusal)
+    expect(host.stations()[0]!.settings?.schema).toEqual({ login: { kind: "text", title: "Login" } })
+
+    await host.configureStation("alpha", { login: "me" })
+    await host.tick()
+    expect(stationsOf(writer)[0].conditions).toEqual([])
+    expect(host.stations()[0]!.needsSetup).toBeUndefined()
+  })
+
+  test("a settings file that is not JSON on a station's very first load, read at its top level, is refused in those words and still offers its settings to Configure", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    await writeStationDirectory(stationsRoot, "alpha", topLevelSettingsSource('login: setting.text({ title: "Login" })', "void admitted"))
+    await writeFile(join(stationsRoot, "alpha", "settings.json"), "{ login")
+    await host.tick()
+
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "settings-refused", detail: expect.stringContaining('The settings file of "alpha" is not valid JSON') }])
+    expect(host.stations()[0]!.settings?.schema).toEqual({ login: { kind: "text", title: "Login" } })
+
+    await host.configureStation("alpha", { login: "me" })
+    await host.tick()
+    expect(stationsOf(writer)[0].conditions).toEqual([])
+  })
+
   test("a settings file that is not JSON is a settings refusal, and stands as needs setup", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     await writeStationDirectory(stationsRoot, "alpha", settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login" })'))
@@ -7118,6 +7165,7 @@ export default defineStation({
 
     expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "settings-refused", detail: expect.stringContaining('The settings file of "alpha" is not valid JSON') }])
     expect(host.stations()[0]!.needsSetup).toContain('The settings file of "alpha" is not valid JSON')
+    expect(host.stations()[0]!.settings?.schema).toEqual({ login: { kind: "text", title: "Login" } })
   })
 
   test("the file's values reach the handle as tend.settings", async () => {

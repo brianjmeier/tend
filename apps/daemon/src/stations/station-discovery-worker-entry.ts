@@ -4,7 +4,6 @@ import { dirname, isAbsolute } from "node:path"
 import { buildStationSourceInProcess } from "./station-build"
 import { buildCapturedStationSourceInProcess } from "./station-source-build"
 import { CapturedSourceBuildFailure } from "./station-discovery-worker-protocol"
-import { failureCauseOf } from "./station-settings"
 import { decodeCapturedStationSource } from "./station-source-snapshot"
 import {
   collectStationTransferSnapshotInProcess,
@@ -117,8 +116,8 @@ export const runStationDiscoveryWorker = async (
     }
   } catch (error) {
     response = error instanceof CapturedSourceBuildFailure
-      ? { ok: false, message: messageOf(error), cause: "code", terminal: true }
-      : { ok: false, message: messageOf(error), cause: failureCauseOf(error) }
+      ? { ok: false, message: messageOf(error), terminal: true }
+      : { ok: false, message: messageOf(error) }
   }
   if (!response.ok) {
     console.error(`[tend] station discovery worker: ${response.message}`)
