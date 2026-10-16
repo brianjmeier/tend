@@ -1,7 +1,7 @@
 import type { DotState, StationPresenter } from "tend/kit"
 
 import type { Phase } from "./memory"
-import type { DrawnWatcher, UpkeepDraw } from "./view"
+import type { DrawnWatcher, StationPhase, UpkeepDraw } from "./view"
 
 export const PHASE_DOT: Readonly<Record<Phase, DotState>> = {
   ready: "needs",
@@ -19,6 +19,19 @@ export const PHASE_WORD: Readonly<Record<Phase, string>> = {
   building: "Building",
   done: "Done",
   dismissed: "Not a Tend problem",
+}
+
+export type StationPress = "fix" | "letGo"
+
+export const STATION_PHASE: Readonly<Record<StationPhase, { word: string; dot: DotState; presses: readonly StationPress[] }>> = {
+  failing: { word: "Failing", dot: "needs", presses: ["fix"] },
+  "needs-you": { word: "Needs you", dot: "needs", presses: ["letGo"] },
+  "failed-again": { word: "Failed again · fixer told", dot: "working", presses: ["letGo"] },
+  fixing: { word: "Fixing", dot: "working", presses: ["letGo"] },
+  waiting: { word: "Landed · waiting for its reload", dot: "working", presses: [] },
+  watching: { word: "Landed · watching it run", dot: "working", presses: [] },
+  healthy: { word: "Healthy", dot: "settled", presses: [] },
+  "let-go": { word: "Let go", dot: "gone", presses: [] },
 }
 
 const minutesAgo = (at: string, now: number): string => {

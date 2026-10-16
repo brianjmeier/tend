@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Banner, controlKey, cx, FOCUS_RING, Press, type RegionProps, StateWord, useControls } from "tend/kit";
 
-import { PHASE_DOT, PHASE_WORD } from "./presentation";
-import type { DrawnCase } from "./view";
+import { PHASE_DOT, PHASE_WORD, STATION_PHASE } from "./presentation";
+import type { DrawnCase, DrawnStation } from "./view";
 
 const LABEL = "text-meta font-medium text-muted";
 
@@ -80,6 +80,37 @@ export function ReportHead({ drawn, dispatch, back }: { readonly drawn: DrawnCas
 			)}
 			{drawn.outcome.kind === "dismissed" ? <p className="m-0 text-ui text-muted">Not a Tend problem, said {drawn.outcome.by === "you" ? "you" : "the uplifter"}: {drawn.outcome.reason}</p> : null}
 			<Decisions drawn={drawn} dispatch={dispatch} />
+		</div>
+	);
+}
+
+export function FixHead({ row, dispatch, back }: { readonly row: DrawnStation; readonly dispatch: RegionProps["dispatch"]; readonly back: () => void }) {
+	const controls = useControls(dispatch);
+	const letGoKey = controlKey("letGo", row.key);
+	const phase = STATION_PHASE[row.phase];
+	const failure = controls.state(letGoKey).failure;
+	return (
+		<div data-fix-head={row.key} className="mx-auto flex w-[800px] max-w-full flex-col gap-3 px-5 pb-4 pt-[18px]">
+			<nav aria-label="Where you are" className="flex items-center gap-1 text-meta text-muted">
+				<Press kind="quiet" size="sm" icon="back" onClick={back}>Upkeep</Press>
+				<span aria-hidden="true">›</span>
+				<span className="font-mono text-fact">{row.fix}</span>
+			</nav>
+			<div className="flex flex-col gap-1">
+				<StateWord state={phase.dot}>{row.fix} · {phase.word}</StateWord>
+				<h1 className="m-0 text-pane-title font-semibold text-ink">Fix {row.title} on {row.machine}</h1>
+				<span className="text-meta text-muted">{row.meta}</span>
+			</div>
+			<dl data-failure="" className="m-0 grid gap-1.5 [grid-template-columns:84px_minmax(0,1fr)]">
+				<dt className={LABEL}>Failed with</dt><dd className="m-0 font-mono text-fact text-ink">{row.failure.kind}</dd>
+				<dt className={LABEL}>Tend said</dt><dd className="m-0"><pre className="m-0 max-h-[160px] overflow-auto whitespace-pre-wrap font-mono text-fact text-ink">{row.failure.detail}</pre></dd>
+			</dl>
+			{phase.presses.includes("letGo") && row.fix !== null ? (
+				<div className="flex flex-wrap items-center gap-2">
+					<Press kind="quiet" size="sm" icon="x" busy={controls.state(letGoKey).busy === true} onClick={() => controls.run(letGoKey, "letGo", { fix: row.fix })}>Let it go</Press>
+				</div>
+			) : null}
+			{failure === undefined ? null : <Banner tone="lost">{failure}</Banner>}
 		</div>
 	);
 }

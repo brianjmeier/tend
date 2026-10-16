@@ -1,5 +1,6 @@
 import type { Report, ReportCall, ReportFiling, ReportListing } from "tend"
 
+import { isOpen, type FailingStation, type Failure, type Fix, type FixBook, type FixPhase } from "./fixes"
 import { pickId, reportOfCase, reportsOf, type AgentPick, type Case, type GroupSeen, type Outcome, type Phase, type Spec, type State } from "./memory"
 
 export type Source = "agent" | "you" | "log watcher" | "station"
@@ -39,7 +40,21 @@ export type DrawnPick = { id: string; label: string }
 
 export type DrawnAgents = { uplifters: readonly DrawnPick[]; watcher: DrawnPick; offered: readonly DrawnPick[] }
 
-export type UpkeepDraw = { tiers: readonly Tier[]; needs: number; agents: DrawnAgents; watcher: DrawnWatcher }
+export type StationPhase = "failing" | FixPhase
+
+export type DrawnStation = {
+  key: string
+  stationId: string
+  machine: string
+  title: string
+  phase: StationPhase
+  failure: Failure
+  fix: string | null
+  fixer: string | null
+  meta: string
+}
+
+export type UpkeepDraw = { tiers: readonly Tier[]; stations: readonly DrawnStation[]; needs: number; agents: DrawnAgents; watcher: DrawnWatcher }
 
 export const TIER_ORDER: readonly Phase[] = ["ready", "installing", "speccing", "building", "done", "dismissed"]
 
@@ -153,14 +168,62 @@ const factsOfCase = (held: Case, first: ReportFiling | null, report: Report | nu
 const filedBy = (listing: ReportListing, session: string | null): number =>
   session === null ? 0 : reportsOf(listing).filter((report) => report.filings.some((filing) => filing.by === "agent" && filing.session.id === session)).length
 
-export const drawOf = (state: State, listing: ReportListing, groups: readonly GroupSeen[], offered: readonly AgentPick[]): UpkeepDraw => {
+export const STATION_ORDER: readonly StationPhase[] = ["failing", "needs-you", "failed-again", "fixing", "waiting", "watching", "healthy", "let-go"]
+
+export const STATION_NEEDS: readonly StationPhase[] = ["failing", "needs-you"]
+
+const CLOSED_KEPT = 5
+
+const firstLineOf = (text: string): string => text.split("\n")[0]!
+
+const landingMeta = (fix: Fix): string[] => {
+  const landing = fix.landings.at(-1)
+  if (landing === undefined) return []
+  const recorded = landing.recorded.kind === "pushed" ? `pushed ${landing.recorded.commit.slice(0, 9)}` : `not pushed: ${landing.recorded.reason}`
+  return [`landed ${landing.sourceDigest.slice(0, 9)}`, recorded]
+}
+
+const fixRow = (fix: Fix): DrawnStation => ({
+  key: fix.id,
+  stationId: fix.stationId,
+  machine: fix.machine,
+  title: fix.title,
+  phase: fix.phase,
+  failure: fix.failure,
+  fix: fix.id,
+  fixer: fix.fixer,
+  meta: [fix.id, fix.machine, ...(fix.reason === null ? [firstLineOf(fix.failure.detail)] : [fix.reason]), ...landingMeta(fix)].join(" · "),
+})
+
+const failingRow = (failing: FailingStation): DrawnStation => ({
+  key: `${failing.machine}/${failing.station.stationId}`,
+  stationId: failing.station.stationId,
+  machine: failing.machine,
+  title: failing.station.title,
+  phase: "failing",
+  failure: failing.failure,
+  fix: null,
+  fixer: null,
+  meta: [failing.machine, firstLineOf(failing.failure.detail)].join(" · "),
+})
+
+export const stationRowsOf = (book: FixBook, failing: readonly FailingStation[]): readonly DrawnStation[] => {
+  const open = book.fixes.filter(isOpen)
+  const unfixed = failing.filter((candidate) => !open.some((fix) => fix.stationId === candidate.station.stationId && fix.machine === candidate.machine))
+  const closed = book.fixes.filter((fix) => !isOpen(fix)).slice(-CLOSED_KEPT)
+  const rows = [...unfixed.map(failingRow), ...[...open, ...closed].reverse().map(fixRow)]
+  return STATION_ORDER.flatMap((phase) => rows.filter((row) => row.phase === phase))
+}
+
+export const drawOf = (state: State, listing: ReportListing, groups: readonly GroupSeen[], offered: readonly AgentPick[], stations: readonly DrawnStation[]): UpkeepDraw => {
   const cases = state.cases.map((held) => drawnCase(held, listing, state.watcher.session, pickLabel(state.agents.watcher)))
   const tiers = TIER_ORDER
     .map((phase) => ({ phase, label: TIER_LABEL[phase], cases: cases.filter((drawn) => drawn.phase === phase).reverse() }))
     .filter((tier) => tier.cases.length > 0)
   return {
     tiers,
-    needs: cases.filter((drawn) => drawn.phase === "ready" || drawn.phase === "installing").length,
+    stations,
+    needs: cases.filter((drawn) => drawn.phase === "ready" || drawn.phase === "installing").length + stations.filter((row) => STATION_NEEDS.includes(row.phase)).length,
     agents: { uplifters: state.agents.uplifters.map(drawnPick), watcher: drawnPick(state.agents.watcher), offered: offered.map(drawnPick) },
     watcher: {
       on: state.watcher.on,
@@ -176,3 +239,6 @@ export const drawOf = (state: State, listing: ReportListing, groups: readonly Gr
 
 export const caseOfSession = (draw: UpkeepDraw, session: string): DrawnCase | null =>
   draw.tiers.flatMap((tier) => tier.cases).find((drawn) => drawn.uplifter === session) ?? null
+
+export const stationOfSession = (draw: UpkeepDraw, session: string): DrawnStation | null =>
+  draw.stations.find((row) => row.fixer === session) ?? null

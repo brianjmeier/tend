@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Banner, Chip, controlKey, cx, EmptyState, MenuButton, type MenuItem, Plate, Press, RegionActions, type RegionProps, StateDot, Switch, useControls, useNow } from "tend/kit";
 
-import { PHASE_DOT, watcherFactsOf, watcherLineOf } from "./presentation";
-import type { DrawnAgents, DrawnCase, DrawnPick, DrawnWatcher, Tier, UpkeepDraw } from "./view";
+import { PHASE_DOT, STATION_PHASE, watcherFactsOf, watcherLineOf } from "./presentation";
+import type { DrawnAgents, DrawnCase, DrawnPick, DrawnStation, DrawnWatcher, Tier, UpkeepDraw } from "./view";
 
 type Stage = RegionProps["stage"];
 
@@ -131,6 +131,70 @@ function CaseRow({ drawn, stage, dispatch }: { readonly drawn: DrawnCase; readon
 	);
 }
 
+function FixPress({ row, dispatch, stage }: { readonly row: DrawnStation; readonly dispatch: RegionProps["dispatch"]; readonly stage: Stage }) {
+	const [busy, setBusy] = useState(false);
+	const [failure, setFailure] = useState<string | null>(null);
+	const press = () => {
+		if (busy) return;
+		setBusy(true);
+		setFailure(null);
+		void dispatch("fix", { stationId: row.stationId, machine: row.machine }).then(
+			(answer) => {
+				setBusy(false);
+				stage.openSession?.((answer as { session: string }).session, "replace");
+			},
+			(reason: unknown) => {
+				setBusy(false);
+				setFailure(reason instanceof Error ? reason.message : "Upkeep refused, and did not say why.");
+			},
+		);
+	};
+	return (
+		<Press kind="primary" size="sm" icon="wrench" busy={busy} {...(failure === null ? {} : { title: failure })} onClick={press}>
+			Fix in Upkeep
+		</Press>
+	);
+}
+
+function StationRow({ row, stage, dispatch }: { readonly row: DrawnStation; readonly stage: Stage; readonly dispatch: RegionProps["dispatch"] }) {
+	const controls = useControls(dispatch);
+	const letGoKey = controlKey("letGo", row.key);
+	const phase = STATION_PHASE[row.phase];
+	const open = row.fixer === null || stage.openSession === undefined ? null : () => stage.openSession!(row.fixer!, "replace");
+	const failure = controls.state(letGoKey).failure;
+	return (
+		<div data-station-fix={row.key} data-phase={row.phase} className="border-b border-solid border-line">
+			<div className="flex items-center gap-1 pr-1">
+				<button
+					type="button"
+					disabled={open === null}
+					className={cx("grid min-h-[44px] w-full min-w-0 cursor-pointer appearance-none items-center gap-3 border-0 bg-transparent px-3 py-1.5 text-left [grid-template-columns:auto_minmax(0,1fr)] hover:bg-hover focus-visible:outline-accent", open === null && "cursor-default")}
+					onClick={() => open?.()}
+				>
+					<StateDot state={phase.dot} />
+					<span className="flex min-w-0 flex-col">
+						<span className="truncate text-row-title text-ink">{row.title} · {phase.word}</span>
+						<span className="truncate text-meta text-muted">{row.meta}</span>
+					</span>
+				</button>
+				{phase.presses.includes("fix") ? <FixPress row={row} dispatch={dispatch} stage={stage} /> : null}
+				{phase.presses.includes("letGo") && row.fix !== null ? <Press kind="quiet" size="sm" icon="x" busy={controls.state(letGoKey).busy === true} onClick={() => controls.run(letGoKey, "letGo", { fix: row.fix })}>Let it go</Press> : null}
+			</div>
+			{failure === undefined ? null : <Banner tone="lost">{failure}</Banner>}
+		</div>
+	);
+}
+
+function StationsBlock({ rows, stage, dispatch }: { readonly rows: readonly DrawnStation[]; readonly stage: Stage; readonly dispatch: RegionProps["dispatch"] }) {
+	if (rows.length === 0) return null;
+	return (
+		<section aria-label="Stations" data-upkeep-stations="">
+			<div className="sticky top-0 z-[1] bg-surface"><Plate label="Stations" count={rows.length} /></div>
+			{rows.map((row) => <StationRow key={row.key} row={row} stage={stage} dispatch={dispatch} />)}
+		</section>
+	);
+}
+
 function TierBlock({ tier, stage, dispatch }: { readonly tier: Tier; readonly stage: Stage; readonly dispatch: RegionProps["dispatch"] }) {
 	return (
 		<div data-tier={tier.phase}>
@@ -150,6 +214,7 @@ export default function UpkeepView({ draw, dispatch, stage }: RegionProps<Upkeep
 			</RegionActions>
 			<div data-upkeep-page="" className="px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0">
 				<WatcherStrip watcher={draw.watcher} agents={draw.agents} dispatch={dispatch} />
+				<StationsBlock rows={draw.stations} stage={stage} dispatch={dispatch} />
 				{draw.tiers.length === 0
 					? <EmptyState icon="wrench" verb={<ReportPress dispatch={dispatch} stage={stage} kind="primary" />}>No reports of problems with Tend</EmptyState>
 					: draw.tiers.map((tier) => <TierBlock key={tier.phase} tier={tier} stage={stage} dispatch={dispatch} />)}

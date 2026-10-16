@@ -44,6 +44,7 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 		goAhead: "Go ahead is the only gate before an uplifter builds and pushes to tend main: Brian's alone (ruling 2026-10-09)",
 		dismiss: "Not a Tend problem is Brian's word on a report; its uplifter closes one through notTend (ruling 2026-10-09)",
 		installed: "Installed says Brian ran the install the fix waits on; only he does that",
+		fix: "A fixer starts only when Brian presses Fix in Upkeep, never on its own (ruling 2026-10-15)",
 	},
 }
 

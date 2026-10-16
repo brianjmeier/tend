@@ -1,6 +1,9 @@
-import type { Report, ReportCall, ReportFiling } from "tend"
+import { join } from "node:path"
+import type { LogGroup, Report, ReportCall, ReportFiling, StationChange, StationChangeAuthor } from "tend"
 
+import { FIX_HOLD_MS, type Failure, type Fix } from "./fixes"
 import type { Case, GroupSeen } from "./memory"
+import type { Setup } from "./settings"
 
 const callLine = (call: ReportCall): string =>
   `- ${call.at} ${call.operation}${call.input === null ? "" : ` ${JSON.stringify(call.input)}`} → ${call.outcome}${call.answer === null ? "" : `: ${call.answer}`}`
@@ -105,3 +108,72 @@ export const groupsWords = (groups: readonly GroupSeen[]): string => [
     ...group.detail.map((line) => `     ${line}`),
   ]),
 ].join("\n")
+
+export type FixFacts = {
+  history: readonly StationChange[]
+  groups: readonly LogGroup[]
+}
+
+const failureLine = (failure: Failure): string => `${failure.kind} — ${failure.detail}`
+
+const authorOf = (author: StationChangeAuthor): string => {
+  if (author.kind === "user") return "Brian"
+  return `${author.kind} ${author.id}`
+}
+
+const changeLine = (change: StationChange): string => {
+  const files = [...change.files.added, ...change.files.changed, ...change.files.removed]
+  return `- ${change.at} · ${authorOf(change.author)} · ${change.subject}${files.length === 0 ? "" : ` (${files.join(", ")})`}`
+}
+
+const STATION_RULES = "https://github.com/brianjmeier/tend/blob/main/docs/agents/station-rules.md"
+
+export const testCommandOf = (setup: Setup, destinationName: string): string => `bun test ${join(setup.stations, destinationName)}`
+
+export const fixBrief = (fix: Fix, setup: Setup, facts: FixFacts): string => {
+  const inClone = join(setup.root, setup.stations, fix.destinationName)
+  return [
+    `${fix.id} · Fix ${fix.title} — ${fix.failure.kind} on ${fix.machine}`,
+    "",
+    "You are Upkeep's fixer, on Brian's Mac: a station failed and Brian asked you to fix it. Load the `uplifter` skill for how Brian works.",
+    "",
+    "## The failure",
+    "",
+    failureLine(fix.failure),
+    "",
+    "## Where the source is",
+    "",
+    `Your checkout is an isolated clone of ${setup.repository}. The station's source is ${inClone}; the live copy Tend runs is ${join(setup.checkout, inClone)}, and you never edit that one.`,
+    `It runs on ${fix.machine}; the Mac owns every station's source, and a fix landed here reaches ${fix.machine} by the ordinary sync.`,
+    "",
+    "## What changed lately",
+    "",
+    ...(facts.history.length === 0 ? ["No change is on record."] : [...facts.history.map(changeLine), "A failure that starts right after a change is usually that change."]),
+    ...(facts.groups.length === 0 ? [] : ["", "## Its trouble in the daemon's log", "", ...facts.groups.flatMap((group) => [`- ${group.kind} · ×${group.count} · ${group.message}`, ...group.detail.map((line) => `    ${line}`)])]),
+    "",
+    "## How to work",
+    "",
+    `- Read ${join(inClone, "README.md")} and how Brian's stations decide: ${STATION_RULES}.`,
+    `- Write the failing test first from the failure, then the fix. The tests run from ${setup.root}: \`${testCommandOf(setup, fix.destinationName)}\`.`,
+    `- Change only ${inClone}/. Its lib/ is this station's own copy: a cause in a lib other stations also copy goes in your summary as a follow-up, not into other stations.`,
+    "- Never touch ~/.config/tend/. Commit on a branch in your clone.",
+    "- When the tests pass, call Upkeep's `landFix` with a one-line summary. Upkeep runs the tests itself, lands the station through a guarded replace, commits only this station's files in the live checkout and pushes it. Or call `cannotFix` with the reason.",
+  ].join("\n")
+}
+
+export const failedAgainWords = (fix: Fix): string =>
+  `${fix.id}: your landing runs on ${fix.machine} and failed again: ${failureLine(fix.failure)}. Find why, fix it test-first in your clone, and call landFix again; or cannotFix with the reason.`
+
+export const stillFailingWords = (fix: Fix, failure: Failure): string =>
+  `${fix.id}: ${fix.title} on ${fix.machine} now fails with ${failureLine(failure)}.`
+
+export const healthyWords = (fix: Fix): string =>
+  `${fix.id}: ${fix.title} ran ${FIX_HOLD_MS / 60_000} minutes on ${fix.machine} on your landing with no failure. It is fixed; you can stop.`
+
+export const landedWords = (fix: Fix): string => {
+  const landing = fix.landings.at(-1)!
+  const recorded = landing.recorded.kind === "pushed"
+    ? `committed ${landing.recorded.commit.slice(0, 9)} in the live checkout and pushed main`
+    : `did not push: ${landing.recorded.reason}`
+  return `Landed ${landing.sourceDigest.slice(0, 12)} for ${fix.title}; Upkeep ${recorded}. It watches the station run on ${fix.machine} for ${FIX_HOLD_MS / 60_000} minutes and tells you if it fails again. Wait for its word.`
+}

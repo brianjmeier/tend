@@ -7,7 +7,7 @@ import { standKit } from "../../../../../packages/kit/test-support/render-on-clo
 
 import UpkeepView from "./region";
 import { Desk, present } from "./tend.view";
-import type { DrawnCase, DrawnWatcher, UpkeepDraw } from "./view";
+import type { DrawnCase, DrawnStation, DrawnWatcher, UpkeepDraw } from "./view";
 
 afterEach(() => { cleanup(); for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove(); });
 
@@ -44,7 +44,12 @@ const installing: DrawnCase = { ...ready, id: "R-13", title: "The fold reads as 
 const watching: DrawnWatcher = { on: true, session: "sess-luna", lastPassAt: "2026-10-09T11:58:00.000Z", filtered: 41, sent: 3, filed: 1,
 	groups: [{ key: "local\ngit", machine: "local", kind: "git", message: "fatal: not a git repository", count: 3, detail: [] }] };
 
-const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching): UpkeepDraw => ({
+const failingPrs: DrawnStation = { key: "brian@dev-brian/prs", stationId: "prs", machine: "brian@dev-brian", title: "Pull requests", phase: "failing",
+	failure: { kind: "stopped-after-failure", detail: "Stopped: its code failed again after a restart" }, fix: null, fixer: null, meta: "brian@dev-brian · Stopped: its code failed again after a restart" };
+const stuck: DrawnStation = { ...failingPrs, key: "F-2", stationId: "backlog", title: "Backlog", machine: "local", phase: "needs-you", fix: "F-2", fixer: "sess-fix-2", meta: "F-2 · local · The Linear token expired" };
+
+const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching, stations: readonly DrawnStation[] = []): UpkeepDraw => ({
+	stations,
 	tiers: [
 		{ phase: "ready" as const, label: "Needs your go-ahead", cases: cases.filter((drawn) => drawn.phase === "ready") },
 		{ phase: "installing" as const, label: "Needs your install", cases: cases.filter((drawn) => drawn.phase === "installing") },
@@ -141,6 +146,30 @@ describe("the Upkeep page", () => {
 		expect(view.getByRole("region", { name: "Log watcher" }).textContent).toContain("off: no logs are read, nothing is filed on its own");
 	});
 
+	test("a failing station offers Fix in Upkeep, which starts its fixer and opens it; a fix that needs Brian offers Let it go and opens its fixer", async () => {
+		const { view, happened } = mount(drawOf([], watching, [failingPrs, stuck]), { fix: "F-3", session: "sess-fix-3", open: { session: "sess-fix-3" } });
+		const section = view.getByRole("region", { name: "Stations" });
+		const failing = section.querySelector("[data-station-fix=\"brian@dev-brian/prs\"]") as HTMLElement;
+		expect(failing.textContent).toContain("Pull requests · Failing");
+		expect(failing.textContent).toContain("brian@dev-brian · Stopped: its code failed again after a restart");
+		expect(pressIn(failing, "Let it go")).toBeUndefined();
+		fireEvent.click(pressIn(failing, "Fix in Upkeep"));
+		await waitFor(() => expect(happened).toContainEqual({ kind: "sessionOpened", id: "sess-fix-3", how: "replace" }));
+		expect(dispatched(happened)).toEqual([{ action: "fix", input: { stationId: "prs", machine: "brian@dev-brian" } }]);
+		const needing = section.querySelector("[data-station-fix=\"F-2\"]") as HTMLElement;
+		expect(needing.textContent).toContain("Backlog · Needs you");
+		expect(pressIn(needing, "Fix in Upkeep")).toBeUndefined();
+		fireEvent.click(pressIn(needing, "Let it go"));
+		expect(dispatched(happened).at(-1)).toEqual({ action: "letGo", input: { fix: "F-2" } });
+		fireEvent.click(needing.querySelector("button") as HTMLButtonElement);
+		expect(happened.at(-1)).toEqual({ kind: "sessionOpened", id: "sess-fix-2", how: "replace" });
+	});
+
+	test("with nothing failing there is no Stations section", () => {
+		const { view } = mount(drawOf([ready]));
+		expect(view.queryByRole("region", { name: "Stations" })).toBeNull();
+	});
+
 	test("the station's subtitle counts what needs Brian", () => {
 		expect(present({ draw: drawOf([ready, installing, speccing]) } as never)).toEqual({ subtitle: "2 need you · uplifters on Claude Code · claude-opus-5-5, then Pi · openai-codex/gpt-6.1-sol · this Mac" });
 	});
@@ -175,6 +204,16 @@ describe("an uplifter's desk", () => {
 		const { view, happened } = mountDesk(drawOf([installing]), "sess-13", [sessionOf("sess-13", "R-13")]);
 		fireEvent.click(pressIn(view.container, "Installed"));
 		expect(dispatched(happened)).toEqual([{ action: "installed", input: { report: "R-13" } }]);
+	});
+
+	test("a fixer's desk carries the failure on top of its conversation, and Let it go while it needs Brian", () => {
+		const { view, happened } = mountDesk(drawOf([], watching, [stuck]), "sess-fix-2", [sessionOf("sess-fix-2", "F-2 · fix · Backlog")]);
+		const head = view.container.querySelector("[data-conversation=\"sess-fix-2\"] [data-fix-head=\"F-2\"]") as HTMLElement;
+		expect(head.textContent).toContain("F-2 · Needs you");
+		expect(head.textContent).toContain("Fix Backlog on local");
+		expect(head.querySelector("[data-failure]")?.textContent).toContain("stopped-after-failure");
+		fireEvent.click(pressIn(head, "Let it go"));
+		expect(dispatched(happened)).toEqual([{ action: "letGo", input: { fix: "F-2" } }]);
 	});
 
 	test("the watcher's desk is its conversation with no report on top, and a gone uplifter says so", () => {

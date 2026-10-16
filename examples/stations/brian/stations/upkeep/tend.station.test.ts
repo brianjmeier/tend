@@ -4,10 +4,12 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ActionProps, LogGroup, Report, ReportFiling, Tend } from "tend"
+import type { ActionProps, LogGroup, Report, ReportFiling, StationHealth, StationLoadInput, Tend } from "tend"
 import { agentCaller, conversationTestKit, requestTestKit } from "tend/testing"
 
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
+import { FIX_HOLD_MS } from "./fixes"
+import type { ManagedCommandResult } from "./lib/managed-command"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
@@ -35,6 +37,16 @@ const reportOf = (number: number, filings: readonly ReportFiling[], machine = "b
 
 const group = (key: string, message: string): LogGroup => ({ key, kind: "git", message, detail: [], count: 3, firstAt: "a", lastAt: "b" })
 
+const DEVBOX = "brian@dev-brian"
+const STOPPED = "Stopped: its code failed again after a restart, with nobody listening: Cannot read properties of undefined (reading 'head')"
+
+const healthOf = (stationId: string, title: string, fingerprint: string | null, conditions: StationHealth["conditions"] = []): StationHealth =>
+  ({ stationId, title, destinationName: stationId, activation: fingerprint === null ? null : { fingerprint }, conditions })
+
+const stoppedPrs = healthOf("prs", "Pull requests", null, [{ kind: "stopped-after-failure", detail: STOPPED }])
+
+type Ran = { argv: readonly string[]; cwd: string }
+
 const OFFERED: Readonly<Record<string, readonly string[]>> = {
   "claude-code": ["claude-opus-5-5", "claude-haiku-4-5"],
   pi: ["openai-codex/gpt-6.1-sol", "openai-codex/gpt-6-luna", "litellm/anthropic/us/claude-opus-5-5"],
@@ -43,11 +55,23 @@ const OFFERED: Readonly<Record<string, readonly string[]>> = {
 const fixture = () => {
   const state = realpathSync(mkdtempSync(join(tmpdir(), "tend-upkeep-state-")))
   garbage.push(state)
-  const settings: Settings = { statePath: join(state, "upkeep.json"), workspaceRepo: "tend", setupStations: "/setup/stations" }
+  const settings: Settings = { statePath: join(state, "upkeep.json"), fixesPath: join(state, "fixes.json"), workspaceRepo: "tend",
+    setup: { repository: "ai-sharing", checkout: "/setup", root: "brian-setup/tend", stations: "contexts" } }
   let now = NOW
   const profile = createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, machine: "local", namingModel: "", guidedModel: "", agentShell: "" }, stationIoFixture().io)
-  const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
-  const make = () => createUpkeepStation(profile, settings, { now: () => now, environment: { XDG_STATE_HOME: state }, workers: { workspacesFor: () => workspaces } })
+  const cloned: string[] = []
+  const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => { cloned.push(repository); return { slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false } }, remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
+  const ran: Ran[] = []
+  const answers = new Map<string, ManagedCommandResult>([
+    ["git rev-parse --abbrev-ref HEAD", { exitCode: 0, stdout: "main\n", stderr: "" }],
+    ["git rev-parse HEAD", { exitCode: 0, stdout: "abc1234def5678\n", stderr: "" }],
+  ])
+  const runner = { run: async (argv: readonly string[], options?: { cwd?: string }) => {
+    ran.push({ argv, cwd: options?.cwd ?? "" })
+    const key = [...answers.keys()].find((prefix) => argv.join(" ").startsWith(prefix))
+    return key === undefined ? { exitCode: 0, stdout: "", stderr: "" } : answers.get(key)!
+  } }
+  const make = () => createUpkeepStation(profile, settings, { now: () => now, environment: { XDG_STATE_HOME: state }, workers: { workspacesFor: () => workspaces }, commands: () => runner })
   let station = make()
   const kit = conversationTestKit()
   const draws: UpkeepDraw[] = []
@@ -55,7 +79,12 @@ const fixture = () => {
   const rested: string[] = []
   let reports: Report[] = []
   let groups: LogGroup[] = []
+  let devboxGroups: LogGroup[] = []
   let groupReads = 0
+  let local: StationHealth[] = []
+  let devbox: StationHealth[] = []
+  const loads: StationLoadInput[] = []
+  let refuseLoad: string | null = null
   const requests = requestTestKit({ stations: ["upkeep"] })
   let failing = 0
   let holding: { reached: () => void; release: Promise<void>; open: () => void } | null = null
@@ -71,8 +100,18 @@ const fixture = () => {
     draw: async (draw: UpkeepDraw) => { draws.push(draw) },
     manage: () => ({ retire: async () => {} }),
     reports: { list: async () => ({ hosts: [{ machine: "brian@dev-brian", local: false, reports }], unreachable: [] }), file: async () => { throw new Error("Upkeep files no reports") } },
-    stations: { models: async ({ program }: { program: string }) => ({ status: "ok", models: { models: (OFFERED[program] ?? []).map((value) => ({ value, name: value })) } }) },
-    logs: { groups: async () => { groupReads += 1; return { hosts: [{ machine: "local", local: true, groups }], unreachable: [] } } },
+    stations: {
+      models: async ({ program }: { program: string }) => ({ status: "ok", models: { models: (OFFERED[program] ?? []).map((value) => ({ value, name: value })) } }),
+      health: async () => ({ hosts: [{ machine: "local", local: true, stations: local }, { machine: DEVBOX, local: false, stations: devbox }], unreachable: [] }),
+      source: async ({ stationId }: { stationId: string }) => ({ stationId, destinationName: stationId, sourceDigest: "d-0", manifest: { version: 1, files: [] } }),
+      history: async ({ stationId }: { stationId: string }) => ({ stationId, changes: [{ at: "2026-10-09T11:00:00.000Z", requestId: "r", stationId, from: "a", to: "b", files: { added: [], changed: ["queue.ts"], removed: [], omitted: 0 }, author: { kind: "user" }, subject: "Read the head of the queue", body: "" }] }),
+      load: async (input: StationLoadInput) => {
+        if (refuseLoad !== null) throw new Error(refuseLoad)
+        loads.push(input)
+        return { requestId: input.requestId, stationId: "prs", sourceDigest: `d-${loads.length}`, destinationName: input.destinationName, activation: { machine: DEVBOX, fingerprint: `fp-${loads.length}`, revision: 3 }, viewStatus: "absent" }
+      },
+    },
+    logs: { groups: async () => { groupReads += 1; return { hosts: [{ machine: "local", local: true, groups }, { machine: DEVBOX, local: false, groups: devboxGroups }], unreachable: [] } } },
     sessions: {
       ...kit.sessions,
       spawn,
@@ -110,6 +149,11 @@ const fixture = () => {
     spawnHeld: () => reached,
     releaseSpawn: () => { releaseHeld() },
     log: (...next: LogGroup[]) => { groups = next },
+    logDevbox: (...next: LogGroup[]) => { devboxGroups = next },
+    health: (here: StationHealth[], there: StationHealth[]) => { local = here; devbox = there },
+    loads, ran, cloned, answers, refuseLoad: (why: string | null) => { refuseLoad = why },
+    fixer: () => kit.props().find((session) => session.displayName.startsWith("F-"))!,
+    row: (key: string) => draws.at(-1)!.stations.find((row) => row.key === key),
     groupReads: () => groupReads,
     later: (ms: number) => { now += ms },
   }
@@ -120,7 +164,8 @@ test("Upkeep stands on this Mac; Brian's presses are his, the uplifter's words a
   expect(f.station.machine.transport).toBe("local")
   expect(Object.fromEntries(Object.entries(f.station.actions ?? {}).map(([name, action]) => [name, [action.access ?? "station", action.delegable === true]]))).toEqual({
     report: ["user", true], writeSpec: ["station", false], notTend: ["station", false], goAhead: ["user", false], dismiss: ["user", false],
-    landed: ["station", false], installed: ["user", false], uplifters: ["user", true], watcherModel: ["user", true], watch: ["user", true],
+    landed: ["station", false], installed: ["user", false], uplifters: ["user", true], watcherModel: ["user", true], fix: ["user", false], landFix: ["station", false],
+    cannotFix: ["station", false], letGo: ["user", true], watch: ["user", true],
   })
   const programs = [f.station.machine.agent!, ...(f.station.machine.agents ?? [])]
   expect(programs.every((program) => program.skills?.uplifter?.includes("You are here to improve Tend, inside Tend.") === true)).toBe(true)
@@ -193,7 +238,7 @@ test("the uplifter's spec waits for Brian's go-ahead; only its own uplifter writ
   expect(f.tierOf("R-1")).toBe("Building")
   expect(f.kit.get(uplifter).displayName).toBe("R-1 · build · Push on an ADR question refused although Brian pressed it")
   expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("Go ahead with R-1")
-  expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("/setup/stations/<station>/")
+  expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("/setup/brian-setup/tend/contexts/<station>/")
 })
 
 test("a station fix lands done and every reporting session hears once; the watcher is never told", async () => {
@@ -348,4 +393,147 @@ test("a new activation keeps the reports, their uplifters and the switch: nothin
   expect(f.kit.props().filter((session) => session.displayName.startsWith("R-"))).toHaveLength(1)
   expect(f.lastDraw().watcher.on).toBe(false)
   expect(f.lastDraw().tiers.map((tier) => tier.label)).toEqual(["Writing the spec"])
+})
+
+const landedOnce = async (f: ReturnType<typeof fixture>) => {
+  f.health([], [stoppedPrs])
+  const opened = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
+  await f.invoke("landFix", { summary: "Read the queue's head only when the queue holds one" }, f.as(opened.session))
+  return opened.session
+}
+
+test("a failing station on either machine stands under Stations with Fix in Upkeep; a healthy one does not, and Upkeep never offers to fix itself", async () => {
+  const f = fixture()
+  f.health([healthOf("alpha", "Alpha", "fp-a"), healthOf("upkeep", "Upkeep", "fp-u", [{ kind: "loop-failing", detail: "It threw." }])], [stoppedPrs])
+  await f.loop()
+  expect(f.lastDraw().stations).toEqual([{ key: `${DEVBOX}/prs`, stationId: "prs", machine: DEVBOX, title: "Pull requests", phase: "failing",
+    failure: { kind: "stopped-after-failure", detail: STOPPED }, fix: null, fixer: null, meta: `${DEVBOX} · ${STOPPED}` }])
+  expect(f.lastDraw().needs).toBe(1)
+  await expect(f.invoke("fix", { stationId: "upkeep", machine: "local" })).rejects.toThrow("Upkeep does not fix itself")
+  await expect(f.invoke("fix", { stationId: "alpha", machine: "local" })).rejects.toThrow("Alpha on local is not failing.")
+})
+
+test("Fix in Upkeep starts one fixer on this Mac in a clone of the setup, briefed with the failure, the recent changes and the tests, and opens it; pressed again it opens the same fixer", async () => {
+  const f = fixture()
+  f.health([], [stoppedPrs])
+  f.logDevbox({ key: "error\nprs", kind: "error", message: `[tend] the station "prs" failed with nobody listening; restarting it:`, detail: ["TypeError: Cannot read properties of undefined (reading 'head')"], count: 2, firstAt: "a", lastAt: "b" })
+  const answer = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { fix: string; session: string; open: { session: string } }
+  expect(answer).toEqual({ fix: "F-1", session: answer.session, open: { session: answer.session } })
+  expect(f.cloned).toEqual(["ai-sharing"])
+  const fixer = f.kit.get(answer.session)
+  expect(fixer.displayName).toBe("F-1 · fix · Pull requests")
+  expect(fixer.details).toMatchObject({ program: "claude-code", account: "own" })
+  const brief = fixer.prompts[0]!.message
+  expect(brief).toContain(`stopped-after-failure — ${STOPPED}`)
+  expect(brief).toContain("brian-setup/tend/contexts/prs")
+  expect(brief).toContain("bun test contexts/prs")
+  expect(brief).toContain("Brian · Read the head of the queue (queue.ts)")
+  expect(brief).toContain("TypeError: Cannot read properties of undefined (reading 'head')")
+  expect(f.row("F-1")).toMatchObject({ phase: "fixing", fixer: answer.session })
+  const again = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
+  expect(again.session).toBe(answer.session)
+  expect(f.kit.props()).toHaveLength(1)
+})
+
+test("landFix refuses while the station's tests fail in the fixer's clone, and lands nothing", async () => {
+  const f = fixture()
+  f.health([], [stoppedPrs])
+  const { session } = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
+  f.answers.set("bun test", { exitCode: 1, stdout: "(fail) reads the head\n 1 fail", stderr: "" })
+  await expect(f.invoke("landFix", { summary: "Guard the head" }, f.as(session))).rejects.toThrow("bun test contexts/prs failed in your clone, so nothing landed:\n(fail) reads the head\n 1 fail")
+  expect(f.ran).toEqual([{ argv: ["bun", "test", "contexts/prs"], cwd: `${f.ran[0]!.cwd}` }])
+  expect(f.ran[0]!.cwd).toMatch(/^\/work\/.+\/brian-setup\/tend$/)
+  expect(f.loads).toEqual([])
+  expect(f.row("F-1")?.phase).toBe("fixing")
+})
+
+test("landFix loads the clone's station through the guarded replace, then commits only that station's files in the live checkout and pushes main", async () => {
+  const f = fixture()
+  const session = await landedOnce(f)
+  const clone = f.ran[0]!.cwd
+  expect(f.loads).toEqual([{
+    requestId: expect.stringMatching(/^upkeep-F-1-/),
+    source: { machine: "local", directory: `${clone}/contexts/prs` },
+    destinationName: "prs",
+    operation: { kind: "replace", expectedStationId: "prs", expectedSourceDigest: "d-0" },
+    change: { subject: "Read the queue's head only when the queue holds one", body: expect.stringContaining(`Upkeep fixer F-1 (called-${session}) for Pull requests on ${DEVBOX}`) },
+  }])
+  expect(f.ran.slice(1)).toEqual([
+    { argv: ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd: "/setup/brian-setup/tend" },
+    { argv: ["git", "add", "-A", "--", "contexts/prs"], cwd: "/setup/brian-setup/tend" },
+    { argv: ["git", "commit", "-m", "Read the queue's head only when the queue holds one", "-m", expect.stringContaining("Upkeep fixer F-1"), "--", "contexts/prs"], cwd: "/setup/brian-setup/tend" },
+    { argv: ["git", "rev-parse", "HEAD"], cwd: "/setup/brian-setup/tend" },
+    { argv: ["git", "push", "origin", "HEAD:main"], cwd: "/setup/brian-setup/tend" },
+  ])
+  expect(f.row("F-1")).toMatchObject({ phase: "waiting", meta: `F-1 · ${DEVBOX} · ${STOPPED} · landed d-1 · pushed abc1234de` })
+})
+
+test("a landing Tend refuses because the source moved tells the fixer to take the new source, and commits nothing", async () => {
+  const f = fixture()
+  f.health([], [stoppedPrs])
+  const { session } = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
+  f.refuseLoad("Station load upkeep-F-1 was refused: the source digest moved.")
+  await expect(f.invoke("landFix", { summary: "Guard the head" }, f.as(session))).rejects.toThrow("take the new source into your clone, re-apply your change, and call landFix again")
+  expect(f.ran.map((call) => call.argv[0])).toEqual(["bun"])
+  expect(f.row("F-1")?.phase).toBe("fixing")
+})
+
+test("a live checkout off main keeps the landing but commits nothing, and the row says why", async () => {
+  const f = fixture()
+  f.answers.set("git rev-parse --abbrev-ref HEAD", { exitCode: 0, stdout: "brian/try\n", stderr: "" })
+  const session = await landedOnce(f)
+  expect(f.ran.map((call) => call.argv.slice(0, 2).join(" "))).toEqual(["bun test", "git rev-parse"])
+  expect(f.row("F-1")?.meta).toContain("not pushed: the live checkout is on brian/try, not main; commit contexts/prs there by hand")
+  expect(f.kit.get(session).displayName).toBe("F-1 · fix · Pull requests")
+})
+
+test("Upkeep watches the landed version run: ten quiet minutes read Healthy, and the fixer hears it and stops", async () => {
+  const f = fixture()
+  const session = await landedOnce(f)
+  f.health([], [healthOf("prs", "Pull requests", "fp-1")])
+  await f.loop()
+  expect(f.row("F-1")?.phase).toBe("watching")
+  f.later(FIX_HOLD_MS - 1)
+  await f.loop()
+  expect(f.row("F-1")?.phase).toBe("watching")
+  f.later(1)
+  await f.loop()
+  expect(f.row("F-1")?.phase).toBe("healthy")
+  expect(f.kit.get(session).prompts.at(-1)!.message).toContain("It is fixed; you can stop.")
+  expect(f.rested).toEqual([session])
+  expect(f.lastDraw().stations.map((row) => row.phase)).toEqual(["healthy"])
+})
+
+test("a landed version that fails goes back to its fixer once; failing again after a second landing needs Brian", async () => {
+  const f = fixture()
+  const session = await landedOnce(f)
+  const failing = (fingerprint: string) => [healthOf("prs", "Pull requests", fingerprint, [{ kind: "restarted-after-failure", detail: "Restarted after its code failed with nobody listening: boom" }])]
+  f.health([], failing("fp-1"))
+  await f.loop()
+  expect(f.row("F-1")?.phase).toBe("failed-again")
+  const told = f.kit.get(session).prompts.filter((prompt) => prompt.message.includes("your landing runs on")).length
+  expect(told).toBe(1)
+  await f.loop()
+  expect(f.kit.get(session).prompts.filter((prompt) => prompt.message.includes("your landing runs on"))).toHaveLength(1)
+  await f.invoke("landFix", { summary: "Catch the second empty read" }, f.as(session))
+  expect(f.loads[1]!.operation).toEqual({ kind: "replace", expectedStationId: "prs", expectedSourceDigest: "d-1" })
+  f.health([], failing("fp-2"))
+  await f.loop()
+  expect(f.row("F-1")).toMatchObject({ phase: "needs-you" })
+  expect(f.lastDraw().needs).toBe(1)
+})
+
+test("only a fix's fixer lands it or gives it up; cannotFix needs Brian, and Let it go closes it and stops the fixer", async () => {
+  const f = fixture()
+  f.health([], [stoppedPrs])
+  const { session } = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
+  await expect(f.invoke("landFix", { summary: "x" })).rejects.toThrow("Only a fix's fixer lands it.")
+  await expect(f.invoke("landFix", { summary: "x" }, f.as("stranger"))).rejects.toThrow("No open fix in Upkeep belongs to this session.")
+  await f.invoke("cannotFix", { reason: "The devbox lost its GitHub token; the station is right." }, f.as(session))
+  expect(f.row("F-1")).toMatchObject({ phase: "needs-you", meta: `F-1 · ${DEVBOX} · The devbox lost its GitHub token; the station is right.` })
+  await f.invoke("letGo", { fix: "F-1" })
+  expect(f.row("F-1")?.phase).toBe("let-go")
+  expect(f.rested).toEqual([session])
+  await f.loop()
+  expect(f.lastDraw().stations.map((row) => [row.key, row.phase])).toEqual([[`${DEVBOX}/prs`, "failing"], ["F-1", "let-go"]])
 })

@@ -1,9 +1,17 @@
 import { EmptyState, Press, sessionOfKey, useStationView, type DeskProps } from "tend/kit";
 
-import { ReportHead } from "./desk";
+import { FixHead, ReportHead } from "./desk";
 import { SessionBoardDesk } from "./lib/session-board-desk";
-import { caseOfSession, type UpkeepDraw } from "./view";
+import { caseOfSession, stationOfSession, type UpkeepDraw } from "./view";
 export { default, present } from "./region";
+
+const headOf = (props: DeskProps<UpkeepDraw>, session: string) => {
+	if (props.draw === null) return null;
+	const drawn = caseOfSession(props.draw, session);
+	if (drawn !== null) return <ReportHead drawn={drawn} dispatch={props.dispatch} back={() => props.stage.close()} />;
+	const fixing = stationOfSession(props.draw, session);
+	return fixing === null ? null : <FixHead row={fixing} dispatch={props.dispatch} back={() => props.stage.close()} />;
+};
 
 export function Desk(props: DeskProps<UpkeepDraw>) {
 	const board = useStationView();
@@ -16,7 +24,6 @@ export function Desk(props: DeskProps<UpkeepDraw>) {
 			</EmptyState>
 		);
 	}
-	const drawn = props.draw === null ? null : caseOfSession(props.draw, session.id);
-	const head = drawn === null ? null : <ReportHead drawn={drawn} dispatch={props.dispatch} back={() => props.stage.close()} />;
+	const head = headOf(props, session.id);
 	return <SessionBoardDesk session={session} label={session.displayName} head={head} Conversation={props.Conversation} Boards={props.Boards} rememberDesk={props.rememberDesk} />;
 }

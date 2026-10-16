@@ -1,12 +1,16 @@
-import { local, OWN_ACCOUNT, skillNameOf, type ActionProps, type InferActionInput, type LogGroupListing, type ReportListing, type StationProps, type Tend } from "tend"
+import { local, OWN_ACCOUNT, skillNameOf, type ActionProps, type InferActionInput, type LogGroup, type LogGroupListing, type ReportListing, type StationHealth, type StationHealthListing, type StationProps, type Tend } from "tend"
 import { agentProgramsFor, withSkills } from "tend/agents"
 import { zellij } from "tend/terminals"
 
-import { closedWords, dismissedWords, fixedWords, goAheadWords, groupsWords, joinedWords, reportBrief, WATCHER_BRIEF, yourBrief } from "./brief"
+import { closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, goAheadWords, groupsWords, healthyWords, joinedWords, landedWords, reportBrief, WATCHER_BRIEF, yourBrief } from "./brief"
+import { afterHealth, cannotFix, decodeBook, EMPTY_BOOK, encodeBook, failingStationsOf, failureOf, FIX_BOOK, fixNamed, landable, landedFix, letGo, openFixOf, opened, stationOn, withFixer, type Fix, type FixBook, type Moved } from "./fixes"
+import { changeOf, landFixFrom, type LandingIo } from "./landing"
 import { titled } from "./lib/action-titles"
 import { agentSessionOf } from "./lib/caller"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { findOrCreateSession } from "./lib/find-or-create-session"
+import type { ManagedCommandHost, ManagedCommandRunner } from "./lib/managed-command"
+import type { ManagedRepository } from "./lib/managed-workspaces"
 import { continueSession } from "./lib/lane-session"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
@@ -16,9 +20,9 @@ import {
   toldAll, wentAhead, watcherPassed, watcherSession, watcherSwitched, withReports, withUplifter, isLiteLLM, pickId, uplifterName, uplifterLadderSet, watcherPicked,
   type AgentPick, type Case, type GroupSeen, type State,
 } from "./memory"
-import type { Settings } from "./settings"
+import { setupStationsOf, type Settings } from "./settings"
 import { upkeepSkill } from "./skill"
-import { drawOf, pickLabel, type UpkeepDraw } from "./view"
+import { drawOf, pickLabel, stationRowsOf, type UpkeepDraw } from "./view"
 
 export type { UpkeepDraw } from "./view"
 
@@ -28,6 +32,7 @@ export type UpkeepSeams = {
   workers?: Pick<ProfileWorkersOptions, "workspacesFor">
   now: () => number
   environment: Readonly<Record<string, string | undefined>>
+  commands: (tend: ManagedCommandHost) => ManagedCommandRunner
 }
 
 const UPKEEP_TITLES: Readonly<Record<string, string>> = {
@@ -38,6 +43,8 @@ const UPKEEP_TITLES: Readonly<Record<string, string>> = {
   watch: "Log watcher on or off",
   uplifters: "Choose the uplifters' models",
   watcherModel: "Choose the log watcher's model",
+  fix: "Fix in Upkeep",
+  letGo: "Let it go",
 }
 
 const OFFERING_PROGRAMS = ["claude-code", "pi"] as const
@@ -56,6 +63,8 @@ const delegationOf = (pick: AgentPick) => pick.program === "claude-code"
   : { program: pick.program, model: pick.model }
 
 const NO_REPORTS: ReportListing = { hosts: [], unreachable: [] }
+const NO_HEALTH: StationHealthListing = { hosts: [], unreachable: [] }
+const HISTORY_SHOWN = 3
 
 const specInput = {
   title: { type: "string", description: "One line naming the problem, as Brian will read it in the list." },
@@ -76,6 +85,16 @@ const pickInput = { type: "object", properties: { program: { type: "string" }, m
 const laddersInput = { ladder: { type: "array", items: pickInput, description: "The models uplifters start on, in order: one, or one then another to fall back to. Each must be offered on this Mac; never LiteLLM." } } as const
 const watcherModelInput = { pick: { ...pickInput, description: "The log watcher's model; offered on this Mac, never LiteLLM." } } as const
 const watchInput = { on: { type: "boolean", description: "true reads both daemons' logs every five minutes and hands new trouble to the watcher; false reads nothing and files nothing on its own." } } as const
+const fixInput = {
+  stationId: { type: "string", description: "The failing station's id, as the station health read names it." },
+  machine: { type: "string", description: "The machine the station runs on, as the station health read names it: local, or the devbox." },
+} as const
+const landFixInput = { summary: { type: "string", description: "One line saying what you changed and why it fixes the failure; it becomes the commit subject, with your words after it in the body." } } as const
+const cannotFixInput = { reason: { type: "string", description: "Why you cannot fix it, in one or two sentences Brian can act on." } } as const
+const letGoInput = { fix: { type: "string", description: "The fix's id as the page names it, like F-3." } } as const
+
+const mentions = (group: LogGroup, stationId: string): boolean =>
+  [group.message, ...group.detail].some((line) => line.includes(`"${stationId}"`))
 
 export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings, seams: UpkeepSeams) => {
   const stationId = "upkeep"
@@ -83,10 +102,12 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const skills = { [skillNameOf(upkeepSkill)!]: upkeepSkill }
   const programs = agentProgramsFor(base).map((program) => withSkills(program, skills))
   const machine = local({ terminal: zellij(), agent: programs[0]!, agents: programs.slice(1) })
-  const { delegation } = createProfileWorkers(profile, { namespace: "upkeep", environment: seams.environment, now: seams.now, machine, ...seams.workers })
+  const { delegation, roster } = createProfileWorkers(profile, { namespace: "upkeep", environment: seams.environment, now: seams.now, machine, ...seams.workers })
   const { now } = seams
 
   let state: State | null = null
+  let book: FixBook | null = null
+  let health: StationHealthListing = NO_HEALTH
   let listing: ReportListing = NO_REPORTS
   let groups: readonly GroupSeen[] = []
   let offered: readonly AgentPick[] = []
@@ -108,8 +129,26 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     tail = result.then(() => undefined, () => undefined)
     return result
   }
+  const loadBook = async (): Promise<FixBook> => {
+    if (book !== null) return book
+    const loaded = await loadDurableFile(settings.fixesPath, { decode: decodeBook, missing: () => EMPTY_BOOK })
+    if (!loaded.ok) throw new Error(`${FIX_BOOK.name} could not be read: ${loaded.error}`)
+    book = loaded.value
+    return book
+  }
+  const updateBook = <T>(change: (standing: FixBook) => { book: FixBook; value: T }): Promise<T> => {
+    const result = tail.then(async () => {
+      const changed = change(await loadBook())
+      await saveDurableFile(settings.fixesPath, encodeBook(changed.book))
+      book = changed.book
+      return changed.value
+    })
+    tail = result.then(() => undefined, () => undefined)
+    return result
+  }
   const draw = async (tend: Tend<UpkeepDraw, WorkerCard>) => {
-    await tend.draw(drawOf(await load(), listing, groups, offered))
+    const stations = stationRowsOf(await loadBook(), failingStationsOf(health, stationId))
+    await tend.draw(drawOf(await load(), listing, groups, offered, stations))
   }
 
   const isRunning = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
@@ -122,7 +161,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     return yourBrief(held, held.origin.kind === "you" ? held.origin.page : null)
   }
 
-  const delegateOnLadder = async (tend: UpkeepTend, ctx: StationProps, brief: string): Promise<string> => {
+  const delegateOnLadder = async (tend: UpkeepTend, ctx: StationProps, brief: string, repository: ManagedRepository): Promise<string> => {
     const failures: string[] = []
     for (const pick of (await load()).agents.uplifters) {
       try {
@@ -130,7 +169,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
           role: "frontline",
           goal: brief,
           origin: { kind: "station", stationId, goal: goalTitle(brief) },
-          workspace: { mode: "isolated", repository: settings.workspaceRepo },
+          workspace: { mode: "isolated", repository },
           ...delegationOf(pick),
         })
         return worker.sessionId
@@ -148,7 +187,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   }
 
   const startUplifter = async (tend: UpkeepTend, ctx: StationProps, held: Case): Promise<string> => {
-    const session = await delegateOnLadder(tend, ctx, briefOf(held))
+    const session = await delegateOnLadder(tend, ctx, briefOf(held), settings.workspaceRepo)
     await update((standing) => ({ state: withUplifter(standing, held.id, session), value: null }))
     await nameUplifter(tend, { ...held, uplifter: session })
     return session
@@ -228,6 +267,59 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     await update((standing) => ({ state: watcherPassed(standing, at, read).state, value: null }))
   }
 
+  const startFixer = async (tend: UpkeepTend, ctx: StationProps, fix: Fix): Promise<{ id: string }> => {
+    const history = await tend.stations.history({ stationId: fix.stationId, limit: HISTORY_SHOWN })
+    const read = await tend.logs.groups().catch((): LogGroupListing => ({ hosts: [], unreachable: [] }))
+    const trouble = read.hosts.filter((host) => host.machine === fix.machine).flatMap((host) => host.groups.filter((group) => mentions(group, fix.stationId)))
+    const session = await delegateOnLadder(tend, ctx, fixBrief(fix, settings.setup, { history: history.changes, groups: trouble }), settings.setup.repository)
+    await updateBook((standing) => ({ book: withFixer(standing, fix.id, session), value: null }))
+    try { await tend.sessions.rename(session, { displayName: `${fix.id} · fix · ${fix.title}` }) }
+    catch (error) { console.error(`[upkeep] ${fix.id}: could not name its fixer:`, error) }
+    return { id: session }
+  }
+
+  const openFix = async (tend: UpkeepTend, station: StationHealth, machine: string): Promise<Fix> => {
+    const failure = failureOf(station)
+    if (failure === null) throw new Error(`${station.title} on ${machine} is not failing.`)
+    const source = await tend.stations.source({ stationId: station.stationId })
+    return updateBook((standing) => {
+      const made = opened(standing, { stationId: station.stationId, machine, title: station.title, destinationName: source.destinationName, failure, expectedSourceDigest: source.sourceDigest, at: now() })
+      return { book: made.book, value: made.fix }
+    })
+  }
+
+  const io = (tend: UpkeepTend): LandingIo => {
+    const runner = seams.commands(tend)
+    return { run: (argv, options) => runner.run(argv, options), load: (input) => tend.stations.load(input), now, newId: profile.execution.newId }
+  }
+
+  const cloneOf = async (session: string): Promise<string> => {
+    const workspace = (await roster.entries()).find((entry) => entry.sessionId === session)?.workspace
+    if (workspace?.mode !== "isolated") throw new Error("Upkeep keeps no clone for this session; only a fixer it started lands a fix.")
+    return workspace.cwd
+  }
+
+  const MOVE_WORDS: Readonly<Record<Moved["move"], ((fix: Fix) => string) | null>> = {
+    watching: null,
+    "failed-again": failedAgainWords,
+    "needs-you": null,
+    healthy: healthyWords,
+  }
+
+  const takeHealth = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+    health = await tend.stations.health()
+    const at = now()
+    const moves = await updateBook((standing) => {
+      const after = afterHealth(standing, health, at)
+      return { book: after.book, value: after.moves }
+    })
+    for (const { fix, move } of moves) {
+      const words = MOVE_WORDS[move]
+      if (words !== null && fix.fixer !== null) await tell(tend, ctx, fix.fixer, words(fix))
+      if (move === "healthy" && fix.fixer !== null) await tend.sessions.rest(fix.fixer)
+    }
+  }
+
   const pass = async (tend: UpkeepTend, ctx: StationProps) => {
     const failures: unknown[] = []
     const step = async (work: () => Promise<void>) => {
@@ -236,6 +328,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     await step(() => takeOffers(tend))
     await step(() => takeReports(tend, ctx))
     await step(() => watch(tend, ctx))
+    await step(() => takeHealth(tend, ctx))
     await draw(tend)
     if (failures.length > 0) throw failures[0]
   }
@@ -303,7 +396,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         run: async (tend, input: InferActionInput<typeof caseInput>, ctx: ActionProps) => {
           const waiting = wentAhead(await load(), input.report).held
           if (waiting.uplifter === null) throw new Error(`${waiting.id} has no uplifter to build it.`)
-          await tell(tend as UpkeepTend, ctx, waiting.uplifter, goAheadWords(waiting, settings.setupStations))
+          await tell(tend as UpkeepTend, ctx, waiting.uplifter, goAheadWords(waiting, setupStationsOf(settings.setup)))
           const held = await changed(tend, (standing) => {
             const went = wentAhead(standing, input.report)
             return { state: went.state, value: went.held }
@@ -370,6 +463,63 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
           await changed(tend, (standing) => ({ state: watcherPicked(standing, pick, offered), value: null }))
           if (resting !== null) await tend.sessions.rest(resting)
           return { watcher: pickId(pick) }
+        },
+      },
+      fix: {
+        description: "Fix a failing station: Upkeep starts a fixer on this Mac in a clone of the setup, briefed with the failure, the station's recent changes and its tests, and opens it. Pressing it again opens the same fixer.",
+        input: fixInput, access: "user",
+        run: async (tend, input: InferActionInput<typeof fixInput>, ctx: ActionProps) => {
+          if (input.stationId === stationId) throw new Error("Upkeep does not fix itself: press Restart, or start a Worker on it.")
+          health = await (tend as UpkeepTend).stations.health()
+          const station = stationOn(health, input.machine, input.stationId)
+          if (station === null) throw new Error(`No station ${input.stationId} runs on ${input.machine}.`)
+          const fix = openFixOf(await loadBook(), input.stationId, input.machine) ?? await openFix(tend as UpkeepTend, station, input.machine)
+          const provided = await findOrCreateSession(tend.sessions, fix.fixer, () => startFixer(tend as UpkeepTend, ctx, fix))
+          await draw(tend)
+          return { fix: fix.id, session: provided.id, open: { session: provided.id } }
+        },
+      },
+      landFix: {
+        description: "Land your fix: Upkeep runs the station's tests in your clone, loads the station from your clone through a guarded replace, commits only that station's files in the live checkout and pushes it. A red test or a moved source refuses with what to do.",
+        input: landFixInput,
+        run: async (tend, input: InferActionInput<typeof landFixInput>, ctx: ActionProps) => {
+          const session = agentSessionOf(ctx.caller, "Only a fix's fixer lands it.")
+          const callsign = ctx.caller.kind === "agent" ? ctx.caller.callsign : session
+          const fix = landable(await loadBook(), session)
+          const landing = await landFixFrom(io(tend as UpkeepTend), settings.setup, fix, await cloneOf(session), changeOf(fix, input.summary, callsign))
+          const landed = await updateBook((standing) => {
+            const done = landedFix(standing, session, landing)
+            return { book: done.book, value: done.fix }
+          })
+          await draw(tend)
+          return { fix: landed.id, sourceDigest: landing.sourceDigest, recorded: landing.recorded, next: landedWords(landed) }
+        },
+      },
+      cannotFix: {
+        description: "Say you cannot fix the station you were started on, with the reason. Brian sees it on Upkeep's page.",
+        input: cannotFixInput,
+        run: async (tend, input: InferActionInput<typeof cannotFixInput>, ctx: ActionProps) => {
+          const session = agentSessionOf(ctx.caller, "Only a fix's fixer gives it up.")
+          const fix = await updateBook((standing) => {
+            const done = cannotFix(standing, session, input.reason)
+            return { book: done.book, value: done.fix }
+          })
+          await draw(tend)
+          return { fix: fix.id, waiting: "Brian" }
+        },
+      },
+      letGo: {
+        description: "Let a fix go: Upkeep stops watching it and its fixer stops.",
+        input: letGoInput, access: "user", delegable: true,
+        run: async (tend, input: InferActionInput<typeof letGoInput>) => {
+          const fixer = fixNamed(await loadBook(), input.fix).fixer
+          const fix = await updateBook((standing) => {
+            const done = letGo(standing, input.fix)
+            return { book: done.book, value: done.fix }
+          })
+          if (fixer !== null) await tend.sessions.rest(fixer)
+          await draw(tend)
+          return { fix: fix.id, closed: true }
         },
       },
       watch: {

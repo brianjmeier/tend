@@ -15,8 +15,17 @@ Uplifters: workers that make Tend better, inside Tend. Upkeep runs on this Mac, 
 3. **Building** — the same uplifter builds test-first, pushes to tend main, mirrors station code into the setup's station folders, commits the done ticket under `backlog/upkeep/`, and calls `landed`.
 4. **Done**, or **Needs your install** until Brian presses **Installed**. Every reporting session hears once.
 
+## A failing station's way
+
+1. **Failing** — Upkeep reads both machines' station health (`tend.stations.health`) every minute. A station wearing a failure (`stopped-after-failure`, `restarted-after-failure`, `reload-failing`, `loop-failing`, `arrival-failing`) stands under Stations with **Fix in Upkeep**. Nothing starts on its own, and Upkeep never offers to fix itself.
+2. **Fixing** — the press starts a fixer on this Mac, whichever machine runs the station, in an isolated clone of the setup (`UPKEEP_SETUP_REPO`, ai-sharing), on the uplifters' models. Its brief carries the failure, where the source is, the station's last three changes, its log groups and the test command. Pressing again opens the same fixer.
+3. **Landed** — the fixer calls `landFix` with a summary. Upkeep's code runs `bun test contexts/<station>` in the clone (red refuses), loads the clone's station through a guarded replace (a moved source refuses), commits only that station's files in the live checkout (`UPKEEP_SETUP_CHECKOUT`, on main) and pushes main.
+4. **Watching**, then **Healthy** after ten minutes of the landed version running with no failure: the fixer hears it and stops. A failure goes back to the fixer once (**Failed again**); a failure after the second landing, or the fixer's `cannotFix`, reads **Needs you**. **Let it go** closes a fix and stops its fixer.
+
 ## Files
 
+- `fixes.ts` — the fixes (`fixes.json` beside `upkeep.json`): each failing station's fix, its landings and its phase; the phase moves by one table over the health read.
+- `landing.ts` — what `landFix` does: the tests in the clone, the guarded replace, the commit and the push.
 - `memory.ts` — the state (`upkeep.json` under the roster root): reports as cases, their phase and uplifter, the watcher switch and the groups it has seen; every transition is a pure function.
 - `station.ts` — the minute loop, the uplifters, the actions, the watcher.
 - `brief.ts`, `skill.ts` — what an uplifter and Luna are told; the `uplifter` skill every Upkeep agent carries.
