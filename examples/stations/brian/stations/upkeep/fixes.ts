@@ -5,7 +5,7 @@ import { engineFor } from "./lib/rules-engine/table"
 
 export type FixPhase = "fixing" | "waiting" | "watching" | "healthy" | "failed-again" | "needs-you" | "let-go"
 
-export type Failure = { kind: string; detail: string }
+export type Failure = { kind: string; detail: string; stack: readonly string[] }
 
 export type Recorded =
   | { kind: "pushed"; commit: string }
@@ -45,7 +45,7 @@ export const isOpen = (fix: Fix): boolean => !CLOSED_PHASES.includes(fix.phase)
 export const failureOf = (station: StationHealth): Failure | null => {
   const ranked = FAILURE_KINDS.flatMap((kind) => station.conditions.filter((condition) => condition.kind === kind))
   const first = ranked[0]
-  return first === undefined ? null : { kind: first.kind, detail: first.detail }
+  return first === undefined ? null : { kind: first.kind, detail: first.detail, stack: station.stack }
 }
 
 export type FailingStation = { station: StationHealth; machine: string; failure: Failure }
@@ -183,7 +183,7 @@ const phaseOf = (value: unknown): FixPhase => PHASES.includes(value as FixPhase)
 
 const decodeFailure = (value: unknown): Failure => {
   const failure = record(value)
-  return { kind: text(failure.kind), detail: text(failure.detail) }
+  return { kind: text(failure.kind), detail: text(failure.detail), stack: list(failure.stack).map(text) }
 }
 
 const decodeRecorded = (value: unknown): Recorded => {

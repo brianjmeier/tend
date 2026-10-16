@@ -243,7 +243,7 @@ const world = (options?: {
         if (name === "agents.policy") return { hosts: [localPolicyHost], unreachable: [] }
         if (name === "agents.configure") return { hosts: [{ machine: "local", local: true }], unreachable: [] }
         if (name === "accounts.list") return { hosts: [{ machine: "local", local: true, accounts: localPolicyHost.accounts }], unreachable: [] }
-        if (name === "stations.health") return { hosts: [{ machine: "local", local: true, stations: [{ stationId: "upkeep", title: "Upkeep", destinationName: "upkeep", activation: { fingerprint: "f-upkeep" }, conditions: [] }] }], unreachable: [] }
+        if (name === "stations.health") return { hosts: [{ machine: "local", local: true, stations: [{ stationId: "upkeep", title: "Upkeep", destinationName: "upkeep", activation: { fingerprint: "f-upkeep" }, conditions: [], stack: [] }] }], unreachable: [] }
         return { local: name }
       },
     ]),
@@ -2915,14 +2915,14 @@ test("stations.health reads every machine's stations, so station code on the Mac
     additionalMachineIds: ["brian@laptop.internal"],
     remoteRpc: async (name) => {
       if (name !== "stations.health") return { remote: name }
-      return { hosts: [{ machine: "brian@dev.internal", local: true, stations: [{ stationId: "prs", title: "Pull requests", destinationName: "prs", activation: null, conditions: [{ kind: "loop-failing", detail: "It threw." }] }] }], unreachable: [] }
+      return { hosts: [{ machine: "brian@dev.internal", local: true, stations: [{ stationId: "prs", title: "Pull requests", destinationName: "prs", activation: null, conditions: [{ kind: "loop-failing", detail: "It threw." }], stack: [] }] }], unreachable: [] }
     },
   })
 
   expect(await routed.procedures["stations.health"]!({})).toEqual({
     hosts: [
-      { machine: "local", local: true, stations: [{ stationId: "upkeep", title: "Upkeep", destinationName: "upkeep", activation: { fingerprint: "f-upkeep" }, conditions: [] }] },
-      { machine: "brian@dev.internal", local: false, stations: [{ stationId: "prs", title: "Pull requests", destinationName: "prs", activation: null, conditions: [{ kind: "loop-failing", detail: "It threw." }] }] },
+      { machine: "local", local: true, stations: [{ stationId: "upkeep", title: "Upkeep", destinationName: "upkeep", activation: { fingerprint: "f-upkeep" }, conditions: [], stack: [] }] },
+      { machine: "brian@dev.internal", local: false, stations: [{ stationId: "prs", title: "Pull requests", destinationName: "prs", activation: null, conditions: [{ kind: "loop-failing", detail: "It threw." }], stack: [] }] },
     ],
     unreachable: [{ machineId: "brian@laptop.internal", detail: 'The machine "brian@laptop.internal" is unreachable.' }],
   })

@@ -331,7 +331,7 @@ describe("the user's session procedures", () => {
   })
 
   test("the person reads the health of this daemon's stations, and an agent cannot", async () => {
-    const station = { stationId: "prs", title: "Pull requests", destinationName: "prs", activation: { fingerprint: "f-1" }, conditions: [{ kind: "loop-failing", detail: "It threw." }] }
+    const station = { stationId: "prs", title: "Pull requests", destinationName: "prs", activation: { fingerprint: "f-1" }, conditions: [{ kind: "loop-failing", detail: "It threw." }], stack: ["at head (prs/queue.ts:3:15)"] }
     const { writer, procedures } = await openWorld({ stationHealth: { machine: "local", read: () => [station] } })
     expect(await procedures["stations.health"]!({})).toEqual({ hosts: [{ machine: "local", local: true, stations: [station] }], unreachable: [] })
     await expect(procedures["stations.health"]!({}, { caller: { kind: "agent", sessionId: "s", callsign: "called-s", stationId: "workers", token: "t" } })).rejects.toThrow()

@@ -45,7 +45,7 @@ const watching: DrawnWatcher = { on: true, session: "sess-luna", lastPassAt: "20
 	groups: [{ key: "local\ngit", machine: "local", kind: "git", message: "fatal: not a git repository", count: 3, detail: [] }] };
 
 const failingPrs: DrawnStation = { key: "brian@dev-brian/prs", stationId: "prs", machine: "brian@dev-brian", title: "Pull requests", phase: "failing",
-	failure: { kind: "stopped-after-failure", detail: "Stopped: its code failed again after a restart" }, fix: null, fixer: null, meta: "brian@dev-brian · Stopped: its code failed again after a restart" };
+	failure: { kind: "stopped-after-failure", detail: "Stopped: its code failed again after a restart", stack: [] }, fix: null, fixer: null, meta: "brian@dev-brian · Stopped: its code failed again after a restart" };
 const stuck: DrawnStation = { ...failingPrs, key: "F-2", stationId: "backlog", title: "Backlog", machine: "local", phase: "needs-you", fix: "F-2", fixer: "sess-fix-2", meta: "F-2 · local · The Linear token expired" };
 
 const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching, stations: readonly DrawnStation[] = []): UpkeepDraw => ({

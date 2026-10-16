@@ -47,6 +47,7 @@ import {
   evaluateStationSource,
   loadStationBundle,
   stationOwningFailure,
+  stationStackOf,
 } from "./station-build"
 import { pi } from "../../../../packages/tend/src/agents"
 import {
@@ -825,7 +826,10 @@ export const startStationHosting = (options: {
                 stationProps: stationProps(config),
                 timers,
                 deferFirstRun: true,
-                report: (message, detail) => logLine("error", message, detail),
+                report: (message, detail) => {
+                  failureStacks.set(config.id, stationStackOf(detail, config, state.name))
+                  logLine("error", message, detail)
+                },
               })
               loopHost = prepared.host
               return prepared
@@ -2405,6 +2409,7 @@ export const startStationHosting = (options: {
   }
 
   const handlingFailure = new Set<Activation>()
+  const failureStacks = new Map<string, readonly string[]>()
   const heldStationId = (state: DirectoryState): string | undefined => state.activation?.config.id ?? state.stoppedAfterFailure?.stationId
   const restartedAfterFailure = new WeakSet<StationConfig>()
   const versionOf = (activation: Activation): ReadyVersion => Object.freeze({
@@ -2446,6 +2451,7 @@ export const startStationHosting = (options: {
       return true
     }
     handlingFailure.add(activation)
+    failureStacks.set(stationId, stationStackOf(reason, activation.config, state.name))
     const failure = messageOf(reason)
     const response = restartedAfterFailure.has(activation.config)
       ? { said: "it had been restarted once, so it stays stopped", undone: "stopped", run: () => stopAfterFailure(state, activation, failure) }
@@ -3834,6 +3840,7 @@ export const startStationHosting = (options: {
       .filter((state) => !isOwnedName(state.name))
       .map(stationRow)
       .sort((left, right) => left.name.localeCompare(right.name))
+  const THROWN_FRAME_KINDS: readonly FrameKind[] = ["loop-failing", "restarted-after-failure", "stopped-after-failure"]
   const stationIdOfState = (state: DirectoryState): string =>
     heldStationId(state) ?? state.evaluated?.config.id ?? `dir:${state.name}`
   const health = (): StationHealth[] =>
@@ -3847,6 +3854,7 @@ export const startStationHosting = (options: {
           destinationName: state?.name ?? null,
           activation: state?.activation === undefined ? null : { fingerprint: state.activation.versionFingerprint },
           conditions: record.conditions.map(({ kind, detail }) => ({ kind, detail })),
+          stack: record.conditions.some(({ kind }) => THROWN_FRAME_KINDS.includes(kind)) ? failureStacks.get(record.id) ?? [] : [],
         }
       })
   const currentFailure = (state: DirectoryState): string | undefined => {

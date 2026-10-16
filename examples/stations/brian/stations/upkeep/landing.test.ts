@@ -33,7 +33,7 @@ const sh = async (cwd: string, ...argv: string[]): Promise<string> => {
 
 const STATION = "brian-setup/tend/contexts/prs"
 const fix: Fix = {
-  id: "F-1", stationId: "prs", machine: "brian@dev-brian", title: "Pull requests", destinationName: "prs", failure: { kind: "loop-failing", detail: "It threw." },
+  id: "F-1", stationId: "prs", machine: "brian@dev-brian", title: "Pull requests", destinationName: "prs", failure: { kind: "loop-failing", detail: "It threw.", stack: [] },
   fixer: "sess-fixer", expectedSourceDigest: "d-0", phase: "fixing", landings: [], watchingSince: null, reason: null, openedAt: 0,
 }
 const change = { subject: "Read the head only when the queue holds one", body: "Upkeep fixer F-1" }

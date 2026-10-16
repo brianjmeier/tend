@@ -18,6 +18,7 @@ const decodeStationHealth = (value: unknown): StationHealth => {
       const condition = record(entry)
       return { kind: text(condition.kind), detail: text(condition.detail) }
     }),
+    stack: list(station.stack).map(text),
   }
 }
 

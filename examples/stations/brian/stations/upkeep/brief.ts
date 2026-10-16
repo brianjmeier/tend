@@ -116,6 +116,9 @@ export type FixFacts = {
 
 const failureLine = (failure: Failure): string => `${failure.kind} — ${failure.detail}`
 
+const stackLines = (failure: Failure): string[] =>
+  failure.stack.length === 0 ? [] : ["", "Where its code threw, newest frame first:", "", ...failure.stack.map((frame) => `    ${frame}`)]
+
 const authorOf = (author: StationChangeAuthor): string => {
   if (author.kind === "user") return "Brian"
   return `${author.kind} ${author.id}`
@@ -140,6 +143,7 @@ export const fixBrief = (fix: Fix, setup: Setup, facts: FixFacts): string => {
     "## The failure",
     "",
     failureLine(fix.failure),
+    ...stackLines(fix.failure),
     "",
     "## Where the source is",
     "",
@@ -162,7 +166,7 @@ export const fixBrief = (fix: Fix, setup: Setup, facts: FixFacts): string => {
 }
 
 export const failedAgainWords = (fix: Fix): string =>
-  `${fix.id}: your landing runs on ${fix.machine} and failed again: ${failureLine(fix.failure)}. Find why, fix it test-first in your clone, and call landFix again; or cannotFix with the reason.`
+  [`${fix.id}: your landing runs on ${fix.machine} and failed again: ${failureLine(fix.failure)}.`, ...stackLines(fix.failure), "", "Find why, fix it test-first in your clone, and call landFix again; or cannotFix with the reason."].join("\n")
 
 export const stillFailingWords = (fix: Fix, failure: Failure): string =>
   `${fix.id}: ${fix.title} on ${fix.machine} now fails with ${failureLine(failure)}.`

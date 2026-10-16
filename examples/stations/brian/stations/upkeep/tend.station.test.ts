@@ -40,10 +40,11 @@ const group = (key: string, message: string): LogGroup => ({ key, kind: "git", m
 const DEVBOX = "brian@dev-brian"
 const STOPPED = "Stopped: its code failed again after a restart, with nobody listening: Cannot read properties of undefined (reading 'head')"
 
-const healthOf = (stationId: string, title: string, fingerprint: string | null, conditions: StationHealth["conditions"] = []): StationHealth =>
-  ({ stationId, title, destinationName: stationId, activation: fingerprint === null ? null : { fingerprint }, conditions })
+const healthOf = (stationId: string, title: string, fingerprint: string | null, conditions: StationHealth["conditions"] = [], stack: readonly string[] = []): StationHealth =>
+  ({ stationId, title, destinationName: stationId, activation: fingerprint === null ? null : { fingerprint }, conditions, stack })
 
-const stoppedPrs = healthOf("prs", "Pull requests", null, [{ kind: "stopped-after-failure", detail: STOPPED }])
+const STACK = ["at head (prs/queue.ts:12:18)", "at pass (prs/station.ts:88:5)"]
+const stoppedPrs = healthOf("prs", "Pull requests", null, [{ kind: "stopped-after-failure", detail: STOPPED }], STACK)
 
 type Ran = { argv: readonly string[]; cwd: string }
 
@@ -410,7 +411,7 @@ test("a failing station on either machine stands under Stations with Fix in Upke
   f.health([healthOf("alpha", "Alpha", "fp-a"), healthOf("upkeep", "Upkeep", "fp-u", [{ kind: "loop-failing", detail: "It threw." }])], [stoppedPrs])
   await f.loop()
   expect(f.lastDraw().stations).toEqual([{ key: `${DEVBOX}/prs`, stationId: "prs", machine: DEVBOX, title: "Pull requests", phase: "failing",
-    failure: { kind: "stopped-after-failure", detail: STOPPED }, fix: null, fixer: null, meta: `${DEVBOX} · ${STOPPED}` }])
+    failure: { kind: "stopped-after-failure", detail: STOPPED, stack: STACK }, fix: null, fixer: null, meta: `${DEVBOX} · ${STOPPED}` }])
   expect(f.lastDraw().needs).toBe(1)
   await expect(f.invoke("fix", { stationId: "upkeep", machine: "local" })).rejects.toThrow("Upkeep does not fix itself")
   await expect(f.invoke("fix", { stationId: "alpha", machine: "local" })).rejects.toThrow("Alpha on local is not failing.")
@@ -427,7 +428,7 @@ test("Fix in Upkeep starts one fixer on this Mac in a clone of the setup, briefe
   expect(fixer.displayName).toBe("F-1 · fix · Pull requests")
   expect(fixer.details).toMatchObject({ program: "claude-code", account: "own" })
   const brief = fixer.prompts[0]!.message
-  expect(brief).toContain(`stopped-after-failure — ${STOPPED}`)
+  expect(brief).toContain(`stopped-after-failure — ${STOPPED}\n\nWhere its code threw, newest frame first:\n\n    at head (prs/queue.ts:12:18)\n    at pass (prs/station.ts:88:5)`)
   expect(brief).toContain("brian-setup/tend/contexts/prs")
   expect(brief).toContain("bun test contexts/prs")
   expect(brief).toContain("Brian · Read the head of the queue (queue.ts)")

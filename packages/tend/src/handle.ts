@@ -845,13 +845,17 @@ export type StationCondition = { kind: string; detail: string }
 
 /** One station as the daemon that hosts it sees it: the directory its
  *  source lives in under the stations root (null when none holds it), the
- *  version it runs (null when it runs none), and every frame it wears. */
+ *  version it runs (null when it runs none), every frame it wears, and —
+ *  while a frame its code threw stands — that throw's first frames, each
+ *  naming the station's own file as `<destinationName>/<path>:<line>:<column>`
+ *  (empty otherwise). */
 export type StationHealth = {
   stationId: string
   title: string
   destinationName: string | null
   activation: { fingerprint: string } | null
   conditions: readonly StationCondition[]
+  stack: readonly string[]
 }
 
 export type StationHealthListing = {

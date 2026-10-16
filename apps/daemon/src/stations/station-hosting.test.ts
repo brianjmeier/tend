@@ -3472,6 +3472,25 @@ export default defineStation({
     expect(stationsOf(writer)[0].conditions.some(condition => condition.kind === "reload-failing")).toBe(false)
   })
 
+  test("a failing loop's health carries the stack its code threw, naming the station's own file and line", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    const source = [
+      `import { defineStation, local, type Terminal } from "tend"`,
+      `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }`,
+      `const head = (queue: readonly string[]): string => {`,
+      `  if (queue.length === 0) throw new Error("the queue is empty")`,
+      `  return queue[0]!`,
+      `}`,
+      `export default defineStation({ id: "queue", title: "Queue", machine: local({ terminal }), loop: { every: "30s", async run() { head([]) } } })`,
+    ].join("\n")
+    await writeStationDirectory(stationsRoot, "queue", source)
+    await host.tick()
+    await eventually(() => { expect(stationsOf(writer)[0]!.conditions.map((condition) => condition.kind)).toContain("loop-failing") })
+    const stack = host.health().find((station) => station.stationId === "queue")!.stack
+    expect(stack[0]).toMatch(/^at head \(queue\/tend\.station\.ts:4:\d+\)$/)
+    expect(stack[1]).toMatch(/^at .*\(?queue\/tend\.station\.ts:7:\d+\)?$/)
+  })
+
   test("a reload to a loop-less config takes loop-failing off the frame", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     const directory = await writeStationDirectory(
@@ -7343,11 +7362,11 @@ export default defineStation({
     const health = host.health()
     expect(running.fingerprint).not.toBe(first)
     expect(health.find((station) => station.stationId === "alpha")).toEqual({
-      stationId: "alpha", title: "Alpha", destinationName: "alpha", activation: { fingerprint: running.fingerprint }, conditions: [],
+      stationId: "alpha", title: "Alpha", destinationName: "alpha", activation: { fingerprint: running.fingerprint }, conditions: [], stack: [],
     })
     expect(health.find((station) => station.stationId === "dir:typo")).toEqual({
       stationId: "dir:typo", title: "typo", destinationName: "typo", activation: null,
-      conditions: [{ kind: "reload-failing", detail: expect.stringContaining("No matching export") }],
+      conditions: [{ kind: "reload-failing", detail: expect.stringContaining("No matching export") }], stack: [],
     })
   })
 
@@ -8598,12 +8617,16 @@ export default defineStation({
     return { ...world, directory, seam }
   }
 
-  test("health names a stopped station's directory and that it runs no version, so a fixer can find its source", async () => {
+  test("health names a stopped station's directory, that it runs no version, and where in its own source its code threw", async () => {
     const { host } = await stoppedLeaky()
-    expect(host.health().find((station) => station.stationId === "leaky")).toEqual({
+    const leaky = host.health().find((station) => station.stationId === "leaky")
+    expect(leaky).toEqual({
       stationId: "leaky", title: "Leaky", destinationName: "leaky", activation: null,
       conditions: [{ kind: "stopped-after-failure", detail: expect.stringContaining("The restarted code failed as it started.") }],
+      stack: expect.any(Array),
     })
+    const line = leakingStation.split("\n").findIndex((text) => text.includes("The restarted code failed as it started.")) + 1
+    expect(leaky!.stack[0]).toMatch(new RegExp(`^at .*\\(?leaky/tend\\.station\\.ts:${line}:\\d+\\)?$`))
   })
 
   test("a stopped station's source can still be read and replaced, so a fix lands on it and runs", async () => {

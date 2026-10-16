@@ -1,7 +1,7 @@
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import { basename, dirname, join } from "node:path"
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
+import { basename, dirname, join, relative, resolve, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { messageOf } from "../../../../packages/protocol/src/errors"
@@ -144,17 +144,53 @@ let evaluationCounter = 0
 const EVALUATED_FROM = Symbol("evaluatedFrom")
 type Evaluated = { readonly [EVALUATED_FROM]?: string }
 
-const topFrameOf = (reason: unknown): string | undefined =>
-  reason instanceof Error ? reason.stack?.split("\n").find((line) => /^\s+at /.test(line)) : undefined
+const framesOf = (reason: unknown): string[] =>
+  reason instanceof Error ? (reason.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line)).map((line) => line.trim()) : []
+
+const bundleDirectoryOf = (config: tendSdk.StationConfig): string | undefined => {
+  const path = (config as Evaluated)[EVALUATED_FROM]
+  return path === undefined ? undefined : `${dirname(path)}${sep}`
+}
 
 export const stationOwningFailure = (reason: unknown, running: Iterable<tendSdk.StationConfig>): string | null => {
-  const top = topFrameOf(reason)
+  const top = framesOf(reason)[0]
   if (top === undefined) return null
   for (const config of running) {
-    const path = (config as Evaluated)[EVALUATED_FROM]
-    if (path !== undefined && top.includes(path)) return config.id
+    const directory = bundleDirectoryOf(config)
+    if (directory !== undefined && top.includes(directory)) return config.id
   }
   return null
+}
+
+export const STATION_STACK_FRAMES = 20
+
+/** The failure's first frames as the station's source names them: a frame
+ *  in the station's own code reads `<label>/<path>:<line>:<column>`. */
+export const stationStackOf = (reason: unknown, config: tendSdk.StationConfig, label: string): string[] => {
+  const directory = bundleDirectoryOf(config)
+  return framesOf(reason)
+    .slice(0, STATION_STACK_FRAMES)
+    .map((frame) => directory === undefined ? frame : frame.split(directory).join(`${label}/`))
+}
+
+const SOURCE_MAP_COMMENT = "//# sourceMappingURL=data:application/json;base64,"
+
+const stationRelativeSource = (source: string, stationDirectory: string): string => {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(source)) return `tend/${source.replace(/^[^:]*:/, "")}`
+  const path = relative(stationDirectory, resolve(source))
+  return path.split(sep).filter((part) => part !== ".." && part !== "").join("/")
+}
+
+/** The bundle with its source map inlined: sources named relative to the
+ *  station's directory, without their contents, so a stack the bundle
+ *  throws names the station's own files and lines and the bundle grows
+ *  only by the mappings. */
+export const withStationSourceMap = (code: string, map: string, stationDirectory: string): string => {
+  const parsed = JSON.parse(map) as { sources?: unknown; names?: unknown; mappings?: unknown }
+  if (!Array.isArray(parsed.sources) || typeof parsed.mappings !== "string") return code
+  const sources = parsed.sources.map((source) => stationRelativeSource(String(source), stationDirectory))
+  const slim = { version: 3, sources, sourcesContent: sources.map(() => null), names: Array.isArray(parsed.names) ? parsed.names : [], mappings: parsed.mappings }
+  return `${code.trimEnd()}\n${SOURCE_MAP_COMMENT}${Buffer.from(JSON.stringify(slim)).toString("base64")}\n`
 }
 
 export const loadStationBundle = async (options: {
@@ -164,11 +200,12 @@ export const loadStationBundle = async (options: {
   let module: { default?: unknown }
   const timeout = new Error(STATION_EVALUATION_TIMEOUT_MESSAGE)
   const timers = options.timers
+  const bundlePath = await realpath(options.bundlePath)
   evaluationCounter += 1
   try {
     module = (await withDeadline(
       import(
-        `${pathToFileURL(options.bundlePath).href}?evaluation=${evaluationCounter}`
+        `${pathToFileURL(bundlePath).href}?evaluation=${evaluationCounter}`
       ),
       { ms: STATION_EVALUATION_TIMEOUT_MS, timers, expired: () => { throw timeout } },
     )) as { default?: unknown }
@@ -186,7 +223,7 @@ export const loadStationBundle = async (options: {
   }
   try {
     const config = tendSdk.defineStation(module.default as tendSdk.StationConfig)
-    return Object.freeze({ ...config, [EVALUATED_FROM]: options.bundlePath })
+    return Object.freeze({ ...config, [EVALUATED_FROM]: bundlePath })
   } catch (error) {
     throw new Error(
       describeFailure("The station's exported value is invalid", error),
@@ -216,20 +253,22 @@ export const buildStationSourceInProcess = async (
       ],
       ...(captured === undefined ? {} : { tsconfig: captured.tsconfig }),
       splitting: false,
-      sourcemap: "none",
+      sourcemap: "external",
       target: "bun",
       throw: false,
     })
   } catch (error) {
     throw new Error(describeFailure("The station could not be built", error))
   }
-  const output = build.outputs[0]
+  const output = build.outputs.find((candidate) => candidate.kind === "entry-point")
   if (!build.success || output === undefined) {
     throw new Error(
       describeFailure("The station could not be built", build.logs),
     )
   }
-  return new Uint8Array(await output.arrayBuffer())
+  const map = build.outputs.find((candidate) => candidate.kind === "sourcemap")
+  const code = await output.text()
+  return new TextEncoder().encode(map === undefined ? code : withStationSourceMap(code, await map.text(), await realpath(dirname(entryPath))))
 }
 
 export const evaluateStationSource = async (options: {
