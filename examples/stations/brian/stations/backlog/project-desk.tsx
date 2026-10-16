@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ageOf, Banner, Chip, cx, type DeskProps, EmptyState, FoldedTurn, Icon, IconButton, Link, Loader, MarkdownPreview, Press, StateWord, useNow, useScreen, useTimers } from "tend/kit";
+import { ageOf, Banner, Chip, cx, type DeskProps, EmptyState, FoldedTurn, Icon, IconButton, Link, Loader, MarkdownPreview, Press, StateWord, useNow, useScreen, useStationView, useTimers } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
-import { caughtUp, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, projectDeskOf, threadOf, withOlder, type DeskLead, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type HeldThread, type Standing, type ThreadPage, type ThreadParty, type ThreadRow } from "./project-desk-model";
+import { sessionIdOf } from "./lib/lead-slot";
+import { projectLeadOf } from "./lib/projects";
+import { caughtUp, conversationStanding, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, projectDeskOf, threadOf, withOlder, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type HeldThread, type Standing, type ThreadPage, type ThreadParty, type ThreadRow } from "./project-desk-model";
 import { projectFilterKey, type BacklogDrawLike } from "./presentation";
+import type { PROJECT_LEAD_ACTION } from "./project-lead";
 
 const READ_AGAIN_MS = 30_000;
 const READ_BACK_PAGES = 5;
@@ -133,22 +136,77 @@ function WorkSection({ work, stage }: { readonly work: DeskWorkRead; readonly st
 	);
 }
 
-function LeadSlot({ lead, stage }: { readonly lead: DeskLead; readonly stage: Stage }) {
+const ASK_LEAD: typeof PROJECT_LEAD_ACTION = "projectLead";
+
+type Lead = { readonly kind: "standing"; readonly id: string; readonly callsign: string; readonly standing: Standing } | { readonly kind: "opening"; readonly id: string };
+
+type Asking = { readonly kind: "idle" } | { readonly kind: "asking" } | { readonly kind: "failed"; readonly why: string };
+
+function LeadComposer({ projectName, onAsk }: { readonly projectName: string; readonly onAsk: (words: string) => Promise<void> }) {
+	const [words, setWords] = useState("");
+	const [asking, setAsking] = useState<Asking>({ kind: "idle" });
+	const busy = asking.kind === "asking";
+	const send = async () => {
+		const said = words.trim();
+		if (said === "" || busy) return;
+		setAsking({ kind: "asking" });
+		try {
+			await onAsk(said);
+			setWords("");
+			setAsking({ kind: "idle" });
+		} catch (error) {
+			setAsking({ kind: "failed", why: messageOf(error) });
+		}
+	};
 	return (
-		<section data-project-lead={lead.kind} aria-label="Project lead" className="mt-5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-y border-line py-2">
-			<span className="inline-flex flex-none items-center gap-2 text-ui font-medium text-ink">
-				<Icon name="sparkles" size={14} />
-				Project lead
-			</span>
-			{lead.kind === "none" ? (
-				<StateWord state="idle">none</StateWord>
-			) : (
-				<>
-					<StateWord state={lead.standing.dot}>{lead.standing.word}</StateWord>
-					<span className="font-mono text-fact text-faint">{lead.callsign}</span>
+		<div className="flex flex-col gap-[6px]">
+			<div className="border-t border-line" aria-busy={busy || undefined}>
+				<textarea
+					className="block w-full resize-none border-0 bg-transparent px-[14px] pb-1 pt-3 font-sans text-pane-title font-normal text-ink outline-none placeholder:text-faint"
+					rows={Math.min(6, Math.max(1, words.split("\n").length))}
+					value={words}
+					placeholder={`Ask the lead about ${projectName}`}
+					onInput={(event) => setWords((event.target as HTMLTextAreaElement).value)}
+					onKeyDown={(event) => {
+						if (event.key === "Enter" && !event.shiftKey) {
+							event.preventDefault();
+							void send();
+						}
+					}}
+				/>
+				<div className="flex items-center gap-1 px-2 pb-2 pt-1">
 					<span className="flex-1" />
-					{stage.openSession === undefined ? null : <Press kind="quiet" size="sm" icon="split" onClick={() => stage.openSession?.(lead.id, "beside")}>Open</Press>}
-				</>
+					<Press kind="primary" size="comfortable" icon="send" busy={busy} disabled={words.trim() === ""} onClick={() => void send()}>
+						Ask
+					</Press>
+				</div>
+			</div>
+			{asking.kind === "failed" ? <div role="alert" className="text-note text-red">{asking.why}</div> : null}
+		</div>
+	);
+}
+
+function LeadSection({ projectName, lead, onAsk, Conversation }: { readonly projectName: string; readonly lead: Lead | null; readonly onAsk: (words: string) => Promise<void>; readonly Conversation: DeskProps["Conversation"] }) {
+	return (
+		<section data-project-lead={lead === null ? "none" : "standing"} aria-label="Project lead" className="mt-[22px] flex min-h-0 flex-1 flex-col">
+			<div className="flex min-w-0 items-baseline gap-3 pb-2">
+				<h2 className="m-0 inline-flex items-center gap-2 text-row-title font-semibold text-ink">
+					<Icon name="sparkles" size={14} />
+					Project lead
+				</h2>
+				{lead?.kind !== "standing" ? null : (
+					<>
+						<span data-standing={lead.standing.dot}><StateWord state={lead.standing.dot}>{lead.standing.word}</StateWord></span>
+						<span className="font-mono text-fact text-faint">{lead.callsign}</span>
+					</>
+				)}
+			</div>
+			{lead === null ? (
+				<LeadComposer projectName={projectName} onAsk={onAsk} />
+			) : (
+				<div className="flex min-h-[480px] flex-1 flex-col border-t border-line">
+					<Conversation key={lead.id} sessionId={lead.id} />
+				</div>
 			)}
 		</section>
 	);
@@ -216,8 +274,16 @@ function ThreadSection({ rows, older, olderStanding, onOlder, stage }: { readonl
 	);
 }
 
-export function ProjectDesk({ project, draw, dispatch, stage }: { readonly project: string; readonly draw: BacklogDrawLike | null; readonly dispatch: DeskProps["dispatch"]; readonly stage: Stage }) {
+const leadOf = (standing: ReturnType<typeof useStationView>["sessions"], project: string, opened: string | null): Lead | null => {
+	const session = projectLeadOf(standing, project);
+	if (session !== null) return { kind: "standing", id: session.id, callsign: session.callsign, standing: conversationStanding(session) };
+	return opened === null ? null : { kind: "opening", id: opened };
+};
+
+export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { readonly project: string; readonly draw: BacklogDrawLike | null; readonly dispatch: DeskProps["dispatch"]; readonly stage: Stage; readonly Conversation: DeskProps["Conversation"] }) {
 	const screen = useScreen();
+	const station = useStationView();
+	const [opened, setOpened] = useState<string | null>(null);
 	const timers = useTimers();
 	const [read, setRead] = useState<DeskRead | null>(null);
 	const [failure, setFailure] = useState<string | null>(null);
@@ -270,6 +336,10 @@ export function ProjectDesk({ project, draw, dispatch, stage }: { readonly proje
 			setOlderStanding({ kind: "failed", why: messageOf(error) });
 		}
 	};
+	const askLead = async (words: string) => {
+		const sessionId = sessionIdOf(await dispatchRef.current(ASK_LEAD, { project, words }));
+		if (sessionId !== null) setOpened(sessionId);
+	};
 	const retry = <Banner tone="lost" onRetry={() => void readNow()}>{failure}</Banner>;
 	if (read === null && failure === null) return <div className="flex flex-1 items-center justify-center py-10"><Loader label="Reading the project" /></div>;
 	if (read === null) return retry;
@@ -301,16 +371,16 @@ export function ProjectDesk({ project, draw, dispatch, stage }: { readonly proje
 			</div>
 			{failure === null ? null : retry}
 			<div className="min-h-0 flex-1 overflow-y-auto">
-				<div className={cx("mx-auto flex w-[800px] max-w-full flex-col px-5 pb-8 pt-[26px]", screen.kind === "phone" && "px-4 pt-4")}>
+				<div className={cx("mx-auto flex min-h-full w-[800px] max-w-full flex-col px-5 pb-8 pt-[26px]", screen.kind === "phone" && "px-4 pt-4")}>
 					<h1 className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">{desk.project.name}</h1>
 					<dl data-facts="" className="m-0 mt-[6px] flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-note text-muted">
 						{facts.map((fact) => (
 							<div key={fact.label} className="inline-flex items-center gap-[6px]"><dt className="text-faint">{fact.label}</dt><dd className="m-0">{fact.value}</dd></div>
 						))}
 					</dl>
-					<LeadSlot lead={desk.lead} stage={stage} />
 					<WorkSection work={desk.work} stage={stage} />
 					<ThreadSection rows={rows} older={older} olderStanding={olderStanding} onOlder={() => void readOlder()} stage={stage} />
+					<LeadSection projectName={desk.project.name} lead={leadOf(station.sessions, desk.project.id, opened)} onAsk={askLead} Conversation={Conversation} />
 				</div>
 			</div>
 		</div>

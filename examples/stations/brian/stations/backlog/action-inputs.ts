@@ -63,3 +63,4 @@ export const writeSpecInput = {
 } as const
 export const projectDeskInput = { project: { type: "string", description: "The project's id, as its project ref and desk name it." } } as const
 export const projectThreadInput = { ...projectDeskInput, before: { type: "string", description: "The `older` cursor of the page read last." } } as const
+export const projectLeadInput = { ...projectDeskInput, words: { type: "string", description: "The person's words to the project's lead." } } as const

@@ -2,7 +2,6 @@ import type { SessionMailAmongMessage, SessionPeer, SessionPeerRef } from "tend"
 import type { DotState } from "tend/kit"
 
 import { messageOf } from "./lib/errors"
-import { isLeadRef } from "./lib/lead-ref"
 import { onTickets, PROJECT_REF_KIND, ticketOfRefs, type Project, type TicketKey } from "./lib/projects"
 import { PRIORITY_WORD, STATUS_WORD } from "./presentation"
 import type { Ticket } from "./sources/contract"
@@ -30,7 +29,10 @@ export type DeskIo = {
 export const PROJECT_DESK_ACTION = "projectDesk"
 export const PROJECT_THREAD_ACTION = "projectThread"
 
-export type DeskReader = { readonly kind: "user" } | { readonly kind: "agent"; readonly sessionId: string }
+/** Who reads a desk: the person; the project's own lead, which Backlog
+ *  names by its lead ref; or another agent, admitted only while it is on
+ *  the project. */
+export type DeskReader = { readonly kind: "user" } | { readonly kind: "lead" } | { readonly kind: "agent"; readonly sessionId: string }
 
 const refOf = (id: string): SessionPeerRef => ({ kind: PROJECT_REF_KIND, id })
 
@@ -39,13 +41,14 @@ const ticketsOf = (io: DeskIo, project: Project): Promise<TicketsRead> =>
 
 const peersReached = async (io: DeskIo, id: string, reader: DeskReader): Promise<readonly DeskPeer[]> => {
   const peers = await io.peers(refOf(id))
-  if (reader.kind === "agent" && !peers.some((peer) => peer.id === reader.sessionId)) throw new Error(`Project ${id}'s desk is read by the person, or by a session on the project; this session is not on it.`)
+  if (reader.kind === "agent" && !peers.some((peer) => peer.id === reader.sessionId)) throw new Error(`Project ${id}'s desk is read by the person, by the project's lead, or by a session on the project; this session is not on it.`)
   return peers
 }
 
 /** What the project's desk shows, read through `io`: the project's tickets
  *  from the source, the sessions carrying its ref, and the newest page of
- *  the mail among them. An agent reads it only for a project it is on. */
+ *  the mail among them. An agent reads it only for a project it is on or
+ *  leads. */
 export const readProjectDesk = async (io: DeskIo, id: string, reader: DeskReader): Promise<DeskRead> => {
   const project = await io.projectWithId(id)
   if (project === null) return { kind: "unknown", project: id }
@@ -76,6 +79,15 @@ const TERMINAL: Standing = { dot: "idle", word: "terminal" }
 
 const standingOf = (peer: DeskPeer): Standing => (peer.status === null ? TERMINAL : STANDING_OF_STATUS[peer.status])
 
+const RESTING: Standing = { dot: "resting", word: "resting" }
+
+/** A session's standing on the desk: its conversation's status, resting
+ *  once its program stops. */
+export const conversationStanding = (session: { readonly alive: boolean; readonly conversation?: { readonly status: ConversationStatus } }): Standing => {
+  if (!session.alive || session.conversation === undefined) return RESTING
+  return STANDING_OF_STATUS[session.conversation.status]
+}
+
 export type DeskWork = { readonly id: string; readonly name: string | null; readonly callsign: string; readonly station: string; readonly ticket: TicketKey | null; readonly standing: Standing }
 
 export type TicketOpening = { readonly kind: "desk" } | { readonly kind: "linear"; readonly url: string } | { readonly kind: "none" }
@@ -88,11 +100,9 @@ export type DeskWorkRead =
   | { readonly kind: "byTicket"; readonly tickets: readonly DeskTicketRow[]; readonly closed: readonly DeskTicketRow[]; readonly elsewhere: readonly DeskWork[] }
   | { readonly kind: "unread"; readonly why: string; readonly sessions: readonly DeskWork[] }
 
-export type DeskLead = { readonly kind: "none" } | { readonly kind: "standing"; readonly id: string; readonly callsign: string; readonly standing: Standing }
-
 export type ProjectDesk =
   | { readonly kind: "unknown"; readonly project: string }
-  | { readonly kind: "known"; readonly project: Project; readonly lead: DeskLead; readonly work: DeskWorkRead; readonly live: number }
+  | { readonly kind: "known"; readonly project: Project; readonly work: DeskWorkRead; readonly live: number }
 
 const NAME_PARTS = " · "
 
@@ -102,13 +112,6 @@ const nameOf = (peer: DeskPeer, ticketTitle: string | null): string | null => {
 }
 
 const workOf = (peer: DeskPeer, ticketTitle: string | null): DeskWork => ({ id: peer.id, name: nameOf(peer, ticketTitle), callsign: peer.callsign, station: peer.station.name, ticket: ticketOfRefs(peer.refs), standing: standingOf(peer) })
-
-const isLead = (peer: DeskPeer): boolean => peer.refs.some(isLeadRef)
-
-const leadOf = (peers: readonly DeskPeer[]): DeskLead => {
-  const lead = peers.find(isLead)
-  return lead === undefined ? { kind: "none" } : { kind: "standing", id: lead.id, callsign: lead.callsign, standing: standingOf(lead) }
-}
 
 const opensOf = (ticket: DeskTicket, onPage: ReadonlySet<string>): TicketOpening => {
   if (onPage.has(ticket.id)) return { kind: "desk" }
@@ -137,13 +140,12 @@ const workRead = (tickets: TicketsRead, working: readonly DeskPeer[], onPage: Re
 }
 
 /** The desk a read draws: open tickets, then closed ones, each in the order
- *  Brian drags them into in Linear, with the live work on each; the lead's
- *  state; and a ticket opening its own desk when the page (`onPage`) lists it. */
+ *  Brian drags them into in Linear, with the live work on each; and a ticket
+ *  opening its own desk when the page (`onPage`) lists it. */
 export const projectDeskOf = (read: DeskRead, onPage: ReadonlySet<string>): ProjectDesk => {
   if (read.kind === "unknown") return read
-  const live = read.peers.filter((peer) => !peer.archived)
-  const working = live.filter((peer) => !isLead(peer))
-  return { kind: "known", project: read.project, lead: leadOf(live), work: workRead(read.tickets, working, onPage), live: working.length }
+  const working = read.peers.filter((peer) => !peer.archived)
+  return { kind: "known", project: read.project, work: workRead(read.tickets, working, onPage), live: working.length }
 }
 
 export type ThreadParty = { readonly id: string; readonly callsign: string }

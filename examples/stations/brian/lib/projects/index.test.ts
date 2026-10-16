@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
-import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectOfSession, projectRefOf, projectsNamed, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
+import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectLeadOf, projectLeadRefOf, projectLedBy, projectOfSession, projectRefOf, projectsNamed, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
 import { NO_OTHER_TICKET, stampTickets } from "./stamp";
 import { createLead } from "../lead";
 import type { SessionRef } from "tend";
@@ -143,6 +143,12 @@ describe("wearingProject", () => {
 		expect(wearingProject(lead, inbox)).toEqual(lead);
 		expect(wearingProject([...lead, ticket], inbox)).toEqual([...lead, ticket]);
 	});
+
+	test("a project's lead never wears its project, nor any other", () => {
+		const lead = [projectLeadRefOf({ id: "p-inbox" }, "backlog")];
+		expect(wearingProject(lead, inbox)).toEqual(lead);
+		expect(wearingProject([...lead, ticket], inbox)).toEqual([...lead, ticket]);
+	});
 });
 
 const identityOf = ({ identityRevision, displayName, refs }: { identityRevision: number; displayName: string; refs?: SessionRef[] }) => ({ identityRevision, displayName, subtitle: null, refs: refs ?? [] });
@@ -184,6 +190,7 @@ describe("stampTickets", () => {
 			{ id: "pr", identityRevision: 0, displayName: "PR", refs: [{ kind: "pr", id: "#12" }] },
 			{ id: "worn", identityRevision: 0, displayName: "Worn", refs: [ticketRefOf("THE-1", "backlog"), { kind: "project", id: "p-inbox" }] },
 			{ id: "lead", identityRevision: 0, displayName: "Lead", refs: [...createLead({ station: "desk", name: "Desk lead", ref: "desk-lead", actions: [], skill: "" }).refs(), { kind: "ticket", id: "THE-1" }] },
+			{ id: "project-lead", identityRevision: 0, displayName: "Lead · Inbox", refs: [projectLeadRefOf({ id: "p-inbox" }, "backlog"), { kind: "ticket", id: "THE-1" }] },
 		])).toEqual([]);
 	});
 
@@ -292,6 +299,26 @@ describe("projectDeskTarget", () => {
 	test("names Backlog's desk for the project on the Backlog station given, the desk a project ref opens", () => {
 		expect(projectDeskTarget(NAMER, "backlog-2")).toEqual({ station: "backlog-2", desk: "project:p-namer" });
 		expect(projectRefOf(projectIndexOfTickets([NAMER], [["THE-1", NAMER]]), "THE-1", "backlog-2")?.target).toEqual(projectDeskTarget(NAMER, "backlog-2"));
+	});
+});
+
+describe("the project lead's ref", () => {
+	test("names the project it leads, never as the project ref a member wears, and opens the project's desk on the Backlog station given", () => {
+		const ref = projectLeadRefOf({ id: "p-inbox" }, "backlog-2");
+		expect(ref).toEqual({ kind: "project-lead", id: "p-inbox", target: { station: "backlog-2", desk: "project:p-inbox" } });
+		expect(projectOfSession([ref])).toBeNull();
+	});
+
+	test("finds the one session leading a project among a station's sessions, and only that project's", () => {
+		const sessions = [
+			{ id: "member", refs: [{ kind: "project", id: "p-inbox" }] },
+			{ id: "lead-namer", refs: [projectLeadRefOf({ id: "p-namer" }, "backlog")] },
+			{ id: "lead-inbox", refs: [projectLeadRefOf({ id: "p-inbox" }, "backlog")] },
+			{ id: "bare" },
+		];
+		expect(projectLeadOf(sessions, "p-inbox")?.id).toBe("lead-inbox");
+		expect(projectLeadOf(sessions, "p-gone")).toBeNull();
+		expect(sessions.map((session) => projectLedBy(session.refs ?? []))).toEqual([null, "p-namer", "p-inbox", null]);
 	});
 });
 

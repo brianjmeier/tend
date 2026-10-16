@@ -1340,6 +1340,14 @@ const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly
     status: "exited",
     items: [userItem("the SIGTERM spike"), say("The SIGTERM test went green; two files changed. Report above.")],
   },
+  "lead-tend": {
+    status: "idle",
+    items: [
+      userItem("Is anything blocked by the review on #212?"),
+      ...call("t1", "actions.backlog.projectDesk", { project: "p-tend" }),
+      say("Nothing is blocked. The review on #212 asks the desk to read the board stream, which touches the socket reader brave-heron is building on THE-4312. brave-heron already keeps `since` stable and is adding a test for a late subscriber.\n\nOne thing for you: THE-4351 (retire the old notifier) is unstarted and assumes the desk still polls. I left a ticket note on it, so whoever works it reads that the desk now subscribes."),
+    ],
+  },
 }
 const kimiProgram = fixtureProgram(
   { value: "moonshot/kimi-k3", label: "Kimi K3" },
@@ -1846,6 +1854,7 @@ const backlogStations: readonly TendBoardStation[] = [
     ...station("backlog", "Backlog", [
       s2Session("spec-4335", "THE-4335 · spec", "idle", since(2 * 60)),
       s2Session("spec-4301", "THE-4301 · spec", "idle", since(4 * 60)),
+      s2Session("lead-tend", "Lead · Tend", "idle", { ...since(30), callsign: "still-heron", refs: [{ kind: "project-lead", id: "p-tend", target: { station: "backlog", desk: "project:p-tend" } }] }),
     ]),
     draw: backlogDraw,
     ...fixtureView("brian-backlog"),
@@ -1881,7 +1890,6 @@ const PROJECT_DESK_READ: DeskRead = {
     { ...PEER_BUILD, displayName: "Stream the board over the socket", refs: onTendTicket("THE-4312"), station: { id: "workers", name: "Workers" }, archived: false, status: "running" },
     { ...PEER_RENAME, displayName: "Rename the relay", refs: onTendTicket("THE-4320"), station: { id: "workers", name: "Workers" }, archived: false, status: "idle" },
     { ...PEER_REVIEW, displayName: "#212 · Ship the ticket desk", refs: onTendTicket("THE-4290"), station: { id: "prs", name: "Pull Requests" }, archived: false, status: "waiting" },
-    { id: "lead-tend", callsign: "still-heron", displayName: "Tend · project lead", refs: [TEND_REF, { kind: "project-lead", id: "lead" }], station: { id: "backlog", name: "Backlog" }, archived: false, status: "exited" },
   ],
   thread: {
     messages: [

@@ -304,7 +304,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 export function Desk(props: DeskProps<BacklogDrawLike>) {
 	if (props.staged === "filters" || props.staged.startsWith("filters?")) return <BacklogView {...props} filtersOpen project={projectOfFilterKey(props.staged)} />;
 	const project = projectOfDesk(props.staged);
-	if (project !== null) return <ProjectDesk key={project} project={project} draw={props.draw} dispatch={props.dispatch} stage={props.stage} />;
+	if (project !== null) return <ProjectDesk key={project} project={project} draw={props.draw} dispatch={props.dispatch} stage={props.stage} Conversation={props.Conversation} />;
 	return <TicketDesk {...props} />;
 }
 

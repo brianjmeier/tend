@@ -51,7 +51,15 @@ const armedTimers = () => {
 	return { timers, armed, fire };
 };
 
-const mount = (timers: KitTimers = QUIET, answer: (action: string) => object = (action) => (action === "projectThread" ? OLDER : READ)) => {
+const LEAD_REF = { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } };
+const leadSession = (alive: boolean, status: "idle" | "running" | "exited") => ({
+	id: "lead-p1", callsign: "still-heron", identityRevision: 0, displayName: "Lead · Deadlines", refs: [LEAD_REF], alive, machine: "m", terminal: "zellij",
+	mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0 },
+});
+
+const ANSWERS: Readonly<Record<string, object>> = { projectThread: OLDER, projectLead: { sessionId: "lead-new" } };
+
+const mount = (timers: KitTimers = QUIET, answer: (action: string) => object = (action) => ANSWERS[action] ?? READ, standing: readonly object[] = []) => {
 	const asked: [string, object][] = [];
 	const opened: string[] = [];
 	const sessions: [string, object | undefined][] = [];
@@ -61,14 +69,14 @@ const mount = (timers: KitTimers = QUIET, answer: (action: string) => object = (
 	};
 	const draw = drawOf({ now: NOW, tickets: [{ id: "THE-1", title: "Read this ticket", status: "backlog" }] });
 	const runtime: TendViewRuntime = {
-		station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw, view: null, sessions: [], frame: null } as TendViewRuntime["station"],
+		station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw, view: null, sessions: standing, frame: null } as unknown as TendViewRuntime["station"],
 		titleId: "backlog-title", now: Date.parse(NOW),
 	};
 	const stage = { key: "project:p1", open: (key: string) => { opened.push(key); }, close: () => {}, openSession: (id: string, _how: string, options?: object) => { sessions.push([id, options]); } };
 	const view = render(
 		<TimersContext.Provider value={timers}>
 			<TendViewProvider runtime={runtime}>
-				<Desk draw={draw} sessions={[]} frame={null} dispatch={dispatch} stage={stage} staged="project:p1" Conversation={() => null} />
+				<Desk draw={draw} sessions={[]} frame={null} dispatch={dispatch} stage={stage} staged="project:p1" Conversation={({ sessionId }) => <div data-conversation={sessionId} />} />
 			</TendViewProvider>
 		</TimersContext.Provider>,
 	);
@@ -94,12 +102,33 @@ test("the project chip's desk shows the project's tickets in Linear's order with
 	expect(opened).toEqual(["THE-1"]);
 });
 
-test("with no project lead the slot says none, and nothing on the desk starts, wakes or proposes work", async () => {
-	const { view } = mount();
+test("with no lead standing, the desk offers Brian's words to the project's lead; sending them asks Backlog for it and its conversation opens in place, and no press starts, wakes or proposes work", async () => {
+	const { view, asked } = mount();
 	await settled();
-	expect(view.container.querySelector("[data-project-lead]")?.textContent).toBe("Project leadnone");
-	const presses = [...view.container.querySelectorAll("button")].map((button) => button.textContent?.trim() ?? button.getAttribute("aria-label"));
-	expect(presses.filter((label) => /^(start|wake|finish|spec|next|lead)\b/i.test(label ?? ""))).toEqual([]);
+	const slot = view.container.querySelector("[data-project-lead]") as HTMLElement;
+	expect(slot.getAttribute("data-project-lead")).toBe("none");
+	expect(slot.querySelector("[data-conversation]")).toBeNull();
+	const presses = [...view.container.querySelectorAll("button")].map((button) => button.textContent?.trim() || button.getAttribute("aria-label") || "");
+	expect(presses.filter((label) => /^(start|wake|finish|spec|next|pick)\b/i.test(label))).toEqual([]);
+	const ask = within(slot).getByRole("button", { name: "Ask" }) as HTMLButtonElement;
+	expect(ask.disabled).toBe(true);
+	fireEvent.input(within(slot).getByPlaceholderText("Ask the lead about Deadlines"), { target: { value: "Is anything blocked by the review on THE-3?" } });
+	fireEvent.click(ask);
+	await settled();
+	expect(asked.filter(([action]) => action === "projectLead")).toEqual([["projectLead", { project: "p1", words: "Is anything blocked by the review on THE-3?" }]]);
+	expect(view.container.querySelector("[data-project-lead] [data-conversation]")?.getAttribute("data-conversation")).toBe("lead-new");
+});
+
+test("the lead standing on Backlog's board is named by its callsign and state, its conversation in place on the desk", async () => {
+	const { view, asked } = mount(QUIET, (action) => (action === "projectThread" ? OLDER : READ), [leadSession(false, "exited")]);
+	await settled();
+	const slot = view.container.querySelector("[data-project-lead]") as HTMLElement;
+	expect(slot.getAttribute("data-project-lead")).toBe("standing");
+	expect(slot.querySelector("[data-standing]")?.textContent).toBe("resting");
+	expect(within(slot).getByText("still-heron")).toBeTruthy();
+	expect(slot.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe("lead-p1");
+	expect(slot.querySelector("textarea")).toBeNull();
+	expect(asked.map(([action]) => action)).toEqual(["projectDesk"]);
 });
 
 test("the thread shows each message oldest first, from the sender's chip to the recipient's with its first line, and reads the older page on asking", async () => {

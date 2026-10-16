@@ -3,7 +3,7 @@ import type { SessionPeerRef, SessionRef } from "tend";
 import { ticketFinder } from "../conversation-naming";
 import { groupBy } from "../group-by";
 import type { Items } from "../item-shapes";
-import { isLeadRef } from "../lead-ref";
+import { isLeadRef, PROJECT_LEAD_KIND } from "../lead-ref";
 
 export type Project = { readonly id: string; readonly name: string };
 export type TicketKey = string;
@@ -118,6 +118,24 @@ const isProjectRef = (ref: SessionPeerRef): boolean => ref.kind === PROJECT_REF_
 /** The project ref a session wears, as it wears it. */
 export const projectOfSession = <R extends SessionPeerRef>(refs: readonly R[]): R | null =>
 	refs.find(isProjectRef) ?? null;
+
+export type ProjectLeadRef = {
+	readonly kind: typeof PROJECT_LEAD_KIND;
+	readonly id: string;
+	readonly target: ProjectDeskTarget;
+};
+
+/** The ref a project's lead wears: it names the project it leads, opens the
+ *  project's desk on the Backlog station `backlog`, and is no project ref,
+ *  so the lead is no member of the project. */
+export const projectLeadRefOf = (project: Pick<Project, "id">, backlog: string): ProjectLeadRef => ({ kind: PROJECT_LEAD_KIND, id: project.id, target: projectDeskTarget(project, backlog) });
+
+/** The project a session leads; null for a session leading none. */
+export const projectLedBy = (refs: readonly SessionPeerRef[]): string | null => refs.find((ref) => ref.kind === PROJECT_LEAD_KIND)?.id ?? null;
+
+/** The session among `sessions` leading the project `project`. */
+export const projectLeadOf = <S extends { readonly refs?: readonly SessionPeerRef[] }>(sessions: readonly S[], project: string): S | null =>
+	sessions.find((session) => projectLedBy(session.refs ?? []) === project) ?? null;
 
 export const TICKET_REF_KIND = "ticket";
 

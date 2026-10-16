@@ -192,16 +192,15 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   asking the source by the project's id (two projects of one name stay
   apart), the sessions
   `sessions.peers` lists for the project ref, and the newest page (20) of
-  `sessions.mailAmong`; `projectThread` reads the page before a cursor. Both
-  are the person's reads, grantable to an agent; an agent granted them reads
-  only a project whose ref it carries, as `sessions.peers` would let it.
+  `sessions.mailAmong`; `projectThread` reads the page before a cursor. An
+  agent granted them reads only a project whose ref it carries, as
+  `sessions.peers` would let it, or the project it leads.
   `projectDeskOf` turns a read into the desk: open tickets, then closed ones
   (folded under a press that counts them, their titles muted), each in Linear's manual order
   (`sortOrder`, lowest first), with Linear's status (a closed one's own
   state: Done, Canceled), priority and cycle and the live work on it (filed by `onTickets`;
   a session's name never repeats its ticket's title), work on a ticket the project
-  no longer lists apart, and the lead slot — the live peer wearing a lead ref
-  (`lib/lead-ref.ts`), or none. The desk holds the thread it has read:
+  no longer lists apart. The desk holds the thread it has read:
   `caughtUp` joins each fresh newest page to it, and when the page does not
   meet it reads the pages before until one does, so no message drops out;
   past five pages it begins again from what it read. `withOlder` adds the
@@ -210,8 +209,30 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   transcript `(to.id, revision)`: the sender's chip opens the sender, the
   recipient's chip opens the recipient at that message. A search press opens
   Backlog's filters on the project. The desk reads again every 30 seconds and
-  keeps what it holds when a read fails. Nothing on it starts, wakes or
+  keeps what it holds when a read fails. Below the thread stands the project
+  lead: its callsign and state and its conversation in place, found among
+  Backlog's own sessions by its lead ref; with none standing, a composer
+  whose words go through `projectLead`. Nothing on the desk starts, wakes or
   proposes work.
+- **project-lead.ts** — the project lead (spec §5, R13/R14/R16). One per
+  project at most: a Backlog session wearing `{kind: "project-lead", id:
+  <project id>, target: <the project desk>}` (`projectLeadRefOf` in
+  `lib/projects`), never the project ref, so it is no member of the project,
+  never stamped (`isLeadRef` covers it) and not in the thread. Only the
+  person's `projectLead` (access `user`; an agent reaches it only in his
+  place, by a grant he gives) opens it, spawned
+  with no words of Backlog's and its brief as the `project-lead` skill, then
+  his words as his own turn; the same press finds the one standing on
+  Backlog's board and revives a resting one to hear them. Its
+  grants (`projectLeadGrants`) are `ticketNote`, `projectDesk`,
+  `projectThread` and its own session's card and mail; `sessions.send` is
+  every agent's base reach. Each pass `restLeadsWithNoLivePeer` rests a lead
+  standing idle while no peer of its project is live (standing, unarchived,
+  its conversation running, waiting, compacting or idle) and touches nothing
+  else: no pass spawns, revives, prompts or mails a lead. The brief names
+  what it reads and whom it tells, and the R16 fence: no ticket started,
+  ranked or owed, each session's ticket its own scope, Brian deciding what
+  is worked on.
 - **ticket-note.ts** — words for a ticket the sender does not hold, a
   durable `ticket-note` request (`{ticket, from, body}`) Backlog settles by
   one table, no model involved: a comment already carrying the note's
