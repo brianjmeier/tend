@@ -1142,6 +1142,15 @@ export const createSessionHost = (options: {
     clock: options.clock,
     newId: () => `chk-${randomId().replaceAll("-", "").slice(0, 16)}`,
   })
+  const aliveSessionIdsOf = (document: StateDocument): Set<string> =>
+    new Set(document.stations.flatMap(station => station.sessions.filter(session => session.alive).map(session => session.id)))
+  let aliveSessionIds = aliveSessionIdsOf(writer.current())
+  const stopEndingGatedSessions = writer.subscribe(document => {
+    const next = aliveSessionIdsOf(document)
+    for (const id of aliveSessionIds) if (!next.has(id)) gate.sessionEnded(id)
+    aliveSessionIds = next
+  })
+  scope.own(() => stopEndingGatedSessions())
 
   const gatedSessionOf = (sessionId: string): Pick<GatedCall, "caller" | "cwd"> | null => {
     const station = writer.current().stations.find((candidate) => candidate.sessions.some((session) => session.id === sessionId))

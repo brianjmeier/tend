@@ -29,6 +29,7 @@ export type CallGate = {
   covers(door: string): boolean
   judge(call: GatedCall): Promise<GateAnswer>
   turnBegan(sessionId: string): void
+  sessionEnded(sessionId: string): void
   allowOnce(checkId: string): CheckEntry
   checks(filter: { readonly sessionId?: string }): readonly CheckEntry[]
 }
@@ -47,7 +48,7 @@ export type CallGateOptions = {
 type Turn = { refused: string[]; labels: string[] }
 type Pass = { readonly reason: string; readonly by: CheckDecider; readonly until: number }
 type Decision = { readonly kind: "verdict"; readonly allow: boolean; readonly reason: string } | { readonly kind: "unavailable"; readonly reason: string }
-type Deciding = { waiter: ((decision: Decision) => void) | null }
+type Deciding = { readonly sessionId: string; turn: Turn; waiter: ((decision: Decision) => void) | null; ended: boolean }
 
 const clamp = (text: string, length: number): string => text.length <= length ? text : `${text.slice(0, length - 1)}…`
 const keyOf = (call: Pick<GatedCall, "door" | "tool" | "subject" | "input" | "cwd" | "policy">): string =>
@@ -77,6 +78,7 @@ const lateAllowedText = (call: GatedCall, reason: string): string =>
   `The checker allowed \`${labelOf(call)}\` after your call stopped waiting: ${reason} Make the same call again within ${String(LATE_PASS_MS / 60_000)} minutes if you still need it; it runs once, at once.`
 
 const HEARD_LATE = "The checker answered after your call stopped waiting; the call did not run. "
+const EARLIER_TURN = "It was made in an earlier turn, so it does not count toward this one."
 
 const decisionOf = (answer: unknown): Decision => {
   const verdict = verdictOf(answer)
@@ -131,12 +133,14 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     }
   }
 
-  const refuse = async (call: GatedCall, key: string, permissions: AgentPermissions, reason: string, by: CheckDecider, heard: "waiting" | "late"): Promise<Refusal> => {
+  const refuse = async (call: GatedCall, key: string, permissions: AgentPermissions, reason: string, by: CheckDecider, heard: "waiting" | "late", turn: Turn): Promise<Refusal> => {
     record(call, "refused", reason, by)
-    const turn = turnOf(call.sessionId)
     turn.refused.push(key)
     turn.labels.push(labelOf(call))
     const count = turn.refused.length
+    if (turns.get(call.sessionId) !== turn) {
+      return { verdict: "refused", reason, stopsTurn: false, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\n${HEARD_LATE}${EARLIER_TURN}` }
+    }
     if (count >= permissions.stopAfter) {
       await options.stopTurn(call.sessionId)
       const list = turn.labels.map((label) => `- ${label}`).join("\n")
@@ -158,7 +162,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     return fresh
   }
 
-  const settleLate = async (call: GatedCall, key: string, permissions: AgentPermissions, decision: Decision): Promise<void> => {
+  const settleLate = async (call: GatedCall, key: string, permissions: AgentPermissions, decision: Decision, turn: Turn): Promise<void> => {
     const checker = permissions.checker
     if (decision.kind === "unavailable") {
       record(call, "unavailable", decision.reason, "checker")
@@ -166,7 +170,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       return
     }
     if (!decision.allow) {
-      const refused = await refuse(call, key, permissions, decision.reason, "checker", "late")
+      const refused = await refuse(call, key, permissions, decision.reason, "checker", "late", turn)
       await options.tell(checker, call.sessionId, refused.text)
       return
     }
@@ -174,22 +178,26 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     await options.tell(checker, call.sessionId, lateAllowedText(call, decision.reason))
   }
 
-  const decidingOf = (call: GatedCall, key: string, permissions: AgentPermissions): Deciding => {
+  const decidingOf = (call: GatedCall, key: string, permissions: AgentPermissions, turn: Turn): Deciding => {
     const id = `${call.sessionId}\u0000${key}`
     const standing = decidings.get(id)
-    if (standing !== undefined) return standing
-    const deciding: Deciding = { waiter: null }
+    if (standing !== undefined) {
+      standing.turn = turn
+      return standing
+    }
+    const deciding: Deciding = { sessionId: call.sessionId, turn, waiter: null, ended: false }
     decidings.set(id, deciding)
     withDeadline(() => options.check(permissions.checker, call).then(decisionOf), { ms: CHECK_PATIENCE_MS, timers: options.clock, expired: (): Decision => ({ kind: "unavailable", reason: PATIENCE_MISSED }) })
       .catch((error: unknown): Decision => ({ kind: "unavailable", reason: clamp(messageOf(error), MAX_REASON_LENGTH) }))
       .then(async (decision) => {
+        if (deciding.ended) return
         decidings.delete(id)
         const waiter = deciding.waiter
         if (waiter !== null) {
           waiter(decision)
           return
         }
-        await settleLate(call, key, permissions, decision)
+        await settleLate(call, key, permissions, decision, deciding.turn)
       })
       .catch((error: unknown) => { options.report("[tend] a permission verdict that came after its call stopped waiting could not be told:", error) })
     return deciding
@@ -222,11 +230,12 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       record(call, "allowed", pass.reason, pass.by)
       return { verdict: "allowed", reason: pass.reason }
     }
-    if (turnOf(call.sessionId).refused.includes(key)) return refuse(call, key, permissions, REPEATED, "repeat", "waiting")
-    const decision = await heardWithin(decidingOf(call, key, permissions), until - options.clock.now())
+    const turn = turnOf(call.sessionId)
+    if (turn.refused.includes(key)) return refuse(call, key, permissions, REPEATED, "repeat", "waiting", turn)
+    const decision = await heardWithin(decidingOf(call, key, permissions, turn), until - options.clock.now())
     if (decision === null) return { verdict: "pending", reason: STILL_DECIDING, text: pendingText(call) }
     if (decision.kind === "unavailable") return unavailable(call, decision.reason)
-    if (!decision.allow) return refuse(call, key, permissions, decision.reason, "checker", "waiting")
+    if (!decision.allow) return refuse(call, key, permissions, decision.reason, "checker", "waiting", turn)
     record(call, "allowed", decision.reason, "checker")
     return { verdict: "allowed", reason: decision.reason }
   }
@@ -246,6 +255,17 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       return judged
     },
     turnBegan: (sessionId) => { turns.delete(sessionId) },
+    sessionEnded: (sessionId) => {
+      turns.delete(sessionId)
+      passes.delete(sessionId)
+      queues.delete(sessionId)
+      for (const [id, deciding] of decidings) {
+        if (deciding.sessionId === sessionId) {
+          deciding.ended = true
+          decidings.delete(id)
+        }
+      }
+    },
     allowOnce: (checkId) => {
       const entry = journal.find((candidate) => candidate.id === checkId)
       if (entry === undefined) throw new Error(`No check ${checkId} is held on this daemon.`)

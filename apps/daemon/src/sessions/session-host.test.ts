@@ -1410,6 +1410,18 @@ describe("the call gate on Tend calls", () => {
     await expect(host.verbsFor("safety").allowOnce!({ checkId: refused!.id })).rejects.toThrow("This refused call was already allowed once.")
   })
 
+  test("an archived session leaves the gate nothing to hold: restored, the call the person allowed once is judged afresh", async () => {
+    const heard: GatedCall[] = []
+    const { host, lead } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Brian asked for a branch." } }, { ...PERMISSIONS, gated: ["tend", "claude-code"] })
+    const push = { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: "/work/tend" }
+    await host.judgeProgramCall(lead.id, push)
+    await host.verbsFor("safety").allowOnce!({ checkId: host.gate.checks({ sessionId: lead.id })[0]!.id })
+    await host.userVerbs().archive(lead.id)
+    await host.userVerbs().restore(lead.id)
+    expect(await host.judgeProgramCall(lead.id, push)).toMatchObject({ verdict: "refused", reason: "Brian asked for a branch." })
+    expect(heard).toHaveLength(2)
+  })
+
   test("a daemon that does not host the checker station leaves Tend calls unchecked", async () => {
     let asked = false
     const { host, writer, use } = await gatedWorld(async () => { asked = true; return { allow: false, reason: "no" } })

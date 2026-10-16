@@ -297,6 +297,32 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     expect(told.at(-1)?.text).toStartWith("PERMISSION_BLOCK\n3 refusals this turn (limit 3). This turn is stopped.")
   })
 
+  test("a late deny counts only toward the turn its call was made in: a newer turn neither counts it, remembers it, nor stops on it", async () => {
+    const checker = slow()
+    const { gate, asked, advance, settle, told, stopped } = world({ check: checker.check })
+    const earlier = gate.judge(callOf("one"))
+    await settle()
+    advance(CHECK_DEADLINE_MS)
+    expect(await earlier).toMatchObject({ verdict: "pending" })
+    gate.turnBegan("worker-1")
+    for (const [index, subject] of ["two", "three"].entries()) {
+      const refused = gate.judge(callOf(subject))
+      await settle()
+      checker.answers[index + 1]!({ allow: false, reason: "No." })
+      expect(await refused).toMatchObject({ verdict: "refused", stopsTurn: false })
+    }
+    checker.answers[0]!({ allow: false, reason: "Not that either." })
+    await settle()
+    expect(stopped).toEqual([])
+    expect(told).toEqual([{ sessionId: "worker-1", text: "PERMISSION_DENIED\nCall: Bash one\nReason: Not that either.\n\nThe checker answered after your call stopped waiting; the call did not run. It was made in an earlier turn, so it does not count toward this one." }])
+    const again = gate.judge(callOf("one"))
+    await settle()
+    expect(asked).toHaveLength(4)
+    checker.answers[3]!({ allow: false, reason: "Still no." })
+    expect(await again).toMatchObject({ verdict: "refused", stopsTurn: true })
+    expect(stopped).toEqual(["worker-1"])
+  })
+
   test("the same call made again while its check is still deciding waits for that same verdict", async () => {
     const checker = slow()
     const { gate, asked, advance, settle, told } = world({ check: checker.check })
@@ -327,6 +353,39 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     checker.answers[1]!({ allow: true, reason: "Fine." })
     await settle()
     expect(told.map((each) => each.text)).toEqual(["The checker allowed `Bash two` after your call stopped waiting: Fine. Make the same call again within 3 minutes if you still need it; it runs once, at once."])
+  })
+})
+
+describe("a session that ends", () => {
+  test("is forgotten: its refusals this turn and the calls the person allowed once no longer stand", async () => {
+    const { gate, asked } = world({ check: refusing })
+    await gate.judge(callOf("git push origin main"))
+    await gate.judge(callOf("rm -rf build"))
+    gate.allowOnce(gate.checks({}).find((check) => check.subject === "git push origin main")!.id)
+    gate.sessionEnded("worker-1")
+    expect(await gate.judge(callOf("git push origin main"))).toMatchObject({ verdict: "refused", reason: "No: git push origin main" })
+    const again = await gate.judge(callOf("rm -rf build"))
+    expect(again).toMatchObject({ verdict: "refused", reason: "No: rm -rf build" })
+    expect(again.verdict === "refused" && again.text).toContain("WARNING: 2 refusals this turn.")
+    expect(asked).toHaveLength(4)
+  })
+
+  test("hears no verdict that comes after it ended, and keeps no pass from it", async () => {
+    const answers: ((verdict: unknown) => void)[] = []
+    const { gate, asked, advance, settle, told } = world({ check: () => new Promise((resolve) => { answers.push(resolve) }) })
+    const pending = gate.judge(callOf("bun run release"))
+    await settle()
+    advance(CHECK_DEADLINE_MS)
+    await pending
+    gate.sessionEnded("worker-1")
+    answers[0]!({ allow: true, reason: "Fine." })
+    await settle()
+    expect(told).toEqual([])
+    const later = gate.judge(callOf("bun run release"))
+    await settle()
+    expect(asked).toHaveLength(2)
+    answers[1]!({ allow: true, reason: "Fine again." })
+    expect(await later).toEqual({ verdict: "allowed", reason: "Fine again." })
   })
 })
 
