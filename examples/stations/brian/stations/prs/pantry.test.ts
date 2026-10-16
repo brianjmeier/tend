@@ -75,7 +75,7 @@ const cardWorld = async () => {
 		credentials: { read: unavailable, write: unavailable }, stations, contexts: stations, actions: { invoke: unavailable, check: unavailable },
 		requests: requests.handle("prs"), grants: { mint: unavailable, revoke: unavailable, calls: unavailable }, updates: { status: unavailable }, permissions: { checks: unavailable, allowOnce: unavailable }, reports: { file: unavailable, list: unavailable }, logs: { groups: unavailable }, memory: { machines: unavailable, ask: unavailable, withdraw: unavailable },
 		board: { read: unavailable, patch: unavailable, comments: { list: unavailable, draft: unavailable, send: unavailable, reply: unavailable, resolve: unavailable, delete: unavailable } },
-		sessions: { ...kit.sessions,
+		sessions: { ...kit.sessions, withdrawMail: unavailable,
 			spawn: async (input) => {
 				if (input.conversation === undefined) throw new Error("The card world serves conversations only.");
 				return kit.sessions.spawn({ ...input, conversation: input.conversation });
