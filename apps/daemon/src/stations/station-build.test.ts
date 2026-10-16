@@ -11,7 +11,7 @@ afterRuntime(async () => {
   }
 })
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -19,6 +19,7 @@ import {
   buildStationBundle,
   loadStationBundle,
   stationOwningFailure,
+  stationStackOf,
 } from "./station-build"
 
 const temporaryRoots: string[] = []
@@ -432,5 +433,22 @@ describe("which station a failure belongs to", () => {
 
   test("a rejection that carries no stack is no station's", async () => {
     expect(stationOwningFailure("a bare string", [await built()])).toBeNull()
+  })
+
+  test("a stack names the station's own files under its directory, and a file outside it by where it really is", async () => {
+    const station = await writeStation(FAILING_STATION.replace(
+      'run: () => { throw new Error("the station failed") }',
+      'run: () => { outside(); return null }',
+    ).replace('import { defineStation', 'import { outside } from "../shared/outside"\nimport { defineStation'))
+    const shared = join(dirname(dirname(station.entryPath)), "shared")
+    await mkdir(shared, { recursive: true })
+    await writeFile(join(shared, "outside.ts"), 'export const outside = (): never => {\n  throw new Error("shared code failed")\n}\n')
+    const config = (await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...station, runtime })).config
+    const failure = failureOf(() => runOf(config, "fail")(undefined, {}))
+    expect(stationOwningFailure(failure, [config])).toBe("sample")
+    const stack = stationStackOf(failure, config, "sample")
+    expect(stack[0]).toContain(`(${await realpath(shared)}/outside.ts:2:`)
+    expect(stack.some((frame) => frame.includes("sample/tend.station.ts:"))).toBe(true)
+    expect(stack.some((frame) => frame.includes("sample/shared/") || frame.includes("sample/outside.ts"))).toBe(false)
   })
 })

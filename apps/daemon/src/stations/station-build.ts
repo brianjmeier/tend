@@ -1,7 +1,7 @@
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
-import { basename, dirname, join, relative, resolve, sep } from "node:path"
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { messageOf } from "../../../../packages/protocol/src/errors"
@@ -164,21 +164,25 @@ export const stationOwningFailure = (reason: unknown, running: Iterable<tendSdk.
 
 export const STATION_STACK_FRAMES = 20
 
+const OUTSIDE = "@outside"
+
 /** The failure's first frames as the station's source names them: a frame
- *  in the station's own code reads `<label>/<path>:<line>:<column>`. */
+ *  in the station's own code reads `<label>/<path>:<line>:<column>`, and one
+ *  in a file outside the station's directory reads that file's own path. */
 export const stationStackOf = (reason: unknown, config: tendSdk.StationConfig, label: string): string[] => {
   const directory = bundleDirectoryOf(config)
   return framesOf(reason)
     .slice(0, STATION_STACK_FRAMES)
-    .map((frame) => directory === undefined ? frame : frame.split(directory).join(`${label}/`))
+    .map((frame) => directory === undefined ? frame : frame.split(`${directory}${OUTSIDE}`).join("").split(directory).join(`${label}/`))
 }
 
 const SOURCE_MAP_COMMENT = "//# sourceMappingURL=data:application/json;base64,"
 
 const stationRelativeSource = (source: string, stationDirectory: string): string => {
   if (/^[a-z][a-z0-9+.-]*:/i.test(source)) return `tend/${source.replace(/^[^:]*:/, "")}`
-  const path = relative(stationDirectory, resolve(source))
-  return path.split(sep).filter((part) => part !== ".." && part !== "").join("/")
+  const absolute = resolve(source)
+  const path = relative(stationDirectory, absolute)
+  return path.startsWith(`..${sep}`) || isAbsolute(path) ? `${OUTSIDE}${absolute.split(sep).join("/")}` : path.split(sep).join("/")
 }
 
 /** The bundle with its source map inlined: sources named relative to the
