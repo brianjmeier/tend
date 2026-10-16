@@ -1439,6 +1439,19 @@ describe("the call gate on Tend calls", () => {
     expect(heard).toHaveLength(2)
   })
 
+  test("a session that rests and comes back still holds the call the person allowed once", async () => {
+    const heard: GatedCall[] = []
+    const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Brian asked for a branch." } }, { ...PERMISSIONS, gated: ["tend", "claude-code"] })
+    const push = { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: "/work/tend" }
+    await host.judgeProgramCall(lead.id, push)
+    await host.verbsFor("safety").allowOnce!({ checkId: host.gate.checks({ sessionId: lead.id })[0]!.id })
+    const living = (alive: boolean) => writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === lead.id ? { ...session, alive } : session) })) }))
+    await living(false)
+    await living(true)
+    expect(await host.judgeProgramCall(lead.id, push)).toMatchObject({ verdict: "allowed", reason: "The person allowed this call once." })
+    expect(heard).toHaveLength(1)
+  })
+
   test("a daemon that does not host the checker station leaves Tend calls unchecked", async () => {
     let asked = false
     const { host, writer, use } = await gatedWorld(async () => { asked = true; return { allow: false, reason: "no" } })

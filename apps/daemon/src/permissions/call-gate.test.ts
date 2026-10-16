@@ -314,7 +314,7 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     checker.answers[0]!({ allow: false, reason: "Not that either." })
     await settle()
     expect(stopped).toEqual([])
-    expect(told).toEqual([{ sessionId: "worker-1", text: "PERMISSION_DENIED\nCall: Bash one\nReason: Not that either.\n\nThe checker answered after your call stopped waiting; the call did not run. It was made in an earlier turn, so it does not count toward this one." }])
+    expect(told).toEqual([{ sessionId: "worker-1", text: "PERMISSION_DENIED\nCall: Bash one\nReason: Not that either.\n\nThe checker answered after your call stopped waiting; the call did not run. It was made in an earlier turn, so it does not count toward this turn's refusals. Do not retry this call or variants to route around the decision." }])
     const again = gate.judge(callOf("one"))
     await settle()
     expect(asked).toHaveLength(4)
@@ -356,13 +356,13 @@ describe("a verdict that comes after the agent stopped waiting", () => {
   })
 })
 
-describe("a session that ends", () => {
+describe("a session that leaves the board", () => {
   test("is forgotten: its refusals this turn and the calls the person allowed once no longer stand", async () => {
     const { gate, asked } = world({ check: refusing })
     await gate.judge(callOf("git push origin main"))
     await gate.judge(callOf("rm -rf build"))
     gate.allowOnce(gate.checks({}).find((check) => check.subject === "git push origin main")!.id)
-    gate.sessionEnded("worker-1")
+    gate.sessionLeft("worker-1")
     expect(await gate.judge(callOf("git push origin main"))).toMatchObject({ verdict: "refused", reason: "No: git push origin main" })
     const again = await gate.judge(callOf("rm -rf build"))
     expect(again).toMatchObject({ verdict: "refused", reason: "No: rm -rf build" })
@@ -370,24 +370,24 @@ describe("a session that ends", () => {
     expect(asked).toHaveLength(4)
   })
 
-  test("a call still waiting when its session ends hears its verdict", async () => {
+  test("a call still waiting when its session leaves hears its verdict", async () => {
     const answers: ((verdict: unknown) => void)[] = []
     const { gate, settle } = world({ check: () => new Promise((resolve) => { answers.push(resolve) }) })
     const waiting = gate.judge(callOf("bun run release"))
     await settle()
-    gate.sessionEnded("worker-1")
+    gate.sessionLeft("worker-1")
     answers[0]!({ allow: true, reason: "Fine." })
     expect(await waiting).toEqual({ verdict: "allowed", reason: "Fine." })
   })
 
-  test("hears no verdict that comes after it ended, and keeps no pass from it", async () => {
+  test("hears no verdict that comes after it left, and keeps no pass from it", async () => {
     const answers: ((verdict: unknown) => void)[] = []
     const { gate, asked, advance, settle, told } = world({ check: () => new Promise((resolve) => { answers.push(resolve) }) })
     const pending = gate.judge(callOf("bun run release"))
     await settle()
     advance(CHECK_DEADLINE_MS)
     await pending
-    gate.sessionEnded("worker-1")
+    gate.sessionLeft("worker-1")
     answers[0]!({ allow: true, reason: "Fine." })
     await settle()
     expect(told).toEqual([])

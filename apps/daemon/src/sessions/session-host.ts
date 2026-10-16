@@ -633,14 +633,7 @@ export const createSessionHost = (options: {
   const transcriptReads = new Set<Promise<unknown>>()
   let activeTranscriptReads = 0
   const waitingTranscriptReads: Array<() => void> = []
-  let indexedSessionIds = new Set(writer.current().stations.flatMap(station => station.sessions.map(session => session.id)))
-  const stopPruningPages = writer.subscribe(document => {
-    const next = new Set(document.stations.flatMap(station => station.sessions.map(session => session.id)))
-    for (const id of indexedSessionIds) if (!next.has(id)) conversationPager.forget(id)
-    indexedSessionIds = next
-  })
   scope.own(async () => {
-    stopPruningPages()
     await Promise.allSettled([...transcriptReads])
     if (options.conversationPager === undefined) conversationPager.close()
   })
@@ -1143,15 +1136,17 @@ export const createSessionHost = (options: {
     clock: options.clock,
     newId: () => `chk-${randomId().replaceAll("-", "").slice(0, 16)}`,
   })
-  const aliveSessionIdsOf = (document: StateDocument): Set<string> =>
-    new Set(document.stations.flatMap(station => station.sessions.filter(session => session.alive).map(session => session.id)))
-  let aliveSessionIds = aliveSessionIdsOf(writer.current())
-  const stopEndingGatedSessions = writer.subscribe(document => {
-    const next = aliveSessionIdsOf(document)
-    for (const id of aliveSessionIds) if (!next.has(id)) gate.sessionEnded(id)
-    aliveSessionIds = next
-  })
-  scope.own(() => stopEndingGatedSessions())
+  const boardSessionIdsOf = (document: StateDocument): Set<string> =>
+    new Set(document.stations.flatMap(station => station.sessions.map(session => session.id)))
+  let boardSessionIds = boardSessionIdsOf(writer.current())
+  scope.own(writer.subscribe(document => {
+    const next = boardSessionIdsOf(document)
+    for (const id of [...boardSessionIds].filter(id => !next.has(id))) {
+      conversationPager.forget(id)
+      gate.sessionLeft(id)
+    }
+    boardSessionIds = next
+  }))
 
   const gatedSessionOf = (sessionId: string): Pick<GatedCall, "caller" | "cwd"> | null => {
     const station = writer.current().stations.find((candidate) => candidate.sessions.some((session) => session.id === sessionId))
