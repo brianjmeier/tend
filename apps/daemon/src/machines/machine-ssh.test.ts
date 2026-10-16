@@ -161,6 +161,9 @@ test("the SSH master classifier names gcloud's own refusal to refresh, and nothi
   expect(classifySshMasterFailure("Reauthentication failed; cannot prompt during non-interactive execution")).toBeUndefined()
   expect(classifySshMasterFailure("ERROR: (gcloud.compute.start-iap-tunnel) Other refresh failure: Reauthentication failed. cannot prompt during non-interactive execution.")).toBeUndefined()
   expect(classifySshMasterFailure("ERROR: (gcloud.compute.start-iap-tunnel) tunnel unavailable\nReauthentication failed.\ncannot prompt during non-interactive execution.")).toBeUndefined()
+  expect(classifySshMasterFailure("ERROR: (gcloud.compute.start-iap-tunnel) Error while connecting [4003: 'failed to connect to backend']. (Failed to connect to backend.)")).toBeUndefined()
+  expect(classifySshMasterFailure("ERROR: (gcloud.compute.start-iap-tunnel) Please run:\n\n  $ gcloud components update\n")).toBeUndefined()
+  expect(classifySshMasterFailure("client_loop: send disconnect: Broken pipe\r\nConnection to UNKNOWN port 65535 closed by remote host.\r\n")).toBeUndefined()
 })
 
 test.each([
@@ -168,6 +171,9 @@ test.each([
   ["an expired or revoked token", "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: ('invalid_grant: Token has been expired or revoked.', {'error': 'invalid_grant', 'error_description': 'Token has been expired or revoked.'})"],
   ["a reauthentication gcloud requires", "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication required."],
   ["a reauthentication gcloud needs", "ERROR: (gcloud.compute.ssh) There was a problem refreshing your current auth tokens: Reauthentication is needed. Please run `gcloud auth login --update-adc` to reauthenticate."],
+  ["a refresh gcloud names the account for", "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing auth tokens for account brian@example.com: ('invalid_grant: Bad Request', {'error': 'invalid_grant'})"],
+  ["a reauthentication that could not prompt", "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem reauthenticating while refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution.\nPlease retry your command or run:\n\n  $ gcloud auth login\n"],
+  ["a browser sign-in reauthentication needs", "ERROR: (gcloud.compute.start-iap-tunnel) Please run:\n\n  $ gcloud auth login\n\nto complete reauthentication."],
   ["no active account", "ERROR: (gcloud.compute.start-iap-tunnel) You do not currently have an active account selected.\nPlease run:\n\n  $ gcloud auth login\n"],
 ])("the SSH master classifier names %s as a sign-in the person must give", (_case, stderr) => {
   expect(classifySshMasterFailure(stderr)).toBe("auth-required")

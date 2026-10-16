@@ -58,7 +58,7 @@ export type SshProcessRunner = SshCommandRunner & {
 }
 
 const SSH_MASTER_DIAGNOSTIC_LIMIT_BYTES = 16 * 1024
-const GCLOUD_NEEDS_SIGN_IN = /^ERROR: \(gcloud\.[a-z0-9_.-]+\) (?:There was a problem refreshing your current auth tokens: |You do not currently have an active account selected\.)/m
+const GCLOUD_NEEDS_SIGN_IN = /^ERROR: \(gcloud\.[a-z0-9_.-]+\) (?:There was a problem (?:refreshing your current auth tokens|refreshing auth tokens for account \S+|reauthenticating while refreshing your current auth tokens): |You do not currently have an active account selected\.|Please run:\n\n\s*\$ gcloud auth login\n\nto complete reauthentication\.)/m
 
 const PROXY_TIMED_OUT_BEFORE_BANNER = /^(?:Connection timed out during banner exchange|kex_exchange_identification: )/m
 
