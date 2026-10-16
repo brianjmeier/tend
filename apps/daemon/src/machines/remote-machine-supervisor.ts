@@ -71,6 +71,7 @@ export const createRemoteMachineSupervisor = (options: {
   const requests = options.runtime.runSync(Queue.sliding<Request>(1))
   const rearms = options.runtime.runSync(Queue.sliding<true>(1))
   let pausing = false
+  let rearmedMidAttempt = false
   let requested: Request | undefined
   let deploying = false
   let adoptedClient: DaemonChannelClient | undefined
@@ -159,6 +160,7 @@ export const createRemoteMachineSupervisor = (options: {
   }
   const signedOut = (): boolean => disconnectedSince !== undefined && lastReason === "auth-required"
   const connected = (): void => {
+    rearmedMidAttempt = false
     attempts = 0
     disconnectedSince = undefined
     lastReason = undefined
@@ -202,6 +204,10 @@ export const createRemoteMachineSupervisor = (options: {
     const queued = yield* Queue.poll(requests)
     if (Option.isSome(queued) && queued.value === requested) return
     if (Option.isSome(yield* Queue.poll(rearms))) return
+    if (rearmedMidAttempt) {
+      rearmedMidAttempt = false
+      return
+    }
     if (signedOut()) yield* Queue.take(rearms)
     else yield* Effect.raceFirst(nextRequest, Effect.raceFirst(pause, Queue.take(rearms)))
   })
@@ -376,7 +382,9 @@ export const createRemoteMachineSupervisor = (options: {
       attempts = 0
       if (disconnectedSince !== undefined) disconnectedSince = now()
       if (parked !== undefined && !parked.cleanup && !(parked.error instanceof StreamObjectError)) parked = undefined
-      if (pausing && !Queue.unsafeOffer(rearms, true)) {
+      if (!pausing) {
+        if (disconnectedSince !== undefined || adoptedClient === undefined) rearmedMidAttempt = true
+      } else if (!Queue.unsafeOffer(rearms, true)) {
         report(`[tend] machine ${options.machine.id} could not be re-armed: the supervisor is closed.`)
       }
     },

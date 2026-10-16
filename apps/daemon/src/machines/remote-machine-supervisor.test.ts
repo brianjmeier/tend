@@ -538,6 +538,53 @@ test("a link that needs sign-in says so and waits, without retrying, until a re-
   await supervisor.stop()
 })
 
+test("a sign-in that lands while a signed-out attempt is still failing is not lost: the attempt after it connects", async () => {
+  const waits = controlledWait()
+  let signedIn = false
+  let deployments = 0
+  const failing: Array<(error: unknown) => void> = []
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async (handlers) => {
+      if (!signedIn) throw new ForwardNotListening({ machineId, reason: "auth-required" })
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+      await handlers.onSnapshot(snapshot(1))
+      await new Promise<void>((resolve) => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev-brian")
+  snapshots.registerStation("workers", "Workers")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
+      id: machineId,
+      deployDaemon: async () => {
+        deployments += 1
+        if (deployments === 1 || signedIn && deployments > 2) return client
+        return new Promise<DaemonChannelClient>((_resolve, reject) => { failing.push(reject) })
+      },
+    },
+    snapshots,
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+  await supervisor.connect()
+  await waitFor(() => merger.current().stations[0]?.frame?.reason === "auth-required")
+
+  supervisor.rearm()
+  await waitFor(() => failing.length === 1)
+  signedIn = true
+  supervisor.rearm()
+  failing[0]!(new MachineUnavailable({ machineId, reason: "auth-required" }))
+
+  await waitFor(() => snapshots.connectionState().kind === "connected")
+  expect(deployments).toBe(3)
+  expect(waits.waits).toHaveLength(0)
+  await supervisor.stop()
+})
+
 test("unavailable convergence uses the bounded retry schedule", async () => {
   const waits = controlledWait()
   let deployments = 0
