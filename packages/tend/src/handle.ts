@@ -324,6 +324,13 @@ export type SessionMessagesAnswer = {
   nextRevision: number
 }
 
+/** A station's own message, named by the `requestId` it sent it under. */
+export type SessionMailWithdrawInput = { id: string; requestId: string }
+
+/** Whether an unspoken message was taken out; a message already spoken, or
+ *  none under that `requestId`, leaves the mailbox as it was. */
+export type SessionMailWithdrawAnswer = { withdrawn: boolean }
+
 export type SessionAwaitInput = {
   message?: { afterRevision: number }
   session?: { id: string; until: SessionAwaitState }
@@ -1252,6 +1259,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: pass on words somebody else typed, signed as them — `said`
      *  names the person or the agent. Everything else is `send`'s. */
     relay(input: SessionRelayInput): Promise<SessionSendAnswer>
+    /** Verb, trusted station code only: take back this station's own
+     *  message, sent under `requestId`, from an archived session's mailbox
+     *  while it is unspoken, so a restore never hears it. A standing
+     *  session's mailbox is refused. */
+    withdrawMail(input: SessionMailWithdrawInput): Promise<SessionMailWithdrawAnswer>
     /** Read: a page of coordination messages in revision order, each
      *  saying whether the recipient's program has been handed it
      *  (`spoken`). An agent reads only its own mailbox (its `id` is implied

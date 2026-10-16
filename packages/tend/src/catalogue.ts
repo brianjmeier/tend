@@ -36,6 +36,7 @@ type TendHandleOnlyPath =
   | "credentials.read"
   | "credentials.write"
   | "sessions.relay"
+  | "sessions.withdrawMail"
 
 /** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */

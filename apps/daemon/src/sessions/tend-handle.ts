@@ -25,6 +25,8 @@ import type {
   ConversationRespondInput,
   ConversationSpawnDetails,
   RestingConversationSpawnDetails,
+  SessionMailWithdrawAnswer,
+  SessionMailWithdrawInput,
   ConversationTranscriptReader,
   GrantMintInput,
   GrantMintAnswer,
@@ -124,6 +126,7 @@ export type SessionVerbs = {
   send(input: SessionSendInput, running: StationMailRun): Promise<SessionSendAnswer>
   relay(input: SessionRelayInput, running: StationMailRun): Promise<SessionSendAnswer>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
+  withdrawMail(input: SessionMailWithdrawInput): Promise<SessionMailWithdrawAnswer>
   await(
     input: SessionAwaitInput,
     options?: { signal?: AbortSignal },
@@ -185,6 +188,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   deleteArchived: () => notBuilt("deleteArchived"),
   rename: () => notBuilt("rename"),
   identity: () => notBuilt("identity"),
+  withdrawMail: () => notBuilt("withdrawMail"),
   show: () => notBuilt("show"),
   keepAlive: () => notBuilt("keepAlive"),
   rest: () => notBuilt("rest"),
@@ -598,6 +602,10 @@ export const makeTendHandle = (options: {
       messages: async (input) => {
         assertLive()
         return sessionVerbs.messages(input)
+      },
+      withdrawMail: async (input) => {
+        assertLive()
+        return sessionVerbs.withdrawMail(input)
       },
       prompt: async (input) => {
         assertLive()

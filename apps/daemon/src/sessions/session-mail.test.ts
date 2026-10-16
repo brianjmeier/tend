@@ -1098,6 +1098,47 @@ describe("a send that reaches only a running turn", () => {
   })
 })
 
+describe("a station withdraws its own unspoken mail from an archived session", () => {
+  const archivedWithNote = async () => {
+    const world = await openWorld()
+    const { id } = await world.host.verbsFor("planner").spawn({ displayName: "Planner lane", launch: { executable: "pi" } })
+    await becomeConversation(world, id, { status: "running", revision: 4 })
+    world.host.wireConversations({
+      revive: async () => {},
+      rest: async () => {},
+      deliverMail: async (recipientId: string) => { throw new TurnNotRunning(recipientId) },
+      canSteer: () => true,
+    } as never)
+    await world.host.verbsFor("backlog").send({ id, body: "a note", delivery: "steer", when: "running", requestId: "note-1" }, STATION_CLOSURE)
+    await world.host.mailDelivery.settled()
+    await becomeConversation(world, id, { status: "exited", revision: 5 }, false)
+    await world.host.userVerbs().archive(id)
+    return { world, id }
+  }
+  const archivedMail = (world: World, id: string) =>
+    world.writer.current().archived.find((entry) => entry.session.id === id)?.session.mail
+
+  test("the message leaves the archived mailbox, so nothing of it is left to hear", async () => {
+    const { world, id } = await archivedWithNote()
+    expect(archivedMail(world, id)?.messages.map((message) => message.requestId)).toEqual(["note-1"])
+
+    expect(await world.host.verbsFor("backlog").withdrawMail({ id, requestId: "note-1" })).toEqual({ withdrawn: true })
+
+    expect(archivedMail(world, id)?.messages).toEqual([])
+    expect(archivedMail(world, id)?.bytes).toBe(0)
+    expect(await world.host.verbsFor("backlog").withdrawMail({ id, requestId: "note-1" })).toEqual({ withdrawn: false })
+  })
+
+  test("another station's message and a standing session's mailbox are not withdrawn", async () => {
+    const { world, id } = await archivedWithNote()
+    expect(await world.host.verbsFor("workers").withdrawMail({ id, requestId: "note-1" })).toEqual({ withdrawn: false })
+    expect(archivedMail(world, id)?.messages).toHaveLength(1)
+
+    const standing = await spawn(world)
+    await expect(world.host.verbsFor("backlog").withdrawMail({ id: standing, requestId: "note-1" })).rejects.toThrow(/archived/)
+  })
+})
+
 describe("steer as a delivery", () => {
   type Spoken = { id: string; message: string; delivery: string }
 

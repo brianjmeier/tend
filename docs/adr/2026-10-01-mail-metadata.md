@@ -233,3 +233,18 @@ not in `sessions.mailAmong`'s thread.
   it.
 - Station code already reads any session's mailbox, archived ones included,
   so it finds its own send by `requestId` and reads `spoken` there.
+
+## Amendment 2026-10-16: a station takes back unheard mail from an archived session
+
+A held ticket note that falls back to a Linear comment was still waiting,
+unspoken, in the mailbox of a holder archived before its next turn. Restored,
+that holder would hear the note as well as find it on the ticket.
+
+- Station code may withdraw its own message from an archived session's
+  mailbox while it is unspoken: `tend.sessions.withdrawMail({id, requestId})`
+  finds the message by the send's identity (recipient, this station as
+  requester, `requestId`) and takes it out, answering `{withdrawn}`. A message
+  already spoken, another station's, or none under that `requestId` leaves
+  the mailbox as it was.
+- A standing session's mailbox is refused: its mail may be in hand-over.
+- It is a handle verb only; no agent tool and no wire verb.

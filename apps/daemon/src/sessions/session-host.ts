@@ -3707,6 +3707,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       },
       messages: (input) =>
         mail.messages(input ?? {}, { kind: "station", stationId }),
+      withdrawMail: (input) => {
+        lease?.assertLive()
+        return mail.withdraw(input, stationId)
+      },
       await: (input, awaitOptions) =>
         mail.await(input, { kind: "station", stationId }, awaitOptions),
       openRequest: (input) => requests.open(input, { kind: "station", stationId }, lease),

@@ -22,6 +22,8 @@ import type {
   SessionAwaitAnswer,
   SessionAwaitState,
   SessionMessage,
+  SessionMailWithdrawAnswer,
+  SessionMailWithdrawInput,
   SessionMessagesAnswer,
   SessionRelayInput,
   SessionSendAnswer,
@@ -98,6 +100,7 @@ export type SessionMail = {
     input: unknown,
     caller: MailCaller,
   ): Promise<SessionMessagesAnswer>
+  withdraw(input: SessionMailWithdrawInput, stationId: string): Promise<SessionMailWithdrawAnswer>
   await(
     input: unknown,
     caller: MailCaller,
@@ -493,6 +496,37 @@ export const createSessionMail = (options: {
     }
   }
 
+  const withdraw: SessionMail["withdraw"] = async (input, stationId) => {
+    if (typeof input.id !== "string" || input.id === "" || typeof input.requestId !== "string" || input.requestId === "") {
+      speakably("sessions.withdrawMail needs the session's id and the requestId the station sent under.")
+    }
+    const messageId = stableMessageId(input.id, { kind: "station", stationId }, input.requestId)
+    let withdrawn = false
+    await writer.writeIfChanged((document: StateDocument) => {
+      withdrawn = false
+      if (findLive(document, input.id) !== undefined) {
+        speakably(`The session "${input.id}" stands on the board; mail is withdrawn only from an archived session.`)
+      }
+      const entry = document.archived.find((archived) => archived.session.id === input.id)
+      if (entry === undefined) speakably(`The session "${input.id}" is not in the archive.`)
+      const mailbox = entry.session.mail
+      const message = mailbox?.messages.find((candidate) => candidate.id === messageId)
+      if (mailbox === undefined || message === undefined || message.revision <= mailbox.spoken) return undefined
+      withdrawn = true
+      const kept: MailboxRecord = {
+        ...mailbox,
+        bytes: mailbox.bytes - messageBodyBytes(message.body),
+        messages: mailbox.messages.filter((candidate) => candidate !== message),
+      }
+      return {
+        ...document,
+        archived: document.archived.map((archived) =>
+          archived === entry ? { ...archived, session: { ...archived.session, mail: kept } } : archived),
+      }
+    })
+    return { withdrawn }
+  }
+
   const decodeAwaitInput = (
     input: unknown,
   ): {
@@ -610,6 +644,7 @@ export const createSessionMail = (options: {
     send,
     relay,
     messages,
+    withdraw,
     await: awaitChange,
     parkedWaiters: () => waiters.size,
     drain: () => { void scope.close().catch((error: unknown) => report("[tend] the mail waiters did not drain cleanly:", error)) },

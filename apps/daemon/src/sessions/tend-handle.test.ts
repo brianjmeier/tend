@@ -53,6 +53,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     deleteArchived: refuse,
     rename: refuse,
     identity: refuse,
+    withdrawMail: refuse,
     show: refuse,
     keepAlive: refuse,
     rest: refuse,
