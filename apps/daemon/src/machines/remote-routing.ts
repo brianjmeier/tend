@@ -1,6 +1,7 @@
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { decodeDeleteArchivedReceipt, unreachableReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
+import { decodeStationHealthListing } from "../../../../packages/protocol/src/station-health-wire"
 import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
 
 
@@ -899,6 +900,7 @@ export const createRemoteProcedureRouter = (options: {
   acrossMachines("accounts.list", decodeAgentAccountListing)
   acrossMachines("reports.list", decodeReportListing)
   acrossMachines("logs.groups", decodeLogGroupListing)
+  acrossMachines("stations.health", decodeStationHealthListing)
   acrossMachines("memory.machines", decodeMemoryListing)
 
   const localReload = options.local["host.reload"]

@@ -105,6 +105,7 @@ import { decodeReportListing } from "../../../../packages/protocol/src/reports-w
 import { openReports, reportSessionOf } from "../reports/reports"
 import { createLogGroups } from "../diagnostics/log-groups"
 import { realLogFile } from "../diagnostics/log-file"
+import { decodeStationHealthListing } from "../../../../packages/protocol/src/station-health-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
 import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
 import { createMachineMemory } from "../machines/machine-memory"
@@ -561,6 +562,7 @@ const boot = bootDaemonWithRollback({
       readStationHistory: (_stationId, input) => readStationHistory(input),
       readUpdateStatus: async () => updateLine.status(),
       readLogGroups: async () => decodeLogGroupListing(await (await proceduresServed.promise)["logs.groups"]!({})),
+      readStationHealth: async () => decodeStationHealthListing(await (await proceduresServed.promise)["stations.health"]!({})),
       memory: {
         machines: async () => decodeMemoryListing(await (await proceduresServed.promise)["memory.machines"]!({})),
         admission: machineMemory.admission,
@@ -779,6 +781,7 @@ const boot = bootDaemonWithRollback({
       updateLine,
       reports,
       logGroups: { machine: machineId, groups: logGroups },
+      stationHealth: { machine: machineId, read: () => hosting.health() },
       memory: machineMemory,
     })
     const localActionResolver = makeActionProcedureResolver(

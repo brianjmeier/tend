@@ -839,6 +839,26 @@ export type LogGroupListing = {
   unreachable: readonly { machineId: string; detail: string }[]
 }
 
+/** A frame a station wears, as its host shows it: `kind` is the frame's
+ *  kind (`loop-failing`, `reload-failing`, …), `detail` Tend's sentence. */
+export type StationCondition = { kind: string; detail: string }
+
+/** One station as the daemon that hosts it sees it: the directory its
+ *  source lives in under the stations root (null when none holds it), the
+ *  version it runs (null when it runs none), and every frame it wears. */
+export type StationHealth = {
+  stationId: string
+  title: string
+  destinationName: string | null
+  activation: { fingerprint: string } | null
+  conditions: readonly StationCondition[]
+}
+
+export type StationHealthListing = {
+  hosts: readonly { machine: string; local: boolean; stations: readonly StationHealth[] }[]
+  unreachable: readonly { machineId: string; detail: string }[]
+}
+
 export type ReportReceipt = { machine: string; number: number; title: string; joined: number }
 
 /** One machine's memory as its own daemon reads it. A start waits rather
@@ -910,6 +930,9 @@ export interface Tend<Region = unknown, Card = unknown> {
      * change with its author, digests, file delta, subject and body. A
      * hosting daemon answers what the owner shipped it. */
     history(input: StationHistoryInput): Promise<StationHistoryReceipt>
+    /** Read: every station this daemon and each machine it reaches host,
+     * with the version each runs and the frames each wears. */
+    health(): Promise<StationHealthListing>
     /** Trusted station code only — no wire verb, no agent tool. Every
      *  running station's agent-callable actions, as declared: what a
      *  station offers the person to pick from when it grants its agents

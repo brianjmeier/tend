@@ -69,7 +69,7 @@ const cardWorld = async () => {
 	await roster.mutate(() => ({ entries: [{ slot, sessionId: id, role: "background", origin: { kind: "user" }, supervisor: null, root: slot, goal: "Review it", workspace, createdAt: new Date(clock.now()).toISOString() }], result: undefined }));
 	const cards = new Map<string, WorkerCard>([[id, workerCard({ role: "background", workspace })]]);
 	const unavailable = async (): Promise<never> => { throw new Error("The card world does not serve this operation."); };
-	const stations: Tend["stations"] = { load: unavailable, source: unavailable, models: unavailable, history: unavailable, actions: unavailable, calls: unavailable, host: unavailable, release: unavailable };
+	const stations: Tend["stations"] = { load: unavailable, source: unavailable, models: unavailable, history: unavailable, health: unavailable, actions: unavailable, calls: unavailable, host: unavailable, release: unavailable };
 	const tend: PrsTend = {
 		settings: {}, draw: async (_draw: PrsDraw) => {}, manage: unavailable,
 		credentials: { read: unavailable, write: unavailable }, stations, contexts: stations, actions: { invoke: unavailable, check: unavailable },

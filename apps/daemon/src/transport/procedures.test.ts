@@ -330,6 +330,16 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("the person reads the health of this daemon's stations, and an agent cannot", async () => {
+    const station = { stationId: "prs", title: "Pull requests", destinationName: "prs", activation: { fingerprint: "f-1" }, conditions: [{ kind: "loop-failing", detail: "It threw." }] }
+    const { writer, procedures } = await openWorld({ stationHealth: { machine: "local", read: () => [station] } })
+    expect(await procedures["stations.health"]!({})).toEqual({ hosts: [{ machine: "local", local: true, stations: [station] }], unreachable: [] })
+    await expect(procedures["stations.health"]!({}, { caller: { kind: "agent", sessionId: "s", callsign: "called-s", stationId: "workers", token: "t" } })).rejects.toThrow()
+    const bare = await openWorld()
+    await expect(bare.procedures["stations.health"]!({})).rejects.toThrow("Station health is not read on this daemon.")
+    await runtime.dispose(); await writer.close(); await bare.writer.close()
+  })
+
   test("the person reads this daemon's log groups, and an agent cannot", async () => {
     const group = { key: "error\nx", kind: "error" as const, message: "x", detail: [], count: 2, firstAt: "a", lastAt: "b" }
     const { writer, procedures } = await openWorld({ logGroups: { machine: "local", groups: { read: async () => [group] } } })

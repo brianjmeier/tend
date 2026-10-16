@@ -57,6 +57,7 @@ export type TendReadName =
   | "stations.source"
   | "stations.models"
   | "stations.history"
+  | "stations.health"
   | "requests.list"
   | "grants.calls"
   | "permissions.checks"
@@ -982,6 +983,12 @@ export const TEND_TOOL_DEFINITIONS = [
         limit: { type: "number" },
       },
     },
+  },
+  {
+    name: "stations.health",
+    kind: "read",
+    description: "Read every station this daemon and each machine it reaches host: {hosts: [{machine, local, stations: [{stationId, title, destinationName, activation: {fingerprint} | null, conditions: [{kind, detail}]}]}], unreachable}. destinationName is the station's directory under the stations root; activation is the version it runs, null when it runs none; conditions are the frames it wears, such as loop-failing or reload-failing.",
+    input: { type: "object", additionalProperties: false, required: [], properties: {} },
   },
   {
     name: "stations.load",

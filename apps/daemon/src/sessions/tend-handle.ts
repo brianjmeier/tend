@@ -58,6 +58,7 @@ import type {
   ReportInput,
   ReportListing,
   LogGroupListing,
+  StationHealthListing,
   ReportReceipt,
   Launch,
   SessionAwaitAnswer,
@@ -236,6 +237,7 @@ export const makeTendHandle = (options: {
   readUpdateStatus?: () => Promise<UpdateStatusAnswer>
   reports?: StationReports
   readLogGroups?: () => Promise<LogGroupListing>
+  readStationHealth?: () => Promise<StationHealthListing>
   memory?: Tend["memory"]
   actor?: StationChangeAuthor
   running: StationMailRun
@@ -327,6 +329,12 @@ export const makeTendHandle = (options: {
       assertReach()
       if (!options.readStationHistory) throw new Error("Station history is unavailable on this daemon.")
       return options.readStationHistory(input)
+    },
+    health: async () => {
+      assertLive()
+      assertReach()
+      if (!options.readStationHealth) throw new Error("Station health is not read on this daemon.")
+      return options.readStationHealth()
     },
     host: async input => {
       assertLive()

@@ -686,6 +686,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "stations.models",
       "stations.source",
       "stations.history",
+      "stations.health",
       "stations.load",
       "requests.open",
       "requests.settle",

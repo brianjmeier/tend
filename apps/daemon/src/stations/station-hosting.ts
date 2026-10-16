@@ -1,7 +1,7 @@
 import type { ReplacementRejection, ReplacementRejectionReason } from "./station-source-journal-format"
 import { createHash } from "node:crypto"
 import { shippableStationHistory, type StationChangeLog, type StampedStationChange } from "./station-change-log"
-import type { ActionCheckAnswer, ActionInvokeInput, HandoffStrategy, StationActionListing, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
+import type { ActionCheckAnswer, ActionInvokeInput, HandoffStrategy, StationActionListing, StationChange, StationChangeAuthor, StationHealth, StationHealthListing } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 
 import { cp, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
@@ -488,6 +488,7 @@ export type StationHost = {
   inspectSource(input: { readonly stationId: string }): Promise<StationSourceInspection>
   carriedDeclarations(stationId: string): CarriedDeclarations | undefined
   stations(): StationRow[]
+  health(): StationHealth[]
   customizeStation(name: string): Promise<void>
   configureStation(name: string, values: unknown): Promise<void>
   credentials(): Promise<CredentialRow[]>
@@ -584,6 +585,7 @@ export const startStationHosting = (options: {
   reports?: import("../sessions/tend-handle").StationReports
   logLine?: DaemonLog["line"]
   readLogGroups?: () => Promise<import("../../../../packages/tend/src/index").LogGroupListing>
+  readStationHealth?: () => Promise<StationHealthListing>
   memory?: import("./station-activation").StationMemoryPort
   changes?: StationChangeLog
   machineId?: string
@@ -801,6 +803,7 @@ export const startStationHosting = (options: {
       readUpdateStatus: options.readUpdateStatus,
       reports: options.reports,
       readLogGroups: options.readLogGroups,
+      readStationHealth: options.readStationHealth,
       ...(options.memory === undefined ? {} : { memory: options.memory }),
       hostStation: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
       releaseStation: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),
@@ -3838,6 +3841,21 @@ export const startStationHosting = (options: {
       .filter((state) => !isOwnedName(state.name))
       .map(stationRow)
       .sort((left, right) => left.name.localeCompare(right.name))
+  const stationIdOfState = (state: DirectoryState): string =>
+    state.activation?.config.id ?? state.evaluated?.config.id ?? `dir:${state.name}`
+  const health = (): StationHealth[] =>
+    options.writer.current().stations
+      .filter((record) => record.ownerSessionId === undefined)
+      .map((record) => {
+        const state = [...directories.values()].find((candidate) => candidate.owner === undefined && stationIdOfState(candidate) === record.id)
+        return {
+          stationId: record.id,
+          title: record.title,
+          destinationName: state?.name ?? null,
+          activation: state?.activation === undefined ? null : { fingerprint: state.activation.versionFingerprint },
+          conditions: record.conditions.map(({ kind, detail }) => ({ kind, detail })),
+        }
+      })
   const currentFailure = (state: DirectoryState): string | undefined => {
     if (state.discoveryFailed !== undefined) return state.discoveryFailed.message
     const failed = state.failed
@@ -4241,6 +4259,7 @@ export const startStationHosting = (options: {
       return { directoryName, machineId: options.remoteStations?.machineForStation(stationId) ?? null, carries: state.carries ?? [] }
     },
     stations,
+    health,
     customizeStation,
     configureStation,
     credentials: () => listCredentials(credentialBackend, hostedCredentials()),

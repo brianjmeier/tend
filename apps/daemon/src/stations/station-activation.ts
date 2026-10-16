@@ -38,6 +38,7 @@ export const prepareStationActivation = (options: {
   readUpdateStatus?: Parameters<typeof makeTendHandle>[0]["readUpdateStatus"]
   reports?: Parameters<typeof makeTendHandle>[0]["reports"]
   readLogGroups?: Parameters<typeof makeTendHandle>[0]["readLogGroups"]
+  readStationHealth?: Parameters<typeof makeTendHandle>[0]["readStationHealth"]
   memory?: StationMemoryPort
   hostStation?: Parameters<typeof makeTendHandle>[0]["hostStation"]
   releaseStation?: Parameters<typeof makeTendHandle>[0]["releaseStation"]
@@ -73,6 +74,7 @@ export const prepareStationActivation = (options: {
     readUpdateStatus: options.readUpdateStatus,
     reports: options.reports,
     readLogGroups: options.readLogGroups,
+    readStationHealth: options.readStationHealth,
     ...(stationMemory === undefined ? {} : { memory: stationMemory }),
     hostStation: options.hostStation,
     releaseStation: options.releaseStation,

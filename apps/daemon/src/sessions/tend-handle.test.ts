@@ -159,6 +159,16 @@ describe("tend.logs", () => {
   })
 })
 
+describe("tend.stations.health", () => {
+  test("station code reads every machine's station health only where the daemon reads it", async () => {
+    const writer = await openSeededWriter()
+    const listing = { hosts: [{ machine: "local", local: true, stations: [{ stationId: "prs", title: "PRs", destinationName: "prs", activation: null, conditions: [{ kind: "loop-failing", detail: "It threw." }] }] }], unreachable: [] }
+    expect(await makeTendHandle({ running: STATION_CLOSURE, stationId: "upkeep", writer, readStationHealth: async () => listing }).stations.health()).toEqual(listing)
+    await expect(makeTendHandle({ running: STATION_CLOSURE, stationId: "upkeep", writer }).stations.health()).rejects.toThrow("Station health is not read on this daemon.")
+    await writer.close()
+  })
+})
+
 describe("tend.draw", () => {
   test("a draw lands in the station's region slot", async () => {
     const writer = await openSeededWriter()

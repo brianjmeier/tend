@@ -218,6 +218,7 @@ const world = (options?: {
       "accounts.list",
       "accounts.add",
       "accounts.signIn.begin",
+      "stations.health",
     ].map((name) => [
       name,
       async (input: unknown) => {
@@ -242,6 +243,7 @@ const world = (options?: {
         if (name === "agents.policy") return { hosts: [localPolicyHost], unreachable: [] }
         if (name === "agents.configure") return { hosts: [{ machine: "local", local: true }], unreachable: [] }
         if (name === "accounts.list") return { hosts: [{ machine: "local", local: true, accounts: localPolicyHost.accounts }], unreachable: [] }
+        if (name === "stations.health") return { hosts: [{ machine: "local", local: true, stations: [{ stationId: "upkeep", title: "Upkeep", destinationName: "upkeep", activation: { fingerprint: "f-upkeep" }, conditions: [] }] }], unreachable: [] }
         return { local: name }
       },
     ]),
@@ -2906,6 +2908,25 @@ test("credentials.list names every host's credentials and whether each is entere
   expect(JSON.stringify(listed)).not.toContain("secret")
   expect(JSON.stringify(listed)).not.toContain("smuggled")
   expect(remoteCalls.map(({ name }) => name)).toEqual(["credentials.list"])
+})
+
+test("stations.health reads every machine's stations, so station code on the Mac sees a devbox station fail", async () => {
+  const { routed, remoteCalls } = world({
+    additionalMachineIds: ["brian@laptop.internal"],
+    remoteRpc: async (name) => {
+      if (name !== "stations.health") return { remote: name }
+      return { hosts: [{ machine: "brian@dev.internal", local: true, stations: [{ stationId: "prs", title: "Pull requests", destinationName: "prs", activation: null, conditions: [{ kind: "loop-failing", detail: "It threw." }] }] }], unreachable: [] }
+    },
+  })
+
+  expect(await routed.procedures["stations.health"]!({})).toEqual({
+    hosts: [
+      { machine: "local", local: true, stations: [{ stationId: "upkeep", title: "Upkeep", destinationName: "upkeep", activation: { fingerprint: "f-upkeep" }, conditions: [] }] },
+      { machine: "brian@dev.internal", local: false, stations: [{ stationId: "prs", title: "Pull requests", destinationName: "prs", activation: null, conditions: [{ kind: "loop-failing", detail: "It threw." }] }] },
+    ],
+    unreachable: [{ machineId: "brian@laptop.internal", detail: 'The machine "brian@laptop.internal" is unreachable.' }],
+  })
+  expect(remoteCalls.map(({ name }) => name)).toEqual(["stations.health"])
 })
 
 test("credentials.enter never crosses the machine link: the value stays on the host that is asked", async () => {

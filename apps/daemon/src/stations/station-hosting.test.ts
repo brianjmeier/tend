@@ -7331,6 +7331,27 @@ export default defineStation({
     ])
   })
 
+  test("health names each station's directory, the version it runs and the frames it wears", async () => {
+    const { stationsRoot, host } = await openWorld()
+    await writeStationDirectory(stationsRoot, "alpha", stationSource("alpha", "Alpha", "a"))
+    await writeStationDirectory(stationsRoot, "typo", `import { nope } from "tend"\nexport default nope`)
+    await host.tick()
+
+    const first = host.health().find((station) => station.stationId === "alpha")!.activation!.fingerprint
+    await writeStationDirectory(stationsRoot, "alpha", stationSource("alpha", "Alpha", "b"))
+    await host.tick()
+    const running = await host.reload("alpha")
+    const health = host.health()
+    expect(running.fingerprint).not.toBe(first)
+    expect(health.find((station) => station.stationId === "alpha")).toEqual({
+      stationId: "alpha", title: "Alpha", destinationName: "alpha", activation: { fingerprint: running.fingerprint }, conditions: [],
+    })
+    expect(health.find((station) => station.stationId === "dir:typo")).toEqual({
+      stationId: "dir:typo", title: "typo", destinationName: "typo", activation: null,
+      conditions: [{ kind: "reload-failing", detail: expect.stringContaining("No matching export") }],
+    })
+  })
+
   test("the repair brief names the refusal, the settings file and the schema", async () => {
     const { stationsRoot, host } = await openWorld()
     const directory = await writeStationDirectory(

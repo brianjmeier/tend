@@ -71,7 +71,7 @@ import type { UpdateLine } from "./update-status"
 import type { Reports } from "../reports/reports"
 import type { LogGroups } from "../diagnostics/log-groups"
 import type { MachineMemoryOwner } from "../machines/machine-memory"
-import type { ReportInput } from "../../../../packages/tend/src/index"
+import type { ReportInput, StationHealth } from "../../../../packages/tend/src/index"
 
 type ReviewedReach =
   | { readonly kind: "none" }
@@ -436,6 +436,7 @@ export const buildProcedures = (options: {
   updateLine?: UpdateLine
   reports?: Reports
   logGroups?: { machine: string; groups: LogGroups }
+  stationHealth?: { machine: string; read(): readonly StationHealth[] }
   memory?: MachineMemoryOwner
   gateway?: PhoneGateway
   composer?: { note(model: AgentModel): Promise<void> }
@@ -735,6 +736,11 @@ export const buildProcedures = (options: {
       requireUser(execution)
       if (!options.readStationHistory) throw new Error("Station history is unavailable on this daemon.")
       return options.readStationHistory(input)
+    },
+    "stations.health": async (_input, execution) => {
+      requireUser(execution)
+      if (options.stationHealth === undefined) speakably("Station health is not read on this daemon.")
+      return { hosts: [{ machine: options.stationHealth.machine, local: true, stations: options.stationHealth.read() }], unreachable: [] }
     },
     "requests.list": async (input, execution) =>
       options.sessions.requests.list(input, requestCallerOf(execution)),
