@@ -47,8 +47,8 @@ const isWords = (value: unknown): value is string => isString(value) && value.tr
 export const ticketKeyOf = (ticket: string): string => ticket.trim().toUpperCase()
 
 const senderOf = (input: Record<string, unknown>, author: MessageAuthor): NoteSender => {
-  if (isWords(input.session)) return { kind: "session", sessionId: input.session }
-  return author.kind === "agent" ? { kind: "session", sessionId: author.sessionId } : { kind: "unknown" }
+  if (author.kind === "agent") return { kind: "session", sessionId: author.sessionId }
+  return isWords(input.session) ? { kind: "session", sessionId: input.session } : { kind: "unknown" }
 }
 
 export const decodeTicketNote = (input: unknown, author: MessageAuthor): TicketNote | null =>
