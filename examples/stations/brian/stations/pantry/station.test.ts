@@ -1,18 +1,16 @@
 import { stationIoFixture } from "../../testing/station-io";
 
 import { expect, test } from "bun:test";
-import { SettingsRefusal } from "tend";
 
-import { PANTRY_SETTINGS, pantrySettingsOf, poolSettingsOf } from "./settings";
+import { pantrySettingsOf } from "./settings";
 import { createPantryStation } from "./station";
 import { subtitleOf, type DrawnInstance } from "./view";
 
 const CARRIED = { machine: "dev-example", setupRoot: "../..", carryRequestsTo: "workers" };
 
-test("a Pantry configured with only its machine and setup caps at 15", () => {
+test("a Pantry configured with only its machine and setup loads, and its presses are the person's", () => {
 	const settings = pantrySettingsOf(CARRIED);
 	expect(settings.machine).toBe("dev-example");
-	expect(poolSettingsOf(settings).maxInstances).toBe(15);
 	const station = createPantryStation(settings, { now: () => 0, newId: () => "a", environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" }, commands: stationIoFixture().io.commands, wait: stationIoFixture().io.wait });
 	expect(station.id).toBe("pantry");
 	expect(station.machine).toMatchObject({ transport: "ssh", host: "dev-example" });
@@ -21,24 +19,15 @@ test("a Pantry configured with only its machine and setup caps at 15", () => {
 	expect(station.actions?.releaseLease).toMatchObject({ access: "user" });
 });
 
-const refusalOf = (work: () => unknown): unknown => {
-	try { work(); } catch (error) { return error; }
-	throw new Error("expected a refusal");
-};
-
-test("a cap that is not a whole number from 1 to 99 is a settings refusal carrying Pantry's settings, so Configure offers them even on a first load", () => {
-	const refusal = refusalOf(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "0" })));
-	expect(refusal).toBeInstanceOf(SettingsRefusal);
-	expect((refusal as SettingsRefusal).settings).toBe(PANTRY_SETTINGS);
-	expect((refusal as SettingsRefusal).message).toContain("a whole number from 1 to 99");
-	expect(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "lots" }))).toThrow("a whole number from 1 to 99");
-	expect(poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "4" })).maxInstances).toBe(4);
+test("a cap or an exclude list is no longer a Pantry setting", () => {
+	expect(() => pantrySettingsOf({ ...CARRIED, maxInstances: "4" })).toThrow('The setting "maxInstances" is not one "pantry" declares.');
+	expect(() => pantrySettingsOf({ ...CARRIED, exclude: ["studio"] })).toThrow('The setting "exclude" is not one "pantry" declares.');
 });
 
-test("the subtitle counts what runs against the cap, who waits, and the strays", () => {
+test("the subtitle counts what runs, who waits, and the strays", () => {
 	const ready: DrawnInstance = { id: "a", mode: "shared", needs: "full", state: "ready", block: 0, dirty: false, digest: "abc", leases: [] };
-	expect(subtitleOf({ max: 15, instances: [ready, { ...ready, id: "b", state: "stopped" }], queue: [], strays: [], events: [] })).toBe("1 of 15 databases running");
-	expect(subtitleOf({ max: 1, instances: [ready], queue: [{ request: "r", holder: "s", name: "s", mode: "shared", needs: "full", since: "" }], strays: [{ project: "monorepo", containers: 12, running: 12 }], events: [] }))
-		.toBe("1 of 1 databases running · 1 waiting · 1 other stack running");
-	expect(subtitleOf({ max: 1, instances: [], queue: [], strays: [{ project: "stackcover", containers: 12, running: 0 }], events: [] })).toBe("0 of 1 databases running");
+	expect(subtitleOf({ instances: [ready, { ...ready, id: "b", state: "stopped" }], queue: [], strays: [], events: [] })).toBe("1 database running");
+	expect(subtitleOf({ instances: [ready, { ...ready, id: "b" }], queue: [{ request: "r", holder: "s", name: "s", mode: "shared", needs: "full", since: "" }], strays: [{ project: "monorepo", containers: 12, running: 12 }], events: [] }))
+		.toBe("2 databases running · 1 waiting · 1 other stack running");
+	expect(subtitleOf({ instances: [], queue: [], strays: [{ project: "stackcover", containers: 12, running: 0 }], events: [] })).toBe("0 databases running");
 });

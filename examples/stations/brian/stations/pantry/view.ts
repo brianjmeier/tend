@@ -27,7 +27,6 @@ export type DrawnInstance = {
 };
 
 export type PantryDraw = {
-	max: number;
 	instances: DrawnInstance[];
 	queue: { request: string; holder: string; name: string; mode: LeaseModeDrawn; needs: NeedDrawn; since: string }[];
 	strays: Stray[];
@@ -35,7 +34,7 @@ export type PantryDraw = {
 	strayError?: string;
 };
 
-export const NOT_YET_DRAWN: PantryDraw = { max: 0, instances: [], queue: [], strays: [], events: [] };
+export const NOT_YET_DRAWN: PantryDraw = { instances: [], queue: [], strays: [], events: [] };
 
 const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
@@ -46,5 +45,5 @@ export const subtitleOf = (draw: PantryDraw): string => {
 	const memory = forMemory === 0 ? "" : ` · ${forMemory} waiting for memory`;
 	const runningStrays = draw.strays.filter((stray) => stray.running > 0).length;
 	const strays = runningStrays === 0 ? "" : ` · ${counted(runningStrays, "other stack running", "other stacks running")}`;
-	return `${running} of ${draw.max} databases running${waiting}${memory}${strays}`;
+	return `${counted(running, "database", "databases")} running${waiting}${memory}${strays}`;
 };

@@ -34,9 +34,9 @@ answers the lease with the connect info.
   migrations, the seed files `[db.seed]` names, and the functions.
 - **Leases** are `shared` (one instance per digest) or `isolated` (its own
   instance, dropped with the lease). One lease per holder and mode, except
-  while a holder moves to another schema: the database it holds stays its own
-  until the new one is up, and both count against the cap until then. If the
-  new one fails, the holder keeps the old one and the refusal says so.
+  while a holder moves to another schema or need: the database it holds stays
+  its own until the new one is up. If the new one fails, the holder keeps the
+  old one and the refusal says so.
 - **Preflight** — before placing a lease Pantry reads the source's
   `supabase/migrations`; two migrations sharing a version are refused at once,
   naming the files and the fix, and no database is started.
@@ -53,9 +53,10 @@ answers the lease with the connect info.
   somebody's private instance) is stood in a clone of its own first, carrying
   the work it had not committed. A checkout Workers cannot name is the ask that
   is still refused (no roster record, no managed-clone metadata).
-- **Cap** — at most `maxInstances` (15) running; past it a lease waits in
-  line (the Worker's card says so) and is refused after 10 minutes. An idle
-  shared instance is stopped to make room.
+- **No cap** — every lease is placed at once. Each start waits for its
+  machine's memory (`tend.memory.ask`, the bytes its need takes, no time
+  limit); while one waits, Pantry stops its longest-idle shared database and
+  keeps its data. The port blocks (`n ≤ 99`) are the only hard ceiling.
 - **Generations** — a shared instance whose holders all left is reset
   (`supabase db reset`) before the next holder is let in.
 - **Putting away** — an idle shared instance stops after 30 minutes and its
@@ -86,7 +87,6 @@ request reaches only stations on its own daemon.
 ## Settings
 
 - `machine` — where Pantry runs: the machine Workers runs on.
-- `maxInstances` — most databases running at once (default 15).
 - `cli` — the Supabase CLI Pantry runs (default `supabase` on the daemon's PATH).
 - `setupRoot` — the setup Tend carries to Pantry's machine, into the slot
   `setup` (see the setup README's "The carried setup"); absolute when the

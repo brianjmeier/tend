@@ -4,23 +4,16 @@ import { engineFor, type Gate, type Shown } from "./lib/rules-engine";
 import { covers, NEEDS, type Configured, type DatabaseConnect, type LeaseAsk } from "./lib/pantry-protocol";
 import type { Instance, PoolState } from "./pool";
 
-export const LEASE_SCENARIOS = ["as-listed", "capacity-available"] as const;
-export type LeaseScenario = typeof LEASE_SCENARIOS[number];
+type Placement = { kind: "reuse"; instance: Instance } | { kind: "prepare" };
 
-type Placement = { kind: "reuse"; instance: Instance } | { kind: "prepare" } | { kind: "recycle"; instance: Instance } | { kind: "wait" };
-
-type PlacementFacts = { shared: Instance | null; hasCapacity: boolean; idle: Instance | null };
+type PlacementFacts = { shared: Instance | null };
 
 const placement = engineFor<PlacementFacts>();
 const hasMatchingSharedDatabase = placement.guard("hasMatchingSharedDatabase", "No shared database has this schema and what it needs.", (facts): facts is PlacementFacts & { shared: Instance } => facts.shared !== null);
-const hasCapacity = placement.check("hasCapacity", "Every database slot is occupied.", (facts) => facts.hasCapacity);
-const hasIdleDatabase = placement.guard("hasIdleDatabase", "No idle shared database can make room.", (facts): facts is PlacementFacts & { idle: Instance } => facts.idle !== null);
 
 const PLACEMENT = placement.table<Placement>([
 	placement.branch("reuse", [hasMatchingSharedDatabase], (facts) => ({ kind: "reuse", instance: facts.shared })),
-	placement.branch("prepare", [hasCapacity], () => ({ kind: "prepare" })),
-	placement.branch("recycle", [hasIdleDatabase], (facts) => ({ kind: "recycle", instance: facts.idle })),
-], placement.otherwise("wait", () => ({ kind: "wait" })));
+], placement.otherwise("prepare", () => ({ kind: "prepare" })));
 
 export const isUsable = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready" || instance.state === "stopped";
 
@@ -30,19 +23,30 @@ export const placementOf = (
 	state: PoolState,
 	ask: Pick<LeaseAsk, "mode" | "needs">,
 	digest: string,
-	maxInstances: number,
-	inFlight: ReadonlySet<string>,
-	capacityAvailable: boolean,
 ): Shown<Placement> => {
 	const covering = ask.mode === "shared"
 		? state.instances.filter((instance) => instance.mode === "shared" && instance.digest === digest && isUsable(instance) && covers(instance.needs, ask.needs))
 		: [];
 	const shared = covering.sort((left, right) => Number(isRunning(right)) - Number(isRunning(left)) || NEEDS.indexOf(left.needs) - NEEDS.indexOf(right.needs))[0] ?? null;
-	const hasCapacity = state.instances.filter(isRunning).length < maxInstances || capacityAvailable;
+	return placement.show(PLACEMENT, { shared });
+};
+
+type Room = { kind: "stop"; instance: Instance } | { kind: "wait" };
+type RoomFacts = { isWaitingForMemory: boolean; idle: Instance | null };
+
+const room = engineFor<RoomFacts>();
+const isWaitingForMemory = room.check("isWaitingForMemory", "No database waits for memory.", (facts) => facts.isWaitingForMemory);
+const hasIdleDatabase = room.guard("hasIdleDatabase", "No idle shared database can make room.", (facts): facts is RoomFacts & { idle: Instance } => facts.idle !== null);
+
+const ROOM = room.table<Room>([
+	room.branch("stop", [isWaitingForMemory, hasIdleDatabase], (facts) => ({ kind: "stop", instance: facts.idle })),
+], room.otherwise("wait", () => ({ kind: "wait" })));
+
+export const roomOf = (state: PoolState, isWaiting: boolean, inFlight: ReadonlySet<string>): Shown<Room> => {
 	const idle = state.instances
 		.filter((instance) => instance.mode === "shared" && instance.state === "ready" && !state.leases.some((lease) => lease.instance === instance.id) && !inFlight.has(instance.id))
 		.sort((left, right) => (left.idleSince ?? "").localeCompare(right.idleSince ?? ""))[0] ?? null;
-	return placement.show(PLACEMENT, { shared, hasCapacity, idle });
+	return room.show(ROOM, { isWaitingForMemory: isWaiting, idle });
 };
 
 type Readiness = { kind: "ready"; instance: Instance; connection: DatabaseConnect } | { kind: "wait" } | { kind: "refuse"; reason: string };
@@ -87,16 +91,6 @@ const CONFIGURATION = configuration.table<Configuration>([
 ], configuration.otherwise("wait", () => ({ kind: "wait" })));
 
 export const configurationOf = (facts: ConfigurationFacts): Shown<Configuration> => configuration.show(CONFIGURATION, facts);
-
-export type QueueFacts = { at: number; openedAt: number; maxWaitMs: number };
-export type QueueDecision = "wait" | "refuse";
-
-const queue = engineFor<QueueFacts>();
-const QUEUE = queue.table<QueueDecision>([
-	queue.branch("wait", [queue.wait("isWithinWait", "No database became available within the wait limit.", (facts) => facts.at - facts.openedAt <= facts.maxWaitMs)], () => "wait"),
-], queue.otherwise("refuse", () => "refuse"));
-
-export const queueDecisionOf = (facts: QueueFacts): Shown<QueueDecision> => queue.show(QUEUE, facts);
 
 export type StartDecision = "start" | "wait for memory";
 

@@ -5,9 +5,8 @@ import { zellij } from "tend/terminals";
 
 import { stateRoot } from "./lib/private-state";
 import { createSupabaseDriver, foldersIn, preflightOf, prepareWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
-import { createPantry, type Pantry } from "./pool";
-import { LEASE_SCENARIOS } from "./lease-policy";
-import { pantryCarriesOf, poolSettingsOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
+import { createPantry, DEFAULT_POOL_SETTINGS, type Pantry } from "./pool";
+import { pantryCarriesOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
 import { createPoolStore } from "./store";
 import type { PantryDraw } from "./view";
 
@@ -15,7 +14,6 @@ const projectInput = { project: { type: "string", description: "The Supabase pro
 const leaseInput = { lease: { type: "string", description: "The lease to let go now." } } as const;
 const explainInput = {
 	request: { type: "string", description: "The lease request to explain." },
-	scenario: { type: "string", enum: LEASE_SCENARIOS, description: "Read the current policy or simulate another available database slot without changing the pool." },
 } as const;
 
 export type PantryIo = {
@@ -28,7 +26,6 @@ export type PantryIo = {
 
 export const createPantryStation = (settings: PantrySettings, io: PantryIo, workers = "workers") => {
 	const root = stateRoot(io.environment, "pantry");
-	const pool = poolSettingsOf(settings);
 	let pantry: Pantry | null = null;
 	const pantryOf = (tend: Tend<PantryDraw>): Pantry => {
 		if (pantry !== null) return pantry;
@@ -42,7 +39,7 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 			workdirOf: (instance) => stateRoot(io.environment, "pantry", "instances", instance),
 			foldersOnDisk: () => foldersIn(stateRoot(io.environment, "pantry", "instances")),
 			workers,
-			settings: pool,
+			settings: DEFAULT_POOL_SETTINGS,
 			newId: io.newId,
 			now: io.now,
 			memory: tend.memory,
@@ -60,11 +57,11 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 		actions: {
 			explainLease: {
 				title: "Explain lease",
-				description: "Read why a database lease waits, reuses a database or can proceed. A capacity hypothesis changes no requests or resources.",
+				description: "Read why a database lease waits, reuses a database or prepares one. Reading it changes no requests or resources.",
 				input: explainInput,
 				access: "all",
 				grantResource: "request",
-				run: (tend, input: InferActionInput<typeof explainInput>, ctx) => pantryOf(tend).explain({ tend, ctx }, input.request, input.scenario),
+				run: (tend, input: InferActionInput<typeof explainInput>, ctx) => pantryOf(tend).explain({ tend, ctx }, input.request),
 			},
 			stopStray: {
 				description: "Stop the running containers of a Supabase stack Pantry did not start. Its data stays.",
