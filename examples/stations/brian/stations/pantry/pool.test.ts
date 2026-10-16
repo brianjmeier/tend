@@ -8,6 +8,7 @@ import type { DatabaseConnect } from "./lib/pantry-protocol";
 import { ToldFailure, type Stray, type SupabaseDriver } from "./kinds/supabase";
 import { goldenKeyOf, shortKeyOf } from "./golden";
 import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, KEPT_FROM_THE_START, type PoolSettings, type PoolState } from "./pool";
+import { poolStateOf } from "./store";
 import { subtitleOf } from "./view";
 
 const MINUTE = 60_000;
@@ -586,6 +587,31 @@ describe("the disk floor", () => {
 });
 
 describe("moving the old pool over", () => {
+	test("dev-brian's pool as the old build left it — 3 running, 9 stopped, 6 failed with no folder — keeps the 3 and their leases, and takes down the rest with their data", async () => {
+		const w = world();
+		const connect = (block: number) => ({ apiUrl: `http://127.0.0.1:${55021 + 100 * block}`, dbUrl: `postgresql://postgres:postgres@127.0.0.1:${55022 + 100 * block}/postgres`, anonKey: "anon", serviceRoleKey: "service" });
+		const old = (id: string, mode: string, state: string, block: number) => ({
+			id, digest: "d".repeat(64), mode, block, workdir: `/home/brian/.local/state/tend/pantry/instances/${id}`, state, dirty: state !== "ready", createdAt: "2026-10-15T18:00:00.000Z", connect: connect(block),
+			...(state === "ready" ? {} : { idleSince: "2026-10-15T19:00:00.000Z" }),
+			...(state === "stopped" ? { stoppedAt: "2026-10-15T19:30:00.000Z" } : {}),
+			...(state === "failed" ? { error: "failed to change workdir" } : {}),
+		});
+		const running = ["r1", "r2", "r3"].map((id, index) => old(id, "isolated", "ready", 12 + index));
+		const stopped = Array.from({ length: 9 }, (_, index) => old(`s${index}`, "shared", "stopped", 2 + index));
+		const failed = Array.from({ length: 6 }, (_, index) => old(`f${index}`, index % 2 === 0 ? "isolated" : "shared", "failed", 20 + index));
+		const leases = running.map((instance, index) => ({ id: `l-${instance.id}`, instance: instance.id, mode: "isolated", holder: { station: "workers", sessionId: `held-${index}`, name: `Worker ${index}` }, grantedAt: "2026-10-16T09:00:00.000Z", renewedAt: "2026-10-01T09:59:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }));
+		w.seed(poolStateOf({ instances: [...failed, ...stopped, ...running], leases, events: [] }));
+		w.leaveFolders([...stopped, ...running].map((instance) => instance.id), Date.parse("2026-10-15T18:00:00.000Z"));
+		await w.reload().pass();
+		expect(w.state().instances.map((instance) => [instance.id, instance.state, instance.needs])).toEqual(running.map((instance) => [instance.id, "ready", "full"]));
+		expect(w.state().leases.map((lease) => [lease.id, lease.needs])).toEqual(leases.map((lease) => [lease.id, "full"]));
+		expect(w.state().goldens).toEqual([]);
+		expect(w.calls.filter((call) => call.startsWith("stop ")).sort()).toEqual([...stopped, ...failed].map((instance) => `stop /pantry/${instance.id} --no-backup`).sort());
+		expect(w.calls.filter((call) => call.startsWith("up "))).toEqual(running.map((instance) => `up pantry-${instance.id}`));
+		const again = await w.reload().pass();
+		expect(again.instances.map((instance) => instance.id)).toEqual(running.map((instance) => instance.id));
+	});
+
 	test("a database from before goldens finishes its lease, is never handed to a new ask, and its holder's next ask lands on a golden", async () => {
 		const w = world();
 		w.seed({
