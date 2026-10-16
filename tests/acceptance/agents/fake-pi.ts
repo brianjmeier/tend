@@ -173,6 +173,7 @@ const settle = (assistant: Json): void => {
 const playTurn = (message: string): void => {
   const cue = message.split("\n").at(-1) ?? ""
   streaming = true
+  if (cue.includes("stall-silently")) return
   emit({ type: "agent_start" })
   emit({ type: "turn_start" })
   emit({ type: "message_start", message: { role: "assistant" } })
