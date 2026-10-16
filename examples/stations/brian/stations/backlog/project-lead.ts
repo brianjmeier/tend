@@ -5,7 +5,7 @@ import { isRecord, isStringArray } from "./lib/decode"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { engineFor } from "./lib/rules-engine/table"
 import { PROJECT_REF_KIND, projectLeadOf, projectLeadRefsOf, projectLedBy, type Project } from "./lib/projects"
-import { PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION } from "./project-desk-model"
+import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION } from "./project-desk-model"
 
 type ConversationStatus = NonNullable<SessionPeer["glance"]>["status"]
 
@@ -13,7 +13,7 @@ export const PROJECT_LEAD_ACTION = "projectLead"
 
 export const PROJECT_LEAD_SKILL = "project-lead"
 
-const LEAD_ACTIONS = ["ticketNote", PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION] as const
+const LEAD_ACTIONS = ["ticketNote", PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, PROJECT_CLOSED_ACTION] as const
 
 /** What a project's lead holds: the project's reads and ticket notes on
  *  Backlog, and its own session's card and mail. Mail to any session is
@@ -35,8 +35,9 @@ export const projectLeadSkill = (project: Project, station: string): string => l
   `You watch one Linear project, ${project.name}, for Brian. The sessions on it are work Brian started: each holds one ticket, on Backlog, Workers or Pull Requests. Your job is to keep that work consistent with itself as the sessions learn things, and to answer Brian about the project.`,
   "",
   "## What you read",
-  `- \`actions.${station}.${PROJECT_DESK_ACTION}\` with \`{project: "${project.id}"}\`: the project's tickets with Linear's status, priority and cycle, the sessions on it with their callsigns, stations and states, and the newest page of the mail among them.`,
+  `- \`actions.${station}.${PROJECT_DESK_ACTION}\` with \`{project: "${project.id}"}\`: the project's open tickets with Linear's status, priority and cycle, the sessions on it with their callsigns, stations and states, and the newest page of the mail among them.`,
   `- \`actions.${station}.${PROJECT_THREAD_ACTION}\` with \`{project: "${project.id}", before}\`: the page of that mail before the \`older\` cursor your last read gave.`,
+  `- \`actions.${station}.${PROJECT_CLOSED_ACTION}\` with \`{project: "${project.id}"}\`: the project's closed tickets, when what was decided on one matters.`,
   "",
   "## Whom you tell",
   "- `sessions.send` to a session on the project, by its callsign, with `delivery: \"steer\"`, when what one session learned changes how another does its own ticket. Use `delivery: \"queue\"` only when the words cannot change work in flight. Say what changed and why it matters to that ticket.",

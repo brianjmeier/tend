@@ -4,7 +4,7 @@ import { TendViewProvider, TimersContext, type KitTimers, type TendViewRuntime }
 
 import { setScreenWidth } from "../../testing/test-dom";
 import { Desk } from "./region";
-import type { DeskRead, ThreadPage } from "./project-desk-model";
+import type { DeskRead, ThreadPage, TicketsRead } from "./project-desk-model";
 import { drawOf } from "./testing/board";
 import { NOW } from "./testing/world";
 
@@ -18,9 +18,7 @@ const READ: DeskRead = {
 	kind: "known",
 	project: { id: "p1", name: "Deadlines" },
 	tickets: { kind: "read", tickets: [
-		{ id: "THE-8", title: "Drop the old digest", url: "https://linear.app/the/issue/THE-8", priority: "low", status: "done", state: "Canceled", cycle: null, sortOrder: 30 },
 		{ id: "THE-1", title: "Read this ticket", url: null, priority: "medium", status: "prioritized", state: "Prioritized", cycle: null, sortOrder: 20 },
-		{ id: "THE-7", title: "Emit Deadline events", url: "https://linear.app/the/issue/THE-7", priority: "high", status: "done", state: "Done", cycle: 41, sortOrder: -5 },
 		{ id: "THE-3", title: "Deadline digest", url: "https://linear.app/the/issue/THE-3", priority: "high", status: "inProgress", state: "In Progress", cycle: 42, sortOrder: 10 },
 	] },
 	peers: [
@@ -57,7 +55,12 @@ const leadSession = (alive: boolean, status: "idle" | "running" | "exited") => (
 	mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0 },
 });
 
-const ANSWERS: Readonly<Record<string, object>> = { projectThread: OLDER, projectLead: { sessionId: "lead-new" } };
+const CLOSED: TicketsRead = { kind: "read", tickets: [
+	{ id: "THE-8", title: "Drop the old digest", url: "https://linear.app/the/issue/THE-8", priority: "low", status: "done", state: "Canceled", cycle: null, sortOrder: 30 },
+	{ id: "THE-7", title: "Emit Deadline events", url: "https://linear.app/the/issue/THE-7", priority: "high", status: "done", state: "Done", cycle: 41, sortOrder: -5 },
+] };
+
+const ANSWERS: Readonly<Record<string, object>> = { projectThread: OLDER, projectLead: { sessionId: "lead-new" }, projectClosed: CLOSED };
 
 const mount = (timers: KitTimers = QUIET, answer: (action: string) => object = (action) => ANSWERS[action] ?? READ, standing: readonly object[] = []) => {
 	const asked: [string, object][] = [];
@@ -185,16 +188,20 @@ test("a re-read whose newest page skips past the thread held reads back until it
 	expect(within(thread).getByText("Older messages")).toBeTruthy();
 });
 
-test("closed tickets stand folded under one press that counts them, in Linear's order with their own state, and open on asking", async () => {
-	const { view } = mount();
+test("closed tickets stand folded under one press, unread until it unfolds them; then they are read once, counted, in Linear's order with their own state", async () => {
+	const { view, asked } = mount();
 	await settled();
 	const tickets = view.container.querySelector("[data-project-tickets]") as HTMLElement;
 	expect([...tickets.querySelectorAll("[data-ticket]")].map((row) => row.getAttribute("data-ticket"))).toEqual(["THE-3", "THE-1"]);
 	const toggle = within(tickets).getByRole("button", { name: /Closed/ });
 	expect(toggle.getAttribute("aria-expanded")).toBe("false");
-	expect(toggle.textContent).toContain("2");
+	expect(toggle.textContent).toBe("Closed");
+	expect(asked.filter(([action]) => action === "projectClosed")).toEqual([]);
 	fireEvent.click(toggle);
+	await settled();
+	expect(asked.filter(([action]) => action === "projectClosed")).toEqual([["projectClosed", { project: "p1" }]]);
 	expect(toggle.getAttribute("aria-expanded")).toBe("true");
+	expect(toggle.textContent).toContain("2");
 	const closed = view.container.querySelector("[data-project-closed]") as HTMLElement;
 	expect([...closed.querySelectorAll("[data-ticket]")].map((row) => [row.getAttribute("data-ticket"), row.querySelector("[data-ticket-facts]")?.textContent])).toEqual([["THE-7", "Done · High · Cycle 41"], ["THE-8", "Canceled · Low"]]);
 	const titleVoice = (row: Element) => row.querySelector("[data-ticket-title]")?.className ?? "";

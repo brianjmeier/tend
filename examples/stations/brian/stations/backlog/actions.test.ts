@@ -61,6 +61,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
         return found
       },
       search: async (words) => [...listed, ...everywhere.map(ticket)].filter((candidate) => candidate.text.toLowerCase().includes(words.toLowerCase())),
+      projectTickets: async () => [],
       facets: async () => ({ members: [], projects: [], cycles: [] }),
       index: async () => ({ prefixes: [], projects: [], tickets: [] }),
       create: async (draft) => {

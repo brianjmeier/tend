@@ -217,6 +217,23 @@ describe("the index other stations file a ticket's project by", () => {
   })
 })
 
+describe("a project desk's tickets", () => {
+  const glance = (identifier: string, state: { name: string; type: string }, over: Record<string, unknown> = {}) => ({ identifier, title: `Ticket ${identifier}`, url: `https://linear.app/the/issue/${identifier}`, priority: 2, sortOrder: -3.5, state, cycle: { number: 42 }, ...over })
+  const page = (nodes: unknown[]) => ({ data: { issues: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } })
+
+  test("the open ones, or the closed ones, of one project by its id, with only what the desk shows", async () => {
+    const world = linear({ BacklogProjectTickets: () => page([glance("THE-1", { name: "In Progress", type: "started" }), glance("THE-2", { name: "Todo", type: "unstarted" }, { cycle: null, url: null, priority: 0 })]) })
+    expect(await world.source.projectTickets("project-2", "open")).toEqual([
+      { id: "THE-1", title: "Ticket THE-1", url: "https://linear.app/the/issue/THE-1", priority: "high", status: "inProgress", state: "In Progress", cycle: 42, sortOrder: -3.5 },
+      { id: "THE-2", title: "Ticket THE-2", url: null, priority: "none", status: "prioritized", state: "Todo", cycle: null, sortOrder: -3.5 },
+    ])
+    expect(world.last("BacklogProjectTickets")?.filter).toEqual({ team: { key: { eq: "THE" } }, project: { id: { eq: "project-2" } }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } })
+    await world.source.projectTickets("project-2", "closed")
+    expect(world.last("BacklogProjectTickets")?.filter).toEqual({ team: { key: { eq: "THE" } }, project: { id: { eq: "project-2" } }, state: { type: { in: ["completed", "canceled", "duplicate"] } } })
+    expect(world.ops()).toEqual(["BacklogProjectTickets", "BacklogProjectTickets"])
+  })
+})
+
 describe("the reads the verbs need", () => {
   test("one ticket is read by its name, whatever the filter lists; a name Linear does not know is refused", async () => {
     const world = linear()

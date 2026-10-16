@@ -71,6 +71,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const warmed: string[] = []
   const checkouts: SharedCheckouts = { ready: async (repository) => { readied.push(repository); return reading.checkout }, warm: async (repository) => { warmed.push(repository) }, settled: async () => {} }
   const listAsked: Filter[] = []
+  const deskAsked: { project: string; standing: "open" | "closed" }[] = []
   const make = () => createBacklogStation(profile, { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
     now: () => clock,
     environment: { XDG_STATE_HOME: state },
@@ -93,6 +94,10 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         return { ...found, isGone: trashed.has(id) }
       },
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
+      projectTickets: async (project, standing) => {
+        deskAsked.push({ project, standing })
+        return listed.filter((candidate) => candidate.project?.id === project && (candidate.status === "done") === (standing === "closed"))
+      },
       facets: async () => ({ members: [{ id: "u-me", name: "Brian", isMe: true }, { id: "u-alan", name: "Alan", isMe: false }], projects: [{ id: "p1", name: "Deadlines" }], cycles: [{ number: 42, name: "Cycle 42", startsAt: "2026-09-08", endsAt: "2026-09-21", isCurrent: true, isNext: false, isPrevious: false }] }),
       index: async () => INDEX,
       comment: async (id, body) => {
@@ -208,7 +213,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: { keepAlive: false } })
   return {
     get station() { return station },
-    kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx, elsewhere, among, amongAsked, listAsked,
+    kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx, elsewhere, among, amongAsked, listAsked, deskAsked,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearSet: (id: string, change: Partial<Ticket>) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...change } : candidate)) },
     linearDelete: (id: string) => { trashed.add(id) },
@@ -407,6 +412,7 @@ test("a loop pass and an action running at once each read the ticket source thro
       list: async () => [],
       read: async () => { throw new Error("none") },
       search: async () => [],
+      projectTickets: async () => [],
       facets: async () => {
         if (tend === pass) { passFacets.resolve(); await passMayGoOn.promise }
         return { members: [], projects: [], cycles: [] }
@@ -430,7 +436,7 @@ test("the saved filter is a file of its own beside the memories: a selection rea
   await f.invoke("filters", { clauses: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }] })
   expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }], isDefault: false })
   expect(f.lastDraw().filter.saved).toHaveLength(2)
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), index: async () => ({ prefixes: [], projects: [], tickets: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], projectTickets: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), index: async () => ({ prefixes: [], projects: [], tickets: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
   const draws: BacklogDraw[] = []
   await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   expect(draws.at(-1)!.filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: false })
@@ -459,6 +465,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
       list: async () => listed,
       read: async () => { throw new Error("none") },
       search: async () => [],
+      projectTickets: async () => [],
       facets: async () => ({ members: [], projects: [], cycles: [] }),
       index: async () => ({ prefixes: [], projects: [], tickets: [] }),
       comment: async (id, body) => {
@@ -769,7 +776,7 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
     now: () => NOW + 60_000,
     entries: async () => entries,
     workers: { workspacesFor: () => f.workspaces },
-    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async () => listed[0]!, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), index: async () => ({ prefixes: [], projects: [], tickets: [] }), comment: async () => "c1", create: async () => "x", update: async () => {} }),
+    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async () => listed[0]!, search: async () => [], projectTickets: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), index: async () => ({ prefixes: [], projects: [], tickets: [] }), comment: async () => "c1", create: async () => "x", update: async () => {} }),
   })
   const draws: BacklogDraw[] = []
   const tend = { draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), requests: daemon.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
@@ -797,7 +804,7 @@ test("a started ticket files under the project Linear names for it now, though i
     now: () => NOW,
     entries: async () => entries,
     workers: { workspacesFor: () => workspaces },
-    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async (id) => listed.find((candidate) => candidate.id === id)!, search: async () => [], facets: async () => ({ members: [], projects: [{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }], cycles: [] }), index: async () => INDEX, comment: async () => "c1", create: async () => "x", update: async () => {} }),
+    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async (id) => listed.find((candidate) => candidate.id === id)!, search: async () => [], projectTickets: async () => [], facets: async () => ({ members: [], projects: [{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }], cycles: [] }), index: async () => INDEX, comment: async () => "c1", create: async () => "x", update: async () => {} }),
   })
   const kit = conversationTestKit()
   const draws: BacklogDraw[] = []
@@ -1812,8 +1819,8 @@ test("a note never starts work: no worker is asked for, no lane starts, nothing 
   expect(f.happened.filter((event) => event.kind !== "commented")).toEqual([])
 })
 
-test("a project's desk reads every ticket of the project, open or closed, asking the source by the project's id, the sessions on it, and the newest page of the mail among them, and starts nothing", async () => {
-  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events", priority: "high" }, { id: "THE-2", title: "Deadline digest", project: { id: "p1", name: "Deadlines" } }])
+test("a project's desk reads the project's open tickets, asking the source by the project's id, the sessions on it, and the newest page of the mail among them, and starts nothing", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events", priority: "high" }, { id: "THE-2", title: "Deadline digest", project: { id: "p1", name: "Deadlines" } }, { id: "THE-3", title: "Shipped digest", status: "done" }])
   await f.loop()
   f.listAsked.length = 0
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
@@ -1827,12 +1834,36 @@ test("a project's desk reads every ticket of the project, open or closed, asking
     thread: { messages: [{ id: "m1", revision: 1, to: { id: "w-reviewer" } }], older: null },
   })
   expect(f.amongAsked).toEqual([{ ref: { kind: "project", id: "p1" }, before: null, limit: 20 }])
-  expect(f.listAsked).toEqual([{ clauses: [{ assignee: "anyone", cycle: "any", status: [], project: [{ id: "p1" }] }] }])
+  expect(f.deskAsked).toEqual([{ project: "p1", standing: "open" }])
+  expect(f.listAsked).toEqual([])
+  expect(await f.invoke("projectClosed", { project: "p1" })).toMatchObject({ kind: "read", tickets: [{ id: "THE-3", title: "Shipped digest", status: "done" }] })
+  expect(f.deskAsked).toEqual([{ project: "p1", standing: "open" }, { project: "p1", standing: "closed" }])
   expect(await f.invoke("projectDesk", { project: "p-gone" })).toEqual({ kind: "unknown", project: "p-gone" })
   expect(await f.invoke("projectThread", { project: "p1", before: "c1" })).toMatchObject({ messages: [{ id: "m1" }], older: null })
   expect(f.amongAsked.at(-1)).toEqual({ ref: { kind: "project", id: "p1" }, before: "c1", limit: 20 })
   expect(f.mail).toEqual([])
   expect(f.requests.standing).toEqual([])
+})
+
+test("two desks open on a project for half an hour, each reading every 30 seconds, ask the source for its open tickets a bounded number of times, and for its closed tickets only once one unfolds them", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-3", title: "Shipped digest", status: "done" }])
+  await f.loop()
+  for (let reads = 0; reads < 60; reads += 1) {
+    await Promise.all([f.invoke("projectDesk", { project: "p1" }), f.invoke("projectDesk", { project: "p1" })])
+    f.pass(0.5)
+  }
+  expect(f.deskAsked.filter((asked) => asked.standing === "open").length).toBeLessThanOrEqual(7)
+  expect(f.deskAsked.filter((asked) => asked.standing === "closed")).toEqual([])
+  await Promise.all([f.invoke("projectClosed", { project: "p1" }), f.invoke("projectClosed", { project: "p1" })])
+  expect(f.deskAsked.filter((asked) => asked.standing === "closed")).toEqual([{ project: "p1", standing: "closed" }])
+})
+
+test("an agent off the project is refused its closed tickets as it is the desk", async () => {
+  const f = await fixture()
+  await f.loop()
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
+  await expect(f.invoke("projectClosed", { project: "p0" }, agentCaller("w-builder"))).rejects.toThrow("not on it")
+  expect(f.deskAsked).toEqual([])
 })
 
 test("a project's desk no session points at reads an empty thread and no work", async () => {
@@ -2026,7 +2057,7 @@ test("a project's lead reaches its project's reads and ticket notes and its own 
   const glance = { ...f.kit.props().find((session) => session.id === sessionId)!, machine: "m" }
   const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal }
   expect(await f.station.sessionCapabilities!.forSession(glance, ctx)).toEqual([
-    { operations: ["actions.backlog.ticketNote", "actions.backlog.projectDesk", "actions.backlog.projectThread"], resources: ["@action"] },
+    { operations: ["actions.backlog.ticketNote", "actions.backlog.projectDesk", "actions.backlog.projectThread", "actions.backlog.projectClosed"], resources: ["@action"] },
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
     { operations: ["sessions.await"], resources: ["@tool"] },
   ])

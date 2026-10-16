@@ -4,7 +4,7 @@ import { ageOf, Banner, Chip, cx, type DeskProps, EmptyState, FoldedTurn, Icon, 
 import { messageOf } from "./lib/errors";
 import { sessionIdOf } from "./lib/lead-slot";
 import { projectLeadOf } from "./lib/projects";
-import { caughtUp, conversationStanding, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, projectDeskOf, threadOf, withOlder, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type HeldThread, type Standing, type ThreadPage, type ThreadParty, type ThreadRow } from "./project-desk-model";
+import { caughtUp, conversationStanding, PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, projectDeskOf, threadOf, withOlder, type ClosedRead, type ClosedRows, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type HeldThread, type Standing, type ThreadPage, type ThreadParty, type ThreadRow, type TicketsRead } from "./project-desk-model";
 import { projectFilterKey, type BacklogDrawLike } from "./presentation";
 import type { PROJECT_LEAD_ACTION } from "./project-lead";
 
@@ -82,26 +82,41 @@ function SectionHead({ title, count }: { readonly title: string; readonly count:
 	);
 }
 
-function ClosedTickets({ rows, stage }: { readonly rows: readonly DeskTicketRow[]; readonly stage: Stage }) {
+function ClosedBody({ closed, stage }: { readonly closed: ClosedRows; readonly stage: Stage }) {
+	switch (closed.kind) {
+		case "unasked":
+		case "asking":
+			return <div className="py-2"><Loader label="Reading the closed tickets" /></div>;
+		case "unread":
+			return <p role="alert" className="m-0 py-2 text-note text-red">{closed.why}</p>;
+		case "read":
+			return closed.rows.length === 0 ? <p className="m-0 py-2 text-meta text-muted">No closed tickets.</p> : (
+				<ul data-project-closed="" className="m-0 mt-1 list-none p-0">
+					{closed.rows.map((row) => <TicketLine key={row.key} row={row} stage={stage} closed />)}
+				</ul>
+			);
+	}
+}
+
+function ClosedTickets({ closed, onAsk, stage }: { readonly closed: ClosedRows; readonly onAsk: () => void; readonly stage: Stage }) {
 	const [open, setOpen] = useState(false);
-	if (rows.length === 0) return null;
+	const toggle = () => {
+		if (!open) onAsk();
+		setOpen(!open);
+	};
 	return (
 		<div className="border-t border-line pt-2">
-			<button type="button" aria-expanded={open} onClick={() => setOpen((held) => !held)} className="inline-flex cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-1 py-[3px] text-ui text-muted hover:bg-hover hover:text-ink">
+			<button type="button" aria-expanded={open} onClick={toggle} className="inline-flex cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-1 py-[3px] text-ui text-muted hover:bg-hover hover:text-ink">
 				<Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
 				Closed
-				<span className="font-mono text-fact text-faint">{rows.length}</span>
+				{closed.kind === "read" ? <span className="font-mono text-fact text-faint">{closed.rows.length}</span> : null}
 			</button>
-			{open ? (
-				<ul data-project-closed="" className="m-0 mt-1 list-none p-0">
-					{rows.map((row) => <TicketLine key={row.key} row={row} stage={stage} closed />)}
-				</ul>
-			) : null}
+			{open ? <ClosedBody closed={closed} stage={stage} /> : null}
 		</div>
 	);
 }
 
-function WorkSection({ work, stage }: { readonly work: DeskWorkRead; readonly stage: Stage }) {
+function WorkSection({ work, onAskClosed, stage }: { readonly work: DeskWorkRead; readonly onAskClosed: () => void; readonly stage: Stage }) {
 	if (work.kind === "unread") {
 		return (
 			<section data-project-tickets="" aria-label="Sessions" className="mt-[22px]">
@@ -122,7 +137,7 @@ function WorkSection({ work, stage }: { readonly work: DeskWorkRead; readonly st
 						{work.tickets.map((row) => <TicketLine key={row.key} row={row} stage={stage} closed={false} />)}
 					</ul>
 				)}
-				<ClosedTickets rows={work.closed} stage={stage} />
+				<ClosedTickets closed={work.closed} onAsk={onAskClosed} stage={stage} />
 			</section>
 			{work.elsewhere.length === 0 ? null : (
 				<section data-project-elsewhere="" aria-label="Other tickets" className="mt-[22px]">
@@ -294,6 +309,7 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 		setThread(next);
 	}, []);
 	const [olderStanding, setOlderStanding] = useState<Older>({ kind: "idle" });
+	const [closed, setClosed] = useState<ClosedRead>({ kind: "unasked" });
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
 	const readBefore = useCallback(async (before: string) => (await dispatchRef.current(PROJECT_THREAD_ACTION, { project, before })) as ThreadPage, [project]);
@@ -336,6 +352,14 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 			setOlderStanding({ kind: "failed", why: messageOf(error) });
 		}
 	};
+	const askClosed = () => {
+		if (closed.kind !== "unasked" && closed.kind !== "unread") return;
+		setClosed({ kind: "asking" });
+		dispatchRef.current(PROJECT_CLOSED_ACTION, { project }).then(
+			(answer) => setClosed(answer as TicketsRead),
+			(error: unknown) => setClosed({ kind: "unread", why: messageOf(error) }),
+		);
+	};
 	const askLead = async (words: string) => {
 		const sessionId = sessionIdOf(await dispatchRef.current(ASK_LEAD, { project, words }));
 		if (sessionId !== null) setOpened(sessionId);
@@ -343,7 +367,7 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 	const retry = <Banner tone="lost" onRetry={() => void readNow()}>{failure}</Banner>;
 	if (read === null && failure === null) return <div className="flex flex-1 items-center justify-center py-10"><Loader label="Reading the project" /></div>;
 	if (read === null) return retry;
-	const desk = projectDeskOf(read, onPage);
+	const desk = projectDeskOf(read, closed, onPage);
 	if (desk.kind === "unknown") {
 		return (
 			<EmptyState icon="list" verb={<Press kind="quiet" size="sm" icon="back" onClick={() => stage.close()}>Back to the board</Press>}>
@@ -378,7 +402,7 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 							<div key={fact.label} className="inline-flex items-center gap-[6px]"><dt className="text-faint">{fact.label}</dt><dd className="m-0">{fact.value}</dd></div>
 						))}
 					</dl>
-					<WorkSection work={desk.work} stage={stage} />
+					<WorkSection work={desk.work} onAskClosed={askClosed} stage={stage} />
 					<ThreadSection rows={rows} older={older} olderStanding={olderStanding} onOlder={() => void readOlder()} stage={stage} />
 					<LeadSection projectName={desk.project.name} lead={leadOf(station.sessions, desk.project.id, opened)} onAsk={askLead} Conversation={Conversation} />
 				</div>

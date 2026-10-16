@@ -142,6 +142,7 @@ export const backlogIo = (world: IoWorld): Io => {
       },
       read: (id) => tickets().read(id),
       search: (words) => tickets().search(words),
+      projectTickets: (project, standing) => tickets().projectTickets(project, standing),
       facets: () => tickets().facets(),
       index: () => tickets().index(),
       comment: (id, text) => tickets().comment(id, text),

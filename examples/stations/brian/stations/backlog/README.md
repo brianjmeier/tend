@@ -188,15 +188,19 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   desk a session's project chip and every sidebar project row open (Workers'
   and PRs' through `projectDeskTarget`, on the Backlog station their draw
   names). The
-  `projectDesk` action reads every ticket of the project, open or closed,
-  asking the source by the project's id (two projects of one name stay
-  apart), the sessions
+  `projectDesk` action reads the project's open tickets, with only the
+  fields the desk shows, asking the source by the project's id (two projects
+  of one name stay apart), the sessions
   `sessions.peers` lists for the project ref, and the newest page (20) of
-  `sessions.mailAmong`; `projectThread` reads the page before a cursor. An
+  `sessions.mailAmong`; `projectThread` reads the page before a cursor, and
+  `projectClosed` the closed tickets, asked only once the person unfolds
+  them. The station holds each project's open and closed lists for five
+  minutes, by its injected clock, shared by every desk open on it, so a desk
+  reading every 30 seconds asks the source at most once in five minutes. An
   agent granted them reads only a project whose ref it carries, as
   `sessions.peers` would let it, or the project it leads.
   `projectDeskOf` turns a read into the desk: open tickets, then closed ones
-  (folded under a press that counts them, their titles muted), each in Linear's manual order
+  (folded under a press, read when it unfolds and then counted, their titles muted), each in Linear's manual order
   (`sortOrder`, lowest first), with Linear's status (a closed one's own
   state: Done, Canceled), priority and cycle and the live work on it (filed by `onTickets`;
   a session's name never repeats its ticket's title), work on a ticket the project
@@ -235,7 +239,7 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   words as his own turn, reviving a resting lead or opening one when none
   (a pass and his words take turns per project, so they never open two)
   stands. Its grants (`projectLeadGrants`) are `ticketNote`, `projectDesk`,
-  `projectThread` and its own session's card and mail; `sessions.send` is
+  `projectThread`, `projectClosed` and its own session's card and mail; `sessions.send` is
   every agent's base reach. The brief names what it reads and whom it
   tells, and the R16 fence: no ticket started, ranked or owed, each
   session's ticket its own scope, Brian deciding what is worked on.

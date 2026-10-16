@@ -36,7 +36,7 @@ import type { ConversationPromptAnswer } from "../../../packages/tend/src/index"
 import { LOCAL_BUILD_SKEW_ISSUE } from "../../../apps/desktop/src/tauri-client"
 import { S2_DRAWS } from "../../../packages/renderer/src/shell/s2-draws.generated"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/stations/brian/stations/backlog/presentation"
-import type { DeskMessage, DeskRead, DeskTicket, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, ThreadPage } from "../../../examples/stations/brian/stations/backlog/project-desk-model"
+import type { DeskMessage, DeskRead, DeskTicket, PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, ThreadPage, TicketsRead } from "../../../examples/stations/brian/stations/backlog/project-desk-model"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
 import { decisionOf, type Checks as PrChecks, type PrReading, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
 import { placed } from "../../../examples/stations/brian/stations/prs/view-presentation"
@@ -1878,12 +1878,9 @@ const PROJECT_DESK_READ: DeskRead = {
       deskTicket("THE-4351", "Retire the old notifier once the digest ships", "medium", "backlog", null, -1_749_518, "Backlog"),
       deskTicket("THE-4290", "Ship the ticket desk", "high", "inReview", 42, -3_422_231, "In Review"),
       deskTicket("THE-4320", "Rename the relay", "medium", "inProgress", 42, -2_733_272, "In Progress"),
-      deskTicket("THE-4271", "Read the board snapshot before subscribing", "high", "done", 41, -3_501_100, "Done"),
       deskTicket("THE-4312", "Stream the board over the socket", "high", "inProgress", 42, -3_423_283, "In Progress"),
       deskTicket("THE-4346", "Deadline digest email", "medium", "prioritized", 43, -1_751_478, "Prioritized"),
-      deskTicket("THE-4263", "Poll the board every five seconds", "low", "done", 40, -3_480_400, "Canceled"),
       deskTicket("THE-4301", "Split the queue into lanes", "high", "inProgress", 42, -3_421_177, "In Progress"),
-      deskTicket("THE-4255", "Name the relay frames", "medium", "done", 40, -3_455_010, "Done"),
     ],
   },
   peers: [
@@ -1915,11 +1912,21 @@ const PROJECT_THREAD_OLDER: ThreadPage = {
   ],
   older: null,
 }
+const PROJECT_CLOSED_READ: TicketsRead = {
+  kind: "read",
+  tickets: [
+    deskTicket("THE-4271", "Read the board snapshot before subscribing", "high", "done", 41, -3_501_100, "Done"),
+    deskTicket("THE-4263", "Poll the board every five seconds", "low", "done", 40, -3_480_400, "Canceled"),
+    deskTicket("THE-4255", "Name the relay frames", "medium", "done", 40, -3_455_010, "Done"),
+  ],
+}
 const READ_PROJECT_DESK: typeof PROJECT_DESK_ACTION = "projectDesk"
+const READ_PROJECT_CLOSED: typeof PROJECT_CLOSED_ACTION = "projectClosed"
 const READ_PROJECT_THREAD: typeof PROJECT_THREAD_ACTION = "projectThread"
 const backlogDispatch = async (_station: string, action: string): Promise<object> => {
   if (action === READ_PROJECT_DESK) return PROJECT_DESK_READ
   if (action === READ_PROJECT_THREAD) return PROJECT_THREAD_OLDER
+  if (action === READ_PROJECT_CLOSED) return PROJECT_CLOSED_READ
   return {}
 }
 

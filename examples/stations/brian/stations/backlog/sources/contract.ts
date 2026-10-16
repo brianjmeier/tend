@@ -30,6 +30,11 @@ export type Ticket = {
   isGone: boolean
 }
 
+/** What a ticket's line on a project desk shows. */
+export type TicketGlance = Pick<Ticket, "id" | "title" | "url" | "priority" | "status" | "state" | "cycle" | "sortOrder">
+
+export type TicketStanding = "open" | "closed"
+
 export type Patch = Partial<{ status: Status; priority: Priority; assignee: string | null; parent: string | null; title: string; body: string; project: string | null; cycle: number | null; estimate: number }>
 
 export type Draft = { title: string; body: string; parent?: string; priority?: Priority }
@@ -62,6 +67,8 @@ export type TicketSource = {
   list: (filter: Filter) => Promise<Ticket[]>
   read: (id: string) => Promise<Ticket>
   search: (words: string) => Promise<Ticket[]>
+  /** A project's open or closed tickets, with only what a desk shows. */
+  projectTickets: (project: string, standing: TicketStanding) => Promise<TicketGlance[]>
   facets: () => Promise<Facets>
   /** Every open or recently closed ticket's project, whatever the filter. */
   index: () => Promise<TicketIndex>

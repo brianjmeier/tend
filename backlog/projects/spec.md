@@ -298,8 +298,8 @@ stamped.
 ### 5.3 Power
 
 Grants (`projectLeadGrants`, through Backlog's `sessionCapabilities`):
-`actions.<backlog>.ticketNote`, `projectDesk` and `projectThread` (both
-`access: "all"`; the desk admits an agent on the project, and the lead is
+`actions.<backlog>.ticketNote`, `projectDesk`, `projectThread` and
+`projectClosed` (all `access: "all"`; the desk admits an agent on the project, and the lead is
 on it), and its own session's `sessions.draw`, `sessions.messages`,
 `sessions.await`. `sessions.send`, `sessions.peers` and peer transcripts are
 every member's base reach. No start, spec, delegate, collaborate, create,

@@ -59,7 +59,7 @@ test("the lead's brief names its project and what it reads and tells, and carrie
 test("the lead holds the project's reads and ticket notes on Backlog and its own session's mail, and no press that starts, specs, delegates, files or changes work", () => {
   const grants = projectLeadGrants("lead-1", "backlog")
   expect(grants).toEqual([
-    { operations: ["actions.backlog.ticketNote", "actions.backlog.projectDesk", "actions.backlog.projectThread"], resources: ["@action"] },
+    { operations: ["actions.backlog.ticketNote", "actions.backlog.projectDesk", "actions.backlog.projectThread", "actions.backlog.projectClosed"], resources: ["@action"] },
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: ["lead-1"] },
     { operations: ["sessions.await"], resources: ["@tool"] },
   ])
