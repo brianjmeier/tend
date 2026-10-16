@@ -4,7 +4,6 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { messageOf } from "../../../../packages/protocol/src/errors"
 import * as tendSdk from "../../../../packages/tend/src/index"
 import * as tendTerminals from "../../../../packages/tend/src/terminals"
 import * as tendAgents from "../../../../packages/tend/src/agents"
@@ -16,7 +15,7 @@ import type { Timers } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
 import { invokeStationDiscoveryWorker } from "./station-discovery-worker-dispatch"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
-import { stationSettingsFilename } from "./station-settings"
+import { parseStationSettings, stationSettingsFilename } from "./station-settings"
 
 const TEND_SDK_SYMBOL_KEY = "tend.sdk"
 Reflect.set(globalThis, Symbol.for(TEND_SDK_SYMBOL_KEY), tendSdk)
@@ -62,13 +61,7 @@ export const settingsModuleSource = (
   name: string,
 ): string => {
   if (text === undefined) return "export default {}"
-  try {
-    return `export default ${JSON.stringify(JSON.parse(text))}`
-  } catch (error) {
-    throw new Error(
-      `The settings file of "${name}" is not valid JSON: ${messageOf(error)}.`,
-    )
-  }
+  return `export default ${JSON.stringify(parseStationSettings(text, name))}`
 }
 
 const settingsModuleSourceFor = async (entryPath: string): Promise<string> => {

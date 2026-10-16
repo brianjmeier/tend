@@ -28,7 +28,8 @@ import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import {
   admitStationSettings,
-  isSettingsRefusal,
+  failureCauseOf,
+  type FailureCause,
   readStationSettingsFile,
   settingsFileOf,
 } from "./station-settings"
@@ -323,7 +324,7 @@ type DirectoryState = {
   }
   fingerprint?: DirectoryFingerprint
   evaluated?: { fingerprint: string; config: StationConfig; source: Uint8Array; settings: Readonly<Record<string, unknown>> }
-  failed?: { fingerprint: string; whole?: string; message: string }
+  failed?: { fingerprint: string; whole?: string; message: string; cause: FailureCause }
   refusedSettings?: SettingsSchema
   discoveryFailed?: { message: string }
   activation?: Activation
@@ -1481,13 +1482,15 @@ export const startStationHosting = (options: {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       const refusal = clampDetail(message, "The reload failed.")
+      const cause = failureCauseOf(error)
       state.failed = {
         fingerprint,
         ...(state.fingerprint === undefined ? {} : { whole: state.fingerprint.whole }),
         message: refusal,
+        cause,
       }
       state.evaluated = undefined
-      state.refusedSettings = isSettingsRefusal(refusal) ? declared?.settings : undefined
+      state.refusedSettings = cause === "settings" ? declared?.settings : undefined
     }
   }
 
@@ -1739,7 +1742,7 @@ export const startStationHosting = (options: {
       const failedCurrent = state.discoveryFailed ?? (
         state.failed?.fingerprint === current?.activation ? state.failed : undefined
       )
-      const failedKind: FrameKind = failedCurrent !== undefined && isSettingsRefusal(failedCurrent.message) ? "settings-refused" : "reload-failing"
+      const failedKind: FrameKind = failedCurrent === state.failed && state.failed?.cause === "settings" ? "settings-refused" : "reload-failing"
       const willRun = willRunOf(state)
       const claimId = claimIdOf(state)
       const colliding = contested(claims, claimId)
@@ -2243,6 +2246,7 @@ export const startStationHosting = (options: {
         state.failed = {
           fingerprint: activationFingerprint,
           message: clampDetail(messageOf(error), "The reload failed."),
+          cause: failureCauseOf(error),
         }
         return undefined
       }
@@ -3564,7 +3568,7 @@ export const startStationHosting = (options: {
       } catch (error) {
         if (existing !== undefined) {
           existing.fingerprint = fingerprint
-          existing.failed = { fingerprint: fingerprint.activation, message: failureMessage(error, "The reload failed.") }
+          existing.failed = { fingerprint: fingerprint.activation, message: failureMessage(error, "The reload failed."), cause: failureCauseOf(error) }
           existing.discoveryFailed = undefined
           await publishWorld()
         }
@@ -3631,7 +3635,7 @@ export const startStationHosting = (options: {
           requireOwnersMachine(built.config, record.owner.stationId)
           seedOwned(state, canonical, fingerprint, built)
         } catch (error) {
-          state.failed = { fingerprint: fingerprint.activation, message: failureMessage(error, "The reload failed.") }
+          state.failed = { fingerprint: fingerprint.activation, message: failureMessage(error, "The reload failed."), cause: failureCauseOf(error) }
         }
       } catch (error) {
         state.discoveryFailed = { message: failureMessage(error, "Station discovery failed.") }
@@ -3835,7 +3839,7 @@ export const startStationHosting = (options: {
               file: settingsFileOf(personDirectoryOf(state)),
             },
           }
-    return state.failed !== undefined && isSettingsRefusal(state.failed.message)
+    return state.failed !== undefined && state.failed.cause === "settings"
       ? { ...withSettings, needsSetup: state.failed.message }
       : withSettings
   }

@@ -7062,6 +7062,28 @@ export default defineStation({
     expect(host.stations()[0]!.settings?.values).toEqual({ login: "you" })
   })
 
+  test("a station whose own code throws words that read like a settings refusal is a code failure: it wears reload-failing and does not stand as needs setup", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    const thrown = 'The setting "login" of "alpha" was read before the code set it.'
+    const source = settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login", default: "me" })')
+      .replace("machine: local({ terminal }),", `machine: local({ terminal }),\n  machineOf: () => { throw new Error(${JSON.stringify(thrown)}) },`)
+    await writeStationDirectory(stationsRoot, "alpha", source)
+    await host.tick()
+
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "reload-failing", detail: thrown }])
+    expect(host.stations()[0]!.needsSetup).toBeUndefined()
+  })
+
+  test("a settings file that is not JSON is a settings refusal, and stands as needs setup", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    await writeStationDirectory(stationsRoot, "alpha", settingsSource("alpha", "Alpha", 'login: setting.text({ title: "Login" })'))
+    await writeFile(join(stationsRoot, "alpha", "settings.json"), "{ login")
+    await host.tick()
+
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "settings-refused", detail: expect.stringContaining('The settings file of "alpha" is not valid JSON') }])
+    expect(host.stations()[0]!.needsSetup).toContain('The settings file of "alpha" is not valid JSON')
+  })
+
   test("the file's values reach the handle as tend.settings", async () => {
     const { stationsRoot, host } = await openWorld()
     await writeStationDirectory(

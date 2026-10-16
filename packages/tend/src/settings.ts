@@ -106,6 +106,17 @@ type SettingValue<F extends SettingField> = F extends { kind: "switch" }
   ? boolean
   : Filled<F, ValueOfKind[F["kind"]]>
 
+export class SettingsRefusal extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "SettingsRefusal"
+  }
+}
+
+const refuseSetting: (message: string) => never = (message) => {
+  throw new SettingsRefusal(message)
+}
+
 export type SettingsOf<S extends SettingsSchema> = {
   readonly [K in keyof S]: SettingValue<S[K]>
 }
@@ -118,23 +129,23 @@ const admittedValue = (
   where: string,
 ): unknown => {
   if (field.kind === "text") {
-    if (typeof value !== "string") speakably(`${where} must be a string.`)
+    if (typeof value !== "string") refuseSetting(`${where} must be a string.`)
     return value
   }
   if (field.kind === "list") {
     if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
-      speakably(`${where} must be a list of strings.`)
+      refuseSetting(`${where} must be a list of strings.`)
     }
     return [...value]
   }
   if (field.kind === "machine") {
-    if (typeof value !== "string") speakably(`${where} must be a string.`)
+    if (typeof value !== "string") refuseSetting(`${where} must be a string.`)
     if (value !== "local" && !HOST.test(value)) {
-      speakably(`${where} must be "local" or a host name.`)
+      refuseSetting(`${where} must be "local" or a host name.`)
     }
     return value
   }
-  if (typeof value !== "boolean") speakably(`${where} must be true or false.`)
+  if (typeof value !== "boolean") refuseSetting(`${where} must be true or false.`)
   return value
 }
 
@@ -158,7 +169,7 @@ const admittedSetting = (
     if (field.default !== undefined) return { present: true, value: [...field.default] }
     if (field.optional === true) return { present: false, value: undefined }
   }
-  speakably(
+  refuseSetting(
     `${where} is not set — enter it in Settings › Stations or in ${station}/settings.json.`,
   )
 }
@@ -169,11 +180,11 @@ export const settingsOf = <S extends SettingsSchema>(
   station: string,
 ): SettingsOf<S> => {
   if (!isNonNullObject(values) || Array.isArray(values)) {
-    speakably(`The settings of "${station}" must be a JSON object.`)
+    refuseSetting(`The settings of "${station}" must be a JSON object.`)
   }
   const unknownKey = Object.keys(values).find((key) => !Object.hasOwn(schema, key))
   if (unknownKey !== undefined) {
-    speakably(`The setting "${unknownKey}" is not one "${station}" declares.`)
+    refuseSetting(`The setting "${unknownKey}" is not one "${station}" declares.`)
   }
   const admitted = Object.entries(schema).reduce<Record<string, unknown>>(
     (soFar, [key, field]) => {

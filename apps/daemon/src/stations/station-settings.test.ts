@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 import {
   admitStationSettings,
-  isSettingsRefusal,
+  failureCauseOf,
   readStationSettingsFile,
 } from "./station-settings"
 import {
@@ -120,11 +120,17 @@ describe("admitting a station's settings", () => {
   })
 })
 
-describe("the settings-refusal predicate", () => {
-  test("names the three settings sentences", () => {
-    expect(isSettingsRefusal('The setting "login" of "alpha" is not set.')).toBe(true)
-    expect(isSettingsRefusal('The settings of "alpha" must be a JSON object.')).toBe(true)
-    expect(isSettingsRefusal('The settings file of "alpha" is not valid JSON: x.')).toBe(true)
-    expect(isSettingsRefusal("The reload failed.")).toBe(false)
+describe("a failure's cause", () => {
+  const refusalOf = (work: () => unknown): unknown => {
+    try { work() } catch (error) { return error }
+    throw new Error("expected a refusal")
+  }
+
+  test("is settings for what the settings refused, and code for anything a station's code throws, whatever its words", () => {
+    const schema = config({ settings: { login: setting.text({ title: "Login" }) } })
+    expect(failureCauseOf(refusalOf(() => admitStationSettings(schema, {}, "alpha")))).toBe("settings")
+    expect(failureCauseOf(refusalOf(() => admitStationSettings(schema, [], "alpha")))).toBe("settings")
+    expect(failureCauseOf(refusalOf(() => admitStationSettings(schema, { login: 3 }, "alpha")))).toBe("settings")
+    expect(failureCauseOf(new Error('The setting "login" of "alpha" is not set.'))).toBe("code")
   })
 })

@@ -5,6 +5,7 @@ import { isAbsolute, join } from "node:path"
 import { Cause, Effect, Runtime } from "effect"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
+import { SettingsRefusal } from "../../../../packages/tend/src/settings"
 import { useBoundedSubprocess, SubprocessExceededBudget } from "../runtime/disposable-subprocess"
 import {
   CapturedSourceBuildFailure,
@@ -66,16 +67,25 @@ const decodeResponse = (value: unknown): StationDiscoveryWorkerResponse => {
     value.ok === false &&
     "message" in value &&
     typeof value.message === "string" &&
-    value.message.length > 0
+    value.message.length > 0 &&
+    "cause" in value &&
+    (value.cause === "settings" || value.cause === "code")
   ) {
-    return "terminal" in value && value.terminal === true ? { ok: false, message: value.message, terminal: true } : { ok: false, message: value.message }
+    const failed = { ok: false, message: value.message, cause: value.cause } as const
+    return "terminal" in value && value.terminal === true ? { ...failed, terminal: true } : failed
   }
   throw new Error("The station discovery worker returned an invalid response.")
 }
 
+const failureOf = (response: Extract<StationDiscoveryWorkerResponse, { ok: false }>): Error => {
+  if (response.terminal === true) return new CapturedSourceBuildFailure(response.message)
+  if (response.cause === "settings") return new SettingsRefusal(response.message)
+  return new Error(response.message)
+}
+
 export const settleStationDiscoveryResponse = (parsed: unknown): unknown => {
   const response = decodeResponse(parsed)
-  if (!response.ok) throw response.terminal === true ? new CapturedSourceBuildFailure(response.message) : new Error(response.message)
+  if (!response.ok) throw failureOf(response)
   return response.value
 }
 

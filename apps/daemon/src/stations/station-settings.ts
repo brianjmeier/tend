@@ -7,18 +7,15 @@ import {
   settingsOf,
   type StationConfig,
 } from "../../../../packages/tend/src/index"
+import { SettingsRefusal } from "../../../../packages/tend/src/settings"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 
 export const stationSettingsFilename = "settings.json"
 
-const settingsRefusalPrefixes = [
-  'The setting "',
-  'The settings of "',
-  'The settings file of "',
-] as const
+export type FailureCause = "settings" | "code"
 
-export const isSettingsRefusal = (message: string): boolean =>
-  settingsRefusalPrefixes.some((prefix) => message.startsWith(prefix))
+export const failureCauseOf = (error: unknown): FailureCause =>
+  error instanceof SettingsRefusal ? "settings" : "code"
 
 export const settingsFileOf = (directory: string): string =>
   join(directory, stationSettingsFilename)
@@ -36,10 +33,14 @@ export const readStationSettingsFile = async (
     }
     throw error
   }
+  return { values: parseStationSettings(text, name), present: true }
+}
+
+export const parseStationSettings = (text: string, name: string): unknown => {
   try {
-    return { values: JSON.parse(text), present: true }
+    return JSON.parse(text) as unknown
   } catch (error) {
-    throw new Error(
+    throw new SettingsRefusal(
       `The settings file of "${name}" is not valid JSON: ${messageOf(error)}.`,
     )
   }
