@@ -1,7 +1,7 @@
 import { stationIoFixture } from "../../testing/station-io"
 
 import { afterEach, expect, test } from "bun:test"
-import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, LogGroup, Report, ReportFiling, StationHealth, StationLoadInput, Tend } from "tend"
@@ -163,6 +163,7 @@ const fixture = () => {
     groupReads: () => groupReads,
     healthReads: () => healthReads,
     later: (ms: number) => { now += ms },
+    settings,
   }
 }
 
@@ -622,4 +623,19 @@ test("only a fix's fixer lands it or gives it up; cannotFix needs Brian, and Let
   expect(f.rested).toEqual([session])
   await f.loop()
   expect(f.lastDraw().stations.map((row) => [row.key, row.phase])).toEqual([[`${DEVBOX}/prs`, "failing"], ["F-1", "let-go"]])
+})
+
+test("a state or fix file Upkeep did not write is refused by its name, and a fix Upkeep wrote reads back after a restart", async () => {
+  const f = fixture()
+  f.health([], [stoppedPrs])
+  await f.invoke("fix", { stationId: "prs", machine: DEVBOX })
+  f.reactivate()
+  await f.loop()
+  expect(f.row("F-1")).toMatchObject({ phase: "fixing" })
+  writeFileSync(f.settings.fixesPath, JSON.stringify({ version: 1, next: 2, fixes: [{ id: "F-1" }] }))
+  f.reactivate()
+  await expect(f.invoke("fix", { stationId: "prs", machine: DEVBOX })).rejects.toThrow("fixes.json could not be read: fixes.json does not hold Upkeep's fixes.")
+  const fresh = fixture()
+  writeFileSync(fresh.settings.statePath, JSON.stringify({ version: 1, next: "one" }))
+  await expect(fresh.loop()).rejects.toThrow("upkeep.json could not be read: upkeep.json does not hold Upkeep's state.")
 })

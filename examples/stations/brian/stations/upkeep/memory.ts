@@ -1,5 +1,7 @@
-import { isInstant, isRecord, isString, isStringArray } from "./lib/decode"
 import type { LogGroupListing, Report, ReportListing } from "tend"
+
+import { decoderRefusing } from "./file-decoder"
+import type { StoredFile } from "./stored"
 
 export type Phase = "speccing" | "ready" | "building" | "installing" | "done" | "dismissed"
 export type Size = "reload" | "install"
@@ -50,7 +52,7 @@ export type Watcher = {
 
 export type State = { next: number; cases: readonly Case[]; watcher: Watcher; agents: Agents }
 
-export const EMPTY_STATE: State = {
+const EMPTY_STATE: State = {
   next: 1,
   cases: [],
   watcher: { on: true, session: null, seen: [], lastPassAt: null, filtered: 0, sent: 0 },
@@ -211,17 +213,9 @@ export const watcherPassed = (state: State, at: number, listing: LogGroupListing
   }
 }
 
-export const STATE = { name: "upkeep.json", version: 1 }
+const STATE = { name: "upkeep.json", version: 1 }
 
-const refused = (): never => { throw new Error(`${STATE.name} does not hold Upkeep's state.`) }
-const record = (value: unknown): Record<string, unknown> => isRecord(value) ? value : refused()
-const text = (value: unknown): string => isString(value) ? value : refused()
-const textOrNull = (value: unknown): string | null => value === null ? null : text(value)
-const instant = (value: unknown): number => isInstant(value) ? value : refused()
-const instantOrNull = (value: unknown): number | null => value === null ? null : instant(value)
-const texts = (value: unknown): readonly string[] => isStringArray(value) ? value : refused()
-const flag = (value: unknown): boolean => typeof value === "boolean" ? value : refused()
-const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T => allowed.includes(value as T) ? value as T : refused()
+const { refused, record, text, textOrNull, instant, instantOrNull, list, texts, flag, oneOf } = decoderRefusing(`${STATE.name} does not hold Upkeep's state.`)
 
 const PHASES: readonly Phase[] = ["speccing", "ready", "building", "installing", "done", "dismissed"]
 const SIZES: readonly Size[] = ["reload", "install"]
@@ -253,7 +247,7 @@ const decodeCase = (value: unknown): Case => {
     spec: decodeSpec(held.spec), outcome: decodeOutcome(held.outcome), filings: instant(held.filings), told: texts(held.told) }
 }
 
-export const decodeState = (value: unknown): State => {
+const decodeState = (value: unknown): State => {
   const stored = record(value)
   if (stored.version !== STATE.version) refused()
   const watcher = record(stored.watcher)
@@ -263,12 +257,14 @@ export const decodeState = (value: unknown): State => {
     return { program: text(pick.program), model: text(pick.model) }
   }
   return {
-    agents: { uplifters: (Array.isArray(agents.uplifters) ? agents.uplifters : refused()).map(pickOf), watcher: pickOf(agents.watcher) },
+    agents: { uplifters: list(agents.uplifters).map(pickOf), watcher: pickOf(agents.watcher) },
     next: instant(stored.next),
-    cases: (Array.isArray(stored.cases) ? stored.cases : refused()).map(decodeCase),
+    cases: list(stored.cases).map(decodeCase),
     watcher: { on: flag(watcher.on), session: textOrNull(watcher.session), seen: texts(watcher.seen), lastPassAt: instantOrNull(watcher.lastPassAt),
       filtered: instant(watcher.filtered), sent: instant(watcher.sent) },
   }
 }
 
-export const encodeState = (state: State): unknown => ({ version: STATE.version, next: state.next, cases: state.cases, watcher: state.watcher, agents: state.agents })
+const encodeState = (state: State): unknown => ({ version: STATE.version, next: state.next, cases: state.cases, watcher: state.watcher, agents: state.agents })
+
+export const STATE_FILE: StoredFile<State> = { name: STATE.name, decode: decodeState, encode: encodeState, empty: EMPTY_STATE }

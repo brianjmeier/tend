@@ -1,8 +1,9 @@
 import { FRAME_KINDS, FRAME_TRAITS, type StationHealth, type StationHealthListing } from "tend"
 
 import { FIX_PHASES, isOpen, type FixPhase } from "./fix-phase"
-import { isInstant, isRecord, isString } from "./lib/decode"
 import { engineFor } from "./lib/rules-engine/table"
+import { decoderRefusing } from "./file-decoder"
+import type { StoredFile } from "./stored"
 
 
 export type Failure = { kind: string; detail: string; stack: readonly string[] }
@@ -31,7 +32,7 @@ export type Fix = {
 
 export type FixBook = { next: number; fixes: readonly Fix[] }
 
-export const EMPTY_BOOK: FixBook = { next: 1, fixes: [] }
+const EMPTY_BOOK: FixBook = { next: 1, fixes: [] }
 
 export const FIX_HOLD_MS = 10 * 60 * 1000
 
@@ -164,16 +165,9 @@ export const afterHealth = (book: FixBook, listing: StationHealthListing, now: n
   return { book: { ...book, fixes }, moves }
 }
 
-export const FIX_BOOK = { name: "fixes.json", version: 1 }
+const FIX_BOOK = { name: "fixes.json", version: 1 }
 
-const refused = (): never => { throw new Error(`${FIX_BOOK.name} does not hold Upkeep's fixes.`) }
-const record = (value: unknown): Record<string, unknown> => isRecord(value) ? value : refused()
-const text = (value: unknown): string => isString(value) ? value : refused()
-const textOrNull = (value: unknown): string | null => value === null ? null : text(value)
-const instant = (value: unknown): number => isInstant(value) ? value : refused()
-const instantOrNull = (value: unknown): number | null => value === null ? null : instant(value)
-const list = (value: unknown): readonly unknown[] => Array.isArray(value) ? value : refused()
-const phaseOf = (value: unknown): FixPhase => (FIX_PHASES as readonly unknown[]).includes(value) ? value as FixPhase : refused()
+const { refused, record, text, textOrNull, instant, instantOrNull, list, oneOf } = decoderRefusing(`${FIX_BOOK.name} does not hold Upkeep's fixes.`)
 
 const decodeFailure = (value: unknown): Failure => {
   const failure = record(value)
@@ -196,15 +190,17 @@ const decodeFix = (value: unknown): Fix => {
   const fix = record(value)
   return {
     id: text(fix.id), stationId: text(fix.stationId), machine: text(fix.machine), title: text(fix.title), destinationName: text(fix.destinationName),
-    failure: decodeFailure(fix.failure), fixer: textOrNull(fix.fixer), expectedSourceDigest: text(fix.expectedSourceDigest), phase: phaseOf(fix.phase),
+    failure: decodeFailure(fix.failure), fixer: textOrNull(fix.fixer), expectedSourceDigest: text(fix.expectedSourceDigest), phase: oneOf(fix.phase, FIX_PHASES),
     landings: list(fix.landings).map(decodeLanding), watchingSince: instantOrNull(fix.watchingSince), reason: textOrNull(fix.reason), openedAt: instant(fix.openedAt),
   }
 }
 
-export const decodeBook = (value: unknown): FixBook => {
+const decodeBook = (value: unknown): FixBook => {
   const stored = record(value)
   if (stored.version !== FIX_BOOK.version) refused()
   return { next: instant(stored.next), fixes: list(stored.fixes).map(decodeFix) }
 }
 
-export const encodeBook = (book: FixBook): unknown => ({ version: FIX_BOOK.version, next: book.next, fixes: book.fixes })
+const encodeBook = (book: FixBook): unknown => ({ version: FIX_BOOK.version, next: book.next, fixes: book.fixes })
+
+export const FIXES_FILE: StoredFile<FixBook> = { name: FIX_BOOK.name, decode: decodeBook, encode: encodeBook, empty: EMPTY_BOOK }
