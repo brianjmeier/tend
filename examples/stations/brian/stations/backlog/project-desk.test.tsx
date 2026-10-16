@@ -91,7 +91,7 @@ const settled = () => act(async () => { await Promise.resolve(); });
 test("the project chip's desk shows the project's tickets in Linear's order with their facts, the work on each in its state, and a ticket the page lists opens its desk", async () => {
 	const { view, asked, opened, sessions } = mount();
 	await settled();
-	expect(asked).toEqual([["projectDesk", { project: "p1" }]]);
+	expect(asked).toEqual([["projectDesk", { project: "p1", tickets: "cached" }]]);
 	const tickets = [...view.container.querySelectorAll("[data-ticket]")].map((row) => row.getAttribute("data-ticket"));
 	expect(tickets).toEqual(["THE-3", "THE-1"]);
 	const digest = view.container.querySelector("[data-ticket='THE-3']") as HTMLElement;
@@ -103,6 +103,14 @@ test("the project chip's desk shows the project's tickets in Linear's order with
 	expect(sessions.map(([id]) => id)).toEqual(["w-build", "p-review"]);
 	fireEvent.click(within(view.container.querySelector("[data-ticket='THE-1']") as HTMLElement).getByText("Read this ticket"));
 	expect(opened).toEqual(["THE-1"]);
+});
+
+test("the desk reads again every half minute as Backlog holds the tickets, and Read again asks for them from Linear now", async () => {
+	const { view, asked } = mount();
+	await settled();
+	fireEvent.click(within(view.container).getByRole("button", { name: "Read again" }));
+	await settled();
+	expect(asked).toEqual([["projectDesk", { project: "p1", tickets: "cached" }], ["projectDesk", { project: "p1", tickets: "fresh" }]]);
 });
 
 test("with no lead standing, the desk offers Brian's words to the project's lead; sending them asks Backlog for it and its conversation opens in place, and no press starts, wakes or proposes work", async () => {
@@ -199,7 +207,7 @@ test("closed tickets stand folded under one press, unread until it unfolds them;
 	expect(asked.filter(([action]) => action === "projectClosed")).toEqual([]);
 	fireEvent.click(toggle);
 	await settled();
-	expect(asked.filter(([action]) => action === "projectClosed")).toEqual([["projectClosed", { project: "p1" }]]);
+	expect(asked.filter(([action]) => action === "projectClosed")).toEqual([["projectClosed", { project: "p1", tickets: "cached" }]]);
 	expect(toggle.getAttribute("aria-expanded")).toBe("true");
 	expect(toggle.textContent).toContain("2");
 	const closed = view.container.querySelector("[data-project-closed]") as HTMLElement;

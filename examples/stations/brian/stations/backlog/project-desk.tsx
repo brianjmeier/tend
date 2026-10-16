@@ -7,6 +7,7 @@ import { projectLeadOf } from "./lib/projects";
 import { caughtUp, conversationStanding, PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, projectDeskOf, threadOf, withOlder, type ClosedRead, type ClosedRows, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type HeldThread, type Standing, type ThreadPage, type ThreadParty, type ThreadRow, type TicketsRead } from "./project-desk-model";
 import { projectFilterKey, type BacklogDrawLike } from "./presentation";
 import type { PROJECT_LEAD_ACTION } from "./project-lead";
+import type { TicketRead } from "./desk-tickets";
 
 const READ_AGAIN_MS = 30_000;
 const READ_BACK_PAGES = 5;
@@ -313,9 +314,9 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
 	const readBefore = useCallback(async (before: string) => (await dispatchRef.current(PROJECT_THREAD_ACTION, { project, before })) as ThreadPage, [project]);
-	const readNow = useCallback(async () => {
+	const readNow = useCallback(async (tickets: TicketRead) => {
 		try {
-			const answer = (await dispatchRef.current(PROJECT_DESK_ACTION, { project })) as DeskRead;
+			const answer = (await dispatchRef.current(PROJECT_DESK_ACTION, { project, tickets })) as DeskRead;
 			if (answer.kind === "known") hold(await caughtUp(threadRef.current, answer.thread, readBefore, READ_BACK_PAGES));
 			setRead(answer);
 			setFailure(null);
@@ -327,7 +328,7 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 		let live = true;
 		let handle: unknown = null;
 		const again = () => {
-			void readNow().finally(() => {
+			void readNow("cached").finally(() => {
 				if (live) handle = timers.setTimeout(again, READ_AGAIN_MS);
 			});
 		};
@@ -355,7 +356,7 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 	const askClosed = () => {
 		if (closed.kind !== "unasked" && closed.kind !== "unread") return;
 		setClosed({ kind: "asking" });
-		dispatchRef.current(PROJECT_CLOSED_ACTION, { project }).then(
+		dispatchRef.current(PROJECT_CLOSED_ACTION, { project, tickets: "cached" }).then(
 			(answer) => setClosed(answer as TicketsRead),
 			(error: unknown) => setClosed({ kind: "unread", why: messageOf(error) }),
 		);
@@ -364,7 +365,7 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 		const sessionId = sessionIdOf(await dispatchRef.current(ASK_LEAD, { project, words }));
 		if (sessionId !== null) setOpened(sessionId);
 	};
-	const retry = <Banner tone="lost" onRetry={() => void readNow()}>{failure}</Banner>;
+	const retry = <Banner tone="lost" onRetry={() => void readNow("fresh")}>{failure}</Banner>;
 	if (read === null && failure === null) return <div className="flex flex-1 items-center justify-center py-10"><Loader label="Reading the project" /></div>;
 	if (read === null) return retry;
 	const desk = projectDeskOf(read, closed, onPage);
@@ -390,7 +391,7 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 				</span>
 				<span className="flex-1" />
 				<IconButton name="search" label={`Filter Backlog by ${desk.project.name}`} size={14} onClick={() => stage.open(projectFilterKey(desk.project))} />
-				<IconButton name="refresh" label="Read again" size={14} onClick={() => void readNow()} />
+				<IconButton name="refresh" label="Read again" size={14} onClick={() => void readNow("fresh")} />
 				<IconButton name="x" label="Close" size={16} onClick={() => stage.close()} />
 			</div>
 			{failure === null ? null : retry}

@@ -195,8 +195,11 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   `sessions.mailAmong`; `projectThread` reads the page before a cursor, and
   `projectClosed` the closed tickets, asked only once the person unfolds
   them. The station holds each project's open and closed lists for five
-  minutes, by its injected clock, shared by every desk open on it, so a desk
-  reading every 30 seconds asks the source at most once in five minutes. An
+  minutes, by its injected clock, shared by every desk open on it
+  (`desk-tickets.ts`), so a desk reading every 30 seconds asks the source at
+  most once in five minutes. A read names `tickets: "cached" | "fresh"`:
+  the desk's Read again asks `fresh`, and a ticket Backlog creates or
+  updates through its source drops every held list. An
   agent granted them reads only a project whose ref it carries, as
   `sessions.peers` would let it, or the project it leads.
   `projectDeskOf` turns a read into the desk: open tickets, then closed ones

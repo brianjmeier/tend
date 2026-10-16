@@ -28,7 +28,7 @@ const io = (over: Partial<DeskIo> = {}): DeskIo => ({
 })
 
 test("a project's tickets stand in the order Brian drags them into in Linear (its sortOrder, lowest first), not the order Linear lists them in, each with Linear's status, priority and cycle as facts, and opens its desk only when the page lists it", async () => {
-  const desk = projectDeskOf(await readProjectDesk(io(), "p1", PERSON), UNASKED, new Set(["THE-1"]))
+  const desk = projectDeskOf(await readProjectDesk(io(), "p1", PERSON, "cached"), UNASKED, new Set(["THE-1"]))
   if (desk.kind !== "known" || desk.work.kind !== "byTicket") throw new Error("expected a read desk")
   expect(desk.project).toEqual(DEADLINES)
   expect(desk.work.tickets.map((row) => [row.key, row.facts, row.opens])).toEqual([
@@ -44,7 +44,7 @@ test("the Workers and PR lanes on the project stand under the ticket each wears,
     peer("w-old", "THE-1", { archived: true }),
     peer("w-other", "THE-3", { status: "idle" }),
   ]
-  const desk = projectDeskOf(await readProjectDesk(io({ peers: async () => peers }), "p1", PERSON), UNASKED, new Set())
+  const desk = projectDeskOf(await readProjectDesk(io({ peers: async () => peers }), "p1", PERSON, "cached"), UNASKED, new Set())
   if (desk.kind !== "known" || desk.work.kind !== "byTicket") throw new Error("expected a read desk")
   expect(desk.work.tickets.map((row) => [row.key, row.work.map((work) => [work.id, work.station, work.standing.dot, work.standing.word])])).toEqual([
     ["THE-3", [["w-other", "Workers", "settled", "idle"]]],
@@ -56,28 +56,28 @@ test("the Workers and PR lanes on the project stand under the ticket each wears,
 
 test("work on a ticket the project no longer lists stands apart, naming its ticket; a terminal on the project holds no conversation", async () => {
   const peers = [peer("w-done", "THE-9"), peer("t-shell", "THE-1", { status: null })]
-  const desk = projectDeskOf(await readProjectDesk(io({ peers: async () => peers }), "p1", PERSON), UNASKED, new Set())
+  const desk = projectDeskOf(await readProjectDesk(io({ peers: async () => peers }), "p1", PERSON, "cached"), UNASKED, new Set())
   if (desk.kind !== "known" || desk.work.kind !== "byTicket") throw new Error("expected a read desk")
   expect(desk.work.elsewhere.map((work) => [work.id, work.ticket])).toEqual([["w-done", "THE-9"]])
   expect(desk.work.tickets.find((row) => row.key === "THE-1")?.work.map((work) => work.standing)).toEqual([{ dot: "idle", word: "terminal" }])
 })
 
 test("tickets Linear cannot read leave the work standing with its tickets named, and say why", async () => {
-  const desk = projectDeskOf(await readProjectDesk(io({ tickets: async () => { throw new Error("Linear is unreachable") }, peers: async () => [peer("w-build", "THE-1")] }), "p1", PERSON), UNASKED, new Set())
+  const desk = projectDeskOf(await readProjectDesk(io({ tickets: async () => { throw new Error("Linear is unreachable") }, peers: async () => [peer("w-build", "THE-1")] }), "p1", PERSON, "cached"), UNASKED, new Set())
   if (desk.kind !== "known") throw new Error("expected a known project")
   expect(desk.work).toEqual({ kind: "unread", why: "Linear is unreachable", sessions: [expect.objectContaining({ id: "w-build", ticket: "THE-1" })] })
 })
 
 test("a desk for a project Backlog does not know says so, and reads nothing else", async () => {
   let read = 0
-  const desk = projectDeskOf(await readProjectDesk(io({ tickets: async () => { read += 1; return [] } }), "p-gone", PERSON), UNASKED, new Set())
+  const desk = projectDeskOf(await readProjectDesk(io({ tickets: async () => { read += 1; return [] } }), "p-gone", PERSON, "cached"), UNASKED, new Set())
   expect(desk).toEqual({ kind: "unknown", project: "p-gone" })
   expect(read).toBe(0)
 })
 
 test("the desk reads the newest page of the thread among the project's sessions, by the project's ref", async () => {
   const asked: unknown[] = []
-  const read = await readProjectDesk(io({ thread: async (ref, before) => { asked.push([ref, before]); return { messages: [message("m1", "2026-10-15T09:00:00Z", "w-b", 3)], older: "c1" } } }), "p1", PERSON)
+  const read = await readProjectDesk(io({ thread: async (ref, before) => { asked.push([ref, before]); return { messages: [message("m1", "2026-10-15T09:00:00Z", "w-b", 3)], older: "c1" } } }), "p1", PERSON, "cached")
   expect(asked).toEqual([[{ kind: "project", id: "p1" }, null]])
   expect(read.kind === "known" ? read.thread.older : null).toBe("c1")
 })
@@ -94,8 +94,8 @@ test("the thread is every page read, each message once, oldest first; a row name
 test("an agent reads the desk and its older pages only for a project it is on, and the thread is never read for one it is not", async () => {
   let threads = 0
   const reads = io({ peers: async () => [peer("w-build", "THE-1")], thread: async () => { threads += 1; return { messages: [], older: null } } })
-  expect((await readProjectDesk(reads, "p1", { kind: "agent", sessionId: "w-build" })).kind).toBe("known")
-  await expect(readProjectDesk(reads, "p1", { kind: "agent", sessionId: "w-stranger" })).rejects.toThrow("not on it")
+  expect((await readProjectDesk(reads, "p1", { kind: "agent", sessionId: "w-build" }, "cached")).kind).toBe("known")
+  await expect(readProjectDesk(reads, "p1", { kind: "agent", sessionId: "w-stranger" }, "cached")).rejects.toThrow("not on it")
   await expect(readProjectThread(reads, "p1", "c1", { kind: "agent", sessionId: "w-stranger" })).rejects.toThrow("not on it")
   expect(threads).toBe(1)
 })
@@ -104,7 +104,7 @@ test("the project's lead reads its desk and older pages as the peer it is, and s
   const pages: unknown[] = []
   const lead = peer("lead-p1", null, { station: { id: "backlog", name: "Backlog" }, status: "idle", displayName: "Lead · Deadlines", refs: [PROJECT_REF, { ...PROJECT_REF, kind: "project-lead" }] })
   const reads = io({ peers: async () => [peer("w-build", "THE-1"), lead], thread: async (_ref, before) => { pages.push(before); return { messages: [], older: null } } })
-  const read = await readProjectDesk(reads, "p1", { kind: "agent", sessionId: "lead-p1" })
+  const read = await readProjectDesk(reads, "p1", { kind: "agent", sessionId: "lead-p1" }, "cached")
   expect(read).toMatchObject({ kind: "known", peers: [{ id: "w-build" }, { id: "lead-p1" }] })
   expect(await readProjectThread(reads, "p1", "c1", { kind: "agent", sessionId: "lead-p1" })).toEqual({ messages: [], older: null })
   expect(pages).toEqual([null, "c1"])
@@ -116,7 +116,7 @@ test("the project's lead reads its desk and older pages as the peer it is, and s
 
 test("work under a ticket does not name the ticket's title again, alone or as one part of its name; work elsewhere keeps its name", async () => {
   const peers = [peer("w-same", "THE-3", { displayName: "Ticket THE-3" }), peer("w-own", "THE-3", { displayName: "Review #212" }), peer("p-lane", "THE-3", { displayName: "#212 · Ticket THE-3" }), peer("w-gone", "THE-9", { displayName: "Ticket THE-9" })]
-  const desk = projectDeskOf(await readProjectDesk(io({ peers: async () => peers }), "p1", PERSON), UNASKED, new Set())
+  const desk = projectDeskOf(await readProjectDesk(io({ peers: async () => peers }), "p1", PERSON, "cached"), UNASKED, new Set())
   if (desk.kind !== "known" || desk.work.kind !== "byTicket") throw new Error("expected a read desk")
   expect(desk.work.tickets[0]!.work.map((work) => [work.id, work.name])).toEqual([["w-same", null], ["w-own", "Review #212"], ["p-lane", "#212"]])
   expect(desk.work.elsewhere.map((work) => [work.id, work.name])).toEqual([["w-gone", "Ticket THE-9"]])
@@ -126,13 +126,13 @@ test("the desk reads only the project's open tickets; its closed ones, done or c
   const asked: string[] = []
   const tickets = { open: [ticket("THE-3", { sortOrder: 2 })], closed: [ticket("THE-5", { status: "done", state: "Canceled", sortOrder: 9 }), ticket("THE-4", { status: "done", state: "Done", priority: "high", sortOrder: -1 })] }
   const reads = io({ tickets: async (_project, standing) => { asked.push(standing); return tickets[standing] }, peers: async () => [peer("p-merged", "THE-4", { station: { id: "prs", name: "Pull Requests" } })] })
-  const read = await readProjectDesk(reads, "p1", PERSON)
+  const read = await readProjectDesk(reads, "p1", PERSON, "cached")
   expect(asked).toEqual(["open"])
   const folded = projectDeskOf(read, UNASKED, new Set())
   if (folded.kind !== "known" || folded.work.kind !== "byTicket") throw new Error("expected a read desk")
   expect(folded.work.closed).toEqual({ kind: "unasked" })
   expect(folded.work.elsewhere.map((work) => work.id)).toEqual(["p-merged"])
-  const closed = await readClosedTickets(reads, "p1", PERSON)
+  const closed = await readClosedTickets(reads, "p1", PERSON, "cached")
   expect(asked).toEqual(["open", "closed"])
   const desk = projectDeskOf(read, closed, new Set())
   if (desk.kind !== "known" || desk.work.kind !== "byTicket" || desk.work.closed.kind !== "read") throw new Error("expected the closed tickets read")
@@ -147,7 +147,7 @@ test("the desk reads only the project's open tickets; its closed ones, done or c
 test("an agent off the project is refused its closed tickets, and they are not read", async () => {
   const asked: string[] = []
   const reads = io({ tickets: async (_project, standing) => { asked.push(standing); return [] }, peers: async () => [peer("w-build", "THE-1")] })
-  await expect(readClosedTickets(reads, "p1", { kind: "agent", sessionId: "w-stranger" })).rejects.toThrow("not on it")
+  await expect(readClosedTickets(reads, "p1", { kind: "agent", sessionId: "w-stranger" }, "cached")).rejects.toThrow("not on it")
   expect(asked).toEqual([])
 })
 

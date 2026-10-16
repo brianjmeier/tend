@@ -42,7 +42,8 @@ import { reportInput, reportOf, type ReportInput } from "./report"
 import type { Settings } from "./settings"
 import type { Facets, Ticket, TicketSource, TicketStanding } from "./sources/contract"
 import type { Owing } from "./owed-specs"
-import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, readClosedTickets, readProjectDesk, readProjectThread, type DeskIo, type DeskPeer, type DeskTicket } from "./project-desk-model"
+import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, readClosedTickets, readProjectDesk, readProjectThread, type DeskIo, type DeskPeer } from "./project-desk-model"
+import { deskTickets, forgettingDeskTickets, type TicketRead } from "./desk-tickets"
 import { leadLivesFile, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife } from "./project-lead"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
@@ -150,7 +151,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const { within, current } = activationScopeOf<Activation>("Backlog")
 
   const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"), { next: profile.execution.newId, file: mailboxFiles })
-  const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now }) : seams.tickets(tend))
+  const deskTicketsHeld = deskTickets(now, DESK_TICKETS_FRESH_MS)
+  const sourceOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now }) : seams.tickets(tend))
+  const ticketsOf = (tend: BacklogTend): TicketSource => forgettingDeskTickets(sourceOf(tend), deskTicketsHeld)
 
   const store: Store = makeStore(backlogIo({ settings, newId: profile.execution.newId, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
   let loaded = false
@@ -288,21 +291,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const notes = createNoteTaker()
   const logLine = (line: string) => console.error(`[${stationId}] ${line}`)
   const noteHearings = noteHearingsFile(join(dirname(settings.statePath), NOTE_HEARINGS_FILE), logLine)
-  const deskTickets = new Map<string, { readonly at: number; readonly read: Promise<readonly DeskTicket[]> }>()
-  const deskTicketsOf = (source: TicketSource, project: string, standing: TicketStanding): Promise<readonly DeskTicket[]> => {
-    const key = `${standing}:${project}`
-    const held = deskTickets.get(key)
-    if (held !== undefined && now() - held.at < DESK_TICKETS_FRESH_MS) return held.read
-    const read = source.projectTickets(project, standing)
-    deskTickets.set(key, { at: now(), read })
-    read.catch(() => { if (deskTickets.get(key)?.read === read) deskTickets.delete(key) })
-    return read
-  }
   const deskPeerOf = (peer: SessionPeer): DeskPeer => ({ id: peer.id, callsign: peer.callsign, displayName: peer.displayName, refs: peer.refs, station: peer.station, archived: peer.archived, status: peer.glance?.status ?? null })
   const projectWithId = async (id: string): Promise<Project | null> => (await projectIndexNow()).projectWithId(id) ?? projects().find((project) => project.id === id) ?? null
   const deskIoOf = (standing: Store, tend: BacklogTend): DeskIo => ({
     projectWithId,
-    tickets: (project, which) => deskTicketsOf(standing.io.tickets, project.id, which),
+    tickets: (project, which, how) => deskTicketsHeld.read(standing.io.tickets, project.id, which, how),
     peers: async (ref) => (await peersOn(tend, ref)).map(deskPeerOf),
     thread: (ref, before) => tend.sessions.mailAmong({ ref, before, limit: THREAD_PAGE }).then(({ messages, older }) => ({ messages, older }), (error: unknown) => {
       if (isRefOutOfReach(error)) return { messages: [], older: null }
@@ -750,9 +743,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         run: ticketNote,
       },
       [PROJECT_DESK_ACTION]: {
-        description: "Read one project's desk: its open tickets from the source in the source's order, the sessions carrying its project ref, and the newest page of the mail among them. An agent reads only a project it is on, as the project's lead is. Nothing is started.",
+        description: "Read one project's desk: its open tickets from the source in the source's order, as Backlog read them in the last five minutes or read now (`tickets`), the sessions carrying its project ref, and the newest page of the mail among them. An agent reads only a project it is on, as the project's lead is. Nothing is started.",
         input: projectDeskInput, access: "all",
-        run: (tend, input: InferActionInput<typeof projectDeskInput>, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => readProjectDesk(deskIoOf(await storeOf(), tend as BacklogTend), input.project, ctx.caller)),
+        run: (tend, input: InferActionInput<typeof projectDeskInput>, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => readProjectDesk(deskIoOf(await storeOf(), tend as BacklogTend), input.project, ctx.caller, input.tickets as TicketRead)),
       },
       [PROJECT_THREAD_ACTION]: {
         description: "Read the page of a project's thread before the cursor a desk read answered.",
@@ -762,7 +755,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       [PROJECT_CLOSED_ACTION]: {
         description: "Read one project's closed tickets from the source, in the source's order, for a reader the desk admits.",
         input: projectDeskInput, access: "all",
-        run: (tend, input: InferActionInput<typeof projectDeskInput>, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => readClosedTickets(deskIoOf(await storeOf(), tend as BacklogTend), input.project, ctx.caller)),
+        run: (tend, input: InferActionInput<typeof projectDeskInput>, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => readClosedTickets(deskIoOf(await storeOf(), tend as BacklogTend), input.project, ctx.caller, input.tickets as TicketRead)),
       },
       [PROJECT_LEAD_ACTION]: {
         description: "The person's words to a project's lead, as his own turn, and his alone: no agent asks it through Backlog; a resting lead wakes to hear them, and with none standing Backlog opens the project's one lead first. The lead reads the project, tells the sessions on it what changes their tickets, and leaves ticket notes; it starts nothing.",

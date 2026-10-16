@@ -4,6 +4,7 @@ import type { DotState } from "tend/kit"
 import { messageOf } from "./lib/errors"
 import { onTickets, PROJECT_REF_KIND, projectLedBy, ticketOfRefs, type Project, type TicketKey } from "./lib/projects"
 import { PRIORITY_WORD, STATUS_WORD } from "./presentation"
+import type { TicketRead } from "./desk-tickets"
 import type { TicketGlance, TicketStanding } from "./sources/contract"
 
 type ConversationStatus = NonNullable<SessionPeer["glance"]>["status"]
@@ -21,7 +22,7 @@ export type DeskRead =
 
 export type DeskIo = {
   readonly projectWithId: (id: string) => Promise<Project | null>
-  readonly tickets: (project: Project, standing: TicketStanding) => Promise<readonly DeskTicket[]>
+  readonly tickets: (project: Project, standing: TicketStanding, how: TicketRead) => Promise<readonly DeskTicket[]>
   readonly peers: (ref: SessionPeerRef) => Promise<readonly DeskPeer[]>
   readonly thread: (ref: SessionPeerRef, before: string | null) => Promise<ThreadPage>
 }
@@ -36,8 +37,8 @@ export type DeskReader = { readonly kind: "user" } | { readonly kind: "agent"; r
 
 const refOf = (id: string): SessionPeerRef => ({ kind: PROJECT_REF_KIND, id })
 
-const ticketsOf = (io: DeskIo, project: Project, standing: TicketStanding): Promise<TicketsRead> =>
-  io.tickets(project, standing).then((tickets): TicketsRead => ({ kind: "read", tickets: [...tickets] }), (error: unknown): TicketsRead => ({ kind: "unread", why: messageOf(error) }))
+const ticketsOf = (io: DeskIo, project: Project, standing: TicketStanding, how: TicketRead): Promise<TicketsRead> =>
+  io.tickets(project, standing, how).then((tickets): TicketsRead => ({ kind: "read", tickets: [...tickets] }), (error: unknown): TicketsRead => ({ kind: "unread", why: messageOf(error) }))
 
 const peersReached = async (io: DeskIo, id: string, reader: DeskReader): Promise<readonly DeskPeer[]> => {
   const peers = await io.peers(refOf(id))
@@ -46,23 +47,24 @@ const peersReached = async (io: DeskIo, id: string, reader: DeskReader): Promise
 }
 
 /** What the project's desk shows, read through `io`: the project's open
- *  tickets from the source, the sessions carrying its ref, and the newest
- *  page of the mail among them. An agent reads it only for a project it is on. */
-export const readProjectDesk = async (io: DeskIo, id: string, reader: DeskReader): Promise<DeskRead> => {
+ *  tickets from the source, `how` the reader asks, the sessions carrying its
+ *  ref, and the newest page of the mail among them. An agent reads it only
+ *  for a project it is on. */
+export const readProjectDesk = async (io: DeskIo, id: string, reader: DeskReader, how: TicketRead): Promise<DeskRead> => {
   const project = await io.projectWithId(id)
   if (project === null) return { kind: "unknown", project: id }
   const peers = await peersReached(io, id, reader)
-  const [tickets, thread] = await Promise.all([ticketsOf(io, project, "open"), io.thread(refOf(id), null)])
+  const [tickets, thread] = await Promise.all([ticketsOf(io, project, "open", how), io.thread(refOf(id), null)])
   return { kind: "known", project, tickets, peers: [...peers], thread }
 }
 
 /** The project's closed tickets, read once someone unfolds them, for a
  *  reader the desk admits. */
-export const readClosedTickets = async (io: DeskIo, id: string, reader: DeskReader): Promise<TicketsRead> => {
+export const readClosedTickets = async (io: DeskIo, id: string, reader: DeskReader, how: TicketRead): Promise<TicketsRead> => {
   const project = await io.projectWithId(id)
   if (project === null) return { kind: "unread", why: `Backlog knows no open project ${id}` }
   await peersReached(io, id, reader)
-  return ticketsOf(io, project, "closed")
+  return ticketsOf(io, project, "closed", how)
 }
 
 /** The page of the project's thread before `before`, for a reader the desk admits. */

@@ -1825,7 +1825,7 @@ test("a project's desk reads the project's open tickets, asking the source by th
   f.listAsked.length = 0
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
   f.among.push({ id: "m1", revision: 1, at: "2026-09-15T09:00:00Z", from: { id: "w-builder", callsign: "called-w-builder" }, to: { id: "w-reviewer", callsign: "called-w-reviewer" }, delivery: "steer", body: "The payload moved to ISO dates.", tags: [], via: null, spoken: true })
-  const read = await f.invoke("projectDesk", { project: "p1" })
+  const read = await f.invoke("projectDesk", { project: "p1", tickets: "cached" })
   expect(read).toMatchObject({
     kind: "known",
     project: { id: "p1", name: "Deadlines" },
@@ -1836,9 +1836,9 @@ test("a project's desk reads the project's open tickets, asking the source by th
   expect(f.amongAsked).toEqual([{ ref: { kind: "project", id: "p1" }, before: null, limit: 20 }])
   expect(f.deskAsked).toEqual([{ project: "p1", standing: "open" }])
   expect(f.listAsked).toEqual([])
-  expect(await f.invoke("projectClosed", { project: "p1" })).toMatchObject({ kind: "read", tickets: [{ id: "THE-3", title: "Shipped digest", status: "done" }] })
+  expect(await f.invoke("projectClosed", { project: "p1", tickets: "cached" })).toMatchObject({ kind: "read", tickets: [{ id: "THE-3", title: "Shipped digest", status: "done" }] })
   expect(f.deskAsked).toEqual([{ project: "p1", standing: "open" }, { project: "p1", standing: "closed" }])
-  expect(await f.invoke("projectDesk", { project: "p-gone" })).toEqual({ kind: "unknown", project: "p-gone" })
+  expect(await f.invoke("projectDesk", { project: "p-gone", tickets: "cached" })).toEqual({ kind: "unknown", project: "p-gone" })
   expect(await f.invoke("projectThread", { project: "p1", before: "c1" })).toMatchObject({ messages: [{ id: "m1" }], older: null })
   expect(f.amongAsked.at(-1)).toEqual({ ref: { kind: "project", id: "p1" }, before: "c1", limit: 20 })
   expect(f.mail).toEqual([])
@@ -1849,27 +1849,40 @@ test("two desks open on a project for half an hour, each reading every 30 second
   const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-3", title: "Shipped digest", status: "done" }])
   await f.loop()
   for (let reads = 0; reads < 60; reads += 1) {
-    await Promise.all([f.invoke("projectDesk", { project: "p1" }), f.invoke("projectDesk", { project: "p1" })])
+    await Promise.all([f.invoke("projectDesk", { project: "p1", tickets: "cached" }), f.invoke("projectDesk", { project: "p1", tickets: "cached" })])
     f.pass(0.5)
   }
   expect(f.deskAsked.filter((asked) => asked.standing === "open").length).toBeLessThanOrEqual(7)
   expect(f.deskAsked.filter((asked) => asked.standing === "closed")).toEqual([])
-  await Promise.all([f.invoke("projectClosed", { project: "p1" }), f.invoke("projectClosed", { project: "p1" })])
+  await Promise.all([f.invoke("projectClosed", { project: "p1", tickets: "cached" }), f.invoke("projectClosed", { project: "p1", tickets: "cached" })])
   expect(f.deskAsked.filter((asked) => asked.standing === "closed")).toEqual([{ project: "p1", standing: "closed" }])
+})
+
+test("Read again asks the source for the project's tickets now, past the five minutes it holds them, and a ticket Backlog changes is read afresh by the next desk read", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
+  await f.loop()
+  await f.invoke("projectDesk", { project: "p1", tickets: "cached" })
+  await f.invoke("projectDesk", { project: "p1", tickets: "cached" })
+  expect(f.deskAsked).toHaveLength(1)
+  await f.invoke("projectDesk", { project: "p1", tickets: "fresh" })
+  expect(f.deskAsked).toHaveLength(2)
+  await f.invoke("update", { id: "THE-1", patch: { priority: "urgent" } })
+  expect(await f.invoke("projectDesk", { project: "p1", tickets: "cached" })).toMatchObject({ tickets: { kind: "read", tickets: [{ id: "THE-1", priority: "urgent" }] } })
+  expect(f.deskAsked).toHaveLength(3)
 })
 
 test("an agent off the project is refused its closed tickets as it is the desk", async () => {
   const f = await fixture()
   await f.loop()
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
-  await expect(f.invoke("projectClosed", { project: "p0" }, agentCaller("w-builder"))).rejects.toThrow("not on it")
+  await expect(f.invoke("projectClosed", { project: "p0", tickets: "cached" }, agentCaller("w-builder"))).rejects.toThrow("not on it")
   expect(f.deskAsked).toEqual([])
 })
 
 test("a project's desk no session points at reads an empty thread and no work", async () => {
   const f = await fixture()
   await f.loop()
-  expect(await f.invoke("projectDesk", { project: "p1" })).toMatchObject({ kind: "known", peers: [], thread: { messages: [], older: null } })
+  expect(await f.invoke("projectDesk", { project: "p1", tickets: "cached" })).toMatchObject({ kind: "known", peers: [], thread: { messages: [], older: null } })
 })
 
 test("an agent granted the project desk reads it only for a project it is on: another project's sessions and mail stay out of its reach", async () => {
@@ -1877,11 +1890,11 @@ test("an agent granted the project desk reads it only for a project it is on: an
   await f.loop()
   const shipped = { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"), { ...workerOn("w-shipped", "THE-80", "running"), refs: [AT_BACKLOG("THE-80"), shipped] })
-  expect(await f.invoke("projectDesk", { project: "p1" }, agentCaller("w-builder"))).toMatchObject({ kind: "known", project: { id: "p1" } })
-  await expect(f.invoke("projectDesk", { project: "p0" }, agentCaller("w-builder"))).rejects.toThrow("not on it")
+  expect(await f.invoke("projectDesk", { project: "p1", tickets: "cached" }, agentCaller("w-builder"))).toMatchObject({ kind: "known", project: { id: "p1" } })
+  await expect(f.invoke("projectDesk", { project: "p0", tickets: "cached" }, agentCaller("w-builder"))).rejects.toThrow("not on it")
   await expect(f.invoke("projectThread", { project: "p0", before: "c1" }, agentCaller("w-builder"))).rejects.toThrow("not on it")
   expect(f.amongAsked).toEqual([{ ref: { kind: "project", id: "p1" }, before: null, limit: 20 }])
-  expect(await f.invoke("projectDesk", { project: "p0" })).toMatchObject({ kind: "known", peers: [{ id: "w-shipped" }] })
+  expect(await f.invoke("projectDesk", { project: "p0", tickets: "cached" })).toMatchObject({ kind: "known", peers: [{ id: "w-shipped" }] })
 })
 
 const LEAD_REFS = [DEADLINES, { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } }]
@@ -1919,7 +1932,7 @@ test("R16: a resting lead is never woken by a pass nor by the desk being opened,
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
   await f.loop()
   const [lead] = leadOn(f)
-  await f.invoke("projectDesk", { project: "p1" })
+  await f.invoke("projectDesk", { project: "p1", tickets: "cached" })
   await f.invoke("projectThread", { project: "p1", before: "c1" })
   await f.loop()
   await f.loop()
@@ -2046,7 +2059,7 @@ test("a project's lead is its peers' peer: its project's reads list it, and a se
   await f.loop()
   const [lead] = leadOn(f)
   expect((await f.tend.sessions.peers({ kind: "project", id: "p1" })).sessions.map((peer) => peer.id)).toEqual([lead!.id, "w-builder"])
-  expect(await f.invoke("projectDesk", { project: "p1" }, agentCaller("w-builder"))).toMatchObject({ kind: "known", peers: [{ id: lead!.id, callsign: `called-${lead!.id}`, station: { id: "backlog" } }, { id: "w-builder" }] })
+  expect(await f.invoke("projectDesk", { project: "p1", tickets: "cached" }, agentCaller("w-builder"))).toMatchObject({ kind: "known", peers: [{ id: lead!.id, callsign: `called-${lead!.id}`, station: { id: "backlog" } }, { id: "w-builder" }] })
 })
 
 test("a project's lead reaches its project's reads and ticket notes and its own session, and nothing else; it reads its own project's desk, never another's", async () => {
@@ -2061,8 +2074,8 @@ test("a project's lead reaches its project's reads and ticket notes and its own 
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
     { operations: ["sessions.await"], resources: ["@tool"] },
   ])
-  expect(await f.invoke("projectDesk", { project: "p1" }, agentCaller(sessionId))).toMatchObject({ kind: "known", peers: [{ id: sessionId }, { id: "w-builder" }] })
-  await expect(f.invoke("projectDesk", { project: "p0" }, agentCaller(sessionId))).rejects.toThrow("not on it")
+  expect(await f.invoke("projectDesk", { project: "p1", tickets: "cached" }, agentCaller(sessionId))).toMatchObject({ kind: "known", peers: [{ id: sessionId }, { id: "w-builder" }] })
+  await expect(f.invoke("projectDesk", { project: "p0", tickets: "cached" }, agentCaller(sessionId))).rejects.toThrow("not on it")
   expect(f.station.actions?.projectDesk?.access).toBe("all")
   expect(f.station.actions?.projectThread?.access).toBe("all")
 })

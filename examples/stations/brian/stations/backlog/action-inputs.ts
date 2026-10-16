@@ -61,6 +61,7 @@ export const writeSpecInput = {
   priority: { type: "string", optional: true, enum: ["urgent", "high", "medium", "low", "none"] },
   spec: { type: "string", description: "The spec the person agreed, in markdown: it goes onto the ticket as a comment, and a builder reads it as the plan." },
 } as const
-export const projectDeskInput = { project: { type: "string", description: "The project's id, as its project ref and desk name it." } } as const
-export const projectThreadInput = { ...projectDeskInput, before: { type: "string", description: "The `older` cursor of the page read last." } } as const
-export const projectLeadInput = { ...projectDeskInput, words: { type: "string", description: "The person's words to the project's lead." } } as const
+const projectInput = { project: { type: "string", description: "The project's id, as its project ref and desk name it." } } as const
+export const projectDeskInput = { ...projectInput, tickets: { type: "string", enum: ["cached", "fresh"], description: "cached: the project's tickets as Backlog read them in the last five minutes. fresh: read from the source now." } } as const
+export const projectThreadInput = { ...projectInput, before: { type: "string", description: "The `older` cursor of the page read last." } } as const
+export const projectLeadInput = { ...projectInput, words: { type: "string", description: "The person's words to the project's lead." } } as const

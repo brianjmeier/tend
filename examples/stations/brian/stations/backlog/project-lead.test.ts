@@ -48,7 +48,7 @@ const UNSAID = /finish|complet|next ticket|what comes next|\bpick|prioriti[sz]|k
 test("the lead's brief names its project and what it reads and tells, and carries the fence: no ticket is started, ranked or owed, and Brian decides what is worked on", () => {
   const brief = projectLeadSkill(DEADLINES, "backlog")
   expect(brief).toContain("Deadlines")
-  expect(brief).toContain("`actions.backlog.projectDesk` with `{project: \"p1\"}`")
+  expect(brief).toContain("`actions.backlog.projectDesk` with `{project: \"p1\", tickets: \"cached\"}`")
   expect(brief).toContain("`actions.backlog.projectThread`")
   expect(brief).toContain("`actions.backlog.ticketNote`")
   expect(brief).toContain("`sessions.send`")

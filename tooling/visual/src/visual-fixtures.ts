@@ -1344,7 +1344,7 @@ const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly
     status: "idle",
     items: [
       userItem("Is anything blocked by the review on #212?"),
-      ...call("t1", "actions.backlog.projectDesk", { project: "p-tend" }),
+      ...call("t1", "actions.backlog.projectDesk", { project: "p-tend", tickets: "cached" }),
       say("Nothing is blocked. The review on #212 asks the desk to read the board stream, which touches the socket reader brave-heron is building on THE-4312. brave-heron already keeps `since` stable and is adding a test for a late subscriber.\n\nOne thing for you: THE-4351 (retire the old notifier) is unstarted and assumes the desk still polls. I left a ticket note on it, so whoever works it reads that the desk now subscribes."),
     ],
   },
