@@ -1709,7 +1709,7 @@ test("R16: a project's first live peer brings it one resting lead: spawned with 
   await f.loop()
   expect(f.kit.conversations.length).toBe(before + 1)
   const [lead] = leadOn(f)
-  expect(lead).toMatchObject({ displayName: "Lead · Deadlines", refs: LEAD_REFS, alive: false, prompts: [], revives: [] })
+  expect(lead).toMatchObject({ displayName: "Lead · Deadlines", refs: LEAD_REFS, alive: false, begins: "resting", prompts: [], revives: [] })
   expect(lead!.details.prompt).toBeUndefined()
   expect(turnsStarted(f)).toEqual([])
   expect(f.mail).toEqual([])

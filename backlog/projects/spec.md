@@ -260,10 +260,9 @@ stamped.
 ### 5.2 Life
 
 - **Created resting** by Backlog's pass (`tendLeads`) on a project's first
-  live peer when no lead stands: spawned with its brief as a skill and no
-  prompt, so it starts no turn (core: a conversation spawned without a
-  prompt sends its program none and starts no turn), then rested. A
-  standing lead is reused. After the lead is archived, a new one comes only
+  live peer when no lead stands: spawned `resting` with its brief as a
+  skill (core: a resting spawn records the conversation resting and never
+  starts its program until it is revived). A standing lead is reused. After the lead is archived, a new one comes only
   on the project's next first live peer, never while the project stays live.
 - **Created by Brian** too, when none stands: his words on the desk's
   no-lead composer (`projectLead`) spawn it the same way and say his words
@@ -326,10 +325,10 @@ lead (Brian's alone).
    Backlog narrows the lead's inbound mail, for example a
    `sessionCapabilities.mail` policy or a brief line asking senders to use
    `when: "running"`.
-2. **Spawned resting means started, then rested.** Core has no spawn that
-   lands resting, so Backlog spawns with no prompt (no turn) and rests it at
-   once: the program starts and stops. Options: (a) keep; (b) a core spawn
-   option that records the conversation resting without starting it.
+2. **Spawned resting means started, then rested.** Taken as (b) on
+   review, 2026-10-16: core's `sessions.spawn` takes `resting` beside
+   `launch` and `conversation`, and the lead's program never starts until
+   it is woken (peers ADR, amendment 2026-10-16).
 3. **The lead's role chip.** The shell draws a chip per ref, labelled by
    its id, so the lead's pane shows the project id twice, both opening the
    project desk. Options: (a) keep; (b) drop the role's target, which still

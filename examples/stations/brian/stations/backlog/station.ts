@@ -43,7 +43,7 @@ import type { Settings } from "./settings"
 import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import type { Owing } from "./owed-specs"
 import { PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, readProjectDesk, readProjectThread, type DeskIo, type DeskPeer, type DeskTicket } from "./project-desk-model"
-import { leadLivesFile, PROJECT_LEAD_ACTION, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife } from "./project-lead"
+import { leadLivesFile, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife } from "./project-lead"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
 import { createNoteTaker, forgetAnsweredNotes, noteIdOf, TICKET_NOTE, ticketKeyOf, type Hearing, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
@@ -306,8 +306,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const leadLifeOf = (tend: BacklogTend): LeadLife => ({
     peers: (ref) => peersOn(tend, ref),
     spawn: async (project) => {
-      const { id } = await tend.sessions.spawn(projectLeadSpawn(project, stationId))
-      await tend.sessions.rest(id)
+      await tend.sessions.spawn(projectLeadSpawn(project, stationId))
     },
     rest: (id) => tend.sessions.rest(id),
     lives: leadLives,
@@ -317,7 +316,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const project = await projectWithId(input.project)
     if (project === null) throw new Error(`Backlog knows no open project ${input.project}.`)
     const standing = projectLeadOf(ctx.sessions, project.id)
-    const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, () => tend.sessions.spawn(projectLeadSpawn(project, stationId)))
+    const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, () => tend.sessions.spawn(projectLeadAsked(project, stationId)))
     const isAlive = provided.how === "created" || standing?.alive === true
     await relaySaid(tend.sessions, { id: provided.id, isAlive }, { text: input.words, by: "user" })
     return { sessionId: provided.id }

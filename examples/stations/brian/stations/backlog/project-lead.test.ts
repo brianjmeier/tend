@@ -67,14 +67,14 @@ test("the lead holds the project's reads and ticket notes on Backlog and its own
   expect(operations.filter((operation) => /start|spec|delegate|collaborate|create|split|update|comment|post|open|report|spawn|revive|prompt|requests\.|actions\.workers|actions\.prs/i.test(operation))).toEqual([])
 })
 
-test("a lead is spawned wearing its project's ref and the lead's role, with its brief as a skill and no words: it starts no turn", () => {
+test("a lead is spawned resting, wearing its project's ref and the lead's role, with its brief as a skill: its program never starts", () => {
   expect(projectLeadSpawn(DEADLINES, "backlog")).toEqual({
     displayName: "Lead · Deadlines",
     refs: [
       { kind: "project", id: "p1", target: { station: "backlog", desk: "project:p1" } },
       { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } },
     ],
-    conversation: { skills: { [PROJECT_LEAD_SKILL]: projectLeadSkill(DEADLINES, "backlog") } },
+    resting: { skills: { [PROJECT_LEAD_SKILL]: projectLeadSkill(DEADLINES, "backlog") } },
   })
 })
 

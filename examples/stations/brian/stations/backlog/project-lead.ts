@@ -52,12 +52,23 @@ export const projectLeadSkill = (project: Project, station: string): string => l
   "",
 ])
 
-/** A lead's session as Backlog spawns it: its project's ref and the lead's
- *  role, its brief as a skill, and no words, so it starts no turn. */
+const leadSkillsOf = (project: Project, station: string) => ({ skills: { [PROJECT_LEAD_SKILL]: projectLeadSkill(project, station) } })
+
+/** A lead's session as a pass spawns it: its project's ref and the lead's
+ *  role, its brief as a skill, recorded resting, so its program never
+ *  starts until Brian's words or mail wake it. */
 export const projectLeadSpawn = (project: Project, station: string) => ({
   displayName: `Lead · ${project.name}`,
   refs: projectLeadRefsOf(project, station),
-  conversation: { skills: { [PROJECT_LEAD_SKILL]: projectLeadSkill(project, station) } },
+  resting: leadSkillsOf(project, station),
+})
+
+/** A lead's session as Brian's words open it: started, with no words of
+ *  its own, so his words are its first turn. */
+export const projectLeadAsked = (project: Project, station: string) => ({
+  displayName: `Lead · ${project.name}`,
+  refs: projectLeadRefsOf(project, station),
+  conversation: leadSkillsOf(project, station),
 })
 
 const LIVE: readonly ConversationStatus[] = ["running", "waiting", "compacting", "idle"]

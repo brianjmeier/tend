@@ -86,6 +86,8 @@ export type TestConversation = {
   draft?: string
   /** What the spawn asked for, verbatim. */
   details: ConversationSpawnDetails
+  /** How the spawn began it: its program started, or recorded resting. */
+  begins: "running" | "resting"
   /** The glance the props answer — the test scripts it via settle/rest. */
   glance: ConversationGlance
   /** The spawn's first prompt carries no delivery; every sessions.prompt does. */
@@ -286,6 +288,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       ...(input.unlisted === undefined ? {} : { unlisted: input.unlisted }),
       keepAlive: details.keepAlive,
       details,
+      begins: isResting ? "resting" : "running",
       glance: {
         program: "test",
         status: laneStatusOf(isResting, details.prompt),

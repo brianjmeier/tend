@@ -65,7 +65,7 @@ describe("the conversation test kit", () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({ displayName: "lead", resting: { skills: { lead: "the brief" } } })
 
-    expect(kit.get(id)).toMatchObject({ alive: false, prompts: [], details: { skills: { lead: "the brief" } }, glance: { status: "exited" } })
+    expect(kit.get(id)).toMatchObject({ alive: false, begins: "resting", prompts: [], details: { skills: { lead: "the brief" } }, glance: { status: "exited" } })
     await kit.sessions.revive(id, { then: "continue" })
     expect(kit.get(id)).toMatchObject({ alive: true, prompts: [] })
   })
