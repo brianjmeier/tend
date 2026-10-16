@@ -26,6 +26,10 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const goldenCalls: string[] = [];
 	let cli = "2.105.0";
 	let goldenFailure: Error | null = null;
+	let free = 100e9;
+	let diskUnreadable: string | null = null;
+	const volumes = new Map<string, number>();
+	const MB = 1e6;
 	let prepareFailure: string | null = null;
 	const recordedAtPrepare: PoolState["instances"][] = [];
 	const recordedAtGolden: PoolState["goldens"][] = [];
@@ -35,10 +39,14 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		buildGolden: async (_workdir, project) => {
 			goldenCalls.push(`build ${project}`);
 			if (goldenFailure !== null) throw goldenFailure;
+			volumes.set(`supabase_db_${project}`, 105 * MB);
+			free -= 105 * MB;
 			return { image: "public.ecr.aws/supabase/postgres:17.6.1.132" };
 		},
 		cloneVolume: async (golden, project) => {
 			calls.push(`clone ${project}`);
+			volumes.set(`supabase_db_${project}`, volumes.get(`supabase_db_${golden.project}`) ?? 0);
+			free -= volumes.get(`supabase_db_${golden.project}`) ?? 0;
 			goldenCalls.push(`clone ${golden.project} ${golden.image} ${project}`);
 		},
 		bringUp: async (workdir, project, { needs }) => {
@@ -49,10 +57,19 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 			if (needs === "db") return { needs, dbUrl } satisfies DatabaseConnect;
 			return { needs, apiUrl: `http://127.0.0.1:${port}`, dbUrl, anonKey: `anon-${project}`, serviceRoleKey: "service" } satisfies DatabaseConnect;
 		},
-		stop: async (workdir, _project, { keepData }) => {
+		stop: async (workdir, project, { keepData }) => {
 			(workdir.startsWith("/pantry/golden/") ? goldenCalls : calls).push(`stop ${workdir}${keepData ? "" : " --no-backup"}`);
 			if (stopFailure !== null) throw new Error(stopFailure);
+			if (!keepData) {
+				free += volumes.get(`supabase_db_${project}`) ?? 0;
+				volumes.delete(`supabase_db_${project}`);
+			}
 		},
+		diskFree: async () => {
+			if (diskUnreadable !== null) throw new Error(diskUnreadable);
+			return free;
+		},
+		volumeBytes: async () => new Map(volumes),
 		strays: async (held) => strays.filter((stray) => !held.has(stray.project)),
 		stopProject: async (project) => { calls.push(`stop-project ${project}`); return 2; },
 	};
@@ -161,12 +178,13 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		const ready = names.map((name) => {
 			const key = goldenKeyOf(`digest-of-${name}`, cli);
 			goldenDisk.set(shortKeyOf(key), at);
+			volumes.set(`supabase_db_pantry-g-${shortKeyOf(key)}`, 105 * MB);
 			return { key, digest: `digest-of-${name}`, cli, workdir: `/pantry/golden/${shortKeyOf(key)}`, createdAt: stamp, lastUsedAt: stamp, state: "ready" as const, image: "public.ecr.aws/supabase/postgres:17.6.1.132", builtAt: stamp };
 		});
 		state = { ...state, goldens: [...state.goldens, ...ready] };
 	};
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, schemas, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
+	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
 };
 
 describe("explaining a lease", () => {
@@ -461,6 +479,84 @@ describe("the golden volume", () => {
 	});
 });
 
+describe("the disk floor", () => {
+	const GB = 1e9;
+
+	test("a database that would leave less than the floor first removes stopped shared data, oldest first, and only as much as it needs", async () => {
+		const w = world();
+		w.schemas("schema-1", "schema-2", "schema-3");
+		for (const [session, schema] of [["a", "schema-1"], ["b", "schema-2"]] as const) {
+			await w.ask(session, schema);
+			await w.granted(session);
+			await w.release(session);
+			await w.pass();
+			w.later(MINUTE);
+		}
+		w.later(31 * MINUTE);
+		await w.pass();
+		expect(w.state().instances.map((instance) => [instance.id, instance.state])).toEqual([["1", "stopped"], ["3", "stopped"]]);
+		w.volumes.set("supabase_db_pantry-1", 2 * GB);
+		w.volumes.set("supabase_db_pantry-3", 2 * GB);
+		w.freeDisk(15 * GB + 50e6);
+		await w.ask("c", "schema-3", "isolated");
+		const draw = await w.pass();
+		expect(draw.events.map((event) => event.text).filter((text) => text.includes("to keep disk free"))).toEqual(["Removed the shared database on :55121 and its data to keep disk free."]);
+		expect(w.state().instances.map((instance) => [instance.id, instance.state])).toEqual([["3", "stopped"], ["5", "ready"]]);
+	});
+
+	test("with no stopped data left, it removes the schema nothing uses that was used longest ago, never the one it clones nor one a database names", async () => {
+		const w = world();
+		w.schemas("schema-4");
+		w.later(MINUTE);
+		w.schemas("schema-1", "schema-2", "schema-3");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		w.freeDisk(15 * GB + 50e6);
+		await w.ask("b", "schema-3", "isolated");
+		const draw = await w.pass();
+		expect(draw.events.map((event) => event.text).filter((text) => text.includes("to keep disk free"))).toEqual([`Removed the schema ${shortKeyOf(goldenKeyOf("digest-of-schema-4", "2.105.0"))} and its golden volume to keep disk free.`]);
+		expect(w.state().goldens.map((golden) => golden.digest)).toEqual(["digest-of-schema-1", "digest-of-schema-2", "digest-of-schema-3"]);
+		expect(w.calls.filter((call) => call.startsWith("up"))).toEqual(["up pantry-1", "up pantry-3"]);
+	});
+
+	test("when nothing of Pantry's can go, the ask waits for disk, drawn so, and is refused after ten minutes as Pantry's trouble", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		w.freeDisk(14 * GB);
+		await w.ask("a", "schema-1", "isolated", "db");
+		const waiting = await w.pass();
+		expect(waiting.queue).toMatchObject([{ holder: "a", waitingFor: "disk" }]);
+		expect(w.calls).toEqual([]);
+		w.later(10 * MINUTE);
+		await w.pass();
+		expect(w.outcomeOf("a", "isolated")).toEqual({ state: "pending" });
+		w.later(1);
+		await w.pass();
+		expect(w.outcomeOf("a", "isolated")).toMatchObject({ state: "refused", refusal: "Pantry's machine is low on disk: 14.0 GB free, under the 15.0 GB Pantry keeps free. This is Pantry's trouble, not your source's: ask again, and report it if it repeats." });
+	});
+
+	test("a new schema is not built below the floor either, and the ask goes on once disk frees", async () => {
+		const w = world();
+		w.freeDisk(10 * GB);
+		await w.ask("a", "schema-1");
+		await w.pass();
+		expect(w.goldenCalls).toEqual([]);
+		w.freeDisk(40 * GB);
+		expect(await w.granted("a")).toMatchObject({ state: "settled" });
+	});
+
+	test("the page counts memory asked, databases and schemas with their disk, and the free disk", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "shared", "auth");
+		await w.granted("a");
+		const draw = await w.pass();
+		expect(draw.figures).toEqual({ memoryAsked: 768 * 1024 ** 2, databases: { count: 1, bytes: 105e6 }, schemas: { count: 1, bytes: 105e6 }, diskFree: 100e9 - 105e6 });
+		w.unreadableDisk("Cannot connect to the Docker daemon");
+		expect(await w.pass()).toMatchObject({ figures: { diskFree: null }, diskError: "Cannot connect to the Docker daemon" });
+	});
+});
+
 describe("a new activation", () => {
 	test("trusts no ready instance it did not see come up: each is checked, and started again if it went down", async () => {
 		const w = world();
@@ -482,7 +578,7 @@ describe("no cap", () => {
 		const draw = await w.pass();
 		expect(w.calls.filter((call) => call.startsWith("up "))).toHaveLength(20);
 		expect(draw.queue).toEqual([]);
-		expect(subtitleOf(await w.pass())).toBe("20 databases running");
+		expect(subtitleOf(await w.pass())).toBe("20 databases running · 97.9 GB free");
 	});
 
 	test("a start that waits for memory stops the longest-idle shared database, keeping its data, and starts once memory frees", async () => {
@@ -752,7 +848,7 @@ describe("a database waits for its machine's memory", () => {
 		const waiting = await pantry.pass();
 		expect(pantry.calls.filter((call) => call.startsWith("up "))).toEqual([]);
 		expect(waiting.instances.map((instance) => ({ state: instance.state, waitingForMemory: instance.waitingForMemory }))).toEqual([{ state: "starting", waitingForMemory: true }]);
-		expect(subtitleOf(waiting)).toBe("1 database running · 1 waiting for memory");
+		expect(subtitleOf(waiting)).toBe("1 database running · 1 waiting for memory · 99.9 GB free");
 		pantry.later(20 * MINUTE);
 		await pantry.pass();
 		expect(pantry.outcomeOf("sess-a")).toEqual({ state: "pending" });

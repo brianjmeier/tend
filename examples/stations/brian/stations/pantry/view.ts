@@ -7,7 +7,9 @@ export type PantryEvent = { at: string; text: string };
 
 export type Stray = { project: string; containers: number; running: number };
 
-export type WaitingFor = "schema";
+export type WaitingFor = "schema" | "disk";
+
+export type Figures = { memoryAsked: number; databases: { count: number; bytes: number }; schemas: { count: number; bytes: number }; diskFree: number | null };
 
 export type DrawnSchema = {
 	key: string;
@@ -41,17 +43,21 @@ export type DrawnInstance = {
 export type DrawnWaiting = { request: string; holder: string; name: string; mode: LeaseModeDrawn; needs: NeedDrawn; since: string; waitingFor: WaitingFor };
 
 export type PantryDraw = {
+	figures: Figures;
 	schemas: DrawnSchema[];
 	instances: DrawnInstance[];
 	queue: DrawnWaiting[];
 	strays: Stray[];
 	events: PantryEvent[];
 	strayError?: string;
+	diskError?: string;
 };
 
-export const NOT_YET_DRAWN: PantryDraw = { schemas: [], instances: [], queue: [], strays: [], events: [] };
+export const NOT_YET_DRAWN: PantryDraw = { figures: { memoryAsked: 0, databases: { count: 0, bytes: 0 }, schemas: { count: 0, bytes: 0 }, diskFree: null }, schemas: [], instances: [], queue: [], strays: [], events: [] };
 
 const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+
+export const gigabytes = (bytes: number): string => `${(bytes / 1e9).toFixed(1)} GB`;
 
 export const subtitleOf = (draw: PantryDraw): string => {
 	const running = draw.instances.filter((instance) => instance.state === "starting" || instance.state === "ready").length;
@@ -60,5 +66,6 @@ export const subtitleOf = (draw: PantryDraw): string => {
 	const memory = forMemory === 0 ? "" : ` · ${forMemory} waiting for memory`;
 	const runningStrays = draw.strays.filter((stray) => stray.running > 0).length;
 	const strays = runningStrays === 0 ? "" : ` · ${counted(runningStrays, "other stack running", "other stacks running")}`;
-	return `${counted(running, "database", "databases")} running${waiting}${memory}${strays}`;
+	const free = draw.figures.diskFree === null ? "" : ` · ${gigabytes(draw.figures.diskFree)} free`;
+	return `${counted(running, "database", "databases")} running${waiting}${memory}${strays}${free}`;
 };

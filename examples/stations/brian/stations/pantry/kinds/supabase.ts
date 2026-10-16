@@ -148,6 +148,8 @@ export type SupabaseDriver = {
 	buildGolden(workdir: string, project: string): Promise<{ image: string }>;
 	cloneVolume(golden: { project: string; image: string }, project: string): Promise<void>;
 	bringUp(workdir: string, project: string, options: { needs: Need }): Promise<DatabaseConnect>;
+	diskFree(): Promise<number>;
+	volumeBytes(): Promise<ReadonlyMap<string, number>>;
 	stop(workdir: string, project: string, options: { keepData: boolean }): Promise<void>;
 	strays(held: ReadonlySet<string>): Promise<Stray[]>;
 	stopProject(project: string): Promise<number>;
@@ -165,6 +167,20 @@ export const excludedFor = (version: string, needs: Need): readonly string[] => 
 	const parts = /(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number);
 	if (parts === undefined || !isOlder(parts, MAILPIT_SINCE)) return excluded;
 	return excluded.map((name) => (name === "mailpit" ? "inbucket" : name));
+};
+
+const SIZE_UNITS: Record<string, number> = { B: 1, kB: 1e3, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12 };
+
+export const bytesOf = (size: string): number => {
+	const parsed = /^([\d.]+)\s*([kKMGT]?B)$/.exec(size.trim());
+	if (parsed === null) throw new Error(`docker named a volume size Pantry cannot read: ${JSON.stringify(size)}.`);
+	return Math.round(Number(parsed[1]) * SIZE_UNITS[parsed[2]!]!);
+};
+
+const volumeSizesOf = (listed: string): ReadonlyMap<string, number> => {
+	const volumes: unknown = JSON.parse(listed.trim() === "" ? "[]" : listed);
+	if (!Array.isArray(volumes)) throw new Error("docker system df did not list its volumes.");
+	return new Map(volumes.flatMap((volume) => (isRecord(volume) && typeof volume.Name === "string" && typeof volume.Size === "string" ? [[volume.Name, bytesOf(volume.Size)] as const] : [])));
 };
 
 const MIGRATION_FILE = /^(\d+)_.*\.sql$/;
@@ -286,6 +302,13 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 			if (connect === null) throw new Error("The instance started but supabase status cannot read it.");
 			return connect;
 		}),
+		diskFree: async () => {
+			const root = (await docker(["info", "-f", "{{.DockerRootDir}}"])).trim();
+			const avail = linesOf(await runChecked(runner, ["df", "-B1", "--output=avail", root], { source: "pantry.disk" })).at(-1)?.trim() ?? "";
+			if (!/^\d+$/.test(avail)) throw new Error(`df did not say how much is free under ${root}.`);
+			return Number(avail);
+		},
+		volumeBytes: async () => volumeSizesOf(await docker(["system", "df", "-v", "--format", "{{json .Volumes}}"])),
 		stop: async (workdir, project, { keepData }) => {
 			if (await isWorkdirOf(workdir, project)) {
 				await supabase(workdir, ["stop", ...(keepData ? [] : ["--no-backup"])], STOP_MS);

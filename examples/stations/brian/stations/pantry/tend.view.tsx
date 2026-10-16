@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ageOf, Banner, controlKey, type DotState, EmptyState, Plate, Press, type Projection, type RegionProps, StateDot, Tip, useIntents, useNow } from "tend/kit";
 
-import { NOT_YET_DRAWN, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray, type WaitingFor } from "./view";
+import { gigabytes, NOT_YET_DRAWN, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray, type WaitingFor } from "./view";
 
 export { present } from "./presentation";
 
@@ -25,7 +25,7 @@ const DOT: Record<DrawnInstance["state"], DotState> = { preparing: "working", st
 const UNHELD: Record<DrawnInstance["state"], string> = { preparing: "Preparing", starting: "Starting", ready: "Ready", stopped: "Stopped", failed: "Failed", removing: "Removing" };
 const SCHEMA_DOT: Record<DrawnSchema["state"], DotState> = { building: "working", ready: "settled", failed: "broken", removing: "stopping" };
 const SCHEMA_WORD: Record<DrawnSchema["state"], string> = { building: "preparing", ready: "prepared", failed: "failed to prepare", removing: "removing" };
-const WAITING: Record<WaitingFor, string> = { schema: "preparing its schema" };
+const WAITING: Record<WaitingFor, string> = { schema: "preparing its schema", disk: "waiting for disk" };
 
 const LINE = "grid grid-cols-[14px_minmax(0,1fr)_32px_96px] items-center gap-x-[10px] min-h-8 px-2 rounded-row hover:bg-hover";
 
@@ -59,7 +59,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 	const strays = useIntents({ identity: "pantry:strays", rows: strayRows, keyOf: (row) => row.project, dispatch, projectionOf: (_action, input) => stopping(input) });
 	const leaseOf = (id: string): LeaseRow | undefined => leases.rows.find((row) => row.id === id);
 	const failure = [...leaseRows.map((row) => leases.controls.state(controlKey("releaseLease", row.id)).failure), ...strayRows.map((row) => strays.controls.state(controlKey("stopStray", row.project)).failure)].find((each) => each !== undefined) ?? null;
-	const { schemas, instances, queue, events, strayError } = drawn;
+	const { figures, schemas, instances, queue, events, strayError, diskError } = drawn;
 	const inUse = instances.filter((instance) => instance.leases.length > 0 || (instance.state !== "ready" && instance.state !== "stopped"));
 	const kept = instances.filter((instance) => !inUse.includes(instance));
 	const runningStrays = strays.rows.filter((stray) => stray.running > 0 || stray.isStopping);
@@ -109,6 +109,13 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 	return (
 		<div className="px-2 pb-2 flex flex-col gap-3 max-w-[960px]">
 			{failure === null ? null : <Banner tone="lost">{failure}</Banner>}
+			{diskError === undefined ? null : <Banner tone="warn">{`Pantry cannot read its machine's free disk: ${diskError}`}</Banner>}
+			<div className="flex flex-wrap gap-x-4 gap-y-1 px-2 text-meta text-muted tabular-nums">
+				<span>{`Memory asked ${gigabytes(figures.memoryAsked)}`}</span>
+				<span>{`Databases ${figures.databases.count} · ${gigabytes(figures.databases.bytes)}`}</span>
+				<span>{`Schemas ${figures.schemas.count} · ${gigabytes(figures.schemas.bytes)}`}</span>
+				{figures.diskFree === null ? null : <span>{`Disk free ${gigabytes(figures.diskFree)}`}</span>}
+			</div>
 			{inUse.length === 0 && kept.length === 0 ? <EmptyState icon="package">No databases yet</EmptyState> : null}
 			{inUse.length === 0 ? null : (
 				<div>

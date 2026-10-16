@@ -40,6 +40,8 @@ const world = async () => {
 			return { image: "public.ecr.aws/supabase/postgres:17.6.1.132" };
 		},
 		cloneVolume: async () => {},
+		diskFree: async () => 100e9,
+		volumeBytes: async () => new Map(),
 		bringUp: async (_workdir, project) => {
 			started.push(project);
 			return { needs: "full" as const, apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };

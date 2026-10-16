@@ -24,11 +24,11 @@ import {
 } from "./lib/pantry-protocol";
 import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
 import { countWord, listOf } from "./lib/text";
-import { NEED_OF, projectOf, troubleOf, type SupabaseDriver } from "./kinds/supabase";
+import { NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./kinds/supabase";
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
-import { configurationOf, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf } from "./lease-policy";
+import { configurationOf, diskOf, freeableOf, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
-import type { PantryDraw, PantryEvent, Stray, WaitingFor } from "./view";
+import { gigabytes, type Figures, type PantryDraw, type PantryEvent, type Stray, type WaitingFor } from "./view";
 
 export type { PantryDraw } from "./view";
 
@@ -76,6 +76,8 @@ export type PoolSettings = {
 	dataTtlMs: number;
 	leaseTtlMs: number;
 	goldenTtlMs: number;
+	diskFloorBytes: number;
+	diskWaitMs: number;
 };
 
 export const DEFAULT_POOL_SETTINGS: PoolSettings = {
@@ -83,6 +85,8 @@ export const DEFAULT_POOL_SETTINGS: PoolSettings = {
 	dataTtlMs: 24 * 60 * 60_000,
 	leaseTtlMs: 30 * 60_000,
 	goldenTtlMs: 24 * 60 * 60_000,
+	diskFloorBytes: 15e9,
+	diskWaitMs: 10 * 60_000,
 };
 
 export type PoolStore = { read(): Promise<PoolState>; write(state: PoolState): Promise<void> };
@@ -127,6 +131,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const toldOnce = new Map<string, string>();
 	const olderTold = new Map<string, number>();
 	let waiting = new Map<string, WaitingFor>();
+	const diskWaits = new Map<string, number>();
 	let isFirstPass = true;
 	let queue: Promise<unknown> = Promise.resolve();
 	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
@@ -401,6 +406,68 @@ export const createPantry = (deps: PoolDeps) => {
 		return { state: noted(recorded, `Preparing ${schemaNamed(building)} for ${ask.holder.name}.`), error: null };
 	};
 
+	const freeDisk = async (): Promise<number | null> => {
+		try {
+			const free = await deps.driver.diskFree();
+			toldOnce.delete("disk");
+			return free;
+		} catch (error) {
+			toldOnce.set("disk", messageOf(error));
+			return null;
+		}
+	};
+
+	const freed = async (state: PoolState, freeable: Freeable): Promise<PoolState> => {
+		if (freeable.kind === "database") {
+			const instance = freeable.instance;
+			let current = withInstance(state, instance.id, (held) => ({ ...held, state: "removing", error: undefined }));
+			await deps.store.write(current);
+			try {
+				await destroy(instance.id);
+			} catch (error) {
+				return putAwayFailed(current, instance, error);
+			}
+			current = { ...current, instances: current.instances.filter((held) => held.id !== instance.id) };
+			return noted(current, `Removed ${described(state, instance)} and its data to keep disk free.`);
+		}
+		const golden = freeable.golden;
+		const current = withGolden(state, golden.key, goldenRemoving);
+		await deps.store.write(current);
+		try {
+			await destroyGolden(shortKeyOf(golden.key));
+		} catch (error) {
+			return goldenPutAwayFailed(current, golden, error);
+		}
+		return noted({ ...current, goldens: current.goldens.filter((held) => held.key !== golden.key) }, `Removed ${schemaNamed(golden)} and its golden volume to keep disk free.`);
+	};
+
+	type Room = { kind: "go"; state: PoolState } | { kind: "held"; state: PoolState };
+	const diskReady = async (pass: Pass, state: PoolState, request: StationRequest, ask: LeaseAsk, needed: number, keep: string | null): Promise<Room> => {
+		let current = state;
+		for (;;) {
+			const free = await freeDisk();
+			const busy = { instances: new Set(jobs.keys()), goldens: new Set(current.goldens.filter((golden) => jobs.has(goldenJobOf(golden.key))).map((golden) => golden.key)) };
+			const since = diskWaits.get(request.id) ?? now();
+			const decision = diskOf({ free, needed, floor: deps.settings.diskFloorBytes, freeable: freeableOf(current, busy, keep), waitedMs: now() - since, maxWaitMs: deps.settings.diskWaitMs }).value;
+			switch (decision.kind) {
+				case "proceed":
+					diskWaits.delete(request.id);
+					return { kind: "go", state: current };
+				case "free":
+					current = await freed(current, decision.freeable);
+					break;
+				case "wait":
+					diskWaits.set(request.id, since);
+					waiting.set(request.id, "disk");
+					return { kind: "held", state: current };
+				case "refuse":
+					diskWaits.delete(request.id);
+					await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry's machine is low on disk: ${gigabytes(free ?? 0)} free, under the ${gigabytes(deps.settings.diskFloorBytes)} Pantry keeps free.`));
+					return { kind: "held", state: current };
+			}
+		}
+	};
+
 	const serveLease = async (pass: Pass, state: PoolState, request: StationRequest): Promise<PoolState> => {
 		let ask: LeaseAsk;
 		try {
@@ -435,7 +502,9 @@ export const createPantry = (deps: PoolDeps) => {
 		const schema = schemaOf(current.goldens.find((golden) => golden.key === key) ?? null).value;
 		switch (schema.kind) {
 			case "build": {
-				const recorded = await goldenRecorded(current, ask, prepared.digest, key, cli);
+				const room = await diskReady(pass, current, request, ask, 0, null);
+				if (room.kind === "held") return room.state;
+				const recorded = await goldenRecorded(room.state, ask, prepared.digest, key, cli);
 				if (recorded.error !== null) {
 					await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry could not prepare the schema: ${messageOf(recorded.error)}`));
 					return recorded.state;
@@ -452,7 +521,14 @@ export const createPantry = (deps: PoolDeps) => {
 			case "ready":
 				break;
 		}
-		const place = await placed(used(current, key), ask, schema.golden).catch((error: unknown): PlacementResult => ({ kind: "unprepared", state: current, error }));
+		let room: Room = { kind: "go", state: used(current, key) };
+		if (placementOf(current, ask, key).value.kind === "prepare") {
+			const volumes = await deps.driver.volumeBytes().catch(() => new Map<string, number>());
+			room = await diskReady(pass, room.state, request, ask, volumes.get(volumeOf(goldenProjectOf(key))) ?? 0, key);
+		}
+		if (room.kind === "held") return room.state;
+		const ready = room.state;
+		const place = await placed(ready, ask, schema.golden).catch((error: unknown): PlacementResult => ({ kind: "unprepared", state: ready, error }));
 		if (place.kind === "unprepared") {
 			await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry could not prepare a database: ${messageOf(place.error)}`));
 			return place.state;
@@ -609,7 +685,20 @@ export const createPantry = (deps: PoolDeps) => {
 		return removed === 0 ? current : noted(current, `Removed ${countWord(removed, kind.word)} no record named, and their data.`);
 	};
 
-	const drawOf = (state: PoolState, pending: readonly StationRequest[], strays: Stray[], strayError: string | undefined): PantryDraw => ({
+	const figuresOf = async (state: PoolState): Promise<Figures> => {
+		const volumes = await deps.driver.volumeBytes().catch(() => new Map<string, number>());
+		const sizeOf = (project: string): number => volumes.get(volumeOf(project)) ?? 0;
+		const isRunning = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready";
+		return {
+			memoryAsked: state.instances.filter(isRunning).reduce((sum, instance) => sum + NEED_OF[instance.needs].bytes, 0),
+			databases: { count: state.instances.length, bytes: state.instances.reduce((sum, instance) => sum + sizeOf(projectOf(instance.id)), 0) },
+			schemas: { count: state.goldens.length, bytes: state.goldens.reduce((sum, golden) => sum + sizeOf(goldenProjectOf(golden.key)), 0) },
+			diskFree: await freeDisk(),
+		};
+	};
+
+	const drawOf = (state: PoolState, figures: Figures, pending: readonly StationRequest[], strays: Stray[], strayError: string | undefined): PantryDraw => ({
+		figures,
 		schemas: state.goldens.map((golden) => ({
 			key: shortKeyOf(golden.key), digest: golden.digest.slice(0, 12), state: golden.state, lastUsedAt: golden.lastUsedAt,
 			databases: state.instances.filter((instance) => instance.golden === golden.key).length,
@@ -641,6 +730,7 @@ export const createPantry = (deps: PoolDeps) => {
 		strays,
 		events: state.events,
 		...(strayError === undefined ? {} : { strayError }),
+		...(toldOnce.has("disk") ? { diskError: toldOnce.get("disk")! } : {}),
 	});
 
 	const isFromWorkers = (request: StationRequest): boolean => request.from.kind === "station" && request.from.stationId === deps.workers;
@@ -685,10 +775,12 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 		await refuseUnread({ ...requestPass, ctx: { ...requestPass.ctx, requests: pending } }, [PANTRY_LEASE, PANTRY_RELEASE, PANTRY_RENEW], "Pantry");
 		const stillPending = (await requestPass.tend.requests.list()).requests.filter((request) => request.to === requestPass.ctx.id && request.outcome.state === "pending");
+		for (const id of [...diskWaits.keys()].filter((held) => !stillPending.some((request) => request.id === held))) diskWaits.delete(id);
+		const figures = await figuresOf(state);
 		try {
-			return drawOf(state, stillPending, await deps.driver.strays(ownProjects(state)), undefined);
+			return drawOf(state, figures, stillPending, await deps.driver.strays(ownProjects(state)), undefined);
 		} catch (error) {
-			return drawOf(state, stillPending, [], messageOf(error));
+			return drawOf(state, figures, stillPending, [], messageOf(error));
 		}
 	});
 

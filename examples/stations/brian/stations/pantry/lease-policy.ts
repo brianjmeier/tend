@@ -31,6 +31,36 @@ const PLACEMENT = placement.table<Placement>([
 	placement.branch("reuse", [hasMatchingSharedDatabase], (facts) => ({ kind: "reuse", instance: facts.shared })),
 ], placement.otherwise("prepare", () => ({ kind: "prepare" })));
 
+export type Freeable = { kind: "database"; instance: Instance } | { kind: "schema"; golden: Golden };
+type Disk = { kind: "proceed" } | { kind: "free"; freeable: Freeable } | { kind: "wait" } | { kind: "refuse" };
+type DiskFacts = { free: number | null; needed: number; floor: number; freeable: Freeable | null; waitedMs: number; maxWaitMs: number };
+
+const disk = engineFor<DiskFacts>();
+const isUnread = disk.check("isUnread", "Pantry read its machine's free disk.", (facts) => facts.free === null);
+const hasRoom = disk.check("hasRoom", "Starting it would leave its machine under the disk floor.", (facts) => facts.free !== null && facts.free - facts.needed >= facts.floor);
+const hasFreeable = disk.guard("hasFreeable", "Pantry holds no stopped database or unused schema it can remove.", (facts): facts is DiskFacts & { freeable: Freeable } => facts.freeable !== null);
+const isWithinDiskWait = disk.wait("isWithinDiskWait", "The disk did not free up within the wait limit.", (facts) => facts.waitedMs <= facts.maxWaitMs);
+
+const DISK = disk.table<Disk>([
+	disk.branch("unread", [isUnread], () => ({ kind: "proceed" })),
+	disk.branch("proceed", [hasRoom], () => ({ kind: "proceed" })),
+	disk.branch("free", [hasFreeable], (facts) => ({ kind: "free", freeable: facts.freeable })),
+	disk.branch("wait", [isWithinDiskWait], () => ({ kind: "wait" })),
+], disk.otherwise("refuse", () => ({ kind: "refuse" })));
+
+export const freeableOf = (state: PoolState, busy: { instances: ReadonlySet<string>; goldens: ReadonlySet<string> }, keep: string | null): Freeable | null => {
+	const stopped = state.instances
+		.filter((instance) => instance.mode === "shared" && instance.state === "stopped" && !busy.instances.has(instance.id) && !state.leases.some((lease) => lease.instance === instance.id))
+		.sort((left, right) => (left.stoppedAt ?? "").localeCompare(right.stoppedAt ?? ""))[0];
+	if (stopped !== undefined) return { kind: "database", instance: stopped };
+	const unused = state.goldens
+		.filter((golden) => (golden.state === "ready" || golden.state === "failed") && golden.key !== keep && !busy.goldens.has(golden.key) && !state.instances.some((instance) => instance.golden === golden.key))
+		.sort((left, right) => left.lastUsedAt.localeCompare(right.lastUsedAt))[0];
+	return unused === undefined ? null : { kind: "schema", golden: unused };
+};
+
+export const diskOf = (facts: DiskFacts): Shown<Disk> => disk.show(DISK, facts);
+
 export const isUsable = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready" || instance.state === "stopped";
 
 const isRunning = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready";

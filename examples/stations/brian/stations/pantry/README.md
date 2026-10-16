@@ -75,6 +75,15 @@ answers the lease with the connect info.
   and the CLI starts it "from backup". A golden no database names goes after a
   day unused; one left `building` when Pantry stopped is put away through its
   record.
+- **Disk floor** — before it builds a golden or copies one into a new
+  database, Pantry reads the free space under Docker's root (`docker info`,
+  then `df`). If the start would leave less than 15 GB free, it removes what
+  it owns, one thing at a time until there is room: the data of stopped shared
+  databases (oldest first), then goldens no database names (least recently
+  used first, never the one being copied). If that is not enough the ask waits
+  ("waiting for disk") and is refused after 10 minutes as Pantry's trouble.
+  It never removes anything it did not make. The page shows the memory asked,
+  each kind's disk (`docker system df -v`) and the free disk.
 - **Generations** — a shared instance whose holders all left is stopped, its
   volume replaced with a fresh copy of its golden, and started again before
   the next holder is let in.

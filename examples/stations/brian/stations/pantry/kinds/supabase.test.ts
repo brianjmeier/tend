@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "../lib/managed-command";
 import { answerFor } from "../lib/request-pass";
-import { connectOf, contentPathsOf, createSupabaseDriver, excludedFor, foldersIn, migrationProblemOf, preflightOf, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
+import { bytesOf, connectOf, contentPathsOf, createSupabaseDriver, excludedFor, foldersIn, migrationProblemOf, preflightOf, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
 
 const CONFIG = `project_id = "monorepo"
 
@@ -376,6 +376,23 @@ describe("the driver", () => {
 		expect(await driver.stopProject("monorepo")).toBe(2);
 		expect(calls.slice(-2)).toEqual(["docker ps -q --filter label=com.supabase.cli.project=monorepo", "docker stop c1 c2"]);
 		await expect(driver.stopProject("a; rm -rf /")).rejects.toThrow("is not a Supabase project name");
+	});
+
+	test("free disk is read under Docker's root, and volume sizes as docker prints them", async () => {
+		const runner: ManagedCommandRunner = {
+			run: async (argv) => {
+				if (argv[1] === "info") return { exitCode: 0, stdout: "/var/lib/docker\n", stderr: "" };
+				if (argv[0] === "df") return { exitCode: 0, stdout: "       Avail\n49283104768\n", stderr: "" };
+				if (argv[1] === "system") return { exitCode: 0, stdout: JSON.stringify([{ Name: "supabase_db_pantry-1", Size: "155.5MB" }, { Name: "supabase_db_pantry-g-k1", Size: "1.2GB" }]), stderr: "" };
+				return { exitCode: 0, stdout: "", stderr: "" };
+			},
+		};
+		const driver = createSupabaseDriver(runner, { cli: "supabase", wait: async () => {} });
+		expect(await driver.diskFree()).toBe(49_283_104_768);
+		expect([...await driver.volumeBytes()]).toEqual([["supabase_db_pantry-1", 155_500_000], ["supabase_db_pantry-g-k1", 1_200_000_000]]);
+		expect(bytesOf("0B")).toBe(0);
+		expect(bytesOf("3.4kB")).toBe(3_400);
+		expect(() => bytesOf("lots")).toThrow("cannot read");
 	});
 
 	test("status keys the CLI renamed are read under either name; missing ones are named", () => {
