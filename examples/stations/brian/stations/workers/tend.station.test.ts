@@ -598,7 +598,7 @@ test("a fresh install's Workers draws: with the shipped settings (no login, no r
   const drawn = draws.at(-1)!
   expect(drawn).not.toHaveProperty("login")
   expect(drawn).not.toHaveProperty("defaultRepository")
-  expect(drawn).toMatchObject({ workers: [], repositories: [], machine: "local" })
+  expect(drawn).toMatchObject({ workers: [], repositories: [], machine: "local", backlog: "backlog" })
   expect(toJsonPaint(drawn, "draw")).toEqual(JSON.parse(JSON.stringify(drawn)))
   const configured = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: ["brian/tend"], login: "brian" }), stationIoFixture().io), io())
   await configured.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal })

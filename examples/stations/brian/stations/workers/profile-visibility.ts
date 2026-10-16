@@ -5,7 +5,7 @@ import { NEW_WORKER_DESK } from "./new-worker";
 import { presentWorkers } from "./presentation";
 import { workersScreen } from "./view-model";
 import { ageOf, attentionOf, dotOf, topRowsOf, workInboxOf, type WorkerRow } from "./view-model-rows";
-import { navigationOf, type Filed, type NavigationRow, type NavigationRowSeed } from "./lib/inbox";
+import { navigationOf, type Filed, type NavigationRow } from "./lib/inbox";
 import { projectDeskTarget, type Project } from "./lib/projects";
 import { isLeadSession } from "./lib/lead-slot";
 import { isOpenDraft } from "./lib/draft-session";
@@ -48,7 +48,7 @@ export function presentProfileWorkers(
 		subtitle: `Work${draw?.machine === undefined ? "" : ` · ${draw.machine === "local" ? "Local" : draw.machine}`} · ${countWord(sessions.length, "worker")}`,
 		navigation: {
 			label: "Workers",
-			rows: workerNavigationOf(tops, draw?.projects ?? [], draw?.backlog ?? null),
+			rows: draw === null ? [] : workerNavigationOf(tops, draw.projects ?? [], draw.backlog),
 		},
 		search: [{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) }, { label: NEW_WORKER_DESK, rows: [newWorkerRow(sessions)] }],
 	};
@@ -64,11 +64,10 @@ const isPlaced = (row: WorkerRow): row is WorkerRow & { sessionId: string } => r
 const seedOf = (row: WorkerRow & { sessionId: string }) => ({ id: row.sessionId, sessionId: row.sessionId, title: row.name, target: { desk: sessionKey(row.sessionId) } });
 
 /** What needs Brian or runs, filed like the page; a project row opens
- *  Backlog's desk for it, its first Worker on a draw that names no Backlog
- *  station, and a Worker shown for a sub-Worker's sake wears the tree's
- *  dot. Sub-Workers that need Brian or run follow their Worker with no parent
+ *  Backlog's desk for it on the Backlog station `backlog`, and a Worker
+ *  shown for a sub-Worker's sake wears the tree's dot. Sub-Workers that need Brian or run follow their Worker with no parent
  *  of their own: the sidebar nests them by the session tree. */
-export const workerNavigationOf = (tops: readonly WorkerRow[], projects: readonly Project[], backlog: string | null): NavigationRow[] => {
+export const workerNavigationOf = (tops: readonly WorkerRow[], projects: readonly Project[], backlog: string): NavigationRow[] => {
 	const placed = tops.filter(isPlaced);
 	const bySession = new Map(placed.map((row) => [row.sessionId, row]));
 	const seen = new Set<string>();
@@ -83,8 +82,7 @@ export const workerNavigationOf = (tops: readonly WorkerRow[], projects: readonl
 		const seed = seedOf(item as WorkerRow & { sessionId: string });
 		return attentionOf(item) === attention ? { ...seed, state: dotOf(item) } : seed;
 	};
-	const projectTarget = (project: Project, first: NavigationRowSeed) => (backlog === null ? first.target : projectDeskTarget(project, backlog));
-	return navigationOf(workInboxOf(placed, projects), rootSeed, projectTarget).flatMap((row) => {
+	return navigationOf(workInboxOf(placed, projects), rootSeed, (project) => projectDeskTarget(project, backlog)).flatMap((row) => {
 		const top = bySession.get(row.id);
 		if (top === undefined) return [row];
 		if (seen.has(top.sessionId)) return [];

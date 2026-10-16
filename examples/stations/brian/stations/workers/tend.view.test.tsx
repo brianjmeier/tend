@@ -53,6 +53,7 @@ const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
   ungrouped: [],
   cleanupFailures: [],
   login: "brian",
+  backlog: "backlog",
   ...over,
 })
 

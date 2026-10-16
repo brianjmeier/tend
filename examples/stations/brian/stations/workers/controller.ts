@@ -26,5 +26,5 @@ export type WorkerRegion = WorkersDraw & Partial<WorkersFiled> & {
 	repositories?: readonly string[];
 	defaultRepository?: string;
 	machine?: string;
-	backlog?: string;
+	backlog: string;
 };
