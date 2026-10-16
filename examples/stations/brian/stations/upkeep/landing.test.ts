@@ -163,6 +163,20 @@ test("a live checkout off main refuses before anything is loaded", async () => {
   expect(w.loads).toEqual([])
 })
 
+test("a live checkout on no branch refuses, saying so, before anything is loaded", async () => {
+  const w = await world()
+  await sh(w.live, "git", "checkout", "--quiet", "--detach")
+  await expect(w.land()).rejects.toThrow("The live checkout is on no branch, not main")
+  expect(w.loads).toEqual([])
+})
+
+test("a git step that fails names its exit and git's own cause, and nothing lands", async () => {
+  const w = await world()
+  await sh(w.live, "git", "remote", "set-url", "origin", join(w.live, "..", "gone.git"))
+  await expect(w.land()).rejects.toThrow(/^git could not fetch ai-sharing main into the live checkout: git exited with status 128\. fatal: .*gone\.git.* Nothing landed\.$/s)
+  expect(w.loads).toEqual([])
+})
+
 test("changes Brian makes in the station's folder while the clone's tests run refuse the landing before it overwrites them", async () => {
   const w = await world()
   w.onTests(() => writeFile(join(w.live, STATION, "queue.ts"), "export const head = (queue: string[]) => queue.at(0)\n"))
