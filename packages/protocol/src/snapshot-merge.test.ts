@@ -979,6 +979,30 @@ test("a machine whose stations are all live when its update answers reads connec
   expect(merger.current().stations[0]?.frame).toBeNull()
 })
 
+test("hearing the same settling again neither restarts a settled update nor republishes a settling one", () => {
+  const local = mutableSource({ revision: 0, stations: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerStation("workers", "Workers")
+  const stream = machine.beginStream("daemon-2", "stream-1")
+  const settling = { kind: "settling", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" } as const
+  const building = { kind: "building", detail: "Building this station; it goes live when its build finishes." } as const
+  machine.setState(updatingTo86)
+  stream.publish({ revision: 1, stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [], frame: building }] })
+  machine.setState(settling)
+  const published = merger.current()
+  machine.setState(settling)
+  expect(merger.current()).toBe(published)
+  expect(machine.connectionState()).toEqual({ ...updatingTo86, loading: { activated: 0, of: 1 } })
+  stream.publish({ revision: 2, stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [] }] })
+  expect(machine.connectionState()).toEqual({ kind: "connected" })
+  machine.setState(settling)
+  expect(machine.connectionState()).toEqual({ kind: "connected" })
+  machine.setState(updatingTo86)
+  machine.setState(settling)
+  expect(machine.connectionState()).toEqual({ kind: "connected" })
+})
+
 test("a fresh merger seeded with a machine's retained snapshot shows its rows before any stream opens", () => {
   const local = mutableSource({ revision: 0, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })

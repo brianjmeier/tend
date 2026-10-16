@@ -4,7 +4,7 @@ import { isRecord } from "../../../protocol/src/wire-vocabulary"
 import { duplicateSessionMessage, duplicateStationMessage, type WireMachineUpdate, type WireSnapshot } from "../../../protocol/src/board-snapshot"
 import { machineUpdatingRefusal, type ConnectionState } from "../../../protocol/src/connection-state"
 import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/station-view-surface"
-import type { MachineSettling, RemoteSnapshotMachine, RemoteSnapshotStream } from "../../../protocol/src/snapshot-merge"
+import { standingOfUpdate, type MachineSettling, type RemoteSnapshotMachine, type RemoteSnapshotStream } from "../../../protocol/src/snapshot-merge"
 import type { TendBoardSnapshot, TendClientPort, TendClientState, TendSettings } from "../../../protocol/src/client"
 import { DEVICE_UNPAIRED_CODE, SESSION_PROOF_OUTDATED_CODE, type PageTendClient } from "./page-client"
 import { wireVerbs, type ProcedureCall } from "./shared-verbs"
@@ -62,8 +62,7 @@ export const createInstallationTendClient = (options: {
   let homeUpdates: ReadonlyMap<string, WireMachineUpdate> = new Map()
   const standingOf = (source: Source): "ready" | "reconnecting" | ConnectionState | MachineSettling => {
     const update = homeUpdates.get(source.machineId)
-    if (update?.phase === "updating") return { kind: "updating", from: update.from, to: update.to, loading: null }
-    if (update?.phase === "settling") return { kind: "settling", from: update.from, to: update.to }
+    if (update !== undefined) return standingOfUpdate(update)
     return source.client.getState().status === "ready" && source.client.connected() ? "ready" : "reconnecting"
   }
   const stand = (source: Source): void => {

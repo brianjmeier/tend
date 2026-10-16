@@ -72,11 +72,12 @@ pub(crate) fn tend_build_version() -> &'static str {
     })
 }
 
+const CUTOVER_FLOOR_DECLARATION: &str = "export const TEND_CUTOVER_FLOOR = ";
+
 pub(crate) fn tend_cutover_floor() -> &'static str {
     static CUTOVER_FLOOR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     CUTOVER_FLOOR.get_or_init(|| {
-        const ANCHOR: &str = "export const TEND_CUTOVER_FLOOR = ";
-        let start = WIRE_VOCABULARY_SOURCE.find(ANCHOR).unwrap_or_else(|| {
+        let start = WIRE_VOCABULARY_SOURCE.find(CUTOVER_FLOOR_DECLARATION).unwrap_or_else(|| {
             panic!(
                 "packages/protocol/src/wire-vocabulary.ts no longer declares TEND_CUTOVER_FLOOR. \
                  native/tend-shell/src/desktop/updates.rs never offers a build below the cutover floor and \
@@ -84,7 +85,7 @@ pub(crate) fn tend_cutover_floor() -> &'static str {
                  delete the check, or the shell hands out builds that cannot reach the new relay."
             )
         });
-        let rest = &WIRE_VOCABULARY_SOURCE[start + ANCHOR.len()..];
+        let rest = &WIRE_VOCABULARY_SOURCE[start + CUTOVER_FLOOR_DECLARATION.len()..];
         let literal = quoted_literals(rest.lines().next().unwrap_or(""))
             .into_iter()
             .next()
@@ -268,9 +269,9 @@ mod tests {
     fn the_cutover_floor_is_the_literal_wire_vocabulary_declares() {
         let declaring = super::WIRE_VOCABULARY_SOURCE
             .lines()
-            .find(|line| line.starts_with("export const TEND_CUTOVER_FLOOR = "))
+            .find(|line| line.starts_with(super::CUTOVER_FLOOR_DECLARATION))
             .expect("wire-vocabulary.ts declares TEND_CUTOVER_FLOOR");
-        assert_eq!(declaring, format!("export const TEND_CUTOVER_FLOOR = \"{}\"", super::tend_cutover_floor()));
+        assert_eq!(declaring, format!("{}\"{}\"", super::CUTOVER_FLOOR_DECLARATION, super::tend_cutover_floor()));
     }
 
     #[test]

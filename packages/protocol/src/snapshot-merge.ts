@@ -34,6 +34,9 @@ export type RemoteSnapshotStream = {
 
 export type MachineSettling = { readonly kind: "settling"; readonly from: string; readonly to: string }
 
+export const standingOfUpdate = ({ phase, from, to }: WireMachineUpdate): ConnectionState | MachineSettling =>
+  phase === "settling" ? { kind: "settling", from, to } : { kind: "updating", from, to, loading: null }
+
 export type RemoteSnapshotMachine = {
   registerStation(stationId: string, title: string): void
   unregisterStation(stationId: string): void
@@ -155,9 +158,12 @@ const sameStations = (
     )
   })
 
+const declares = (machine: MachineState, stationId: string): boolean =>
+  machine.ownsSnapshot || machine.declarations.has(stationId)
+
 const settleProgress = (state: MachineState): void => {
   if (state.state !== "settling" || state.connection.kind !== "updating") return
-  const declared = (state.snapshot?.stations ?? []).filter((station) => state.ownsSnapshot || state.declarations.has(station.id))
+  const declared = (state.snapshot?.stations ?? []).filter((station) => declares(state, station.id))
   const building = declared.filter((station) => station.frame?.kind === "building").length
   if (building === 0) {
     state.state = "ready"
@@ -289,7 +295,7 @@ export const createSnapshotMerger = (options: {
   }
 
   const speaksFor = (machine: MachineState, remote: WireStation): boolean =>
-    machine.ownsSnapshot || machine.declarations.has(remote.id) ||
+    declares(machine, remote.id) ||
     remote.sessions.length > 0 ||
     (remote.ownerSessionId !== undefined &&
       (machine.snapshot?.stations ?? []).some((station) =>
@@ -621,6 +627,7 @@ export const createSnapshotMerger = (options: {
             connection = nextState
             standing = "updating"
           } else if (nextState.kind === "settling") {
+            if (state.state === "settling" && connection.kind === "updating" && connection.from === nextState.from && connection.to === nextState.to) return
             connection = { kind: "updating", from: nextState.from, to: nextState.to, loading: null }
             standing = "settling"
           } else {
