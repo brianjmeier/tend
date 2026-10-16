@@ -3,7 +3,7 @@ import { usePageCaptures } from "./page-capture"
 import { dragRegion, type RegionDrag } from "./region-drag"
 import { boardAnchorParts, boardPageOrigin, lineAnchorPages, pageIds, sameElementAnchor, type BoardAnchorMeasure } from "../../../boards/src/board-anchors"
 
-import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
+import { elementBoxIn, HtmlPageStandIn, HtmlShape, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
 import { browserPageFrames, type PageFrames, type PageHit, type PageRegion, type PageLabelEdit } from "./page-bridge"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
