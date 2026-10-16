@@ -29,9 +29,7 @@ export const ATTACHMENT_MANIFEST_HEADER = "[tend attachments]"
 
 export const MAIL_DELIVERY_HEADER = "[tend mail]"
 
-/** Who a header names: the person, a session by its callsign, or a station
- *  by its id. */
-export type MailSender = Presser | { readonly kind: "station"; readonly stationId: string }
+export type HeaderSender = Presser | { readonly kind: "station"; readonly stationId: string }
 
 /** The station a message went through, and the action it was pressed on.
  *  An action read from a header written before presses were stamped names
@@ -42,13 +40,13 @@ export type MailVia =
   | { readonly kind: "press"; readonly stationId: string; readonly action: string; readonly pressedBy: Presser }
 
 export type MailHeader = {
-  readonly from: MailSender
+  readonly from: HeaderSender
   readonly via: MailVia | null
   readonly tags: readonly string[]
   readonly revision: number
 }
 
-const partyLine = (party: MailSender): string => {
+const partyLine = (party: HeaderSender): string => {
   switch (party.kind) {
     case "user": return "the user"
     case "session": return `session ${party.name}`
@@ -136,8 +134,6 @@ export type Presser = Extract<Speaker, { readonly kind: "user" | "session" }>
 /** The press a letter was sent on: the action's title and who pressed it. */
 export type MailPress = { readonly action: string; readonly by: Presser }
 
-/** A station's own mail sent on a press: the station, the action's title
- *  and who pressed it. */
 export type StationOnPress = { readonly kind: "press"; readonly stationId: string; readonly title: string } & MailPress
 
 /** Who a letter reads as from: whoever sent it, or the station on the
@@ -161,7 +157,7 @@ export type Letter = {
   readonly content: LetterContent
 }
 
-export const stampedLetter = (from: Speaker, press: MailPress | null, stamp: MailStamp, content: LetterContent): Letter =>
+export const stampedLetter = (from: LetterSender, press: MailPress | null, stamp: MailStamp, content: LetterContent): Letter =>
   from.kind === "station" && press !== null
     ? { from: { kind: "press", stationId: from.stationId, title: from.title, ...press }, mail: { ...stamp, via: null }, content }
     : { from, mail: stamp, content }
@@ -177,7 +173,7 @@ export type Prompter = { readonly kind: "station"; readonly stationId: string } 
 const speakerOf = (by: Prompter, titles: StationTitles): Speaker =>
   by.kind === "station" ? { kind: "station", stationId: by.stationId, title: titles.station(by.stationId) } : by
 
-const senderOf = (from: MailSender, titles: StationTitles): Speaker =>
+const senderOf = (from: HeaderSender, titles: StationTitles): Speaker =>
   from.kind === "station" ? speakerOf(from, titles) : from
 
 const pressOf = (via: MailVia | null, titles: StationTitles): MailPress | null =>

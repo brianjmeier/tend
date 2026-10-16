@@ -76,6 +76,19 @@ describe("the carried rows' file", () => {
     })
   })
 
+  test("a station's letter on an agent's press is written and read back as that press", async () => {
+    const directory = stateDir()
+    const pressed: ConversationPrefixRow[] = [{ item: { role: "user", parts: [{ kind: "text", text: "mail" }] }, said: { letters: [{
+      from: { kind: "press", stationId: "prs", title: "Pull Requests", action: "Squash", by: { kind: "session", name: "ruby-pelican" } },
+      mail: { via: null, tags: ["prs/brief"], revision: 3 },
+      content: { kind: "words", body: "Squash #3902." },
+    }] } }]
+
+    const reference = await writeHandoffFiles(directory, pressed)
+
+    expect(await readHandoffRows(directory, reference)).toEqual(pressed)
+  })
+
   test("a history too long to inline is also written whole as plain text, owner-only", async () => {
     const directory = stateDir()
     const long = Array.from({ length: 400 }, (_, index): ConversationPrefixRow => ({ item: { role: "user", parts: [{ kind: "text", text: `row ${String(index)} ${"x".repeat(1_000)}` }] } }))

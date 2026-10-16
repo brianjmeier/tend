@@ -14,7 +14,7 @@ import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
 import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import { mailDeliveryText, type MailHeader, type MailSender, type MailVia, type Presser } from "../../../../packages/protocol/src/conversation-pages"
+import { mailDeliveryText, type MailHeader, type HeaderSender, type MailVia, type Presser } from "../../../../packages/protocol/src/conversation-pages"
 
 export type HandedMail = { readonly spoken: Promise<void> }
 
@@ -39,7 +39,7 @@ type CallsignOf = (sessionId: string) => string
 const presserOf = (party: MessageParty, callsignOf: CallsignOf): Presser =>
   party.kind === "agent" ? { kind: "session", name: callsignOf(party.sessionId) } : party
 
-const senderOf = (from: MessageAuthor, callsignOf: CallsignOf): MailSender =>
+const senderOf = (from: MessageAuthor, callsignOf: CallsignOf): HeaderSender =>
   from.kind === "station" ? from : presserOf(from, callsignOf)
 
 const viaOf = (via: MessageVia, callsignOf: CallsignOf): MailVia =>

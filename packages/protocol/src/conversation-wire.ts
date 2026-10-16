@@ -317,7 +317,8 @@ const decodeLetterSender = (value: unknown, where: string, refuse: Refuse): Lett
     kind: "press",
     stationId: expectNonEmptyString(record.stationId, `${where}.stationId`, refuse),
     title: expectNonEmptyString(record.title, `${where}.title`, refuse),
-    ...decodeMailPress({ action: record.action, by: record.by }, where, refuse),
+    action: expectNonEmptyString(record.action, `${where}.action`, refuse),
+    by: decodePresser(record.by, `${where}.by`, refuse),
   }
 }
 
@@ -336,8 +337,8 @@ const decodeLetter = (value: unknown, where: string, refuse: Refuse): Letter => 
     tags: expectList(mail.tags, `${where}.mail.tags`, refuse, (tag, at) => expectString(tag, at, refuse)),
     revision: expectNonNegativeInteger(mail.revision, `${where}.mail.revision`, refuse),
   }
-  if (from.kind === "press") return { from, mail: stamp, content }
-  return stampedLetter(from, mail.press === undefined || mail.press === null ? null : decodeMailPress(mail.press, `${where}.mail.press`, refuse), stamp, content)
+  const press = mail.press === undefined || mail.press === null ? null : decodeMailPress(mail.press, `${where}.mail.press`, refuse)
+  return stampedLetter(from, press, stamp, content)
 }
 
 export const decodeSaid = (value: unknown, where: string, refuse: Refuse): Said => {
