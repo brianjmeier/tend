@@ -4,7 +4,7 @@ import type { StationChangeMessage, StationLoadInput, StationLoadReceipt } from 
 import { currentBranch } from "./lib/git-branch"
 import { runChecked, type ManagedCommandResult, type ManagedCommandRunner } from "./lib/managed-command"
 import { messageOf } from "./lib/errors"
-import { causeOf, clip, goalTitle } from "./lib/text"
+import { causeOf, clip, clipEnd, goalTitle } from "./lib/text"
 import type { Fix, Landing, Recorded } from "./fixes"
 import type { Setup } from "./settings"
 
@@ -21,7 +21,7 @@ const SUBJECT = 72
 const TEST_OUTPUT_TAIL = 4_000
 
 const outputOf = (result: ManagedCommandResult): string => causeOf(`${result.stdout}${result.stderr}`)
-const testTailOf = (result: ManagedCommandResult): string => `${result.stdout}${result.stderr}`.trim().slice(-TEST_OUTPUT_TAIL)
+const testTailOf = (result: ManagedCommandResult): string => clipEnd(`${result.stdout}${result.stderr}`.trim(), TEST_OUTPUT_TAIL)
 
 export const changeOf = (fix: Fix, summary: string, callsign: string): StationChangeMessage => {
   return {

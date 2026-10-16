@@ -311,6 +311,11 @@ export type ActionToolAudience =
 type Restart = { readonly state: DirectoryState; readonly ready: ReadyVersion; readonly frame: string | null }
 type Stopped = { readonly stationId: string; readonly detail: string; readonly version: ReadyVersion }
 
+type ReloadFailure = { fingerprint: string; whole?: string; message: string; cause: FailureCause }
+
+const reloadFailureOf = (fingerprint: string, error: unknown): ReloadFailure =>
+  ({ fingerprint, message: clampDetail(messageOf(error), "The reload failed."), cause: failureCauseOf(error) })
+
 type DirectoryState = {
   name: string
   origin?: "native" | "written"
@@ -324,7 +329,7 @@ type DirectoryState = {
   }
   fingerprint?: DirectoryFingerprint
   evaluated?: { fingerprint: string; config: StationConfig; source: Uint8Array; settings: Readonly<Record<string, unknown>> }
-  failed?: { fingerprint: string; whole?: string; message: string; cause: FailureCause }
+  failed?: ReloadFailure
   refusedSettings?: SettingsSchema
   discoveryFailed?: { message: string }
   activation?: Activation
@@ -1480,17 +1485,10 @@ export const startStationHosting = (options: {
       state.failed = undefined
       state.refusedSettings = undefined
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      const refusal = clampDetail(message, "The reload failed.")
-      const cause = failureCauseOf(error)
-      state.failed = {
-        fingerprint,
-        ...(state.fingerprint === undefined ? {} : { whole: state.fingerprint.whole }),
-        message: refusal,
-        cause,
-      }
+      const failed = reloadFailureOf(fingerprint, error)
+      state.failed = state.fingerprint === undefined ? failed : { ...failed, whole: state.fingerprint.whole }
       state.evaluated = undefined
-      state.refusedSettings = cause === "settings" ? declared?.settings : undefined
+      state.refusedSettings = failed.cause === "settings" ? declared?.settings : undefined
     }
   }
 
@@ -1742,7 +1740,7 @@ export const startStationHosting = (options: {
       const failedCurrent = state.discoveryFailed ?? (
         state.failed?.fingerprint === current?.activation ? state.failed : undefined
       )
-      const failedKind: FrameKind = failedCurrent === state.failed && state.failed?.cause === "settings" ? "settings-refused" : "reload-failing"
+      const failedKind: FrameKind = failedCurrent !== undefined && "cause" in failedCurrent && failedCurrent.cause === "settings" ? "settings-refused" : "reload-failing"
       const willRun = willRunOf(state)
       const claimId = claimIdOf(state)
       const colliding = contested(claims, claimId)
@@ -2243,11 +2241,7 @@ export const startStationHosting = (options: {
           settings: admitted.settings,
         }
       } catch (error) {
-        state.failed = {
-          fingerprint: activationFingerprint,
-          message: clampDetail(messageOf(error), "The reload failed."),
-          cause: failureCauseOf(error),
-        }
+        state.failed = reloadFailureOf(activationFingerprint, error)
         return undefined
       }
     }
@@ -3568,7 +3562,7 @@ export const startStationHosting = (options: {
       } catch (error) {
         if (existing !== undefined) {
           existing.fingerprint = fingerprint
-          existing.failed = { fingerprint: fingerprint.activation, message: failureMessage(error, "The reload failed."), cause: failureCauseOf(error) }
+          existing.failed = reloadFailureOf(fingerprint.activation, error)
           existing.discoveryFailed = undefined
           await publishWorld()
         }
@@ -3635,7 +3629,7 @@ export const startStationHosting = (options: {
           requireOwnersMachine(built.config, record.owner.stationId)
           seedOwned(state, canonical, fingerprint, built)
         } catch (error) {
-          state.failed = { fingerprint: fingerprint.activation, message: failureMessage(error, "The reload failed."), cause: failureCauseOf(error) }
+          state.failed = reloadFailureOf(fingerprint.activation, error)
         }
       } catch (error) {
         state.discoveryFailed = { message: failureMessage(error, "Station discovery failed.") }

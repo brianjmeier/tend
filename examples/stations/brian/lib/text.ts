@@ -2,7 +2,7 @@
 export const clip = (text: string, limit: number): string =>
 	text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 
-const clipEnd = (text: string, limit: number): string =>
+export const clipEnd = (text: string, limit: number): string =>
 	text.length <= limit ? text : `…${text.slice(-(limit - 1))}`;
 
 export const clipMiddle = (text: string, limit: number, head: number): string =>
