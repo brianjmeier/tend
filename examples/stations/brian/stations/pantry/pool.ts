@@ -118,6 +118,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const jobs = new Map<string, Promise<void>>();
 	const waitingForMemory = new Set<string>();
 	const unremovable = new Set<string>();
+	let unlisted: string | null = null;
 	let isFirstPass = true;
 	let queue: Promise<unknown> = Promise.resolve();
 	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
@@ -156,8 +157,9 @@ export const createPantry = (deps: PoolDeps) => {
 	};
 
 	const withRemovalRecorded = (state: PoolState, going: ReadonlySet<string>): PoolState => {
-		const recorded = state.instances.filter((instance) => going.has(instance.id) && instance.state !== "removing").map((instance) => instance.id);
-		return recorded.length === 0 ? state : { ...state, instances: state.instances.map((instance) => (recorded.includes(instance.id) ? { ...instance, state: "removing", error: undefined } : instance)) };
+		const isRecorded = (instance: Instance): boolean => going.has(instance.id) && instance.state !== "removing";
+		if (!state.instances.some(isRecorded)) return state;
+		return { ...state, instances: state.instances.map((instance) => (isRecorded(instance) ? { ...instance, state: "removing", error: undefined } : instance)) };
 	};
 
 	const startJob = (instance: Instance): void => {
@@ -434,7 +436,17 @@ export const createPantry = (deps: PoolDeps) => {
 
 	const leftoversRemoved = async (state: PoolState): Promise<PoolState> => {
 		const named = new Set(state.instances.map((instance) => instance.id));
-		const leftovers = (await deps.foldersOnDisk()).filter((folder) => !named.has(folder) && !unremovable.has(folder)).slice(0, LEFTOVERS_PER_PASS);
+		let folders: string[];
+		try {
+			folders = await deps.foldersOnDisk();
+		} catch (error) {
+			const message = messageOf(error);
+			if (unlisted === message) return state;
+			unlisted = message;
+			return noted(state, `Could not list the database folders to find ones no record names: ${message}`);
+		}
+		unlisted = null;
+		const leftovers = folders.filter((folder) => !named.has(folder) && !unremovable.has(folder)).slice(0, LEFTOVERS_PER_PASS);
 		let current = state;
 		let removed = 0;
 		for (const folder of leftovers) {
@@ -497,8 +509,8 @@ export const createPantry = (deps: PoolDeps) => {
 			state = await serveLease(requestPass, state, request).catch((error: unknown) => noted(before, `Could not serve a database request: ${messageOf(error)}`));
 		}
 		state = await tidied(state);
-		await startWhenMemoryAllows(state);
 		await deps.store.write(state);
+		await startWhenMemoryAllows(state);
 		await refuseUnread({ ...requestPass, ctx: { ...requestPass.ctx, requests: pending } }, [PANTRY_LEASE, PANTRY_RELEASE, PANTRY_RENEW], "Pantry");
 		const held = new Set(state.instances.map((instance) => projectOf(instance.id)));
 		const stillPending = (await requestPass.tend.requests.list()).requests.filter((request) => request.to === requestPass.ctx.id && request.outcome.state === "pending");

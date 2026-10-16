@@ -6,6 +6,7 @@ import { commentedBy, isReadyToLand, isStacked, myLastReviewOf, short, threadsAw
 import { fixLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./lanes"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
+import { listOf } from "./lib/text"
 import { ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { pick, pickAll } from "./lib/rules-engine/rules"
 import { isUnresolvedEffect, isWaitingForMemory } from "./lib/lanes/memory"
@@ -395,10 +396,8 @@ const heldOf = (pr: PullRequest, me: string, lane: LaneName): Held | null => {
 
 export type Undecided = Omit<Row, "decision">
 
-const listed = (words: readonly string[]): string => (words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`)
-
 const heldLines = (who: string, held: Held, why: string): string[] => {
-  const reasons = listed(held.heldFor.map((criterion) => HELD_FOR[criterion]))
+  const reasons = listOf(held.heldFor.map((criterion) => HELD_FOR[criterion]))
   const criteria = reasons === "" ? `${who} held it.` : `${who} held it because ${reasons}.`
   return why === "" ? [criteria] : [criteria, `In its words: ${why}`]
 }

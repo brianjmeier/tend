@@ -1,13 +1,15 @@
 
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, relative } from "node:path";
 
 import { isRecord } from "../lib/decode";
+import type { StationIo } from "../lib/station-io";
+import { messageOf } from "../lib/errors";
 import { isMissing, whenMissing } from "../lib/private-state";
-import { causeOf, runChecked, type ManagedCommandRunner } from "../lib/managed-command";
+import { runChecked, type ManagedCommandRunner } from "../lib/managed-command";
 import { troubleTold } from "../lib/pantry-protocol";
-import { clip, listOf } from "../lib/text";
+import { causeOf, clip, linesOf, listOf } from "../lib/text";
 import { groupBy } from "../lib/group-by";
 import type { DatabaseConnect } from "../lib/pantry-protocol";
 import type { Stray } from "../view";
@@ -163,24 +165,26 @@ export const migrationProblemOf = (files: readonly string[]): string | null => {
 };
 
 export const preflightOf = async (source: string): Promise<string | null> =>
-	migrationProblemOf(await whenMissing(readdir(join(source, "supabase", "migrations")), []));
+	migrationProblemOf(await whenMissing(readdir(join(source, "migrations")), []));
 
 const DATABASE_ERROR = /\b(PANIC|FATAL|ERROR):/;
 const SOURCE_FAILURE = /SQLSTATE|Applying migration|Seeding data/;
 const DATABASE_SAID_MAX = 600;
 
 const databaseErrorOf = (logs: string): string =>
-	clip(logs.split("\n").map((line) => line.trim()).filter((line) => DATABASE_ERROR.test(line)).slice(-3).join("\n"), DATABASE_SAID_MAX);
+	clip(linesOf(logs).filter((line) => DATABASE_ERROR.test(line)).slice(-3).join("\n"), DATABASE_SAID_MAX);
 
-const startFailureOf = (stderr: string, logs: string): string => {
-	const cli = causeOf(stderr);
+class ToldFailure extends Error {}
+
+const failureOf = (cli: string, logs: string): ToldFailure => {
 	const database = databaseErrorOf(logs);
 	const isSource = SOURCE_FAILURE.test(cli) || SOURCE_FAILURE.test(database);
 	const told = isSource || database === "" ? cli : `The database said: ${database}`;
-	return troubleTold(isSource ? "source" : "pantry", told);
+	return new ToldFailure(troubleTold(isSource ? "source" : "pantry", told));
 };
 
-const hasWorkdir = (workdir: string): Promise<boolean> => whenMissing(stat(join(workdir, "supabase", "config.toml")).then(() => true), false);
+const isWorkdirOf = async (workdir: string, project: string): Promise<boolean> =>
+	(await whenMissing(readFile(join(workdir, "supabase", "config.toml"), "utf8"), "")).split("\n").includes(`project_id = "${project}"`);
 
 const START_MS = 15 * 60_000;
 const RESET_MS = 10 * 60_000;
@@ -188,32 +192,34 @@ const STOP_MS = 3 * 60_000;
 const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 const LOG_POLL_MS = 1_000;
+const LOG_GRACE_MS = 2_000;
 
-const linesOf = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
-
-export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cli: string; exclude: readonly string[]; wait: (ms: number, signal?: AbortSignal) => Promise<void> }): SupabaseDriver => {
+export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cli: string; exclude: readonly string[]; wait: StationIo["wait"] }): SupabaseDriver => {
 	const supabase = (workdir: string, argv: readonly string[], timeoutMs: number) =>
 		runChecked(runner, [options.cli, ...argv, "--workdir", workdir], { timeoutMs, source: "pantry.supabase" });
 	let excluded: readonly string[] | null = null;
 	const excludedByCli = async (): Promise<readonly string[]> =>
 		excluded ??= excludedFor(await runChecked(runner, [options.cli, "--version"], { source: "pantry.supabase" }), options.exclude);
 	const docker = (argv: readonly string[]) => runChecked(runner, ["docker", ...argv], { source: "pantry.docker" });
-	const databaseLogsWhile = async (project: string, work: Promise<unknown>): Promise<string> => {
-		const watching = new AbortController();
-		const settled = work.then(() => watching.abort(), () => watching.abort());
-		while (!watching.signal.aborted) {
-			const followed = await runner.run(["docker", "logs", "--follow", "--tail", "400", `supabase_db_${project}`], { source: "pantry.docker", signal: watching.signal, timeoutMs: START_MS }).catch(() => null);
+	const databaseLogs = async (project: string, signal: AbortSignal): Promise<string> => {
+		while (!signal.aborted) {
+			const followed = await runner.run(["docker", "logs", "--follow", "--tail", "400", `supabase_db_${project}`], { source: "pantry.docker", signal, timeoutMs: START_MS }).catch(() => null);
 			if (followed !== null && followed.exitCode === 0) return `${followed.stdout}\n${followed.stderr}`;
-			await options.wait(LOG_POLL_MS, watching.signal);
+			await options.wait(LOG_POLL_MS, signal);
 		}
-		await settled;
 		return "";
 	};
 	const start = async (workdir: string, project: string, exclude: readonly string[]): Promise<void> => {
-		const starting = runner.run([options.cli, "start", ...(exclude.length === 0 ? [] : ["-x", exclude.join(",")]), "--workdir", workdir], { timeoutMs: START_MS, source: "pantry.supabase" });
-		const logs = databaseLogsWhile(project, starting);
-		const result = await starting;
-		if (result.exitCode !== 0) throw new Error(startFailureOf(result.stderr, await logs));
+		const watching = new AbortController();
+		const logs = databaseLogs(project, watching.signal);
+		try {
+			const result = await runner.run([options.cli, "start", ...(exclude.length === 0 ? [] : ["-x", exclude.join(",")]), "--workdir", workdir], { timeoutMs: START_MS, source: "pantry.supabase" });
+			if (result.exitCode === 0) return;
+			const said = await Promise.race([logs, options.wait(LOG_GRACE_MS, watching.signal).then(() => "")]);
+			throw failureOf(causeOf(result.stderr), said);
+		} finally {
+			watching.abort();
+		}
 	};
 	const containersOf = async (project: string, all: boolean): Promise<string[]> =>
 		linesOf(await docker(["ps", ...(all ? ["-a"] : []), "-q", "--filter", `label=${PROJECT_LABEL}=${project}`]));
@@ -226,25 +232,31 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 	};
 	return {
 		bringUp: async (workdir, project, { reset }) => {
-			if ((await status(workdir)) === null) {
-				await start(workdir, project, await excludedByCli());
+			try {
+				if ((await status(workdir)) === null) {
+					await start(workdir, project, await excludedByCli());
+				}
+				const ids = await containersOf(project, true);
+				if (ids.length > 0) await docker(["update", "--restart=no", ...ids]);
+				if (reset) await supabase(workdir, ["db", "reset"], RESET_MS);
+				const connect = await status(workdir);
+				if (connect === null) throw new Error("The instance started but supabase status cannot read it.");
+				return connect;
+			} catch (error) {
+				throw error instanceof ToldFailure ? error : failureOf(messageOf(error), "");
 			}
-			const ids = await containersOf(project, true);
-			if (ids.length > 0) await docker(["update", "--restart=no", ...ids]);
-			if (reset) await supabase(workdir, ["db", "reset"], RESET_MS);
-			const connect = await status(workdir);
-			if (connect === null) throw new Error("The instance started but supabase status cannot read it.");
-			return connect;
 		},
 		stop: async (workdir, project, { keepData }) => {
-			if (await hasWorkdir(workdir)) {
+			if (await isWorkdirOf(workdir, project)) {
 				await supabase(workdir, ["stop", ...(keepData ? [] : ["--no-backup"])], STOP_MS);
 				return;
 			}
 			const containers = await containersOf(project, true);
 			if (containers.length > 0) await docker(["rm", "-f", ...containers]);
-			const volumes = keepData ? [] : linesOf(await docker(["volume", "ls", "-q", "--filter", `label=${PROJECT_LABEL}=${project}`]));
+			const labelled = (kind: "volume" | "network") => docker([kind, "ls", "-q", "--filter", `label=${PROJECT_LABEL}=${project}`]).then(linesOf);
+			const [volumes, networks] = await Promise.all([keepData ? [] : labelled("volume"), labelled("network")]);
 			if (volumes.length > 0) await docker(["volume", "rm", ...volumes]);
+			if (networks.length > 0) await docker(["network", "rm", ...networks]);
 		},
 		strays: async (held) => {
 			const listed = await docker(["ps", "-a", "--filter", `label=${PROJECT_LABEL}`, "--format", `{{.Label "${PROJECT_LABEL}"}}\t{{.State}}`]);

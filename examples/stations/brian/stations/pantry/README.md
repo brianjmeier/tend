@@ -48,11 +48,15 @@ answers the lease with the connect info.
   data goes after a day; an isolated one goes with its lease. A lease nobody
   renews for 30 minutes goes (Workers renews its standing holders every 10).
   A removal is saved as `removing` before its folder is deleted, so a pass
-  interrupted midway is finished by the next one. Folders under `instances/`
-  no record names (left by a pass that never saved) are stopped with
-  `--no-backup` and removed, ten a pass. A database whose folder is already
-  gone is taken down by its project label (containers, and its volumes unless
-  its data is kept). A failure to put a database away is told once and drawn
+  interrupted midway is finished by the next one. A pass saves its databases
+  before it starts any, so a folder no record names is never one starting.
+  Folders under `instances/` no record names (left by a pass that never
+  saved) are stopped with `--no-backup` and removed, ten a pass. The CLI
+  stops a folder only when its config names Pantry's project for it; any
+  other folder, or one already gone, is taken down by Pantry's project label
+  (containers and network, and its volumes unless its data is kept), so a
+  half-copied folder that still names its source's project never stops the
+  source's own database. A failure to put a database away is told once and drawn
   on its row, not on every pass.
 - **Strays** — Supabase stacks Pantry did not start are listed with a Stop
   press (the person's; their data stays). Nothing is stopped automatically.

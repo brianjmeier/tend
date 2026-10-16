@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 
 import type { ManagedCommandRunner } from "./managed-command";
+import { causeOf } from "./text";
 
 const WITHOUT_PROVIDER = [
   "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_VERTEX_PROJECT_ID", "VERTEX_LOCATION",
@@ -48,7 +49,7 @@ export const runClaudeCode = async (
   const didFail = result.exitCode !== 0 || (typeof response === "object" && response !== null && "is_error" in response && response.is_error === true);
   if (didFail) {
     if (isUsageLimit(`${message}\n${result.stderr}`)) return { status: "skipped", reason: "Claude Code's usage limit was reached." };
-    throw new Error(`Claude Code failed: ${message.trim().slice(0, 2_000) || `exit ${result.exitCode}`}`);
+    throw new Error(`Claude Code failed: ${causeOf(message) || `exit ${result.exitCode}`}`);
   }
   if (typeof response === "object" && response !== null && "permission_denials" in response && Array.isArray(response.permission_denials) && response.permission_denials.length > 0) {
     throw new Error("Claude Code could not complete: permission denied.");

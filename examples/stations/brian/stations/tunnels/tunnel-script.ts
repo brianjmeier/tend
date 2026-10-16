@@ -1,4 +1,5 @@
 import type { ManagedCommandResult, ManagedCommandRunner } from "./lib/managed-command";
+import { causeOf } from "./lib/text";
 import { tunnelPort, urlOf } from "./lib/tunnel-requests";
 
 export type Tunnel = { readonly port: number; readonly pid: number };
@@ -38,7 +39,7 @@ const parseTunnelList = (stdout: string): Tunnel[] =>
 const outputOf = (result: ManagedCommandResult): string => `${result.stdout}${result.stderr}`.trim();
 
 const refusal = (sentence: string, detail: string): Error =>
-	new Error(detail.length === 0 ? sentence : `${sentence} ${detail.slice(0, 2_000)}`);
+	new Error(detail.length === 0 ? sentence : `${sentence} ${causeOf(detail)}`);
 
 export const createTunnelScript = (options: TunnelScriptOptions) => {
 	const environment = scriptEnvironment(options);
@@ -70,7 +71,7 @@ export const createTunnelScript = (options: TunnelScriptOptions) => {
 	const list = async (runner: ManagedCommandRunner): Promise<Tunnel[]> => {
 		requireEnvironment();
 		const result = await runner.run(listArgv(options.script), runOptions(LIST_TIMEOUT_MS, "tunnels-list"));
-		if (result.exitCode !== 0) throw new Error(`tunnel ls exited with status ${result.exitCode}. ${result.stderr.trim().slice(0, 2_000)}`.trim());
+		if (result.exitCode !== 0) throw new Error(`tunnel ls exited with status ${result.exitCode}. ${causeOf(result.stderr)}`.trim());
 		return parseTunnelList(result.stdout);
 	};
 

@@ -1,4 +1,5 @@
 import type { ManagedCommandRunner } from "./managed-command";
+import { causeOf } from "./text";
 
 export const PORT_MIN = 1024;
 export const PORT_MAX = 65_535;
@@ -40,7 +41,7 @@ export const requestTunnel = async (
 	const checked = tunnelPort(port);
 	const result = await runner.run(requestArgv(mailbox, verb, checked), { timeoutMs: REQUEST_TIMEOUT_MS, source: `tunnel-request-${verb}` });
 	if (result.exitCode !== 0) {
-		throw new Error(`The tunnel request could not be written to the mailbox. ${result.stderr.trim().slice(0, 2_000)}`.trim());
+		throw new Error(`The tunnel request could not be written to the mailbox. ${causeOf(result.stderr)}`.trim());
 	}
 	return { verb, port: checked, url: urlOf(checked), text: requestText(verb, checked) };
 };

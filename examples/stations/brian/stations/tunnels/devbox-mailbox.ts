@@ -1,4 +1,5 @@
 import type { ManagedCommandRunner } from "./lib/managed-command";
+import { causeOf } from "./lib/text";
 import { isTunnelPort, PORT_MAX, PORT_MIN, type TunnelRequestVerb } from "./lib/tunnel-requests";
 
 export type TunnelRequest = { readonly verb: TunnelRequestVerb; readonly port: number };
@@ -33,6 +34,6 @@ const mailboxArgv = (remoteHost: string, mailbox: string): readonly string[] => 
 
 export const takeMailbox = async (runner: ManagedCommandRunner, remoteHost: string, mailbox: string): Promise<MailboxLine[]> => {
 	const result = await runner.run(mailboxArgv(remoteHost, mailbox), { timeoutMs: MAILBOX_TIMEOUT_MS, source: "tunnels-mailbox" });
-	if (result.exitCode !== 0) throw new Error(result.stderr.trim().slice(0, 500) || `ssh exited with status ${result.exitCode}.`);
+	if (result.exitCode !== 0) throw new Error(causeOf(result.stderr) || `ssh exited with status ${result.exitCode}.`);
 	return parseMailbox(result.stdout);
 };

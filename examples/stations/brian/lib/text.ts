@@ -2,11 +2,23 @@
 export const clip = (text: string, limit: number): string =>
 	text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 
-export const clipEnd = (text: string, limit: number): string =>
+const clipEnd = (text: string, limit: number): string =>
 	text.length <= limit ? text : `…${text.slice(-(limit - 1))}`;
 
 export const clipMiddle = (text: string, limit: number, head: number): string =>
 	text.length <= limit ? text : `${text.slice(0, head)}…${text.slice(-(limit - head - 1))}`;
+
+export const linesOf = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+
+const CAUSE_MAX = 800;
+const ERROR_LINE = /^(error|fatal)\b/i;
+
+export const causeOf = (output: string): string => {
+	const lines = linesOf(output);
+	const errorAt = lines.findIndex((line) => ERROR_LINE.test(line));
+	if (errorAt !== -1) return clip(lines.slice(Math.max(0, errorAt - 1)).join("\n"), CAUSE_MAX);
+	return clipEnd(lines.join("\n"), CAUSE_MAX);
+};
 
 export const listOf = (names: readonly string[]): string =>
 	names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;

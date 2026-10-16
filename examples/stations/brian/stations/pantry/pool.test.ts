@@ -21,6 +21,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	let interruptAfterRemoval = false;
 	let interrupting = false;
 	const disk = new Set<string>();
+	let unlistable: string | null = null;
 	const driver: SupabaseDriver = {
 		bringUp: async (workdir, project, { reset }) => {
 			calls.push(`up ${project}${reset ? " reset" : ""}`);
@@ -39,8 +40,10 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	let minted = 0;
 	let memoryFree = true;
 	const memoryLine: string[] = [];
+	const memoryFailures = new Set<string>();
 	const memory: Parameters<typeof createPantry>[0]["memory"] = {
 		ask: async ({ key }) => {
+			if (memoryFailures.delete(key)) throw new Error("The memory line is unreachable.");
 			if (memoryFree) return { state: "admitted" };
 			if (!memoryLine.includes(key)) memoryLine.push(key);
 			return { state: "waiting", ahead: memoryLine.indexOf(key) };
@@ -75,7 +78,10 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 			interruptAfterRemoval = false;
 		},
 		workdirOf: (id) => `/pantry/${id}`,
-		foldersOnDisk: async () => [...disk],
+		foldersOnDisk: async () => {
+			if (unlistable !== null) throw new Error(unlistable);
+			return [...disk];
+		},
 		workers: "workers",
 		settings: { ...DEFAULT_POOL_SETTINGS, ...settings },
 		newId: () => String(++minted),
@@ -112,7 +118,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const explain = (session: string, scenario: "as-listed" | "capacity-available", mode: LeaseMode = "shared") =>
 		pantry.explain({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }, leaseRequestId(mode, session), scenario);
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[]) => { for (const id of ids) disk.add(id); } };
+	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[]) => { for (const id of ids) disk.add(id); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
 };
 
 describe("explaining a lease", () => {
@@ -431,6 +437,26 @@ describe("putting away what nobody holds", () => {
 		w.failStop(null);
 		await w.pass();
 		expect(w.state().instances).toEqual([]);
+	});
+
+	test("a database is recorded before it starts, so a pass that fails after starting it never leaves it for the folder sweep", async () => {
+		const w = world();
+		await w.ask("a", "schema-1", "isolated");
+		await w.ask("b", "schema-2", "isolated");
+		w.failMemoryOnce("database 3");
+		await expect(w.pass()).rejects.toThrow("The memory line is unreachable.");
+		await w.pantry.settled();
+		await w.pass();
+		expect(w.calls.filter((call) => call.startsWith("rm ") || call.startsWith("prepare "))).toEqual(["prepare pantry-1 block 0", "prepare pantry-3 block 1"]);
+		expect(w.state().instances.map((instance) => [instance.id, instance.state])).toEqual([["1", "ready"], ["3", "ready"]]);
+	});
+
+	test("folders that cannot be listed are told once, and the pass still serves and saves", async () => {
+		const w = world();
+		w.failListing("EACCES: permission denied, scandir '/pantry'");
+		await w.ask("a", "schema-1");
+		expect(await w.granted("a")).toMatchObject({ state: "settled", result: { instance: "1" } });
+		expect(w.state().events.map((event) => event.text).filter((text) => text.startsWith("Could not list"))).toEqual(["Could not list the database folders to find ones no record names: EACCES: permission denied, scandir '/pantry'"]);
 	});
 
 	test("folders no database record names, left by a pass that never saved, are stopped and removed a few at a time", async () => {

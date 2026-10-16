@@ -1,10 +1,10 @@
 import type { Run } from "./push";
+import { linesOf } from "./lib/text";
 
 export type SquashTarget = { readonly branch: string; readonly base: string; readonly title: string; readonly body: string };
 export type Squashed = { readonly kind: "squashed"; readonly head: string } | { readonly kind: "conflict" };
 export type SquashRuns = { readonly local: Run; readonly remote: Run };
 
-const linesOf = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
 
 const messageOf = (number: number, target: SquashTarget, coAuthors: readonly string[]): string =>
 	[`${target.title} (#${number})`, target.body.trim(), coAuthors.join("\n")].filter((part) => part !== "").join("\n\n");

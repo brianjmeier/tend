@@ -2,7 +2,7 @@ import type { KitTimers } from "tend/kit";
 import { cautiousGitHubRunner, type GitHubCommandService } from "./github-service";
 import { routedGitHubRunner } from "./github-requests";
 import { isRecord } from "./decode";
-import { clip, clipEnd } from "./text";
+import { causeOf } from "./text";
 import type { Tend } from "tend";
 
 export type ManagedCommandResult = {
@@ -33,16 +33,6 @@ export interface ManagedCommandHost {
 		teardown(): void | Promise<void>;
 	}): Promise<T>;
 }
-
-const CAUSE_MAX = 800;
-const ERROR_LINE = /^(error|fatal)\b/i;
-
-export const causeOf = (stderr: string): string => {
-	const lines = stderr.split("\n").map((line) => line.trim()).filter((line) => line !== "");
-	const errorAt = lines.findIndex((line) => ERROR_LINE.test(line));
-	if (errorAt !== -1) return clip(lines.slice(Math.max(0, errorAt - 1)).join("\n"), CAUSE_MAX);
-	return clipEnd(lines.join("\n"), CAUSE_MAX);
-};
 
 export const runChecked = async (
 	runner: ManagedCommandRunner,

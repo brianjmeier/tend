@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "../lib/managed-command";
 import { answerFor } from "../lib/request-pass";
-import { connectOf, contentPathsOf, createSupabaseDriver, DEFAULT_EXCLUDED, migrationProblemOf, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
+import { connectOf, contentPathsOf, createSupabaseDriver, DEFAULT_EXCLUDED, migrationProblemOf, preflightOf, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
 
 const CONFIG = `project_id = "monorepo"
 
@@ -136,6 +136,7 @@ describe("the driver", () => {
 					return { exitCode: 0, stdout: "monorepo\trunning\nmonorepo\texited\npantry-1\trunning\nthe5322phv\trunning\n", stderr: "" };
 				}
 				if (argv[0] === "docker" && argv[1] === "volume" && argv[2] === "ls") return { exitCode: 0, stdout: "v1\nv2\n", stderr: "" };
+				if (argv[0] === "docker" && argv[1] === "network" && argv[2] === "ls") return { exitCode: 0, stdout: "n1\n", stderr: "" };
 				if (argv[0] === "docker" && argv[1] === "ps") return { exitCode: 0, stdout: "c1\nc2\n", stderr: "" };
 				return { exitCode: 0, stdout: "", stderr: "" };
 			},
@@ -151,8 +152,8 @@ describe("the driver", () => {
 		expect(calls).toEqual([
 			"supabase status -o json --workdir /pantry/1",
 			"supabase --version",
-			"supabase start -x studio,postgres-meta,mailpit,logflare,vector,imgproxy --workdir /pantry/1",
 			"docker logs --follow --tail 400 supabase_db_pantry-1",
+			"supabase start -x studio,postgres-meta,mailpit,logflare,vector,imgproxy --workdir /pantry/1",
 			"docker ps -a -q --filter label=com.supabase.cli.project=pantry-1",
 			"docker update --restart=no c1 c2",
 			"supabase status -o json --workdir /pantry/1",
@@ -216,6 +217,54 @@ describe("the driver", () => {
 		expect(calls).toContain("docker logs --follow --tail 400 supabase_db_pantry-1");
 	});
 
+	test("a database whose logs end just after the CLI gives up is still heard, and the log follower is stopped once it is", async () => {
+		const FATAL = "2026-10-16 01:50:01.000 UTC [1] FATAL:  could not map anonymous shared memory: Cannot allocate memory";
+		let endLogs = (): void => {};
+		const waits: number[] = [];
+		const following: AbortSignal[] = [];
+		const runner: ManagedCommandRunner = {
+			run: async (argv, options) => {
+				if (argv[1] === "--version") return { exitCode: 0, stdout: "2.109.1\n", stderr: "" };
+				if (argv[1] === "status") return { exitCode: 1, stdout: "", stderr: "not running" };
+				if (argv[1] === "start") return { exitCode: 1, stdout: "", stderr: "supabase_db_pantry-1 container is not running: exited" };
+				if (argv[1] === "logs") {
+					following.push(options!.signal!);
+					return new Promise((resolve, reject) => {
+						options!.signal!.addEventListener("abort", () => reject(new Error("docker was cancelled.")));
+						endLogs = () => resolve({ exitCode: 0, stdout: "", stderr: FATAL });
+					});
+				}
+				return { exitCode: 0, stdout: "", stderr: "" };
+			},
+		};
+		const wait = (ms: number, signal?: AbortSignal) => {
+			waits.push(ms);
+			endLogs();
+			return new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
+		};
+		const driver = createSupabaseDriver(runner, { cli: "supabase", exclude: DEFAULT_EXCLUDED, wait });
+		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false }).then(() => "", (error: Error) => error.message);
+		expect(failure).toStartWith(`The database said: ${FATAL}`);
+		expect(waits).toEqual([2_000]);
+		expect(following.every((signal) => signal.aborted)).toBe(true);
+	});
+
+	test("a reset or a pin that fails after the start says whose trouble it is too", async () => {
+		const failing = (step: string, stderr: string): ManagedCommandRunner => ({
+			run: async (argv) => {
+				if (argv.join(" ").includes(step)) return { exitCode: 1, stdout: "", stderr };
+				if (argv[1] === "status") return { exitCode: 0, stdout: STATUS, stderr: "" };
+				return { exitCode: 0, stdout: argv[1] === "ps" ? "c1\n" : "", stderr: "" };
+			},
+		});
+		const told = (runner: ManagedCommandRunner) => createSupabaseDriver(runner, { cli: "supabase", exclude: DEFAULT_EXCLUDED, wait: async () => {} })
+			.bringUp("/pantry/1", "pantry-1", { reset: true }).then(() => "", (error: Error) => error.message);
+		const reset = await told(failing("db reset", "Applying migration 20261014030926_a.sql...\nERROR: column \"x\" does not exist (SQLSTATE 42703)"));
+		expect(reset).toStartWith("supabase exited with status 1. Applying migration 20261014030926_a.sql...\nERROR: column \"x\" does not exist (SQLSTATE 42703)");
+		expect(reset).toEndWith("Your source is broken: fix it, then ask again; asking again without a fix fails the same way.");
+		expect(await told(failing("update", "Error response from daemon: Cannot connect to the Docker daemon"))).toEndWith("This is Pantry's trouble, not your source's: ask again, and report it if it repeats.");
+	});
+
 	test("a start that fails without an ERROR line tells the CLI's last words", async () => {
 		const { driver } = fake({ ...QUIET, status: [1], startFailure: ["Using workdir /pantry/1", ...PULLED, "supabase start is already running.", "supabase_db_pantry-1 container is not running: exited", RERUN].join("\n") });
 		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false }).then(() => null, (error: Error) => error.message);
@@ -231,27 +280,47 @@ describe("the driver", () => {
 		expect(migrationProblemOf(["20261001000000_init.sql", "20261002000000_next.sql"])).toBeNull();
 	});
 
+	test("the preflight reads the migrations of the supabase directory a Worker names, and passes its seed and notes", async () => {
+		const broken = await supabaseDir({ "migrations/20261014030926_a.sql": "", "migrations/20261014030926_b.sql": "", "seed.sql": "" });
+		expect(await preflightOf(broken)).toStartWith("supabase/migrations has more than one migration with version 20261014030926: 20261014030926_a.sql and 20261014030926_b.sql.");
+		expect(await preflightOf(await supabaseDir({ "migrations/20261014030926_a.sql": "", "migrations/README.md": "", "seed.sql": "" }))).toBeNull();
+		expect(await preflightOf(await supabaseDir())).toBeNull();
+	});
+
 	test("stopping keeps the data unless told otherwise", async () => {
 		const { calls, driver } = fake(QUIET);
-		const kept = join(await supabaseDir(), "..");
-		const dropped = join(await supabaseDir(), "..");
+		const kept = join(await supabaseDir({}, rewriteConfig(CONFIG, "pantry-1", 1)), "..");
+		const dropped = join(await supabaseDir({}, rewriteConfig(CONFIG, "pantry-2", 2)), "..");
 		await driver.stop(kept, "pantry-1", { keepData: true });
 		await driver.stop(dropped, "pantry-2", { keepData: false });
 		expect(calls).toEqual([`supabase stop --workdir ${kept}`, `supabase stop --no-backup --workdir ${dropped}`]);
 	});
 
-	test("an instance whose workdir is gone is taken down by its project's label: containers always, volumes unless its data is kept", async () => {
+	test("an instance whose workdir is gone is taken down by its project's label: containers and network always, volumes unless its data is kept", async () => {
 		const { calls, driver } = fake(QUIET);
 		await driver.stop("/pantry/gone", "pantry-gone", { keepData: true });
 		await driver.stop("/pantry/gone", "pantry-gone", { keepData: false });
 		expect(calls).toEqual([
 			"docker ps -a -q --filter label=com.supabase.cli.project=pantry-gone",
 			"docker rm -f c1 c2",
+			"docker network ls -q --filter label=com.supabase.cli.project=pantry-gone",
+			"docker network rm n1",
 			"docker ps -a -q --filter label=com.supabase.cli.project=pantry-gone",
 			"docker rm -f c1 c2",
 			"docker volume ls -q --filter label=com.supabase.cli.project=pantry-gone",
+			"docker network ls -q --filter label=com.supabase.cli.project=pantry-gone",
 			"docker volume rm v1 v2",
+			"docker network rm n1",
 		]);
+	});
+
+	test("a folder whose config still names its source's project is taken down by Pantry's label, never by the CLI, so the source's own database stays", async () => {
+		const { calls, driver } = fake(QUIET);
+		const halfPrepared = join(await supabaseDir(), "..");
+		await driver.stop(halfPrepared, "pantry-7", { keepData: false });
+		expect(calls.some((call) => call.startsWith("supabase"))).toBe(false);
+		expect(calls.every((call) => !call.includes("monorepo"))).toBe(true);
+		expect(calls).toContain("docker volume ls -q --filter label=com.supabase.cli.project=pantry-7");
 	});
 
 	test("strays are the projects Pantry does not hold, counted; Stop stops their running containers and nothing else", async () => {

@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 
 import type { ManagedCommandOptions } from "./lib/managed-command";
 import { createTunnelsController } from "./controller";
+import { takeMailbox } from "./devbox-mailbox";
+import { requestTunnel } from "./lib/tunnel-requests";
 import { sshUserOf } from "./ssh-config";
 import { scriptEnvironment } from "./tunnel-script";
 
@@ -38,4 +40,15 @@ test("list, open and close run the script bare, its two variables in the run's e
 	expect(runs[0]!.options?.env).toBeUndefined();
 	const unknown = createTunnelsController({ script: "/bin/tunnel", remoteHost: "dev-example", mailbox: "m", env: {}, now: () => 0 });
 	await expect(unknown.list(runner)).rejects.toThrow("WORK_USER must be known for the tunnel script");
+});
+
+test("a failing script or mailbox tells its error line, however much it printed before it", async () => {
+	const chatter = Array.from({ length: 200 }, (_, index) => `debug1: step ${index}`).join("\n");
+	const failing = { run: async () => ({ exitCode: 255, stdout: "", stderr: `${chatter}\nERROR: (gcloud.compute.start-iap-tunnel) Error while connecting [4033: 'not authorized'].` }) };
+	const tunnels = createTunnelsController({ script: "/bin/tunnel", remoteHost: "dev-example", remoteUser: "brian_theoai_ai", mailbox: "m", env: {}, now: () => 0 });
+	const told = (work: Promise<unknown>) => work.then(() => "", (error: Error) => error.message);
+	for (const failure of [await told(tunnels.list(failing)), await told(tunnels.open(failing, 3000)), await told(takeMailbox(failing, "dev-example", "m")), await told(requestTunnel(failing, "open", 3000))]) {
+		expect(failure).toContain("ERROR: (gcloud.compute.start-iap-tunnel) Error while connecting [4033: 'not authorized'].");
+		expect(failure).not.toContain("step 0");
+	}
 });
