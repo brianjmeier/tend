@@ -3,7 +3,7 @@ import { assignmentWords } from "./briefs"
 import { withAsks } from "./asks"
 import { withConversations } from "./conversation"
 import { lanes, settle, type Io } from "./lanes"
-import { asSeenBy, digestOf, doesOwnSessions, fresh, pressed, type Said } from "./lib/lanes/lane"
+import { asSeenBy, doesOwnSessions, fresh, pressed, type Said } from "./lib/lanes/lane"
 import { isUnresolvedEffect, manualEffectId, sessionsOf } from "./lib/lanes/memory"
 import { makeLaneStore, type Acting, type Effect, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
@@ -190,7 +190,7 @@ export const makeStore = (outer: Io) => {
 
   const tellProposer = async (id: string, draft: Pick<Proposal, "kind" | "by">, words: string) => {
     const session = draft.by === undefined || draft.kind === "spec" || !lanes.some((lane) => lane.name === draft.by && doesOwnSessions(lane)) ? undefined : core.memoryOf(id).sessions[draft.by]
-    if (session !== undefined) await io.workers.send(session, words, ["brief"], `proposer-${session.id}-${session.startedAt}-${digestOf(words)}`)
+    if (session !== undefined) await io.workers.send(session, words, ["brief"], `proposer-${session.id}-${session.startedAt}`)
   }
 
   const restack = (id: string) => core.amend(id, (s) => ({ ...s, stacked: io.stacks.of(id) }))

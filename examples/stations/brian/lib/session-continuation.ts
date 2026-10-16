@@ -13,10 +13,10 @@ export type MessageDelivery = "queue" | "steer";
 
 export const promptSessionContinuation = async (
 	sessions: SessionReviver & {
-		prompt(input: { id: string; message: string; delivery: MessageDelivery; recall: string | null }): Promise<unknown>;
+		prompt(input: { id: string; message: string; delivery: MessageDelivery; recall: string | null; requestId: string }): Promise<unknown>;
 	},
-	input: Continuation & { revive: boolean; message: string; delivery: MessageDelivery; recall: string | null },
+	input: Continuation & { revive: boolean; message: string; delivery: MessageDelivery; recall: string | null; requestId: string },
 ): Promise<void> => {
 	if (input.revive) await sessions.revive(input.id, { then: "words" });
-	await sessions.prompt({ id: input.id, message: input.message, delivery: input.delivery, recall: input.recall });
+	await sessions.prompt({ id: input.id, message: input.message, delivery: input.delivery, recall: input.recall, requestId: input.requestId });
 };

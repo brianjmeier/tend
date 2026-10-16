@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 
 import type { ProvidedSession } from "./find-or-create-session";
 import type { Said } from "./lanes/lane";
@@ -34,14 +35,18 @@ type RelayingSessions = ContinuationSessions & {
 	relay(input: { id: string; body: string; delivery: "queue"; requestId: string; said: { kind: "agent"; session: string } }): Promise<unknown>;
 };
 
-/** `requestId` keys the mail when the session takes the words as mail. */
-export const continueSession = (sessions: ContinuationSessions, session: Pick<Session, "id" | "running">, body: string, tags: string[], requestId: string): Promise<void> =>
-	session.running
-		? promptSessionContinuation(sessions, { id: session.id, message: body, revive: false, delivery: "queue", recall: null })
-		: sendSessionContinuation(sessions, { id: session.id, body, tags, requestId });
+/** `requestId` names one logical send: a retry of it with the same words is
+ *  heard once, as mail or as a prompt; other words under it are a send of
+ *  their own, never a refused retry. */
+export const continueSession = (sessions: ContinuationSessions, session: Pick<Session, "id" | "running">, body: string, tags: string[], requestId: string): Promise<void> => {
+	const sendId = `${requestId}-${createHash("sha256").update(body).digest("hex").slice(0, 16)}`;
+	return session.running
+		? promptSessionContinuation(sessions, { id: session.id, message: body, revive: false, delivery: "queue", recall: null, requestId: sendId })
+		: sendSessionContinuation(sessions, { id: session.id, body, tags, requestId: sendId });
+};
 
 export const relaySaid = async (sessions: RelayingSessions, session: { id: string; isAlive: boolean }, said: Said, requestId: string): Promise<void> => {
-	if (said.by === "user") return promptSessionContinuation(sessions, { id: session.id, message: said.text, revive: !session.isAlive, delivery: "queue", recall: said.text });
+	if (said.by === "user") return promptSessionContinuation(sessions, { id: session.id, message: said.text, revive: !session.isAlive, delivery: "queue", recall: said.text, requestId });
 	if (said.by === "station") return sendSessionContinuation(sessions, { id: session.id, body: said.text, tags: [], requestId });
 	await sessions.relay({ id: session.id, body: said.text, delivery: "queue", requestId, said: { kind: "agent", session: said.callsign } });
 };

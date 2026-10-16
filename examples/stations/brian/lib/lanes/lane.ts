@@ -1,5 +1,4 @@
 
-import { createHash } from "node:crypto"
 import { asReadBy, hasGivenUp, unheardBy, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, isStopping, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
 import { doesPass, rule, wait, type Rule, type Skip } from "../rules-engine/rules"
 import type { Execution } from "./bridge"
@@ -17,8 +16,8 @@ export const othersWords = (said: Said | null): string | null => {
 
 export type Workers = {
   findOrCreate: (remembered: Session | null, input: { goal: string; branch: string; refs?: Ref[]; model?: string; thinkingLevel?: string; checkout?: string }) => Promise<{ session: Session; isNew: boolean }>
-  /** `requestId` names this one logical send: a retry of it reuses the id and
-   *  goes once; a different send never shares it. */
+  /** `requestId` names this one logical send: a retry of it with the same
+   *  words goes once; a different send never shares it. */
   send: (session: Session, body: string, tags: string[], requestId: string) => Promise<void>
   relay: (session: Session, said: Said) => Promise<void>
   stop: (session: Session) => Promise<void>
@@ -26,9 +25,6 @@ export type Workers = {
   abort?: (session: Session) => Promise<void>
   compact?: (session: Session) => Promise<void>
 }
-
-/** A short fingerprint of words, for a send key that must differ when the words do. */
-export const digestOf = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 16)
 
 export type LaneIo<R> = {
   settings: { me: string; capacity: number; statePath: string }
@@ -112,7 +108,7 @@ export const startWorker = async <S extends Remembered<D, L, C>, D = DraftOf<S>,
   const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch, refs, ...launch })
   if (!isNew) {
     await compactIfCold(io, session, compactAfterIdleMs)
-    await io.workers.send(session, brief, ["brief"], `brief-${session.id}-${wake.session?.startedAt ?? 0}-${digestOf(brief)}`)
+    await io.workers.send(session, brief, ["brief"], `brief-${session.id}-${session.startedAt}`)
   }
   const relayed = unheardBy(subject.memory, session.id, personsWords(instruction))
   if (relayed !== null) await io.workers.relay(session, relayed)
