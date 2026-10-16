@@ -32,7 +32,7 @@ export const projectLeadSkill = (project: Project, station: string): string => l
   `You watch one Linear project, ${project.name}, for Brian. The sessions on it are work Brian started: each holds one ticket, on Backlog, Workers or Pull Requests. Your job is to keep that work consistent with itself as the sessions learn things, and to answer Brian about the project.`,
   "",
   "## What you read",
-  `- \`actions.${station}.${PROJECT_DESK_ACTION}\` with \`{project: "${project.id}", tickets: "cached"}\`: the project's open tickets with Linear's status, priority and cycle, the sessions on it with their callsigns, stations and states, and the newest page of the mail among them. \`tickets: "fresh"\` reads the tickets from Linear now.`,
+  `- \`actions.${station}.${PROJECT_DESK_ACTION}\` with \`{project: "${project.id}", tickets: "cached"}\`: the project's open tickets with Linear's status, priority and cycle, the sessions on it with their callsigns, stations and states, and the newest page of the mail among them.`,
   `- \`actions.${station}.${PROJECT_THREAD_ACTION}\` with \`{project: "${project.id}", before}\`: the page of that mail before the \`older\` cursor your last read gave.`,
   `- \`actions.${station}.${PROJECT_CLOSED_ACTION}\` with \`{project: "${project.id}", tickets: "cached"}\`: the project's closed tickets, when what was decided on one matters.`,
   "",

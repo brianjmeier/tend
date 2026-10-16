@@ -1906,6 +1906,22 @@ test("Read again asks the source for the project's tickets now, past the five mi
   expect(f.deskAsked).toHaveLength(3)
 })
 
+test("only the person reads a project's tickets from the source now: an agent on the project asking fresh is served what Backlog read in the last five minutes", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-3", title: "Shipped digest", status: "done" }])
+  await f.loop()
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
+  await f.invoke("projectDesk", { project: "p1", tickets: "cached" }, agentCaller("w-builder"))
+  await f.invoke("projectClosed", { project: "p1", tickets: "cached" }, agentCaller("w-builder"))
+  for (let reads = 0; reads < 5; reads += 1) {
+    await f.invoke("projectDesk", { project: "p1", tickets: "fresh" }, agentCaller("w-builder"))
+    await f.invoke("projectClosed", { project: "p1", tickets: "fresh" }, agentCaller("w-builder"))
+  }
+  expect(f.deskAsked).toEqual([{ project: "p1", standing: "open" }, { project: "p1", standing: "closed" }])
+  await f.invoke("projectDesk", { project: "p1", tickets: "fresh" })
+  await f.invoke("projectClosed", { project: "p1", tickets: "fresh" })
+  expect(f.deskAsked).toHaveLength(4)
+})
+
 test("an agent off the project is refused its closed tickets as it is the desk", async () => {
   const f = await fixture()
   await f.loop()

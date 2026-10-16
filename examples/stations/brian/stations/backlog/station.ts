@@ -128,6 +128,9 @@ const wordsOf = (input: unknown): string | null => (isRecord(input) && isString(
 const titleOf = (input: unknown): string => (isRecord(input) && isString(input.title) ? input.title : "")
 const conversationTicketOf = (ticket: Ticket): ConversationTicket => ({ id: ticket.id, title: ticket.title, body: ticket.body, url: ticket.url, project: ticket.project })
 const sessionIdOf = (caller: ActionProps["caller"]): string | null => (caller.kind === "agent" ? caller.sessionId : null)
+/** How a desk read takes a project's tickets: the person may ask the source
+ *  now; an agent is served what Backlog read in the last five minutes. */
+const ticketReadFor = (caller: ActionProps["caller"], asked: TicketRead): TicketRead => (caller.kind === "user" ? asked : "cached")
 const RESTING: readonly string[] = ["idle", "waiting"]
 const restingOf = (sessions: StationProps["sessions"]): ReadonlySet<string> => new Set(sessions.flatMap((session) => (session.conversation !== undefined && RESTING.includes(session.conversation.status) ? [session.id] : [])))
 
@@ -753,9 +756,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         run: ticketNote,
       },
       [PROJECT_DESK_ACTION]: {
-        description: "Read one project's desk: its open tickets from the source in the source's order, as Backlog read them in the last five minutes or read now (`tickets`), the sessions carrying its project ref, and the newest page of the mail among them. An agent reads only a project it is on, as the project's lead is. Nothing is started.",
+        description: "Read one project's desk: its open tickets from the source in the source's order, as Backlog read them in the last five minutes (an agent's read always), or read now when the person asks `tickets: fresh`, the sessions carrying its project ref, and the newest page of the mail among them. An agent reads only a project it is on, as the project's lead is. Nothing is started.",
         input: projectDeskInput, access: "all",
-        run: (tend, input: InferActionInput<typeof projectDeskInput>, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => readProjectDesk(deskIoOf(await storeOf(), tend as BacklogTend), input.project, ctx.caller, input.tickets as TicketRead)),
+        run: (tend, input: InferActionInput<typeof projectDeskInput>, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => readProjectDesk(deskIoOf(await storeOf(), tend as BacklogTend), input.project, ctx.caller, ticketReadFor(ctx.caller, input.tickets as TicketRead))),
       },
       [PROJECT_THREAD_ACTION]: {
         description: "Read the page of a project's thread before the cursor a desk read answered.",
@@ -765,7 +768,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       [PROJECT_CLOSED_ACTION]: {
         description: "Read one project's closed tickets from the source, in the source's order, for a reader the desk admits.",
         input: projectDeskInput, access: "all",
-        run: (tend, input: InferActionInput<typeof projectDeskInput>, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => readClosedTickets(deskIoOf(await storeOf(), tend as BacklogTend), input.project, ctx.caller, input.tickets as TicketRead)),
+        run: (tend, input: InferActionInput<typeof projectDeskInput>, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => readClosedTickets(deskIoOf(await storeOf(), tend as BacklogTend), input.project, ctx.caller, ticketReadFor(ctx.caller, input.tickets as TicketRead))),
       },
       [PROJECT_LEAD_ACTION]: {
         description: "The person's words to a project's lead, as his own turn, and his alone: no agent asks it through Backlog; a resting lead wakes to hear them, and with none standing Backlog opens the project's one lead first. The lead reads the project, tells the sessions on it what changes their tickets, and leaves ticket notes; it starts nothing.",

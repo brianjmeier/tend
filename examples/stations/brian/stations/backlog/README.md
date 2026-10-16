@@ -203,7 +203,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   minutes, by its injected clock, shared by every desk open on it
   (`desk-tickets.ts`), so a desk reading every 30 seconds asks the source at
   most once in five minutes. A read names `tickets: "cached" | "fresh"`:
-  the desk's Read again asks `fresh`, and a ticket Backlog creates or
+  the desk's Read again asks `fresh`, honoured only when the person asks
+  (an agent's read, the lead's too, is served cached; the station decides
+  from the verified caller), and a ticket Backlog creates or
   updates through its source drops every held list. An
   agent granted them reads only a project whose ref it carries, as
   `sessions.peers` would let it, or the project it leads.
