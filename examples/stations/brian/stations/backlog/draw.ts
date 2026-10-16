@@ -39,7 +39,7 @@ export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLik
   const index = projectIndexOfTickets(known, read.flatMap((row) => (row.project === null ? [] : [[row.id, row.project] as const])))
   const rows = read.map((row) => {
     const refs = wornOnce([...row.refs, ...world.refsOf(row.sessions.start?.id ?? null)])
-    return { ...row, refs, project: projectFiled(index, { refs, ticket: row.id }) }
+    return { ...row, refs, project: row.project ?? projectFiled(index, { refs, ticket: null }) }
   })
   const selected = filters.selected()
   const saved = filters.saved()

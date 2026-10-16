@@ -201,11 +201,36 @@ describe("stampTickets", () => {
 		expect(await stamp([
 			{ id: "bare", identityRevision: 0, displayName: "Fix THE-1 by hand" },
 			{ id: "pr", identityRevision: 0, displayName: "PR", refs: [{ kind: "pr", id: "#12" }] },
-			{ id: "worn", identityRevision: 0, displayName: "Worn", refs: [ticketRefOf("THE-1", "backlog"), { kind: "project", id: "p-inbox" }] },
+			{ id: "worn", identityRevision: 0, displayName: "Worn", refs: [ticketRefOf("THE-3", "backlog"), { kind: "project", id: "p-inbox" }] },
 			{ id: "lead", identityRevision: 0, displayName: "Lead", refs: [...createLead({ station: "desk", name: "Desk lead", ref: "desk-lead", actions: [], skill: "" }).refs(), { kind: "ticket", id: "THE-1" }] },
 			{ id: "project-lead", identityRevision: 0, displayName: "Lead · Inbox", refs: [...projectLeadRefsOf({ id: "p-inbox" }, "backlog"), { kind: "ticket", id: "THE-1" }] },
 			{ id: "bare-project-lead", identityRevision: 0, displayName: "Lead · Inbox", refs: [...projectLeadRefsOf({ id: "p-inbox" }, "backlog")] },
 		])).toEqual([]);
+	});
+
+	test("a session whose ticket moved to another project in Linear follows it: it wears the ticket's project now, not the one it wore, every other ref kept", async () => {
+		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
+		const pr = { kind: "pr", id: "#12" };
+		expect(await stamp([{ id: "moved", identityRevision: 3, displayName: "Moved", refs: [ticketRefOf("THE-1", "backlog"), inbox, pr] }])).toEqual([{ id: "moved", identity: { displayName: "Moved", subtitle: null, refs: [ticketRefOf("THE-1", "backlog"), pr, NAMER], expectedIdentityRevision: 3 } }]);
+	});
+
+	test("a ticket the index names no project for leaves the project a session wears", async () => {
+		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
+		expect(await stamp([{ id: "unknown", identityRevision: 0, displayName: "Unknown", refs: [ticketRefOf("THE-99", "backlog"), inbox] }])).toEqual([]);
+	});
+
+	test("a project's lead on a ticket of another project is never moved", async () => {
+		expect(await stamp([{ id: "lead", identityRevision: 0, displayName: "Lead · Inbox", refs: [...projectLeadRefsOf({ id: "p-inbox" }, "backlog"), ticketRefOf("THE-1", "backlog")] }])).toEqual([]);
+	});
+
+	test("the stamp is a function of the identity it lands on: a rename racing it keeps its refs, and the moved project is swapped all the same", async () => {
+		const { kit, sessions, refused } = racing();
+		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
+		const pr = { kind: "pr", id: "#12", target: { station: "prs", desk: "12" } };
+		const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [ticketRefOf("THE-1", "backlog"), inbox], conversation: { prompt: "go" } });
+		await Promise.all([renameSession(sessions, id, wearing(pr)), stampTickets(sessions, kit.props(), index, "backlog", NO_OTHER_TICKET)]);
+		expect(refused).toEqual([id]);
+		expect(new Set(kit.props()[0]!.refs)).toEqual(new Set([ticketRefOf("THE-1", "backlog"), pr, NAMER]));
 	});
 
 	test("a rename the daemon refuses leaves the others stamped", async () => {

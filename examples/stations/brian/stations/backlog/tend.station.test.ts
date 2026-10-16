@@ -776,7 +776,7 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
 })
 
 
-test("a started ticket files under the project its builder's session wears; an unstarted one under the project its ticket names", async () => {
+test("a started ticket files under the project Linear names for it now, though its builder's session still wears the project the ticket left", async () => {
   const state = temp("tend-backlog-state-")
   const daemon = requestTestKit({ stations: ["backlog", "workers"] })
   let entries: RosterEntry[] = []
@@ -803,8 +803,8 @@ test("a started ticket files under the project its builder's session wears; an u
   })
   await station.loop!.run(tend, ctx())
   const drawn = draws.at(-1)!
-  expect(drawn.rows.map((row) => [row.id, row.project?.name ?? null])).toEqual([["THE-1", "Shipped"], ["THE-2", "Deadlines"]])
-  expect(drawn.projects).toEqual([{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }])
+  expect(drawn.rows.map((row) => [row.id, row.project?.name ?? null])).toEqual([["THE-1", "Deadlines"], ["THE-2", "Deadlines"]])
+  expect(drawn.projects).toEqual([{ id: "p1", name: "Deadlines" }])
 })
 
 const conversationOf = (f: Awaited<ReturnType<typeof fixture>>, id: string) => f.kit.conversations.find((conversation) => conversation.id === id)!
@@ -1359,6 +1359,15 @@ test("a session on Backlog's board whose ticket ref a project holds wears it on 
   await f.loop()
   expect(f.kit.get(late.id).refs).toEqual([AT_BACKLOG("THE-80"), { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }])
   expect(f.kit.get(loose.id).refs).toEqual([AT_BACKLOG("THE-2")])
+})
+
+test("a session whose ticket moved to another project in Linear wears the new project on the next pass, not the old, and the ticket's row files under the new one", async () => {
+  const f = await fixture()
+  const SHIPPED = { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }
+  const moved = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-1", refs: [AT_BACKLOG("THE-1"), SHIPPED], conversation: {} })
+  await f.loop()
+  expect(f.kit.get(moved.id).refs).toEqual([AT_BACKLOG("THE-1"), DEADLINES])
+  expect(f.lastDraw().rows.map((row) => [row.id, row.project?.name ?? null])).toEqual([["THE-1", "Deadlines"]])
 })
 
 const SENDER = agentCaller("s-sender")

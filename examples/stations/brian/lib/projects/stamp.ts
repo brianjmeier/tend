@@ -21,10 +21,10 @@ const wearingWork =
 	(identity) => ({ ...identity, refs: wornOnTicket(identity.refs, ticketOfRefs(identity.refs) ?? ticket, index, backlog) });
 
 /** Each session on a ticket — its ticket ref's, else `otherTicketOf`'s —
- *  is renamed to wear the ticket's ref pointing at Backlog and, when it
- *  wears no project yet, the project the ticket belongs to, every ref kept,
- *  over whatever another rename landed meanwhile. A lead is never stamped;
- *  a refused rename waits for the next pass. */
+ *  is renamed to wear the ticket's ref pointing at Backlog and the project
+ *  the ticket belongs to now, in place of one it left, every other ref
+ *  kept, over whatever another rename landed meanwhile. A lead is never
+ *  stamped; a refused rename waits for the next pass. */
 export const stampTickets = async <S extends Worn>(sessions: Renaming, onBoard: readonly S[], index: ProjectIndex, backlog: string, otherTicketOf: (session: S) => TicketKey | null): Promise<void> => {
 	for (const { session, ticket } of ticketsToWear(onBoard, index, backlog, otherTicketOf)) await quietly(renameSession(sessions, session.id, wearingWork(ticket, index, backlog)));
 };
