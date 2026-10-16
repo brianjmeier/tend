@@ -18,8 +18,10 @@ export type LandingIo = {
 const TEST_TIMEOUT_MS = 10 * 60_000
 const GIT_TIMEOUT_MS = 60_000
 const SUBJECT = 72
+const TEST_OUTPUT_TAIL = 4_000
 
 const outputOf = (result: ManagedCommandResult): string => causeOf(`${result.stdout}${result.stderr}`)
+const testTailOf = (result: ManagedCommandResult): string => `${result.stdout}${result.stderr}`.trim().slice(-TEST_OUTPUT_TAIL)
 
 export const changeOf = (fix: Fix, summary: string, callsign: string): StationChangeMessage => {
   return {
@@ -123,7 +125,7 @@ export const landFixFrom = async (io: LandingIo, setup: Setup, fix: Fix, clone: 
   await liveIsMain(live, target)
   const based = await cloneOnMain(checkoutAt(io, root), target)
   const tested = await io.run(["bun", "test", target], { cwd: root, timeoutMs: TEST_TIMEOUT_MS, source: "upkeep.fix-tests" })
-  if (tested.exitCode !== 0) throw new Error(`bun test ${target} failed in your clone, so nothing landed:\n${outputOf(tested)}`)
+  if (tested.exitCode !== 0) throw new Error(`bun test ${target} failed in your clone, so nothing landed:\n${testTailOf(tested)}`)
   const parent = await liveAtOrigin(live, target)
   await liveIsMain(live, target)
   if (await treeOf(live, parent, target) !== based) originChanged(target)

@@ -499,12 +499,23 @@ test("landFix refuses while the station's tests fail in the fixer's clone, and l
   f.health([], [stoppedPrs])
   const { session } = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
   f.answers.set("bun test", { exitCode: 1, stdout: "(fail) reads the head\n 1 fail", stderr: "" })
-  await expect(f.invoke("landFix", { summary: "Guard the head" }, f.as(session))).rejects.toThrow("bun test contexts/prs failed in your clone, so nothing landed:\n(fail) reads the head\n1 fail")
+  await expect(f.invoke("landFix", { summary: "Guard the head" }, f.as(session))).rejects.toThrow("bun test contexts/prs failed in your clone, so nothing landed:\n(fail) reads the head\n 1 fail")
   const tested = f.ran.find((call) => call.argv[0] === "bun")!
   expect(tested).toEqual({ argv: ["bun", "test", "contexts/prs"], cwd: expect.stringMatching(/^\/work\/.+\/brian-setup\/tend$/) })
   expect(f.ran.filter((call) => ["fetch", "rev-list", "add", "commit", "push"].includes(call.argv[1]!) && call.cwd === "/setup/brian-setup/tend")).toEqual([])
   expect(f.loads).toEqual([])
   expect(f.row("F-1")?.phase).toBe("fixing")
+})
+
+test("a refusal for failing tests carries the end of the run, so the fixer reads every failure it names and the count", async () => {
+  const f = fixture()
+  f.health([], [stoppedPrs])
+  const { session } = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
+  const failures = Array.from({ length: 12 }, (_, index) => `error: expect(received).toBe(expected)\n\nExpected: ${index}\nReceived: undefined\n\n      at queue.test.ts:${index + 1}:3\n(fail) case ${index}`)
+  f.answers.set("bun test", { exitCode: 1, stdout: `${failures.join("\n")}\n 0 pass\n 12 fail`, stderr: "" })
+  const refusal = await f.invoke("landFix", { summary: "Guard the head" }, f.as(session)).then(() => "", (error: Error) => error.message)
+  expect(refusal).toContain("(fail) case 11")
+  expect(refusal).toContain("12 fail")
 })
 
 test("landFix loads the clone's station through the guarded replace, then commits only that station's files in the live checkout and pushes main", async () => {
