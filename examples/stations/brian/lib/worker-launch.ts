@@ -448,6 +448,7 @@ export const createWorkerLaunches = ({
 			: { prompt: entry.goal }),
 		...(modelRoute === undefined ? {} : { model: parseModelRoute(modelRoute) ?? { modelId: modelRoute } }),
 		...(launch.thinkingLevel === undefined ? {} : { thinkingLevel: launch.thinkingLevel }),
+		release: entry.provisional === true ? "never" : "idle",
 	});
 
 	const recordedFailure = async (

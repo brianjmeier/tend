@@ -1181,6 +1181,7 @@ test("New worker: prestart starts an unlisted, briefless draft off the rows; the
   await launched
   const lane = f.kit.conversations.at(-1)!
   expect(lane.unlisted).toBe(true)
+  expect(lane.release).toBe("never")
   expect(lane.displayName).toBe(`worker:${answer.slot} · New worker`)
   expect(lane.details.prompt).toBeUndefined()
   const drawn = f.draws.at(-1)!
@@ -1192,6 +1193,7 @@ test("New worker: prestart starts an unlisted, briefless draft off the rows; the
 
   await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the focus ring" })
   expect(lane.unlisted).toBeUndefined()
+  expect(lane.release).toBe("idle")
   expect(lane.displayName).toBe(`worker:${answer.slot} · Fix the focus ring`)
   expect(lane.prompts).toEqual([{ message: "Fix the focus ring", delivery: "queue", recall: "Fix the focus ring" }])
   const locked = (await f.roster.entries()).find((entry) => entry.slot === answer.slot)!
