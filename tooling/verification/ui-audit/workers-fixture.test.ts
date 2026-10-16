@@ -10,7 +10,7 @@ test("Workers fixture preserves session boards across rest/revive", async () => 
     await world.host.tick()
     expect(world.writer.current().stations.map(station => station.id)).toEqual(["workers"])
     expect(world.writer.current().stations[0]!.conditions).toEqual([])
-    const { id } = await expectOk(world, "sessions.spawn", { stationId: "workers", displayName: "Pair on a private fixture file", conversation: { prompt: "Deterministic QA fixture is ready.", cwd: fixture.workspace } })
+    const { id } = await expectOk(world, "sessions.spawn", { stationId: "workers", displayName: "Pair on a private fixture file", conversation: { keepAlive: false, prompt: "Deterministic QA fixture is ready.", cwd: fixture.workspace } })
     await until("deterministic protocol peer to settle", async () => (await expectOk(world, "sessions.transcript", { id })).status === "idle" ? true : undefined)
     await expectOk(world, "board.patch", { session: id, board: "qa-board", create: true, ops: [{ op: "add", shape: { id: "qa-card", kind: "rect", x: 80, y: 60, w: 240, h: 100, text: "Keep the local result visible" } }] })
     await expectOk(world, "actions.workers.replyToWorker", { workerId: id, text: "Fixture follow-up" })

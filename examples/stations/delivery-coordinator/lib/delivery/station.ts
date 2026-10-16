@@ -171,7 +171,7 @@ export const deliveryStation = (options: DeliveryOptions, files: DeliveryFiles) 
                 spawned = await control.dispatch(permit, () => {
                   dispatched = true
                   return tend.sessions.spawn({ displayName,
-                    conversation: { prompt: options.setup ? `${options.setup.instructions}\n\n${input.brief}` : input.brief, ...(childModel ? { model: childModel } : {}) },
+                    conversation: { keepAlive: false, prompt: options.setup ? `${options.setup.instructions}\n\n${input.brief}` : input.brief, ...(childModel ? { model: childModel } : {}) },
                     ...(originSessionId ? { parent: originSessionId } : {}) })
                 })
               } catch (error) {

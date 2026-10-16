@@ -1,4 +1,4 @@
-import type { AgentChoice, AgentLaunchPreview, ConversationRelease, ConversationTranscriptRow } from "tend";
+import type { AgentChoice, AgentLaunchPreview, ConversationTranscriptRow } from "tend";
 import { boundedDisplayName } from "./display-name";
 import { validGoal } from "./delegation-admission";
 import { parseModelRoute } from "./model-route";
@@ -23,7 +23,7 @@ export interface DraftTend {
 		delete(id: string): Promise<void>;
 		revive(id: string, options: { then: "words" }): Promise<unknown>;
 		show(id: string): Promise<void>;
-		setRelease(id: string, release: ConversationRelease): Promise<void>;
+		keepAlive(id: string, keepAlive: boolean): Promise<void>;
 		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
 		transcript(input: { id: string }): Promise<{ items: readonly ConversationTranscriptRow[] }>;
 	};
@@ -108,7 +108,7 @@ export const createWorkerDrafts = ({
 		const goal = validGoal(words.trim() === "" ? DRAFT_GOAL : words.trim());
 		await tend.sessions.rename(sessionId, { displayName: boundedDisplayName(workerIdentity(entry.slot), goalTitle(goal)), subtitle: goal });
 		await tend.sessions.show(sessionId);
-		await tend.sessions.setRelease(sessionId, "idle");
+		await tend.sessions.keepAlive(sessionId, false);
 		await roster.patch(entry.slot, (held) => {
 			const { provisional: _, ...locked } = held;
 			return { ...locked, goal };

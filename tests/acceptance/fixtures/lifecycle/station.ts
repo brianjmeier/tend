@@ -203,7 +203,7 @@ export const lifecycleStation = (ports: {
                 const spawned = await tend.sessions.spawn({ displayName: `worker:${slot} · ${input.goal}`,
                   ...(supervisor ? { parent: supervisor } : {}),
                   ...(input.link ? { link: input.link } : {}),
-                  conversation: { cwd: worker.workspace.cwd,
+                  conversation: { keepAlive: false, cwd: worker.workspace.cwd,
                     prompt: `${input.goal}${supervisor ? `\n\nSupervisor session: ${supervisor}.` : ""}`,
                     ...(model ? { model } : {}),
                     env: ports.scenarioEnvironment(input.scenario ? JSON.parse(input.scenario) as Scenario : { kind: "idle", tag: slot }, input.goal, supervisor) } })

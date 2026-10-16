@@ -47,7 +47,7 @@ describe("a lead is one conversation its station owns", () => {
 		const minted: unknown[] = [];
 		const tend = { sessions: sessionsFake(spawned), grants: grantsFake(minted) } as never;
 		expect(await lead.open(tend, [], clone)).toEqual({ sessionId: "lead-new-1" });
-		expect(spawned).toEqual([{ displayName: "Desk lead", refs: [{ kind: "desk-lead", id: "lead" }], conversation: { cwd: "/clones/lead", skills: { "desk-lead": SKILL } } }]);
+		expect(spawned).toEqual([{ displayName: "Desk lead", refs: [{ kind: "desk-lead", id: "lead" }], conversation: { keepAlive: false, cwd: "/clones/lead", skills: { "desk-lead": SKILL } } }]);
 		expect(await lead.open(tend, [{ id: "lead-1", refs: lead.refs() }], clone)).toEqual({ sessionId: "lead-1" });
 		expect(spawned).toHaveLength(1);
 	});

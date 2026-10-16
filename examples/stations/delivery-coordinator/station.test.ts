@@ -26,7 +26,7 @@ const fixture=async(files:DeliveryFiles=deliveryFiles)=>{
     const ctx:ActionProps={ machine: "local",id:"coordinator",title:"Coordinator",sessions:kit.props(), requests: [], asked: [], fallback: null, signal: new AbortController().signal,caller:sessionId?agentCaller(sessionId):{kind:"user"}, checked: null, agentChoice: { kind: "available", choice: { program: station.machine.agent!.id }, preview: { program: { id: station.machine.agent!.id, label: station.machine.agent!.label ?? station.machine.agent!.id }, model: { kind: "unknown" }, effort: { kind: "unknown" } } } }
     return station.actions![name]!.run(tend,input as never,ctx)
   }
-  const worker=()=>kit.sessions.spawn({displayName:"Existing worker",conversation:{}})
+  const worker=()=>kit.sessions.spawn({displayName:"Existing worker",conversation:{keepAlive:false}})
   return {root,kit,invoke,worker}
 }
 

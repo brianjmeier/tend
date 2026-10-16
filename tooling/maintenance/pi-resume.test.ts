@@ -11,7 +11,7 @@ import { digestFile, prefixDigest, metadataOnlyTail, reviveRpc, provePrivateDire
 const session = (id: string, program: string, epoch: number, alive = false): SessionRecord => ({
   id, callsign: `called-${id}`, displayName: id, alive, machine: "brian_theoai_ai@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept", launch: { executable: "/bin/sh", args: ["-c", "nix develop"] }, card: { station: null, agent: null },
-  run: { kind: "conversation", release: "idle", program, sessionFile: `/state/conversations/${id}.jsonl`, files: { "skill.md": "a".repeat(64) },
+  run: { kind: "conversation", keepAlive: false, program, sessionFile: `/state/conversations/${id}.jsonl`, files: { "skill.md": "a".repeat(64) },
     summary: { status: alive ? "idle" : "exited", revision: 3, epoch, pendingRequests: 0 } },
 })
 

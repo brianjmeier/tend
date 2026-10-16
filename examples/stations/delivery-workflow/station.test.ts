@@ -282,7 +282,7 @@ test("a claim-read failure cannot prevent abort of known station conversations",
     read: path => path.endsWith('/delivery.json') ? Promise.reject(new Error('claims unreadable')) : deliveryFiles.read(path),
   }
   const fixture = await setup(false,files), kit = conversationTestKit()
-  const child = await kit.sessions.spawn({displayName:'known conversation',conversation:{prompt:'bounded'}})
+  const child = await kit.sessions.spawn({displayName:'known conversation',conversation:{keepAlive:false,prompt:'bounded'}})
   const tend = {sessions:kit.sessions} as unknown as Tend
   try {
     const result = await fixture.run('pause',tend,{}, {...props,sessions:[{id:child.id,callsign:`called-${child.id}`,displayName:'known conversation',alive:true,machine:'local',conversation:{program:'pi',status:'running',revision:1,epoch:1,pendingRequests:0}}]})
@@ -306,7 +306,7 @@ test("setup retains accepted model history when its final receipt write fails", 
   const fixture = await setup(false,files,reviewPolicy), kit=conversationTestKit()
   const tend={sessions:{...kit.sessions,transcript:async({id}:{id:string})=>kit.get(id).glance}} as unknown as Tend
   try {
-    const worker=await kit.sessions.spawn({displayName:"Existing worker",conversation:{prompt:"History"}})
+    const worker=await kit.sessions.spawn({displayName:"Existing worker",conversation:{keepAlive:false,prompt:"History"}})
     await expect(fixture.run("setup",tend,{id:worker.id,requestId:"accepted"})).rejects.toThrow("Configuration accepted")
     expect(kit.conversations[0]!.configures).toEqual([{setting:"model",value:`${reviewPolicy.model.provider}/${reviewPolicy.model.modelId}`}])
     expect(await fixture.run("inspect",tend)).toMatchObject({setups:[{sessionId:worker.id,status:"requested"}]})
@@ -327,7 +327,7 @@ test("Pause during setup intent persistence prevents model dispatch", async () =
   }}
   const fixture=await setup(false,files,reviewPolicy),kit=conversationTestKit(),tend={sessions:{...kit.sessions,transcript:async({id}:{id:string})=>kit.get(id).glance}} as unknown as Tend
   try {
-    const worker=await kit.sessions.spawn({displayName:"Existing worker",conversation:{}})
+    const worker=await kit.sessions.spawn({displayName:"Existing worker",conversation:{keepAlive:false}})
     pending=fixture.run("setup",tend,{id:worker.id,requestId:"held"});void pending.catch(()=>{})
     await inside
     await fixture.run("pause",tend)
@@ -350,7 +350,7 @@ for (const failure of ["Configuration receipt reconciliation failed", "Configura
     },
   }} as unknown as Tend
   try {
-    const worker=await kit.sessions.spawn({displayName:"Continued worker",conversation:{prompt:"Preserve this history"}})
+    const worker=await kit.sessions.spawn({displayName:"Continued worker",conversation:{keepAlive:false,prompt:"Preserve this history"}})
     await expect(fixture.run("setup",tend,{id:worker.id,requestId:"ambiguous"})).rejects.toThrow(failure)
     expect(kit.get(worker.id).glance.model).toBe("fixture/review")
     expect(await fixture.run("inspect",tend)).toMatchObject({setups:[{sessionId:worker.id,requestId:"ambiguous",status:"failed",acceptance:"unknown",error:failure}]})

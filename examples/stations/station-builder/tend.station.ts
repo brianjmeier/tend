@@ -65,7 +65,7 @@ export function createStationBuilder(config: StationBuilderConfiguration) {
         run: async (tend, input: { brief?: string }) =>
           tend.sessions.spawn({
             displayName: BUILDER_SESSION_NAME,
-            conversation: { prompt: builderPrompt(input.brief), cwd: await owner(tend).ensureRoot() },
+            conversation: { keepAlive: false, prompt: builderPrompt(input.brief), cwd: await owner(tend).ensureRoot() },
           }),
       },
       listTemplates: {

@@ -129,7 +129,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     return Promise.resolve(action.run(tend, input as never, ctx(caller)))
   }
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
-  const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: {} })
+  const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: { keepAlive: false } })
   return {
     station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },

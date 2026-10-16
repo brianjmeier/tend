@@ -234,7 +234,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         displayName: displayNameOf(seed.ticket),
         ...(seed.ticket === null ? {} : { subtitle: seed.ticket.title }),
         refs: conversationRefs(seed.ticket, stationId, String(now())),
-        conversation: { prompt: conversationBrief(seed.ticket, { repository, checkout }), ...(checkout === null ? {} : { cwd: checkout }) },
+        conversation: { keepAlive: false, prompt: conversationBrief(seed.ticket, { repository, checkout }), ...(checkout === null ? {} : { cwd: checkout }) },
       })
     }
     const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, spawn)

@@ -16,7 +16,7 @@ const receipt = installed ? await publishOwnedStation(manifest, "workers", fixtu
 const records = JSON.parse(await readFile(join(manifest.state, "state-document.json"), "utf8"))
 let sessionId = records.stations.find((station: any) => station.id === "workers")?.sessions[0]?.id
 if (!sessionId) {
-  sessionId = (await callOwned(manifest, "sessions.spawn", { stationId: "workers", displayName: "Pair on a private fixture file", conversation: { prompt: "Deterministic QA fixture is ready.", cwd: fixture.workspace } })).id
+  sessionId = (await callOwned(manifest, "sessions.spawn", { stationId: "workers", displayName: "Pair on a private fixture file", conversation: { keepAlive: false, prompt: "Deterministic QA fixture is ready.", cwd: fixture.workspace } })).id
 }
 const ownership = { sessionId, workspace: fixture.workspace, board: "qa-board", stationId: "workers", receipt, programBoundary: "Shipped tend/testing fakeAgent: deterministic owned stdio peer; no LLM/provider/SSH", shutdown: "Run stop-workers.ts with this manifest before stopping the current pre-fix capture harness." }
 await writeFile(join(manifest.evidence, "workers-fixture.json"), JSON.stringify(ownership, null, 2) + "\n")

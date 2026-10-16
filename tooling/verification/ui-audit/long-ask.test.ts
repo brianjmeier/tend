@@ -9,7 +9,7 @@ test("an authored long Ask uses the existing resting session and a validated DTO
   try {
     await prepareWorkersFixture({ repo: resolve(import.meta.dir, "../../.."), scratch: world.root, directory: join(world.stationsRoot, "workers"), executable: process.execPath, longAsk: true })
     await world.host.tick()
-    const { id } = await expectOk(world, "sessions.spawn", { stationId: "workers", displayName: "Existing ask fixture", conversation: {} })
+    const { id } = await expectOk(world, "sessions.spawn", { stationId: "workers", displayName: "Existing ask fixture", conversation: { keepAlive: false } })
     await expectOk(world, "sessions.rest", { id })
     const revision = sessionById(world, id).inputRevision
     await expectOk(world, "actions.workers.qaLongAsk", { enabled: true })

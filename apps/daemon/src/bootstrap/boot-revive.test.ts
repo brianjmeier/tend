@@ -19,7 +19,7 @@ const conversation = (
   launch: { executable: "bun", args: [] },
   card: { station: null, agent: null },
   run: {
-    kind: "conversation", release: "idle",
+    kind: "conversation", keepAlive: false,
     program: "pi",
     sessionFile: `/state/conversations/${id}.jsonl`,
     summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 },

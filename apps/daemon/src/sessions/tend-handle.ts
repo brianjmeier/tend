@@ -23,7 +23,6 @@ import type {
   ConversationPromptInput,
   ConversationPromptAnswer,
   ConversationRespondInput,
-  ConversationRelease,
   ConversationSpawnDetails,
   ConversationTranscriptReader,
   GrantMintInput,
@@ -110,7 +109,7 @@ export type SessionVerbs = {
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, identity: SessionIdentity): Promise<void>
   show(id: string): Promise<void>
-  setRelease(id: string, release: ConversationRelease): Promise<void>
+  keepAlive(id: string, keepAlive: boolean): Promise<void>
   rest(id: string): Promise<void>
   send(input: SessionSendInput, running: StationMailRun): Promise<SessionSendAnswer>
   relay(input: SessionRelayInput, running: StationMailRun): Promise<SessionSendAnswer>
@@ -174,7 +173,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   deleteArchived: () => notBuilt("deleteArchived"),
   rename: () => notBuilt("rename"),
   show: () => notBuilt("show"),
-  setRelease: () => notBuilt("setRelease"),
+  keepAlive: () => notBuilt("keepAlive"),
   rest: () => notBuilt("rest"),
   send: () => notBuilt("send"),
   relay: () => notBuilt("relay"),
@@ -554,9 +553,9 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.show(id)
       },
-      setRelease: async (id, release) => {
+      keepAlive: async (id, keepAlive) => {
         assertLive()
-        return sessionVerbs.setRelease(id, release)
+        return sessionVerbs.keepAlive(id, keepAlive)
       },
       rest: async (id) => {
         assertLive()

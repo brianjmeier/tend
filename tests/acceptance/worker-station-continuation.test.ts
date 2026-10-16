@@ -67,7 +67,7 @@ test("a real scoped worker creates, moves with its history and spawns a distinct
   await install(world,join(world.stationsRoot,"planner"),"planner")
   await world.host.tick()
   const worker=await expectOk(world,"actions.delivery.spawn",{key:"original",brief:"Prepare the PR and continue into review",invocationId:"start-worker"})
-  const planner=await expectOk(world,"sessions.spawn",{stationId:"planner",displayName:"Planner",conversation:{}})
+  const planner=await expectOk(world,"sessions.spawn",{stationId:"planner",displayName:"Planner",conversation:{keepAlive:false}})
   const before=sessionById(world,worker.id)
   const [unrelated]=await drive(world,worker.id,"unrelated",[{name:"actions.delivery.inspect"}])
   expect(unrelated.status).not.toBe(200)
@@ -493,7 +493,7 @@ ${(await readFile(entry,"utf8")).replace(/\nexport default defineStation\([\s\S]
 export default base`
   await writeFile(entry,source)
   await world.host.tick()
-  const worker=await expectOk(world,"sessions.spawn",{stationId:"review",displayName:"Existing worker",conversation:{prompt:"Keep history"}})
+  const worker=await expectOk(world,"sessions.spawn",{stationId:"review",displayName:"Existing worker",conversation:{keepAlive:false,prompt:"Keep history"}})
   expect(await expectOk(world,"actions.review.inspect")).toMatchObject({arrivals:[],setups:[]})
   const pending=rpc(world,"actions.review.setup",{id:worker.id,requestId:"held"})
   await until("setup intent held",()=>exists(entered)?true:undefined)

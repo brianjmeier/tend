@@ -508,6 +508,7 @@ export const runTendCli = async (
             stationId,
             displayName,
             conversation: {
+              keepAlive: false,
               ...(prompt === undefined ? {} : { prompt }),
               ...(cwd === undefined ? {} : { cwd }),
               ...(model === undefined

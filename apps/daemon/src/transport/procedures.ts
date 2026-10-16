@@ -47,7 +47,6 @@ import {
   type ConversationPromptInput,
   type ConversationRespondInput,
   type ConversationTranscriptInput,
-  type ConversationRelease,
   type ConversationSpawnDetails,
   type StationLoadInput,
   type StationHistoryReceipt,
@@ -617,10 +616,10 @@ export const buildProcedures = (options: {
       requireUser(execution)
       await user.show((input as Record<string, unknown>).id as string)
     },
-    "sessions.setRelease": async (input, execution) => {
+    "sessions.keepAlive": async (input, execution) => {
       requireUser(execution)
       const body = input as Record<string, unknown>
-      await user.setRelease(body.id as string, body.release as ConversationRelease)
+      await user.keepAlive(body.id as string, body.keepAlive as boolean)
     },
     "sessions.prompt": async (input, execution) => {
       requireUser(execution)

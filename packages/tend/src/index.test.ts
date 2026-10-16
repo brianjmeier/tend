@@ -200,7 +200,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.rename",
     "sessions.rest",
     "sessions.show",
-    "sessions.setRelease",
+    "sessions.keepAlive",
     "sessions.send",
     "sessions.prompt",
     "sessions.draft",
@@ -373,7 +373,7 @@ test("session subtitles are optional on spawn and nullable only as a rename inst
 
 test("a conversation spawn names its model by a bare id or by provider and id", () => {
   const spawnInput = { stationId: "work", displayName: "Name" }
-  const spawnWith = (model: unknown) => ({ ...spawnInput, conversation: { program: "claude-code", model } })
+  const spawnWith = (model: unknown) => ({ ...spawnInput, conversation: { keepAlive: false, program: "claude-code", model } })
   expect(decodeTendToolInput("sessions.spawn", spawnWith({ modelId: "opus" }))).toEqual(spawnWith({ modelId: "opus" }))
   expect(decodeTendToolInput("sessions.spawn", spawnWith({ provider: "fireworks", modelId: "kimi" }))).toEqual(spawnWith({ provider: "fireworks", modelId: "kimi" }))
   expect(() => decodeTendToolInput("sessions.spawn", spawnWith({ provider: "fireworks" }))).toThrow(/modelId/)

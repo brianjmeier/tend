@@ -51,7 +51,7 @@ const configuredSession = (
     program: "pi",
     stateDir: `/state/conversations/${id}`,
     summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
-    release: "idle",
+    keepAlive: false,
   },
   ...extra,
   callsign: extra.callsign ?? `called-${extra.id ?? id}`,
@@ -406,7 +406,7 @@ describe("version 4 → 5: an ask's options carry the program's exact value (R10
   const askless = { status: "idle" as const, revision: 2, epoch: 1, pendingRequests: 0 }
   const talk = (recordSummary: Record<string, unknown>, extra: Partial<RawLaunchSessionRecord> = {}): RawLaunchSessionRecord =>
     session("talk", {
-      run: { kind: "conversation", release: "idle", program: "pi", stateDir: "/state/conversations/talk", summary: recordSummary as never },
+      run: { kind: "conversation", keepAlive: false, program: "pi", stateDir: "/state/conversations/talk", summary: recordSummary as never },
       ...extra,
     })
   const atVersion4 = (document: StateDocument): Record<string, unknown> => ({
@@ -424,7 +424,7 @@ describe("version 4 → 5: an ask's options carry the program's exact value (R10
   test("a record and its archive keep every fact but the labels, and the desk opens with no ask", () => {
     const live = session("talk", {
       run: {
-        kind: "conversation", release: "idle",
+        kind: "conversation", keepAlive: false,
         program: "pi",
         stateDir: "/state/conversations/talk",
         summary: summary as never,
@@ -442,7 +442,7 @@ describe("version 4 → 5: an ask's options carry the program's exact value (R10
     expect(restored.schemaVersion).toBe(4)
     const askWithoutLabels = { requestId: "r1", kind: "select" as const, allowFreeform: true }
     expect(restored.document.stations[0]!.sessions[0]!.run).toEqual({
-      kind: "conversation", release: "idle",
+      kind: "conversation", keepAlive: false,
       program: "pi",
       stateDir: "/state/conversations/talk",
       summary: { ...summary, ask: askWithoutLabels },
@@ -496,7 +496,7 @@ describe("version 4 → 5: an ask's options carry the program's exact value (R10
     expect(askOf(sessions[1])).toEqual(empty)
     expect(askOf(sessions[2])).toEqual(words)
     expect(askOf(sessions[3])).toBeUndefined()
-    expect(sessions[3]!.run).toEqual({ kind: "conversation", release: "idle", program: "pi", stateDir: "/state/conversations/talk", summary: askless })
+    expect(sessions[3]!.run).toEqual({ kind: "conversation", keepAlive: false, program: "pi", stateDir: "/state/conversations/talk", summary: askless })
   })
 
   test("a mixed list, a non-list, and labels on a kind that never carried them are refusals, not sanitized", () => {
@@ -520,7 +520,7 @@ describe("version 5 → 6: conversations record only authored launch overrides",
   })
   const legacy = session("talk", {
     run: {
-      kind: "conversation", release: "idle",
+      kind: "conversation", keepAlive: false,
       program: "pi",
       stateDir: "/state/conversations/talk",
       summary: { status: "exited", revision: 2, epoch: 1, pendingRequests: 0 },
@@ -545,7 +545,7 @@ describe("version 5 → 6: conversations record only authored launch overrides",
 
   test("a document written at the new schema with a configured launch reopens with no rung to climb", () => {
     const configured = configuredSession("talk", {
-      run: { kind: "conversation", release: "idle", program: "pi", stateDir: "/state/conversations/talk", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }, resume: { sessionFile: "session.jsonl" }, draft: "kept" },
+      run: { kind: "conversation", keepAlive: false, program: "pi", stateDir: "/state/conversations/talk", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }, resume: { sessionFile: "session.jsonl" }, draft: "kept" },
       launch: { kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } },
     })
     const file = JSON.parse(encodeStateDocumentFile({
@@ -566,7 +566,7 @@ describe("version 6 → 7: conversations record the read roots captured at spawn
   test("the rung adds nothing: a document written before the authority has no grant", () => {
     const legacy = configuredSession("talk", {
       run: {
-        kind: "conversation", release: "idle",
+        kind: "conversation", keepAlive: false,
         program: "pi",
         stateDir: "/state/conversations/talk",
         summary: { status: "exited", revision: 2, epoch: 1, pendingRequests: 0 },
@@ -589,7 +589,7 @@ describe("version 6 → 7: conversations record the read roots captured at spawn
   test("a grant written at the current schema reopens whole with no rung to climb", () => {
     const granted = configuredSession("talk", {
       run: {
-        kind: "conversation", release: "idle",
+        kind: "conversation", keepAlive: false,
         program: "pi",
         stateDir: "/state/conversations/talk",
         summary: { status: "exited", revision: 2, epoch: 3, pendingRequests: 0 },
@@ -751,7 +751,7 @@ describe("version 8: a switched conversation's handoff round-trips", () => {
   const switched = (handoff: unknown): SessionRecord =>
     configuredSession("s", {
       run: {
-        kind: "conversation", release: "idle",
+        kind: "conversation", keepAlive: false,
         program: "fake-b",
         stateDir: "/state/conversations/s",
         summary: { status: "idle", revision: 0, epoch: 2, pendingRequests: 0 },
@@ -794,7 +794,7 @@ describe("version 8: a switched conversation's handoff round-trips", () => {
 
   const withRetired = (retired: unknown) =>
     restore({ ...stationSpelled(documentOf([configuredSession("s", {
-      run: { kind: "conversation", release: "idle", program: "fake-b", stateDir: "/state/conversations/s-0123456789ab", summary: { status: "idle", revision: 0, epoch: 2, pendingRequests: 0 }, retired } as never,
+      run: { kind: "conversation", keepAlive: false, program: "fake-b", stateDir: "/state/conversations/s-0123456789ab", summary: { status: "idle", revision: 0, epoch: 2, pendingRequests: 0 }, retired } as never,
     })])), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD })
 
   test("the directories earlier programs kept round-trip in order, bounded; an empty, overlong or non-path list is refused", () => {
@@ -892,7 +892,7 @@ describe("the agent-policy rung", () => {
   const policyRung = STATE_DOCUMENT_MIGRATIONS.findIndex((rung) => rung.summary.startsWith("the agent policy"))
   const worn = (account?: string) => configuredSession("talk", {
     run: {
-      kind: "conversation", release: "idle",
+      kind: "conversation", keepAlive: false,
       program: "claude-code",
       stateDir: "/state/conversations/talk",
       summary: { status: "idle", revision: 2, epoch: 1, pendingRequests: 0 },
@@ -960,7 +960,7 @@ describe("the agent-policy rung", () => {
     const fallbackFrom = { choice: { program: "claude-code", account: "work", effort: "medium" }, window: "seven_day", resetsAt: "2026-10-01T14:10:00.000Z" }
     const moved = configuredSession("talk", {
       run: {
-        kind: "conversation", release: "idle",
+        kind: "conversation", keepAlive: false,
         program: "codex",
         stateDir: "/state/conversations/talk",
         summary: { status: "idle", revision: 2, epoch: 2, pendingRequests: 0 },
@@ -1145,7 +1145,7 @@ describe("the stopping rung", () => {
   const stoppingRung = STATE_DOCUMENT_MIGRATIONS.findIndex((rung) => rung.summary.includes("stopping"))
   const stopping = (pendingRequests: number) => configuredSession("talk", {
     run: {
-      kind: "conversation", release: "idle",
+      kind: "conversation", keepAlive: false,
       program: "pi",
       stateDir: "/state/conversations/talk",
       summary: { status: "stopping", revision: 4, epoch: 1, pendingRequests },
@@ -1352,7 +1352,7 @@ describe("the mail-pressed-by rung", () => {
     ({ id: `m${revision}`, revision, from, body: "x", createdAt: "2026-10-14T10:00:00Z", meta: { delivery: "queue", ...(via === undefined ? {} : { via }) } })
   const mailbox = (messages: readonly unknown[]) => ({ revision: messages.length, bytes: messages.length, spoken: messages.length, messages })
 
-  test("comes just before the conversation-release rung", () => {
+  test("comes just before the conversation-keepAlive rung", () => {
     expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
   })
 
@@ -1383,35 +1383,38 @@ describe("the mail-pressed-by rung", () => {
   })
 })
 
-describe("the conversation-release rung", () => {
-  const releaseRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a conversation says whether the idle release may stop it"))
-  const unreleased = (session: SessionRecord): unknown => {
+describe("the conversation-keepAlive rung", () => {
+  const keepAliveRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a conversation says whether it stays alive past the idle release"))
+  const unsaid = (session: SessionRecord): unknown => {
     const raw = JSON.parse(JSON.stringify(session)) as { run?: Record<string, unknown> }
-    if (raw.run !== undefined) delete raw.run.release
+    if (raw.run !== undefined) delete raw.run.keepAlive
     return raw
   }
 
   test("is the newest rung", () => {
-    expect(releaseRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
   })
 
-  test("every conversation written before it may be released when idle, live and archived alike; a terminal run stays as it was", () => {
+  test("no conversation written before it is kept alive, live and archived alike; a terminal run stays as it was", () => {
     const legacy = { ...documentOf([configuredSession("talk"), session("shell", { run: { kind: "terminal" } })]), archived: [{ stationId: "workers", session: configuredSession("shelved") }] }
     const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
-    raw.stations[0].sessions = legacy.stations[0]!.sessions.map(unreleased)
-    raw.archived[0].session = unreleased(legacy.archived[0]!.session)
-    raw.schemaVersion = releaseRung
+    raw.stations[0].sessions = legacy.stations[0]!.sessions.map(unsaid)
+    raw.archived[0].session = unsaid(legacy.archived[0]!.session)
+    raw.schemaVersion = keepAliveRung
     const restored = restore(raw)
-    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(releaseRung))
-    expect(restored.document.stations[0]!.sessions.map((entry) => entry.run?.kind === "conversation" ? entry.run.release : entry.run?.kind)).toEqual(["idle", "terminal"])
-    expect(restored.document.archived[0]!.session.run).toMatchObject({ kind: "conversation", release: "idle" })
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(keepAliveRung))
+    expect(restored.document.stations[0]!.sessions.map((entry) => entry.run?.kind === "conversation" ? entry.run.keepAlive : entry.run?.kind)).toEqual([false, "terminal"])
+    expect(restored.document.stations[0]!.sessions[1]!.run).toEqual({ kind: "terminal" })
+    expect(restored.document.archived[0]!.session.run).toMatchObject({ kind: "conversation", keepAlive: false })
   })
 
-  test("at the current schema a conversation that does not say when it may be released is refused, and one that says never keeps it", () => {
+  test("at the current schema a conversation that does not say whether it is kept alive, or says it as anything but a boolean, is refused, and one kept alive stays so", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
-    raw.stations[0].sessions[0].run.release = "never"
-    expect(restore(raw).document.stations[0]!.sessions[0]!.run).toMatchObject({ release: "never" })
-    delete raw.stations[0].sessions[0].run.release
-    expect(() => restore(raw)).toThrow(/release/)
+    raw.stations[0].sessions[0].run.keepAlive = true
+    expect(restore(raw).document.stations[0]!.sessions[0]!.run).toMatchObject({ keepAlive: true })
+    raw.stations[0].sessions[0].run.keepAlive = "never"
+    expect(() => restore(raw)).toThrow(/keepAlive/)
+    delete raw.stations[0].sessions[0].run.keepAlive
+    expect(() => restore(raw)).toThrow(/keepAlive/)
   })
 })

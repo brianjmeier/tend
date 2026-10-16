@@ -361,7 +361,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       const { id } = await expectOk(world, "sessions.spawn", {
         stationId: "chats",
         displayName: "Wire conversation",
-        conversation: { prompt: "hello wire" },
+        conversation: { keepAlive: false, prompt: "hello wire" },
       })
       await awaitSaid(world, id, "You said: hello wire")
       const record = conversationRecord(world, id)
@@ -596,7 +596,7 @@ loop: {
     })) })
   },
 },`)
-      const { id } = await world.conversations.spawnInto("glances", { release: "idle", by: "person",
+      const { id } = await world.conversations.spawnInto("glances", { keepAlive: false, by: "person",
         displayName: "Glanced",
         program: piProgram,
         prompt: { message: "hello glance", voice: PERSON },
@@ -638,7 +638,7 @@ loop: {
     async () => {
       const world = await openWorld()
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", { release: "idle", by: "person",
+      const { id } = await world.conversations.spawnInto("chats", { keepAlive: false, by: "person",
         displayName: "Streamed",
         program: piProgram,
       })
@@ -716,7 +716,7 @@ loop: {
       const conversation = await expectOk(world, "sessions.spawn", {
         stationId: "chats",
         displayName: "Declared conversation",
-        conversation: { prompt: "hello union" },
+        conversation: { keepAlive: false, prompt: "hello union" },
       })
       await awaitSaid(world, conversation.id, "You said: hello union")
       const record = conversationRecord(world, conversation.id)
@@ -754,7 +754,7 @@ loop: {
     async () => {
       const world = await openWorld()
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", { release: "idle", by: "person",
+      const { id } = await world.conversations.spawnInto("chats", { keepAlive: false, by: "person",
         displayName: "Shelved",
         program: piProgram,
         prompt: { message: "remember the shelf", voice: PERSON },
@@ -785,7 +785,7 @@ loop: {
     async () => {
       const world = await openWorld()
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", { release: "idle", by: "person",
+      const { id } = await world.conversations.spawnInto("chats", { keepAlive: false, by: "person",
         displayName: "Imported",
         program: piProgram,
       })
@@ -857,7 +857,7 @@ loop: {
       const { id } = await expectOk(world, "sessions.spawn", {
         stationId: "switchable",
         displayName: "Switchable",
-        conversation: { prompt: "hello pi" },
+        conversation: { keepAlive: false, prompt: "hello pi" },
       })
       await awaitSaid(world, id, "You said: hello pi")
       await awaitStatus(world, id, "idle")
@@ -896,7 +896,7 @@ loop: {
     async () => {
       const world = await openWorld()
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", { release: "idle", by: "person",
+      const { id } = await world.conversations.spawnInto("chats", { keepAlive: false, by: "person",
         displayName: "Walled",
         program: piProgram,
       })
@@ -960,7 +960,7 @@ describe("the update hold over the real socket", () => {
       const world = await openWorld({ startServer: options => startDaemonServer({ ...options, clock, updates: updateHoldsOf(conversationsOf) }) })
       booted.world = world
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", { release: "idle", by: "person", displayName: "Held", program: piProgram, prompt: { message: "sleep", voice: PERSON } })
+      const { id } = await world.conversations.spawnInto("chats", { keepAlive: false, by: "person", displayName: "Held", program: piProgram, prompt: { message: "sleep", voice: PERSON } })
       await until("the running turn", () => world.conversations.activeForUpdate() === 1 ? true : undefined)
 
       const hold = holdWhenIdle(world.socketPath)

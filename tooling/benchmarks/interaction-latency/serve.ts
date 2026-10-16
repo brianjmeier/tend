@@ -27,7 +27,7 @@ const { modelDiscovery, ...base } = pi({ executable: ${JSON.stringify(executable
 const agent = (id, label) => ({ ...base, id, label, modelCatalog: async () => ({ rows: [{ value: "fake/fake-pi", provider: "fake", id: "fake-pi", name: "Fixture model" }], updatedAt: new Date().toISOString(), stale: false, selectable: true }) })
 export default defineStation({ id: "latency", title: "Latency lab", machine: local({ terminal: tmux(), agent: agent("fixture-a", "Fixture A"), agents: [agent("fixture-b", "Fixture B")] }),
   actions: { start: { description: "Start an isolated latency fixture", access: "user", input: { name: "string", prompt: "string" },
-    async run(tend, input) { return tend.sessions.spawn({ displayName: input.name, conversation: { prompt: input.prompt } }) } },
+    async run(tend, input) { return tend.sessions.spawn({ displayName: input.name, conversation: { keepAlive: false, prompt: input.prompt } }) } },
     ask: { description: "Prepare a durable request fixture", access: "user", input: { id: "string" }, async run(tend, input) { return tend.requests.open({ id: input.id, to: "receiver", kind: "latency", input: { goal: "Measure request refusal feedback" } }) } } }
 })`)
   for (const [id, title] of [["notes", "Notes lab"], ["receiver", "Request receiver"]]) {

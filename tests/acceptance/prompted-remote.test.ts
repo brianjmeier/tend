@@ -35,7 +35,7 @@ export default defineStation({ id: "listener", title: "Listener",
       await world.host.tick()
       const session = await until("the listener station to activate on the peer daemon", async () => {
         await world.host.tick()
-        return (await expectOk(world, "sessions.spawn", { stationId: "listener", displayName: "Remote", conversation: {} }).catch(() => undefined)) as { id: string } | undefined
+        return (await expectOk(world, "sessions.spawn", { stationId: "listener", displayName: "Remote", conversation: { keepAlive: false } }).catch(() => undefined)) as { id: string } | undefined
       })
       await expectOk(world, "sessions.prompt", { id: session.id, message: "Fix the flaky test", delivery: "queue", recall: "Fix the flaky test" })
       const board = boardSnapshots(world)

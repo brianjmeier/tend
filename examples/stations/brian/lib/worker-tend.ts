@@ -1,4 +1,4 @@
-import type { AgentModel, ConversationRelease, Tend } from "tend";
+import type { AgentModel, Tend } from "tend";
 import type { Card } from "./card";
 import type { ManagedCommandHost } from "./managed-command";
 import type { WorkerTranscript } from "./worker-diagnostics";
@@ -38,7 +38,7 @@ export interface WorkerTend extends ManagedCommandHost {
 				cwd?: string;
 				model?: AgentModel;
 				thinkingLevel?: string;
-				release: ConversationRelease;
+				keepAlive: boolean;
 			};
 			link?: WorkerLaunchLink;
 			refs?: WorkerLaunchRef[];

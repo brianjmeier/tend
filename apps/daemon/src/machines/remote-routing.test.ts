@@ -2627,7 +2627,7 @@ test("a forwarded archive or restore outlives the owner's bounded lifecycle hook
 test("a forwarded spawn or revive waits for the agent to stand, not five seconds (CS-14)", async () => {
   const { remoteCalls, routed } = world()
 
-  await routed.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Stood remotely", conversation: {} })
+  await routed.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Stood remotely", conversation: { keepAlive: false } })
   await routed.procedures["sessions.revive"]!({ id: "session-remote", then: "continue" })
 
   expect(

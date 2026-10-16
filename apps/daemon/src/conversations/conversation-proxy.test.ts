@@ -109,7 +109,7 @@ const hostingWorld = async (): Promise<{
       args: [FAKE_PI, "--mode", "rpc", "--session", piSessionFileOf(stateDir, resume)],
     }),
   }
-  const { id } = await host.spawnInto("workers", { release: "idle", by: "person",
+  const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person",
     displayName: "Hosted far away",
     program,
     prompt: { message: "hello from the other machine", voice: PERSON },

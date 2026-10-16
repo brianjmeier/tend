@@ -28,7 +28,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { CONVERSATION_RELEASES, MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type MessageParty, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem, type ConversationRelease } from "../../../../packages/tend/src/index"
+import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type MessageParty, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
@@ -167,7 +167,7 @@ export type ConversationRunRecord = {
   files?: Readonly<Record<string, string>>
   skills?: StoredSkills
   summary: ConversationSummary
-  release: ConversationRelease
+  keepAlive: boolean
   draft?: string
   sent?: readonly string[]
   configured?: ConversationConfigured
@@ -986,11 +986,6 @@ const decodeFallbackFrom = (value: unknown, where: string): ConversationFallback
   }
 }
 
-const decodeConversationRelease = (value: unknown, where: string): ConversationRelease => {
-  if (!(CONVERSATION_RELEASES as readonly unknown[]).includes(value)) refuse(`${where} must be one of ${CONVERSATION_RELEASES.join(", ")}`)
-  return value as ConversationRelease
-}
-
 const decodeRun = (value: unknown, where: string): RunRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -1001,7 +996,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
   if (record.kind === "conversation") {
     expectKeys(
       record,
-      ["kind", "program", "summary", "release"],
+      ["kind", "program", "summary", "keepAlive"],
       [
         "stateDir",
         "sessionFile",
@@ -1076,6 +1071,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
     ) {
       refuse(`${where}.draft must be at most ${CONVERSATION_DRAFT_MAX_BYTES} UTF-8 bytes`)
     }
+    if (typeof record.keepAlive !== "boolean") refuse(`${where}.keepAlive must be a boolean`)
     let sent: string[] | undefined
     if (Object.hasOwn(record, "sent")) {
       if (!Array.isArray(record.sent) || record.sent.length > CONVERSATION_SENT_MAX) {
@@ -1094,7 +1090,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
       ...(files === undefined ? {} : { files }),
       ...(Object.hasOwn(record, "skills") ? { skills: decodeLaunchSkills(record.skills, `${where}.skills`) } : {}),
       summary: decodeConversationSummary(record.summary, `${where}.summary`),
-      release: decodeConversationRelease(record.release, `${where}.release`),
+      keepAlive: record.keepAlive,
       ...(draft === undefined ? {} : { draft }),
       ...(sent === undefined ? {} : { sent }),
       ...(record.restedByDaemon === true ? { restedByDaemon: true as const } : {}),

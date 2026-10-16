@@ -2830,12 +2830,12 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("a station sets the release only of its own conversations; a terminal session has none to set", async () => {
+  test("a station keeps alive only its own conversations; a terminal session has nothing to keep alive", async () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({ displayName: "Shell", launch: { executable: "sh" } })
-    await expect(host.verbsFor("planner").setRelease(id, "never")).rejects.toThrow(/workers/)
-    await expect(host.verbsFor("workers").setRelease(id, "never")).rejects.toThrow(/is not a conversation/)
-    await expect(host.verbsFor("workers").setRelease(id, "soon" as never)).rejects.toThrow(/idle, never/)
+    await expect(host.verbsFor("planner").keepAlive(id, true)).rejects.toThrow(/workers/)
+    await expect(host.verbsFor("workers").keepAlive(id, true)).rejects.toThrow(/is not a conversation/)
+    await expect(host.verbsFor("workers").keepAlive(id, "yes" as never)).rejects.toThrow(/keepAlive/)
     await runtime.dispose(); await writer.close()
   })
 
@@ -2991,7 +2991,7 @@ describe("archive, restore, rename — amendment 01", () => {
                 },
                 run: {
                   kind: "conversation" as const,
-                  release: "idle" as const,
+                  keepAlive: false,
                   program: "pi",
                   sessionFile: `/state/${id}.jsonl`,
                   summary: {
@@ -3083,7 +3083,7 @@ describe("archive, restore, rename — amendment 01", () => {
                   ...rawSession(entry.session),
                   run: {
                     kind: "conversation" as const,
-                    release: "idle" as const,
+                    keepAlive: false,
                     program: "pi",
                     sessionFile: `/state/${id}.jsonl`,
                     summary: {
@@ -5024,23 +5024,23 @@ describe("the user's procedures", () => {
     } as never)
     const user = host.userVerbs()
     const skills = { "day-assistant": "---\nname: day-assistant\ndescription: Read first.\n---\nBody.\n" }
-    await user.spawnInto("planner", { displayName: "Assistant", conversation: { skills } })
+    await user.spawnInto("planner", { displayName: "Assistant", conversation: { keepAlive: false, skills } })
     expect(spawns[0]?.skills).toEqual(skills)
-    await user.spawnInto("planner", { displayName: "Plain", conversation: {} })
+    await user.spawnInto("planner", { displayName: "Plain", conversation: { keepAlive: false } })
     expect(spawns[1]).not.toHaveProperty("skills")
-    await expect(user.spawnInto("planner", { displayName: "X", conversation: { skills: { "day-assistant": "---\nname: other\ndescription: d\n---\n" } } }))
+    await expect(user.spawnInto("planner", { displayName: "X", conversation: { keepAlive: false, skills: { "day-assistant": "---\nname: other\ndescription: d\n---\n" } } }))
       .rejects.toThrow(/names itself differently/)
-    await expect(user.spawnInto("planner", { displayName: "X", conversation: { skills: { "day-assistant": "no frontmatter" } } }))
+    await expect(user.spawnInto("planner", { displayName: "X", conversation: { keepAlive: false, skills: { "day-assistant": "no frontmatter" } } }))
       .rejects.toThrow(/needs name and description frontmatter/)
-    await expect(user.spawnInto("planner", { displayName: "X", conversation: { skills: { "Day Assistant": skills["day-assistant"] } } }))
+    await expect(user.spawnInto("planner", { displayName: "X", conversation: { keepAlive: false, skills: { "Day Assistant": skills["day-assistant"] } } }))
       .rejects.toThrow(/lowercase/)
-    await expect(user.spawnInto("planner", { displayName: "X", conversation: { skills: { "day-assistant": 7 } as never } }))
+    await expect(user.spawnInto("planner", { displayName: "X", conversation: { keepAlive: false, skills: { "day-assistant": 7 } as never } }))
       .rejects.toThrow(/day-assistant/)
     expect(spawns).toHaveLength(2)
     await runtime.dispose(); await writer.close()
   })
 
-  test("a conversation spawn's release reaches its custody, idle when the spawn names none; one it does not know is refused", async () => {
+  test("a conversation spawn's keepAlive reaches its custody; a spawn that does not say it, or says it as anything but a boolean, is refused", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<Record<string, unknown>> = []
     host.wireHosting(
@@ -5056,10 +5056,11 @@ describe("the user's procedures", () => {
       },
     } as never)
     const station = host.verbsFor("planner")
-    await station.spawn({ displayName: "Kept", conversation: { release: "never" } })
-    await station.spawn({ displayName: "Plain", conversation: {} })
-    expect(spawns.map((spawn) => spawn.release)).toEqual(["never", "idle"])
-    await expect(station.spawn({ displayName: "X", conversation: { release: "soon" as never } })).rejects.toThrow(/release/)
+    await station.spawn({ displayName: "Kept", conversation: { keepAlive: true } })
+    await station.spawn({ displayName: "Plain", conversation: { keepAlive: false } })
+    expect(spawns.map((spawn) => spawn.keepAlive)).toEqual([true, false])
+    await expect(station.spawn({ displayName: "Unsaid", conversation: {} as never })).rejects.toThrow(/keepAlive/)
+    await expect(station.spawn({ displayName: "X", conversation: { keepAlive: "yes" as never } })).rejects.toThrow(/keepAlive/)
     expect(spawns).toHaveLength(2)
     await runtime.dispose(); await writer.close()
   })
@@ -5089,12 +5090,12 @@ describe("the user's procedures", () => {
     await user.configureStationDefaults("planner", {
       model: { provider: "litellm", modelId: "gpt-5.6-luna" },
     })
-    await user.spawnInto("planner", { displayName: "Plain", subtitle: "Conversation subtitle", conversation: {} })
+    await user.spawnInto("planner", { displayName: "Plain", subtitle: "Conversation subtitle", conversation: { keepAlive: false } })
     await user.spawnInto("planner", {
       displayName: "Named",
-      conversation: { model: { provider: "google-vertex", modelId: "gemini-3.5-flash" } },
+      conversation: { keepAlive: false, model: { provider: "google-vertex", modelId: "gemini-3.5-flash" } },
     })
-    await user.spawnInto("workers", { displayName: "Elsewhere", conversation: {} })
+    await user.spawnInto("workers", { displayName: "Elsewhere", conversation: { keepAlive: false } })
     expect(spawns.map((spawn) => spawn.model)).toEqual([
       { provider: "litellm", modelId: "gpt-5.6-luna" },
       { provider: "google-vertex", modelId: "gemini-3.5-flash" },
@@ -5103,7 +5104,7 @@ describe("the user's procedures", () => {
     expect(spawns[0]?.subtitle).toBe("Conversation subtitle")
     expect(spawns[1]).not.toHaveProperty("subtitle")
     await user.configureStationDefaults("planner", { model: null })
-    await user.spawnInto("planner", { displayName: "Cleared", conversation: {} })
+    await user.spawnInto("planner", { displayName: "Cleared", conversation: { keepAlive: false } })
     expect(spawns[3]?.model).toBeUndefined()
     await expect(
       user.configureStationDefaults("nowhere", { model: null }),
@@ -5140,10 +5141,10 @@ describe("the user's procedures", () => {
       },
     } as never)
     const user = host.userVerbs()
-    await user.spawnInto("planner", { displayName: "Default", conversation: {} })
-    await user.spawnInto("planner", { displayName: "Picked", conversation: { program: "claude-code" } })
+    await user.spawnInto("planner", { displayName: "Default", conversation: { keepAlive: false } })
+    await user.spawnInto("planner", { displayName: "Picked", conversation: { keepAlive: false, program: "claude-code" } })
     await expect(
-      user.spawnInto("planner", { displayName: "Unknown", conversation: { program: "kimi" } }),
+      user.spawnInto("planner", { displayName: "Unknown", conversation: { keepAlive: false, program: "kimi" } }),
     ).rejects.toThrow(/does not offer the agent "kimi"/)
     expect(spawns).toEqual([
       { displayName: "Default", program: "pi" },
@@ -5180,12 +5181,12 @@ describe("the user's procedures", () => {
     } as never)
     const user = host.userVerbs()
     await user.configureStationDefaults("planner", { model: { provider: "litellm", modelId: "everyday" } })
-    await user.spawnInto("planner", { displayName: "Default", conversation: {} })
-    await user.spawnInto("planner", { displayName: "Picked pi", conversation: { program: "pi" } })
-    await user.spawnInto("planner", { displayName: "Picked codex", conversation: { program: "codex" } })
+    await user.spawnInto("planner", { displayName: "Default", conversation: { keepAlive: false } })
+    await user.spawnInto("planner", { displayName: "Picked pi", conversation: { keepAlive: false, program: "pi" } })
+    await user.spawnInto("planner", { displayName: "Picked codex", conversation: { keepAlive: false, program: "codex" } })
     await user.spawnInto("planner", {
       displayName: "Picked codex, named model",
-      conversation: { program: "codex", model: { provider: "codex", modelId: "careful" } },
+      conversation: { keepAlive: false, program: "codex", model: { provider: "codex", modelId: "careful" } },
     })
     expect(spawns).toEqual([
       { displayName: "Default", program: "pi", model: { provider: "litellm", modelId: "everyday" } },
@@ -5232,7 +5233,7 @@ describe("the user's procedures", () => {
     const gpt = { provider: "openai", modelId: "gpt-5.6" }
     const user = host.userVerbs()
     const spawn = (conversation: Record<string, unknown> = {}) =>
-      user.spawnInto("planner", { displayName: "Chat", conversation })
+      user.spawnInto("planner", { displayName: "Chat", conversation: { keepAlive: false, ...conversation } })
 
     await spawn()
     await writer.write((document) => ({
@@ -5249,7 +5250,7 @@ describe("the user's procedures", () => {
     await spawn({ program: "codex", thinkingLevel: "xhigh" })
     await user.configureStationDefaults("planner", { agent: null })
     await spawn({ program: "claude-code", model: gpt })
-    await user.spawnInto("workers", { displayName: "Elsewhere", conversation: {} })
+    await user.spawnInto("workers", { displayName: "Elsewhere", conversation: { keepAlive: false } })
 
     expect(spawns).toEqual([
       { program: "pi" },
@@ -5305,8 +5306,8 @@ describe("the user's procedures", () => {
     const opus = { provider: "anthropic", modelId: "claude-opus-5-5" }
     const user = host.userVerbs()
     await user.configureStationDefaults("workers", { agent: { program: "claude-code", model: opus } })
-    await user.spawnInto("planner", { displayName: "In the node", conversation: {} })
-    await user.spawnInto("planner", { displayName: "Picked", conversation: { program: "codex" } })
+    await user.spawnInto("planner", { displayName: "In the node", conversation: { keepAlive: false } })
+    await user.spawnInto("planner", { displayName: "Picked", conversation: { keepAlive: false, program: "codex" } })
     expect(spawns).toEqual([
       { stationId: "planner", program: "claude-code", model: opus },
       { stationId: "planner", program: "codex" },
@@ -5332,7 +5333,7 @@ describe("the user's procedures", () => {
       },
     } as never)
     await writer.write((document) => ({ ...document, agents: { default: { program: "codex", effort: "high" } } }))
-    await host.userVerbs().spawnInto("planner", { displayName: "Chat", conversation: {} })
+    await host.userVerbs().spawnInto("planner", { displayName: "Chat", conversation: { keepAlive: false } })
     expect(spawns).toEqual(["pi"])
     await runtime.dispose(); await writer.close()
   })
@@ -5442,7 +5443,7 @@ describe("the user's procedures", () => {
                   card: { station: null, agent: null },
                   run: {
                     kind: "conversation" as const,
-                    release: "idle" as const,
+                    keepAlive: false,
                     program: "pi",
                     sessionFile: "/state/sess-plan.jsonl",
                     summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -5510,7 +5511,7 @@ describe("the user's procedures", () => {
     await expect(
       host.userVerbs().spawnInto("planner", {
         displayName: "Linked",
-        conversation: {},
+        conversation: { keepAlive: false },
         link: { session: "sess-none", board: "plan", shape: "w" },
       }),
     ).rejects.toThrow(/"sess-none" does not exist/)
@@ -5558,7 +5559,7 @@ describe("the user's procedures", () => {
                   card: { station: null, agent: null },
                   run: {
                     kind: "conversation" as const,
-                    release: "idle" as const,
+                    keepAlive: false,
                     program: "peer",
                     sessionFile: "/state/sess-chooser.jsonl",
                     summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -6344,7 +6345,7 @@ describe("a program switch through sessions.configure", () => {
     card: { station: null, agent: null },
     run: {
       kind: "conversation" as const,
-      release: "idle" as const,
+      keepAlive: false,
       program: "fake-a",
       sessionFile: `/state/${id}.jsonl`,
       summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },

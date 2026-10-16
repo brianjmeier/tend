@@ -12,7 +12,7 @@ export const repairStation = async (
   const brief = await owners.hosting.repairBrief(name)
   const { id } = await owners.sessions.userVerbs().spawnBriefedByTend(brief.stationId, {
     displayName: `Fix ${brief.title}`,
-    conversation: { prompt: brief.brief, cwd: brief.directory },
+    conversation: { prompt: brief.brief, cwd: brief.directory, keepAlive: false },
   })
   return { sessionId: id }
 }

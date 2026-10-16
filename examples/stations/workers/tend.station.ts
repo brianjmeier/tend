@@ -22,6 +22,7 @@ import { isLinearIdentifier } from "./linear-data"
 
 const conversationFor = (ticket: LinearTicket): ConversationSpawnDetails => ({
   prompt: `Work on Linear ticket ${ticket.identifier}: ${ticket.title}. Drive it to done.`,
+  keepAlive: false,
 })
 
 const displayNameFor = (ticket: LinearTicket): string =>
@@ -126,7 +127,7 @@ export const delegateWorker = async (
   const spawned = await tend.sessions.spawn({
     displayName: displayNameForGoal(goal),
     subtitle: goal,
-    conversation: { prompt: goal },
+    conversation: { keepAlive: false, prompt: goal },
     ...(input.link === undefined ? {} : { link: input.link }),
   })
   await tend.sessions.draw(spawned.id, { title: "working", tone: "active" })

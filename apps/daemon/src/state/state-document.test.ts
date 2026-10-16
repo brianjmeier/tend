@@ -550,7 +550,7 @@ describe("decodeStateDocument", () => {
             callsign: "called-sess-c9",
             run: {
               kind: "conversation" as const,
-              release: "idle" as const,
+              keepAlive: false,
               program: "pi",
               sessionFile: "/state/conversations/sess-c9.jsonl",
               summary: {
@@ -582,7 +582,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(station.sessions[0]!),
           run: {
             kind: "conversation" as const,
-            release: "idle" as const,
+            keepAlive: false,
             program: "fake-agent",
             stateDir: "/state/conversations/sess-c9",
             summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 },
@@ -609,7 +609,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            release: "idle" as const,
+            keepAlive: false,
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -641,7 +641,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            release: "idle" as const,
+            keepAlive: false,
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -667,7 +667,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            release: "idle" as const,
+            keepAlive: false,
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0, waitingForAgent: { until: null } },
@@ -702,7 +702,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            release: "idle" as const,
+            keepAlive: false,
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -767,7 +767,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            release: "idle" as const,
+            keepAlive: false,
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             draft: "unfinished daemon-owned words",
@@ -826,7 +826,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            release: "idle" as const,
+            keepAlive: false,
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "idle" as const, revision: 4, epoch: 1, pendingRequests: 0, model: "Opus 5", thinkingLevel: "High" },
@@ -888,7 +888,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            release: "idle" as const,
+            keepAlive: false,
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: summary as never,
@@ -942,7 +942,7 @@ describe("decodeStateDocument", () => {
           ...station,
           sessions: station.sessions.map((session) => ({
             ...rawSession(session),
-            run: { kind: "conversation", release: "idle", program: "pi", sessionFile: "/state/conversations/sess-a1.jsonl", summary: { status: "waiting", revision: 4, epoch: 1, pendingRequests: 1, ...summary } },
+            run: { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/state/conversations/sess-a1.jsonl", summary: { status: "waiting", revision: 4, epoch: 1, pendingRequests: 1, ...summary } },
           })),
         })),
       }))
@@ -981,7 +981,7 @@ describe("decodeStateDocument", () => {
       pendingRequests: 0,
     }
     const conversation = {
-      kind: "conversation", release: "idle",
+      kind: "conversation", keepAlive: false,
       program: "pi",
       sessionFile: "/state/c.jsonl",
       summary,
@@ -1017,7 +1017,7 @@ describe("decodeStateDocument", () => {
     ).toThrow(/contextPercent/)
     expect(() =>
       decodeStateDocument(
-        withRun({ kind: "conversation", release: "idle", program: "pi", summary }),
+        withRun({ kind: "conversation", keepAlive: false, program: "pi", summary }),
       ),
     ).toThrow(/sessionFile/)
     expect(() =>
@@ -1050,7 +1050,7 @@ describe("decodeStateDocument", () => {
     const configured = (launch: unknown): unknown =>
       withSession((session) => {
         session.launch = launch
-        session.run = { kind: "conversation", release: "idle", program: "pi", stateDir, summary }
+        session.run = { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary }
       })
 
     const decoded = decodeStateDocument(configured({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } }))
@@ -1069,19 +1069,19 @@ describe("decodeStateDocument", () => {
     }
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent", skills: {} }
-      session.run = { kind: "conversation", release: "idle", program: "pi", stateDir, summary, skills: ["../outside"] }
+      session.run = { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary, skills: ["../outside"] }
     }))).toThrow(/skills/)
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent", skills: {} }
-      session.run = { kind: "conversation", release: "idle", program: "pi", stateDir, summary, skills: { notes: "wrong" } }
+      session.run = { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary, skills: { notes: "wrong" } }
     }))).toThrow(/digest/)
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent", skills: { shared: digest } }
-      session.run = { kind: "conversation", release: "idle", program: "pi", stateDir, summary, skills: { shared: digest } }
+      session.run = { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary, skills: { shared: digest } }
     }))).toThrow(/skills/)
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent", skills: { extra: digest } }
-      session.run = { kind: "conversation", release: "idle", program: "pi", stateDir, summary,
+      session.run = { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary,
         skills: Object.fromEntries(Array.from({ length: 32 }, (_, at) => [`skill-${at}`, digest])) }
     }))).toThrow(/at most 32/)
 
@@ -1096,12 +1096,12 @@ describe("decodeStateDocument", () => {
     }))).toThrow(/configured agent launch, which needs a conversation run/)
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent" }
-      session.run = { kind: "conversation", release: "idle", program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
+      session.run = { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
     }))).toThrow(/configured agent launch, which needs a state directory/)
 
     expect(decodeStateDocument(withSession((session) => {
       session.launch = { executable: "pi", args: ["--session", "/state/sess-a1.jsonl"] }
-      session.run = { kind: "conversation", release: "idle", program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
+      session.run = { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
     })).stations[0]!.sessions[0]!.launch).toEqual({ executable: "pi", args: ["--session", "/state/sess-a1.jsonl"] })
   })
 
@@ -1250,7 +1250,7 @@ describe("the run helpers", () => {
     overrides: Partial<ConversationRunRecord> = {},
   ): SessionRecord => {
     const base: ConversationRunRecord & { stateDir: string } = {
-      kind: "conversation", release: "idle",
+      kind: "conversation", keepAlive: false,
       program: "pi",
       stateDir,
       summary: { ...idleSummary },
@@ -1278,13 +1278,13 @@ describe("the run helpers", () => {
   test("a configured record keeps its program and state directory whatever run it is handed", () => {
     const input = configured()
     const replaced = withConversationRun(input, {
-      kind: "conversation", release: "idle",
+      kind: "conversation", keepAlive: false,
       program: "claude",
       stateDir: "/elsewhere",
       summary: { ...waitingSummary },
     })
     const erased = withConversationRun(input, {
-      kind: "conversation", release: "idle",
+      kind: "conversation", keepAlive: false,
       program: "pi",
       summary: { ...idleSummary, revision: 5 },
     })
@@ -1295,13 +1295,13 @@ describe("the run helpers", () => {
   test("a callback's returned run cannot replace or erase a configured record's program or home", () => {
     const input = configured()
     const replaced = mapConversationRun(input, () => ({
-      kind: "conversation", release: "idle",
+      kind: "conversation", keepAlive: false,
       program: "claude",
       stateDir: "/elsewhere",
       summary: { ...waitingSummary },
     }))
     const erased = mapConversationRun(input, () => ({
-      kind: "conversation", release: "idle",
+      kind: "conversation", keepAlive: false,
       program: "pi",
       summary: { ...idleSummary, revision: 5 },
     }))
@@ -1358,7 +1358,7 @@ describe("the run helpers", () => {
     let called = false
     const change = (): ConversationRunRecord => {
       called = true
-      return { kind: "conversation", release: "idle", program: "pi", stateDir, summary: { ...idleSummary } }
+      return { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary: { ...idleSummary } }
     }
     expect(mapConversationRun(runless, change)).toBe(runless)
     expect(mapConversationRun(terminal, change)).toBe(terminal)
@@ -1375,7 +1375,7 @@ describe("the run helpers", () => {
         env: { HOME: "/home/u", GH_PAGER: "cat" },
       },
       run: {
-        kind: "conversation", release: "idle",
+        kind: "conversation", keepAlive: false,
         program: "pi",
         sessionFile: "/state/c.jsonl",
         summary: { ...idleSummary },
@@ -1640,7 +1640,7 @@ describe("a conversation's captured transcript authority", () => {
               launch: { kind: "configured-agent" },
               card: { station: null, agent: null },
               run: {
-                kind: "conversation", release: "idle",
+                kind: "conversation", keepAlive: false,
                 program: "pi",
                 stateDir: "/state/conversations/sess-a1",
                 summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 },

@@ -114,7 +114,7 @@ export const createLead = (spec: LeadConfig) => {
 		authorized.add(sessionId);
 	};
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
-		tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
+		tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { keepAlive: false, cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
 	const watches = createLeadWatches({ ...spec.watch, leadOf });
 	return {
 		spec,

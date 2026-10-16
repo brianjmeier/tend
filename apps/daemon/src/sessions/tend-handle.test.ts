@@ -53,7 +53,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     deleteArchived: refuse,
     rename: refuse,
     show: refuse,
-    setRelease: refuse,
+    keepAlive: refuse,
     rest: refuse,
     send: refuse,
     relay: refuse,
@@ -644,16 +644,16 @@ describe("session verbs before sessions land", () => {
       spawn: async (input) => { calls.push(input); return { id: "s" } },
     }
     const bound = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope(), start: { program: "codex", model: { modelId: "gpt-5.5" }, effort: "high", account: "work" } })
-    await bound.sessions.spawn({ displayName: "Picked", conversation: { prompt: "go" } })
-    await bound.sessions.spawn({ displayName: "Named", conversation: { program: "pi" } })
+    await bound.sessions.spawn({ displayName: "Picked", conversation: { keepAlive: false, prompt: "go" } })
+    await bound.sessions.spawn({ displayName: "Named", conversation: { keepAlive: false, program: "pi" } })
     await bound.sessions.spawn({ displayName: "Shell", launch: { executable: "sh" } })
     const plain = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
-    await plain.sessions.spawn({ displayName: "Unbound", conversation: {} })
+    await plain.sessions.spawn({ displayName: "Unbound", conversation: { keepAlive: false } })
     expect(calls).toEqual([
-      { displayName: "Picked", conversation: { prompt: "go", program: "codex", model: { modelId: "gpt-5.5" }, thinkingLevel: "high", account: "work" } },
-      { displayName: "Named", conversation: { program: "pi" } },
+      { displayName: "Picked", conversation: { keepAlive: false, prompt: "go", program: "codex", model: { modelId: "gpt-5.5" }, thinkingLevel: "high", account: "work" } },
+      { displayName: "Named", conversation: { keepAlive: false, program: "pi" } },
       { displayName: "Shell", launch: { executable: "sh" } },
-      { displayName: "Unbound", conversation: {} },
+      { displayName: "Unbound", conversation: { keepAlive: false } },
     ])
     await writer.close()
   })

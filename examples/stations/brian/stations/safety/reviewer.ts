@@ -47,7 +47,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		const retired = standing;
 		starting = (async () => {
 			if (retired !== null) await sessions.archive(retired.id);
-			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF], conversation: { prompt: `${options.preamble()}\n\n${words}` } });
+			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF], conversation: { keepAlive: false, prompt: `${options.preamble()}\n\n${words}` } });
 			return { id, reviews: 1 };
 		})();
 		try {

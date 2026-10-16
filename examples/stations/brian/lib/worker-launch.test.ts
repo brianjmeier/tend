@@ -200,14 +200,14 @@ test("a delegated Worker's first message is its delegator's goal word for word â
 	const supervised = { ...persisted({ workspace: { mode: "isolated", repository: "tend" }, program: "opencode" }), role: "background" as const, supervisor: "sess-boss" };
 	const { outcome, spawned } = resume(supervised);
 	await outcome;
-	expect(spawned[0]).toMatchObject({ conversation: { prompt: "Finish the old accepted job", release: "idle" } });
+	expect(spawned[0]).toMatchObject({ conversation: { prompt: "Finish the old accepted job", keepAlive: false } });
 });
 
 test("a New worker draft let go while its session was spawning takes that session down with it: deleted where it stands", async () => {
 	const draft = { ...persisted({ workspace: { mode: "conversation" }, program: "opencode", interactive: true }), provisional: true };
 	const { outcome, spawned, letGo, entries } = resume(draft, { onSpawn: (drop) => drop() });
 	await expect(outcome).resolves.toBeUndefined();
-	expect(spawned[0]).toMatchObject({ unlisted: true, conversation: { release: "never" } });
+	expect(spawned[0]).toMatchObject({ unlisted: true, conversation: { keepAlive: true } });
 	expect(letGo).toEqual(["delete session-1"]);
 	expect(entries()).toEqual([]);
 });

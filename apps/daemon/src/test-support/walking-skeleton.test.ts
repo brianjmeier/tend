@@ -660,7 +660,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.rename",
       "sessions.rest",
       "sessions.show",
-      "sessions.setRelease",
+      "sessions.keepAlive",
       "sessions.send",
       "sessions.prompt",
       "sessions.draft",

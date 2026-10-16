@@ -30,9 +30,9 @@ const standing = async () => {
   const now = Date.parse(NOW)
   const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
   const kit = conversationTestKit()
-  const first = await kit.sessions.spawn({ displayName: "worker:fix-1 · Fix #1", conversation: {} })
-  const second = await kit.sessions.spawn({ displayName: "worker:fix-2 · Fix #2", conversation: {} })
-  const lead = await kit.sessions.spawn({ displayName: LEAD_NAME, refs: [{ kind: "prs-lead", id: "lead" }], conversation: {} })
+  const first = await kit.sessions.spawn({ displayName: "worker:fix-1 · Fix #1", conversation: { keepAlive: false } })
+  const second = await kit.sessions.spawn({ displayName: "worker:fix-2 · Fix #2", conversation: { keepAlive: false } })
+  const lead = await kit.sessions.spawn({ displayName: LEAD_NAME, refs: [{ kind: "prs-lead", id: "lead" }], conversation: { keepAlive: false } })
   const world: World = { prs: [
     { number: 1, author: ME, ci: "failing", remembered: { session: { id: first.id, state: "running", role: "fix" } } },
     { number: 2, author: ME, ci: "failing", remembered: { session: { id: second.id, state: "running", role: "fix" } } },

@@ -17,6 +17,7 @@ describe("the conversation test kit", () => {
       displayName: "worker:one · fix the loop",
       subtitle: "fix the loop",
       conversation: {
+        keepAlive: false,
         prompt: "the brief",
         cwd: "/tmp/checkout",
         model: { provider: "openai", modelId: "gpt-5.6-terra" },
@@ -54,7 +55,7 @@ describe("the conversation test kit", () => {
     const { id } = await kit.sessions.spawn({
       displayName: "builder",
       refs: [onTicket],
-      conversation: { prompt: "go" },
+      conversation: { keepAlive: false, prompt: "go" },
     })
     expect(kit.props()[0]).toMatchObject({ refs: [onTicket] })
     await kit.sessions.rename(id, { displayName: "builder" })
@@ -68,7 +69,7 @@ describe("the conversation test kit", () => {
 
   test("a prompt keeps the daemon's admission: an exact request id retry says nothing twice, a changed one or a moved revision is refused", async () => {
     const kit = conversationTestKit()
-    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: {} })
+    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: { keepAlive: false } })
     await kit.sessions.prompt({ id, message: "Keep it.", delivery: "queue", recall: null, requestId: "reply-one", expectedInputRevision: 0 })
     await kit.sessions.prompt({ id, message: "Keep it.", delivery: "queue", recall: null, requestId: "reply-one", expectedInputRevision: 0 })
     expect(kit.get(id).prompts).toEqual([{ message: "Keep it.", delivery: "queue", recall: null }])
@@ -81,7 +82,7 @@ describe("the conversation test kit", () => {
 
   test("a revive expecting an input revision refuses one that moved, as the daemon does", async () => {
     const kit = conversationTestKit()
-    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: {} })
+    const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: { keepAlive: false } })
     kit.rest(id)
     await kit.sessions.revive(id, { then: "continue" })
     kit.rest(id)
@@ -95,7 +96,7 @@ describe("the conversation test kit", () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({
       displayName: "lane",
-      conversation: { prompt: "go" },
+      conversation: { keepAlive: false, prompt: "go" },
     })
     kit.settle(id, { statusLine: "tending" })
     expect(kit.get(id).glance).toMatchObject({
@@ -122,7 +123,7 @@ describe("the conversation test kit", () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({
       displayName: "lane",
-      conversation: {},
+      conversation: { keepAlive: false },
     })
     const attachment = {
       type: "file" as const,
@@ -144,7 +145,7 @@ describe("the conversation test kit", () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({
       displayName: "lane",
-      conversation: {},
+      conversation: { keepAlive: false },
     })
     await kit.sessions.configure({ id, setting: "model", value: "fireworks/kimi-k3" })
     await kit.sessions.configure({ id, setting: "effort", value: "low" })
@@ -159,7 +160,7 @@ describe("the conversation test kit", () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({
       displayName: "lane",
-      conversation: {},
+      conversation: { keepAlive: false },
     })
 
     expect(await kit.sessions.fork({ id, entryId: "entry-1" })).toEqual({
@@ -177,7 +178,7 @@ describe("the conversation test kit", () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({
       displayName: "brief",
-      conversation: {},
+      conversation: { keepAlive: false },
     })
     await kit.sessions.archive(id)
     expect(kit.props()).toEqual([])
@@ -189,7 +190,7 @@ describe("the conversation test kit", () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({
       displayName: "draft",
-      conversation: {},
+      conversation: { keepAlive: false },
     })
     await kit.sessions.delete(id)
     expect(kit.props()).toEqual([])
@@ -201,7 +202,7 @@ describe("the conversation test kit", () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({
       displayName: "draft",
-      conversation: {},
+      conversation: { keepAlive: false },
     })
     await kit.sessions.rest(id)
     expect(kit.get(id)).toMatchObject({ alive: false })

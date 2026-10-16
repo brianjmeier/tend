@@ -464,7 +464,7 @@ const repairSession = (id: string): SessionRecord => ({
   launch: { executable: "pi" },
   card: { station: null, agent: null },
   run: {
-    kind: "conversation", release: "idle",
+    kind: "conversation", keepAlive: false,
     program: "pi",
     sessionFile: `/state/${id}.jsonl`,
     summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
@@ -2633,7 +2633,7 @@ describe("the walking skeleton", () => {
               async run(tend, _input, ctx) {
                 const symbol = Symbol.for("ag03-prepared")
                 Reflect.set(globalThis, symbol, (Reflect.get(globalThis, symbol) ?? 0) + 1)
-                const spawned = await tend.sessions.spawn({ displayName: "Chat", conversation: {} })
+                const spawned = await tend.sessions.spawn({ displayName: "Chat", conversation: { keepAlive: false } })
                 return { ...spawned, selectedStart: ctx.start ?? null, agentChoice: ctx.agentChoice.kind === "available" ? ctx.agentChoice.choice : null }
               },
             },
@@ -3101,7 +3101,7 @@ describe("the walking skeleton", () => {
     } as never)
     await sessions.userVerbs().spawnInto("dir:fresh-typo", {
       displayName: "Fix fresh-typo",
-      conversation: { prompt: "brief", cwd: directory },
+      conversation: { prompt: "brief", cwd: directory, keepAlive: false },
     })
     expect(sessionsOf(writer, "dir:fresh-typo").map((session) => session.id)).toEqual(["repair-1"])
 

@@ -3093,7 +3093,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
       id: "local-conversation", callsign: "called-local-conversation", displayName: "Local", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
       launch: { executable: "test" }, card: { station: null, agent: null },
-      run: { kind: "conversation", release: "idle", program: "pi", sessionFile: "/unused/test.jsonl",
+      run: { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/unused/test.jsonl",
         summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
     }],
   }] }))
@@ -3772,7 +3772,7 @@ describe("board comments over the wire", () => {
     card: { station: null, agent: null },
     run: {
       kind: "conversation" as const,
-      release: "idle" as const,
+      keepAlive: false,
       program: "pi",
       sessionFile: `/state/${id}.jsonl`,
       summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },

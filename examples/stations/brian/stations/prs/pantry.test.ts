@@ -64,7 +64,7 @@ const cardWorld = async () => {
 	await mkdir(checkout);
 	await writeFile(join(checkout, ".env"), "OTHER=1\n");
 	const slot = "11111111-1111-4111-8111-111111111111";
-	const { id } = await kit.sessions.spawn({ displayName: `worker:${slot} · Review it`, conversation: { cwd: checkout, prompt: "Review it" } });
+	const { id } = await kit.sessions.spawn({ displayName: `worker:${slot} · Review it`, conversation: { keepAlive: false, cwd: checkout, prompt: "Review it" } });
 	const workspace = { mode: "isolated" as const, cwd: checkout, repository: "monorepo", branch: "main" };
 	await roster.mutate(() => ({ entries: [{ slot, sessionId: id, role: "background", origin: { kind: "user" }, supervisor: null, root: slot, goal: "Review it", workspace, createdAt: new Date(clock.now()).toISOString() }], result: undefined }));
 	const cards = new Map<string, WorkerCard>([[id, workerCard({ role: "background", workspace })]]);

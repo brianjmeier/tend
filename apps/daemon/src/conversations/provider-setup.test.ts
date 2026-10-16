@@ -141,7 +141,7 @@ for (const [from, to] of RING) {
     const { homes, env } = seededHomes(directory)
     const before = treeOf(homes)
 
-    const { id } = await host.spawnInto("workers", { release: "idle", by: "person", displayName: "Everywhere", program: shipped[from](), env, cwd: directory })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Everywhere", program: shipped[from](), env, cwd: directory })
     await promptSettled(host, id, `hello ${from}`)
     await host.switchProgram(id, shipped[to]())
     await promptSettled(host, id, `hello ${to}`)

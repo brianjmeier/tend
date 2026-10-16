@@ -534,13 +534,13 @@ const mailPressedBy: StateDocumentRung = {
   },
 }
 
-const conversationRelease: StateDocumentRung = {
-  summary: "a conversation says whether the idle release may stop it; every one before it may",
+const conversationKeepAlive: StateDocumentRung = {
+  summary: "a conversation says whether it stays alive past the idle release; none before it does",
   apply: (raw) => {
     const releasable = ifRecord((session) => ({
       ...session,
       ...mapped(session, "run", ifRecord((run) =>
-        run.kind === "conversation" && !Object.hasOwn(run, "release") ? { ...run, release: "idle" } : run)),
+        run.kind === "conversation" && !Object.hasOwn(run, "keepAlive") ? { ...run, keepAlive: false } : run)),
     }))
     return {
       ...raw,
@@ -580,7 +580,7 @@ const LADDER: readonly StateDocumentRung[] = [
   mailSpoken,
   sessionReveals,
   mailPressedBy,
-  conversationRelease,
+  conversationKeepAlive,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

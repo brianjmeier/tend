@@ -91,7 +91,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     draw: async (id: string, card: WorkerCard) => { cards.set(id, card) },
     transcript: async (input: { id: string }) => { transcriptReads.push(input); const word = heard.get(input.id); return { items: word === undefined ? [] : [{ item: { role: "user", parts: [{ kind: "text", text: word }] } }] } },
   } } as unknown as Tend<WorkerRegion, WorkerCard>
-  const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: {} })
+  const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: { keepAlive: false } })
   const isolated = await spawn("worker:iso · Fix the thing")
   const shared = await spawn("worker:shr · Read the thing")
   const foreign = await spawn("Dragged in")
@@ -638,7 +638,7 @@ test("a granted double can answer a visible select dialog but never a permission
 })
 
 const leadOf = async (f: Awaited<ReturnType<typeof fixture>>) => {
-  const lead = await f.kit.sessions.spawn({ displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }], conversation: {} })
+  const lead = await f.kit.sessions.spawn({ displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }], conversation: { keepAlive: false } })
   return { id: lead.id, caller: agentCaller(lead.id) }
 }
 
@@ -797,7 +797,7 @@ test("a Worker says it is done: only its own session may say so, the roster keep
 
 test("a background Worker is refused done: its word goes to its supervisor as mail", async () => {
   const f = await fixture()
-  const lane = await f.kit.sessions.spawn({ displayName: "worker:lane · Fix it", conversation: {} })
+  const lane = await f.kit.sessions.spawn({ displayName: "worker:lane · Fix it", conversation: { keepAlive: false } })
   await f.roster.mutate((entries) => ({
     entries: [
       ...entries,
@@ -917,7 +917,7 @@ test("a Worker that hands its PR to babysitting wears the PR from then on: `#212
 })
 
 const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
-  const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
+  const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: { keepAlive: false } })
   await f.roster.mutate((entries) => ({
     entries: [...entries, { slot: "sub", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "review it", sessionId: sub.id, workspace: { mode: "isolated", cwd: temp("tend-clone-"), repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" }],
     result: undefined,
@@ -1009,7 +1009,7 @@ test("a batch archive's removal hooks answer inside the daemon's 60 seconds howe
   const f = await fixture({ ...base, providers: { ...base.providers, pantry: true } }, undefined, undefined, { workspacesFor: () => workspaces })
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   f.tend.requests = requests.handle("workers")
-  const lanes = await Promise.all(["a", "b", "c"].map((slot) => f.kit.sessions.spawn({ displayName: `worker:${slot} · Build ${slot}`, conversation: {} })))
+  const lanes = await Promise.all(["a", "b", "c"].map((slot) => f.kit.sessions.spawn({ displayName: `worker:${slot} · Build ${slot}`, conversation: { keepAlive: false } })))
   await f.roster.mutate((entries) => ({
     entries: [...entries, ...lanes.map((lane, index) => f.entry("abc"[index]!, lane.id, { mode: "isolated", cwd: temp("tend-clone-"), repository: "tend", branch: "main" }))],
     result: undefined,
@@ -1054,8 +1054,8 @@ test("the archive mark remembers who asked", async () => {
     const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null }
     await f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
   }
-  const boss = await f.kit.sessions.spawn({ displayName: "worker:boss · Build it", conversation: {} })
-  const child = await f.kit.sessions.spawn({ displayName: "worker:kid · Do it", conversation: {} })
+  const boss = await f.kit.sessions.spawn({ displayName: "worker:boss · Build it", conversation: { keepAlive: false } })
+  const child = await f.kit.sessions.spawn({ displayName: "worker:kid · Do it", conversation: { keepAlive: false } })
   f.kit.rest(child.id)
   await f.roster.mutate((entries) => ({
     entries: [...entries, { slot: "kid", role: "background", origin: { kind: "session", sessionId: boss.id }, supervisor: boss.id, root: "kid", goal: "Do it", sessionId: child.id, workspace: { mode: "isolated", cwd: temp("tend-clone-"), repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" }],
@@ -1080,7 +1080,7 @@ test("message: the retired action refuses for one alpha, saying what replaced it
   const f = await fixture()
   expect(f.station.actions?.message?.access).toBe("station")
   expect(f.station.actions?.message?.description).toBe(MESSAGE_GONE)
-  const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
+  const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: { keepAlive: false } })
   for (const input of [{ to: sub.id, body: "Findings.", delivery: "queue" }, { to: sub.id, body: "Stop.", delivery: "steer" }, {}]) {
     await expect(f.invoke("message", input, agentCaller(f.isolated.id))).rejects.toThrow(MESSAGE_GONE)
   }
@@ -1092,8 +1092,8 @@ test("message: the retired action refuses for one alpha, saying what replaced it
 
 test("Workers declares mail relations: a background Worker's mail to its supervisor is a report, the supervisor's to it a delegation", async () => {
   const f = await fixture()
-  const boss = await f.kit.sessions.spawn({ displayName: "worker:boss · Build it", conversation: {} })
-  const reporter = await f.kit.sessions.spawn({ displayName: "worker:sub · Fix it", conversation: {} })
+  const boss = await f.kit.sessions.spawn({ displayName: "worker:boss · Build it", conversation: { keepAlive: false } })
+  const reporter = await f.kit.sessions.spawn({ displayName: "worker:sub · Fix it", conversation: { keepAlive: false } })
   const isolated = (cwd: string): RosterEntry["workspace"] => ({ mode: "isolated", cwd, repository: "tend", branch: "main" })
   await f.roster.mutate((entries) => ({
     entries: [
@@ -1181,7 +1181,7 @@ test("New worker: prestart starts an unlisted, briefless draft off the rows; the
   await launched
   const lane = f.kit.conversations.at(-1)!
   expect(lane.unlisted).toBe(true)
-  expect(lane.release).toBe("never")
+  expect(lane.keepAlive).toBe(true)
   expect(lane.displayName).toBe(`worker:${answer.slot} · New worker`)
   expect(lane.details.prompt).toBeUndefined()
   const drawn = f.draws.at(-1)!
@@ -1193,7 +1193,7 @@ test("New worker: prestart starts an unlisted, briefless draft off the rows; the
 
   await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the focus ring" })
   expect(lane.unlisted).toBeUndefined()
-  expect(lane.release).toBe("idle")
+  expect(lane.keepAlive).toBe(false)
   expect(lane.displayName).toBe(`worker:${answer.slot} · Fix the focus ring`)
   expect(lane.prompts).toEqual([{ message: "Fix the focus ring", delivery: "queue", recall: "Fix the focus ring" }])
   const locked = (await f.roster.entries()).find((entry) => entry.slot === answer.slot)!
@@ -1309,9 +1309,9 @@ test("inspect with {} or a root answers the roster or that tree in brief — a l
     `Worker ${n}: take THE-${4000 + n} end to end.\n${"Read the ticket, the linked ADR and the failing check; reproduce it in your clone, fix it at the owning module, add a behaviour test at the seam, run the gates, open the PR with evidence and report back. ".repeat(14)}`
   const report = `Opened the PR with evidence; gates green. ${"Changed the owning module, kept every caller, measured before and after. ".repeat(10)}`
   const lanes = await Promise.all(
-    Array.from({ length: 39 }, (_, n) => f.kit.sessions.spawn({ displayName: `worker:lane${n} · Lane ${n}`, conversation: {} })),
+    Array.from({ length: 39 }, (_, n) => f.kit.sessions.spawn({ displayName: `worker:lane${n} · Lane ${n}`, conversation: { keepAlive: false } })),
   )
-  const kid = await f.kit.sessions.spawn({ displayName: "worker:kid · Review the fix", conversation: {} })
+  const kid = await f.kit.sessions.spawn({ displayName: "worker:kid · Review the fix", conversation: { keepAlive: false } })
   const archived = (n: number): RosterEntry => ({
     slot: `gone${n}`, role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso",
     goal: brief(n), workspace: { mode: "conversation" }, createdAt: "2026-08-01T00:00:00.000Z", archived: true,

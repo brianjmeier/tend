@@ -40,7 +40,7 @@ export default defineStation({id:'guidance',title:'Guidance',machine:local({term
       const root = join(world.root, name)
       await mkdir(root, { mode: 0o700 })
       const program = piProgram({ executable, args: isolatedArgs, ...(guidance === undefined ? {} : { guidance }) })
-      const { id } = await world.conversations.spawnInto("guidance", { release: "idle", by: "person",
+      const { id } = await world.conversations.spawnInto("guidance", { keepAlive: false, by: "person",
         displayName: name, cwd: root,
         env: { PI_CODING_AGENT_DIR: root, PI_OFFLINE: "1" },
         program,

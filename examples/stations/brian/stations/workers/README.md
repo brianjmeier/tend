@@ -379,10 +379,11 @@ this station's `Desk` export draws only the New worker draft: its own composer
 until the draft's session stands, then that session's chat through the kit
 `Conversation` with the workspace choice in its `head`. The draft's program
 runs until the person sends, presses Discard or changes workspace; leaving or
-closing its desk never pauses it, the draft is spawned with `release: "never"`
+closing its desk never pauses it, the draft is spawned with `keepAlive: true`
 so the daemon's idle release passes it over, and New worker brings a draft
-found resting back once. Its first words set it back to `idle`. Once the person's words make it a Worker, the desk hands over to the
-Worker's session desk.
+found resting back once. Its first words set `keepAlive` back to `false`. Once
+the person's words make it a Worker, the desk hands over to the Worker's
+session desk.
 
 Tests: `bun test` here (the row's one destination; the `Desk` export). The
 harness state `visual.html?state=desk-workers&layout=x1workers` renders the

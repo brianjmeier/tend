@@ -177,7 +177,7 @@ import { foreignCallback } from "../runtime/foreign-work"
 import { CONVERSATION_START_BYTES, type MemoryAdmission, type StartedBy } from "../machines/memory-admission"
 import type { Clock, Timers } from "../runtime/timers"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
-import type { ConversationAgentInfoAnswer, ConversationRelease, LaunchSkills, MessageDelivery, Skills, StoredSkills } from "../../../../packages/tend/src/index"
+import type { ConversationAgentInfoAnswer, LaunchSkills, MessageDelivery, Skills, StoredSkills } from "../../../../packages/tend/src/index"
 
 const LOCAL_MACHINE_ID = "local"
 const MAX_ATTACHMENTS_PER_PROMPT = 8
@@ -784,7 +784,7 @@ export type ConversationSpawnInput = {
   model?: AgentModel
   thinkingLevel?: string
   account?: string
-  release: ConversationRelease
+  keepAlive: boolean
   kept?: ConversationKeptFacts
   lifecycleOwner?: SessionLifecycleOwner
   /** Whose start this is, for the memory line: the person's go first. */
@@ -977,7 +977,7 @@ export type ConversationHost = {
   deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
-  setRelease(id: string, release: ConversationRelease): Promise<void>
+  keepAlive(id: string, keepAlive: boolean): Promise<void>
   abort(id: string, by: TurnStopper): Promise<void>
   /** Speaks the continue instruction when the conversation is live and still
    *  carries the turn the daemon cut short; otherwise does nothing. */
@@ -2270,7 +2270,7 @@ export const createConversationHost = (options: {
                           initialConversationState(1),
                           input.kept ?? {},
                         ),
-                        release: input.release,
+                        keepAlive: input.keepAlive,
                         ...(Object.keys(configured).length === 0 ? {} : { configured }),
                         ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
                       },
@@ -2393,7 +2393,7 @@ export const createConversationHost = (options: {
     })
 
   const isReleasable = (entry: Running): boolean =>
-    conversationRunOf(entry.sessionId)?.release === "idle" &&
+    conversationRunOf(entry.sessionId)?.keepAlive === false &&
     entry.state.status === "idle" && entry.state.busy === null && entry.state.pendingRequests.length === 0 &&
     entry.state.backgroundTasks === 0 && entry.programQueue.length === 0 && heldQueueOf(entry.sessionId).length === 0
 
@@ -3449,18 +3449,16 @@ export const createConversationHost = (options: {
       )
     })
 
-  const setRelease = async (id: string, release: ConversationRelease): Promise<void> =>
+  const setKeepAlive = async (id: string, keepAlive: boolean): Promise<void> =>
     withGate(id, async () => {
       requireConversation(id)
-      await writer.writeIfChanged((document) => {
-        const { document: next, changed } = mapRecord(document, id, (session) =>
-          session.run?.kind !== "conversation" || session.run.release === release
-            ? session
-            : mapConversationRun(session, (run) => ({ ...run, release })))
-        return changed ? next : undefined
-      })
+      if (conversationRunOf(id)?.keepAlive === keepAlive) return
+      await writer.write((document) =>
+        mapRecord(document, id, (session) => mapConversationRun(session, (run) => ({ ...run, keepAlive }))).document)
       const live = running.get(id)
-      if (live !== undefined) armRelease(live)
+      if (live === undefined) return
+      live.activity += 1
+      armRelease(live)
     })
 
   const configuredLaunchOf = (
@@ -3593,7 +3591,7 @@ export const createConversationHost = (options: {
         by: "person",
         displayName: `${found.session.displayName} (fork)`,
         program,
-        release: "idle",
+        keepAlive: false,
         draft: text,
         ...(program.id === run.program ? { kept: keptFactsOf(run.summary) } : {}),
         handoff: {
@@ -3877,7 +3875,7 @@ export const createConversationHost = (options: {
           stateDir: targetDir,
           ...(access === undefined ? {} : { transcriptAccess: access }),
           summary: { ...run.summary, epoch },
-          release: run.release,
+          keepAlive: run.keepAlive,
         }
         let failure: unknown = provisional.failure
         let probe: HistoryRead = { kind: "incomplete" }
@@ -4980,7 +4978,7 @@ export const createConversationHost = (options: {
     deliverMail: admittedStart(deliverMail),
     canSteer,
     draft: admitted(draft),
-    setRelease: admitted(setRelease),
+    keepAlive: admitted(setKeepAlive),
     fork: admittedStart(fork),
     switchProgram: admittedStart(relaunchOnly),
     relaunch: admittedStart(relaunchOnly),
