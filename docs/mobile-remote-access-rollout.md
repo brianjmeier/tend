@@ -85,6 +85,6 @@ injected transport; these prove the shipped binaries.
 | Topology | The phone reads HOME and two peers; with HOME off it reopens cold and still reads both peers; it never reads a peer through HOME. |
 | Revoke at a peer | With HOME off, `tend call devices.revoke id=<device>` on a devbox ends the phone's session there at once; the phone keeps reading HOME's other machines. |
 | Revoke at HOME | Revoking at HOME removes the phone from every reachable machine; an unreachable devbox shows pending until it acknowledges. |
-| Updating | While a devbox updates, its rows on the phone are frozen and a press gets the desktop's refusal sentence. |
+| Updating | While a devbox updates, its rows on the phone are frozen and a press waits and lands once the update ends (past two minutes it gives up with the desktop's "is updating to" sentence); while it settles, only its stations still building read "loading N of M" and a press on a live one lands at once. |
 | Busy retry | A burst of presses and a terminal stream at once never show the busy sentence; the presses land. `requestsInFlight` counts a parked `sessions.await` as a request, so watch a phone that holds several waits on one connection. |
 | Release | The phone's version matches the desktop's; the packaged desktop app reaches ready and exits cleanly. |
