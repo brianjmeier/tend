@@ -224,12 +224,12 @@ describe("a lease", () => {
 		expect(w.goldenCalls).toEqual([`clone pantry-g-${shortKeyOf(goldenKeyOf("digest-of-schema-1", "2.105.0"))} public.ecr.aws/supabase/postgres:17.6.1.132 pantry-1`]);
 		expect(queued.instances).toMatchObject([{ id: "1", mode: "shared", state: "starting" }]);
 		await w.pass();
-		expect(w.kit.props("workers").requests).toMatchObject([{ kind: "configure", from: { kind: "station", stationId: "pantry" }, input: { mode: "shared", holder: { sessionId: "worker-a" }, connect: { apiUrl: "http://127.0.0.1:55121" } } }]);
+		expect(w.kit.props("workers").requests.filter((request) => request.kind === "configure")).toMatchObject([{ kind: "configure", from: { kind: "station", stationId: "pantry" }, input: { mode: "shared", holder: { sessionId: "worker-a" }, connect: { apiUrl: "http://127.0.0.1:55121" } } }]);
 		expect(w.outcomeOf("worker-a")).toEqual({ state: "pending" });
 		await w.configure();
 		await w.pass();
 		expect(w.outcomeOf("worker-a")).toMatchObject({ state: "settled", result: { instance: "1", mode: "shared", connect: { dbUrl: "postgresql://postgres:postgres@127.0.0.1:55122/postgres" }, configured: { file: ".env" } } });
-		expect(w.kit.props("pantry").asked).toEqual([]);
+		expect(w.kit.props("pantry").asked.filter((request) => request.kind === "configure")).toEqual([]);
 	});
 
 	test("two Workers on the same schema share one instance; another schema, or isolated, gets its own", async () => {
@@ -391,6 +391,28 @@ describe("the golden volume", () => {
 		expect(await w.granted("b")).toMatchObject({ state: "settled" });
 		expect(w.state().instances).toHaveLength(1);
 		expect(w.state().goldens).toMatchObject([{ state: "ready", image: "public.ecr.aws/supabase/postgres:17.6.1.132" }]);
+	});
+
+	test("Workers hears what an ask waits on — its schema, memory, its start — once each time that changes", async () => {
+		const w = world();
+		const told = () => w.kit.props("workers").requests.filter((request) => request.kind === "lease-waiting").map((request) => request.input);
+		w.memoryRuns(false);
+		await w.ask("a", "schema-1");
+		await w.pass();
+		await w.pass();
+		expect(told()).toEqual([{ request: leaseRequestId("shared", "a"), waitingFor: "schema" }]);
+		w.memoryRuns(true);
+		await w.pass();
+		w.memoryRuns(false);
+		await w.pass();
+		await w.pass();
+		w.memoryRuns(true);
+		await w.pass();
+		expect(told()).toEqual([
+			{ request: leaseRequestId("shared", "a"), waitingFor: "schema" },
+			{ request: leaseRequestId("shared", "a"), waitingFor: "memory" },
+			{ request: leaseRequestId("shared", "a"), waitingFor: "starting" },
+		]);
 	});
 
 	test("a build the source breaks refuses every ask waiting on it with the source's sentence, and an unchanged re-ask is refused again without building", async () => {

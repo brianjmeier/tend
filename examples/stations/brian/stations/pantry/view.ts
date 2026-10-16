@@ -1,3 +1,4 @@
+import type { WaitingFor } from "./lib/pantry-protocol";
 
 export type LeaseModeDrawn = "shared" | "isolated";
 
@@ -6,8 +7,6 @@ export type NeedDrawn = "db" | "auth" | "full";
 export type PantryEvent = { at: string; text: string };
 
 export type Stray = { project: string; containers: number; running: number };
-
-export type WaitingFor = "schema" | "disk";
 
 export type Figures = { memoryAsked: number; databases: { count: number; bytes: number }; schemas: { count: number; bytes: number }; diskFree: number | null };
 

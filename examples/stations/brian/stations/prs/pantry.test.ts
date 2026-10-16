@@ -124,7 +124,7 @@ test("PRs' card owner wears persisted restore failures across fresh controllers 
 	expect(failed).toMatchObject({ isLeased: false, failures: 3 });
 	const warning = `needs you: its clone's .env would not go back after Pantry (${failed.failure})`;
 	const fresh = w.controller();
-	expect((await fresh.chips(w.requests.props("workers").asked)).get(w.id)).toBe(warning);
+	expect((await fresh.chips(w.requests.props("workers"))).get(w.id)).toBe(warning);
 	expect(await w.owner().roster()).toEqual(before);
 	expect(w.cards.get(w.id)).toEqual({ ...normal, chips: [...(normal?.chips ?? []), warning] });
 	await chmod(join(w.checkout, ".env"), 0o600);

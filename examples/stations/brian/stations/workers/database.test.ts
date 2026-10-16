@@ -256,7 +256,36 @@ describe("asking for a database", () => {
 		for (const session of ["worker-a", "worker-b"]) {
 			await s.tend.requests.open({ id: leaseRequestId("shared", session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/supabase`, mode: "shared", needs: "full", holder: { station: "workers", sessionId: session } } });
 		}
-		expect([...(await s.databases.chips(s.kit.props("workers").asked))]).toEqual([["worker-a", "waiting for a database"], ["worker-b", "waiting for a database (2nd)"]]);
+		expect([...(await s.databases.chips(s.kit.props("workers")))]).toEqual([["worker-a", "waiting for a database"], ["worker-b", "waiting for a database (2nd)"]]);
+	});
+
+	test("a Worker's card says what Pantry waits on — its schema, disk or memory — and Pantry's newest word replaces the last", async () => {
+		const s = await setup([{ sessionId: "worker-b", station: "prs", cwd: "/clones/b", repository: "monorepo" }]);
+		for (const session of ["worker-a", "worker-b"]) {
+			await s.tend.requests.open({ id: leaseRequestId("shared", session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/supabase`, mode: "shared", needs: "full", holder: { station: "workers", sessionId: session } } });
+		}
+		const pantry = s.kit.handle("pantry");
+		const tell = (session: string, waitingFor: string) => pantry.open({ id: `waiting-${session}-${waitingFor}`, to: "workers", kind: "lease-waiting", input: { request: leaseRequestId("shared", session), waitingFor } });
+		await tell("worker-a", "schema");
+		await tell("worker-b", "disk");
+		expect([...(await s.databases.chips(s.kit.props("workers")))]).toEqual([["worker-a", "preparing its schema"], ["worker-b", "waiting for disk (2nd)"]]);
+		await tell("worker-a", "memory");
+		await s.tick();
+		expect((await s.databases.chips(s.kit.props("workers"))).get("worker-a")).toBe("waiting for memory");
+		expect(s.kit.props("workers").requests.filter((request) => request.kind === "lease-waiting").map((request) => request.id)).toEqual(["waiting-worker-b-disk", "waiting-worker-a-memory"]);
+	});
+
+	test("a word on a database no longer waited for is let go, and only Pantry's words are read", async () => {
+		const s = await setup();
+		await s.tend.requests.open({ id: leaseRequestId("shared", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: "/clones/worker-a/supabase", mode: "shared", needs: "full", holder: { station: "workers", sessionId: "worker-a" } } });
+		await s.kit.handle("pantry").open({ id: "waiting-a", to: "workers", kind: "lease-waiting", input: { request: leaseRequestId("shared", "worker-a"), waitingFor: "starting" } });
+		await s.kit.handle("backlog").open({ id: "waiting-b", to: "workers", kind: "lease-waiting", input: { request: leaseRequestId("shared", "worker-a"), waitingFor: "disk" } });
+		await s.tick();
+		expect(s.kit.standing.find((request) => request.id === "waiting-b")?.outcome).toMatchObject({ state: "refused" });
+		expect((await s.databases.chips(s.kit.props("workers"))).get("worker-a")).toBe("starting its database");
+		await s.kit.handle("pantry").settle({ id: leaseRequestId("shared", "worker-a"), refusal: "no" });
+		await s.tick();
+		expect(s.kit.standing.find((request) => request.id === "waiting-a")?.outcome).toMatchObject({ state: "settled" });
 	});
 });
 
@@ -681,18 +710,18 @@ describe("every loop pass", () => {
 		try {
 			await s.tick();
 			expect(await s.held()).toMatchObject({ isLeased: false, failures: 2 });
-			expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toBeUndefined();
+			expect((await s.databases.chips(s.kit.props("workers"))).get("worker-a")).toBeUndefined();
 			expect(s.reported.at(-1)).toContain("EACCES");
 		} finally {
 			await chmod(s.state, 0o700);
 		}
 		await s.tick();
 		expect(await s.held()).toMatchObject({ isLeased: false, failures: 3 });
-		expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toContain("needs you:");
+		expect((await s.databases.chips(s.kit.props("workers"))).get("worker-a")).toContain("needs you:");
 		await chmod(join(s.clone, ".env"), 0o600);
 		await s.tick();
 		expect(await s.held()).toBeUndefined();
-		expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toBeUndefined();
+		expect((await s.databases.chips(s.kit.props("workers"))).get("worker-a")).toBeUndefined();
 	});
 
 	test("a clone that will not go back is tried again each pass, says so on its holder's card after three, and recovers", async () => {
@@ -702,16 +731,16 @@ describe("every loop pass", () => {
 		await chmod(join(s.clone, ".env"), 0o400);
 		await s.databases.release(s.tend.requests, "worker-a");
 		await s.tick();
-		expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toBeUndefined();
+		expect((await s.databases.chips(s.kit.props("workers"))).get("worker-a")).toBeUndefined();
 		await s.tick();
 		expect(await s.held()).toMatchObject({ isLeased: false, failures: 3 });
-		expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toContain("needs you: its clone's .env would not go back");
+		expect((await s.databases.chips(s.kit.props("workers"))).get("worker-a")).toContain("needs you: its clone's .env would not go back");
 		expect(s.reported).toHaveLength(3);
 		await chmod(join(s.clone, ".env"), 0o600);
 		await s.tick();
 		expect(await s.env()).toBe("OTHER=1\n");
 		expect(await s.held()).toBeUndefined();
-		expect((await s.databases.chips(s.kit.props("workers").asked)).get("worker-a")).toBeUndefined();
+		expect((await s.databases.chips(s.kit.props("workers"))).get("worker-a")).toBeUndefined();
 	});
 
 	test("a clone that no longer exists drops its record", async () => {

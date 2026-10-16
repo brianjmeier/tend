@@ -14,6 +14,9 @@ import {
 	renewAskOf,
 	troubleTold,
 	apiOf,
+	LEASE_WAITING,
+	leaseWaitingOf,
+	type WaitingFor,
 	type Configured,
 	type DatabaseConnect,
 	type Holder,
@@ -28,7 +31,7 @@ import { NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
 import { configurationOf, diskOf, freeableOf, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
-import { gigabytes, type Figures, type PantryDraw, type PantryEvent, type Stray, type WaitingFor } from "./view";
+import { gigabytes, type Figures, type PantryDraw, type PantryEvent, type Stray } from "./view";
 
 export type { PantryDraw } from "./view";
 
@@ -733,6 +736,21 @@ export const createPantry = (deps: PoolDeps) => {
 		...(toldOnce.has("disk") ? { diskError: toldOnce.get("disk")! } : {}),
 	});
 
+	const startingFor = (state: PoolState, lease: Lease): [string, WaitingFor][] => {
+		const instance = state.instances.find((candidate) => candidate.id === lease.instance);
+		if (lease.request === undefined || instance === undefined || (instance.state !== "preparing" && instance.state !== "starting")) return [];
+		return [[lease.request, waitingForMemory.has(memoryKeyOf(instance.id)) ? "memory" : "starting"]];
+	};
+
+	const waitsTold = async (requestPass: Pass, listed: readonly StationRequest[], state: PoolState): Promise<void> => {
+		const told = listed.filter((request) => request.kind === LEASE_WAITING && request.to === deps.workers);
+		for (const request of told.filter((candidate) => candidate.outcome.state !== "pending")) await requestPass.tend.requests.forget({ id: request.id });
+		const standing = new Map(told.filter((request) => request.outcome.state === "pending").map((request) => leaseWaitingOf(request.input)).map((wait) => [wait.request, wait.waitingFor]));
+		for (const [request, waitingFor] of new Map([...waiting, ...state.leases.flatMap((lease) => startingFor(state, lease))])) {
+			if (standing.get(request) !== waitingFor) await requestPass.tend.requests.open({ id: `waiting-${request}-${waitingFor}`, to: deps.workers, kind: LEASE_WAITING, input: { request, waitingFor } });
+		}
+	};
+
 	const isFromWorkers = (request: StationRequest): boolean => request.from.kind === "station" && request.from.stationId === deps.workers;
 	const ofKind = (pending: readonly StationRequest[], kind: string) => pending.filter((request) => request.kind === kind);
 
@@ -774,7 +792,9 @@ export const createPantry = (deps: PoolDeps) => {
 			await deps.store.write(state);
 		}
 		await refuseUnread({ ...requestPass, ctx: { ...requestPass.ctx, requests: pending } }, [PANTRY_LEASE, PANTRY_RELEASE, PANTRY_RENEW], "Pantry");
-		const stillPending = (await requestPass.tend.requests.list()).requests.filter((request) => request.to === requestPass.ctx.id && request.outcome.state === "pending");
+		const listed = (await requestPass.tend.requests.list()).requests;
+		await waitsTold(requestPass, listed, state);
+		const stillPending = listed.filter((request) => request.to === requestPass.ctx.id && request.outcome.state === "pending");
 		for (const id of [...diskWaits.keys()].filter((held) => !stillPending.some((request) => request.id === held))) diskWaits.delete(id);
 		const figures = await figuresOf(state);
 		try {

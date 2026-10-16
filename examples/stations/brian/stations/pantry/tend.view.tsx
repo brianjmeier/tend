@@ -1,7 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ageOf, Banner, controlKey, type DotState, EmptyState, Plate, Press, type Projection, type RegionProps, StateDot, Tip, useIntents, useNow } from "tend/kit";
 
-import { gigabytes, NOT_YET_DRAWN, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray, type WaitingFor } from "./view";
+import { gigabytes, NOT_YET_DRAWN, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray } from "./view";
+import { WAITING_WORDS } from "./lib/pantry-protocol";
 
 export { present } from "./presentation";
 
@@ -25,7 +26,6 @@ const DOT: Record<DrawnInstance["state"], DotState> = { preparing: "working", st
 const UNHELD: Record<DrawnInstance["state"], string> = { preparing: "Preparing", starting: "Starting", ready: "Ready", stopped: "Stopped", failed: "Failed", removing: "Removing" };
 const SCHEMA_DOT: Record<DrawnSchema["state"], DotState> = { building: "working", ready: "settled", failed: "broken", removing: "stopping" };
 const SCHEMA_WORD: Record<DrawnSchema["state"], string> = { building: "preparing", ready: "prepared", failed: "failed to prepare", removing: "removing" };
-const WAITING: Record<WaitingFor, string> = { schema: "preparing its schema", disk: "waiting for disk" };
 
 const LINE = "grid grid-cols-[14px_minmax(0,1fr)_32px_96px] items-center gap-x-[10px] min-h-8 px-2 rounded-row hover:bg-hover";
 
@@ -127,7 +127,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 				<div>
 					<Plate label="Waiting for a database" count={queue.length} />
 					{queue.map((waiting) => (
-						<Line key={waiting.request} dot="queued" age={ageOf(waiting.since, now)} main={<><Tip text={waiting.holder}><span className="truncate">{waiting.name}</span></Tip><Quiet>{WAITING[waiting.waitingFor]}</Quiet><Quiet>{waiting.mode}</Quiet><Quiet>{waiting.needs}</Quiet></>} />
+						<Line key={waiting.request} dot="queued" age={ageOf(waiting.since, now)} main={<><Tip text={waiting.holder}><span className="truncate">{waiting.name}</span></Tip><Quiet>{WAITING_WORDS[waiting.waitingFor]}</Quiet><Quiet>{waiting.mode}</Quiet><Quiet>{waiting.needs}</Quiet></>} />
 					))}
 				</div>
 			)}

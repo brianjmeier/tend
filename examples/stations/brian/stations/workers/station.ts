@@ -73,7 +73,7 @@ import { WORKERS_SETTINGS } from "./settings";
 import { createDatabases, DATABASE_WAIT_MS, databaseInput, refuseDatabaseDrift, type DatabaseHolder } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
-import { DATABASE_CONFIGURE, isNeed, type LeaseMode, type Need } from "./lib/pantry-protocol";
+import { DATABASE_CONFIGURE, isNeed, LEASE_WAITING, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
@@ -130,7 +130,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 
 export type { WorkerRegion } from "./controller";
 
-const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, CARRY_CONFLICT, DATABASE_CONFIGURE] : [DELEGATE, CARRY_CONFLICT]);
+const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, CARRY_CONFLICT, DATABASE_CONFIGURE, LEASE_WAITING] : [DELEGATE, CARRY_CONFLICT]);
 export const MESSAGE_GONE =
 	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery, requestId } — it reaches any session on this daemon, and a background Worker's last message is carried to its supervisor when it rests.";
 
@@ -589,7 +589,7 @@ export const createWorkersStation = (
 				await quietly(shelf.sweep());
 				await quietly(lead.tick(tend, ctx.sessions));
 				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
-				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx.asked) : []), ...handoffs]));
+				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx) : []), ...handoffs]));
 				await publish(tend, ctx, projection);
 				await lead.passWatches(tend, ctx.sessions);
 			},
