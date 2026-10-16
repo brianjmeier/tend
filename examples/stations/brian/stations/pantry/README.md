@@ -30,7 +30,7 @@ answers the lease with the connect info.
   Files `config.toml` names by `content_path` (email templates, resolved by
   the CLI against the clone root, outside `supabase/`) are copied to the same
   place beside the instance's `supabase/`; paths outside the clone are never copied.
-- **Sharing** is by digest: `config.toml` less `project_id` and ports, the
+- **Sharing** is by golden key, so by digest: `config.toml` less `project_id` and ports, the
   migrations, the seed files `[db.seed]` names, and the functions.
 - **Leases** are `shared` (one instance per digest) or `isolated` (its own
   instance, dropped with the lease). One lease per holder and mode, except
@@ -57,8 +57,27 @@ answers the lease with the connect info.
   machine's memory (`tend.memory.ask`, the bytes its need takes, no time
   limit); while one waits, Pantry stops its longest-idle shared database and
   keeps its data. The port blocks (`n ≤ 99`) are the only hard ceiling.
-- **Generations** — a shared instance whose holders all left is reset
-  (`supabase db reset`) before the next holder is let in.
+- **Golden volumes** — every database starts from a copy of its schema's
+  golden volume, never by replaying the migrations. A golden is keyed by the
+  digest and the Supabase CLI version (the CLI picks the postgres image from
+  the config the digest covers, and the image is recorded on the golden when it
+  is built), so a CLI upgrade prepares each schema again on its next ask. It is
+  recorded as `building` in `pool.json` before its folder
+  (`pantry/golden/<key12>`) exists, then built once: `supabase start` with
+  every service left out, `docker inspect` for the image, `supabase stop`
+  keeping the volume `supabase_db_pantry-g-<key12>`. Every ask on that schema
+  waits on that one build ("preparing its schema"); the build's database logs
+  are followed and its failure is told as the source's or Pantry's trouble. A
+  build the source broke refuses every ask on it, and an unchanged re-ask is
+  refused the same way without building; one that was Pantry's trouble is
+  refused once, put away, and built again on the next ask. A new database's
+  volume is a labelled `cp -a` of the golden made with the golden's image,
+  and the CLI starts it "from backup". A golden no database names goes after a
+  day unused; one left `building` when Pantry stopped is put away through its
+  record.
+- **Generations** — a shared instance whose holders all left is stopped, its
+  volume replaced with a fresh copy of its golden, and started again before
+  the next holder is let in.
 - **Putting away** — an idle shared instance stops after 30 minutes and its
   data goes after a day; an isolated one goes with its lease. A lease nobody
   renews for 30 minutes goes (Workers renews its standing holders every 10).

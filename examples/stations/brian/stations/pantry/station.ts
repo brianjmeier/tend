@@ -38,6 +38,8 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 			removeWorkdir,
 			workdirOf: (instance) => stateRoot(io.environment, "pantry", "instances", instance),
 			foldersOnDisk: () => foldersIn(stateRoot(io.environment, "pantry", "instances")),
+			goldenWorkdirOf: (key) => stateRoot(io.environment, "pantry", "golden", key),
+			goldenFoldersOnDisk: () => foldersIn(stateRoot(io.environment, "pantry", "golden")),
 			workers,
 			settings: DEFAULT_POOL_SETTINGS,
 			newId: io.newId,

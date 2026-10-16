@@ -26,8 +26,8 @@ test("a cap or an exclude list is no longer a Pantry setting", () => {
 
 test("the subtitle counts what runs, who waits, and the strays", () => {
 	const ready: DrawnInstance = { id: "a", mode: "shared", needs: "full", state: "ready", block: 0, dirty: false, digest: "abc", leases: [] };
-	expect(subtitleOf({ instances: [ready, { ...ready, id: "b", state: "stopped" }], queue: [], strays: [], events: [] })).toBe("1 database running");
-	expect(subtitleOf({ instances: [ready, { ...ready, id: "b" }], queue: [{ request: "r", holder: "s", name: "s", mode: "shared", needs: "full", since: "" }], strays: [{ project: "monorepo", containers: 12, running: 12 }], events: [] }))
+	expect(subtitleOf({ schemas: [], instances: [ready, { ...ready, id: "b", state: "stopped" }], queue: [], strays: [], events: [] })).toBe("1 database running");
+	expect(subtitleOf({ schemas: [], instances: [ready, { ...ready, id: "b" }], queue: [{ request: "r", holder: "s", name: "s", mode: "shared", needs: "full", since: "", waitingFor: "schema" }], strays: [{ project: "monorepo", containers: 12, running: 12 }], events: [] }))
 		.toBe("2 databases running · 1 waiting · 1 other stack running");
-	expect(subtitleOf({ instances: [], queue: [], strays: [{ project: "stackcover", containers: 12, running: 0 }], events: [] })).toBe("0 databases running");
+	expect(subtitleOf({ schemas: [], instances: [], queue: [], strays: [{ project: "stackcover", containers: 12, running: 0 }], events: [] })).toBe("0 databases running");
 });

@@ -11,7 +11,7 @@ import { runChecked, type ManagedCommandRunner } from "../lib/managed-command";
 import { troubleTold } from "../lib/pantry-protocol";
 import { causeOf, clip, linesOf, listOf } from "../lib/text";
 import { groupBy } from "../lib/group-by";
-import type { DatabaseConnect, Need } from "../lib/pantry-protocol";
+import type { DatabaseConnect, Need, Trouble } from "../lib/pantry-protocol";
 import type { Stray } from "../view";
 
 export const PROJECT_LABEL = "com.supabase.cli.project";
@@ -141,8 +141,13 @@ export const connectOf = (status: unknown, needs: Need): DatabaseConnect => {
 
 export type { Stray } from "../view";
 
+export const volumeOf = (project: string): string => `supabase_db_${project}`;
+
 export type SupabaseDriver = {
-	bringUp(workdir: string, project: string, options: { reset: boolean; needs: Need }): Promise<DatabaseConnect>;
+	cliVersion(): Promise<string>;
+	buildGolden(workdir: string, project: string): Promise<{ image: string }>;
+	cloneVolume(golden: { project: string; image: string }, project: string): Promise<void>;
+	bringUp(workdir: string, project: string, options: { needs: Need }): Promise<DatabaseConnect>;
 	stop(workdir: string, project: string, options: { keepData: boolean }): Promise<void>;
 	strays(held: ReadonlySet<string>): Promise<Stray[]>;
 	stopProject(project: string): Promise<number>;
@@ -191,20 +196,33 @@ const DATABASE_SAID_MAX = 600;
 const databaseErrorOf = (logs: string): string =>
 	clip(linesOf(logs).filter((line) => DATABASE_ERROR.test(line)).slice(-3).join("\n"), DATABASE_SAID_MAX);
 
-class ToldFailure extends Error {}
+export class ToldFailure extends Error {
+	constructor(readonly trouble: Trouble, what: string) {
+		super(troubleTold(trouble, what));
+	}
+}
+
+export const troubleOf = (error: unknown): Trouble => (error instanceof ToldFailure ? error.trouble : "pantry");
 
 const failureOf = (cli: string, logs: string): ToldFailure => {
 	const database = databaseErrorOf(logs);
 	const isSource = SOURCE_FAILURE.test(cli) || SOURCE_FAILURE.test(database);
 	const told = isSource || database === "" ? cli : `The database said: ${database}`;
-	return new ToldFailure(troubleTold(isSource ? "source" : "pantry", told));
+	return new ToldFailure(isSource ? "source" : "pantry", told);
+};
+
+const told = async <T>(work: () => Promise<T>): Promise<T> => {
+	try {
+		return await work();
+	} catch (error) {
+		throw error instanceof ToldFailure ? error : failureOf(messageOf(error), "");
+	}
 };
 
 const isWorkdirOf = async (workdir: string, project: string): Promise<boolean> =>
 	(await whenMissing(readFile(join(workdir, "supabase", "config.toml"), "utf8"), "")).split("\n").includes(`project_id = "${project}"`);
 
 const START_MS = 15 * 60_000;
-const RESET_MS = 10 * 60_000;
 const STOP_MS = 3 * 60_000;
 const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
@@ -247,21 +265,27 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 		}
 	};
 	return {
-		bringUp: async (workdir, project, { reset, needs }) => {
-			try {
-				if ((await status(workdir, needs)) === null) {
-					await start(workdir, project, excludedFor(await cliVersion(), needs));
-				}
-				const ids = await containersOf(project, true);
-				if (ids.length > 0) await docker(["update", "--restart=no", ...ids]);
-				if (reset) await supabase(workdir, ["db", "reset"], RESET_MS);
-				const connect = await status(workdir, needs);
-				if (connect === null) throw new Error("The instance started but supabase status cannot read it.");
-				return connect;
-			} catch (error) {
-				throw error instanceof ToldFailure ? error : failureOf(messageOf(error), "");
+		cliVersion,
+		buildGolden: (workdir, project) => told(async () => {
+			await start(workdir, project, excludedFor(await cliVersion(), "db"));
+			const image = (await docker(["inspect", "-f", "{{.Config.Image}}", `supabase_db_${project}`])).trim();
+			await supabase(workdir, ["stop"], STOP_MS);
+			return { image };
+		}),
+		cloneVolume: (golden, project) => told(async () => {
+			await docker(["volume", "create", "--label", `${PROJECT_LABEL}=${project}`, volumeOf(project)]);
+			await docker(["run", "--rm", "-v", `${volumeOf(golden.project)}:/from:ro`, "-v", `${volumeOf(project)}:/to`, golden.image, "cp", "-a", "/from/.", "/to/"]);
+		}),
+		bringUp: (workdir, project, { needs }) => told(async () => {
+			if ((await status(workdir, needs)) === null) {
+				await start(workdir, project, excludedFor(await cliVersion(), needs));
 			}
-		},
+			const ids = await containersOf(project, true);
+			if (ids.length > 0) await docker(["update", "--restart=no", ...ids]);
+			const connect = await status(workdir, needs);
+			if (connect === null) throw new Error("The instance started but supabase status cannot read it.");
+			return connect;
+		}),
 		stop: async (workdir, project, { keepData }) => {
 			if (await isWorkdirOf(workdir, project)) {
 				await supabase(workdir, ["stop", ...(keepData ? [] : ["--no-backup"])], STOP_MS);

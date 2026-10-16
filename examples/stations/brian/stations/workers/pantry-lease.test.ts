@@ -34,6 +34,12 @@ const world = async () => {
 
 	const started: string[] = [];
 	const driver: SupabaseDriver = {
+		cliVersion: async () => "2.105.0",
+		buildGolden: async (_workdir, project) => {
+			started.push(project);
+			return { image: "public.ecr.aws/supabase/postgres:17.6.1.132" };
+		},
+		cloneVolume: async () => {},
 		bringUp: async (_workdir, project) => {
 			started.push(project);
 			return { needs: "full" as const, apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
@@ -52,7 +58,9 @@ const world = async () => {
 		prepare: async () => {},
 		removeWorkdir: async () => {},
 		workdirOf: (id) => `/pantry/${id}`,
+		goldenWorkdirOf: (key) => `/pantry/golden/${key}`,
 		foldersOnDisk: async () => [],
+		goldenFoldersOnDisk: async () => [],
 		workers: "workers",
 		settings: DEFAULT_POOL_SETTINGS,
 		newId: () => String(++minted),
@@ -95,7 +103,7 @@ test("a Worker's database: Pantry starts one with the Worker as holder, the clon
 	const answer = await w.databases.ask(w.tend, "worker-a", "worker-a name", "shared", "full");
 
 	expect(answer).toMatchObject({ state: "ready", lease: "l-2", instance: "1", mode: "shared", configured: { file: ".env" } });
-	expect(w.started).toEqual(["pantry-1"]);
+	expect(w.started).toEqual([expect.stringMatching(/^pantry-g-/), "pantry-1"]);
 	expect(w.pool().instances).toMatchObject([{ id: "1", state: "ready" }]);
 	expect(w.pool().leases).toMatchObject([{ id: "l-2", instance: "1", mode: "shared", holder: { station: "workers", sessionId: "worker-a" } }]);
 	const leased = await w.env();
@@ -125,7 +133,7 @@ test("two Workers standing in one checkout share one database and one file, and 
 	expect(second.text).toContain("the database every Worker standing in this checkout uses");
 	expect(await w.env()).toBe(leased);
 
-	expect(w.started).toEqual(["pantry-1"]);
+	expect(w.started).toEqual([expect.stringMatching(/^pantry-g-/), "pantry-1"]);
 	expect(w.pool().instances).toHaveLength(1);
 	expect(w.pool().leases).toHaveLength(2);
 

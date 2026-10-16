@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { isRecord } from "./lib/decode";
 import { holderFrom, isNeed, storedConnectOf, type Need } from "./lib/pantry-protocol";
 import { ensurePrivateDirectory, readPrivateJson, writePrivateJson } from "./lib/private-state";
+import type { Golden } from "./golden";
 import { EMPTY_POOL, KEPT_FROM_THE_START, type Instance, type Lease, type PoolState, type PoolStore } from "./pool";
 import type { PantryEvent } from "./view";
 
@@ -17,26 +18,48 @@ const isWord = (value: unknown): value is string => typeof value === "string" &&
 const isMode = (value: unknown): boolean => value === "shared" || value === "isolated";
 const isState = (value: unknown): boolean => value === "preparing" || value === "starting" || value === "ready" || value === "stopped" || value === "failed" || value === "removing";
 
-const needsOf = (value: unknown): Need => {
-	const needs = value === undefined ? "full" : value;
+type Written = "this build" | "before goldens";
+
+const needsOf = (value: unknown, written: Written): Need => {
+	const needs = written === "before goldens" && value === undefined ? "full" : value;
 	if (!isNeed(needs)) throw new Error(SHAPE);
 	return needs;
 };
 
-const instanceOf = (value: unknown): Instance => {
+const goldenNamedOf = (value: unknown, written: Written): string | null => {
+	const golden = written === "before goldens" ? null : value;
+	if (golden !== null && !isWord(golden)) throw new Error(SHAPE);
+	return golden;
+};
+
+const instanceOf = (written: Written) => (value: unknown): Instance => {
 	if (!isRecord(value) || !isWord(value.id) || !isWord(value.digest) || !isMode(value.mode) || !Number.isSafeInteger(value.block) ||
 		!isWord(value.workdir) || !isState(value.state) || typeof value.dirty !== "boolean" || !isWord(value.createdAt)) throw new Error(SHAPE);
 	const connect = value.connect === undefined ? undefined : storedConnectOf(value.connect);
 	if (connect === null) throw new Error(SHAPE);
 	const { connect: _stored, ...rest } = value;
-	return { ...rest, needs: needsOf(value.needs), ...(connect === undefined ? {} : { connect }) } as Instance;
+	return { ...rest, golden: goldenNamedOf(value.golden, written), needs: needsOf(value.needs, written), ...(connect === undefined ? {} : { connect }) } as Instance;
 };
 
-const leaseOf = (value: unknown): Lease => {
+const leaseOf = (written: Written) => (value: unknown): Lease => {
 	if (!isRecord(value) || !isWord(value.id) || !isWord(value.instance) || !isMode(value.mode) || !isRecord(value.holder) ||
 		!isWord(value.holder.station) || !isWord(value.holder.sessionId) || !isWord(value.grantedAt) || !isWord(value.renewedAt)) throw new Error(SHAPE);
 	const holder = holderFrom({ ...value.holder, station: value.holder.station, sessionId: value.holder.sessionId });
-	return { ...value, needs: needsOf(value.needs), holder } as Lease;
+	return { ...value, needs: needsOf(value.needs, written), holder } as Lease;
+};
+
+const isGoldenRecord = (value: Record<string, unknown>): boolean =>
+	isWord(value.key) && isWord(value.digest) && isWord(value.cli) && isWord(value.workdir) && isWord(value.createdAt) && isWord(value.lastUsedAt);
+
+const isGoldenState = (value: Record<string, unknown>): boolean =>
+	(value.state === "building" && Number.isSafeInteger(value.block)) ||
+	(value.state === "ready" && isWord(value.image) && isWord(value.builtAt)) ||
+	(value.state === "failed" && (value.trouble === "source" || value.trouble === "pantry") && isWord(value.error)) ||
+	value.state === "removing";
+
+const goldenOf = (value: unknown): Golden => {
+	if (!isRecord(value) || !isGoldenRecord(value) || !isGoldenState(value)) throw new Error(SHAPE);
+	return value as Golden;
 };
 
 const isEvent = (value: unknown): value is PantryEvent => isRecord(value) && isWord(value.at) && typeof value.text === "string";
@@ -46,7 +69,10 @@ export const poolStateOf = (value: unknown): PoolState => {
 	if (!value.events.every(isEvent)) throw new Error(SHAPE);
 	const since = value.since === undefined ? KEPT_FROM_THE_START : value.since;
 	if (!isWord(since)) throw new Error(SHAPE);
-	return { since, instances: value.instances.map(instanceOf), leases: value.leases.map(leaseOf), events: value.events };
+	const written: Written = value.goldens === undefined ? "before goldens" : "this build";
+	const goldens = value.goldens ?? [];
+	if (!Array.isArray(goldens)) throw new Error(SHAPE);
+	return { since, goldens: goldens.map(goldenOf), instances: value.instances.map(instanceOf(written)), leases: value.leases.map(leaseOf(written)), events: value.events };
 };
 
 export const createPoolStore = (directory: string): PoolStore => ({

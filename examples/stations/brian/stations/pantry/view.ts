@@ -7,6 +7,18 @@ export type PantryEvent = { at: string; text: string };
 
 export type Stray = { project: string; containers: number; running: number };
 
+export type WaitingFor = "schema";
+
+export type DrawnSchema = {
+	key: string;
+	digest: string;
+	state: "building" | "ready" | "failed" | "removing";
+	lastUsedAt: string;
+	databases: number;
+	error?: string;
+	waitingForMemory?: true;
+};
+
 export type DrawnLease = { id: string; holder: string; name: string; station: string; since: string; configured: boolean };
 
 export type DrawnInstance = {
@@ -26,15 +38,18 @@ export type DrawnInstance = {
 	leases: DrawnLease[];
 };
 
+export type DrawnWaiting = { request: string; holder: string; name: string; mode: LeaseModeDrawn; needs: NeedDrawn; since: string; waitingFor: WaitingFor };
+
 export type PantryDraw = {
+	schemas: DrawnSchema[];
 	instances: DrawnInstance[];
-	queue: { request: string; holder: string; name: string; mode: LeaseModeDrawn; needs: NeedDrawn; since: string }[];
+	queue: DrawnWaiting[];
 	strays: Stray[];
 	events: PantryEvent[];
 	strayError?: string;
 };
 
-export const NOT_YET_DRAWN: PantryDraw = { instances: [], queue: [], strays: [], events: [] };
+export const NOT_YET_DRAWN: PantryDraw = { schemas: [], instances: [], queue: [], strays: [], events: [] };
 
 const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ageOf, Banner, controlKey, type DotState, EmptyState, Plate, Press, type Projection, type RegionProps, StateDot, Tip, useIntents, useNow } from "tend/kit";
 
-import { NOT_YET_DRAWN, type DrawnInstance, type DrawnLease, type PantryDraw, type Stray } from "./view";
+import { NOT_YET_DRAWN, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray, type WaitingFor } from "./view";
 
 export { present } from "./presentation";
 
@@ -23,6 +23,9 @@ const stopping = (input: object): Projection<StrayRow> => ({
 
 const DOT: Record<DrawnInstance["state"], DotState> = { preparing: "working", starting: "working", ready: "settled", stopped: "idle", failed: "broken", removing: "stopping" };
 const UNHELD: Record<DrawnInstance["state"], string> = { preparing: "Preparing", starting: "Starting", ready: "Ready", stopped: "Stopped", failed: "Failed", removing: "Removing" };
+const SCHEMA_DOT: Record<DrawnSchema["state"], DotState> = { building: "working", ready: "settled", failed: "broken", removing: "stopping" };
+const SCHEMA_WORD: Record<DrawnSchema["state"], string> = { building: "preparing", ready: "prepared", failed: "failed to prepare", removing: "removing" };
+const WAITING: Record<WaitingFor, string> = { schema: "preparing its schema" };
 
 const LINE = "grid grid-cols-[14px_minmax(0,1fr)_32px_96px] items-center gap-x-[10px] min-h-8 px-2 rounded-row hover:bg-hover";
 
@@ -56,7 +59,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 	const strays = useIntents({ identity: "pantry:strays", rows: strayRows, keyOf: (row) => row.project, dispatch, projectionOf: (_action, input) => stopping(input) });
 	const leaseOf = (id: string): LeaseRow | undefined => leases.rows.find((row) => row.id === id);
 	const failure = [...leaseRows.map((row) => leases.controls.state(controlKey("releaseLease", row.id)).failure), ...strayRows.map((row) => strays.controls.state(controlKey("stopStray", row.project)).failure)].find((each) => each !== undefined) ?? null;
-	const { instances, queue, events, strayError } = drawn;
+	const { schemas, instances, queue, events, strayError } = drawn;
 	const inUse = instances.filter((instance) => instance.leases.length > 0 || (instance.state !== "ready" && instance.state !== "stopped"));
 	const kept = instances.filter((instance) => !inUse.includes(instance));
 	const runningStrays = strays.rows.filter((stray) => stray.running > 0 || stray.isStopping);
@@ -117,7 +120,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 				<div>
 					<Plate label="Waiting for a database" count={queue.length} />
 					{queue.map((waiting) => (
-						<Line key={waiting.request} dot="queued" age={ageOf(waiting.since, now)} main={<><Tip text={waiting.holder}><span className="truncate">{waiting.name}</span></Tip><Quiet>{waiting.mode}</Quiet><Quiet>{waiting.needs}</Quiet></>} />
+						<Line key={waiting.request} dot="queued" age={ageOf(waiting.since, now)} main={<><Tip text={waiting.holder}><span className="truncate">{waiting.name}</span></Tip><Quiet>{WAITING[waiting.waitingFor]}</Quiet><Quiet>{waiting.mode}</Quiet><Quiet>{waiting.needs}</Quiet></>} />
 					))}
 				</div>
 			)}
@@ -135,6 +138,23 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 							</div>
 						</Tip>
 					))}
+				</div>
+			)}
+			{schemas.length === 0 ? null : (
+				<div>
+					<Plate label="Schemas" count={schemas.length} />
+					{schemas.flatMap((schema) => [
+						<Tip key={schema.key} text={`schema ${schema.digest}`}>
+							<div>
+								<Line
+									dot={schema.waitingForMemory === true ? "queued" : SCHEMA_DOT[schema.state]}
+									age={ageOf(schema.lastUsedAt, now)}
+									main={<><span className="font-mono">{schema.key}</span><Quiet>{schema.waitingForMemory === true ? "waiting for memory" : SCHEMA_WORD[schema.state]}</Quiet><Quiet>{schema.databases === 1 ? "1 database" : `${schema.databases} databases`}</Quiet></>}
+								/>
+							</div>
+						</Tip>,
+						schema.error === undefined ? null : <Line key={`${schema.key}-error`} dot={null} age="" main={<span className="text-red truncate">{schema.error}</span>} />,
+					])}
 				</div>
 			)}
 			{strayError === undefined ? null : <Banner tone="warn">{strayError}</Banner>}

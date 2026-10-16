@@ -167,7 +167,7 @@ describe("the driver", () => {
 
 	test("a stopped instance is started without the heavy containers, pinned to restart=no, and read through status", async () => {
 		const { calls, driver } = fake({ ...QUIET, status: [1, 0] });
-		expect(await driver.bringUp("/pantry/1", "pantry-1", { reset: false, needs: "full" })).toEqual({
+		expect(await driver.bringUp("/pantry/1", "pantry-1", { needs: "full" })).toEqual({
 			needs: "full", apiUrl: "http://127.0.0.1:55121", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55122/postgres", anonKey: "sb_publishable_x", serviceRoleKey: "sb_secret_y",
 		});
 		expect(calls).toEqual([
@@ -194,8 +194,8 @@ describe("the driver", () => {
 
 	test("a db database starts with every other service left out, reads only its URL, and the CLI is asked its version once", async () => {
 		const { calls, driver } = fake({ ...QUIET, status: [1, 0, 1, 0], version: "2.105.0" });
-		expect(await driver.bringUp("/pantry/1", "pantry-1", { reset: false, needs: "db" })).toEqual({ needs: "db", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55122/postgres" });
-		await driver.bringUp("/pantry/2", "pantry-2", { reset: false, needs: "auth" });
+		expect(await driver.bringUp("/pantry/1", "pantry-1", { needs: "db" })).toEqual({ needs: "db", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55122/postgres" });
+		await driver.bringUp("/pantry/2", "pantry-2", { needs: "auth" });
 		expect(calls.filter((call) => call.startsWith("supabase --version") || call.startsWith("supabase start"))).toEqual([
 			"supabase --version",
 			"supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor --workdir /pantry/1",
@@ -203,13 +203,23 @@ describe("the driver", () => {
 		]);
 	});
 
-	test("a running instance of a new lease generation is reset, not restarted", async () => {
-		const { calls, driver } = fake({ ...QUIET, status: [0, 0] });
-		await driver.bringUp("/pantry/1", "pantry-1", { reset: true, needs: "full" });
-		expect(calls.filter((call) => call.startsWith("supabase"))).toEqual([
-			"supabase status -o json --workdir /pantry/1",
-			"supabase db reset --workdir /pantry/1",
-			"supabase status -o json --workdir /pantry/1",
+	test("a golden volume is built from a db-only start, its image read, and the stack stopped with its volume kept", async () => {
+		const { calls, driver } = fake({ ...QUIET, version: "2.105.0" });
+		expect(await driver.buildGolden("/pantry/golden/k1", "pantry-g-k1")).toEqual({ image: "" });
+		expect(calls.filter((call) => !call.startsWith("docker logs"))).toEqual([
+			"supabase --version",
+			"supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor --workdir /pantry/golden/k1",
+			"docker inspect -f {{.Config.Image}} supabase_db_pantry-g-k1",
+			"supabase stop --workdir /pantry/golden/k1",
+		]);
+	});
+
+	test("a database's volume is a labelled copy of its golden volume, made with the golden's own image", async () => {
+		const { calls, driver } = fake(QUIET);
+		await driver.cloneVolume({ project: "pantry-g-k1", image: "public.ecr.aws/supabase/postgres:17.6.1.132" }, "pantry-7");
+		expect(calls).toEqual([
+			"docker volume create --label com.supabase.cli.project=pantry-7 supabase_db_pantry-7",
+			"docker run --rm -v supabase_db_pantry-g-k1:/from:ro -v supabase_db_pantry-7:/to public.ecr.aws/supabase/postgres:17.6.1.132 cp -a /from/. /to/",
 		]);
 	});
 
@@ -228,7 +238,7 @@ describe("the driver", () => {
 			RERUN,
 		].join("\n");
 		const { driver } = fake({ ...QUIET, status: [1], startFailure: stderr });
-		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false, needs: "full" }).then(() => null, (error: Error) => error.message);
+		const failure = await driver.bringUp("/pantry/1", "pantry-1", { needs: "full" }).then(() => null, (error: Error) => error.message);
 		const told = answerFor({ refusal: `The database failed to start: ${failure}` });
 		expect(told).toEqual({ refusal: expect.stringContaining('Applying migration 20261014030926_the_5772_notification_subject_organization_stage1.sql... ERROR: duplicate key value violates unique constraint "schema_migrations_pkey" (SQLSTATE 23505) At statement: 0') });
 		expect(told).toEqual({ refusal: expect.not.stringContaining("Skipped") });
@@ -242,7 +252,7 @@ describe("the driver", () => {
 			"2026-10-16 01:50:01.000 UTC [1] LOG:  database system is shut down",
 		].join("\n");
 		const { calls, driver } = fake({ ...QUIET, status: [1], startFailure: ["Using workdir /pantry/1", "WARNING: The following container names are not valid to exclude: meta", ...PULLED, "supabase start is already running.", "supabase_db_pantry-1 container is not running: exited", RERUN].join("\n"), dbLogs });
-		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false, needs: "full" }).then(() => "", (error: Error) => error.message);
+		const failure = await driver.bringUp("/pantry/1", "pantry-1", { needs: "full" }).then(() => "", (error: Error) => error.message);
 		expect(failure).toStartWith("The database said: 2026-10-16 01:50:01.000 UTC [1] FATAL:  could not map anonymous shared memory: Cannot allocate memory");
 		expect(failure).toEndWith("This is Pantry's trouble, not your source's: ask again, and report it if it repeats.");
 		expect(failure).not.toContain("WARNING");
@@ -275,13 +285,13 @@ describe("the driver", () => {
 			return new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
 		};
 		const driver = createSupabaseDriver(runner, { cli: "supabase", wait });
-		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false, needs: "full" }).then(() => "", (error: Error) => error.message);
+		const failure = await driver.bringUp("/pantry/1", "pantry-1", { needs: "full" }).then(() => "", (error: Error) => error.message);
 		expect(failure).toStartWith(`The database said: ${FATAL}`);
 		expect(waits).toEqual([2_000]);
 		expect(following.every((signal) => signal.aborted)).toBe(true);
 	});
 
-	test("a reset or a pin that fails after the start says whose trouble it is too", async () => {
+	test("a pin, a copy or a golden build that fails after the start says whose trouble it is too", async () => {
 		const failing = (step: string, stderr: string): ManagedCommandRunner => ({
 			run: async (argv) => {
 				if (argv.join(" ").includes(step)) return { exitCode: 1, stdout: "", stderr };
@@ -289,17 +299,19 @@ describe("the driver", () => {
 				return { exitCode: 0, stdout: argv[1] === "ps" ? "c1\n" : "", stderr: "" };
 			},
 		});
-		const told = (runner: ManagedCommandRunner) => createSupabaseDriver(runner, { cli: "supabase", wait: async () => {} })
-			.bringUp("/pantry/1", "pantry-1", { reset: true, needs: "full" }).then(() => "", (error: Error) => error.message);
-		const reset = await told(failing("db reset", "Applying migration 20261014030926_a.sql...\nERROR: column \"x\" does not exist (SQLSTATE 42703)"));
-		expect(reset).toStartWith("supabase exited with status 1. Applying migration 20261014030926_a.sql...\nERROR: column \"x\" does not exist (SQLSTATE 42703)");
-		expect(reset).toEndWith("Your source is broken: fix it, then ask again; asking again without a fix fails the same way.");
-		expect(await told(failing("update", "Error response from daemon: Cannot connect to the Docker daemon"))).toEndWith("This is Pantry's trouble, not your source's: ask again, and report it if it repeats.");
+		const driverOf = (runner: ManagedCommandRunner) => createSupabaseDriver(runner, { cli: "supabase", wait: async () => {} });
+		const PANTRY = "This is Pantry's trouble, not your source's: ask again, and report it if it repeats.";
+		const pinned = await driverOf(failing("update", "Error response from daemon: Cannot connect to the Docker daemon")).bringUp("/pantry/1", "pantry-1", { needs: "full" }).then(() => "", (error: Error) => error.message);
+		expect(pinned).toEndWith(PANTRY);
+		const copied = await driverOf(failing("cp -a", "no space left on device")).cloneVolume({ project: "pantry-g-k1", image: "postgres" }, "pantry-1").then(() => "", (error: Error) => error.message);
+		expect(copied).toEndWith(PANTRY);
+		const built = await driverOf(failing("start", "Applying migration 20261014030926_a.sql...\nERROR: column \"x\" does not exist (SQLSTATE 42703)")).buildGolden("/pantry/golden/k1", "pantry-g-k1").then(() => "", (error: Error) => error.message);
+		expect(built).toEndWith("Your source is broken: fix it, then ask again; asking again without a fix fails the same way.");
 	});
 
 	test("a start that fails without an ERROR line tells the CLI's last words", async () => {
 		const { driver } = fake({ ...QUIET, status: [1], startFailure: ["Using workdir /pantry/1", ...PULLED, "supabase start is already running.", "supabase_db_pantry-1 container is not running: exited", RERUN].join("\n") });
-		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false, needs: "full" }).then(() => null, (error: Error) => error.message);
+		const failure = await driver.bringUp("/pantry/1", "pantry-1", { needs: "full" }).then(() => null, (error: Error) => error.message);
 		expect(answerFor({ refusal: `The database failed to start: ${failure}` })).toEqual({ refusal: expect.stringContaining("supabase start is already running. supabase_db_pantry-1 container is not running: exited") });
 	});
 

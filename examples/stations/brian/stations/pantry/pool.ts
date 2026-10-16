@@ -24,10 +24,11 @@ import {
 } from "./lib/pantry-protocol";
 import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
 import { countWord, listOf } from "./lib/text";
-import { NEED_OF, projectOf, type SupabaseDriver } from "./kinds/supabase";
-import { configurationOf, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, startOf } from "./lease-policy";
+import { NEED_OF, projectOf, troubleOf, type SupabaseDriver } from "./kinds/supabase";
+import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
+import { configurationOf, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
-import type { PantryDraw, PantryEvent, Stray } from "./view";
+import type { PantryDraw, PantryEvent, Stray, WaitingFor } from "./view";
 
 export type { PantryDraw } from "./view";
 
@@ -36,6 +37,7 @@ export type InstanceState = "preparing" | "starting" | "ready" | "stopped" | "fa
 export type Instance = {
 	id: string;
 	digest: string;
+	golden: string | null;
 	mode: LeaseMode;
 	needs: Need;
 	block: number;
@@ -61,9 +63,9 @@ export type Lease = {
 	configured?: Configured;
 };
 
-export type PoolState = { since: string | null; instances: Instance[]; leases: Lease[]; events: PantryEvent[] };
+export type PoolState = { since: string | null; goldens: Golden[]; instances: Instance[]; leases: Lease[]; events: PantryEvent[] };
 
-export const EMPTY_POOL: PoolState = { since: null, instances: [], leases: [], events: [] };
+export const EMPTY_POOL: PoolState = { since: null, goldens: [], instances: [], leases: [], events: [] };
 
 export const KEPT_FROM_THE_START = new Date(0).toISOString();
 
@@ -73,12 +75,14 @@ export type PoolSettings = {
 	idleGraceMs: number;
 	dataTtlMs: number;
 	leaseTtlMs: number;
+	goldenTtlMs: number;
 };
 
 export const DEFAULT_POOL_SETTINGS: PoolSettings = {
 	idleGraceMs: 30 * 60_000,
 	dataTtlMs: 24 * 60 * 60_000,
 	leaseTtlMs: 30 * 60_000,
+	goldenTtlMs: 24 * 60 * 60_000,
 };
 
 export type PoolStore = { read(): Promise<PoolState>; write(state: PoolState): Promise<void> };
@@ -91,26 +95,28 @@ export type PoolDeps = {
 	prepare(source: string, workdir: string, project: string, block: number): Promise<void>;
 	removeWorkdir(workdir: string): Promise<void>;
 	workdirOf(instance: string): string;
+	goldenWorkdirOf(shortKey: string): string;
 	foldersOnDisk(): Promise<Folder[]>;
+	goldenFoldersOnDisk(): Promise<Folder[]>;
 	workers: string;
 	settings: PoolSettings;
 	newId(): string;
 	now(): number;
-	/** The machine's memory line a database start waits in. */
 	memory: Pick<Tend["memory"], "ask" | "withdraw">;
 };
 
 const memoryKeyOf = (instance: string): string => `database ${instance}`;
-
+const goldenJobOf = (key: string): string => `golden ${shortKeyOf(key)}`;
 
 const EVENTS_KEPT = 20;
 const LEFTOVERS_PER_PASS = 10;
-
 
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const LAST_BLOCK = 99;
 
 const explanationOf = <R>(shown: Shown<R>) => ({ matched: shown.matched, passedOver: shown.passedOver });
+
+type Leftovers = { word: string; folders(): Promise<Folder[]>; named(state: PoolState): ReadonlySet<string>; destroy(name: string): Promise<void> };
 
 export const createPantry = (deps: PoolDeps) => {
 	const { now } = deps;
@@ -118,8 +124,9 @@ export const createPantry = (deps: PoolDeps) => {
 	const jobs = new Map<string, Promise<void>>();
 	const waitingForMemory = new Set<string>();
 	const unremovable = new Set<string>();
-	let unlisted: string | null = null;
-	let olderTold = 0;
+	const toldOnce = new Map<string, string>();
+	const olderTold = new Map<string, number>();
+	let waiting = new Map<string, WaitingFor>();
 	let isFirstPass = true;
 	let queue: Promise<unknown> = Promise.resolve();
 	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
@@ -136,10 +143,14 @@ export const createPantry = (deps: PoolDeps) => {
 		const port = instance.connect === undefined ? "" : ` on :${new URL(apiOf(instance.connect) ?? instance.connect.dbUrl).port}`;
 		return `the ${instance.mode} database${forWhom}${port}`;
 	};
+	const schemaNamed = (golden: Pick<Golden, "key">): string => `the schema ${shortKeyOf(golden.key)}`;
 	const withInstance = (state: PoolState, id: string, change: (instance: Instance) => Instance): PoolState =>
 		({ ...state, instances: state.instances.map((instance) => (instance.id === id ? change(instance) : instance)) });
 	const withLease = (state: PoolState, id: string, change: (lease: Lease) => Lease): PoolState =>
 		({ ...state, leases: state.leases.map((lease) => (lease.id === id ? change(lease) : lease)) });
+	const withGolden = (state: PoolState, key: string, change: (golden: Golden) => Golden): PoolState =>
+		({ ...state, goldens: state.goldens.map((golden) => (golden.key === key ? change(golden) : golden)) });
+	const used = (state: PoolState, key: string): PoolState => withGolden(state, key, (golden) => ({ ...golden, lastUsedAt: iso(now()) }));
 
 	const released = (state: PoolState, ids: readonly string[], why: string): PoolState => {
 		const going = state.leases.filter((lease) => ids.includes(lease.id));
@@ -157,49 +168,102 @@ export const createPantry = (deps: PoolDeps) => {
 		await deps.removeWorkdir(workdir);
 	};
 
-	const withRemovalRecorded = (state: PoolState, going: ReadonlySet<string>): PoolState => {
-		const isRecorded = (instance: Instance): boolean => going.has(instance.id) && instance.state !== "removing";
-		if (!state.instances.some(isRecorded)) return state;
-		return { ...state, instances: state.instances.map((instance) => (isRecorded(instance) ? { ...instance, state: "removing", error: undefined } : instance)) };
+	const destroyGolden = async (shortKey: string): Promise<void> => {
+		const workdir = deps.goldenWorkdirOf(shortKey);
+		await deps.driver.stop(workdir, goldenProjectOf(shortKey), { keepData: false });
+		await deps.removeWorkdir(workdir);
 	};
 
-	const startJob = (instance: Instance): void => {
+	const withRemovalRecorded = (state: PoolState, going: ReadonlySet<string>, goldensGoing: ReadonlySet<string>): PoolState => {
+		const isRecorded = (instance: Instance): boolean => going.has(instance.id) && instance.state !== "removing";
+		const isGoldenRecorded = (golden: Golden): boolean => goldensGoing.has(golden.key) && golden.state !== "removing";
+		if (!state.instances.some(isRecorded) && !state.goldens.some(isGoldenRecorded)) return state;
+		return {
+			...state,
+			instances: state.instances.map((instance) => (isRecorded(instance) ? { ...instance, state: "removing", error: undefined } : instance)),
+			goldens: state.goldens.map((golden) => (isGoldenRecorded(golden) ? goldenRemoving(golden) : golden)),
+		};
+	};
+
+	const settledInto = async (change: (state: PoolState) => PoolState): Promise<void> => {
+		await exclusive(async () => {
+			await deps.store.write(change(await deps.store.read()));
+		});
+	};
+
+	const goldenOf = (state: PoolState, key: string | null): ReadyGolden | null => {
+		const golden = state.goldens.find((candidate) => candidate.key === key);
+		return golden !== undefined && golden.state === "ready" ? golden : null;
+	};
+
+	const startJob = (instance: Instance, golden: ReadyGolden | null): void => {
 		const job = (async () => {
 			let change: (held: Instance) => Instance;
 			let text: (whose: string) => string;
 			try {
-				const connect = await deps.driver.bringUp(instance.workdir, projectOf(instance.id), { reset: instance.dirty, needs: instance.needs });
+				if (instance.dirty) {
+					if (golden === null) throw new Error("Pantry no longer holds the schema this database was cloned from.");
+					await deps.driver.stop(instance.workdir, projectOf(instance.id), { keepData: false });
+					await deps.driver.cloneVolume({ project: goldenProjectOf(golden.key), image: golden.image }, projectOf(instance.id));
+				}
+				const connect = await deps.driver.bringUp(instance.workdir, projectOf(instance.id), { needs: instance.needs });
 				change = (held) => ({ ...held, state: "ready", connect, dirty: false, error: undefined });
 				text = (whose) => `${sentence(whose)} is up${instance.dirty ? " with its data reset" : ""}.`;
 			} catch (error) {
 				change = (held) => ({ ...held, state: "failed", error: messageOf(error) });
 				text = (whose) => `${sentence(whose)} failed to start: ${messageOf(error)}`;
 			}
-			await exclusive(async () => {
-				const state = await deps.store.read();
+			await settledInto((state) => {
 				const after = withInstance(state, instance.id, change);
 				const standing = after.instances.find((held) => held.id === instance.id);
-				if (standing === undefined) return;
-				await deps.store.write(noted(after, text(described(after, standing))));
+				return standing === undefined ? state : noted(after, text(described(after, standing)));
 			});
 		})().finally(() => jobs.delete(instance.id));
 		jobs.set(instance.id, job);
 	};
 
+	const goldenJob = (golden: Golden): void => {
+		const name = goldenJobOf(golden.key);
+		const job = (async () => {
+			let change: (held: Golden) => Golden;
+			let text: string;
+			try {
+				const { image } = await deps.driver.buildGolden(golden.workdir, goldenProjectOf(golden.key));
+				change = (held) => ({ ...recordOf(held), state: "ready", image, builtAt: iso(now()) });
+				text = `Prepared ${schemaNamed(golden)}.`;
+			} catch (error) {
+				change = (held) => ({ ...recordOf(held), state: "failed", trouble: troubleOf(error), error: messageOf(error) });
+				text = `${sentence(schemaNamed(golden))} failed to prepare: ${messageOf(error)}`;
+			}
+			await settledInto((state) => (state.goldens.some((held) => held.key === golden.key) ? noted(withGolden(state, golden.key, change), text) : state));
+		})().finally(() => jobs.delete(name));
+		jobs.set(name, job);
+	};
+
+	type Start = { key: string; bytes: number; run(): void };
+	const startsDue = (state: PoolState): Start[] => [
+		...state.goldens
+			.filter((golden) => golden.state === "building" && !jobs.has(goldenJobOf(golden.key)))
+			.map((golden) => ({ key: goldenJobOf(golden.key), bytes: NEED_OF.db.bytes, run: () => goldenJob(golden) })),
+		...state.instances
+			.filter((instance) => instance.state === "starting" && !jobs.has(instance.id))
+			.map((instance) => ({ key: memoryKeyOf(instance.id), bytes: NEED_OF[instance.needs].bytes, run: () => startJob(instance, goldenOf(state, instance.golden)) })),
+	];
+
 	const startWhenMemoryAllows = async (state: PoolState): Promise<void> => {
-		const due = state.instances.filter((candidate) => candidate.state === "starting" && !jobs.has(candidate.id));
-		for (const instance of due) {
-			const decision = startOf(await deps.memory.ask({ key: memoryKeyOf(instance.id), bytes: NEED_OF[instance.needs].bytes }));
+		const due = startsDue(state);
+		for (const start of due) {
+			const decision = startOf(await deps.memory.ask({ key: start.key, bytes: start.bytes }));
 			if (decision.value === "start") {
-				waitingForMemory.delete(instance.id);
-				startJob(instance);
+				waitingForMemory.delete(start.key);
+				start.run();
 			} else {
-				waitingForMemory.add(instance.id);
+				waitingForMemory.add(start.key);
 			}
 		}
-		for (const id of [...waitingForMemory].filter((waiting) => !due.some((instance) => instance.id === waiting))) {
-			waitingForMemory.delete(id);
-			await deps.memory.withdraw({ key: memoryKeyOf(id) });
+		for (const key of [...waitingForMemory].filter((held) => !due.some((start) => start.key === held))) {
+			waitingForMemory.delete(key);
+			await deps.memory.withdraw({ key });
 		}
 	};
 
@@ -216,7 +280,7 @@ export const createPantry = (deps: PoolDeps) => {
 	};
 
 	const freeBlock = (state: PoolState): number => {
-		const taken = new Set(state.instances.map((instance) => instance.block));
+		const taken = new Set([...state.instances.map((instance) => instance.block), ...state.goldens.flatMap((golden) => (golden.state === "building" ? [golden.block] : []))]);
 		for (let block = 0; block <= LAST_BLOCK; block += 1) if (!taken.has(block)) return block;
 		throw new Error("Pantry has no free port block left.");
 	};
@@ -276,8 +340,8 @@ export const createPantry = (deps: PoolDeps) => {
 	};
 
 	type PlacementResult = { kind: "placed"; state: PoolState; instance: Instance } | { kind: "unprepared"; state: PoolState; error: unknown };
-	const placed = async (state: PoolState, ask: LeaseAsk, digest: string): Promise<PlacementResult> => {
-		const decision = placementOf(state, ask, digest).value;
+	const placed = async (state: PoolState, ask: LeaseAsk, golden: ReadyGolden): Promise<PlacementResult> => {
+		const decision = placementOf(state, ask, golden.key).value;
 		if (decision.kind === "reuse") {
 			const shared = decision.instance;
 			const isNewGeneration = leasesOn(state, shared.id).length === 0 && shared.dirty;
@@ -288,11 +352,12 @@ export const createPantry = (deps: PoolDeps) => {
 		const id = deps.newId();
 		const block = freeBlock(state);
 		const workdir = deps.workdirOf(id);
-		const preparing: Instance = { id, digest, mode: ask.mode, needs: ask.needs, block, workdir, state: "preparing", dirty: false, createdAt: iso(now()) };
+		const preparing: Instance = { id, digest: golden.digest, golden: golden.key, mode: ask.mode, needs: ask.needs, block, workdir, state: "preparing", dirty: false, createdAt: iso(now()) };
 		const recorded = { ...state, instances: [...state.instances, preparing] };
 		await deps.store.write(recorded);
 		try {
 			await deps.prepare(ask.source, workdir, projectOf(id), block);
+			await deps.driver.cloneVolume({ project: goldenProjectOf(golden.key), image: golden.image }, projectOf(id));
 		} catch (error) {
 			return { kind: "unprepared", state: withInstance(recorded, id, (held) => ({ ...held, state: "failed", error: messageOf(error) })), error };
 		}
@@ -303,7 +368,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const requestState = (state: PoolState, ask: LeaseAsk, digest: string, requestId: string): { state: PoolState; lease: Lease | null } => {
 		const isOnThisSchema = (lease: Lease): boolean => {
 			const instance = state.instances.find((candidate) => candidate.id === lease.instance);
-			return instance !== undefined && instance.digest === digest && isUsable(instance);
+			return instance !== undefined && instance.golden !== null && instance.digest === digest && isUsable(instance);
 		};
 		const held = state.leases.find((lease) => isHeldBy(lease, ask.holder, ask.mode) && lease.needs === ask.needs && isOnThisSchema(lease));
 		if (held === undefined) return { state, lease: null };
@@ -319,6 +384,21 @@ export const createPantry = (deps: PoolDeps) => {
 		const prepared = requestState(state, ask, digest, requestId);
 		if (prepared.lease !== null) return { kind: "progress", state: prepared.state, lease: prepared.lease };
 		return { kind: "placement", state: prepared.state, digest };
+	};
+
+	const goldenRecorded = async (state: PoolState, ask: LeaseAsk, digest: string, key: string, cli: string): Promise<{ state: PoolState; error: unknown }> => {
+		const at = iso(now());
+		const block = freeBlock(state);
+		const workdir = deps.goldenWorkdirOf(shortKeyOf(key));
+		const building: Golden = { key, digest, cli, workdir, createdAt: at, lastUsedAt: at, state: "building", block };
+		const recorded = { ...state, goldens: [...state.goldens, building] };
+		await deps.store.write(recorded);
+		try {
+			await deps.prepare(ask.source, workdir, goldenProjectOf(key), block);
+		} catch (error) {
+			return { state: withGolden(recorded, key, goldenRemoving), error };
+		}
+		return { state: noted(recorded, `Preparing ${schemaNamed(building)} for ${ask.holder.name}.`), error: null };
 	};
 
 	const serveLease = async (pass: Pass, state: PoolState, request: StationRequest): Promise<PoolState> => {
@@ -339,17 +419,40 @@ export const createPantry = (deps: PoolDeps) => {
 		if (prepared.kind === "progress") return progress(pass, prepared.state, prepared.lease, request);
 		const current = prepared.state;
 		let problem: string | null;
+		let cli: string;
 		try {
 			problem = await deps.preflight(ask.source);
+			cli = await deps.driver.cliVersion();
 		} catch (error) {
-			await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry could not read the source: ${messageOf(error)}`));
+			await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry could not read the source or its Supabase CLI: ${messageOf(error)}`));
 			return current;
 		}
 		if (problem !== null) {
 			await refuseAsking(pass, request, current.leases, ask, troubleTold("source", problem));
 			return current;
 		}
-		const place = await placed(current, ask, prepared.digest).catch((error: unknown): PlacementResult => ({ kind: "unprepared", state: current, error }));
+		const key = goldenKeyOf(prepared.digest, cli);
+		const schema = schemaOf(current.goldens.find((golden) => golden.key === key) ?? null).value;
+		switch (schema.kind) {
+			case "build": {
+				const recorded = await goldenRecorded(current, ask, prepared.digest, key, cli);
+				if (recorded.error !== null) {
+					await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry could not prepare the schema: ${messageOf(recorded.error)}`));
+					return recorded.state;
+				}
+				waiting.set(request.id, "schema");
+				return recorded.state;
+			}
+			case "wait":
+				waiting.set(request.id, "schema");
+				return used(current, key);
+			case "refuse":
+				await refuseAsking(pass, request, current.leases, ask, schema.reason);
+				return used(current, key);
+			case "ready":
+				break;
+		}
+		const place = await placed(used(current, key), ask, schema.golden).catch((error: unknown): PlacementResult => ({ kind: "unprepared", state: current, error }));
 		if (place.kind === "unprepared") {
 			await refuseAsking(pass, request, current.leases, ask, troubleTold("pantry", `Pantry could not prepare a database: ${messageOf(place.error)}`));
 			return place.state;
@@ -369,8 +472,8 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 		const going = state.leases.filter((lease) => ("lease" in ask ? lease.id === ask.lease : lease.holder.sessionId === ask.holder));
 		if ("holder" in ask) {
-			const waiting = pending.filter((candidate) => candidate.kind === PANTRY_LEASE && going.every((lease) => lease.request !== candidate.id) && heldBy(candidate) === ask.holder);
-			for (const withdrawn of waiting) await refuse(pass, withdrawn, "Its holder released its databases before one was ready.");
+			const withdrawn = pending.filter((candidate) => candidate.kind === PANTRY_LEASE && going.every((lease) => lease.request !== candidate.id) && heldBy(candidate) === ask.holder);
+			for (const request of withdrawn) await refuse(pass, request, "Its holder released its databases before one was ready.");
 		}
 		for (const lease of going.filter((candidate) => candidate.request !== undefined)) {
 			const answering = pending.find((candidate) => candidate.id === lease.request);
@@ -414,14 +517,25 @@ export const createPantry = (deps: PoolDeps) => {
 		return noted(withInstance(state, instance.id, (held) => ({ ...held, error: message })), `Could not put away ${described(state, instance)}: ${message}`);
 	};
 
+	const goldenPutAwayFailed = (state: PoolState, golden: Golden, error: unknown): PoolState => {
+		const message = messageOf(error);
+		if (toldOnce.get(golden.key) === message) return state;
+		toldOnce.set(golden.key, message);
+		return noted(state, `Could not put away ${schemaNamed(golden)}: ${message}`);
+	};
+
 	const tidied = async (state: PoolState, since: string): Promise<PoolState> => {
 		const at = now();
 		const isIdle = (instance: Instance): boolean => leasesOn(state, instance.id).length === 0 && !jobs.has(instance.id);
 		const isDisposable = (instance: Instance): boolean =>
 			instance.state === "removing" || instance.state === "preparing" || instance.mode === "isolated" || instance.state === "failed" || (instance.state === "stopped" && at - Date.parse(instance.stoppedAt ?? iso(at)) > deps.settings.dataTtlMs);
-		const idle = state.instances.filter(isIdle);
-		const going = new Set(idle.filter(isDisposable).map((instance) => instance.id));
-		let current = withRemovalRecorded(state, going);
+		const going = new Set(state.instances.filter(isIdle).filter(isDisposable).map((instance) => instance.id));
+		const isNamed = (golden: Golden): boolean => state.instances.some((instance) => instance.golden === golden.key && !going.has(instance.id));
+		const isGoldenDisposable = (golden: Golden): boolean =>
+			!jobs.has(goldenJobOf(golden.key)) && !isNamed(golden) &&
+			(golden.state === "removing" || (golden.state === "failed" && golden.trouble === "pantry") || at - Date.parse(golden.lastUsedAt) > deps.settings.goldenTtlMs);
+		const goldensGoing = new Set(state.goldens.filter(isGoldenDisposable).map((golden) => golden.key));
+		let current = withRemovalRecorded(state, going, goldensGoing);
 		if (current !== state) await deps.store.write(current);
 		for (const instance of current.instances.filter(isIdle)) {
 			try {
@@ -436,46 +550,72 @@ export const createPantry = (deps: PoolDeps) => {
 				current = putAwayFailed(current, instance, error);
 			}
 		}
-		return leftoversRemoved(current, since);
+		for (const golden of current.goldens.filter((candidate) => goldensGoing.has(candidate.key))) {
+			try {
+				await destroyGolden(shortKeyOf(golden.key));
+				toldOnce.delete(golden.key);
+				current = noted({ ...current, goldens: current.goldens.filter((held) => held.key !== golden.key) }, `Removed ${schemaNamed(golden)} and its golden volume.`);
+			} catch (error) {
+				current = goldenPutAwayFailed(current, golden, error);
+			}
+		}
+		const swept = await leftoversRemoved(current, since, {
+			word: "database folder",
+			folders: deps.foldersOnDisk,
+			named: (held) => new Set(held.instances.map((instance) => instance.id)),
+			destroy,
+		});
+		return leftoversRemoved(swept, since, {
+			word: "schema folder",
+			folders: deps.goldenFoldersOnDisk,
+			named: (held) => new Set(held.goldens.map((golden) => shortKeyOf(golden.key))),
+			destroy: destroyGolden,
+		});
 	};
 
-	const olderFoldersTold = (state: PoolState, older: number): PoolState => {
-		if (older === olderTold) return state;
-		olderTold = older;
-		return older === 0 ? state : noted(state, `Pantry leaves ${countWord(older, "database folder")} older than its record; it removes only folders its own record lost.`);
+	const olderFoldersTold = (state: PoolState, word: string, older: number): PoolState => {
+		if (older === (olderTold.get(word) ?? 0)) return state;
+		olderTold.set(word, older);
+		return older === 0 ? state : noted(state, `Pantry leaves ${countWord(older, word)} older than its record; it removes only folders its own record lost.`);
 	};
 
-	const leftoversRemoved = async (state: PoolState, since: string): Promise<PoolState> => {
-		const named = new Set(state.instances.map((instance) => instance.id));
+	const leftoversRemoved = async (state: PoolState, since: string, kind: Leftovers): Promise<PoolState> => {
+		const named = kind.named(state);
 		let folders: Folder[];
 		try {
-			folders = await deps.foldersOnDisk();
+			folders = await kind.folders();
 		} catch (error) {
 			const message = messageOf(error);
-			if (unlisted === message) return state;
-			unlisted = message;
-			return noted(state, `Could not list the database folders to find ones no record names: ${message}`);
+			if (toldOnce.get(kind.word) === message) return state;
+			toldOnce.set(kind.word, message);
+			return noted(state, `Could not list the ${kind.word}s to find ones no record names: ${message}`);
 		}
-		unlisted = null;
-		const unnamed = folders.filter((folder) => !named.has(folder.name) && !unremovable.has(folder.name));
+		toldOnce.delete(kind.word);
+		const unnamed = folders.filter((folder) => !named.has(folder.name) && !unremovable.has(`${kind.word} ${folder.name}`));
 		const sinceMs = Date.parse(since);
 		const isOlder = (folder: Folder): boolean => folder.changedAt < sinceMs;
 		const leftovers = unnamed.filter((folder) => !isOlder(folder)).slice(0, LEFTOVERS_PER_PASS).map((folder) => folder.name);
-		let current = olderFoldersTold(state, unnamed.filter(isOlder).length);
+		let current = olderFoldersTold(state, kind.word, unnamed.filter(isOlder).length);
 		let removed = 0;
 		for (const folder of leftovers) {
 			try {
-				await destroy(folder);
+				await kind.destroy(folder);
 				removed += 1;
 			} catch (error) {
-				unremovable.add(folder);
-				current = noted(current, `Could not remove the database folder ${folder} no record named; Pantry leaves it until it restarts: ${messageOf(error)}`);
+				unremovable.add(`${kind.word} ${folder}`);
+				current = noted(current, `Could not remove the ${kind.word} ${folder} no record named; Pantry leaves it until it restarts: ${messageOf(error)}`);
 			}
 		}
-		return removed === 0 ? current : noted(current, `Removed ${countWord(removed, "database folder")} no record named, and their data.`);
+		return removed === 0 ? current : noted(current, `Removed ${countWord(removed, kind.word)} no record named, and their data.`);
 	};
 
 	const drawOf = (state: PoolState, pending: readonly StationRequest[], strays: Stray[], strayError: string | undefined): PantryDraw => ({
+		schemas: state.goldens.map((golden) => ({
+			key: shortKeyOf(golden.key), digest: golden.digest.slice(0, 12), state: golden.state, lastUsedAt: golden.lastUsedAt,
+			databases: state.instances.filter((instance) => instance.golden === golden.key).length,
+			...(golden.state === "failed" ? { error: golden.error } : {}),
+			...(waitingForMemory.has(goldenJobOf(golden.key)) ? { waitingForMemory: true as const } : {}),
+		})),
 		instances: state.instances.map((instance) => ({
 			id: instance.id, mode: instance.mode, needs: instance.needs, state: instance.state, block: instance.block, dirty: instance.dirty,
 			digest: instance.digest.slice(0, 12),
@@ -483,15 +623,17 @@ export const createPantry = (deps: PoolDeps) => {
 			...(instance.idleSince === undefined ? {} : { idleSince: instance.idleSince }),
 			...(instance.stoppedAt === undefined ? {} : { stoppedAt: instance.stoppedAt }),
 			...(instance.error === undefined ? {} : { error: instance.error }),
-			...(waitingForMemory.has(instance.id) ? { waitingForMemory: true as const } : {}),
+			...(waitingForMemory.has(memoryKeyOf(instance.id)) ? { waitingForMemory: true as const } : {}),
 			leases: leasesOn(state, instance.id).map((lease) => ({ id: lease.id, holder: lease.holder.sessionId, name: lease.holder.name, station: lease.holder.station, since: lease.grantedAt, configured: lease.configured !== undefined })),
 		})),
 		queue: pending
 			.filter((request) => request.kind === PANTRY_LEASE && !state.leases.some((lease) => lease.request === request.id))
 			.flatMap((request) => {
+				const waitingFor = waiting.get(request.id);
+				if (waitingFor === undefined) return [];
 				try {
 					const ask = leaseAskOf(request.input);
-					return [{ request: request.id, holder: ask.holder.sessionId, name: ask.holder.name, mode: ask.mode, needs: ask.needs, since: request.openedAt }];
+					return [{ request: request.id, holder: ask.holder.sessionId, name: ask.holder.name, mode: ask.mode, needs: ask.needs, since: request.openedAt, waitingFor }];
 				} catch {
 					return [];
 				}
@@ -504,6 +646,15 @@ export const createPantry = (deps: PoolDeps) => {
 	const isFromWorkers = (request: StationRequest): boolean => request.from.kind === "station" && request.from.stationId === deps.workers;
 	const ofKind = (pending: readonly StationRequest[], kind: string) => pending.filter((request) => request.kind === kind);
 
+	const activated = (state: PoolState): PoolState => ({
+		...state,
+		instances: state.instances.map((instance) => (instance.state === "ready" ? { ...instance, state: "starting" } : instance)),
+		goldens: state.goldens.map((golden) => (golden.state === "building" ? goldenRemoving(golden) : golden)),
+	});
+
+	const ownProjects = (state: PoolState): Set<string> =>
+		new Set([...state.instances.map((instance) => projectOf(instance.id)), ...state.goldens.map((golden) => goldenProjectOf(golden.key))]);
+
 	const pass = (requestPass: Pass): Promise<PantryDraw> => exclusive(async () => {
 		const strangers = requestPass.ctx.requests.filter((request) => !isFromWorkers(request));
 		for (const request of strangers) await refuse(requestPass, request, "Only the Workers station asks Pantry for databases.");
@@ -512,9 +663,10 @@ export const createPantry = (deps: PoolDeps) => {
 		const since = stored.since ?? iso(now());
 		let state: PoolState = { ...stored, since };
 		if (isFirstPass) {
-			state = { ...state, instances: state.instances.map((instance) => (instance.state === "ready" ? { ...instance, state: "starting" } : instance)) };
+			state = activated(state);
 			isFirstPass = false;
 		}
+		waiting = new Map();
 		for (const request of ofKind(pending, PANTRY_RELEASE)) state = await serveRelease(requestPass, state, request, pending);
 		for (const request of ofKind(pending, PANTRY_RENEW)) state = await serveRenew(requestPass, state, request);
 		state = expired(state);
@@ -532,10 +684,9 @@ export const createPantry = (deps: PoolDeps) => {
 			await deps.store.write(state);
 		}
 		await refuseUnread({ ...requestPass, ctx: { ...requestPass.ctx, requests: pending } }, [PANTRY_LEASE, PANTRY_RELEASE, PANTRY_RENEW], "Pantry");
-		const held = new Set(state.instances.map((instance) => projectOf(instance.id)));
 		const stillPending = (await requestPass.tend.requests.list()).requests.filter((request) => request.to === requestPass.ctx.id && request.outcome.state === "pending");
 		try {
-			return drawOf(state, stillPending, await deps.driver.strays(held), undefined);
+			return drawOf(state, stillPending, await deps.driver.strays(ownProjects(state)), undefined);
 		} catch (error) {
 			return drawOf(state, stillPending, [], messageOf(error));
 		}
@@ -561,7 +712,10 @@ export const createPantry = (deps: PoolDeps) => {
 			const configuration = configurationOf({ configured: serving.configured, request: requested, requestId: configurationRequestId });
 			return { request: requestId, at, phase: "configuration" as const, evaluation: explanationOf(configuration) };
 		}
-		const placement = placementOf(prepared.state, ask, prepared.digest);
+		const key = goldenKeyOf(prepared.digest, await deps.driver.cliVersion());
+		const schema = schemaOf(prepared.state.goldens.find((golden) => golden.key === key) ?? null);
+		if (schema.value.kind !== "ready") return { request: requestId, at, phase: "schema" as const, evaluation: explanationOf(schema) };
+		const placement = placementOf(prepared.state, ask, key);
 		return { request: requestId, at, phase: "placement" as const, evaluation: explanationOf(placement) };
 	});
 
@@ -576,11 +730,11 @@ export const createPantry = (deps: PoolDeps) => {
 		}),
 		stopStray: async (project: string): Promise<{ stopped: number }> => {
 			const state = await deps.store.read();
-			if (state.instances.some((instance) => projectOf(instance.id) === project)) throw new Error(`${project} is Pantry's own; release its leases instead.`);
+			if (ownProjects(state).has(project)) throw new Error(`${project} is Pantry's own; release its leases instead.`);
 			return { stopped: await deps.driver.stopProject(project) };
 		},
 		settled: async (): Promise<void> => {
-			await Promise.all([...jobs.values()]);
+			while (jobs.size > 0) await Promise.all([...jobs.values()]);
 			await exclusive(async () => undefined);
 		},
 	};

@@ -5,7 +5,8 @@ import { requestTestKit } from "tend/testing";
 
 import { leaseRequestId, leasedOf, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import type { DatabaseConnect } from "./lib/pantry-protocol";
-import type { Stray, SupabaseDriver } from "./kinds/supabase";
+import { ToldFailure, type Stray, type SupabaseDriver } from "./kinds/supabase";
+import { goldenKeyOf, shortKeyOf } from "./golden";
 import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, KEPT_FROM_THE_START, type PoolSettings, type PoolState } from "./pool";
 import { subtitleOf } from "./view";
 
@@ -21,12 +22,27 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	let interruptAfterRemoval = false;
 	let interrupting = false;
 	const disk = new Map<string, number>();
+	const goldenDisk = new Map<string, number>();
+	const goldenCalls: string[] = [];
+	let cli = "2.105.0";
+	let goldenFailure: Error | null = null;
 	let prepareFailure: string | null = null;
 	const recordedAtPrepare: PoolState["instances"][] = [];
+	const recordedAtGolden: PoolState["goldens"][] = [];
 	let unlistable: string | null = null;
 	const driver: SupabaseDriver = {
-		bringUp: async (workdir, project, { reset, needs }) => {
-			calls.push(`up ${project}${reset ? " reset" : ""}${needs === "full" ? "" : ` ${needs}`}`);
+		cliVersion: async () => cli,
+		buildGolden: async (_workdir, project) => {
+			goldenCalls.push(`build ${project}`);
+			if (goldenFailure !== null) throw goldenFailure;
+			return { image: "public.ecr.aws/supabase/postgres:17.6.1.132" };
+		},
+		cloneVolume: async (golden, project) => {
+			calls.push(`clone ${project}`);
+			goldenCalls.push(`clone ${golden.project} ${golden.image} ${project}`);
+		},
+		bringUp: async (workdir, project, { needs }) => {
+			calls.push(`up ${project}${needs === "full" ? "" : ` ${needs}`}`);
 			if (failing !== null) throw new Error(failing);
 			const port = 55_021 + Number(project.replace(/\D/g, "")) * 100;
 			const dbUrl = `postgresql://postgres:postgres@127.0.0.1:${port + 1}/postgres`;
@@ -34,7 +50,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 			return { needs, apiUrl: `http://127.0.0.1:${port}`, dbUrl, anonKey: `anon-${project}`, serviceRoleKey: "service" } satisfies DatabaseConnect;
 		},
 		stop: async (workdir, _project, { keepData }) => {
-			calls.push(`stop ${workdir}${keepData ? "" : " --no-backup"}`);
+			(workdir.startsWith("/pantry/golden/") ? goldenCalls : calls).push(`stop ${workdir}${keepData ? "" : " --no-backup"}`);
 			if (stopFailure !== null) throw new Error(stopFailure);
 		},
 		strays: async (held) => strays.filter((stray) => !held.has(stray.project)),
@@ -74,22 +90,36 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 			return `digest-of-${source.split("/").pop()}`;
 		},
 		prepare: async (_source, workdir, project, block) => {
+			if (workdir.startsWith("/pantry/golden/")) {
+				goldenCalls.push(`prepare ${project}`);
+				recordedAtGolden.push(structuredClone(state.goldens));
+				goldenDisk.set(workdir.replace("/pantry/golden/", ""), at);
+				if (prepareFailure !== null) throw new Error(prepareFailure);
+				return;
+			}
 			calls.push(`prepare ${project} block ${block}`);
 			recordedAtPrepare.push(structuredClone(state.instances));
 			disk.set(workdir.replace("/pantry/", ""), at);
 			if (prepareFailure !== null) throw new Error(prepareFailure);
 		},
 		removeWorkdir: async (workdir) => {
+			if (workdir.startsWith("/pantry/golden/")) {
+				goldenCalls.push(`rm ${workdir}`);
+				goldenDisk.delete(workdir.replace("/pantry/golden/", ""));
+				return;
+			}
 			calls.push(`rm ${workdir}`);
 			disk.delete(workdir.replace("/pantry/", ""));
 			interrupting = interruptAfterRemoval;
 			interruptAfterRemoval = false;
 		},
 		workdirOf: (id) => `/pantry/${id}`,
+		goldenWorkdirOf: (key) => `/pantry/golden/${key}`,
 		foldersOnDisk: async () => {
 			if (unlistable !== null) throw new Error(unlistable);
 			return [...disk].map(([name, changedAt]) => ({ name, changedAt }));
 		},
+		goldenFoldersOnDisk: async () => [...goldenDisk].map(([name, changedAt]) => ({ name, changedAt })),
 		workers: "workers",
 		settings: { ...DEFAULT_POOL_SETTINGS, ...settings },
 		newId: () => String(++minted),
@@ -114,6 +144,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const granted = async (session: string, mode: LeaseMode = "shared") => {
 		await pass();
 		await pass();
+		await pass();
 		await configure();
 		await pass();
 		return outcomeOf(session, mode);
@@ -125,13 +156,23 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	};
 	const explain = (session: string, mode: LeaseMode = "shared") =>
 		pantry.explain({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }, leaseRequestId(mode, session));
+	const schemas = (...names: string[]) => {
+		const stamp = new Date(at).toISOString();
+		const ready = names.map((name) => {
+			const key = goldenKeyOf(`digest-of-${name}`, cli);
+			goldenDisk.set(shortKeyOf(key), at);
+			return { key, digest: `digest-of-${name}`, cli, workdir: `/pantry/golden/${shortKeyOf(key)}`, createdAt: stamp, lastUsedAt: stamp, state: "ready" as const, image: "public.ecr.aws/supabase/postgres:17.6.1.132", builtAt: stamp };
+		});
+		state = { ...state, goldens: [...state.goldens, ...ready] };
+	};
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, memoryAsks, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
+	return { kit, calls, schemas, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
 };
 
 describe("explaining a lease", () => {
 	test("explaining reads the decision and changes neither the pool nor the waiting request", async () => {
 		const w = world();
+		w.schemas("schema-1");
 		await w.ask("a", "schema-1");
 		const before = structuredClone(w.state());
 		expect(await w.explain("a")).toMatchObject({ phase: "placement", evaluation: { matched: "prepare", passedOver: [{ row: "reuse", failed: { reason: "No shared database has this schema and what it needs." } }] } });
@@ -156,11 +197,13 @@ describe("explaining a lease", () => {
 });
 
 describe("a lease", () => {
-	test("Pantry starts an instance from its own workdir, asks Workers to configure the clone, and answers with the database", async () => {
+	test("Pantry starts an instance from its own workdir and a copy of its schema's golden volume, asks Workers to configure the clone, and answers with the database", async () => {
 		const w = world();
+		w.schemas("schema-1");
 		await w.ask("worker-a", "schema-1");
 		const queued = await w.pass();
-		expect(w.calls).toEqual(["prepare pantry-1 block 0", "up pantry-1"]);
+		expect(w.calls).toEqual(["prepare pantry-1 block 0", "clone pantry-1", "up pantry-1"]);
+		expect(w.goldenCalls).toEqual([`clone pantry-g-${shortKeyOf(goldenKeyOf("digest-of-schema-1", "2.105.0"))} public.ecr.aws/supabase/postgres:17.6.1.132 pantry-1`]);
 		expect(queued.instances).toMatchObject([{ id: "1", mode: "shared", state: "starting" }]);
 		await w.pass();
 		expect(w.kit.props("workers").requests).toMatchObject([{ kind: "configure", from: { kind: "station", stationId: "pantry" }, input: { mode: "shared", holder: { sessionId: "worker-a" }, connect: { apiUrl: "http://127.0.0.1:55121" } } }]);
@@ -196,6 +239,7 @@ describe("a lease", () => {
 
 	test("asking on another schema keeps the database the holder works on until the new one is up, then lets the old one go", async () => {
 		const w = world();
+		w.schemas("schema-1", "schema-2");
 		await w.ask("a", "schema-1");
 		const first = (await w.granted("a")) as { result: { instance: string } };
 		await w.kit.handle("workers").forget({ id: leaseRequestId("shared", "a") });
@@ -214,6 +258,7 @@ describe("a lease", () => {
 
 	test("a new schema that fails to start leaves the holder its database, and the refusal says so", async () => {
 		const w = world();
+		w.schemas("schema-1", "schema-2");
 		await w.ask("a", "schema-1");
 		await w.granted("a");
 		await w.kit.handle("workers").forget({ id: leaseRequestId("shared", "a") });
@@ -227,6 +272,7 @@ describe("a lease", () => {
 
 	test("a clone Workers cannot configure, a schema that is missing, or a start that fails answers with the reason", async () => {
 		const w = world();
+		w.schemas("schema-1", "schema-9");
 		await w.ask("a", "schema-1");
 		await w.pass();
 		await w.pass();
@@ -283,6 +329,7 @@ describe("what a database needs", () => {
 
 	test("each start asks its machine for the memory its need takes", async () => {
 		const w = world();
+		w.schemas("schema-1");
 		await w.ask("a", "schema-1", "isolated", "db");
 		await w.ask("b", "schema-1", "isolated", "auth");
 		await w.ask("c", "schema-1", "isolated", "full");
@@ -308,6 +355,112 @@ describe("what a database needs", () => {
 	});
 });
 
+describe("the golden volume", () => {
+	const KEY = shortKeyOf(goldenKeyOf("digest-of-schema-1", "2.105.0"));
+	const SOURCE_BROKEN = "Your source is broken: fix it, then ask again; asking again without a fix fails the same way.";
+
+	test("two asks on a schema Pantry has not prepared wait on one build, recorded before its folder, then share one database", async () => {
+		const w = world();
+		await w.ask("a", "schema-1");
+		await w.ask("b", "schema-1");
+		const waiting = await w.pantry.pass({ tend: { requests: w.kit.handle("pantry") }, ctx: { id: "pantry", ...w.kit.props("pantry") } });
+		expect(waiting.queue.map((asked) => [asked.holder, asked.waitingFor])).toEqual([["a", "schema"], ["b", "schema"]]);
+		expect(waiting.schemas).toMatchObject([{ key: KEY, state: "building" }]);
+		expect(w.recordedAtGolden).toEqual([[expect.objectContaining({ key: goldenKeyOf("digest-of-schema-1", "2.105.0"), state: "building" })]]);
+		await w.pantry.settled();
+		expect(w.goldenCalls).toEqual([`prepare pantry-g-${KEY}`, `build pantry-g-${KEY}`]);
+		expect(await w.granted("a")).toMatchObject({ state: "settled" });
+		expect(await w.granted("b")).toMatchObject({ state: "settled" });
+		expect(w.state().instances).toHaveLength(1);
+		expect(w.state().goldens).toMatchObject([{ state: "ready", image: "public.ecr.aws/supabase/postgres:17.6.1.132" }]);
+	});
+
+	test("a build the source breaks refuses every ask waiting on it with the source's sentence, and an unchanged re-ask is refused again without building", async () => {
+		const w = world();
+		w.failGolden(new ToldFailure("source", "Applying migration 20261014030926_a.sql... ERROR: column \"x\" does not exist (SQLSTATE 42703)"));
+		await w.ask("a", "schema-1");
+		await w.ask("b", "schema-1");
+		await w.pass();
+		await w.pass();
+		for (const session of ["a", "b"]) expect(w.outcomeOf(session)).toMatchObject({ state: "refused", refusal: expect.stringContaining(SOURCE_BROKEN) });
+		expect(w.outcomeOf("a")).toMatchObject({ refusal: expect.stringMatching(/^The schema failed to prepare: Applying migration 20261014030926_a.sql/) });
+		await w.kit.handle("workers").forget({ id: leaseRequestId("shared", "a") });
+		await w.ask("a", "schema-1");
+		await w.pass();
+		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: expect.stringContaining(SOURCE_BROKEN) });
+		expect(w.goldenCalls.filter((call) => call.startsWith("build"))).toHaveLength(1);
+		expect(w.calls).toEqual([]);
+	});
+
+	test("a build that is Pantry's trouble is refused once, put away, and built again on the next ask", async () => {
+		const w = world();
+		w.failGolden(new ToldFailure("pantry", "The database said: FATAL: could not map anonymous shared memory"));
+		await w.ask("a", "schema-1");
+		await w.pass();
+		await w.pass();
+		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: expect.stringContaining("This is Pantry's trouble") });
+		expect(w.state().goldens).toEqual([]);
+		expect(w.goldenCalls).toContain(`stop /pantry/golden/${KEY} --no-backup`);
+		w.failGolden(null);
+		await w.kit.handle("workers").forget({ id: leaseRequestId("shared", "a") });
+		await w.ask("a", "schema-1");
+		expect(await w.granted("a")).toMatchObject({ state: "settled" });
+		expect(w.goldenCalls.filter((call) => call.startsWith("build"))).toHaveLength(2);
+	});
+
+	test("a golden left building when Pantry stopped is put away through its record, and the next ask builds it again", async () => {
+		const w = world();
+		await w.ask("a", "schema-1");
+		await w.pantry.pass({ tend: { requests: w.kit.handle("pantry") }, ctx: { id: "pantry", ...w.kit.props("pantry") } });
+		const left = structuredClone(w.state());
+		await w.pantry.settled();
+		w.seed(left);
+		const reloaded = w.reload();
+		await reloaded.pass();
+		expect(w.goldenCalls).toContain(`stop /pantry/golden/${KEY} --no-backup`);
+		expect(w.goldenCalls).toContain(`rm /pantry/golden/${KEY}`);
+		await reloaded.pass();
+		await reloaded.pass();
+		expect(w.state().goldens).toMatchObject([{ state: "ready" }]);
+		expect(w.goldenCalls.filter((call) => call.startsWith("build"))).toHaveLength(2);
+	});
+
+	test("a schema no database names goes after a day unused; one a database names stays", async () => {
+		const w = world();
+		w.schemas("schema-1", "schema-2");
+		await w.ask("a", "schema-1");
+		await w.granted("a");
+		w.later(25 * 60 * MINUTE);
+		await w.kit.handle("workers").open({ id: "renew-1", to: "pantry", kind: "renew", input: { holders: ["a"] } });
+		const draw = await w.pass();
+		expect(w.state().goldens.map((golden) => golden.digest)).toEqual(["digest-of-schema-1"]);
+		expect(draw.events.map((event) => event.text)).toContain(`Removed the schema ${shortKeyOf(goldenKeyOf("digest-of-schema-2", "2.105.0"))} and its golden volume.`);
+	});
+
+	test("a new Supabase CLI prepares the schema again, and the old golden's databases are not reused", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1");
+		await w.granted("a");
+		w.upgradeCli("2.110.0");
+		await w.ask("b", "schema-1");
+		await w.pass();
+		expect(w.goldenCalls).toContain(`build pantry-g-${shortKeyOf(goldenKeyOf("digest-of-schema-1", "2.110.0"))}`);
+		expect(await w.granted("b")).toMatchObject({ state: "settled" });
+		expect(w.state().instances).toHaveLength(2);
+	});
+
+	test("schema folders no record names are swept like database folders, and Pantry's own schemas are never strays", async () => {
+		const w = world({}, [{ project: `pantry-g-${KEY}`, containers: 1, running: 1 }]);
+		w.schemas("schema-1");
+		w.goldenDisk.set("left-behind", Date.parse("2026-10-01T10:00:00.000Z"));
+		const draw = await w.pass();
+		expect(w.goldenCalls).toEqual(["stop /pantry/golden/left-behind --no-backup", "rm /pantry/golden/left-behind"]);
+		expect(draw.strays).toEqual([]);
+		await expect(w.pantry.stopStray(`pantry-g-${KEY}`)).rejects.toThrow("is Pantry's own");
+	});
+});
+
 describe("a new activation", () => {
 	test("trusts no ready instance it did not see come up: each is checked, and started again if it went down", async () => {
 		const w = world();
@@ -324,6 +477,7 @@ describe("a new activation", () => {
 describe("no cap", () => {
 	test("twenty asks with memory to spare all start; none waits for a slot", async () => {
 		const w = world();
+		w.schemas(...Array.from({ length: 20 }, (_, index) => `schema-${index}`));
 		for (let index = 0; index < 20; index += 1) await w.ask(`s-${index}`, `schema-${index}`, "isolated", "db");
 		const draw = await w.pass();
 		expect(w.calls.filter((call) => call.startsWith("up "))).toHaveLength(20);
@@ -333,6 +487,7 @@ describe("no cap", () => {
 
 	test("a start that waits for memory stops the longest-idle shared database, keeping its data, and starts once memory frees", async () => {
 		const w = world();
+		w.schemas("schema-1", "schema-2", "schema-3");
 		await w.ask("a", "schema-1");
 		await w.ask("b", "schema-2");
 		await w.granted("a");
@@ -357,8 +512,9 @@ describe("no cap", () => {
 });
 
 describe("between lease generations", () => {
-	test("a shared instance whose holders all left resets its data before the next one is let in", async () => {
+	test("a shared instance whose holders all left is cloned again from its golden volume before the next one is let in, never reset by replaying migrations", async () => {
 		const w = world();
+		w.schemas("schema-1");
 		await w.ask("a", "schema-1");
 		await w.granted("a");
 		await w.release("a");
@@ -366,7 +522,8 @@ describe("between lease generations", () => {
 		expect(w.state().instances[0]).toMatchObject({ dirty: true, state: "ready" });
 		await w.ask("b", "schema-1");
 		await w.granted("b");
-		expect(w.calls.filter((call) => call.startsWith("up"))).toEqual(["up pantry-1", "up pantry-1 reset"]);
+		expect(w.calls.filter((call) => /^(up|clone|stop)/.test(call))).toEqual(["clone pantry-1", "up pantry-1", "stop /pantry/1 --no-backup", "clone pantry-1", "up pantry-1"]);
+		expect(w.state().events.map((event) => event.text)).toContain("The shared database for b name on :55121 is up with its data reset.");
 		expect(w.state().instances[0]).toMatchObject({ dirty: false, state: "ready" });
 	});
 
@@ -424,6 +581,7 @@ describe("putting away what nobody holds", () => {
 
 	test("a database is recorded before it starts, so a pass that fails after starting it never leaves it for the folder sweep", async () => {
 		const w = world();
+		w.schemas("schema-1", "schema-2");
 		await w.ask("a", "schema-1", "isolated");
 		await w.ask("b", "schema-2", "isolated");
 		w.failMemoryOnce("database 3");
@@ -436,6 +594,7 @@ describe("putting away what nobody holds", () => {
 
 	test("a database is recorded and saved before its folder is made, so no pass can leave a folder no record names", async () => {
 		const w = world();
+		w.schemas("schema-1");
 		await w.ask("a", "schema-1");
 		await w.pass();
 		expect(w.recordedAtPrepare).toEqual([[expect.objectContaining({ id: "1", state: "preparing", workdir: "/pantry/1" })]]);
@@ -444,6 +603,7 @@ describe("putting away what nobody holds", () => {
 
 	test("a folder whose copy fails is refused as Pantry's trouble and removed through its record", async () => {
 		const w = world();
+		w.schemas("schema-1");
 		w.failPrepare("ENOSPC: no space left on device, copyfile");
 		await w.ask("a", "schema-1");
 		await w.pass();
@@ -455,7 +615,7 @@ describe("putting away what nobody holds", () => {
 
 	test("a record still preparing when Pantry stopped is removed on the next activation", async () => {
 		const w = world();
-		w.seed({ ...EMPTY_POOL, since: "2026-10-01T09:00:00.000Z", instances: [{ id: "9", digest: "d", mode: "shared", needs: "full", block: 0, workdir: "/pantry/9", state: "preparing", dirty: false, createdAt: "2026-10-01T09:30:00.000Z" }] });
+		w.seed({ ...EMPTY_POOL, since: "2026-10-01T09:00:00.000Z", instances: [{ id: "9", digest: "d", golden: null, mode: "shared", needs: "full", block: 0, workdir: "/pantry/9", state: "preparing", dirty: false, createdAt: "2026-10-01T09:30:00.000Z" }] });
 		w.leaveFolders(["9"]);
 		await w.reload().pass();
 		expect(w.calls).toEqual(["stop /pantry/9 --no-backup", "rm /pantry/9"]);
@@ -507,6 +667,7 @@ describe("putting away what nobody holds", () => {
 
 	test("what happened reads by who held each database and its port, never by an id", async () => {
 		const w = world();
+		w.schemas("schema-1");
 		await w.ask("a", "schema-1", "isolated");
 		await w.granted("a", "isolated");
 		await w.release("a");
@@ -565,13 +726,14 @@ describe("putting away what nobody holds", () => {
 		await w.pass();
 		await w.release("b");
 		await w.pass();
-		expect(w.outcomeOf("b")).toMatchObject({ state: "refused", refusal: "Released before it was ready." });
+		expect(w.outcomeOf("b")).toMatchObject({ state: "refused", refusal: "Its holder released its databases before one was ready." });
 	});
 });
 
 describe("strays", () => {
 	test("stacks Pantry did not start are reported, never stopped, until the person presses Stop", async () => {
 		const w = world({}, [{ project: "monorepo", containers: 12, running: 12 }, { project: "pantry-1", containers: 6, running: 6 }]);
+		w.schemas("schema-1");
 		await w.ask("a", "schema-1");
 		const draw = await w.pass();
 		expect(draw.strays).toEqual([{ project: "monorepo", containers: 12, running: 12 }]);
@@ -584,6 +746,7 @@ describe("strays", () => {
 describe("a database waits for its machine's memory", () => {
 	test("a database due to start waits while its machine is short of memory, says so, and starts when memory frees", async () => {
 		const pantry = world();
+		pantry.schemas("monorepo");
 		pantry.memoryRuns(false);
 		await pantry.ask("sess-a", "monorepo");
 		const waiting = await pantry.pass();
@@ -601,6 +764,7 @@ describe("a database waits for its machine's memory", () => {
 
 	test("a database no longer due leaves the memory line", async () => {
 		const pantry = world();
+		pantry.schemas("monorepo");
 		pantry.memoryRuns(false);
 		await pantry.ask("sess-a", "monorepo", "isolated");
 		await pantry.pass();

@@ -2,7 +2,23 @@ import type { MemoryAskAnswer, StationRequest, StationRequestOutcome } from "ten
 
 import { engineFor, type Gate, type Shown } from "./lib/rules-engine";
 import { covers, NEEDS, type Configured, type DatabaseConnect, type LeaseAsk } from "./lib/pantry-protocol";
+import type { Golden, ReadyGolden } from "./golden";
 import type { Instance, PoolState } from "./pool";
+
+type Schema = { kind: "ready"; golden: ReadyGolden } | { kind: "build" } | { kind: "refuse"; reason: string } | { kind: "wait" };
+
+const schema = engineFor<Golden | null>();
+const isPrepared = schema.guard("isPrepared", "The schema is not prepared yet.", (golden): golden is ReadyGolden => golden !== null && golden.state === "ready");
+const hasFailedToPrepare = schema.guard("hasFailedToPrepare", "The schema has not failed to prepare.", (golden): golden is Golden & { state: "failed" } => golden !== null && golden.state === "failed");
+const isUnprepared = schema.check("isUnprepared", "Pantry holds this schema already.", (golden) => golden === null);
+
+const SCHEMA = schema.table<Schema>([
+	schema.branch("ready", [isPrepared], (golden) => ({ kind: "ready", golden })),
+	schema.branch("refuse", [hasFailedToPrepare], (golden) => ({ kind: "refuse", reason: `The schema failed to prepare: ${golden.error}` })),
+	schema.branch("build", [isUnprepared], () => ({ kind: "build" })),
+], schema.otherwise("wait", () => ({ kind: "wait" })));
+
+export const schemaOf = (golden: Golden | null): Shown<Schema> => schema.show(SCHEMA, golden);
 
 type Placement = { kind: "reuse"; instance: Instance } | { kind: "prepare" };
 
@@ -22,10 +38,10 @@ const isRunning = (instance: Instance): boolean => instance.state === "starting"
 export const placementOf = (
 	state: PoolState,
 	ask: Pick<LeaseAsk, "mode" | "needs">,
-	digest: string,
+	golden: string,
 ): Shown<Placement> => {
 	const covering = ask.mode === "shared"
-		? state.instances.filter((instance) => instance.mode === "shared" && instance.digest === digest && isUsable(instance) && covers(instance.needs, ask.needs))
+		? state.instances.filter((instance) => instance.mode === "shared" && instance.golden === golden && isUsable(instance) && covers(instance.needs, ask.needs))
 		: [];
 	const shared = covering.sort((left, right) => Number(isRunning(right)) - Number(isRunning(left)) || NEEDS.indexOf(left.needs) - NEEDS.indexOf(right.needs))[0] ?? null;
 	return placement.show(PLACEMENT, { shared });

@@ -15,7 +15,11 @@ afterEach(async () => {
 
 const STATE: PoolState = {
 	since: "2026-10-01T09:00:00.000Z",
-	instances: [{ id: "a1", digest: "d".repeat(64), mode: "shared", needs: "auth", block: 0, workdir: "/pantry/a1", state: "ready", dirty: false, createdAt: "2026-10-01T10:00:00.000Z", connect: { needs: "auth", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://x", anonKey: "k", serviceRoleKey: "s" } }],
+	goldens: [
+		{ key: "k".repeat(64), digest: "d".repeat(64), cli: "2.105.0", workdir: "/pantry/golden/kkkkkkkkkkkk", createdAt: "2026-10-01T09:30:00.000Z", lastUsedAt: "2026-10-01T10:00:00.000Z", state: "ready", image: "public.ecr.aws/supabase/postgres:17.6.1.132", builtAt: "2026-10-01T09:31:00.000Z" },
+		{ key: "f".repeat(64), digest: "e".repeat(64), cli: "2.105.0", workdir: "/pantry/golden/ffffffffffff", createdAt: "2026-10-01T09:30:00.000Z", lastUsedAt: "2026-10-01T10:00:00.000Z", state: "failed", trouble: "source", error: "ERROR: column \"x\" does not exist" },
+	],
+	instances: [{ id: "a1", digest: "d".repeat(64), golden: "k".repeat(64), mode: "shared", needs: "auth", block: 0, workdir: "/pantry/a1", state: "ready", dirty: false, createdAt: "2026-10-01T10:00:00.000Z", connect: { needs: "auth", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://x", anonKey: "k", serviceRoleKey: "s" } }],
 	leases: [{ id: "l-1", instance: "a1", mode: "shared", needs: "auth", holder: { station: "workers", sessionId: "s-1", name: "Extract sprint grouping" }, grantedAt: "2026-10-01T10:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }],
 	events: [{ at: "2026-10-01T10:00:00.000Z", text: "a1 is up." }],
 };
@@ -42,14 +46,16 @@ test("a record written before Pantry knew needs reads each database and lease as
 	const root = await mkdtemp(join(tmpdir(), "tend-pantry-store-"));
 	directories.push(root);
 	const store = createPoolStore(root);
+	const { goldens: _goldens, ...beforeGoldens } = STATE;
 	const before = {
-		...STATE,
-		instances: STATE.instances.map(({ needs: _needs, connect, ...instance }) => ({ ...instance, connect: { apiUrl: connect!.needs === "db" ? "" : connect!.apiUrl, dbUrl: connect!.dbUrl, anonKey: "k", serviceRoleKey: "s" } })),
+		...beforeGoldens,
+		instances: STATE.instances.map(({ needs: _needs, golden: _golden, connect, ...instance }) => ({ ...instance, connect: { apiUrl: connect!.needs === "db" ? "" : connect!.apiUrl, dbUrl: connect!.dbUrl, anonKey: "k", serviceRoleKey: "s" } })),
 		leases: STATE.leases.map(({ needs: _needs, ...lease }) => lease),
 	};
 	await writeFile(join(root, "pool.json"), JSON.stringify(before), { mode: 0o600 });
 	const read = await store.read();
-	expect(read.instances[0]).toMatchObject({ needs: "full", connect: { needs: "full", apiUrl: "http://127.0.0.1:55021" } });
+	expect(read.instances[0]).toMatchObject({ needs: "full", golden: null, connect: { needs: "full", apiUrl: "http://127.0.0.1:55021" } });
+	expect(read.goldens).toEqual([]);
 	expect(read.leases[0]).toMatchObject({ needs: "full" });
 });
 
@@ -57,9 +63,20 @@ test("a record written before Pantry dated its record reads as one from before d
 	const root = await mkdtemp(join(tmpdir(), "tend-pantry-store-"));
 	directories.push(root);
 	const store = createPoolStore(root);
-	const { since: _, ...undated } = STATE;
+	const { since: _, goldens: _goldens, ...undated } = STATE;
 	await writeFile(join(root, "pool.json"), JSON.stringify(undated), { mode: 0o600 });
 	expect((await store.read()).since).toBe(KEPT_FROM_THE_START);
+});
+
+test("a record of this build must say what each database needs and which schema it was cloned from", async () => {
+	const root = await mkdtemp(join(tmpdir(), "tend-pantry-store-"));
+	directories.push(root);
+	const store = createPoolStore(root);
+	const { needs: _needs, ...unneeded } = STATE.instances[0]!;
+	await writeFile(join(root, "pool.json"), JSON.stringify({ ...STATE, instances: [unneeded] }), { mode: 0o600 });
+	await expect(store.read()).rejects.toThrow("does not read as Pantry's record");
+	await writeFile(join(root, "pool.json"), JSON.stringify({ ...STATE, goldens: [{ ...STATE.goldens[0], state: "ready", image: undefined }] }), { mode: 0o600 });
+	await expect(store.read()).rejects.toThrow("does not read as Pantry's record");
 });
 
 test("a record that does not read as Pantry's refuses, naming the file, and never tells the person to remove it", async () => {
