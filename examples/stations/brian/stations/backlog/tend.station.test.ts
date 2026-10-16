@@ -123,7 +123,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const among: SessionMailAmongMessage[] = []
   const amongAsked: unknown[] = []
   const spokenThrough = new Map<string, number>()
-  const mailboxOf = (id: string) => mail.filter((held) => held.id === id).map((held, index) => ({ ...held, revision: index + 1, spoken: index < (spokenThrough.get(id) ?? 0) }))
+  const trimmed = new Set<object>()
+  const mailboxOf = (id: string) => mail.filter((held) => held.id === id).flatMap((held, index) => (trimmed.has(held) ? [] : [{ ...held, revision: index + 1, spoken: index < (spokenThrough.get(id) ?? 0) }]))
   let peersFailure: Error | null = null
   let beforeSend: (() => unknown) | null = null
   const carries = (refs: readonly SessionPeerRef[] | undefined, ref: SessionPeerRef) => (refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id)
@@ -200,7 +201,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     failReads: (failure: Error | null) => { readFailure = failure },
     onNextRead: (hook: () => unknown) => { duringRead = hook },
     onNextSend: (hook: () => unknown) => { beforeSend = hook },
-    speak: (id: string) => { spokenThrough.set(id, mailboxOf(id).length) },
+    speak: (id: string) => { spokenThrough.set(id, mail.filter((held) => held.id === id).length) },
+    trim: (id: string) => { for (const held of mail.filter((each) => each.id === id).slice(0, spokenThrough.get(id) ?? 0)) trimmed.add(held) },
     lastDraw: () => draws.at(-1)!,
     assignmentId: (sessionId: string) => {
       const prompt = mail.filter((entry) => entry.id === sessionId && entry.body.includes("Assignment ID:")).at(-1)?.body ?? kit.conversations.find((conversation) => conversation.id === sessionId)?.details.prompt
@@ -1515,6 +1517,28 @@ const askedNote = async (f: Awaited<ReturnType<typeof fixture>>, id: string) => 
   await f.requests.handle("asker").open({ to: "backlog", kind: TICKET_NOTE, input: { ticket: "THE-1", from: "brave-heron", body: NOTE }, id })
   return () => f.requests.props("asker").asked.find((request) => request.id === id)?.outcome
 }
+
+test("a note heard by one holder and then trimmed from its mailbox is not said to it again, even after a restart, and settles mailed once the other holder hears it", async () => {
+  const f = await fixture()
+  const holder = (id: string, status: "running" | "idle"): SessionPeer => ({ ...workerOn(id, "THE-1", status), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
+  f.elsewhere.push(holder("w-builder", "running"), holder("w-reviewer", "idle"))
+  const outcome = await askedNote(f, "note-trimmed")
+  await f.loop()
+  f.speak("w-builder")
+  await f.loop()
+  f.trim("w-builder")
+  f.restart()
+  await f.loop()
+  await f.loop()
+  expect(f.mail.map((sent) => sent.id)).toEqual(["w-builder"])
+  f.elsewhere.splice(1, 1, holder("w-reviewer", "running"))
+  await f.loop()
+  f.speak("w-reviewer")
+  await f.loop()
+  expect(f.mail.map((sent) => sent.id)).toEqual(["w-builder", "w-reviewer"])
+  expect(outcome()).toMatchObject({ state: "settled", result: { outcome: "mailed", to: ["called-w-builder", "called-w-reviewer"] } })
+  expect(commentBodies(f)).toEqual([])
+})
 
 test("a note mailed to a running holder settles mailed only once the holder's program was handed it", async () => {
   const f = await fixture()

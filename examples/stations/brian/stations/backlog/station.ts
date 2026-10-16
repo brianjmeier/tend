@@ -46,6 +46,7 @@ import { PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, readProjectDesk, readProjec
 import { leadLivesFile, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife } from "./project-lead"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
+import { noteHearingsFile } from "./note-hearings"
 import { createNoteTaker, forgetAnsweredNotes, noteIdOf, TICKET_NOTE, ticketKeyOf, type Hearing, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
@@ -114,6 +115,7 @@ export type BacklogSeams = {
 const FILTERS_FILE = "backlog.filters.json"
 const REPORT_APPLIES_FILE = "backlog.report-applies.json"
 const LEAD_LIVES_FILE = "backlog.project-lives.json"
+const NOTE_HEARINGS_FILE = "backlog.note-hearings.json"
 const RESOLVES_PER_TICK = 10
 const THREAD_PAGE = 20
 
@@ -265,8 +267,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       return "refused"
     }),
     hearing: (holder, requestId) => hearingOf(tend, holder.id, requestId, 0),
+    hearings: noteHearings,
   })
   const notes = createNoteTaker()
+  const noteHearings = noteHearingsFile(join(dirname(settings.statePath), NOTE_HEARINGS_FILE))
   const deskTicketOf = (ticket: Ticket): DeskTicket => ({ id: ticket.id, title: ticket.title, url: ticket.url, priority: ticket.priority, status: ticket.status, state: ticket.state, cycle: ticket.cycle, sortOrder: ticket.sortOrder })
   const deskPeerOf = (peer: SessionPeer): DeskPeer => ({ id: peer.id, callsign: peer.callsign, displayName: peer.displayName, refs: peer.refs, station: peer.station, archived: peer.archived, status: peer.glance?.status ?? null })
   const projectWithId = async (id: string): Promise<Project | null> => (await projectIndexNow()).projectWithId(id) ?? projects().find((project) => project.id === id) ?? null
@@ -280,10 +284,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }),
   })
   const settleNotes = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
-    for (const request of pass.ctx.requests.filter((asked) => asked.kind === TICKET_NOTE && !carried.has(asked.id) && !notes.isAtWork(asked.id))) {
+    const pending = pass.ctx.requests.filter((asked) => asked.kind === TICKET_NOTE && !carried.has(asked.id))
+    for (const request of pending.filter((asked) => !notes.isAtWork(asked.id))) {
       await notes.now(pass, request.id, noteWorldOf(standing, pass.tend as BacklogTend))
     }
     await forgetAnsweredNotes(pass)
+    await noteHearings.keep(new Set([...pending.map((request) => request.id), ...notes.atWork()]))
   }
   const noted = (standing: NoteStanding) => {
     if (standing.kind === "pending") return { outcome: "pending", why: `Backlog keeps the note and tries again on its next pass: ${standing.why}` }

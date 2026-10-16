@@ -6,6 +6,7 @@ import { isRecord, isString } from "./lib/decode"
 import { messageOf } from "./lib/errors"
 import { settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { engineFor } from "./lib/rules-engine/table"
+import type { NoteHearings } from "./note-hearings"
 import { TicketNotFound, type Ticket } from "./sources/contract"
 
 export const TICKET_NOTE = "ticket-note"
@@ -32,6 +33,7 @@ export type NoteWorld = {
   comment: (ticket: string, text: string) => Promise<string>
   mail: (to: SessionPeer, body: string, requestId: string) => Promise<Mailing>
   hearing: (holder: SessionPeer, requestId: string) => Promise<Hearing>
+  hearings: NoteHearings
 }
 
 const isWords = (value: unknown): value is string => isString(value) && value.trim() !== ""
@@ -108,9 +110,19 @@ const readOf = async (world: NoteWorld, ticket: string): Promise<Read> => {
   catch (error) { return { kind: error instanceof TicketNotFound ? "missing" : "unread", why: messageOf(error) } }
 }
 
+const mailboxHearingOf = (read: Hearing, wasSent: boolean): Hearing => (read === "absent" && wasSent ? "spoken" : read)
+
+const hearingOf = async (world: NoteWorld, id: string, peer: SessionPeer): Promise<Hearing> => {
+  const recorded = await world.hearings.of(id)
+  if (recorded.heard.has(peer.id)) return "spoken"
+  const hearing = mailboxHearingOf(await world.hearing(peer, id), recorded.sent.has(peer.id))
+  if (hearing === "spoken") await world.hearings.heard(id, peer.id)
+  return hearing
+}
+
 const holdersOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<Holders> => {
   const holders: Holder[] = []
-  for (const peer of (await world.holders(note.ticket)).filter((each) => isOtherHolder(each, note.from))) holders.push({ peer, hearing: await world.hearing(peer, id) })
+  for (const peer of (await world.holders(note.ticket)).filter((each) => isOtherHolder(each, note.from))) holders.push({ peer, hearing: await hearingOf(world, id, peer) })
   return { live: holders.filter((holder) => !holder.peer.archived), gone: holders.filter((holder) => holder.peer.archived) }
 }
 
@@ -125,7 +137,12 @@ const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<
 
 const mailedOf = async (world: NoteWorld, id: string, note: TicketNote, to: readonly SessionPeer[], unheard: readonly SessionPeer[]): Promise<NoteStanding> => {
   const sent: string[] = []
-  for (const holder of to) if (await world.mail(holder, mailOf(note), id) === "sent") sent.push(holder.callsign)
+  for (const holder of to) {
+    if (await world.mail(holder, mailOf(note), id) === "sent") {
+      await world.hearings.sent(id, holder.id)
+      sent.push(holder.callsign)
+    }
+  }
   const waiting = unheard.map((holder) => holder.callsign).filter((callsign) => !sent.includes(callsign))
   return sent.length > 0 ? { kind: "sent", to: sent, for: waiting } : { kind: "held", for: waiting }
 }
@@ -174,6 +191,7 @@ export const createNoteTaker = () => {
   }
   return {
     isAtWork: (id: string): boolean => atWork.has(id),
+    atWork: (): readonly string[] => [...atWork.keys()],
     now: (pass: RequestPass, id: string, world: NoteWorld): Promise<NoteStanding | null> => {
       const standing = atWork.get(id) ?? take(pass, id, world).finally(() => atWork.delete(id))
       atWork.set(id, standing)
