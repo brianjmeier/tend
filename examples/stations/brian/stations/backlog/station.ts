@@ -1,7 +1,7 @@
 
 import { dirname, join } from "node:path"
 
-import { defineStation, isRefOutOfReach, isSessionNotFound, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
+import { defineStation, isRefOutOfReach, isRunningNeedsSteer, isSessionNotFound, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
@@ -251,7 +251,13 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     if (page.messages.length === 0) return "absent"
     return hearingOf(tend, id, requestId, page.nextRevision)
   }
-  const noteWorldOf = (standing: Store, tend: BacklogTend): NoteWorld => ({
+  const tellRunning = (tend: BacklogTend) => (sessionId: string, body: string, requestId: string) =>
+    tend.sessions.send({ id: sessionId, body, delivery: "steer", when: "running", requestId }).then(() => undefined, (error: unknown) => {
+      if (isTurnNotRunning(error) || isRunningNeedsSteer(error)) return
+      throw error
+    })
+  const toldInCall = async () => {}
+  const noteWorldOf = (standing: Store, tend: BacklogTend, telling: "in-call" | "by-steer"): NoteWorld => ({
     source: standing.io.tickets.name,
     holders: (ticket) => peersOn(tend, { kind: "ticket", id: ticket }),
     projectOf: async (callsign) => {
@@ -273,6 +279,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       throw error
     }),
     withdraw: async (from, requestId) => { await tend.sessions.withdrawMail({ id: from.id, requestId }) },
+    tell: telling === "in-call" ? toldInCall : tellRunning(tend),
   })
   const notes = createNoteTaker()
   const noteHearings = noteHearingsFile(join(dirname(settings.statePath), NOTE_HEARINGS_FILE))
@@ -291,7 +298,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const settleNotes = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
     const pending = pass.ctx.requests.filter((asked) => asked.kind === TICKET_NOTE && !carried.has(asked.id))
     for (const request of pending.filter((asked) => !notes.isAtWork(asked.id))) {
-      await notes.now(pass, request.id, noteWorldOf(standing, pass.tend as BacklogTend))
+      await notes.now(pass, request.id, noteWorldOf(standing, pass.tend as BacklogTend, "by-steer"))
     }
     await forgetAnsweredNotes(pass)
     await noteHearings.keep(new Set([...pending.map((request) => request.id), ...notes.atWork()]))
@@ -308,7 +315,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const note = { ticket: ticketKeyOf(input.ticket), from: ctx.caller.callsign, body: input.body, session: ctx.caller.sessionId }
     const id = noteIdOf(ctx.caller.sessionId, note)
     await tend.requests.open({ to: stationId, kind: TICKET_NOTE, input: note, id })
-    const standing = await notes.now({ tend, ctx }, id, noteWorldOf(await storeOf(), tend as BacklogTend))
+    const standing = await notes.now({ tend, ctx }, id, noteWorldOf(await storeOf(), tend as BacklogTend, "in-call"))
     if (standing === null) throw new Error(`Backlog lost the note ${id} it just opened.`)
     return noted(standing)
   })

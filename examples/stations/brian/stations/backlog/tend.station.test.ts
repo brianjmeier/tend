@@ -150,7 +150,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         await hook?.()
         if (input.requestId !== undefined && mail.some((held) => held.id === input.id && held.requestId === input.requestId)) return { delivery: "steer" }
         const peer = elsewhere.find((candidate) => candidate.id === input.id)
-        const isRunning = peer === undefined ? kit.get(input.id).alive && kit.get(input.id).glance.status === "running" : peer.glance?.status === "running"
+        const lane = kit.conversations.find((candidate) => candidate.id === input.id)
+        const isRunning = peer === undefined ? lane !== undefined && lane.alive && lane.glance.status === "running" : !peer.archived && peer.glance?.status === "running"
         if (input.when === "running" && !isRunning) throw new TurnNotRunning(input.id)
         mail.push(input)
         return { delivery: "steer" }
@@ -1539,6 +1540,22 @@ test("a held note whose sender is deleted lands on the ticket signed only throug
   expect(commentBodies(f)[0]).not.toContain("called-s-sender")
   expect(f.mail).toEqual([])
   expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
+})
+
+test("a sender whose held note becomes a comment is told so by a steer into its running turn, and a sender not running is not told", async () => {
+  for (const status of ["running", "idle"] as const) {
+    const f = await fixture()
+    const parked = (archived: boolean): SessionPeer => ({ ...workerOn("w-parked", "THE-1", "idle"), refs: [AT_BACKLOG("THE-1"), DEADLINES], archived })
+    f.elsewhere.push(parked(false), { ...workerOn("s-sender", "THE-80", status), refs: [{ kind: "ticket", id: "THE-80" }, SHIPPED] })
+    expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-parked"] })
+    f.elsewhere.splice(0, 1, parked(true))
+    await f.loop()
+    await f.loop()
+    expect(commentBodies(f)).toEqual([expect.stringContaining(NOTE)])
+    const told = f.mail.filter((sent) => sent.id === "s-sender")
+    expect(told).toEqual(status === "running" ? [expect.objectContaining({ delivery: "steer", when: "running", body: expect.stringContaining("became a comment on THE-1") })] : [])
+    expect(f.mail.filter((sent) => sent.id !== "s-sender")).toEqual([])
+  }
 })
 
 const askedNote = async (f: Awaited<ReturnType<typeof fixture>>, id: string) => {

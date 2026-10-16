@@ -39,6 +39,7 @@ export type NoteWorld = {
   hearings: NoteHearings
   senderStands: (sessionId: string) => Promise<boolean>
   withdraw: (from: SessionPeer, requestId: string) => Promise<void>
+  tell: (sessionId: string, body: string, requestId: string) => Promise<void>
 }
 
 const isWords = (value: unknown): value is string => isString(value) && value.trim() !== ""
@@ -80,6 +81,19 @@ type Holder = { peer: SessionPeer; hearing: Hearing }
 type Holders = { live: readonly Holder[]; gone: readonly Holder[] }
 
 type SenderState = "stands" | "gone" | "unknown"
+
+/** Whom Backlog tells that a note became a comment: the sender while it
+ *  stands, or nobody. */
+type Telling = { kind: "sender"; sessionId: string } | { kind: "nobody" }
+
+const tellingOf = (sender: NoteSender, state: SenderState): Telling =>
+  sender.kind === "session" && state === "stands" ? { kind: "sender", sessionId: sender.sessionId } : { kind: "nobody" }
+
+const toldOf = (note: TicketNote) => `Your note became a comment on ${note.ticket} in Linear: no session holding the ticket heard it, so whoever Brian starts on it will read it there.`
+
+const tell = async (world: NoteWorld, telling: Telling, note: TicketNote, id: string): Promise<void> => {
+  if (telling.kind === "sender") await world.tell(telling.sessionId, toldOf(note), `${id}-commented`)
+}
 
 type Facts = Holders & { id: string; note: TicketNote; source: string; read: Read; sender: SenderState }
 
@@ -192,6 +206,7 @@ const run = async (world: NoteWorld, f: Facts, step: Step): Promise<NoteStanding
         await world.hearings.withdrawn(id, holder.peer.id)
       }
       await world.comment(step.ticket.id, commentOf(id, note, await signerOf(world, f)))
+      await tell(world, tellingOf(note.sender, f.sender), note, id)
       return { kind: "answered", answer: { result: { outcome: "commented", ticket: note.ticket } } }
   }
 }
