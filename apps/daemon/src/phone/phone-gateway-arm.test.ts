@@ -788,12 +788,14 @@ describe("the gateway arm", () => {
     const base = gateway.status().url!
     const other = await mintSealKey(crypto.subtle)
     const wrong = new WebSocket(`${base.replace(/^http/, "ws")}/pipe`) as unknown as SealSocket
+    const peerClosed = new Promise<void>((resolve) => (wrong as unknown as WebSocket).addEventListener("close", () => resolve(), { once: true }))
     try {
       const refused = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: wrong, fingerprint: kind === "refused" ? await sealFingerprint(crypto.subtle, other.publicJwk) : gateway.status().fingerprint! }).catch((error: unknown) => error)
       if (kind === "refused") expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
       else expect((await (refused as Awaited<ReturnType<typeof openSealedLine>>).fetch("/v1/health")).status).toBe(200)
       await expect(retiringRuntime.dispose()).resolves.toBeUndefined()
       expect(siblingClosed).toBe(true)
+      await peerClosed
       expect((wrong as unknown as WebSocket).readyState).toBe(WebSocket.CLOSED)
       await expect(arm(base, "/v1/health")).rejects.toThrow()
     } finally {
