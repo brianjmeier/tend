@@ -160,7 +160,7 @@ test("when the first model cannot start an uplifter, the next one in the ladder 
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   f.failNextSpawn()
   await f.loop()
-  expect(f.kit.get(f.uplifter().id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" } })
+  expect(f.kit.get(f.uplifter().id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6-luna" } })
 })
 
 test("a new watcher model rests the watcher running now; the next one starts on the new model", async () => {

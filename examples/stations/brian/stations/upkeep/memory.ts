@@ -15,7 +15,7 @@ export type AgentPick = { program: string; model: string }
 export type Agents = { uplifters: readonly AgentPick[]; watcher: AgentPick }
 
 export const DEFAULT_AGENTS: Agents = {
-  uplifters: [{ program: "claude-code", model: "claude-opus-5-5" }, { program: "pi", model: "openai-codex/gpt-6.1-sol" }],
+  uplifters: [{ program: "claude-code", model: "claude-opus-5-5" }, { program: "pi", model: "openai-codex/gpt-6-luna" }],
   watcher: { program: "pi", model: "openai-codex/gpt-6-luna" },
 }
 

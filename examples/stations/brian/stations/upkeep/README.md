@@ -10,7 +10,7 @@ Uplifters: workers that make Tend better, inside Tend. Upkeep runs on this Mac, 
 
 ## A report's way
 
-1. **Writing the spec** — an uplifter starts on its own in an isolated clone of tend (Claude Code, Brian's own account, Opus 5.5; or Pi · `openai-codex/gpt-6.1-sol` with `UPKEEP_PROGRAM=pi`). It reads, draws the spec on its board, and calls `writeSpec` — or `notTend` with the reason.
+1. **Writing the spec** — an uplifter starts on its own in an isolated clone of tend (Claude Code, Brian's own account, Opus 5.5; or Pi · `openai-codex/gpt-6-luna` with `UPKEEP_PROGRAM=pi`). It reads, draws the spec on its board, and calls `writeSpec` — or `notTend` with the reason.
 2. **Needs your go-ahead** — Brian presses **Go ahead**, tells the uplifter what to change in its conversation, or presses **Not a Tend problem** with a reason.
 3. **Building** — the same uplifter builds test-first, pushes to tend main, mirrors station code into the setup's station folders, commits the done ticket under `backlog/upkeep/`, and calls `landed`.
 4. **Done**, or **Needs your install** until Brian presses **Installed**. Every reporting session hears once.
