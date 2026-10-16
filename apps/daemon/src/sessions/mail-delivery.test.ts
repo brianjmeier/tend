@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { mailDeliveryMessage } from "./mail-delivery"
 import {
   MAIL_DELIVERY_HEADER,
+  mailHeaderLine,
   readMail,
   type StationTitles,
 } from "../../../../packages/protocol/src/conversation-pages"
@@ -80,7 +81,7 @@ describe("mailDeliveryMessage", () => {
       message(4, { kind: "user" }, "carry on"),
     ], callsignOf)
 
-    expect(readMail(text, TITLES)).toEqual({ letters: [{ from: { kind: "user" }, mail: { via: null, press: null, tags: [], revision: 4 }, content: { kind: "words", body: "carry on" } }] })
+    expect(readMail(text, TITLES)).toEqual({ letters: [{ from: { kind: "user" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "carry on" } }] })
   })
 
   test("each message opens with one header line written from its meta, tags prefixed by the station that declared them", () => {
@@ -109,9 +110,38 @@ describe("mailDeliveryMessage", () => {
 
     expect(text).toContain("from station day · via day/squash · pressed by the user · tags day/brief · message 4\nSquash #3902.")
     expect(text).toContain("from station day · via day/report · pressed by session amber-otter · message 5\nReport filed.")
-    expect(readMail(text, TITLES)?.letters.map((letter) => [letter.from, letter.mail?.press])).toEqual([
-      [{ kind: "station", stationId: "day", title: "Day" }, { action: "Squash", by: { kind: "user" } }],
-      [{ kind: "station", stationId: "day", title: "Day" }, { action: "report", by: { kind: "session", name: "amber-otter" } }],
+    expect(readMail(text, TITLES)?.letters.map((letter) => [letter.from, letter.mail?.via])).toEqual([
+      [{ kind: "press", stationId: "day", title: "Day", action: "Squash", by: { kind: "user" } }, null],
+      [{ kind: "press", stationId: "day", title: "Day", action: "report", by: { kind: "session", name: "amber-otter" } }, null],
+    ])
+  })
+
+  test("somebody else's words relayed on a press read as theirs, the action it went through beside them", () => {
+    const text = mailDeliveryMessage([
+      stamped(6, { kind: "agent", sessionId: "sess-w" }, "Rebase it.", {
+        delivery: "queue", via: { stationId: "day", action: "squash", pressedBy: { kind: "user" } },
+      }),
+    ], callsignOf)
+
+    expect(readMail(text, TITLES)?.letters).toEqual([
+      { from: { kind: "session", name: "amber-otter" }, mail: { via: "day/squash", tags: [], revision: 6 }, content: { kind: "words", body: "Rebase it." } },
+    ])
+  })
+
+  test("a header is written from typed fields and the line agents read is the same text", () => {
+    const line = mailHeaderLine({
+      from: { kind: "station", stationId: "prs" },
+      via: { kind: "press", stationId: "prs", action: "squash", pressedBy: { kind: "session", name: "ruby-pelican" } },
+      tags: ["prs/brief"],
+      revision: 7,
+    })
+
+    expect(line).toBe("from station prs · via prs/squash · pressed by session ruby-pelican · tags prs/brief · message 7")
+  })
+
+  test("an action's mail delivered before presses were stamped reads back as its sender, by the action it went through", () => {
+    expect(readMail(`${MAIL_DELIVERY_HEADER}\nfrom station day · via day/squash · message 4\nSquash #3902.`, TITLES)?.letters).toEqual([
+      { from: { kind: "station", stationId: "day", title: "Day" }, mail: { via: "day/squash", tags: [], revision: 4 }, content: { kind: "words", body: "Squash #3902." } },
     ])
   })
 
@@ -124,14 +154,14 @@ describe("mailDeliveryMessage", () => {
     ], callsignOf)
 
     expect(readMail(text, TITLES)?.letters).toEqual([
-      { from: { kind: "station", stationId: "day", title: "Day" }, mail: { via: "day", press: null, tags: ["day/double-claim"], revision: 1 }, content: { kind: "words", body: "Claim d-1.\n\nRead what changed." } },
-      { from: { kind: "session", name: "calm-lynx" }, mail: { via: null, press: null, tags: [], revision: 2 }, content: { kind: "words", body: "from memory · message 3 is not a header here" } },
+      { from: { kind: "station", stationId: "day", title: "Day" }, mail: { via: "day", tags: ["day/double-claim"], revision: 1 }, content: { kind: "words", body: "Claim d-1.\n\nRead what changed." } },
+      { from: { kind: "session", name: "calm-lynx" }, mail: { via: null, tags: [], revision: 2 }, content: { kind: "words", body: "from memory · message 3 is not a header here" } },
     ])
   })
 
   test("a delivery written before metadata still reads back by its old header", () => {
     expect(readMail(`${MAIL_DELIVERY_HEADER}\nfrom session sess-x · message 4\nold words`, TITLES)?.letters).toEqual([
-      { from: { kind: "session", name: "sess-x" }, mail: { via: null, press: null, tags: [], revision: 4 }, content: { kind: "words", body: "old words" } },
+      { from: { kind: "session", name: "sess-x" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "old words" } },
     ])
   })
 

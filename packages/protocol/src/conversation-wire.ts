@@ -18,7 +18,7 @@ import type {
 } from "../../tend/src/index"
 import { MESSAGE_DELIVERIES } from "../../tend/src/catalogue"
 import type { CommentBoard, LetterComment } from "./board-comment-letters"
-import { recordedTurnOf, type ConversationPage, type Letter, type LetterContent, type MailPress, type Presser, type Said, type Speaker, type TurnSpeaker, type ConversationWidget, type SentBlock, type SentBoard, type SentTurn } from "./conversation-pages"
+import { recordedTurnOf, stampedLetter, type ConversationPage, type Letter, type LetterContent, type LetterSender, type MailPress, type Presser, type Said, type Speaker, type TurnSpeaker, type ConversationWidget, type SentBlock, type SentBoard, type SentTurn } from "./conversation-pages"
 import { ASK_KINDS, CONVERSATION_PROGRAM_STATES, isProgramLabel } from "./wire-vocabulary"
 import {
   decodeQuestions,
@@ -309,23 +309,35 @@ const decodeMailPress = (value: unknown, where: string, refuse: Refuse): MailPre
   return { action: expectNonEmptyString(record.action, `${where}.action`, refuse), by: decodePresser(record.by, `${where}.by`, refuse) }
 }
 
-/** A letter carried in a handoff file written before presses were stamped
- *  has no `press`; it was sent on none Tend can name. */
+const decodeLetterSender = (value: unknown, where: string, refuse: Refuse): LetterSender => {
+  const record = expectRecord(value, where, refuse)
+  if (record.kind !== "press") return decodeSpeaker(record, where, refuse)
+  expectKeys(record, ["kind", "stationId", "title", "action", "by"], [], where, refuse)
+  return {
+    kind: "press",
+    stationId: expectNonEmptyString(record.stationId, `${where}.stationId`, refuse),
+    title: expectNonEmptyString(record.title, `${where}.title`, refuse),
+    ...decodeMailPress({ action: record.action, by: record.by }, where, refuse),
+  }
+}
+
+/** A letter carried in a handoff file from before its sender was resolved
+ *  keeps its press on the stamp, or none when presses were not stamped. */
 const decodeLetter = (value: unknown, where: string, refuse: Refuse): Letter => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["from", "mail", "content"], [], where, refuse)
-  const mail = record.mail === null ? null : expectRecord(record.mail, `${where}.mail`, refuse)
-  if (mail !== null) expectKeys(mail, ["via", "tags", "revision"], ["press"], `${where}.mail`, refuse)
-  return {
-    from: decodeSpeaker(record.from, `${where}.from`, refuse),
-    mail: mail === null ? null : {
-      via: expectNullableString(mail.via, `${where}.mail.via`, refuse),
-      press: mail.press === undefined || mail.press === null ? null : decodeMailPress(mail.press, `${where}.mail.press`, refuse),
-      tags: expectList(mail.tags, `${where}.mail.tags`, refuse, (tag, at) => expectString(tag, at, refuse)),
-      revision: expectNonNegativeInteger(mail.revision, `${where}.mail.revision`, refuse),
-    },
-    content: decodeLetterContent(record.content, `${where}.content`, refuse),
+  const from = decodeLetterSender(record.from, `${where}.from`, refuse)
+  const content = decodeLetterContent(record.content, `${where}.content`, refuse)
+  if (record.mail === null) return { from, mail: null, content }
+  const mail = expectRecord(record.mail, `${where}.mail`, refuse)
+  expectKeys(mail, ["via", "tags", "revision"], ["press"], `${where}.mail`, refuse)
+  const stamp = {
+    via: expectNullableString(mail.via, `${where}.mail.via`, refuse),
+    tags: expectList(mail.tags, `${where}.mail.tags`, refuse, (tag, at) => expectString(tag, at, refuse)),
+    revision: expectNonNegativeInteger(mail.revision, `${where}.mail.revision`, refuse),
   }
+  if (from.kind === "press") return { from, mail: stamp, content }
+  return stampedLetter(from, mail.press === undefined || mail.press === null ? null : decodeMailPress(mail.press, `${where}.mail.press`, refuse), stamp, content)
 }
 
 export const decodeSaid = (value: unknown, where: string, refuse: Refuse): Said => {

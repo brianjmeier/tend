@@ -3,6 +3,8 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import type {
   MessageAuthor,
   MessageDelivery,
+  MessageParty,
+  MessageVia,
   SessionMessage,
 } from "../../../../packages/tend/src/index"
 import { everySession, type MailboxRecord, type SessionRecord, type StateDocument } from "../state/state-document"
@@ -12,7 +14,7 @@ import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
 import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import { mailDeliveryText, type MailHeader } from "../../../../packages/protocol/src/conversation-pages"
+import { mailDeliveryText, type MailHeader, type MailSender, type MailVia, type Presser } from "../../../../packages/protocol/src/conversation-pages"
 
 export type HandedMail = { readonly spoken: Promise<void> }
 
@@ -32,19 +34,24 @@ export type MailDelivery = {
 export const MAIL_DELIVERY_CLOSED_MESSAGE =
   "The Tend daemon is stopping; this message stays in its mailbox."
 
-const spokenAuthor = (from: MessageAuthor, callsignOf: (sessionId: string) => string): string =>
-  from.kind === "agent"
-    ? `session ${callsignOf(from.sessionId)}`
-    : from.kind === "station"
-      ? `station ${from.stationId}`
-      : "the user"
+type CallsignOf = (sessionId: string) => string
 
-const headerOf = (message: SessionMessage, callsignOf: (sessionId: string) => string): MailHeader => {
+const presserOf = (party: MessageParty, callsignOf: CallsignOf): Presser =>
+  party.kind === "agent" ? { kind: "session", name: callsignOf(party.sessionId) } : party
+
+const senderOf = (from: MessageAuthor, callsignOf: CallsignOf): MailSender =>
+  from.kind === "station" ? from : presserOf(from, callsignOf)
+
+const viaOf = (via: MessageVia, callsignOf: CallsignOf): MailVia =>
+  via.action === undefined
+    ? { kind: "station", stationId: via.stationId }
+    : { kind: "press", stationId: via.stationId, action: via.action, pressedBy: presserOf(via.pressedBy, callsignOf) }
+
+const headerOf = (message: SessionMessage, callsignOf: CallsignOf): MailHeader => {
   const via = message.meta.via
   return {
-    from: spokenAuthor(message.from, callsignOf),
-    via: via === undefined ? null : via.action === undefined ? via.stationId : `${via.stationId}/${via.action}`,
-    pressedBy: via?.pressedBy === undefined ? null : spokenAuthor(via.pressedBy, callsignOf),
+    from: senderOf(message.from, callsignOf),
+    via: via === undefined ? null : viaOf(via, callsignOf),
     tags: via === undefined ? [] : (message.meta.tags ?? []).map((tag) => `${via.stationId}/${tag}`),
     revision: message.revision,
   }

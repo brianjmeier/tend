@@ -29,21 +29,40 @@ export const ATTACHMENT_MANIFEST_HEADER = "[tend attachments]"
 
 export const MAIL_DELIVERY_HEADER = "[tend mail]"
 
+/** Who a header names: the person, a session by its callsign, or a station
+ *  by its id. */
+export type MailSender = Presser | { readonly kind: "station"; readonly stationId: string }
+
+/** The station a message went through, and the action it was pressed on.
+ *  An action read from a header written before presses were stamped names
+ *  no presser. */
+export type MailVia =
+  | { readonly kind: "station"; readonly stationId: string }
+  | { readonly kind: "action"; readonly stationId: string; readonly action: string }
+  | { readonly kind: "press"; readonly stationId: string; readonly action: string; readonly pressedBy: Presser }
+
 export type MailHeader = {
-  readonly from: string
-  readonly via: string | null
-  /** Who pressed the action the mail was sent on — `the user` or
-   *  `session <callsign>` — or null when no action sent it. */
-  readonly pressedBy: string | null
+  readonly from: MailSender
+  readonly via: MailVia | null
   readonly tags: readonly string[]
   readonly revision: number
 }
 
+const partyLine = (party: MailSender): string => {
+  switch (party.kind) {
+    case "user": return "the user"
+    case "session": return `session ${party.name}`
+    case "station": return `station ${party.stationId}`
+  }
+}
+
+const viaLine = (via: MailVia): string => via.kind === "station" ? via.stationId : `${via.stationId}/${via.action}`
+
 export const mailHeaderLine = (header: MailHeader): string =>
   [
-    `from ${header.from}`,
-    ...(header.via === null ? [] : [`via ${header.via}`]),
-    ...(header.pressedBy === null ? [] : [`pressed by ${header.pressedBy}`]),
+    `from ${partyLine(header.from)}`,
+    ...(header.via === null ? [] : [`via ${viaLine(header.via)}`]),
+    ...(header.via?.kind === "press" ? [`pressed by ${partyLine(header.via.pressedBy)}`] : []),
     ...(header.tags.length === 0 ? [] : [`tags ${header.tags.join(" ")}`]),
     `message ${header.revision}`,
   ].join(" · ")
@@ -56,17 +75,25 @@ export const mailDeliveryText = (messages: readonly { readonly header: MailHeade
     ...messages.map(({ header, body }) => `${mailHeaderLine(header)}\n${body}`),
   ].join("\n\n")
 
-const MAIL_HEADER_LINE = /^from (session \S+|station \S+|the user)(?: · via (\S+))?(?: · pressed by (session \S+|the user))?(?: · tags (\S+(?: \S+)*))? · message (\d+)$/
+const MAIL_HEADER_LINE = /^from (?:session (\S+)|station (\S+)|the user)(?: · via ([^\s/]+)(?:\/(\S+))?)?(?: · pressed by (session (\S+)|the user))?(?: · tags (\S+(?: \S+)*))? · message (\d+)$/
+
+const presserNamed = (session: string | undefined): Presser =>
+  session === undefined ? { kind: "user" } : { kind: "session", name: session }
+
+const viaNamed = (stationId: string, action: string | undefined, pressedBy: Presser | null): MailVia => {
+  if (action === undefined) return { kind: "station", stationId }
+  return pressedBy === null ? { kind: "action", stationId, action } : { kind: "press", stationId, action, pressedBy }
+}
 
 const parsedHeader = (line: string): MailHeader | null => {
   const match = MAIL_HEADER_LINE.exec(line)
   if (match === null) return null
+  const [, session, station, viaStation, action, pressed, presserSession, tags, revision] = match
   return {
-    from: match[1]!,
-    via: match[2] ?? null,
-    pressedBy: match[3] ?? null,
-    tags: match[4] === undefined ? [] : match[4].split(" "),
-    revision: Number(match[5]),
+    from: station === undefined ? presserNamed(session) : { kind: "station", stationId: station },
+    via: viaStation === undefined ? null : viaNamed(viaStation, action, pressed === undefined ? null : presserNamed(presserSession)),
+    tags: tags === undefined ? [] : tags.split(" "),
+    revision: Number(revision),
   }
 }
 
@@ -109,11 +136,18 @@ export type Presser = Extract<Speaker, { readonly kind: "user" | "session" }>
 /** The press a letter was sent on: the action's title and who pressed it. */
 export type MailPress = { readonly action: string; readonly by: Presser }
 
-/** How a letter came as mail: the station action it went through, who
- *  pressed it, its tags and its number in the mailbox. */
+/** A station's own mail sent on a press: the station, the action's title
+ *  and who pressed it. */
+export type StationOnPress = { readonly kind: "press"; readonly stationId: string; readonly title: string } & MailPress
+
+/** Who a letter reads as from: whoever sent it, or the station on the
+ *  press its own mail was sent on. */
+export type LetterSender = Speaker | StationOnPress
+
+/** How a letter came as mail: the station action it went through when its
+ *  sender does not already say so, its tags and its number in the mailbox. */
 export type MailStamp = {
   readonly via: string | null
-  readonly press: MailPress | null
   readonly tags: readonly string[]
   readonly revision: number
 }
@@ -122,10 +156,15 @@ export type LetterContent = { readonly kind: "words"; readonly body: string } | 
 
 /** One thing somebody other than the person said into a conversation. */
 export type Letter = {
-  readonly from: Speaker
+  readonly from: LetterSender
   readonly mail: MailStamp | null
   readonly content: LetterContent
 }
+
+export const stampedLetter = (from: Speaker, press: MailPress | null, stamp: MailStamp, content: LetterContent): Letter =>
+  from.kind === "station" && press !== null
+    ? { from: { kind: "press", stationId: from.stationId, title: from.title, ...press }, mail: { ...stamp, via: null }, content }
+    : { from, mail: stamp, content }
 
 /** Who said a turn the person did not type, stamped by the daemon: one
  *  letter per message, in order. A row without it is the person's own. */
@@ -138,26 +177,22 @@ export type Prompter = { readonly kind: "station"; readonly stationId: string } 
 const speakerOf = (by: Prompter, titles: StationTitles): Speaker =>
   by.kind === "station" ? { kind: "station", stationId: by.stationId, title: titles.station(by.stationId) } : by
 
-const senderOf = (from: string, titles: StationTitles): Speaker => {
-  if (from === "the user") return { kind: "user" }
-  if (from.startsWith("station ")) return speakerOf({ kind: "station", stationId: from.slice("station ".length) }, titles)
-  return { kind: "session", name: from.slice("session ".length) }
-}
+const senderOf = (from: MailSender, titles: StationTitles): Speaker =>
+  from.kind === "station" ? speakerOf(from, titles) : from
 
-const presserOf = (pressedBy: string): Presser =>
-  pressedBy === "the user" ? { kind: "user" } : { kind: "session", name: pressedBy.slice("session ".length) }
-
-const pressOf = (header: MailHeader, titles: StationTitles): MailPress | null => {
-  const at = header.via?.indexOf("/") ?? -1
-  if (header.pressedBy === null || header.via === null || at < 0) return null
-  return { action: titles.action(header.via.slice(0, at), header.via.slice(at + 1)), by: presserOf(header.pressedBy) }
-}
+const pressOf = (via: MailVia | null, titles: StationTitles): MailPress | null =>
+  via?.kind === "press" ? { action: titles.action(via.stationId, via.action), by: via.pressedBy } : null
 
 export const contentOf = (body: string): LetterContent => readCommentLetter(body) ?? { kind: "words", body }
 
 const letterOf = ({ header, body }: DeliveredMessage, titles: StationTitles): Letter => header === null
   ? { from: { kind: "tend" }, mail: null, content: contentOf(body) }
-  : { from: senderOf(header.from, titles), mail: { via: header.via, press: pressOf(header, titles), tags: header.tags, revision: header.revision }, content: contentOf(body) }
+  : stampedLetter(
+    senderOf(header.from, titles),
+    pressOf(header.via, titles),
+    { via: header.via === null ? null : viaLine(header.via), tags: header.tags, revision: header.revision },
+    contentOf(body),
+  )
 
 /** A prompt a station or Tend spoke, as one letter. */
 export const spokenBy = (by: Prompter, text: string, titles: StationTitles): Said =>

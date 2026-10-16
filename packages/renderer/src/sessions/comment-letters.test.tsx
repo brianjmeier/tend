@@ -16,7 +16,7 @@ describe("board comments the person sent, inside the Desk that holds the board",
     entryId: null,
     said: { letters: [{
       from: { kind: "user" },
-      mail: { via: null, press: null, tags: [], revision: 5 },
+      mail: { via: null, tags: [], revision: 5 },
       content: {
         kind: "board-comments",
         board: { id: "review", name: "Roles page", holder: { kind: "session", id: holder }, revision: 9 },

@@ -2211,7 +2211,7 @@ describe("the conversation host", () => {
     expect(recordOf(writer, id)?.lastPromptAt).toBeUndefined()
     expect(host.transcript(id)?.sent).toEqual([])
     const mailRow = host.transcript(id)!.items.find(row => row.item.role === "user")
-    expect(mailRow?.said).toEqual({ letters: [{ from: { kind: "user" }, mail: { via: null, press: null, tags: [], revision: 1 }, content: { kind: "words", body: "review the PR" } }] })
+    expect(mailRow?.said).toEqual({ letters: [{ from: { kind: "user" }, mail: { via: null, tags: [], revision: 1 }, content: { kind: "words", body: "review the PR" } }] })
     expect(mailRow?.turn).toBeUndefined()
     await host.rest(id, "person")
   })
@@ -2226,7 +2226,7 @@ describe("the conversation host", () => {
     expect(host.transcript(id)?.queue).toEqual([{
       delivery: "queue",
       message: framed,
-      said: { letters: [{ from: FROM_WORKERS, mail: { via: null, press: null, tags: [], revision: 4 }, content: { kind: "words", body: "PR #12 is green." } }] },
+      said: { letters: [{ from: FROM_WORKERS, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "PR #12 is green." } }] },
     }])
     await host.rest(id, "person")
   })

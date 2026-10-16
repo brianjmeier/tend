@@ -4,7 +4,7 @@ import { createContext, memo, useContext, useEffect, useId, useRef, useState, ty
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
-import type { ConversationContentRef, Letter, MailPress, MailStamp, SentBlock, SentTurn, Speaker } from "../../../protocol/src/conversation-pages"
+import type { ConversationContentRef, Letter, LetterSender, MailStamp, SentBlock, SentTurn } from "../../../protocol/src/conversation-pages"
 import type { CommentBoard, LetterComment } from "../../../protocol/src/board-comment-letters"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
@@ -25,34 +25,23 @@ function SessionParty({ name }: { readonly name: string }) {
     : <SessionChip session={session} refs={refs} />
 }
 
-function Party({ from }: { readonly from: Speaker }) {
+function Party({ from }: { readonly from: LetterSender }) {
   switch (from.kind) {
     case "session": return <SessionParty name={from.name} />
     case "station": return <span className="text-ink">{from.title}</span>
     case "user": return <span className="text-ink">you</span>
     case "tend": return <span className="text-ink">Tend</span>
+    case "press": return (
+      <span className="truncate text-ink" data-said-party="">
+        {`${from.title} · ${from.action} by `}<Party from={from.by} />
+      </span>
+    )
   }
 }
 
-const pressPhrase = ({ action, by }: MailPress): string =>
-  by.kind === "user" ? `on your ${action}` : `on ${by.name}'s ${action}`
-
-type StationPress = { readonly title: string; readonly press: MailPress }
-
-/** The press a station's own mail was sent on; null for anyone else's. */
-const stationPressOf = (letter: Letter): StationPress | null =>
-  letter.from.kind === "station" && letter.mail !== null && letter.mail.press !== null ? { title: letter.from.title, press: letter.mail.press } : null
-
-/** A station's mail sent on a press reads as the station on that press;
- *  everyone else's as who sent it. */
-function LetterParty({ letter, pressed }: { readonly letter: Letter; readonly pressed: StationPress | null }) {
-  if (pressed === null) return <Party from={letter.from} />
-  return <span className="truncate text-ink" data-said-party="">{`${pressed.title} · ${pressPhrase(pressed.press)}`}</span>
-}
-
-const provenanceOf = (stamp: MailStamp | null, pressed: StationPress | null): string | null =>
+const provenanceOf = (stamp: MailStamp | null): string | null =>
   stamp === null ? null : [
-    ...(stamp.via === null || pressed !== null ? [] : [`via ${stamp.via}`]),
+    ...(stamp.via === null ? [] : [`via ${stamp.via}`]),
     ...stamp.tags,
     `message ${stamp.revision}`,
   ].join(" · ")
@@ -95,14 +84,13 @@ function LetterRow({ letter, waiting }: { readonly letter: Letter; readonly wait
   const [open, setOpen] = useState(false)
   const toggle = () => setOpen((held) => !held)
   const word = waiting ? "waiting" : null
-  const pressed = stationPressOf(letter)
-  const provenance = provenanceOf(letter.mail, pressed)
+  const provenance = provenanceOf(letter.mail)
   const stamp = provenance === null ? null : <p className="my-1 font-mono text-fact text-faint" data-said-provenance="">{provenance}</p>
   const content = letter.content
   switch (content.kind) {
     case "words":
       return (
-        <FoldedTurn icon="inbox" verb="Message from" party={<LetterParty letter={letter} pressed={pressed} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb="Message from" party={<Party from={letter.from} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
           <Markdown text={content.body} />
           {stamp}
         </FoldedTurn>

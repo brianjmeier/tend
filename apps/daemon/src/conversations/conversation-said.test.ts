@@ -4,7 +4,7 @@ import { withQueuedSaid, withSaidAfter, withSaidRows, type ConversationRow, type
 import { mailDeliveryMessage } from "../sessions/mail-delivery"
 import { commentBatchMessage, commentReplyMessage } from "../../../../packages/protocol/src/board-comment-letters"
 import { saidPreviewOf } from "./conversation-pages"
-import { sentTurnKey, spokenTurnKey, type Said, type SentTurn, type Speaker } from "../../../../packages/protocol/src/conversation-pages"
+import { sentTurnKey, spokenTurnKey, type Said, type SentTurn, type LetterSender, type Speaker } from "../../../../packages/protocol/src/conversation-pages"
 import { claudeCodeTransport } from "../../../../packages/tend/src/claude-code-transport"
 import { codexTransport } from "../../../../packages/tend/src/codex-transport"
 import { piTransport } from "../../../../packages/tend/src/pi-transport"
@@ -28,10 +28,10 @@ const DELIVERED: Said = {
   letters: [
     {
       from: { kind: "session", name: "brisk-heron" },
-      mail: { via: "workers/reply", press: { action: "reply", by: { kind: "session", name: "brisk-heron" } }, tags: ["workers/brief"], revision: 2 },
+      mail: { via: "workers/reply", tags: ["workers/brief"], revision: 2 },
       content: { kind: "words", body: "Rebase onto main.\n\nThen run the gates." },
     },
-    { from: { kind: "station", stationId: "prs", title: "Pull Requests" }, mail: { via: null, press: null, tags: [], revision: 3 }, content: { kind: "words", body: "PR #12 is green." } },
+    { from: { kind: "station", stationId: "prs", title: "Pull Requests" }, mail: { via: null, tags: [], revision: 3 }, content: { kind: "words", body: "PR #12 is green." } },
   ],
 }
 
@@ -81,7 +81,7 @@ describe("a turn somebody else said is marked on its row, never the person's tur
     const later = mailDeliveryMessage([letter(4, { kind: "user" }, "Stop after the gates.")], callsignOf)
     const row = withSaid(NO_TURNS, { item: user(`${MAIL}\n\n${later}`) })
     expect(row.said?.letters.map(each => each.mail?.revision)).toEqual([2, 3, 4])
-    expect(row.said?.letters[2]).toEqual({ from: { kind: "user" }, mail: { via: null, press: null, tags: [], revision: 4 }, content: { kind: "words", body: "Stop after the gates." } })
+    expect(row.said?.letters[2]).toEqual({ from: { kind: "user" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "Stop after the gates." } })
   })
 
   test("waiting mail and a waiting station prompt carry what was said in the queue; the person's queued words do not", () => {
@@ -166,7 +166,7 @@ describe("board comments the person sent read back as the board and its comments
     const said = withSaid(NO_TURNS, { item: user(mailDeliveryMessage([letter(5, { kind: "user" }, body)], callsignOf)) }).said
     expect(said?.letters).toEqual([{
       from: { kind: "user" },
-      mail: { via: null, press: null, tags: [], revision: 5 },
+      mail: { via: null, tags: [], revision: 5 },
       content: {
         kind: "board-comments",
         board: ON_BOARD,
@@ -198,7 +198,7 @@ describe("board comments the person sent read back as the board and its comments
 describe("the mark survives each program's own record of the turn", () => {
   const stamped = (rows: readonly { item: ConversationItem; cursor?: string }[]) =>
     withSaidRows(SPOKEN, rows, 0).filter(row => row.item.role === "user").map(row => row.said?.letters.map(each => each.from))
-  const expected: Speaker[][] = [DELIVERED.letters.map(each => each.from), [FROM_PRS]]
+  const expected: LetterSender[][] = [DELIVERED.letters.map(each => each.from), [FROM_PRS]]
 
   test("Claude Code", () => {
     const lines = [MAIL, BRIEF].map((content, at) => ({ type: "user", uuid: `u${at}`, parentUuid: at === 0 ? null : `u${at - 1}`, message: { role: "user", content } }))

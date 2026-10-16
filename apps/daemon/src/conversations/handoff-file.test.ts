@@ -53,7 +53,27 @@ describe("the carried rows' file", () => {
 
     const [row] = await readHandoffRows(directory, reference)
 
-    expect(row!.said!.letters[0]!.mail).toEqual({ via: "prs/squash", press: null, tags: [], revision: 2 })
+    expect(row!.said!.letters[0]!.mail).toEqual({ via: "prs/squash", tags: [], revision: 2 })
+  })
+
+  test("a station's letter carried with its press on the stamp reads back as the station on that press", async () => {
+    const directory = stateDir()
+    const kept = [{ item: { role: "user", parts: [{ kind: "text", text: "mail" }] }, said: { letters: [{
+      from: { kind: "station", stationId: "prs", title: "Pull Requests" },
+      mail: { via: "prs/squash", press: { action: "Squash", by: { kind: "user" } }, tags: [], revision: 2 },
+      content: { kind: "words", body: "Squash #3902." },
+    }] } }]
+    const text = JSON.stringify(kept)
+    writeFileSync(join(directory, HANDOFF_PREFIX_FILE), text, { mode: 0o600 })
+    const reference = { file: HANDOFF_PREFIX_FILE, sha256: createHash("sha256").update(text).digest("hex"), rows: 1, bytes: Buffer.byteLength(text) }
+
+    const [row] = await readHandoffRows(directory, reference)
+
+    expect(row!.said!.letters[0]).toEqual({
+      from: { kind: "press", stationId: "prs", title: "Pull Requests", action: "Squash", by: { kind: "user" } },
+      mail: { via: null, tags: [], revision: 2 },
+      content: { kind: "words", body: "Squash #3902." },
+    })
   })
 
   test("a history too long to inline is also written whole as plain text, owner-only", async () => {

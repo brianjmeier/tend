@@ -139,9 +139,17 @@ different id depending on who triggered the pass, which broke exactly-once.
    `{ stationId, action, pressedBy }`, where `pressedBy` is the person or the
    agent that invoked it; `via` without an action names no presser. The
    header line says it (`from station prs · via prs/squash · pressed by the
-   user · message 7`), and the transcript heads such a letter
-   "Pull Requests · on your Squash", or "on ruby-pelican's Squash" for an
-   agent's press, by the action's title.
+   user · message 7`). That line is the only text form: the daemon writes
+   it from a typed `MailHeader`, whose `via` is the station alone, an
+   action with its `pressedBy` (the person, or a session by callsign), or,
+   read back from mail delivered before presses were stamped, an action
+   with no presser. Protocol reads a letter's sender once, where it decodes
+   the mail: a station's own mail on a press is a `press` sender carrying
+   the station's title, the action's title and the presser, and its stamp
+   no longer repeats the `via`. Somebody else's relayed words keep their
+   sender, with the `via` on the stamp. Every surface reads that resolved
+   sender; the transcript heads it "Pull Requests · Squash by you", or
+   "Squash by" the pressing session's chip.
 3. **Somebody else's words are relayed, and stay theirs.**
    `tend.sessions.relay({ ...send, said })` passes on words the person or an
    agent typed: `said` is `{ kind: "user" }` or `{ kind: "agent", session }`

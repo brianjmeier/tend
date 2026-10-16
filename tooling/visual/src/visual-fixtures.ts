@@ -643,12 +643,12 @@ const queuedChat: TendChatPort = {
 const MAIL_BRIEF = "THE-5669 is green on CI. Rebase onto main, rerun the gates, and land it.\n\nIf the migration check fails again, hold and tell me which file."
 const mailFrom = (name: string, revision: number, body: string, via: string | null, tags: readonly string[]): Letter => ({
   from: { kind: "session", name },
-  mail: { via, press: null, tags, revision },
+  mail: { via, tags, revision },
   content: { kind: "words", body },
 })
 const SQUASH_BRIEF: Letter = {
-  from: { kind: "station", stationId: "prs", title: "Pull Requests" },
-  mail: { via: "prs/squash", press: { action: "Squash", by: { kind: "user" } }, tags: ["prs/brief"], revision: 3 },
+  from: { kind: "press", stationId: "prs", title: "Pull Requests", action: "Squash", by: { kind: "user" } },
+  mail: { via: null, tags: ["prs/brief"], revision: 3 },
   content: { kind: "words", body: "Squash #3902: rebase it onto origin/main, resolving the conflicts, then squash the branch to one commit and push it with --force-with-lease." },
 }
 const mailChat: TendChatPort = {
@@ -686,14 +686,14 @@ const FIX_BRIEF = "Fix PR #3075 (Let admins change member roles) at head 4f3a9c1
 const spokenBy = (from: Letter["from"], body: string): Said => ({ letters: [{ from, mail: null, content: { kind: "words", body } }] })
 const SAFETY_MAIL: Said = { letters: [{
   from: { kind: "station", stationId: "safety", title: "Safety" },
-  mail: { via: null, press: null, tags: ["safety/check"], revision: 6 },
+  mail: { via: null, tags: ["safety/check"], revision: 6 },
   content: { kind: "words", body: "Check sess-fixer's last command: `git push --force` on a branch another worker holds.\n\nRefused; ask before pushing over someone else's work." },
 }] }
 const rolesComment = (id: string, shape: string, element: { selector: string; text: string } | null, body: string, revision: number): BoardComment => ({
   id, target: { shape, ...(element === null ? {} : { element }), at: { x: 0, y: 0 } }, author: "user", body, state: "sent", revision, createdAt: "2026-10-14T12:00:00.000Z",
 })
 const ROLES_COMMENTS_TURN = mailDeliveryText([{
-  header: { from: "the user", via: null, pressedBy: null, tags: [], revision: 4 },
+  header: { from: { kind: "user" }, via: null, tags: [], revision: 4 },
   body: commentBatchMessage({
     owner: { session: "sess-fixer" },
     boardId: "review",

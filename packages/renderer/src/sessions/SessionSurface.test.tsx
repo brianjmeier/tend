@@ -808,7 +808,7 @@ describe("the composer", () => {
     })
     const BRIEF = "Rebase onto main.\n\nThen run every gate and report back."
     const framed = `[tend mail] Coordination messages.\n\nfrom session called-s2 · via workers/reply · tags workers/brief · message 2\n${BRIEF}`
-    const mail = { letters: [{ from: { kind: "session" as const, name: "called-s2" }, mail: { via: "workers/reply", press: null, tags: ["workers/brief"], revision: 2 }, content: { kind: "words" as const, body: BRIEF } }] }
+    const mail = { letters: [{ from: { kind: "session" as const, name: "called-s2" }, mail: { via: "workers/reply", tags: ["workers/brief"], revision: 2 }, content: { kind: "words" as const, body: BRIEF } }] }
     const lead = { ...session("s2"), displayName: "Lead Worker" }
 
     test("a delivered message is one folded row on the agent's side: who sent it and its first line, no bubble, no edit", async () => {
@@ -841,23 +841,26 @@ describe("the composer", () => {
       expect(view.container.querySelector("[data-folded-body]")).toBeNull()
     })
 
-    test("a station's mail sent on a press reads as the station on that press, and its provenance does not say the press again", async () => {
+    test("a station's mail sent on a press reads as the station on that press, its presser as a party, and its provenance does not say the press again", async () => {
       const squash = "Squash #3902: rebase it onto origin/main."
       const pressed = (by: { kind: "user" } | { kind: "session"; name: string }) => ({ letters: [{
-        from: { kind: "station" as const, stationId: "prs", title: "Pull Requests" },
-        mail: { via: "prs/squash", press: { action: "Squash", by }, tags: ["prs/brief"], revision: 3 },
+        from: { kind: "press" as const, stationId: "prs", title: "Pull Requests", action: "Squash", by },
+        mail: { via: null, tags: ["prs/brief"], revision: 3 },
         content: { kind: "words" as const, body: squash },
       }] })
       const yours = mount({ status: "idle", items: [{ item: user(squash), cursor: "c1", said: pressed({ kind: "user" }) }] }, { also: [lead], onOpenSession: () => {} })
       const row = await shown(yours.view, '[data-turn="said"]')
-      expect(row.querySelector("[data-said-party]")!.textContent).toBe("Pull Requests · on your Squash")
+      expect(row.querySelector("[data-said-party]")!.textContent).toBe("Pull Requests · Squash by you")
       fireEvent.click(row.querySelector('[aria-expanded]') as HTMLElement)
       expect(row.querySelector("[data-said-provenance]")!.textContent).toBe("prs/brief · message 3")
       yours.view.unmount()
 
-      const theirs = mount({ status: "idle", items: [{ item: user(squash), cursor: "c1", said: pressed({ kind: "session", name: "ruby-pelican" }) }] }, { also: [lead], onOpenSession: () => {} })
+      const opened: string[] = []
+      const theirs = mount({ status: "idle", items: [{ item: user(squash), cursor: "c1", said: pressed({ kind: "session", name: "called-s2" }) }] }, { also: [lead], onOpenSession: (id) => { opened.push(id) } })
       const agentRow = await shown(theirs.view, '[data-turn="said"]')
-      expect(agentRow.querySelector("[data-said-party]")!.textContent).toBe("Pull Requests · on ruby-pelican's Squash")
+      expect(agentRow.querySelector("[data-said-party]")!.textContent).toBe("Pull Requests · Squash by Lead Worker")
+      fireEvent.click(agentRow.querySelector('[data-said-party] [data-session-ref="s2"]') as HTMLElement)
+      expect(opened).toEqual(["s2"])
     })
 
     test("mail waiting for the turn to end reads waiting, with no Queued caption and no Steer", async () => {
@@ -894,7 +897,7 @@ describe("the composer", () => {
         { id: "bc-2", target: { shape: "doc", at: { x: 2, y: 2 } }, author: "user", body: "Too much padding.", state: "sent", revision: 8, createdAt: "2026-10-14T00:00:00.000Z" },
       ]
       const delivered = (body: string) => {
-        const text = mailDeliveryText([{ header: { from: "the user", via: null, pressedBy: null, tags: [], revision: 5 }, body }])
+        const text = mailDeliveryText([{ header: { from: { kind: "user" }, via: null, tags: [], revision: 5 }, body }])
         return { item: user(text), cursor: "c1", said: readMail(text, { station: (stationId) => stationId, action: (_stationId, action) => action })! }
       }
 
