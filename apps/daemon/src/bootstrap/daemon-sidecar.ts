@@ -4,6 +4,7 @@ import { secureRandom } from "../phone/relay-identity"
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
+import { fileSystemDirectoryWatch, googleCloudConfigDirectory, watchSignIn } from "../machines/sign-in-watch"
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
@@ -15,7 +16,7 @@ import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
 import { readFile, realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
-import { tmpdir, uptime, userInfo } from "node:os"
+import { homedir, tmpdir, uptime, userInfo } from "node:os"
 import { bootIdentity, hostProcessGroupSignals } from "../conversations/process-groups"
 
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
@@ -108,7 +109,7 @@ import { createMachineMemory } from "../machines/machine-memory"
 import { realMemoryProbe } from "../machines/memory-probe"
 import { report as daemonReport } from "../runtime/report"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
-import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
+import { decodeHeartbeatPolicy, type RearmReason } from "../../../../packages/protocol/src/connection-state"
 import { restoreStateDocument } from "../state/state-document-version"
 import { isDaemonPrepareInvocation, nodePrepareFilesystem, runDaemonPrepare } from "./daemon-prepare"
 
@@ -707,6 +708,21 @@ const boot = bootDaemonWithRollback({
     })
     if (gateway !== undefined && machineGrants !== undefined) gateway.replaceMachineGrantVerifier(machineGrants.current())
 
+    const rearmConnections = (reason: RearmReason): void => {
+      remoteStations?.rearm(reason)
+      gateway?.rearm(reason)
+      publicationRelay?.rearm()
+    }
+    if (remoteStations !== undefined) {
+      const stopWatchingSignIn = watchSignIn({
+        directory: googleCloudConfigDirectory(process.env, homedir()),
+        watch: fileSystemDirectoryWatch,
+        onSignIn: () => remoteStations.rearm("sign-in"),
+        report: (message, detail) => daemonLog.error(message, detail),
+      })
+      runtime.own(async () => stopWatchingSignIn())
+    }
+
     const composer = {
       note: (model: ModelRef) =>
         writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),
@@ -765,13 +781,7 @@ const boot = bootDaemonWithRollback({
       },
       remoteHosting,
       ...(gateway === undefined || admittedPhoneHome === "off" ? {} : { gateway }),
-      connections: {
-        rearm: (reason) => {
-          remoteStations?.rearm(reason)
-          gateway?.rearm(reason)
-          publicationRelay?.rearm()
-        },
-      },
+      connections: { rearm: rearmConnections },
       updates: { commit: lease => conversations.commitUpdate(lease) },
       updateLine,
       reports,

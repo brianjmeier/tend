@@ -82,7 +82,7 @@ export const isTransientFailure = (error: unknown): error is TransientFailure =>
 
 export const isSustainedAway = (awayForMs: number): boolean => awayForMs >= UNREACHABLE_AFTER_MS
 
-export type RearmReason = "wake" | "network-path" | "manual"
+export type RearmReason = "wake" | "network-path" | "manual" | "sign-in"
 export const REARM_REASONS: readonly RearmReason[] = ["wake", "network-path", "manual"]
 
 export const isConnectionState = (value: unknown): value is ConnectionState => {

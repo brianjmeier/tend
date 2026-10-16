@@ -16,8 +16,6 @@ import type { WireSnapshot } from "../state/state-document"
 import type { Convergence } from "./machine-provisioner"
 import { createMachineUpdate } from "./machine-update"
 
-const FAILED_OPENS_BEFORE_REDEPLOY = 3
-
 type AttemptResult =
   | { readonly client: DaemonChannelClient | undefined }
   | { readonly error: unknown }
@@ -159,6 +157,7 @@ export const createRemoteMachineSupervisor = (options: {
     if (stopped || disconnectedSince === undefined) return
     setState({ kind: "reconnecting", attempt: attempts + 1, ...(lastReason === undefined ? {} : { reason: lastReason }) })
   }
+  const signedOut = (): boolean => disconnectedSince !== undefined && lastReason === "auth-required"
   const connected = (): void => {
     attempts = 0
     disconnectedSince = undefined
@@ -203,7 +202,8 @@ export const createRemoteMachineSupervisor = (options: {
     const queued = yield* Queue.poll(requests)
     if (Option.isSome(queued) && queued.value === requested) return
     if (Option.isSome(yield* Queue.poll(rearms))) return
-    yield* Effect.raceFirst(nextRequest, Effect.raceFirst(pause, Queue.take(rearms)))
+    if (signedOut()) yield* Queue.take(rearms)
+    else yield* Effect.raceFirst(nextRequest, Effect.raceFirst(pause, Queue.take(rearms)))
   })
 
   const park = (error: unknown): void => {
@@ -288,7 +288,7 @@ export const createRemoteMachineSupervisor = (options: {
     if (Either.isLeft(result)) failed(result.left)
     else if (!closed) reconnecting()
     const redialing = Either.isLeft(result) && result.left instanceof ForwardNotListening
-    if (Either.isLeft(result) && reasonOf(result.left) === "auth-required") failedOpens = FAILED_OPENS_BEFORE_REDEPLOY
+    if (Either.isLeft(result) && reasonOf(result.left) === "auth-required") adoptedClient = undefined
     else if (!opened && closeReason !== "backpressure" && !redialing) failedOpens += 1
   })
 
@@ -302,7 +302,7 @@ export const createRemoteMachineSupervisor = (options: {
   const lifecycle = options.runtime.runFork(Effect.gen(function*() {
     yield* nextRequest
     while (!stopped) {
-      const needsDeployment = adoptedClient === undefined || failedOpens >= FAILED_OPENS_BEFORE_REDEPLOY
+      const needsDeployment = adoptedClient === undefined || failedOpens >= 3
       yield* (needsDeployment ? converge : stream).pipe(
         Effect.catchAllCause((cause) => {
           if (Cause.isInterruptedOnly(cause)) return Effect.failCause(cause)
@@ -359,6 +359,7 @@ export const createRemoteMachineSupervisor = (options: {
         parked = undefined
       }
       if (requested !== undefined) return requested.promise
+      if (signedOut() && pausing) return Promise.resolve(undefined)
       const request = createRequest()
       requested = request
       if (!deploying) {

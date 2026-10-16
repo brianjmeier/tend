@@ -480,7 +480,7 @@ test("opens that fail while the link redials reconnect the stream and never rede
   await supervisor.stop()
 })
 
-test("a link that needs sign-in says so, redeploys through it instead of redialing the stream, and clears once signed in", async () => {
+test("a link that needs sign-in says so and waits, without retrying, until a re-arm finds the person signed in", async () => {
   const waits = controlledWait()
   let signedIn = false
   let deployments = 0
@@ -513,19 +513,25 @@ test("a link that needs sign-in says so, redeploys through it instead of rediali
     prepareSnapshot: async () => {},
     wait: waits.wait,
   })
+  const settle = async () => { for (let turn = 0; turn < 20; turn += 1) await Bun.sleep(0) }
   await supervisor.connect()
-  await waitFor(() => waits.waits.length === 1)
-  const frame = merger.current().stations[0]?.frame
-  expect(frame).toMatchObject({ kind: "reconnecting", reason: "auth-required" })
-  expect(frame?.detail).toBe('The machine "brian@dev.internal" needs you to sign in again.')
+  await waitFor(() => merger.current().stations[0]?.frame?.reason === "auth-required")
+  await settle()
+  expect(merger.current().stations[0]?.frame?.detail).toBe('The machine "brian@dev.internal" needs you to sign in again.')
+  expect(waits.waits).toHaveLength(0)
 
-  waits.waits[0]!.release()
-  await waitFor(() => waits.waits.length === 2)
-  expect(deployments).toBe(2)
+  expect(await supervisor.connect()).toBeUndefined()
+  await settle()
+  expect(deployments).toBe(1)
+
+  supervisor.rearm()
+  await waitFor(() => deployments === 2)
+  await settle()
+  expect(waits.waits).toHaveLength(0)
   expect(merger.current().stations[0]?.frame).toMatchObject({ reason: "auth-required" })
 
   signedIn = true
-  waits.waits[1]!.release()
+  supervisor.rearm()
   await waitFor(() => snapshots.connectionState().kind === "connected")
   expect(deployments).toBe(3)
   expect(merger.current().stations[0]?.frame).toBeNull()

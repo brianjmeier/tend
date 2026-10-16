@@ -58,14 +58,14 @@ export type SshProcessRunner = SshCommandRunner & {
 }
 
 const SSH_MASTER_DIAGNOSTIC_LIMIT_BYTES = 16 * 1024
-const IAP_INTERACTIVE_REAUTHENTICATION = /^ERROR: \(gcloud\.compute\.start-iap-tunnel\) There was a problem refreshing your current auth tokens: Reauthentication failed\. cannot prompt during non-interactive execution\.$/m
+const GCLOUD_NEEDS_SIGN_IN = /^ERROR: \(gcloud\.[a-z0-9_.-]+\) (?:There was a problem refreshing your current auth tokens: |You do not currently have an active account selected\.)/m
 
 const PROXY_TIMED_OUT_BEFORE_BANNER = /^(?:Connection timed out during banner exchange|kex_exchange_identification: )/m
 
 export const classifySshMasterFailure = (
   stderr: string,
 ): ConnectionFailureReason | undefined => {
-  if (IAP_INTERACTIVE_REAUTHENTICATION.test(stderr)) return "auth-required"
+  if (GCLOUD_NEEDS_SIGN_IN.test(stderr)) return "auth-required"
   if (PROXY_TIMED_OUT_BEFORE_BANNER.test(stderr)) return "slow-proxy"
   return undefined
 }

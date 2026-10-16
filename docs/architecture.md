@@ -1315,7 +1315,8 @@ requests, station source and history, listings) still pass, and
 `sessions.attach` does not, because an attached terminal takes typing.
 `rearm()` cuts the pause between attempts and starts
 the ladder and the count over: the coordinator re-arms every machine when the
-shell calls `connections.rearm` (reason `wake`, `network-path` or `manual`),
+shell calls `connections.rearm` (reason `wake`, `network-path` or `manual`;
+desktop callers only, so a phone shows a machine's state without a redial press),
 which the native shell does on a wake from sleep — read off the clocks: the
 wall clock keeps counting through sleep while `Instant` (`CLOCK_UPTIME_RAW`
 on macOS, `CLOCK_MONOTONIC` on Linux) does not, so a tick the wall clock
@@ -1414,10 +1415,18 @@ retirement pending. Duplicate station ids are arbitrated before activation,
 and the ledger commit precedes acknowledgement so a lost response replays the
 same retained invocation instead of activating twice.
 
-**Authentication recovery.** A typed `auth-required` failure survives retry
-exhaustion and rides the reconnecting frame to the desktop. The main desktop
-window offers a centered Google Cloud sign-in dialog. Its explicit Sign in
-press runs `gcloud auth login` on the computer through the desktop capability,
+**Authentication recovery.** gcloud's own refusals to refresh a token
+(reauthentication, `invalid_grant`, an expired or revoked token, no active
+account) are classified `auth-required` from the SSH master's stderr. The lane
+stops redialing, the forward failure carries the reason, and the supervisor
+drops its client and waits for a re-arm instead of retrying: wake, network
+path, the person's Sign in or Retry, or a change to gcloud's stored
+credentials (`credentials.db`, `active_config` under `CLOUDSDK_CONFIG` or
+`~/.config/gcloud`, watched by `machines/sign-in-watch.ts`). The frame reads
+"needs you to sign in again"; the renderer shows it as Signed out on the
+machine's sidebar row, every station header and every chat on that machine,
+with a key-glyph Sign in press on the desktop and no press on a phone. Sign in
+runs `gcloud auth login` on the computer through the desktop capability,
 opens the local browser, waits for the CLI's successful verdict, and re-arms
 connections. The command is fixed, single-flight, bounded, and reaped; its
 output never enters the renderer or logs. Authored Workers run their own CLI
