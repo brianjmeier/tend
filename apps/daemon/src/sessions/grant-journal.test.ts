@@ -2,11 +2,10 @@ import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
 import { lstat, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { existsSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
-import { openGrantJournal } from "./grant-journal"
-
-const RETAINED_CALLS = 20
+import { openGrantJournal, type GrantJournal } from "./grant-journal"
 
 const directories: string[] = []
 const setup = async () => {
@@ -258,65 +257,179 @@ test("answers live beside the calls, so a call file stays exactly the shape an o
   expect((await (await openGrantJournal({ id: testIds(0), path })).list())[0]!.answer).toBe("Not while the person is away.")
 })
 
-test("the journal keeps its newest calls once it holds twice what it retains, and pages and answers stay whole", async () => {
+const journalFiles = async (path: string): Promise<number> => {
+  const directory = dirname(path)
+  const names = await readdir(directory)
+  const inside = await Promise.all(names.filter((name) => name.endsWith(".calls") || name.endsWith(".answers")).map(async (name) => (await readdir(join(directory, name))).length))
+  return names.filter((name) => !name.endsWith(".calls") && !name.endsWith(".answers")).length + inside.reduce((sum, count) => sum + count, 0)
+}
+const issuerOf = (grantId: string) => ({ issuer: grantId.startsWith("p") ? "prs" : "workers", epoch: grantId })
+const record = async (journal: GrantJournal, count: number): Promise<void> => {
+  const running = await journal.admit({ ...admission({ running: true }), grantId: "w-running", operation: "actions.workers.answer" })
+  for (let index = 0; index < count; index += 1) {
+    const sessionId = ["a", "b", "c"][index % 3]!
+    if (index % 7 === 0) {
+      const person = await journal.admitPerson({ operation: "actions.prs.close", input: { index }, at: `t${index}` })
+      await journal.finish(person.id, "succeeded", `{"closed":${index}}`)
+    }
+    if (index % 5 === 0) {
+      await journal.admit({ ...admission({ index }), sessionId, grantId: `p-${index % 4}`, operation: "actions.prs.merge", review: { verdict: "refused", reason: `refused ${index}` } }, "refused")
+    } else {
+      const prs = index % 2 === 0
+      const call = await journal.admit({ ...admission({ index }), sessionId, grantId: `${prs ? "p" : "w"}-${index % 4}`, operation: prs ? "actions.prs.merge" : "sessions.send" })
+      const failed = index % 3 === 0
+      await journal.finish(call.id, failed ? "unknown" : "succeeded", failed ? `failed ${index}` : null)
+    }
+  }
+  await journal.finish(running.id, "succeeded", "done at last")
+}
+const pages = async <T extends { id: string }>(read: (after: string | undefined) => Promise<{ calls: T[]; next: string | null }>): Promise<T[]> => {
+  const all: T[] = []
+  let after: string | undefined
+  let more = true
+  while (more) {
+    const page = await read(after)
+    all.push(...page.calls)
+    more = page.next !== null
+    after = page.next ?? undefined
+  }
+  return all
+}
+const readers = async (journal: GrantJournal) => ({
+  list: await journal.list(),
+  workers: await pages((after) => journal.issuerPage("workers", after, 4)),
+  prs: await pages((after) => journal.issuerPage("prs", after, 4)),
+  prsStation: await pages((after) => journal.stationPage("prs", after, 4)),
+  workersStation: await pages((after) => journal.stationPage("workers", after, 4)),
+  tails: await Promise.all(["a", "b", "c", "nobody"].map((sessionId) => journal.sessionTail(sessionId, 5))),
+  references: ["p-0", "p-1", "p-2", "p-3", "w-0", "w-1", "w-2", "w-3", "w-running", "gone"].map((grantId) => journal.references(grantId)),
+})
+const opened = async (path: string, compactAt: number, prefix: string): Promise<GrantJournal> => {
+  let n = 0
+  const journal = await openGrantJournal({ path, id: () => `${prefix}-${++n}`, compactAt })
+  journal.indexIssuers(issuerOf)
+  return journal
+}
+
+test("a compacted journal answers every reader as the uncompacted one does, before and after a restart", async () => {
+  const whole = await setup()
+  const compacted = await setup()
+  const kept = await opened(whole, Number.MAX_SAFE_INTEGER, "call")
+  const folding = await opened(compacted, 8, "call")
+  await record(kept, 60)
+  await record(folding, 60)
+  expect((await callFiles(compacted)).length).toBeLessThan(8)
+  const expected = await readers(kept)
+  expect(expected.list.some((call) => call.answer === "done at last")).toBe(true)
+  expect(await readers(folding)).toEqual(expected)
+  expect(await readers(await opened(compacted, 8, "call"))).toEqual(expected)
+  expect(await readers(await opened(whole, Number.MAX_SAFE_INTEGER, "call"))).toEqual(expected)
+})
+
+test("opening a large per-call journal compacts it once, and a boot then reads a bounded number of files", async () => {
+  const path = await setup()
+  await record(await opened(path, Number.MAX_SAFE_INTEGER, "call"), 500)
+  const before = await readers(await opened(path, Number.MAX_SAFE_INTEGER, "call"))
+  expect(await journalFiles(path)).toBeGreaterThan(500)
+
+  const migrated = await opened(path, 256, "later")
+
+  expect(await readers(migrated)).toEqual(before)
+  expect(await journalFiles(path)).toBe(1)
+  await record(migrated, 400)
+  expect(await journalFiles(path)).toBeLessThan(2 * 256)
+  expect((await readers(await opened(path, 256, "call"))).list).toEqual((await readers(migrated)).list)
+})
+
+test("the journal keeps its newest calls and every running one when it compacts, and pages and answers stay whole", async () => {
   const path = await setup()
   let n = 0
-  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, retainedCalls: RETAINED_CALLS })
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, keptCalls: 20, compactAt: 10 })
   journal.indexIssuers((grantId) => ({ issuer: "workers", epoch: grantId }))
-  for (let index = 0; index < 2 * RETAINED_CALLS - 1; index += 1) {
+  const running = await journal.admit({ ...admission({ running: true }), grantId: "grant-running" })
+  for (let index = 0; index < 59; index += 1) {
     const call = await journal.admit({ ...admission({ index }), grantId: `grant-${index}` })
     await journal.finish(call.id, "succeeded", `answer ${index}`)
   }
-  expect(await callFiles(path)).toHaveLength(2 * RETAINED_CALLS - 1)
-  const last = await journal.admit({ ...admission({ index: "last" }), grantId: "grant-last" })
-  await journal.finish(last.id, "succeeded", "the last answer")
-  expect(await callFiles(path)).toHaveLength(RETAINED_CALLS)
   expect(journal.references("grant-0")).toBe(false)
-  expect(journal.references("grant-last")).toBe(true)
-  const reopened = await openGrantJournal({ path, id: () => `call-${++n}`, retainedCalls: RETAINED_CALLS })
+  expect(journal.references("grant-58")).toBe(true)
+  expect(journal.references("grant-running")).toBe(true)
+  await journal.finish(running.id, "succeeded", "the running answer")
+  const reopened = await openGrantJournal({ path, id: () => `call-${++n}`, keptCalls: 20, compactAt: 10 })
   reopened.indexIssuers((grantId) => ({ issuer: "workers", epoch: grantId }))
   for (const held of [journal, reopened]) {
     const listed = await held.list()
-    expect(listed).toHaveLength(RETAINED_CALLS)
-    expect(listed.at(-1)).toMatchObject({ id: last.id, outcome: "succeeded", answer: "the last answer" })
-    expect((await held.issuerPage("workers", undefined, 1)).calls.map((call) => call.id)).toEqual([listed[0]!.id])
-    expect((await held.sessionTail("agent", 1)).map((call) => call.id)).toEqual([last.id])
+    const answers = listed.slice(1).map((call) => call.answer)
+    expect(listed[0]).toMatchObject({ id: running.id, outcome: "succeeded", answer: "the running answer" })
+    expect(answers).toEqual(Array.from({ length: answers.length }, (_, index) => `answer ${59 - answers.length + index}`))
+    expect(answers.length).toBeLessThan(20 + 10)
+    expect((await held.issuerPage("workers", undefined, 1)).calls.map((call) => call.id)).toEqual([running.id])
+    expect((await held.sessionTail("agent", 1)).map((call) => call.answer)).toEqual(["answer 58"])
   }
-  expect((await readdir(`${path}.answers`)).length).toBe(RETAINED_CALLS)
 })
 
-test("a prune that fails before its swap keeps the call that came due and the journal admitting", async () => {
+test("a compaction whose history write fails restores the calls and keeps admitting", async () => {
   const path = await setup()
   let n = 0
   let isFailing = true
   const reports: string[] = []
-  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, retainedCalls: RETAINED_CALLS, report: (message) => { reports.push(message) }, write: async (target, text, mode) => {
-    if (isFailing && target.includes(".calls.next")) throw new Error("disk went away")
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, compactAt: 10, report: (message) => { reports.push(message) }, write: async (target, text, mode) => {
+    if (isFailing && target.endsWith(".history")) throw new Error("disk went away")
     await writeOwnerFile(target, text, mode)
   } })
-  for (let index = 0; index < 2 * RETAINED_CALLS; index += 1) {
-    const call = await journal.admit(admission({ index }))
-    await journal.finish(call.id, "succeeded", null)
-  }
-  expect(reports).toEqual(["[tend] the grant-call journal could not be pruned; it keeps every call and tries again:"])
+  for (let index = 0; index < 10; index += 1) await journal.admit(admission({ index }))
+  expect(reports).toEqual(["[tend] the grant-call journal could not be compacted; it keeps every call and tries again:"])
+  expect(await callFiles(path)).toHaveLength(10)
   isFailing = false
   const later = await journal.admit(admission({ index: "later" }))
   await journal.finish(later.id, "succeeded", null)
-  expect(await callFiles(path)).toHaveLength(RETAINED_CALLS)
-  expect((await journal.list()).at(-1)).toMatchObject({ id: later.id, outcome: "succeeded" })
+  expect(existsSync(`${path}.calls`)).toBe(false)
+  expect((await journal.list()).map((call) => call.id)).toEqual(Array.from({ length: 11 }, (_, index) => `call-${index + 1}`))
 })
 
-test("pruning never drops a call that is still running", async () => {
+test.each([true, false])("a compaction cut off around its history write (history written: %p) opens to the same calls", async (written) => {
   const path = await setup()
   let n = 0
-  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, retainedCalls: RETAINED_CALLS })
-  const running = await journal.admit(admission({ running: true }))
-  for (let index = 0; index < 2 * RETAINED_CALLS; index += 1) {
+  let isCrashing = true
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, compactAt: 10, write: async (target, text, mode) => {
+    if (isCrashing && target.endsWith(".history")) {
+      isCrashing = false
+      if (written) await writeOwnerFile(target, text, mode)
+      throw new OwnerFileCommitUncertainError(target, new Error("power lost"))
+    }
+    await writeOwnerFile(target, text, mode)
+  } })
+  for (let index = 0; index < 9; index += 1) {
     const call = await journal.admit(admission({ index }))
-    await journal.finish(call.id, "succeeded", null)
+    await journal.finish(call.id, "succeeded", `answer ${index}`)
   }
-  expect((await callFiles(path)).length).toBeLessThan(2 * RETAINED_CALLS)
-  await journal.finish(running.id, "succeeded", null)
-  expect((await journal.list())[0]).toMatchObject({ id: running.id, outcome: "succeeded" })
-  expect((await (await openGrantJournal({ path, id: () => `call-${++n}`, retainedCalls: RETAINED_CALLS })).list())[0]).toMatchObject({ id: running.id, outcome: "succeeded" })
+  const before = await journal.list()
+  await expect(journal.admit(admission({ index: 9 }))).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
+  await expect(journal.list()).rejects.toThrow("invalid or unsafe")
+
+  const reopened = await openGrantJournal({ path, id: () => `call-${++n}`, compactAt: Number.MAX_SAFE_INTEGER })
+
+  expect(await reopened.list()).toEqual([...before, { ...admission({ index: 9 }), id: "call-10", outcome: "unknown", answer: null }])
+  expect(existsSync(`${path}.calls.compacting`)).toBe(false)
+  expect(existsSync(`${path}.history`)).toBe(written)
+})
+
+test("a folded call whose grant is gone opens and leaves only its issuer's page, while a recent one still refuses", async () => {
+  const path = await setup()
+  let n = 0
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, compactAt: 4 })
+  journal.indexIssuers(issuerOf)
+  for (const grantId of ["w-gone", "w-kept", "w-kept", "w-kept"]) await journal.admit({ ...admission(), grantId })
+  await journal.admit({ ...admission(), grantId: "w-recent" })
+  const withoutGone = (grantId: string) => (grantId === "w-gone" ? undefined : issuerOf(grantId))
+
+  const reopened = await openGrantJournal({ path, id: () => `later-${++n}`, compactAt: Number.MAX_SAFE_INTEGER })
+  reopened.indexIssuers(withoutGone)
+
+  expect((await reopened.list()).map((call) => ("grantId" in call ? call.grantId : call.id))).toEqual(["w-gone", "w-kept", "w-kept", "w-kept", "w-recent"])
+  expect((await reopened.issuerPage("workers", undefined, 10)).calls.map((call) => call.grantId)).toEqual(["w-kept", "w-kept", "w-kept", "w-recent"])
+  expect(reopened.references("w-gone")).toBe(true)
+  const strict = await openGrantJournal({ path, id: () => `strict-${++n}`, compactAt: Number.MAX_SAFE_INTEGER })
+  expect(() => strict.indexIssuers((grantId) => (grantId === "w-recent" ? undefined : issuerOf(grantId))))
+    .toThrow("references a missing grant: w-recent")
 })

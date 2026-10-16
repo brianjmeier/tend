@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto"
-import { lstat, mkdir, readdir, rm } from "node:fs/promises"
+import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { OwnerFileCommitUncertainError, syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
-import { commitDirectorySwap, finishDirectorySwap, recoverDirectorySwap, stageDirectorySwap } from "../state/directory-swap"
+import { recoverDirectorySwap } from "../state/directory-swap"
 import { reporterOf, type Report } from "../runtime/report"
 import { FILE_READ_CONCURRENCY, mapConcurrent } from "../runtime/map-concurrent"
 import { canonicalJson } from "../../../../packages/tend/src/canonical-json"
@@ -16,7 +16,9 @@ const MAX_LEGACY_ENTRIES = 2_000
 const MAX_CALL_BYTES = 32 * 1024
 const MAX_INPUT_BYTES = 16 * 1024
 const MAX_LABEL_LENGTH = 256
-const RETAINED_CALLS = 2_000
+const KEPT_CALLS = 2_000
+const COMPACT_AT = 256
+const MAX_HISTORY_BYTES = 8 * 1024 * 1024
 export const MAX_REVIEW_REASON_LENGTH = 2_000
 export const MAX_ANSWER_LENGTH = 2_000
 const VERSION = 1
@@ -48,12 +50,14 @@ export type PersonCall = {
 }
 export type JournalEntry = GrantCall | PersonCall
 type Document = { version: 1; calls: GrantCall[] }
+type History = { through: string; calls: JournalEntry[] }
 type JournalOptions = {
   path: string
   write?: typeof writeOwnerFile
   id: () => string
   observeRead?: (kind: "visited" | "cloned") => void
-  retainedCalls?: number
+  keptCalls?: number
+  compactAt?: number
   report?: Report
 }
 type Admission = Omit<GrantCall, "id" | "outcome" | "answer">
@@ -177,24 +181,97 @@ const loadAnswers = async (directory: string): Promise<Map<string, string>> => {
   }))
 }
 
+const isPresent = async (path: string): Promise<boolean> => {
+  try { await lstat(path) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+    throw error
+  }
+  return true
+}
+const inHistory = (entry: JournalEntry): Omit<JournalEntry, "answer"> & { answer?: string } =>
+  entry.answer === null ? onDisk(entry) : { ...onDisk(entry), answer: entry.answer }
+const historyText = (through: string, calls: readonly JournalEntry[]): string =>
+  JSON.stringify({ version: VERSION, through, calls: calls.map(inHistory) })
+const decodeHistoryEntry = (value: unknown): JournalEntry => {
+  if (!isPlainObject(value)) throw invalid()
+  const { answer, ...rest } = value
+  if (Object.hasOwn(value, "answer") && (typeof answer !== "string" || answer.length > MAX_ANSWER_LENGTH)) throw invalid()
+  return { ...decodeEntry(rest), answer: typeof answer === "string" ? answer : null }
+}
+const loadHistory = async (path: string): Promise<History | undefined> => {
+  if (!await isPresent(path)) return undefined
+  const value = parse(await privateFile(path, MAX_HISTORY_BYTES))
+  if (!isPlainObject(value) || !exactKeys(value, ["version", "through", "calls"]) || value.version !== VERSION ||
+    !validLabel(value.through) || !Array.isArray(value.calls)) throw invalid()
+  return { through: value.through, calls: value.calls.map(decodeHistoryEntry) }
+}
+const retainedOf = (calls: readonly JournalEntry[], through: string, keptCalls: number): JournalEntry[] | undefined => {
+  const size = (call: JournalEntry): number => Buffer.byteLength(JSON.stringify(inHistory(call)), "utf8") + 1
+  const running = calls.filter((call) => call.outcome === "admitted")
+  let count = running.length
+  let bytes = running.reduce((sum, call) => sum + size(call), Buffer.byteLength(historyText(through, []), "utf8"))
+  if (count > keptCalls || bytes > MAX_HISTORY_BYTES) return undefined
+  const kept = new Set<JournalEntry>(running)
+  let index = calls.length - 1
+  let fits = true
+  while (index >= 0 && fits) {
+    const call = calls[index]!
+    if (call.outcome !== "admitted") {
+      fits = count < keptCalls && bytes + size(call) <= MAX_HISTORY_BYTES
+      if (fits) {
+        kept.add(call)
+        count += 1
+        bytes += size(call)
+      }
+    }
+    index -= 1
+  }
+  return calls.filter((call) => kept.has(call))
+}
+const recoverCompaction = async (path: string, directory: string, compacting: string, historyPath: string): Promise<void> => {
+  if (!await privateDirectory(compacting)) return
+  const last = (await readdir(compacting)).filter((name) => CALL_FILE.test(name)).sort().at(-1)
+  const through = last === undefined ? undefined : decodeEntry(parse(await privateFile(join(compacting, last), MAX_CALL_BYTES))).id
+  const history = await loadHistory(historyPath)
+  if (through !== undefined && history?.through === through) {
+    await rm(path, { force: true })
+    await rm(compacting, { recursive: true, force: true })
+  } else {
+    if (await privateDirectory(directory)) throw invalid()
+    await rename(compacting, directory)
+  }
+  await syncOwnerDirectory(dirname(path))
+}
+
 export const openGrantJournal = async (options: JournalOptions) => {
   const directory = `${options.path}.calls`
+  const compacting = `${options.path}.calls.compacting`
+  const historyPath = `${options.path}.history`
   const answersDirectory = `${options.path}.answers`
+  await recoverCompaction(options.path, directory, compacting, historyPath)
   await recoverDirectorySwap(directory, privateDirectory)
   const legacy = await loadLegacy(options.path)
-  const [stored, answers] = await Promise.all([loadCalls(directory), loadAnswers(answersDirectory)])
-  const calls = [...legacy.calls, ...stored.calls].map((call) => ({ ...call, answer: answers.get(answerName(call.id)) ?? null }))
+  const [held, stored, answers] = await Promise.all([loadHistory(historyPath), loadCalls(directory), loadAnswers(answersDirectory)])
+  let historyThrough = held?.through
+  let historyCount = held?.calls.length ?? 0
+  const withAnswer = (call: JournalEntry): JournalEntry => ({ ...call, answer: answers.get(answerName(call.id)) ?? null })
+  const calls = [...legacy.calls.map(withAnswer), ...held?.calls ?? [], ...stored.calls.map(withAnswer)]
   const ids = new Set(calls.map((call) => call.id))
   if (ids.size !== calls.length) throw invalid()
-  const paths = [...legacy.calls.map(() => options.path), ...stored.paths]
   const write = options.write ?? writeOwnerFile
   const recovered = calls.map((call) => call.outcome === "admitted" ? { ...call, outcome: "unknown" as const } : call)
+  const firstStored = legacy.calls.length + historyCount
   if (legacy.calls.some((call) => call.outcome === "admitted")) {
     await write(options.path, JSON.stringify({ version: VERSION, calls: recovered.slice(0, legacy.calls.length).map(onDisk) }), 0o600)
   }
-  for (let index = legacy.calls.length; index < calls.length; index++) {
-    if (calls[index]!.outcome === "admitted") await write(paths[index]!, JSON.stringify(onDisk(recovered[index]!)), 0o600)
+  if (held !== undefined && held.calls.some((call) => call.outcome === "admitted")) {
+    await write(historyPath, historyText(held.through, recovered.slice(legacy.calls.length, firstStored)), 0o600)
   }
+  for (let index = firstStored; index < calls.length; index++) {
+    if (calls[index]!.outcome === "admitted") await write(stored.paths[index - firstStored]!, JSON.stringify(onDisk(recovered[index]!)), 0o600)
+  }
+  const answerable = new Set([...legacy.calls, ...stored.calls].map((call) => answerName(call.id)))
+  for (const name of answers.keys()) if (!answerable.has(name)) await rm(join(answersDirectory, name), { force: true })
   const history = recovered
   const positionById = new Map<string, number>()
   let issuerOfGrant: ((grantId: string) => { issuer: string; epoch: string } | undefined) | undefined
@@ -203,6 +280,8 @@ export const openGrantJournal = async (options: JournalOptions) => {
   const indexCall = (call: JournalEntry, index: number, knownIdentity?: { issuer: string; epoch: string }): void => {
     if (isPersonCall(call)) return
     const identity = knownIdentity ?? issuerOfGrant?.(call.grantId)
+    const folded = index >= legacy.calls.length && index < legacy.calls.length + historyCount
+    if (identity === undefined && folded) return
     if (identity === undefined) throw new Error(`The grant-call journal references a missing grant: ${call.grantId}.`)
     const positions = positionsByIssuer!.get(identity.issuer) ?? []
     cursorById!.set(call.id, { issuer: identity.issuer, position: positions.length })
@@ -276,34 +355,43 @@ export const openGrantJournal = async (options: JournalOptions) => {
     } catch (error) { fenceIfUncertain(error); throw error }
     await save(join(answersDirectory, answerName(id)), JSON.stringify({ answer }))
   }
-  const retainedCalls = options.retainedCalls ?? RETAINED_CALLS
+  const keptCalls = options.keptCalls ?? KEPT_CALLS
+  const compactAt = options.compactAt ?? COMPACT_AT
   const report = reporterOf(options.report)
-  const pruneIfDue = async (): Promise<void> => {
-    if (history.length - legacy.calls.length < 2 * retainedCalls) return
-    const recorded = history.slice(legacy.calls.length)
-    const cut = recorded.length - retainedCalls
-    const head = recorded.slice(0, cut)
-    const dropped = head.filter((call) => call.outcome !== "admitted")
-    if (dropped.length === 0) return
-    const retained = [...head.filter((call) => call.outcome === "admitted"), ...recorded.slice(cut)]
-    const files = retained.map((call, sequence) => ({ name: callName(sequence, call.id), text: JSON.stringify(onDisk(call)) }))
+  const notCompacted = (error: unknown): void => {
+    report("[tend] the grant-call journal could not be compacted; it keeps every call and tries again:", error)
+  }
+  const compactIfDue = async (): Promise<void> => {
+    if (stored.paths.length < compactAt) return
+    const through = history.at(-1)!.id
+    const retained = retainedOf(history, through, keptCalls)
+    if (retained === undefined) return notCompacted(new Error("The running calls alone exceed what the journal keeps."))
+    try { await rename(directory, compacting) } catch (error) { return notCompacted(error) }
     try {
-      await stageDirectorySwap(directory, files, write)
+      await syncOwnerDirectory(dirname(directory))
+      await write(historyPath, historyText(through, retained), 0o600)
     } catch (error) {
-      report("[tend] the grant-call journal could not be pruned; it keeps every call and tries again:", error)
-      return
+      if (error instanceof OwnerFileCommitUncertainError) { fenced = true; throw error }
+      try {
+        await rename(compacting, directory)
+        await syncOwnerDirectory(dirname(directory))
+      } catch (restoreError) { fenced = true; throw new AggregateError([error, restoreError], "The grant-call journal could not be compacted or restored.") }
+      return notCompacted(error)
     }
     try {
-      await commitDirectorySwap(directory, privateDirectory)
+      await rm(options.path, { force: true })
+      await rm(compacting, { recursive: true, force: true })
+      await syncOwnerDirectory(dirname(options.path))
     } catch (error) { fenced = true; throw error }
-    const retainedPaths = files.map((file) => join(directory, file.name))
-    history.splice(legacy.calls.length, history.length, ...retained)
-    paths.splice(legacy.calls.length, paths.length, ...retainedPaths)
-    stored.paths.splice(0, stored.paths.length, ...retainedPaths)
-    for (const call of dropped) ids.delete(call.id)
+    legacy.calls.splice(0)
+    stored.paths.splice(0)
+    historyThrough = through
+    historyCount = retained.length
+    history.splice(0, history.length, ...retained)
+    ids.clear()
+    for (const call of retained) ids.add(call.id)
     reindex()
-    await finishDirectorySwap(directory)
-    for (const call of dropped) if (call.answer !== null) await rm(join(answersDirectory, answerName(call.id)), { force: true })
+    try { await rm(answersDirectory, { recursive: true, force: true }) } catch (error) { notCompacted(error) }
   }
   const commit = async (entry: JournalEntry, identity?: { issuer: string; epoch: string }): Promise<void> => {
     const text = JSON.stringify(onDisk(entry))
@@ -319,20 +407,20 @@ export const openGrantJournal = async (options: JournalOptions) => {
     await save(path, text)
     await keepAnswer(entry.id, entry.answer)
     stored.paths.push(path)
-    paths.push(path)
     ids.add(entry.id)
     history.push(entry)
     positionById.set(entry.id, history.length - 1)
     indexStation(entry, history.length - 1)
     indexCaller(entry, history.length - 1)
     if (positionsByIssuer !== undefined) indexCall(entry, history.length - 1, identity)
-    await pruneIfDue()
+    await compactIfDue()
   }
   const freshId = (): string => {
     const id = options.id()
     if (!validLabel(id) || ids.has(id)) throw new Error("Invocation id must be fresh.")
     return id
   }
+  await compactIfDue()
   return {
     indexIssuers: (lookup: (grantId: string) => { issuer: string; epoch: string } | undefined): void => {
       issuerOfGrant = lookup
@@ -371,13 +459,18 @@ export const openGrantJournal = async (options: JournalOptions) => {
       const index = positionById.get(id)
       if (index === undefined || history[index]!.outcome !== "admitted") throw new Error("Invocation is not unfinished.")
       const call = { ...history[index]!, outcome, answer: answer === null ? null : answer.slice(0, MAX_ANSWER_LENGTH) }
+      const firstStored = legacy.calls.length + historyCount
       if (index < legacy.calls.length) {
         const next = history.slice(0, legacy.calls.length).map((entry, i) => onDisk(i === index ? call : entry))
         await save(options.path, JSON.stringify({ version: VERSION, calls: next }))
+        await keepAnswer(id, call.answer)
+      } else if (index < firstStored) {
+        const next = history.slice(legacy.calls.length, firstStored).map((entry, i) => i === index - legacy.calls.length ? call : entry)
+        await save(historyPath, historyText(historyThrough!, next))
       } else {
-        await save(paths[index]!, JSON.stringify(onDisk(call)))
+        await save(stored.paths[index - firstStored]!, JSON.stringify(onDisk(call)))
+        await keepAnswer(id, call.answer)
       }
-      await keepAnswer(id, call.answer)
       history[index] = call
     }),
     issuerPage: (issuer: string, after: string | undefined, limit: number): Promise<{ calls: GrantCall[]; next: string | null }> => serialize(async () => {

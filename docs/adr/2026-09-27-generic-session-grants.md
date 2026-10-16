@@ -130,15 +130,29 @@ long gone. Both now keep a bounded history.
   `declared:`, so none can come back. A revoked station-minted grant it drops
   leaves a revoked-epoch tombstone, so "a revoked epoch cannot be minted
   again" still holds. A revived session declares again.
-- **Calls.** The journal keeps its newest 2,000 calls once it holds 4,000, and
-  every call still running, in admission order; it removes the answers of the
-  calls it drops. Calls predating the record files are kept as they are.
+- **Calls.** Once 256 calls sit in their own files, the journal compacts: it
+  folds every call, with its answer, into one history file
+  (`grant-calls.json.history`) that keeps the newest 2,000 calls fitting in
+  8 MiB and every call still running, in admission order, and starts its call
+  files again from zero. The calls predating the record files fold in too. A
+  boot reads that file and fewer than 256 call files instead of thousands
+  (2,498 on dev-brian, 13–35 s cold). Opening a larger journal compacts it at
+  once. Its readers need far less than it keeps: a report attaches a session's
+  last 5 calls, the grant store keeps the grants calls name, and stations page
+  `grants.calls` and a station's own calls from what is kept.
+  (Amended 2026-10-16.)
 - **Cursors.** A `grants.calls` cursor naming a pruned call answers "unknown
   grant-call cursor", as any unknown cursor does; the reader starts again from
   the beginning of what is kept.
-- **Swap.** Each store rewrites what it keeps into a sibling directory and
-  swaps it in by rename. Opening over an interrupted swap finishes or discards
+- **Swap.** The grant store rewrites what it keeps into a sibling directory and
+  swaps it in by rename; opening over an interrupted swap finishes or discards
   it, and the record format is unchanged, so an older build still reads it.
+  The journal moves its call files aside, writes the history, then removes the
+  moved files; opening over an interrupted compaction finishes it when the
+  history names the newest moved call and moves the files back otherwise. An
+  older build ignores the history file and reads the calls made since; its
+  grant store may then drop a grant only a folded call names, so a folded call
+  whose grant is gone stays in the history but leaves its issuer's page.
 
 This replaces "there is no fixed lifetime count or document-size ceiling on
 past calls or grants" above. Each read page and input stays bounded.
