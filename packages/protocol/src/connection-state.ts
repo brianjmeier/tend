@@ -169,7 +169,11 @@ const reasonClause = (reason: ConnectionFailureReason): string => {
   }
 }
 
+export const needsSignIn = (state: ConnectionState): boolean =>
+  "reason" in state && state.reason === "auth-required"
+
 export const describeConnectionState = (state: ConnectionState, subject: string): string => {
+  if (needsSignIn(state)) return `${subject} needs you to sign in again.`
   switch (state.kind) {
     case "connected":
       return `${subject} is connected.`

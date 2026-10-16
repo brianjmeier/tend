@@ -85,6 +85,9 @@ impl ConnectionState {
 
     /// The sentence a status shows for this state, about `subject`.
     pub fn describe(&self, subject: &str) -> String {
+        if self.needs_sign_in() {
+            return format!("{subject} needs you to sign in again.");
+        }
         match self {
             ConnectionState::Connected => format!("{subject} is connected."),
             ConnectionState::HeartbeatMissed { missed, of } => format!("{subject} missed {missed} of {of} heartbeats."),
@@ -107,6 +110,15 @@ impl ConnectionState {
             }
             ConnectionState::DaemonNotRunning => format!("{subject} answers, but no Tend daemon is running there."),
         }
+    }
+
+    fn needs_sign_in(&self) -> bool {
+        matches!(
+            self,
+            ConnectionState::Reconnecting { reason: Some(FailureReason::AuthRequired), .. }
+                | ConnectionState::ReconnectFailed { reason: FailureReason::AuthRequired, .. }
+                | ConnectionState::Exhausted { reason: Some(FailureReason::AuthRequired), .. }
+        )
     }
 
     /// Whether the peer is not to be relied on right now.

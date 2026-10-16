@@ -7403,6 +7403,7 @@ test("a forward's liveness probe is one `true` over the same SSH master, and a f
     },
     {
       snapshot: () => 4,
+      failure: () => undefined,
       invalidate: async (generation) => {
         invalidated.push(generation)
         if (generation === 5) throw new Error("the master's exit could not be observed")

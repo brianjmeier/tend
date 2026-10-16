@@ -480,6 +480,58 @@ test("opens that fail while the link redials reconnect the stream and never rede
   await supervisor.stop()
 })
 
+test("a link that needs sign-in says so, redeploys through it instead of redialing the stream, and clears once signed in", async () => {
+  const waits = controlledWait()
+  let signedIn = false
+  let deployments = 0
+  let streamAttempts = 0
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async (handlers) => {
+      streamAttempts += 1
+      if (!signedIn) throw new ForwardNotListening({ machineId, reason: "auth-required" })
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: `stream-${streamAttempts}` })
+      await handlers.onSnapshot(snapshot(streamAttempts))
+      await new Promise<void>((resolve) => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev-brian")
+  snapshots.registerStation("workers", "Workers")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
+      id: machineId,
+      deployDaemon: async () => {
+        deployments += 1
+        if (deployments > 1 && !signedIn) throw new MachineUnavailable({ machineId, reason: "auth-required" })
+        return client
+      },
+    },
+    snapshots,
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+  await supervisor.connect()
+  await waitFor(() => waits.waits.length === 1)
+  const frame = merger.current().stations[0]?.frame
+  expect(frame).toMatchObject({ kind: "reconnecting", reason: "auth-required" })
+  expect(frame?.detail).toBe('The machine "brian@dev.internal" needs you to sign in again.')
+
+  waits.waits[0]!.release()
+  await waitFor(() => waits.waits.length === 2)
+  expect(deployments).toBe(2)
+  expect(merger.current().stations[0]?.frame).toMatchObject({ reason: "auth-required" })
+
+  signedIn = true
+  waits.waits[1]!.release()
+  await waitFor(() => snapshots.connectionState().kind === "connected")
+  expect(deployments).toBe(3)
+  expect(merger.current().stations[0]?.frame).toBeNull()
+  await supervisor.stop()
+})
+
 test("unavailable convergence uses the bounded retry schedule", async () => {
   const waits = controlledWait()
   let deployments = 0

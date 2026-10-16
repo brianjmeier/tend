@@ -16,6 +16,8 @@ import type { WireSnapshot } from "../state/state-document"
 import type { Convergence } from "./machine-provisioner"
 import { createMachineUpdate } from "./machine-update"
 
+const FAILED_OPENS_BEFORE_REDEPLOY = 3
+
 type AttemptResult =
   | { readonly client: DaemonChannelClient | undefined }
   | { readonly error: unknown }
@@ -224,6 +226,7 @@ export const createRemoteMachineSupervisor = (options: {
     if (Either.isLeft(deployed)) {
       update.drop()
       if (isMachineUnavailable(deployed.left, options.machine.id)) {
+        adoptedClient = undefined
         failed(deployed.left)
         yield* deliver({ client: undefined })
       } else {
@@ -285,7 +288,8 @@ export const createRemoteMachineSupervisor = (options: {
     if (Either.isLeft(result)) failed(result.left)
     else if (!closed) reconnecting()
     const redialing = Either.isLeft(result) && result.left instanceof ForwardNotListening
-    if (!opened && closeReason !== "backpressure" && !redialing) failedOpens += 1
+    if (Either.isLeft(result) && reasonOf(result.left) === "auth-required") failedOpens = FAILED_OPENS_BEFORE_REDEPLOY
+    else if (!opened && closeReason !== "backpressure" && !redialing) failedOpens += 1
   })
 
   const closeAdmission = () => {
@@ -298,7 +302,7 @@ export const createRemoteMachineSupervisor = (options: {
   const lifecycle = options.runtime.runFork(Effect.gen(function*() {
     yield* nextRequest
     while (!stopped) {
-      const needsDeployment = adoptedClient === undefined || failedOpens >= 3
+      const needsDeployment = adoptedClient === undefined || failedOpens >= FAILED_OPENS_BEFORE_REDEPLOY
       yield* (needsDeployment ? converge : stream).pipe(
         Effect.catchAllCause((cause) => {
           if (Cause.isInterruptedOnly(cause)) return Effect.failCause(cause)

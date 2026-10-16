@@ -69,6 +69,11 @@ const privateRuntimeDirectory = async (): Promise<string> => {
   return directory
 }
 
+const waitUntil = async (condition: () => boolean): Promise<void> => {
+  for (let turn = 0; !condition() && turn < 200; turn += 1) await Bun.sleep(0)
+  expect(condition()).toBe(true)
+}
+
 const fixturePool = async (
   options: Omit<Parameters<typeof createSshConnectionPool>[0], "uid" | "runtimeDirectory">,
 ): Promise<{ pool: ReturnType<typeof createSshConnectionPool>; runtimeDirectory: string }> => {
@@ -2431,6 +2436,53 @@ describe("one supervised SSH master per machine", () => {
     } finally {
       await pool.stop()
       await rm(runtimeDirectory, { recursive: true, force: true })
+    }
+  })
+
+  test("a master that cannot come back until sign-in stops redialing, names sign-in, and returns when asked after sign-in", async () => {
+    const reauthentication = "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution."
+    const saying = (words: string) => new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(words))
+        controller.close()
+      },
+    })
+    let signedIn = true
+    const exits: Array<(exitCode: number) => void> = []
+    const spawns: string[][] = []
+    const transport: SshProcessRunner = {
+      run: async (argv) => argv[1] === "-G"
+        ? { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        : { exitCode: 0, stdout: "", stderr: "" },
+      spawn: (argv): SshProcess => {
+        spawns.push([...argv])
+        if (!signedIn) return { exited: Promise.resolve(255), stderr: saying(reauthentication), kill: () => {} }
+        return { exited: new Promise((resolve) => exits.push(resolve)), stderr: saying(""), kill: () => exits.at(-1)?.(0) }
+      },
+    }
+    const { pool } = await fixturePool({
+      timers: testClock({ startsAt: 0 }).timers,
+      scope: poolScope,
+      runner: transport,
+      sleep: async () => {},
+    })
+    const connection = await pool.connection("dev-brian")
+    try {
+      await connection.ensureMaster()
+      expect(connection.transportRecovery!.failure()).toBeUndefined()
+
+      signedIn = false
+      exits[0]!(255)
+      await waitUntil(() => connection.transportRecovery!.failure() === "auth-required")
+      for (let turn = 0; turn < 10; turn += 1) await Bun.sleep(5)
+      expect(spawns).toHaveLength(2)
+
+      signedIn = true
+      await connection.ensureMaster()
+      expect(spawns).toHaveLength(3)
+      expect(connection.transportRecovery!.failure()).toBeUndefined()
+    } finally {
+      await pool.stop()
     }
   })
 

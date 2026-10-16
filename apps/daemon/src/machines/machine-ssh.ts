@@ -324,10 +324,7 @@ export type SshConnection = {
   ensureMaster(signal?: AbortSignal): Promise<void>
   /** Present on the owned pool connection. Optional so bounded provisioner
    *  adapters need not pretend to own a ControlMaster generation. */
-  readonly transportRecovery?: {
-    snapshot(): number
-    invalidate(generation: number): Promise<void>
-  }
+  readonly transportRecovery?: TransportRecovery
   runRemote(
     argv: readonly string[],
     options?: {
@@ -350,10 +347,13 @@ export type SshConnection = {
 export type SshBulkLane = {
   readonly socketPath: string
   open(): Promise<() => void>
-  readonly transportRecovery: {
-    snapshot(): number
-    invalidate(generation: number): Promise<void>
-  }
+  readonly transportRecovery: TransportRecovery
+}
+
+export type TransportRecovery = {
+  snapshot(): number
+  invalidate(generation: number): Promise<void>
+  failure(): ConnectionFailureReason | undefined
 }
 
 export type SshConnectionPool = {
@@ -594,6 +594,7 @@ export const createSshConnectionPool = (options: {
     const cleanupCommands = newOwner()
     let closing: Promise<void> | undefined
     let isParked = false
+    let failure: ConnectionFailureReason | undefined
     let remoteProcessExitObservationFailed = false
     const processStops = new WeakMap<SshProcess, () => Promise<void>>()
     const retirementFailures: Array<{ master: boolean; order: number; error: unknown }> = []
@@ -900,6 +901,7 @@ export const createSshConnectionPool = (options: {
             await start
             return
           } catch {
+            if (failure === "auth-required") return
           }
         }
       }).finally(() => {
@@ -1023,6 +1025,7 @@ export const createSshConnectionPool = (options: {
               installed !== undefined && installed === forwardMapping
             masterGeneration = nextGeneration
             ready = true
+            failure = undefined
             publishedReady = true
             onState?.(id, "ready")
             return
@@ -1048,6 +1051,7 @@ export const createSshConnectionPool = (options: {
           scheduleReconnect()
         }
         const reason = await masterFailure
+        failure = reason
         if (reason !== undefined && error instanceof MachineUnavailable) {
           throw new MachineUnavailable({ machineId: id, reason })
         }
@@ -1114,6 +1118,7 @@ export const createSshConnectionPool = (options: {
       transportRecovery: {
         snapshot: () => masterGeneration,
         invalidate: invalidateMaster,
+        failure: () => failure,
       },
       runRemote: (argv, runOptions) => carry(argv, runOptions),
       spawnRemote: async (argv, spawnOptions) => {
@@ -1314,7 +1319,7 @@ export const createSshConnectionPool = (options: {
     }
     return {
       connection,
-      recovery: { snapshot: () => masterGeneration, invalidate: (generation: number) => invalidateMaster(generation) },
+      recovery: { snapshot: () => masterGeneration, invalidate: (generation: number) => invalidateMaster(generation), failure: () => failure },
       forwardedRemote: () => forwardMapping?.remote,
       park,
     }

@@ -386,6 +386,7 @@ export type ForwardTransport = {
   snapshot(): number
   report(generation: number): void
   roundTrip(signal: AbortSignal): Promise<void>
+  failure(): ConnectionFailureReason | undefined
 }
 
 export const createDaemonChannelClient = (options: {
@@ -500,7 +501,7 @@ export const createDaemonChannelClient = (options: {
       const deadline = init.signal?.reason === CHANNEL_DEADLINE
       if (deadline && unary) await observeUnaryDeadline(path, transportGeneration, callerSignal)
       noteFault(`request ${messageOf(error)}`, `[tend] machine ${options.machineId} request to ${path} failed: ${messageOf(error)}`)
-      if (!deadline && options.transportFailure !== undefined && nothingListening(error)) throw new ForwardNotListening({ machineId: options.machineId, reason: "transport", cause: error })
+      if (!deadline && options.transportFailure !== undefined && nothingListening(error)) throw new ForwardNotListening({ machineId: options.machineId, reason: options.transportFailure.failure() ?? "transport", cause: error })
       throw unavailable(deadline ? "deadline" : "transport", error)
     }
   }

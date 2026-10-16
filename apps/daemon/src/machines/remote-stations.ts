@@ -312,6 +312,7 @@ export const forwardTransportOver = (
     if (answered.exitCode !== 0) throw new MachineUnavailable({ machineId: connection.id })
   },
   snapshot: recovery.snapshot,
+  failure: recovery.failure,
   report: (generation) => {
     void recovery
       .invalidate(generation)
