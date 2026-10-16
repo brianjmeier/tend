@@ -423,6 +423,7 @@ export interface ProcedurePorts {
   readonly enterCredential: TendClientPort["enterCredential"]
   readonly loadStation: TendClientPort["loadStation"]
   readonly stationHistory: TendClientPort["stationHistory"]
+  readonly redialMachines: TendClientPort["redialMachines"]
   readonly listRequests: TendClientPort["listRequests"]
   readonly refuseRequest: TendClientPort["refuseRequest"]
   readonly configureStationDefaults: TendClientPort["configureStationDefaults"]
@@ -470,6 +471,9 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
     },
     loadStation: async (request) => decodeStationLoadReceipt(await call("stations.load", request)),
     stationHistory: async (stationId) => decodeStationHistory(await call("stations.history", { stationId })),
+    redialMachines: async () => {
+      await call("connections.rearm", { reason: "manual" })
+    },
     listRequests: async (stationId) => decodeRequestList(await call("requests.list", { stationId })),
     refuseRequest: async (stationId, id, refusal) => {
       await act("requests.settle", { id, stationId, refusal })

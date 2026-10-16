@@ -2,7 +2,7 @@ import { usePresentationMenu } from "./presentation-menu"
 
 import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
-import { cx, FOCUS_RING, HeaderState, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
+import { cx, FOCUS_RING, HeaderState, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type IconName, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationRequest, TendStationChange } from "../../../protocol/src/client"
 import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
 import { useTimers } from "../../../kit/src/clock"
@@ -52,6 +52,7 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
   reconnecting: "Reconnecting",
   "station-unavailable": "Unreachable",
   "machine-unreachable": "Unreachable",
+  "machine-sign-in": "Signed out",
   "duplicate-id": "Duplicate",
   "loop-failing": "Failing",
   "restarted-after-failure": "Restarted",
@@ -68,20 +69,25 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
 
 const UNNAMED: RequestNames = { station: () => undefined, session: () => undefined }
 
-export type FrameRecovery = { readonly label: string; readonly verb: "reload" | "restart" | "retry" }
+export type FrameRecovery = {
+  readonly label: string
+  readonly icon: IconName
+  readonly verb: "reload" | "restart" | "retry" | "redial" | "sign-in"
+}
 
 const FRAME_RECOVERY: Readonly<Record<string, FrameRecovery | null>> = {
-  "reload-failing": { label: "Reload station", verb: "reload" },
-  "stopped-after-failure": { label: "Restart", verb: "restart" },
+  "reload-failing": { label: "Reload station", icon: "refresh", verb: "reload" },
+  "stopped-after-failure": { label: "Restart", icon: "refresh", verb: "restart" },
   "restarted-after-failure": null,
+  "machine-unreachable": { label: "Retry connection", icon: "refresh", verb: "redial" },
+  "machine-sign-in": { label: "Sign in", icon: "external", verb: "sign-in" },
 }
 
 export const frameRecovery = (kind: string): FrameRecovery | null => {
   if (Object.hasOwn(FRAME_RECOVERY, kind)) return FRAME_RECOVERY[kind]!
-  return kind.startsWith("carry-") ? null : { label: "Retry connection", verb: "retry" }
+  return kind.startsWith("carry-") ? null : { label: "Retry connection", icon: "refresh", verb: "retry" }
 }
 
-export const frameRecoveryLabel = (kind: string): string | null => frameRecovery(kind)?.label ?? null
 
 export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "building" || kind === "reconnecting"
 
@@ -291,7 +297,7 @@ export function StationPage({
   }
   const phoneTitleId = useId()
   const frame = station.frame
-  const recovery = frame === null ? null : frameRecoveryLabel(frame.kind)
+  const recovery = frame === null ? null : frameRecovery(frame.kind)
   const frameState: HeaderStateProps | undefined =
     frame === null
       ? undefined
@@ -306,7 +312,7 @@ export function StationPage({
             ? []
             : [
                 ...(onFix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", icon: "sparkles" as const, onPress: onFix }] : []),
-                ...(onRetry === undefined || recovery === null ? [] : [{ label: recovery, icon: "refresh" as const, onPress: onRetry }]),
+                ...(onRetry === undefined || recovery === null ? [] : [{ label: recovery.label, icon: recovery.icon, onPress: onRetry }]),
               ],
         }
   const requestControl = requestWords.length === 0 ? null : (

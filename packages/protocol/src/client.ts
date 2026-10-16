@@ -170,7 +170,7 @@ export interface TendStationAction {
   readonly takesInput: boolean
 }
 
-export type TendFrameKind = FrameKind | "machine-unreachable"
+export type TendFrameKind = FrameKind | "machine-unreachable" | "machine-sign-in"
 
 export interface TendBoardFrame {
   readonly kind: TendFrameKind
@@ -637,6 +637,7 @@ export interface TendClientPort {
   readonly enterCredential: (name: string, value: string) => Promise<void>
   readonly loadStation: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
   readonly stationHistory: (stationId: string) => Promise<readonly TendStationChange[]>
+  readonly redialMachines: () => Promise<void>
   readonly listRequests: (stationId: string) => Promise<readonly TendStationRequest[]>
   readonly refuseRequest: (stationId: string, id: string, refusal: string) => Promise<void>
   readonly sessions: TendSessionVerbsPort
@@ -686,6 +687,7 @@ export interface FakeTendClientOptions {
   readonly enterCredential?: (name: string, value: string) => Promise<void>
   readonly loadStation?: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
   readonly stationHistory?: (stationId: string) => Promise<readonly TendStationChange[]>
+  readonly redialMachines?: () => Promise<void>
   readonly listRequests?: (stationId: string) => Promise<readonly TendStationRequest[]>
   readonly refuseRequest?: (stationId: string, id: string, refusal: string) => Promise<void>
   readonly configureStationDefaults?: TendClientPort["configureStationDefaults"]
@@ -875,6 +877,7 @@ export const createFakeTendClient = (
     enterCredential: options.enterCredential ?? noDaemon,
     loadStation: options.loadStation ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,
+    redialMachines: options.redialMachines ?? noDaemon,
     listRequests: options.listRequests ?? noDaemon,
     refuseRequest: options.refuseRequest ?? noDaemon,
     configureStationDefaults: options.configureStationDefaults ?? noDaemon,

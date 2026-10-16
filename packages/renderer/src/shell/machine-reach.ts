@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react"
 
-import type { TendBoardFrame, TendBoardMachinePin, TendBoardStation } from "../../../protocol/src/client"
+import type { TendBoardFrame, TendBoardMachinePin, TendBoardStation, TendFrameKind } from "../../../protocol/src/client"
 import type { Clock } from "../../../protocol/src/clock"
 import { isSustainedAway, UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
 
@@ -20,13 +20,27 @@ const UNPINNED = ""
 const isCalmed = (frame: TendBoardFrame | null): frame is TendBoardFrame =>
   frame?.kind === "reconnecting" && frame.reason !== "auth-required"
 
+const isSignedOut = (frame: TendBoardFrame | null): frame is TendBoardFrame =>
+  frame?.kind === "reconnecting" && frame.reason === "auth-required"
+
 const reachedFrame = (frame: TendBoardFrame, awayForMs: number, machine: string | null): TendBoardFrame =>
   isSustainedAway(awayForMs)
     ? { kind: "machine-unreachable", detail: frame.detail }
     : { ...frame, detail: reconnectingSentence(machine) }
 
+export type MachineAway = "reconnecting" | "unreachable" | "sign-in"
+
+const AWAY_OF_FRAME: Readonly<Partial<Record<TendFrameKind, MachineAway>>> = {
+  reconnecting: "reconnecting",
+  "machine-unreachable": "unreachable",
+  "machine-sign-in": "sign-in",
+}
+
+export const machineAwayOf = (station: Pick<TendBoardStation, "frame">): MachineAway | null =>
+  station.frame === null ? null : AWAY_OF_FRAME[station.frame.kind] ?? null
+
 export const isMachineAway = (station: Pick<TendBoardStation, "frame">): boolean =>
-  station.frame?.kind === "reconnecting" || station.frame?.kind === "machine-unreachable"
+  machineAwayOf(station) !== null
 
 export const machineOfPins = (pins: readonly TendBoardMachinePin[] | undefined): MachineOf =>
   (stationId) => pins?.find(pin => pin.stationId === stationId)?.pinned ?? null
@@ -61,9 +75,11 @@ export const createMachineReach = (clock: Clock): MachineReach => {
       const known = [...awaySince].filter(([machine]) => machine !== UNPINNED).map(([, since]) => since)
       if (awaySince.has(UNPINNED) && known.length > 0) awaySince.set(UNPINNED, Math.min(awaySince.get(UNPINNED)!, ...known))
       arm(now)
-      return stations.map(station => isCalmed(station.frame)
-        ? { ...station, frame: reachedFrame(station.frame, now - awaySince.get(keyOf(station.id))!, machineOf(station.id)) }
-        : station)
+      return stations.map(station => {
+        if (isSignedOut(station.frame)) return { ...station, frame: { kind: "machine-sign-in", detail: station.frame.detail } }
+        if (isCalmed(station.frame)) return { ...station, frame: reachedFrame(station.frame, now - awaySince.get(keyOf(station.id))!, machineOf(station.id)) }
+        return station
+      })
     },
     subscribe: (listener) => {
       listeners.add(listener)

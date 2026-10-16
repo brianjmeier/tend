@@ -574,6 +574,15 @@ describe("the user's hand on stations", () => {
   })
 })
 
+test("redialing the machines re-arms the daemon's connections by hand", async () => {
+  const calls: { name: string; body: unknown }[] = []
+  await wireVerbs(async (name, body) => {
+    calls.push({ name, body })
+    return { reason: "manual" }
+  }).redialMachines()
+  expect(calls).toEqual([{ name: "connections.rearm", body: { reason: "manual" } }])
+})
+
 describe("stations.history from the page", () => {
   const change = {
     at: "2026-09-18T09:12:00.000Z", requestId: "replace-2", stationId: "prs", from: "a".repeat(64), to: "b".repeat(64),

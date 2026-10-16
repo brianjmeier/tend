@@ -23,8 +23,8 @@ test("an expired IAP login offers one browser sign-in and closes when the connec
   const login = () => { calls += 1; return new Promise<void>(resolve => { complete = resolve }) }
   const view = render(<TendApp client={client} googleCloudAuthentication={{ login }} />)
   expect(view.getByRole("alertdialog", { name: "Sign in to Google Cloud" })).toBeDefined()
-  fireEvent.click(view.getByRole("button", { name: "Sign in" }))
-  fireEvent.click(view.getByRole("button", { name: "Signing in…" }))
+  fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Sign in" }))
+  fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Signing in…" }))
   expect(calls).toBe(1)
   expect(within(view.getByRole("alertdialog")).getByRole("status").textContent).toContain("browser")
   await act(async () => complete())
@@ -36,10 +36,10 @@ test("an expired IAP login offers one browser sign-in and closes when the connec
 test("a failed launch stays visible and can be retried without exposing command output", async () => {
   const client = createFakeTendClient(disconnected())
   const view = render(<TendApp client={client} googleCloudAuthentication={{ login: async () => { throw new Error("https://private.test/?code=secret") } }} />)
-  fireEvent.click(view.getByRole("button", { name: "Sign in" }))
-  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("could not complete"))
+  fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Sign in" }))
+  await waitFor(() => expect(within(view.getByRole("alertdialog")).getByRole("alert").textContent).toContain("could not complete"))
   expect(view.container.textContent).not.toContain("secret")
-  expect(view.getByRole("button", { name: "Sign in" })).toBeDefined()
+  expect(within(view.getByRole("alertdialog")).getByRole("button", { name: "Sign in" })).toBeDefined()
 })
 
 test("dismissal lasts through retry updates, but a later expired login opens a new modal", async () => {
@@ -51,6 +51,18 @@ test("dismissal lasts through retry updates, but a later expired login opens a n
   act(() => client.publish(disconnected("transport")))
   act(() => client.publish(disconnected()))
   expect(view.getByRole("alertdialog")).toBeDefined()
+})
+
+test("a dismissed sign-in stays offered on the machine's row, and signing in there redials the machine", async () => {
+  let logins = 0
+  let redials = 0
+  const client = createFakeTendClient(disconnected(), { redialMachines: async () => { redials += 1 } })
+  const view = render(<TendApp client={client} googleCloudAuthentication={{ login: async () => { logins += 1 } }} />)
+  fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }))
+  expect(view.queryByRole("alertdialog")).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: "Sign in" }))
+  await waitFor(() => expect(redials).toBe(1))
+  expect(logins).toBe(1)
 })
 
 test("ordinary SSH failures do not suggest Google sign-in", () => {

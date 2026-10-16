@@ -63,14 +63,15 @@ import { askFollowThrough, useAskFollowThrough } from "../../../kit/src/ask-foll
 import { openExternalHref } from "../platform/external-links"
 import { useDismiss } from "../shell/use-dismiss"
 import { useNow } from "../shell/clock"
-import { isMachineAway } from "../shell/machine-reach"
+import { machineAwayOf } from "../shell/machine-reach"
+import { MachineAwayBanner } from "../shell/machine-recovery"
 import { isTransientFailure } from "../../../protocol/src/connection-state"
 import type { ProgramIdentity, SessionOpening } from "../../../kit/src/index"
 import { admit, attachmentLabel, isImage, MAX_ATTACHED_FILES, pastedFiles, uploadFromFile } from "./attachments"
 import { isLongMessage, longMessageFile } from "../../../protocol/src/long-message"
 import { completeMention, composerCommandOf, mentionQueryOf, mentionRowsOf, slashQueryOf } from "./composer-keys"
 import { useFileDrop } from "./file-drop"
-import { shortModel } from "./names"
+import { shortMachine, shortModel } from "./names"
 import { askOf, nextCardOf } from "./option-cards"
 import { placeholderOf } from "./placeholder"
 import { printFactsOf } from "./print-line"
@@ -319,7 +320,8 @@ function Connected({
   const sessionId = session.id
   const alive = session.alive
   const surfaceActive = active !== false
-  const machineAway = isMachineAway(station)
+  const away = machineAwayOf(station)
+  const machineAway = away !== null
   const authoritativeModel = useChatModel(controller)
   const mintId = useMintId()
   const editing = editOwnerFor(controller)
@@ -1354,6 +1356,9 @@ function Connected({
               : "The connection dropped — reconnecting"}
         </Banner>
       ) : null}
+      {away === null ? null : (
+        <MachineAwayBanner away={away} machine={shortMachine(session.machine)} onFailure={(error) => toastFailure(error, "Tend could not reach the machine")} />
+      )}
       {drawer === undefined ? null : (
         <div className="flex flex-none flex-col gap-2 px-3 pt-[6px]" data-drawer-head="">
           <button type="button" aria-label={drawer.open ? "Close the transcript" : "Open the transcript"} aria-expanded={drawer.open} title="Drag down to hide chat" className={cx("relative mx-auto block h-11 w-16 touch-none cursor-row-resize rounded border-0 bg-transparent p-0", FOCUS_RING)}

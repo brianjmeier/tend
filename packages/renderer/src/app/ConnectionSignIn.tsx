@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Confirm } from "../../../kit/src/index"
-import type { GoogleCloudAuthenticationPort } from "../platform/google-cloud-authentication"
 
-export function ConnectionSignIn({ authentication }: { readonly authentication: GoogleCloudAuthenticationPort }) {
+export function ConnectionSignIn({ signIn: runSignIn }: { readonly signIn: () => Promise<void> }) {
   const [dismissed, dismiss] = useState(false)
   const [phase, setPhase] = useState<"ready" | "signing-in" | "reconnecting" | "failed">("ready")
   const pending = useRef(false)
@@ -16,7 +15,7 @@ export function ConnectionSignIn({ authentication }: { readonly authentication: 
     pending.current = true
     setPhase("signing-in")
     try {
-      await authentication.login()
+      await runSignIn()
       if (mounted.current) setPhase("reconnecting")
     } catch {
       if (mounted.current) setPhase("failed")

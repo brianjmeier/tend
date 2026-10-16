@@ -1019,6 +1019,7 @@ export const createTauriTendClient = (
     enterCredential: ports.enterCredential,
     loadStation: ports.loadStation,
     stationHistory: ports.stationHistory,
+    redialMachines: ports.redialMachines,
     listRequests: ports.listRequests,
     refuseRequest: ports.refuseRequest,
     configureStationDefaults: ports.configureStationDefaults,

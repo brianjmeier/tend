@@ -135,6 +135,7 @@ export {
 } from "./conversation"
 export {
   Banner,
+  type BannerAction,
   Confirm,
   Menu,
   Palette,

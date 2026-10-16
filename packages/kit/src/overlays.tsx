@@ -784,10 +784,13 @@ export function Palette({
 }
 
 
+export type BannerAction = { readonly label: string; readonly icon: IconName; readonly onPress: () => void }
+
 export function Banner({
   tone = "warn",
   children,
   onRetry,
+  action = onRetry === undefined ? undefined : { label: "Retry", icon: "refresh", onPress: onRetry },
   detail,
   title,
   busy,
@@ -795,6 +798,7 @@ export function Banner({
   readonly tone?: "warn" | "lost"
   readonly children: ReactNode
   readonly onRetry?: () => void
+  readonly action?: BannerAction
   readonly busy?: boolean
   readonly detail?: ReactNode
   readonly title?: string
@@ -810,9 +814,9 @@ export function Banner({
           {tone === "lost" ? <Icon name="x" size={14} /> : <Loader size="xs" quiet phase={busy === true ? "waiting" : "still"} />}
         </span>
         <span className="flex-1">{children}</span>
-        {onRetry === undefined ? null : (
-          <Press kind="quiet" size="sm" onClick={onRetry}>
-            Retry
+        {action === undefined ? null : (
+          <Press kind="quiet" size="sm" icon={action.icon} onClick={action.onPress}>
+            {action.label}
           </Press>
         )}
       </div>

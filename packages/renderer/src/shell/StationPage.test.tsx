@@ -77,6 +77,18 @@ describe("the station page's frame in the header state slot", () => {
     expect(view.getByText("the body")).toBeDefined()
   })
 
+  test("a station on a machine that needs sign-in reads signed out and offers Sign in, not a spinner", () => {
+    let presses = 0
+    const view = mount({ frame: { kind: "machine-sign-in", detail: 'The machine "dev-brian" needs you to sign in again.' } }, () => {
+      presses += 1
+    })
+
+    expect(wordOf().textContent).toBe("Signed out · dev-brian")
+    expect(sentenceOf()).toBe('The machine "dev-brian" needs you to sign in again.')
+    fireEvent.click(view.getByRole("button", { name: "Sign in" }))
+    expect(presses).toBe(1)
+  })
+
   test("a failing loop offers Retry, not Reload", () => {
     let retries = 0
     const view = mount({ frame: { kind: "loop-failing", detail: "The loop threw." } }, () => {

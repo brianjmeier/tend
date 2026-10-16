@@ -45,7 +45,8 @@ import {
   type WorkspaceTree,
 } from "../boards/workspace-layout"
 import { Shell, type ShellHandle, type ShellProps } from "../shell/Shell"
-import { createMachineReach, machineOfPins, useReachedStations } from "../shell/machine-reach"
+import { createMachineReach, machineAwayOf, machineOfPins, useReachedStations } from "../shell/machine-reach"
+import { createMachineRecovery, MachineRecoveryProvider } from "../shell/machine-recovery"
 import { createRideOut } from "../../../protocol/src/ride-out"
 import { useMintId } from "../platform/ids"
 import { pageTab, sessionDeskTab } from "../shell/tab-id"
@@ -337,6 +338,7 @@ export function TendApp({
     readBoardPreferences,
   )
   const reach = useMemo(() => createMachineReach(timers), [timers])
+  const machineRecovery = useMemo(() => createMachineRecovery(client, googleCloudAuthentication), [client, googleCloudAuthentication])
   const mintId = useMintId()
   const rideOut = useMemo(() => createRideOut({ clock: timers, mintInvocationId: mintId }), [timers, mintId])
   const pinnedMachines = state.snapshot?.machinePins
@@ -1173,6 +1175,7 @@ export function TendApp({
   })
 
   return (
+    <MachineRecoveryProvider value={machineRecovery}>
     <div className="flex h-[var(--phone-layout-height,100vh)] min-h-[var(--phone-layout-min-height,0px)] overflow-hidden" data-app="">
       {detached === undefined ? null : (
         <div
@@ -1289,7 +1292,7 @@ export function TendApp({
         </BoardWindows.Provider>
       </div>
       {reloadFailure === null ? null : <Toast key={reloadFailure} standsMs={TOAST_MS}>{reloadFailure}</Toast>}
-      {state.status === "ready" && googleCloudAuthentication !== undefined && snapshot?.stations.some(station => station.frame?.kind === "reconnecting" && station.frame.reason === "auth-required") ? <ConnectionSignIn authentication={googleCloudAuthentication} /> : null}
+      {state.status === "ready" && machineRecovery.signIn !== null && snapshot?.stations.some(station => machineAwayOf(station) === "sign-in") ? <ConnectionSignIn signIn={machineRecovery.signIn} /> : null}
       {dragVisual === null ? null : (
         <div
           className="pointer-events-none fixed z-[var(--z-drag)] flex min-h-16 max-w-[min(560px,calc(100vw-32px))] -rotate-[0.35deg] select-none items-center rounded-card border border-accent bg-surface px-[18px] py-3 font-mono text-touch text-ink shadow-pop"
@@ -1305,5 +1308,6 @@ export function TendApp({
         </div>
       )}
     </div>
+    </MachineRecoveryProvider>
   )
 }

@@ -17,7 +17,7 @@ import {
   useCarry,
 } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import { FRAME_WORD, frameBusy, frameRecoveryLabel } from "./StationPage"
+import { FRAME_WORD, frameBusy, frameRecovery } from "./StationPage"
 import { Opening } from "./Opening"
 import { holdsTab, type MachineReachModel, type SidebarRowModel, type SidebarSectionModel } from "./sidebar-model"
 import { RAIL_WIDTH } from "./window-chrome"
@@ -69,7 +69,7 @@ function FrameRow({
   readonly onRetry: () => void
 }) {
   const busy = frameBusy(frame.kind)
-  const recovery = frameRecoveryLabel(frame.kind)
+  const recovery = frameRecovery(frame.kind)
   return (
     <div
       className={cx("flex items-center gap-2 rounded-press text-muted", phone ? "h-11 pl-7 pr-4 text-[15px]" : "h-7 pl-[26px] pr-2 text-ui")}
@@ -88,8 +88,8 @@ function FrameRow({
       )}
       <span className="flex-1 truncate">{FRAME_WORD[frame.kind] ?? frame.kind}</span>
       {busy || recovery === null ? null : (
-        <Press kind="ghost" size={phone ? "touch" : "sm"} icon="refresh" label={recovery} title={recovery} onClick={onRetry}>
-          Retry
+        <Press kind="ghost" size={phone ? "touch" : "sm"} icon={recovery.icon} label={recovery.label} title={recovery.label} onClick={onRetry}>
+          {recovery.verb === "sign-in" ? recovery.label : "Retry"}
         </Press>
       )}
     </div>
@@ -106,6 +106,7 @@ function ReachRow({
   readonly onRetry: () => void
 }) {
   const busy = frameBusy(reach.frame.kind)
+  const recovery = frameRecovery(reach.frame.kind)
   return (
     <div
       className={cx("flex items-center gap-[6px] rounded-press text-muted", phone ? "h-11 px-4 text-[15px]" : "h-7 pl-[10px] pr-1 text-ui")}
@@ -122,9 +123,11 @@ function ReachRow({
       )}
       {reach.machine === null ? null : <span className="min-w-0 truncate font-mono text-fact text-faint">{reach.machine}</span>}
       <span className="flex-none">{FRAME_WORD[reach.frame.kind] ?? reach.frame.kind}</span>
-      {busy ? null : (
+      {busy || recovery === null ? null : (
         <span className="ml-auto flex-none">
-          <IconButton name="refresh" label="Retry connection" size={phone ? 20 : 14} {...(phone ? { box: 44 } : {})} onClick={onRetry} />
+          <Press kind="ghost" size={phone ? "touch" : "sm"} icon={recovery.icon} label={recovery.label} title={recovery.label} onClick={onRetry}>
+            {recovery.verb === "sign-in" ? recovery.label : "Retry"}
+          </Press>
         </span>
       )}
     </div>

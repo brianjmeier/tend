@@ -22,6 +22,7 @@ import type { ConversationAskRequest, ConversationItem, ProgramDescription } fro
 import { SessionSurface } from "./SessionSurface"
 import { Ask } from "./Transcript"
 import { ClockContext, makeMinuteClock, MINUTE_MS, type Clock } from "../shell/clock"
+import { MachineRecoveryProvider, type MachineRecovery } from "../shell/machine-recovery"
 import { manualTimers } from "../shell/manual-timers.test-support"
 import { HOUR, MINUTE, testClock } from "../../../protocol/src/test-clock"
 
@@ -167,7 +168,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"]; recovery?: MachineRecovery } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: [] as string[], mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
@@ -197,7 +198,8 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
     return surfaceFor(live)
   }
   const surface = options.aliveToggle === true ? <Surface /> : surfaceFor(home)
-  const element = options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>
+  const recovered = options.recovery === undefined ? surface : <MachineRecoveryProvider value={options.recovery}>{surface}</MachineRecoveryProvider>
+  const element = options.clock === undefined ? recovered : <ClockContext.Provider value={options.clock}>{recovered}</ClockContext.Provider>
   const clock = testClock({ startsAt: SURFACE_START })
   const { view, advance } = renderWithClock(element, clock)
   return { view, spoken, client, advanceSettled: advance, setAlive: (alive: boolean) => setAlive(alive), remount: () => renderWithClock(element, clock).view }
@@ -2447,16 +2449,46 @@ describe("the composer's one live-work indicator", () => {
     expect((view.container.querySelector("[data-transcript]") as HTMLElement).textContent).not.toMatch(/\bworking\b/)
   })
 
-  test("a station whose machine is away leaves the word to its indicator: no banner, no running leaf", async () => {
+  test("a chat on a machine that is reconnecting says it may be behind, with no running leaf and no dropped-connection banner", async () => {
     const { view } = mount(
       { status: "running", revision: 1, items: [user("go")] },
       { stationFrame: { kind: "reconnecting", detail: "dev-brian is reconnecting" } },
     )
     await waitFor(() => expect(view.getByText("go")).toBeDefined())
-    expect(view.queryByText("Reconnecting to this machine…")).toBeNull()
-    expect(view.queryByText(/unreachable|connection dropped/)).toBeNull()
+    expect(view.getByRole("status").textContent).toContain("Reconnecting to dev-brian. This chat may be behind.")
+    expect(view.queryByText(/connection dropped/)).toBeNull()
     expect(view.container.querySelector("[data-tail-loader]")).toBeNull()
     expect(view.queryByText("Floating downstream")).toBeNull()
+  })
+
+  test("a chat on a machine that needs sign-in says it stopped updating and offers the sign-in", async () => {
+    let signIns = 0
+    const { view } = mount(
+      { status: "idle", revision: 1, items: [user("go")] },
+      { stationFrame: { kind: "machine-sign-in", detail: "dev-brian needs you to sign in again." }, recovery: { signIn: async () => { signIns += 1 }, retry: async () => {} } },
+    )
+    await waitFor(() => expect(view.getByText("go")).toBeDefined())
+    expect(view.getByRole("alert").textContent).toContain("dev-brian needs you to sign in. This chat stopped updating.")
+    fireEvent.click(view.getByRole("button", { name: "Sign in" }))
+    expect(signIns).toBe(1)
+  })
+
+  test("a chat on an unreachable machine says it stopped updating and redials on Retry", async () => {
+    let retries = 0
+    const { view } = mount(
+      { status: "idle", revision: 1, items: [user("go")] },
+      { stationFrame: { kind: "machine-unreachable", detail: "dev-brian is unreachable." }, recovery: { signIn: null, retry: async () => { retries += 1 } } },
+    )
+    await waitFor(() => expect(view.getByText("go")).toBeDefined())
+    expect(view.getByRole("alert").textContent).toContain("dev-brian is unreachable. This chat stopped updating.")
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+    expect(retries).toBe(1)
+  })
+
+  test("a chat whose machine came back carries no machine banner", async () => {
+    const { view } = mount({ status: "idle", revision: 1, items: [user("go")] })
+    await waitFor(() => expect(view.getByText("go")).toBeDefined())
+    expect(view.queryByText(/stopped updating|may be behind/)).toBeNull()
   })
 })
 

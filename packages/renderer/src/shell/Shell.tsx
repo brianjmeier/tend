@@ -113,6 +113,7 @@ import { HomePage } from "./HomePage"
 import { CommandPalette } from "./CommandPalette"
 import { StationCommandCenter } from "./StationCommandCenter"
 import { StationPage, frameRecovery, restingSessionsOf } from "./StationPage"
+import { useMachineRecovery } from "./machine-recovery"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { PEEK_DWELL_MS, PEEK_GRACE_MS, peekMoveAt, peekRestFor, type PeekRests } from "./rail-peek"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
@@ -368,6 +369,7 @@ export function Shell({
   const [peeking, setPeeking] = useState(false)
 
   const stationsById = useMemo(() => new Map(stations.map((station) => [station.id, station])), [stations])
+  const machineRecovery = useMachineRecovery()
   const listed = useMemo(() => listedStations(stations), [stations])
   const sessionsById = useMemo(
     () =>
@@ -1750,6 +1752,8 @@ export function Shell({
       if (verb === "reload") onReload([stationId])
       else if (verb === "restart") void client.restartStation(stationId).catch(refuse)
       else if (verb === "retry") void client.retry().catch(refuse)
+      else if (verb === "redial") void machineRecovery.retry().catch(refuse)
+      else if (verb === "sign-in") void (machineRecovery.signIn ?? machineRecovery.retry)().catch(refuse)
     },
   }
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { TendBoardFrame, TendBoardStation } from "../../../protocol/src/client"
 import { UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
 import { testClock } from "../../../protocol/src/test-clock"
-import { createMachineReach, isMachineAway, reconnectingSentence } from "./machine-reach"
+import { createMachineReach, isMachineAway, machineAwayOf, reconnectingSentence } from "./machine-reach"
 
 const AWAY = 'The machine "brian@dev-brian" is unreachable. Reconnecting (the connection went silent past its deadline).'
 
@@ -12,6 +12,10 @@ const station = (id: string, frame: TendBoardFrame | null): TendBoardStation =>
 
 const away = (id: string, reason: TendBoardFrame["reason"] = "deadline") =>
   station(id, { kind: "reconnecting", detail: AWAY, ...(reason === undefined ? {} : { reason }) })
+
+const SIGN_IN = 'The machine "brian@dev-brian" needs you to sign in again.'
+
+const signIn = (id: string) => station(id, { kind: "reconnecting", detail: SIGN_IN, reason: "auth-required" })
 
 const sameMachine = (): string | null => "dev-brian"
 
@@ -59,11 +63,28 @@ describe("one reach per machine, resolved from the clock", () => {
     stop()
   })
 
-  test("a sign-in the machine needs is not calmed: the person has to act", () => {
+  test("a sign-in the machine needs reads as signed out at once and stays so past the window, until the machine answers", async () => {
     const clock = testClock({ startsAt: 0 })
     const reach = createMachineReach(clock)
-    const signIn = away("prs", "auth-required")
-    expect(reach.resolve([signIn], sameMachine)[0]).toBe(signIn)
+    const stop = reach.subscribe(() => {})
+    const signedOut = { kind: "machine-sign-in" as const, detail: SIGN_IN }
+    expect(reach.resolve([signIn("prs")], sameMachine)[0]!.frame).toEqual(signedOut)
+    await clock.advance(UNREACHABLE_AFTER_MS)
+    expect(reach.resolve([signIn("prs"), signIn("backlog")], sameMachine).map(each => each.frame)).toEqual([signedOut, signedOut])
+    expect(machineAwayOf(reach.resolve([signIn("prs")], sameMachine)[0]!)).toBe("sign-in")
+    expect(reach.resolve([station("prs", null)], sameMachine)[0]!.frame).toBeNull()
+    stop()
+  })
+
+  test("each way a machine is away names what the person can do about it", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const reach = createMachineReach(clock)
+    const stop = reach.subscribe(() => {})
+    expect(machineAwayOf(reach.resolve([away("prs")], sameMachine)[0]!)).toBe("reconnecting")
+    await clock.advance(UNREACHABLE_AFTER_MS)
+    expect(machineAwayOf(reach.resolve([away("prs")], sameMachine)[0]!)).toBe("unreachable")
+    expect(machineAwayOf(station("prs", null))).toBeNull()
+    stop()
   })
 
   test("both the calm and the sustained frame read as the machine being away", async () => {
