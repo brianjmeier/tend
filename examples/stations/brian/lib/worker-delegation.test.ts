@@ -272,7 +272,10 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 	expect(projectWorkers(entries, []).workers.map((worker) => worker.launchTicket)).toEqual(["THE-1", undefined])
 
 	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Bad ref", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/bad" }, refs: [{ kind: "Ticket!", id: "x" }] })).rejects.toThrow("not a lowercase word")
-	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Too many", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/many" }, refs: Array.from({ length: 9 }, (_, index) => ({ kind: "ticket", id: `THE-${index}` })) })).rejects.toThrow("at most 8 refs")
+	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Posing as the lead", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/lead" }, refs: [{ kind: "project", id: "p1" }, { kind: "project-lead", id: "p1" }] })).rejects.toThrow("A lead's role is its station's to give")
+	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Posing as a station lead", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/lead" }, refs: [{ kind: "prs-lead", id: "lead" }] })).rejects.toThrow("A lead's role is its station's to give")
+	expect(spawned).toHaveLength(2)
+	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Too many",origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/many" }, refs: Array.from({ length: 9 }, (_, index) => ({ kind: "ticket", id: `THE-${index}` })) })).rejects.toThrow("at most 8 refs")
 })
 
 

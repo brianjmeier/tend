@@ -1,4 +1,5 @@
 import { CONTROLS } from "./decode";
+import { isLeadRef } from "./lead-ref";
 import type { AgentLaunchPreview } from "tend";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { validModelRoute } from "./model-route";
@@ -82,6 +83,7 @@ export const validWorkflow = (workflow: WorkerLaunchWorkflow): WorkerLaunchWorkf
 
 export const validRefs = (refs: WorkerLaunchRef[]): WorkerLaunchRef[] => {
 	if (refs.length > REFS_AT_MOST) throw new Error(`A Worker wears at most ${REFS_AT_MOST} refs.`);
+	if (refs.some(isLeadRef)) throw new Error("A lead's role is its station's to give: a delegated Worker never wears a lead's ref.");
 	return refs.map(validRef);
 };
 
