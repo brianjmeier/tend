@@ -436,6 +436,22 @@ test("Fix in Upkeep starts one fixer on this Mac in a clone of the setup, briefe
   expect(f.kit.props()).toHaveLength(1)
 })
 
+test("presses that arrive while the fixer is still starting open the one fixer it starts", async () => {
+  const f = fixture()
+  f.health([], [stoppedPrs])
+  f.holdNextSpawn()
+  const first = f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as Promise<{ fix: string; session: string }>
+  await f.spawnHeld()
+  const second = f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as Promise<{ fix: string; session: string }>
+  const third = f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as Promise<{ fix: string; session: string }>
+  f.releaseSpawn()
+  const answers = await Promise.all([first, second, third])
+  expect(new Set(answers.map((answer) => answer.session)).size).toBe(1)
+  expect(answers.map((answer) => answer.fix)).toEqual(["F-1", "F-1", "F-1"])
+  expect(f.kit.props()).toHaveLength(1)
+  expect(f.cloned).toEqual(["ai-sharing"])
+})
+
 test("landFix refuses while the station's tests fail in the fixer's clone, and lands nothing", async () => {
   const f = fixture()
   f.health([], [stoppedPrs])

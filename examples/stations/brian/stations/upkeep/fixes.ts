@@ -79,7 +79,8 @@ export const fixOfFixer = (book: FixBook, session: string): Fix => {
 export type Opening = { stationId: string; machine: string; title: string; destinationName: string; failure: Failure; expectedSourceDigest: string; at: number }
 
 export const opened = (book: FixBook, opening: Opening): { book: FixBook; fix: Fix } => {
-  if (openFixOf(book, opening.stationId, opening.machine) !== null) throw new Error(`${opening.title} on ${opening.machine} already has a fix open.`)
+  const standing = openFixOf(book, opening.stationId, opening.machine)
+  if (standing !== null) return { book, fix: standing }
   const fix: Fix = { id: `F-${book.next}`, stationId: opening.stationId, machine: opening.machine, title: opening.title, destinationName: opening.destinationName,
     failure: opening.failure, fixer: null, expectedSourceDigest: opening.expectedSourceDigest, phase: "fixing", landings: [], watchingSince: null, reason: null, openedAt: opening.at }
   return { book: { next: book.next + 1, fixes: [...book.fixes, fix] }, fix }

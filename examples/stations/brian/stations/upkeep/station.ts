@@ -279,6 +279,8 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   }
 
   const openFix = async (tend: UpkeepTend, station: StationHealth, machine: string): Promise<Fix> => {
+    const standing = openFixOf(await loadBook(), station.stationId, machine)
+    if (standing !== null) return standing
     const failure = failureOf(station)
     if (failure === null) throw new Error(`${station.title} on ${machine} is not failing.`)
     const source = await tend.stations.source({ stationId: station.stationId })
@@ -286,6 +288,18 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       const made = opened(standing, { stationId: station.stationId, machine, title: station.title, destinationName: source.destinationName, failure, expectedSourceDigest: source.sourceDigest, at: now() })
       return { book: made.book, value: made.fix }
     })
+  }
+
+  const starting = new Map<string, Promise<{ id: string }>>()
+  const fixerOf = (tend: UpkeepTend, ctx: StationProps, id: string): Promise<{ id: string }> => {
+    const held = starting.get(id)
+    if (held !== undefined) return held
+    const started = (async () => {
+      const fix = fixNamed(await loadBook(), id)
+      return findOrCreateSession(tend.sessions, fix.fixer, () => startFixer(tend, ctx, fix))
+    })().finally(() => starting.delete(id))
+    starting.set(id, started)
+    return started
   }
 
   const io = (tend: UpkeepTend): LandingIo => {
@@ -474,8 +488,8 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
           health = await (tend as UpkeepTend).stations.health()
           const station = stationOn(health, input.machine, input.stationId)
           if (station === null) throw new Error(`No station ${input.stationId} runs on ${input.machine}.`)
-          const fix = openFixOf(await loadBook(), input.stationId, input.machine) ?? await openFix(tend as UpkeepTend, station, input.machine)
-          const provided = await findOrCreateSession(tend.sessions, fix.fixer, () => startFixer(tend as UpkeepTend, ctx, fix))
+          const fix = await openFix(tend as UpkeepTend, station, input.machine)
+          const provided = await fixerOf(tend as UpkeepTend, ctx, fix.id)
           await draw(tend)
           return { fix: fix.id, session: provided.id, open: { session: provided.id } }
         },
