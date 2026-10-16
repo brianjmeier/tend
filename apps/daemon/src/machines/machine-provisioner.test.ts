@@ -47,6 +47,7 @@ import {
 
 
 import { encodeMachineGrantAuthority } from "./machine-grant-authority"
+import { answerRemoteBatch, batchSteps, isRemoteBatch } from "./test-support/remote-batch"
 import { emptyStateDocument } from "../state/state-document"
 import { encodeStateDocumentFile } from "../state/state-document-version"
 import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
@@ -80,6 +81,14 @@ const rungOfUnitDigest = (digest: string | undefined): UnitRungName | undefined 
 
 const transactionCommandArgv = (argv: readonly string[]): readonly string[] =>
   argv[3] === "tend-transaction-command" ? argv.slice(10) : argv
+
+const tripOf = (argv: readonly string[]): string => {
+  if (argv[3] === "tend-user-service-install") return argv[3]
+  if (argv.includes("systemctl")) return `systemctl ${argv.find((word) => ["start", "stop", "restart", "show", "daemon-reload", "enable"].includes(word)) ?? "other"}`
+  if (argv[1] === "--managed-phone-maintenance-v1") return argv[2]!
+  if (argv[3] === "tend-maintenance-publish-private") return argv[4]!.endsWith("/phone-probe.mjs") ? "probe" : "grant-authority"
+  return argv[3] ?? argv[0]!
+}
 
 const defaultRuntime = new Uint8Array([1])
 const defaultRuntimeArchive = Bun.gzipSync(defaultRuntime)
@@ -180,6 +189,9 @@ const fakeConnection = (
     stdin: Uint8Array | string | undefined
   }> = []
   const forwards: Array<[string, string]> = []
+  const batches: Array<readonly (readonly string[])[]> = []
+  const trips: string[] = []
+  let insideBatch = false
   let ensured = 0
   let lockToken: string | undefined
   let finishLock: ((code: number) => void) | undefined
@@ -192,6 +204,17 @@ const fakeConnection = (
     },
     runRemote: async (argv, options) => {
       const command = transactionCommandArgv(argv)
+      if (isRemoteBatch(command)) {
+        batches.push(batchSteps(command))
+        trips.push("batch")
+        insideBatch = true
+        try {
+          return await answerRemoteBatch(command, (step, stdin) => connection.runRemote(step, { ...options, stdin }))
+        } finally {
+          insideBatch = false
+        }
+      }
+      if (!insideBatch) trips.push(tripOf(command))
       calls.push({ argv: [...command], stdin: options?.stdin })
       if (command[3] === "tend-preflight") return result(0)
       if (command.includes("tend-user-environment-probe")) {
@@ -245,7 +268,7 @@ const fakeConnection = (
     },
     wrapAttach: (command) => command,
   }
-  return { calls, connection, forwards, ensured: () => ensured }
+  return { calls, connection, forwards, batches, trips, ensured: () => ensured }
 }
 
 const options = (
@@ -4564,4 +4587,303 @@ test("pending recovery rejects a foreign verifier before returning a preparation
   await expect(world.provisioner.prepareManagedPhoneRecovery()).rejects.toBeInstanceOf(MachineUnavailable)
   expect(world.fake.forwards).toEqual([])
   expect(world.lifecycle).not.toContain("stop")
+})
+
+type CutoverStep = "move" | "promote" | "intent" | "unit" | "phone-files" | "phone-route" | "authority" | "start"
+
+const cutoverFixture = (phone: "inert" | "existing", failure?: Readonly<{ at: CutoverStep; as: "refused" | "lost" }>) => {
+  const oldDaemonBundle = new TextEncoder().encode("older daemon bundle")
+  const phoneProbeBundle = new TextEncoder().encode("export const probe = 1\n")
+  const oldDescriptor = describeLinuxArtifact({ runtime: defaultRuntime, runtimeArchive: defaultRuntimeArchive, daemonBundle: oldDaemonBundle })
+  const candidateDescriptor = describeLinuxArtifact({ runtime: defaultRuntime, runtimeArchive: defaultRuntimeArchive, daemonBundle: defaultDaemonBundle, phoneProbeBundle })
+  const generationOf = (descriptor: typeof oldDescriptor) =>
+    deriveArtifactGeneration(descriptor.runtime.sha256, descriptor.daemonBundle.sha256)
+  const grant = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), capabilityDigest: "f".repeat(64) }
+  const endpoint = { intent: { machineId: grant.machineId, installationId: grant.installationId,
+    machineRouteId: "b".repeat(26), generation: 0 as const, secret: "c".repeat(64), enrolled: true,
+    fingerprint: "e".repeat(32) }, relayUrl: "wss://relay.example/hosts", savedFingerprint: "e".repeat(32) }
+  let pending = failure
+  let offline = false
+  let active: "old" | "candidate" | "missing" = "old"
+  let previous = false
+  let previousPath = ""
+  let startIntent: string | undefined
+  let service: "old" | "candidate" | "stopped" = "old"
+  let unit: UnitRungName = "before-station-rename-v1"
+  let launchedBy: UnitRungName = unit
+  let storedGrant: string | undefined
+  let stagedProbe = false
+  let activeProbe = false
+  let candidateStartedWithProbe = false
+  const events: string[] = []
+  const descriptorOf = () => (active === "candidate" ? candidateDescriptor : oldDescriptor)
+  const serviceProof = () => [
+    "UnitFileState=enabled", "LoadState=loaded",
+    "FragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service",
+    "DropInPaths=", "NeedDaemonReload=no",
+    ...(service === "stopped"
+      ? ["ActiveState=inactive", "SubState=dead", "MainPID=0"]
+      : ["ActiveState=active", "SubState=running", `MainPID=${service === "candidate" ? "4343" : "4242"}`]),
+  ].map((line) => `${line}\n`).join("")
+  const custodyWire = () =>
+    `persistent-active-custody-v1\n` +
+    `active-runtime ${descriptorOf().runtime.sha256} ${descriptorOf().runtime.bytes}\n` +
+    `active-daemon ${descriptorOf().daemonBundle.sha256} ${descriptorOf().daemonBundle.bytes}\n` +
+    `start-intent ${startIntent ?? "none"}\n` +
+    (previous
+      ? `previous ${previousPath.slice(previousPath.lastIndexOf("/") + 1)}\n` +
+        `previous-runtime ${oldDescriptor.runtime.sha256} ${oldDescriptor.runtime.bytes}\n` +
+        `previous-daemon ${oldDescriptor.daemonBundle.sha256} ${oldDescriptor.daemonBundle.bytes}\n`
+      : "previous none\n")
+  const step = (name: CutoverStep, mutate: () => SshCommandResult): SshCommandResult => {
+    if (pending?.at === name) {
+      const injected = pending
+      pending = undefined
+      if (injected.as === "refused") return result(1)
+      mutate()
+      events.push(name)
+      offline = true
+      throw new Error(`connection lost after ${name}`)
+    }
+    const answer = mutate()
+    events.push(name)
+    return answer
+  }
+  const fake = fakeConnection(
+    (argv, stdin) => {
+      if (offline) throw new Error("ssh transport is offline")
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[3] === "tend-user-service-runtime" || argv[3] === "tend-user-service-retired-fence" ||
+          argv.includes("show-environment")) return result(0)
+      if (argv[3] === "tend-user-service-unit-proof") return result(0, installedUnitAnswer(unit))
+      if (argv[0] === "loginctl") return result(0, "yes\n")
+      if (argv.includes("--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID")) {
+        return result(0, serviceProof())
+      }
+      if (argv[3] === "tend-daemon-process-receipt") {
+        return service === "stopped" || service !== active || !argv.includes(`--${unitRungNamed(launchedBy).launch}`) ? result(1) : result(0)
+      }
+      if (argv[3] === "tend-active-generation-proof") {
+        return active === "missing" ? result(1) : result(0,
+          `active-generation-v1\nruntime ${descriptorOf().runtime.sha256} ${descriptorOf().runtime.bytes}\ndaemon ${descriptorOf().daemonBundle.sha256} ${descriptorOf().daemonBundle.bytes}\n`)
+      }
+      if (argv[3] === "tend-persistent-active-custody") return active === "missing" ? result(1) : result(0, custodyWire())
+      if (argv[0] === "curl") {
+        if (service === "stopped") return result(7)
+        return result(0, health(
+          service === "candidate" ? "0.0.1-alpha.60" : "0.0.1-alpha.59",
+          service === "candidate" ? generationOf(candidateDescriptor) : generationOf(oldDescriptor),
+        ))
+      }
+      if (argv[3] === "tend-artifact-state") return result(2)
+      if (argv[3] === "tend-maintenance-private-file-state") {
+        return result(0, storedGrant === undefined ? "missing-v1\n" : "matching-v1\n")
+      }
+      if (argv[3] === "tend-maintenance-publish-private" && argv[4]?.endsWith("/phone-probe.mjs")) {
+        expect(stdin).toBe(new TextDecoder().decode(phoneProbeBundle))
+        if (argv[4].includes("/active.incoming-")) stagedProbe = true
+        else if (active === "candidate") activeProbe = true
+        events.push("probe")
+        return result(0)
+      }
+      if (argv[3] === "tend-maintenance-publish-private" && argv[4]?.endsWith("/machine-grant-authority-v1.json")) {
+        return step("authority", () => {
+          expect(service).toBe("stopped")
+          storedGrant = String(stdin)
+          return result(0)
+        })
+      }
+      if (argv[2] === "phone-files") {
+        return step("phone-files", () => phone === "inert" ? result(0, "managed-phone-inert-v1\n") : result(1))
+      }
+      if (argv[2] === "existing-phone-route") {
+        return step("phone-route", () => result(0, `existing-phone-route-proved-v1 ${endpoint.savedFingerprint}\n`))
+      }
+      if (argv[3] === "tend-active-move-previous") {
+        return step("move", () => {
+          active = "missing"
+          previous = true
+          previousPath = argv[5]!
+          return result(0)
+        })
+      }
+      if (argv[3] === "tend-active-promote") {
+        return step("promote", () => {
+          active = "candidate"
+          activeProbe = stagedProbe
+          return result(0)
+        })
+      }
+      if (argv[3] === "tend-active-start-intent-mark") {
+        return step("intent", () => {
+          startIntent = argv[7]!
+          return result(0, "start-intent-v1\n")
+        })
+      }
+      if (argv[3] === "tend-user-service-install") {
+        return step("unit", () => {
+          unit = rungOfUnitDigest(argv[8])!
+          return result(0)
+        })
+      }
+      if (argv[3] === "tend-active-start-intent-clear") {
+        startIntent = undefined
+        events.push("clear-intent")
+        return result(0, "start-intent-cleared-v1\n")
+      }
+      if (argv[3] === "tend-active-clean-previous") {
+        previous = false
+        events.push("clean")
+        return result(0)
+      }
+      if (argv[3] === "tend-active-restore") {
+        active = "old"
+        previous = false
+        stagedProbe = false
+        activeProbe = false
+        events.push("restore")
+        return result(0, "restored-v1\n")
+      }
+      if (argv.includes("systemctl") && argv.includes("stop")) {
+        service = "stopped"
+        events.push("stop")
+        return result(0)
+      }
+      if (argv.includes("systemctl") && argv.includes("start")) {
+        if (active === "missing") return result(1)
+        const starting = () => {
+          service = active === "candidate" ? "candidate" : "old"
+          launchedBy = unit
+          if (service === "candidate") candidateStartedWithProbe = activeProbe
+          return result(0)
+        }
+        if (active === "candidate") return step("start", starting)
+        starting()
+        events.push("start:old")
+        return result(0)
+      }
+      if (argv[3] === "tend-start" || argv[3] === "tend-retire") throw new Error("persistent authority must stay owned by systemd")
+      return result(0)
+    },
+    result(0),
+    () => result(0),
+    () => {},
+    "persistent",
+    () => {
+      if (active === "missing" && previous) {
+        active = "old"
+        previous = false
+      }
+      return result(0, "valid\n")
+    },
+    () => result(previous ? 2 : 0),
+  )
+  const createProvisioner = () => createRemoteDaemonProvisioner({
+    ...options(fake.connection, async () => defaultRuntime),
+    buildId: "0.0.1-alpha.60",
+    readArtifactDescriptor: async () => candidateDescriptor,
+    readRuntimeArchive: async () => defaultRuntimeArchive,
+    readDaemonBundle: async () => defaultDaemonBundle,
+    readPhoneProbeBundle: async () => phoneProbeBundle,
+    readHomeGrantAuthority: async () => grant,
+    readManagedPhoneEndpoint: async () => (phone === "existing" ? endpoint : undefined),
+  })
+  return {
+    fake,
+    events,
+    createProvisioner,
+    heal: () => { offline = false },
+    state: () => ({ active, previous, startIntent: startIntent !== undefined, service, unit, grant: storedGrant !== undefined }),
+    candidateStartedWithProbe: () => candidateStartedWithProbe,
+  }
+}
+
+const settledCutover = { active: "candidate", previous: false, startIntent: false, service: "candidate", unit: "current", grant: true } as const
+const upgradeEvents = (phone: "inert" | "existing") =>
+  ["stop", "move", "promote", "intent", "unit", "phone-files", ...(phone === "existing" ? ["phone-route"] : []), "authority", "start"]
+
+describe("the persistent cut-over between the stop and the candidate's start", () => {
+  test.each(["inert", "existing"] as const)("an upgrade with a %s phone moves, promotes, marks, moves the unit, proves the phone, stages the verifier and starts", async (phone) => {
+    const fixture = cutoverFixture(phone)
+    const run = fixture.fake.connection.runRemote
+    const sentBytes: number[] = []
+    fixture.fake.connection.runRemote = (argv, options) => {
+      if (isRemoteBatch(transactionCommandArgv(argv))) {
+        sentBytes.push(argv.reduce((bytes, word) => bytes + Buffer.byteLength(word) + 3 + 4 * word.split("'").length, 0))
+      }
+      return run(argv, options)
+    }
+    await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+    expect(fixture.events.filter((event) => event !== "probe")).toEqual([...upgradeEvents(phone), "clean", "clear-intent"])
+    expect(sentBytes).toHaveLength(1)
+    expect(sentBytes[0]).toBeLessThan(64 * 1024)
+    const trips = fixture.fake.trips
+    const stop = trips.indexOf("systemctl stop")
+    expect(trips.indexOf("probe")).toBeLessThan(stop)
+    expect(trips.slice(stop, trips.indexOf("batch") + 1)).toEqual(["systemctl stop", "systemctl show", "batch"])
+    expect(fixture.fake.batches.map((steps) => steps.map(tripOf))).toEqual([[
+      "tend-active-move-previous", "tend-active-promote", "tend-active-start-intent-mark", "tend-user-service-install",
+      "phone-files", ...(phone === "existing" ? ["existing-phone-route"] : []), "grant-authority", "systemctl start",
+    ]])
+    expect(fixture.events.filter((event) => event === "probe")).toHaveLength(1)
+    expect(fixture.candidateStartedWithProbe()).toBe(true)
+    expect(fixture.state()).toEqual(settledCutover)
+  })
+
+  const rolledBack: readonly CutoverStep[] = ["move", "promote"]
+  const cases = [
+    ...(["move", "promote", "intent", "unit", "phone-route", "authority", "start"] as const).map((at) => ({ phone: "existing" as const, at })),
+    { phone: "inert" as const, at: "phone-files" as const },
+  ]
+
+  test.each(cases)("a step refused at $at (phone $phone) keeps the same rollback, and the next deploy settles", async ({ phone, at }) => {
+    const fixture = cutoverFixture(phone, { at, as: "refused" })
+    const failure = await fixture.createProvisioner().deploy().then(() => undefined, (error: unknown) => error)
+    expect(failure).toBeInstanceOf(MachineUnavailable)
+    const before = upgradeEvents(phone).slice(0, upgradeEvents(phone).indexOf(at))
+    const rollback = rolledBack.includes(at) ? ["stop", "restore", "start:old"] : []
+    expect(fixture.events.filter((event) => event !== "probe")).toEqual([...before, ...rollback])
+    expect(fixture.state()).toMatchObject(rollback.length > 0
+      ? { active: "old", previous: false, startIntent: false, service: "old", unit: "before-station-rename-v1", grant: false }
+      : { service: "stopped", previous: true, startIntent: before.includes("intent") })
+
+    await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+    expect(fixture.state()).toEqual(settledCutover)
+  })
+
+  test.each([
+    { when: "before any step ran", runs: false, events: ["stop", "stop", "restore", "start:old"] },
+    { when: "after every step ran", runs: true, events: [...upgradeEvents("existing")] },
+  ])("a cut-over whose answer is lost $when rolls back only while the machine shows no start intent", async ({ runs, events }) => {
+    const fixture = cutoverFixture("existing")
+    const run = fixture.fake.connection.runRemote
+    let lose = true
+    fixture.fake.connection.runRemote = async (argv, options) => {
+      if (!lose || !isRemoteBatch(transactionCommandArgv(argv))) return run(argv, options)
+      lose = false
+      if (runs) await run(argv, options)
+      throw new Error("the answer was lost")
+    }
+    await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+    expect(fixture.events.filter((event) => event !== "probe")).toEqual([...events])
+    expect(fixture.state()).toMatchObject(runs
+      ? { active: "candidate", startIntent: true, service: "candidate", unit: "current", grant: true }
+      : { active: "old", startIntent: false, service: "old", unit: "before-station-rename-v1", grant: false })
+
+    await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+    expect(fixture.state()).toEqual(settledCutover)
+  })
+
+  test.each(cases)("a link lost after $at (phone $phone) rolls nothing back over the lost link, and the next deploy settles", async ({ phone, at }) => {
+    const fixture = cutoverFixture(phone, { at, as: "lost" })
+    await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+    const through = upgradeEvents(phone).slice(0, upgradeEvents(phone).indexOf(at) + 1)
+    expect(fixture.events.filter((event) => event !== "probe")).toEqual(through)
+
+    fixture.heal()
+    await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+    expect(fixture.state()).toEqual(settledCutover)
+  })
 })

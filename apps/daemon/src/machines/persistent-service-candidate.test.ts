@@ -146,11 +146,11 @@ for (const result of ["commit", "rollback", "interrupted rollback cleanup"] as c
       const intent = persistentStartIntentLine({ buildId: "0.0.1-alpha.71",
         generation: deriveArtifactGeneration(afterDescriptor.runtime.sha256, afterDescriptor.daemonBundle.sha256),
         candidateIdentity: identity(afterDescriptor), previous: { path: previous, identity: identity(beforeDescriptor) }, unit: { kind: "unchanged" } })
-      const nextProbe = publishPrivateRemoteFileCommand({ path: `${active}/phone-probe.mjs`, ownerUid,
+      const nextProbe = publishPrivateRemoteFileCommand({ path: `${stage}/phone-probe.mjs`, ownerUid,
         contents: new TextDecoder().decode(after.phoneProbeBundle), token: "c".repeat(32) })
       const readActive = sh(READ_ACTIVE_GENERATION_IDENTITY, active, ownerUid)
       let calls = 0
-      await publishPersistentPhoneProbeArtifact({ service: installed, ownerUid, descriptor: beforeDescriptor,
+      await publishPersistentPhoneProbeArtifact({ directory: active, ownerUid, descriptor: beforeDescriptor,
         phoneProbeBundle: before.phoneProbeBundle, token: () => "d".repeat(32), runRemote: async (argv, options) => {
           calls++
           let source = `set -eu\ntrap ${shellQuote(`rm -rf -- ${shellQuote(remoteHome)}`)} EXIT\n` +
@@ -160,8 +160,8 @@ for (const result of ["commit", "rollback", "interrupted rollback cleanup"] as c
             sh(MOVE_ACTIVE_TO_PREVIOUS, active, previous, ownerUid) + "\n" +
             check(`cat ${shellQuote(`${previous}/phone-probe.mjs`)}`, "// probe-before") +
             generation(stage, after, afterDescriptor) +
-            sh(PROMOTE_ACTIVE_GENERATION, stage, active, ownerUid, String(afterDescriptor.runtime.bytes), String(afterDescriptor.daemonBundle.bytes)) + "\n" +
             `printf '%s' ${shellQuote(nextProbe.stdin)} | ${shellCommand(nextProbe.argv)}\n` +
+            sh(PROMOTE_ACTIVE_GENERATION, stage, active, ownerUid, String(afterDescriptor.runtime.bytes), String(afterDescriptor.daemonBundle.bytes)) + "\n" +
             sh(MARK_PERSISTENT_CANDIDATE_START, root, ownerUid, previous, intent) + "\n" +
             sh(INSPECT_PERSISTENT_ACTIVE_CUSTODY, root, ownerUid) + "\n" +
             check(readActive, wire(afterDescriptor))

@@ -258,7 +258,7 @@ test.skipIf(!hasShellFixture)(
       await mkdir(service.daemon.root, { recursive: true, mode: 0o700 })
       await writeGeneration(service.daemon.active.directory, oldGeneration)
       await publishPersistentPhoneProbeArtifact({
-        service, ownerUid: expectedUid,
+        directory: service.daemon.active.directory, ownerUid: expectedUid,
         descriptor: { version: 1, runtimeArchive: { sha256: "a".repeat(64), bytes: 1 }, runtime: { sha256: oldGeneration.runtimeDigest, bytes: oldGeneration.runtimeBytes }, daemonBundle: { sha256: oldGeneration.bundleDigest, bytes: oldGeneration.bundleBytes }, phoneProbeBundle: { sha256: createHash("sha256").update(source).digest("hex"), bytes: source.byteLength } },
         phoneProbeBundle: source,
         token: () => "1".repeat(32),

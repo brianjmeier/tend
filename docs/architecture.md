@@ -1248,6 +1248,17 @@ six crash-visible boundaries: prepare hard links, write the temporary manifest,
 publish it, move the old active directory to previous, promote the new one, and
 clean the previous one. The daemon starts with the promoted runtime, bundle,
 and manifest path; readiness must again report the exact build and generation.
+A persistent service's cut-over makes one remote call between the held stop
+and the candidate's start: the move, the promote, the start intent, the unit
+move, the phone proof, the grant verifier and the start run as one batch
+([`remote-command-batch.ts`](../apps/daemon/src/machines/remote-command-batch.ts))
+that stops at the first refused step and answers each step's exit and output.
+The phone probe is published into the staged generation before the hold. Each
+refusal keeps its own consequence: a refused move or promote restores the
+predecessor, and a refusal after the start intent leaves the machine to the
+next deploy's recovery. When the batch's answer is lost, the start intent
+decides: proved absent, the predecessor is restored; present or unreadable,
+nothing is rolled back.
 Readiness is a deadline, not a try count: a started generation has 120 s and
 an adoption 60 s (`REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS`,
 `REMOTE_READINESS_TIMEOUT_MS`), judged on an injectable clock; a bound that

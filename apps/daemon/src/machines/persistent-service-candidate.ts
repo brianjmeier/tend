@@ -44,7 +44,7 @@ const persistentPhoneProbeSource = (descriptor: LinuxArtifactDescriptor, probeBy
 }
 
 export const publishPersistentPhoneProbeArtifact = async (input: {
-  readonly service: RemoteUserServicePlan
+  readonly directory: string
   readonly ownerUid: string
   readonly descriptor: LinuxArtifactDescriptor
   readonly phoneProbeBundle?: Uint8Array<ArrayBuffer>
@@ -54,7 +54,7 @@ export const publishPersistentPhoneProbeArtifact = async (input: {
   const source = persistentPhoneProbeSource(input.descriptor, input.phoneProbeBundle)
   if (source === undefined) return
   const publication = publishPrivateRemoteFileCommand({
-    path: `${input.service.daemon.active.directory}/phone-probe.mjs`, ownerUid: input.ownerUid,
+    path: `${input.directory}/phone-probe.mjs`, ownerUid: input.ownerUid,
     contents: source, token: input.token(),
   })
   const result = await input.runRemote(publication.argv, { stdin: publication.stdin })

@@ -9,6 +9,7 @@ import { createRemoteDaemonProvisioner } from "../../apps/daemon/src/machines/ma
 import { deriveArtifactGeneration, describeLinuxArtifact } from "../../apps/daemon/src/machines/artifact-generation"
 import type { SshConnection, SshCommandResult } from "../../apps/daemon/src/machines/machine-ssh"
 import { createRemoteUserServicePlan, remoteUserServiceUnitIdentity } from "../../apps/daemon/src/machines/remote-user-service"
+import { answerRemoteBatch, isRemoteBatch } from "../../apps/daemon/src/machines/test-support/remote-batch"
 
 const linux = process.platform === "linux" ? test : test.skip
 const answer = (exitCode: number, stdout = "", stderr = ""): SshCommandResult => ({ exitCode, stdout, stderr })
@@ -55,6 +56,7 @@ const exercise = async (candidateHealth: "exact" | "wrong" | "hold-refused") => 
     ensureMaster: async () => {},
     runRemote: async (argv, options) => {
       const command = argv[3] === "tend-transaction-command" ? argv.slice(10) : argv
+      if (isRemoteBatch(command)) return answerRemoteBatch(command, (step, stdin) => connection.runRemote(step, { ...options, stdin }))
       const tag = command[3]
       if (command[0] === "uname") return answer(0, command[1] === "-s" ? "Linux\n" : "x86_64\n")
       if (command[0] === "id" && command[1] === "-u") return answer(0, `${uid}\n`)
