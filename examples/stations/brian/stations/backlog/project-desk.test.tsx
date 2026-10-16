@@ -113,6 +113,18 @@ test("the desk reads again every half minute as Backlog holds the tickets, and R
 	expect(asked).toEqual([["projectDesk", { project: "p1", tickets: "cached" }], ["projectDesk", { project: "p1", tickets: "fresh" }]]);
 });
 
+test("a lead standing on another station is the desk's lead, found among the project's sessions: its conversation stands in place, and no composer offers to open another", async () => {
+	const moved: DeskRead = READ.kind === "known" ? { ...READ, peers: [...READ.peers, { id: "lead-p1", callsign: "still-heron", displayName: "Lead · Deadlines", refs: LEAD_REFS, station: { id: "workers", name: "Workers" }, archived: false, status: "idle" }] } : READ;
+	const { view } = mount(QUIET, (action) => (action === "projectThread" ? OLDER : moved));
+	await settled();
+	const slot = view.container.querySelector("[data-project-lead]") as HTMLElement;
+	expect(slot.getAttribute("data-project-lead")).toBe("standing");
+	expect(slot.querySelector("[data-standing]")?.textContent).toBe("idle");
+	expect(within(slot).getByText("still-heron")).toBeTruthy();
+	expect(slot.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe("lead-p1");
+	expect(slot.querySelector("textarea")).toBeNull();
+});
+
 test("with no lead standing, the desk offers Brian's words to the project's lead; sending them asks Backlog for it and its conversation opens in place, and no press starts, wakes or proposes work", async () => {
 	const { view, asked } = mount();
 	await settled();

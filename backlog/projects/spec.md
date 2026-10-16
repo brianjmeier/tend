@@ -263,7 +263,10 @@ stamped.
     it in the lead slot and leaves it out of the work rows and the live
     count. It is not counted as a live peer.
 - **One lead per project**: Backlog finds the session wearing the role among
-  its own standing sessions before it spawns one. An archived lead is never
+  its own standing sessions, then among the project's unarchived peers
+  (`sessions.peers` with the project ref), before it spawns one, so a lead
+  moved to another station is found where it stands and no second one is
+  spawned. Backlog rests only a lead it holds. An archived lead is never
   brought back by a pass.
 
 ### 5.2 Life

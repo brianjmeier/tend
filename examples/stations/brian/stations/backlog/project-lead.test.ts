@@ -153,6 +153,20 @@ test("a lead at work, asking Brian or compacting when the last peer goes is left
   expect([...f.remembered.live]).toEqual([])
 })
 
+test("a lead standing on another station is found among the project's peers: no second lead is spawned for it, and Backlog never rests what it does not hold", async () => {
+  const moved = { ...leadPeer("lead-p1", "p1"), station: { id: "workers", name: "Workers" } }
+  const f = world({ p1: [peer("w-builder"), moved] })
+  await tendLeads(f.life, [DEADLINES], [])
+  expect(f.spawned).toEqual([])
+  f.peersOf.p1 = [peer("w-builder", { glance: glance("exited") }), moved]
+  await tendLeads(f.life, [DEADLINES], [])
+  expect(f.rested).toEqual([])
+  expect([...f.remembered.live]).toEqual([])
+  const archived = world({ p1: [peer("w-builder"), { ...moved, archived: true }] })
+  await tendLeads(archived.life, [DEADLINES], [])
+  expect(archived.spawned).toEqual(["p1"])
+})
+
 test("a resting lead, a terminal wearing the role, or a member is never rested, and a pass starts nothing else", async () => {
   const f = world({ p1: [] }, ["p1"])
   await tendLeads(f.life, [DEADLINES], [lead("lead-rests", "p1", "exited")])

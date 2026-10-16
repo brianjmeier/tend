@@ -5,7 +5,7 @@ import { backlogSessionGrants } from "./conversation"
 import { isRecord, isStringArray } from "./lib/decode"
 import { restoringReader, saveDurableFile } from "./lib/durable-file"
 import { engineFor } from "./lib/rules-engine/table"
-import { PROJECT_REF_KIND, projectLeadOf, projectLeadRefsOf, projectLedBy, type Project } from "./lib/projects"
+import { PROJECT_REF_KIND, projectLeadAmongPeers, projectLeadOf, projectLeadRefsOf, projectLedBy, type Project } from "./lib/projects"
 import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION } from "./project-desk-model"
 
 type ConversationStatus = NonNullable<SessionPeer["glance"]>["status"]
@@ -114,10 +114,11 @@ export const leadLivesFile = (path: string, log: (line: string) => void): LeadLi
   }
 }
 
-type LeadStanding = { readonly kind: "none" } | { readonly kind: "idle"; readonly id: string } | { readonly kind: "busy" } | { readonly kind: "away" }
+/** The project's lead as a pass finds it: none, one of Backlog's own in
+ *  its state, or one standing on another station, which Backlog never rests. */
+type LeadStanding = { readonly kind: "none" } | { readonly kind: "idle"; readonly id: string } | { readonly kind: "busy" } | { readonly kind: "away" } | { readonly kind: "elsewhere" }
 
-const standingOf = (lead: LeadGlance | null): LeadStanding => {
-  if (lead === null) return { kind: "none" }
+const standingOf = (lead: LeadGlance): LeadStanding => {
   const status = lead.conversation?.status
   if (!lead.alive || status === undefined) return { kind: "away" }
   if (status === "idle") return { kind: "idle", id: lead.id }
@@ -125,6 +126,8 @@ const standingOf = (lead: LeadGlance | null): LeadStanding => {
 }
 
 type Peers = "live" | "none live" | "unread"
+
+type PeersRead = { readonly kind: "read"; readonly peers: readonly SessionPeer[] } | { readonly kind: "unread" }
 
 type LeadFacts = { readonly project: Project | null; readonly wasLive: boolean; readonly peers: Peers; readonly lead: LeadStanding }
 
@@ -159,8 +162,19 @@ const isSameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a
 const followed = (projects: readonly Project[], wereLive: ReadonlySet<string>, sessions: readonly LeadGlance[]): string[] =>
   [...new Set([...projects.map((project) => project.id), ...wereLive, ...sessions.flatMap((session) => projectLedBy(session.refs ?? []) ?? [])])]
 
-const peersOf = (life: LeadLife, id: string): Promise<Peers> =>
-  life.peers({ kind: PROJECT_REF_KIND, id }).then((peers): Peers => (peers.some(isLiveMember) ? "live" : "none live"), (): Peers => "unread")
+const peersOf = (life: LeadLife, id: string): Promise<PeersRead> =>
+  life.peers({ kind: PROJECT_REF_KIND, id }).then((peers): PeersRead => ({ kind: "read", peers }), (): PeersRead => ({ kind: "unread" }))
+
+const livenessOf = (read: PeersRead): Peers => {
+  if (read.kind === "unread") return "unread"
+  return read.peers.some(isLiveMember) ? "live" : "none live"
+}
+
+const leadStandingOf = (sessions: readonly LeadGlance[], read: PeersRead, id: string): LeadStanding => {
+  const own = projectLeadOf(sessions, id)
+  if (own !== null) return standingOf(own)
+  return read.kind === "read" && projectLeadAmongPeers(read.peers, id) !== null ? { kind: "elsewhere" } : { kind: "none" }
+}
 
 const moved = async (life: LeadLife, act: LeadMove["act"]): Promise<void> => {
   if (act.kind === "spawn") await life.spawn(act.project)
@@ -168,14 +182,16 @@ const moved = async (life: LeadLife, act: LeadMove["act"]): Promise<void> => {
 }
 
 /** A project's lead follows its peers: when its first peer goes live and
- *  no lead stands, a resting lead is spawned; when its last live peer goes,
- *  an idle lead is rested, and a busy one once it stands idle. Nothing here
- *  prompts, mails or revives a session. */
+ *  no lead stands, on Backlog or wherever its peers show it, a resting lead
+ *  is spawned; when its last live peer goes, an idle lead of Backlog's is
+ *  rested, and a busy one once it stands idle. Nothing here prompts, mails
+ *  or revives a session. */
 export const tendLeads = async (life: LeadLife, projects: readonly Project[], sessions: readonly LeadGlance[]): Promise<void> => {
   const wereLive = await life.lives.read()
   const remembered = new Set<string>()
   for (const id of followed(projects, wereLive, sessions)) {
-    const facts = { project: projects.find((project) => project.id === id) ?? null, wasLive: wereLive.has(id), peers: await peersOf(life, id), lead: standingOf(projectLeadOf(sessions, id)) }
+    const read = await peersOf(life, id)
+    const facts = { project: projects.find((project) => project.id === id) ?? null, wasLive: wereLive.has(id), peers: livenessOf(read), lead: leadStandingOf(sessions, read, id) }
     const move = leads.show(LEAD_LIFE, facts).value
     await moved(life, move.act)
     if (move.remembered) remembered.add(id)

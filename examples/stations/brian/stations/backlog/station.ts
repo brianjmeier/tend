@@ -29,7 +29,7 @@ import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checko
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
-import { projectIndexOf, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
+import { PROJECT_REF_KIND, projectIndexOf, projectLeadAmongPeers, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
 import { BY_TICKET_REF, stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp"
 import { renameSession } from "./lib/session-identity"
 import type { WorkerCard } from "./lib/worker-delegation"
@@ -44,7 +44,7 @@ import type { Facets, Ticket, TicketSource, TicketStanding } from "./sources/con
 import type { Owing } from "./owed-specs"
 import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, readClosedTickets, readProjectDesk, readProjectThread, type DeskIo, type DeskPeer } from "./project-desk-model"
 import { deskTickets, forgettingDeskTickets, type TicketRead } from "./desk-tickets"
-import { leadLivesFile, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife } from "./project-lead"
+import { isLivePeer, leadLivesFile, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife } from "./project-lead"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
 import { noteHearingsFile } from "./note-hearings"
@@ -372,14 +372,17 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     void settled.then(() => { if (leadTurns.get(project) === settled) leadTurns.delete(project) })
     return turn
   }
-  const leadOnBoard = async (tend: BacklogTend, project: string, sessions: StationProps["sessions"]): Promise<string | null> => {
-    const standing = projectLeadOf(sessions, project)
-    if (standing !== null) return standing.id
+  type StandingLead = { readonly id: string; readonly isAlive: boolean }
+  const leadStanding = async (tend: BacklogTend, project: string, sessions: StationProps["sessions"]): Promise<StandingLead | null> => {
+    const own = projectLeadOf(sessions, project)
+    if (own !== null) return { id: own.id, isAlive: own.alive }
+    const elsewhere = projectLeadAmongPeers(await peersOn(tend, { kind: PROJECT_REF_KIND, id: project }), project)
+    if (elsewhere !== null) return { id: elsewhere.id, isAlive: isLivePeer(elsewhere) }
     const spawned = spawnedLeads.get(project)
-    return spawned !== undefined && (await isOnBoard(tend.sessions, spawned)) ? spawned : null
+    return spawned !== undefined && (await isOnBoard(tend.sessions, spawned)) ? { id: spawned, isAlive: false } : null
   }
   const spawnLead = (tend: BacklogTend, sessions: StationProps["sessions"]) => (project: Project) => inLeadTurn(project.id, async () => {
-    if ((await leadOnBoard(tend, project.id, sessions)) !== null) return
+    if ((await leadStanding(tend, project.id, sessions)) !== null) return
     const { id } = await tend.sessions.spawn(projectLeadSpawn(project, stationId))
     spawnedLeads.set(project.id, id)
   })
@@ -393,14 +396,14 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const askLead = async (tend: BacklogTend, ctx: ActionProps, input: InferActionInput<typeof projectLeadInput>): Promise<{ sessionId: string }> => {
     const project = await projectWithId(input.project)
     if (project === null) throw new Error(`Backlog knows no open project ${input.project}.`)
-    const standing = projectLeadOf(ctx.sessions, project.id)
-    const provided = await inLeadTurn(project.id, async () => {
-      const found = await findOrCreateSession(tend.sessions, await leadOnBoard(tend, project.id, ctx.sessions), () => tend.sessions.spawn(projectLeadAsked(project, stationId)))
-      spawnedLeads.set(project.id, found.id)
-      return found
+    const provided = await inLeadTurn(project.id, async (): Promise<StandingLead> => {
+      const standing = await leadStanding(tend, project.id, ctx.sessions)
+      if (standing !== null) return standing
+      const created = await tend.sessions.spawn(projectLeadAsked(project, stationId))
+      spawnedLeads.set(project.id, created.id)
+      return { id: created.id, isAlive: true }
     })
-    const isAlive = provided.how === "created" || standing?.alive === true
-    await relaySaid(tend.sessions, { id: provided.id, isAlive }, { text: input.words, by: "user" })
+    await relaySaid(tend.sessions, provided, { text: input.words, by: "user" })
     return { sessionId: provided.id }
   }
 

@@ -1962,6 +1962,18 @@ test("R16: a resting lead is never woken by a pass nor by the desk being opened,
   expect(f.mail).toEqual([])
 })
 
+test("a lead moved to another station is found where it stands: neither a pass nor Brian's words spawn a second one", async () => {
+  const f = await fixture()
+  const moved: SessionPeer = { ...workerOn("lead-moved", "THE-1", "idle"), displayName: "Lead · Deadlines", refs: LEAD_REFS }
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"), moved)
+  const before = f.kit.conversations.length
+  await f.loop()
+  await f.loop()
+  await askLead(f, "Is anything blocked?").catch(() => null)
+  expect(f.kit.conversations.length).toBe(before)
+  expect(leadOn(f)).toEqual([])
+})
+
 test("an archived lead is not brought back by a pass; the project's next first live peer brings a new one", async () => {
   const f = await fixture()
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))

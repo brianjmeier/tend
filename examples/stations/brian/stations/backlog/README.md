@@ -218,7 +218,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   Backlog's filters on the project. The desk reads again every 30 seconds and
   keeps what it holds when a read fails. Below the thread stands the project
   lead: its callsign and state and its conversation in place, found among
-  Backlog's own sessions by its lead role, and in no work row though the
+  Backlog's own sessions by its lead role, else among the project's peers
+  wherever it stands (`projectLeadAmongPeers`), and in no work row though the
   desk's read lists it among the project's sessions; with none standing, a
   composer whose words go through `projectLead`. Nothing on the desk starts,
   wakes or proposes work.
@@ -233,10 +234,12 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   project's live peers (standing, unarchived, not the lead, the conversation
   running, waiting, compacting or idle) against what the last pass saw,
   kept in `backlog.project-lives.json` so a restart reads the same: on a
-  project's first live peer with no lead standing it spawns one `resting`
+  project's first live peer with no lead standing, on Backlog or on any
+  station its peers show it on, it spawns one `resting`
   (core records it resting and never starts its program); on its last
   live peer going it rests an
-  idle lead, and a busy one once it stands idle. No pass revives, prompts or
+  idle lead of its own, and a busy one once it stands idle; a lead moved to
+  another station is that station's to rest. No pass revives, prompts or
   mails a lead, and an archived one is not replaced until the next first
   live peer. The person's `projectLead` (access `user`, his alone) says his
   words as his own turn, reviving a resting lead or opening one when none

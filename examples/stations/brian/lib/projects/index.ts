@@ -160,6 +160,11 @@ export const projectLedBy = (refs: readonly SessionPeerRef[]): string | null => 
 export const projectLeadOf = <S extends { readonly refs?: readonly SessionPeerRef[] }>(sessions: readonly S[], project: string): S | null =>
 	sessions.find((session) => projectLedBy(session.refs ?? []) === project) ?? null;
 
+/** The unarchived session among a project's peers leading it, wherever it
+ *  stands. */
+export const projectLeadAmongPeers = <P extends { readonly archived: boolean; readonly refs: readonly SessionPeerRef[] }>(peers: readonly P[], project: string): P | null =>
+	projectLeadOf(peers.filter((peer) => !peer.archived), project);
+
 export const TICKET_REF_KIND = "ticket";
 
 /** `refs` wearing `project` once, after what they carry. A station lead's

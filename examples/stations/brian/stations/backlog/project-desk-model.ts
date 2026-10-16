@@ -87,7 +87,8 @@ const STANDING_OF_STATUS: Readonly<Record<ConversationStatus, Standing>> = {
 
 const TERMINAL: Standing = { dot: "idle", word: "terminal" }
 
-const standingOf = (peer: DeskPeer): Standing => (peer.status === null ? TERMINAL : STANDING_OF_STATUS[peer.status])
+/** A peer's standing on the desk: its conversation's status, a terminal's own. */
+export const peerStanding = (peer: Pick<DeskPeer, "status">): Standing => (peer.status === null ? TERMINAL : STANDING_OF_STATUS[peer.status])
 
 const RESTING: Standing = { dot: "resting", word: "resting" }
 
@@ -127,7 +128,7 @@ const nameOf = (peer: DeskPeer, ticketTitle: string | null): string | null => {
   return own.length === 0 ? null : own.join(NAME_PARTS)
 }
 
-const workOf = (peer: DeskPeer, ticketTitle: string | null): DeskWork => ({ id: peer.id, name: nameOf(peer, ticketTitle), callsign: peer.callsign, station: peer.station.name, ticket: ticketOfRefs(peer.refs), standing: standingOf(peer) })
+const workOf = (peer: DeskPeer, ticketTitle: string | null): DeskWork => ({ id: peer.id, name: nameOf(peer, ticketTitle), callsign: peer.callsign, station: peer.station.name, ticket: ticketOfRefs(peer.refs), standing: peerStanding(peer) })
 
 const opensOf = (ticket: DeskTicket, onPage: ReadonlySet<string>): TicketOpening => {
   if (onPage.has(ticket.id)) return { kind: "desk" }

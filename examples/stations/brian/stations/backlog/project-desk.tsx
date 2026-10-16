@@ -3,8 +3,8 @@ import { ageOf, Banner, Chip, cx, type DeskProps, EmptyState, FoldedTurn, Icon, 
 
 import { messageOf } from "./lib/errors";
 import { sessionIdOf } from "./lib/lead-slot";
-import { projectLeadOf } from "./lib/projects";
-import { caughtUp, conversationStanding, PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, projectDeskOf, threadOf, withOlder, type ClosedRead, type ClosedRows, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type HeldThread, type Standing, type ThreadPage, type ThreadParty, type ThreadRow, type TicketsRead } from "./project-desk-model";
+import { projectLeadAmongPeers, projectLeadOf } from "./lib/projects";
+import { caughtUp, conversationStanding, peerStanding, PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, projectDeskOf, threadOf, withOlder, type ClosedRead, type ClosedRows, type DeskPeer, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type HeldThread, type Standing, type ThreadPage, type ThreadParty, type ThreadRow, type TicketsRead } from "./project-desk-model";
 import { projectFilterKey, type BacklogDrawLike } from "./presentation";
 import type { PROJECT_LEAD_ACTION } from "./project-lead";
 import type { TicketRead } from "./desk-tickets";
@@ -290,9 +290,11 @@ function ThreadSection({ rows, older, olderStanding, onOlder, stage }: { readonl
 	);
 }
 
-const leadOf = (standing: ReturnType<typeof useStationView>["sessions"], project: string, opened: string | null): Lead | null => {
+const leadOf = (standing: ReturnType<typeof useStationView>["sessions"], peers: readonly DeskPeer[], project: string, opened: string | null): Lead | null => {
 	const session = projectLeadOf(standing, project);
 	if (session !== null) return { kind: "standing", id: session.id, callsign: session.callsign, standing: conversationStanding(session) };
+	const elsewhere = projectLeadAmongPeers(peers, project);
+	if (elsewhere !== null) return { kind: "standing", id: elsewhere.id, callsign: elsewhere.callsign, standing: peerStanding(elsewhere) };
 	return opened === null ? null : { kind: "opening", id: opened };
 };
 
@@ -405,7 +407,7 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 					</dl>
 					<WorkSection work={desk.work} onAskClosed={askClosed} stage={stage} />
 					<ThreadSection rows={rows} older={older} olderStanding={olderStanding} onOlder={() => void readOlder()} stage={stage} />
-					<LeadSection projectName={desk.project.name} lead={leadOf(station.sessions, desk.project.id, opened)} onAsk={askLead} Conversation={Conversation} />
+					<LeadSection projectName={desk.project.name} lead={leadOf(station.sessions, read.kind === "known" ? read.peers : [], desk.project.id, opened)} onAsk={askLead} Conversation={Conversation} />
 				</div>
 			</div>
 		</div>
