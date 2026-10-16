@@ -2408,8 +2408,8 @@ export const startStationHosting = (options: {
     return discoveredNames
   }
 
-  const restarting = new Set<string>()
-  const restartedAfterFailure = new WeakSet<Activation>()
+  const handlingFailure = new Set<Activation>()
+  const restartedAfterFailure = new WeakSet<StationConfig>()
   const versionOf = (activation: Activation): ReadyVersion => Object.freeze({
     versionFingerprint: activation.versionFingerprint,
     activationFingerprint: activation.activationFingerprint,
@@ -2432,10 +2432,10 @@ export const startStationHosting = (options: {
   }
   const restartFrom = async (state: DirectoryState, expected: Activation | undefined, version: ReadyVersion, frame: string | null): Promise<void> => {
     const ready = await evaluatedAgain(state, version)
+    if (frame !== null) restartedAfterFailure.add(ready.config)
     await admitHosting(async () => {
       if (stopped || state.activation !== expected) return
       await publishWorld(undefined, undefined, undefined, undefined, undefined, { state, ready, frame })
-      if (frame !== null && state.activation !== undefined) restartedAfterFailure.add(state.activation)
     })
   }
   const stopAfterFailure = (state: DirectoryState, running: Activation, failure: string): Promise<void> => admitHosting(async () => {
@@ -2451,17 +2451,17 @@ export const startStationHosting = (options: {
     const owner = live.find(({ activation }) => activation.config.id === stationId)
     if (owner === undefined) return false
     const { state, activation } = owner
-    const isSecond = restartedAfterFailure.has(activation)
+    const isSecond = restartedAfterFailure.has(activation.config)
     logLine("error", `[tend] the station "${activation.config.id}" failed with nobody listening; ${isSecond ? "it had been restarted once, so it stays stopped" : "restarting it"}:`, reason)
-    if (stopped || restarting.has(activation.config.id)) return true
-    restarting.add(activation.config.id)
+    if (stopped || handlingFailure.has(activation)) return true
+    handlingFailure.add(activation)
     const failure = messageOf(reason)
     const settled = isSecond
       ? stopAfterFailure(state, activation, failure)
       : restartFrom(state, activation, versionOf(activation), clampDetail(`Restarted after its code failed with nobody listening: ${failure}`, "Restarted after its code failed with nobody listening."))
     settled
       .catch((error: unknown) => { logLine("error", `[tend] the station "${activation.config.id}" could not be ${isSecond ? "stopped" : "restarted"}:`, error) })
-      .finally(() => { restarting.delete(activation.config.id) })
+      .finally(() => { handlingFailure.delete(activation) })
     return true
   }
 

@@ -8705,3 +8705,54 @@ export default defineStation({
     expect(stationsOf(world.writer).find(station => station.id === "dir:chooser")?.conditions).toEqual([{ kind: "reload-failing", detail: expect.stringContaining("carries needs an ssh machine") }])
   })
 })
+
+describe("a station's leaked failure", () => {
+  const SEAM = "tend.test.leaky-restart"
+  const leakingStation = `
+import { defineStation, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+const seam = (globalThis as any)[Symbol.for(${JSON.stringify(SEAM)})]
+export default defineStation({
+  id: "leaky",
+  title: "Leaky",
+  machine: local({ terminal }),
+  loop: {
+    every: "30s",
+    async run() {
+      if (seam.leakOnStart) {
+        seam.leakOnStart = false
+        seam.contain(new Error("The restarted code failed as it started."))
+      }
+    },
+  },
+  actions: {
+    leak: { description: "Leak a failure", input: {}, async run() { seam.contain(new Error("The first failure.")); return {} } },
+  },
+})
+`
+
+  test("a failure the restarted code leaks while its restart is still finishing stops the station", async () => {
+    const seam: { leakOnStart: boolean; contain: (reason: unknown) => boolean } = { leakOnStart: false, contain: () => false }
+    const slots = globalThis as unknown as Record<symbol, unknown>
+    slots[Symbol.for(SEAM)] = seam
+    restores.push(() => { delete slots[Symbol.for(SEAM)] })
+    const { stationsRoot, writer, host } = await openWorld()
+    seam.contain = (reason) => host.containFailure(reason)
+    await writeStationDirectory(stationsRoot, "leaky", leakingStation)
+    await host.tick()
+    await eventually(() => { expect(stationsOf(writer).find((station) => station.id === "leaky")?.conditions).toEqual([]) })
+    seam.leakOnStart = true
+    await host.invokeAction("leaky", "leak", {})
+    await eventually(() => {
+      expect(stationsOf(writer).find((station) => station.id === "leaky")?.conditions).toEqual([
+        { kind: "stopped-after-failure", detail: expect.stringContaining("The restarted code failed as it started.") },
+      ])
+    })
+  })
+})
