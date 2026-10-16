@@ -49,11 +49,16 @@ export interface AttachCommand {
 export interface Terminal {
   readonly id: string
   /** Start detached as an immediately owned, linearly retirable operation. */
-  spawn(launch: Launch): RetirableTerminalSpawn
-  alive(id: TerminalSessionId): Promise<boolean>
-  kill(id: TerminalSessionId): Promise<void>
+  spawn(launch: Launch, environment: LaunchVariables): RetirableTerminalSpawn
+  alive(id: TerminalSessionId, environment: LaunchVariables): Promise<boolean>
+  kill(id: TerminalSessionId, environment: LaunchVariables): Promise<void>
   attach(id: TerminalSessionId): AttachCommand
 }
+
+/** The environment the daemon starts every program in, its PATH read from
+ *  the person's login shell. A terminal runs its own commands in it, so the
+ *  program the first-run check found is the one that runs. */
+export type LaunchVariables = Readonly<Record<string, string>>
 
 /** What a program is handed to declare the additional read roots its
  *  transcript may live under. The daemon captures the declaration once, at a

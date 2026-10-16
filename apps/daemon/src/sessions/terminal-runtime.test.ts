@@ -5,10 +5,11 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
 test("root disposal owns an unaccepted terminal until its real retirement finishes", async () => {
   const runtime = createDaemonRuntime()
-  const terminalRuntime = createTerminalRuntime({ scope: runtime.scope("sessions"), timers: realTimers })
+  const terminalRuntime = createTerminalRuntime({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, scope: runtime.scope("sessions"), timers: realTimers })
   const released = Promise.withResolvers<void>()
   let admission = true
   let living = true
@@ -46,7 +47,7 @@ test("root disposal owns an unaccepted terminal until its real retirement finish
 
 test.each(["accept", "refuse"] as const)("root disposal waits for a committing terminal's %s decision", async decision => {
   const runtime = createDaemonRuntime()
-  const terminalRuntime = createTerminalRuntime({ scope: runtime.scope("sessions"), timers: realTimers })
+  const terminalRuntime = createTerminalRuntime({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, scope: runtime.scope("sessions"), timers: realTimers })
   let living = true
   let retirements = 0
   const terminal: Terminal = {
@@ -78,7 +79,7 @@ test.each(["accept", "refuse"] as const)("root disposal waits for a committing t
 
 test("a terminal that reenters root disposal during acquisition cannot escape custody", async () => {
   const runtime = createDaemonRuntime()
-  const terminalRuntime = createTerminalRuntime({ scope: runtime.scope("services"), timers: realTimers })
+  const terminalRuntime = createTerminalRuntime({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, scope: runtime.scope("services"), timers: realTimers })
   let disposing: Promise<void> | undefined
   let living = false
   const terminal: Terminal = {
@@ -102,7 +103,7 @@ test("a terminal that reenters root disposal during acquisition cannot escape cu
 
 test("explicit retirement closes foreign admission once even when its callback reenters retirement", async () => {
   const runtime = createDaemonRuntime()
-  const terminalRuntime = createTerminalRuntime({ scope: runtime.scope("services"), timers: realTimers })
+  const terminalRuntime = createTerminalRuntime({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, scope: runtime.scope("services"), timers: realTimers })
   const released = Promise.withResolvers<void>()
   let owned!: TerminalSpawn
   let reentered: Promise<void> | undefined
@@ -139,6 +140,7 @@ test("an identity revealed after bounded shutdown is reconciled without reopenin
   const runtime = createDaemonRuntime()
   const scheduled = new Set<() => void>()
   const terminalRuntime = createTerminalRuntime({
+    launchEnvironment: TEST_LAUNCH_ENVIRONMENT,
     scope: runtime.scope("services"),
     timers: {
       setTimeout: callback => { scheduled.add(callback); return callback },
@@ -194,7 +196,7 @@ test("repeated terminal ownership cycles release reservations and detach their d
   }
   try {
     for (let cycle = 0; cycle < 20; cycle++) {
-      const terminalRuntime = createTerminalRuntime({ scope: owner, timers: realTimers, orphanCleanupCapacity: 1 })
+      const terminalRuntime = createTerminalRuntime({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, scope: owner, timers: realTimers, orphanCleanupCapacity: 1 })
       try {
         for (let operation = 0; operation < 10; operation++) {
           const owned = terminalRuntime.start(terminal, { executable: "sh" }, await terminalRuntime.reserve())
@@ -214,7 +216,7 @@ test("repeated terminal ownership cycles release reservations and detach their d
 test("an ordinary stop that shutdown overtakes cuts the adapter calls still waiting at the owner stop bound", async () => {
   const clock = testClock({ startsAt: 0 })
   const runtime = createDaemonRuntime()
-  const terminalRuntime = createTerminalRuntime({ scope: runtime.scope("sessions"), timers: clock.timers })
+  const terminalRuntime = createTerminalRuntime({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, scope: runtime.scope("sessions"), timers: clock.timers })
   const unanswered = Promise.withResolvers<boolean>()
   const call = terminalRuntime.call(() => unanswered.promise)
   void call.catch(() => undefined)
@@ -230,4 +232,26 @@ test("an ordinary stop that shutdown overtakes cuts the adapter calls still wait
   unanswered.resolve(false)
   await stopping
   await disposing
+})
+
+test("a terminal starts in the daemon's launch environment", async () => {
+  const runtime = createDaemonRuntime()
+  const terminalRuntime = createTerminalRuntime({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, scope: runtime.scope("sessions"), timers: realTimers })
+  const environments: Readonly<Record<string, string>>[] = []
+  const terminal: Terminal = {
+    id: "launch-environment",
+    spawn: (_launch, environment) => {
+      environments.push(environment)
+      return { result: Promise.resolve("started"), retire: async () => {} }
+    },
+    kill: async () => {},
+    alive: async () => true,
+    attach: () => ({ argv: ["launch-environment"] }),
+  }
+  const owned = terminalRuntime.start(terminal, { executable: "sh" }, await terminalRuntime.reserve())
+  try {
+    owned.beginCommit(await owned.result)
+    owned.accept()
+    expect(environments).toEqual([TEST_LAUNCH_ENVIRONMENT.variables()])
+  } finally { await terminalRuntime.stop(); await runtime.dispose() }
 })

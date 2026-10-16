@@ -2,6 +2,7 @@
 import type {
   AttachCommand,
   Launch,
+  LaunchVariables,
   RetirableTerminalSpawn,
   Terminal,
   TerminalSessionId,
@@ -35,7 +36,6 @@ type TerminalRuntime = {
     }
   }
   readonly process: {
-    readonly env: Record<string, string | undefined>
     getuid?: () => number
     getBuiltinModule?(name: "node:fs"): {
       readonly constants: {
@@ -73,13 +73,13 @@ const terminalRuntime = globalThis as unknown as TerminalRuntime
 
 const userId = (): number => terminalRuntime.process.getuid?.() ?? 0
 
-/** Bun-backed runner; `environment` lays over the daemon's own. */
+/** Bun-backed runner: every command runs in exactly `environment`. */
 export const makeCommandRunner = (
-  environment: Readonly<Record<string, string>> = {},
+  environment: LaunchVariables,
 ): CommandRunner => ({
   run: async (argv) => {
     const child = terminalRuntime.Bun.spawn([...argv], {
-      env: { ...terminalRuntime.process.env, ...environment },
+      env: { ...environment },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
@@ -249,15 +249,14 @@ const removeSessionWrapper = (
 
 const sessionRemover = (adapter: {
   program: string
-  runner: CommandRunner
   environmentDirectory: string
   steps: (id: string) => { argv: string[]; failure: string }[]
-  isPresent: (id: string) => Promise<boolean>
-}) => async (id: string): Promise<void> => {
+  isPresent: (id: string, runner: CommandRunner) => Promise<boolean>
+}) => async (id: string, runner: CommandRunner): Promise<void> => {
   let cleanupFailure: unknown
   for (const step of adapter.steps(id)) {
     try {
-      const result = await adapter.runner.run(step.argv)
+      const result = await runner.run(step.argv)
       if (result.exitCode !== 0 && cleanupFailure === undefined) {
         cleanupFailure = commandFailure(step.failure, result)
       }
@@ -265,7 +264,7 @@ const sessionRemover = (adapter: {
       if (cleanupFailure === undefined) cleanupFailure = error
     }
   }
-  if (await adapter.isPresent(id)) {
+  if (await adapter.isPresent(id, runner)) {
     if (cleanupFailure !== undefined) throw cleanupFailure
     speakably(`${adapter.program} did not let go of the session "${id}".`)
   }
@@ -455,15 +454,16 @@ export const SHIPPED_TERMINAL_PROGRAMS: Readonly<Record<string, ProgramRequireme
 
 /** The zellij adapter — sessions live in `/tmp/tend-zellij-<uid>`. */
 export const zellij = (options: {
-  runner?: CommandRunner
+  runnerIn?: (environment: LaunchVariables) => CommandRunner
   environmentDirectory?: string
 } = {}): Terminal => {
   const socketEnvironment = { ZELLIJ_SOCKET_DIR: `/tmp/tend-zellij-${userId()}` }
   const environmentDirectory =
     options.environmentDirectory ?? `/tmp/tend-zellij-env-${userId()}`
-  const runner = options.runner ?? makeCommandRunner(socketEnvironment)
+  const runnerIn = (environment: LaunchVariables): CommandRunner =>
+    (options.runnerIn ?? makeCommandRunner)({ ...environment, ...socketEnvironment })
 
-  const listSessions = async (): Promise<Map<string, boolean>> => {
+  const listSessions = async (runner: CommandRunner): Promise<Map<string, boolean>> => {
     const result = await runner.run(["zellij", "list-sessions", "--no-formatting"])
     if (
       result.exitCode === 1 &&
@@ -491,9 +491,9 @@ export const zellij = (options: {
   }
 
   let sharedListing: Promise<Map<string, boolean>> | undefined
-  const listSessionsShared = (): Promise<Map<string, boolean>> => {
+  const listSessionsShared = (runner: CommandRunner): Promise<Map<string, boolean>> => {
     if (sharedListing === undefined) {
-      sharedListing = listSessions().finally(() => {
+      sharedListing = listSessions(runner).finally(() => {
         sharedListing = undefined
       })
     }
@@ -502,19 +502,19 @@ export const zellij = (options: {
 
   const removeSession = sessionRemover({
     program: "zellij",
-    runner,
     environmentDirectory,
     steps: (id) =>
       ["kill-session", "delete-session"].map((action) => ({
         argv: ["zellij", action, id],
         failure: `zellij could not ${action} "${id}"`,
       })),
-    isPresent: async (id) => (await listSessions()).has(id),
+    isPresent: async (id, runner) => (await listSessions(runner)).has(id),
   })
 
   return {
     id: "zellij",
-    spawn: (launch) => {
+    spawn: (launch, environment) => {
+      const runner = runnerIn(environment)
       const name = mintSessionName()
       return retirableSpawn(
         name,
@@ -558,11 +558,11 @@ export const zellij = (options: {
             )
           }
         },
-        () => removeSession(name),
+        () => removeSession(name, runner),
       )
     },
-    alive: async (id) => (await listSessionsShared()).get(id) === true,
-    kill: removeSession,
+    alive: async (id, environment) => (await listSessionsShared(runnerIn(environment))).get(id) === true,
+    kill: (id, environment) => removeSession(id, runnerIn(environment)),
     attach: (id): AttachCommand => ({
       argv: ["zellij", "attach", id],
       env: socketEnvironment,
@@ -573,16 +573,16 @@ export const zellij = (options: {
 
 /** The tmux adapter — sessions live on the `tend-<uid>` socket. */
 export const tmux = (options: {
-  runner?: CommandRunner
+  runnerIn?: (environment: LaunchVariables) => CommandRunner
   environmentDirectory?: string
 } = {}): Terminal => {
   const socketName = `tend-${userId()}`
   const environmentDirectory =
     options.environmentDirectory ?? `/tmp/tend-tmux-env-${userId()}`
-  const runner = options.runner ?? makeCommandRunner()
+  const runnerIn = options.runnerIn ?? makeCommandRunner
   const tmuxArgv = (...rest: string[]): string[] => ["tmux", "-L", socketName, ...rest]
 
-  const alive = async (id: TerminalSessionId): Promise<boolean> => {
+  const present = async (id: TerminalSessionId, runner: CommandRunner): Promise<boolean> => {
     const result = await runner.run(tmuxArgv("has-session", "-t", `=${id}`))
     if (result.exitCode === 0) return true
     if (result.exitCode === 1) return false
@@ -591,7 +591,6 @@ export const tmux = (options: {
 
   const removeSession = sessionRemover({
     program: "tmux",
-    runner,
     environmentDirectory,
     steps: (id) => [
       {
@@ -599,18 +598,19 @@ export const tmux = (options: {
         failure: `tmux could not kill the session "${id}"`,
       },
     ],
-    isPresent: alive,
+    isPresent: present,
   })
 
   return {
     id: "tmux",
-    spawn: (launch) => {
+    spawn: (launch, environment) => {
+      const runner = runnerIn(environment)
       const name = mintSessionName()
       return retirableSpawn(
         name,
         async () => {
           const failAfterCleanup = async (failure: unknown): Promise<never> => {
-            await removeSession(name)
+            await removeSession(name, runner)
             throw failure
           }
           const wrapper = createLaunchWrapper(
@@ -644,11 +644,11 @@ export const tmux = (options: {
             )
           }
         },
-        () => removeSession(name),
+        () => removeSession(name, runner),
       )
     },
-    alive,
-    kill: removeSession,
+    alive: (id, environment) => present(id, runnerIn(environment)),
+    kill: (id, environment) => removeSession(id, runnerIn(environment)),
     attach: (id): AttachCommand => ({
       argv: tmuxArgv("attach-session", "-t", `=${id}`),
     }),

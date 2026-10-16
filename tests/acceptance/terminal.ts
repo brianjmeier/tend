@@ -43,7 +43,7 @@ export const acceptanceTerminal = (options: { home: string }): Terminal => {
 export const stopEveryProcess = async (home: string, timers: ProcessTimers): Promise<void> => {
   const terminal = acceptanceTerminal({ home })
   const directory = join(home, "terminals")
-  if (existsSync(directory)) for (const file of readdirSync(directory).filter((name) => name.endsWith(".json"))) await terminal.kill(basename(file, ".json"))
+  if (existsSync(directory)) for (const file of readdirSync(directory).filter((name) => name.endsWith(".json"))) await terminal.kill(basename(file, ".json"), {})
   const conversations = join(home, "conversations")
   if (existsSync(conversations)) for (const file of readdirSync(conversations).filter((name) => name.endsWith(".json"))) {
     const entry = registeredProcess(home, "conversations", basename(file, ".json"))

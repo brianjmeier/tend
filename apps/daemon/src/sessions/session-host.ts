@@ -654,6 +654,7 @@ export const createSessionHost = (options: {
     scope,
     beforeDrain: () => polling.close(),
     timers,
+    launchEnvironment: options.launchEnvironment,
     orphanCleanupCapacity: options.orphanCleanupCapacity,
     orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
     report,
@@ -695,7 +696,8 @@ export const createSessionHost = (options: {
     options.programAdapterBinDirectory === undefined
       ? undefined
       : createProgramAdapterPathPolicy(options.programAdapterBinDirectory)
-  const launchPath = (): string | undefined => options.launchEnvironment.variables().PATH
+  const launchVariables = options.launchEnvironment.variables
+  const launchPath = (): string | undefined => launchVariables().PATH
 
   const assertProcessAdmissionOpen = (): void => {
     if (!scope.accepting) throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
@@ -2586,7 +2588,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (found.session.terminalSessionId !== null) {
       await throughAdapter(
         found.stationId,
-        () => adapter.kill(found.session.terminalSessionId!),
+        () => adapter.kill(found.session.terminalSessionId!, launchVariables()),
         { lease },
       )
     }
@@ -2852,7 +2854,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       if (adapter !== undefined && terminalSessionId !== null) {
         await throughAdapter(
           found.stationId,
-          () => adapter.kill(terminalSessionId),
+          () => adapter.kill(terminalSessionId, launchVariables()),
           {
             lease,
             compensate: async () => markTerminalDead(id, terminalSessionId),
@@ -3464,7 +3466,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         }
         try {
           const alive = await terminalRuntime.call(() =>
-            adapter.alive(session.terminalSessionId!),
+            adapter.alive(session.terminalSessionId!, launchVariables()),
           )
           return { stationId, session, sawAdapter: true, alive } as const
         } catch (error) {

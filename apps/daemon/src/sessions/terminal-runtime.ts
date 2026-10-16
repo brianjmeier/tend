@@ -1,5 +1,6 @@
 import type { Launch, RetirableTerminalSpawn, Terminal } from "../../../../packages/tend/src/index"
 import type { Timers } from "../runtime/timers"
+import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { withDeadline } from "../runtime/deadline"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
@@ -26,6 +27,7 @@ export const createTerminalRuntime = (options: {
   scope: DaemonScope
   beforeDrain?: () => Promise<void>
   timers: Timers
+  launchEnvironment: LaunchEnvironment
   orphanCleanupCapacity?: number
   orphanCleanupMaxAttempts?: number
   report?: Report
@@ -185,7 +187,7 @@ export const createTerminalRuntime = (options: {
       }
       try {
         await timedAdapterCall(() =>
-          obligation.terminal.kill(obligation.terminalSessionId),
+          obligation.terminal.kill(obligation.terminalSessionId, options.launchEnvironment.variables()),
         )
         removeOrphanCleanup(obligation)
       } catch (error) {
@@ -387,7 +389,7 @@ export const createTerminalRuntime = (options: {
       owned = ownTerminalSpawn(
         operationScope,
         terminal,
-        terminal.spawn(launch),
+        terminal.spawn(launch, options.launchEnvironment.variables()),
         releaseCleanupCapacity,
       )
       acquisition.resolve(owned)

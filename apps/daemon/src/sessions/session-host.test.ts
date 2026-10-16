@@ -91,13 +91,15 @@ const bareStation = (id: string): StationRecord => ({
 const fakeTerminal = (id = "fake") => {
   const spawns: Launch[] = []
   const kills: string[] = []
+  const launchPaths: string[] = []
   const living = new Set<string>()
   let spawnFailure: string | undefined
   let aliveFailure: string | undefined
   let counter = 0
   const terminal: Terminal = {
     id,
-    spawn: (launch) => {
+    spawn: (launch, environment) => {
+      launchPaths.push(`spawn ${environment.PATH}`)
       if (spawnFailure !== undefined) {
         return fakeTerminalSpawn(Promise.reject(new Error(spawnFailure)))
       }
@@ -110,11 +112,13 @@ const fakeTerminal = (id = "fake") => {
         living.delete(terminalSessionId)
       })
     },
-    alive: async (sessionId) => {
+    alive: async (sessionId, environment) => {
+      launchPaths.push(`alive ${environment.PATH}`)
       if (aliveFailure !== undefined) throw new Error(aliveFailure)
       return living.has(sessionId)
     },
-    kill: async (sessionId) => {
+    kill: async (sessionId, environment) => {
+      launchPaths.push(`kill ${environment.PATH}`)
       kills.push(sessionId)
       living.delete(sessionId)
     },
@@ -124,6 +128,7 @@ const fakeTerminal = (id = "fake") => {
     terminal,
     spawns,
     kills,
+    launchPaths,
     living,
     failSpawns: (message?: string) => {
       spawnFailure = message
@@ -1473,12 +1478,12 @@ describe("spawn", () => {
     const originalSpawn = fake.terminal.spawn.bind(fake.terminal)
     let token = ""
     let starting: StartingAgentIdentity | undefined
-    fake.terminal.spawn = (launch) => {
+    fake.terminal.spawn = (launch, environment) => {
       token = launch.env!.TEND_SESSION_TOKEN!
       expect(host.resolveAgent(token)).toBeUndefined()
       starting = host.resolveStartingAgent(token)
       expect(starting).toMatchObject({ stationId: "workers" })
-      return originalSpawn(launch)
+      return originalSpawn(launch, environment)
     }
 
     const { id } = await host.verbsFor("workers").spawn({
@@ -1523,7 +1528,7 @@ describe("spawn", () => {
     const { writer, host, fake } = await openWorld()
     let token = ""
     let starting: StartingAgentIdentity | undefined
-    fake.terminal.spawn = (launch) => {
+    fake.terminal.spawn = (launch, environment) => {
       token = launch.env!.TEND_SESSION_TOKEN!
       starting = host.resolveStartingAgent(token)
       return fakeTerminalSpawn(Promise.reject(new Error("spawn refused")))
@@ -1565,10 +1570,10 @@ describe("spawn", () => {
     const originalSpawn = fake.terminal.spawn.bind(fake.terminal)
     let token = ""
     let starting: StartingAgentIdentity | undefined
-    fake.terminal.spawn = (launch) => {
+    fake.terminal.spawn = (launch, environment) => {
       token = launch.env!.TEND_SESSION_TOKEN!
       starting = host.resolveStartingAgent(token)
-      return originalSpawn(launch)
+      return originalSpawn(launch, environment)
     }
 
     await expect(
@@ -2037,6 +2042,23 @@ describe("revive", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("the terminal starts, polls and clears a session on the daemon's launch PATH", async () => {
+    const { writer, host, fake } = await openWorld({ launchPath: "/launch/bin:/usr/bin" })
+    const verbs = host.verbsFor("workers")
+    const { id } = await verbs.spawn({ displayName: "X", launch: { executable: "/bin/zsh" } })
+    fake.living.clear()
+    await host.pollOnce()
+    await verbs.revive(id, { then: "continue" })
+
+    expect(fake.launchPaths).toEqual([
+      "spawn /launch/bin:/usr/bin",
+      "alive /launch/bin:/usr/bin",
+      "kill /launch/bin:/usr/bin",
+      "spawn /launch/bin:/usr/bin",
+    ])
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a revive expecting an input revision runs only while that revision stands, and refuses a malformed one", async () => {
     const { writer, host, fake } = await openWorld()
     const verbs = host.verbsFor("workers")
@@ -2070,13 +2092,13 @@ describe("revive", () => {
     const originalSpawn = fake.terminal.spawn.bind(fake.terminal)
     let token = ""
     let starting: StartingAgentIdentity | undefined
-    fake.terminal.spawn = (launch) => {
+    fake.terminal.spawn = (launch, environment) => {
       token = launch.env!.TEND_SESSION_TOKEN!
       expect(token).not.toBe(previousToken)
       expect(host.resolveAgent(token)).toBeUndefined()
       starting = host.resolveStartingAgent(token)
       expect(starting).toMatchObject({ sessionId: id, stationId: "workers" })
-      return originalSpawn(launch)
+      return originalSpawn(launch, environment)
     }
 
     await verbs.revive(id, { then: "continue" })
@@ -2139,9 +2161,9 @@ describe("the alive poll", () => {
       if (fromPlanner) plannerActive -= 1
       return true
     }
-    ;(workers.terminal as { alive: (id: string) => Promise<boolean> }).alive =
+    ;(workers.terminal as Pick<Terminal, "alive">).alive =
       blockAlive(false)
-    ;(planner.terminal as { alive: (id: string) => Promise<boolean> }).alive =
+    ;(planner.terminal as Pick<Terminal, "alive">).alive =
       blockAlive(true)
 
     const polling = host.pollOnce()
@@ -2255,7 +2277,7 @@ describe("the alive poll", () => {
     let active = 0
     let maximumActive = 0
     const releases: Array<() => void> = []
-    ;(fake.terminal as { alive: (id: string) => Promise<boolean> }).alive =
+    ;(fake.terminal as Pick<Terminal, "alive">).alive =
       async () => {
         active += 1
         maximumActive = Math.max(maximumActive, active)
@@ -2290,7 +2312,7 @@ describe("the alive poll", () => {
     const started = new Promise<void>((resolve) => {
       entered = resolve
     })
-    ;(fake.terminal as { alive: (id: string) => Promise<boolean> }).alive =
+    ;(fake.terminal as Pick<Terminal, "alive">).alive =
       async () => {
         entered()
         await new Promise<void>((resolve) => {
@@ -2330,7 +2352,7 @@ describe("the alive poll", () => {
     await verbs.spawn({ displayName: "First", launch: { executable: "sh" } })
     await verbs.spawn({ displayName: "Second", launch: { executable: "sh" } })
     const reject = new Map<string, (error: Error) => void>()
-    ;(fake.terminal as { alive: (id: string) => Promise<boolean> }).alive =
+    ;(fake.terminal as Pick<Terminal, "alive">).alive =
       (id) =>
         new Promise<boolean>((_resolve, rejectAlive) => {
           reject.set(id, rejectAlive)
@@ -2624,12 +2646,13 @@ describe("the agent's direct self reach", () => {
       release = resolve
     })
     const originalKill = fake.terminal.kill.bind(fake.terminal)
-    ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill = async (
+    ;(fake.terminal as Pick<Terminal, "kill">).kill = async (
       terminalId,
+      environment,
     ) => {
       entered()
       await gate
-      await originalKill(terminalId)
+      await originalKill(terminalId, environment)
     }
 
     const archive = host.agentVerbs(identity.sessionId, token).archive()
@@ -3307,14 +3330,15 @@ describe("the arc-B review pins", () => {
     })
     const original = fake.terminal.kill.bind(fake.terminal)
     let firstKill = true
-    ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill = async (
+    ;(fake.terminal as Pick<Terminal, "kill">).kill = async (
       terminalId,
+      environment,
     ) => {
       if (firstKill) {
         firstKill = false
         await gated
       }
-      return original(terminalId)
+      return original(terminalId, environment)
     }
     const archive = host.verbsFor("workers").archive(id)
     await Bun.sleep(10)
@@ -3426,14 +3450,12 @@ describe("the arc-B review pins", () => {
     const started = new Promise<void>((resolve) => {
       bothEntered = resolve
     })
-    ;(fake.terminal as {
-      spawn: (launch: Launch) => RetirableTerminalSpawn
-    }).spawn = (launch) =>
+    ;(fake.terminal as Pick<Terminal, "spawn">).spawn = (launch, environment) =>
       gatedTerminalSpawn((async () => {
         entered += 1
         if (entered === 2) bothEntered()
         await gate
-      })(), () => originalSpawn(launch))
+      })(), () => originalSpawn(launch, environment))
 
     const first = host.verbsFor("workers").revive(id, { then: "continue" })
     const second = host.verbsFor("workers").revive(id, { then: "continue" })
@@ -3469,15 +3491,16 @@ describe("the arc-B review pins", () => {
     })
     const originalKill = fake.terminal.kill.bind(fake.terminal)
     let firstKill = true
-    ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill = async (
+    ;(fake.terminal as Pick<Terminal, "kill">).kill = async (
       terminalId,
+      environment,
     ) => {
       if (firstKill) {
         firstKill = false
         entered()
         await gate
       }
-      await originalKill(terminalId)
+      await originalKill(terminalId, environment)
     }
 
     const losing = host.verbsFor("workers").archive(id)
@@ -3508,12 +3531,13 @@ describe("the arc-B review pins", () => {
       release = resolve
     })
     const originalKill = fake.terminal.kill.bind(fake.terminal)
-    ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill = async (
+    ;(fake.terminal as Pick<Terminal, "kill">).kill = async (
       terminalId,
+      environment,
     ) => {
       entered()
       await gate
-      await originalKill(terminalId)
+      await originalKill(terminalId, environment)
     }
     let revoked = false
     const tend = makeTendHandle({ running: STATION_CLOSURE,
@@ -3548,10 +3572,8 @@ describe("the arc-B review pins", () => {
       release = resolve
     })
     const original = fake.terminal.spawn.bind(fake.terminal)
-    ;(fake.terminal as {
-      spawn: (launch: Launch) => RetirableTerminalSpawn
-    }).spawn = (launch) =>
-      gatedTerminalSpawn(gated, () => original(launch))
+    ;(fake.terminal as Pick<Terminal, "spawn">).spawn = (launch, environment) =>
+      gatedTerminalSpawn(gated, () => original(launch, environment))
     const revive = host.verbsFor("workers").revive(id, { then: "continue" })
     await Bun.sleep(10)
     await host.userVerbs().archive(id)
@@ -3598,17 +3620,15 @@ describe("the arc-C review pins — CAS width", () => {
       releaseAlive = resolve
     })
     const originalAlive = fake.terminal.alive.bind(fake.terminal)
-    ;(fake.terminal as {
-      alive: (id: string) => Promise<boolean>
-    }).alive = async (terminalId) => {
+    ;(fake.terminal as Pick<Terminal, "alive">).alive = async (terminalId, environment) => {
       await aliveGate
-      return originalAlive(terminalId)
+      return originalAlive(terminalId, environment)
     }
     const poll = host.pollOnce()
     const originalKill = fake.terminal.kill.bind(fake.terminal)
-    ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill =
-      async (terminalId) => {
-        await originalKill(terminalId)
+    ;(fake.terminal as Pick<Terminal, "kill">).kill =
+      async (terminalId, environment) => {
+        await originalKill(terminalId, environment)
         releaseAlive()
         await poll
       }
@@ -3688,9 +3708,7 @@ describe("the arc-C review pins — CAS width", () => {
       sessionVerbs: (lease) => host.verbsFor("workers", lease),
       revoked: () => revoked,
     })
-    ;(fake.terminal as {
-      spawn: (launch: Launch) => RetirableTerminalSpawn
-    }).spawn = () => {
+    ;(fake.terminal as Pick<Terminal, "spawn">).spawn = () => {
         revoked = true
         return fakeTerminalSpawn(
           Promise.reject(new Error("zellij 0.39 is too old for this layout")),
@@ -4638,10 +4656,10 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const killGate = new Promise<void>((resolve) => {
       releaseKill = resolve
     })
-    fake.terminal.kill = async (terminalSessionId) => {
+    fake.terminal.kill = async (terminalSessionId, environment) => {
       noteKillStarted()
       await killGate
-      await originalKill(terminalSessionId)
+      await originalKill(terminalSessionId, environment)
     }
 
     const reviving = host.verbsFor("workers").revive(id, { then: "continue" })

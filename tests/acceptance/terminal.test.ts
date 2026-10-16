@@ -144,15 +144,15 @@ test("a daemon restart reconnects to the exact private child receipt", async () 
   try {
     owner = await startPrivateProcessOwner(home, runtime.executable, hostProcessTimers, { kind: "ordinary" })
     const first = acceptanceTerminal({ home })
-    const session = await first.spawn({ executable: "/bin/sleep", args: ["60"], cwd: root, env: { PATH: "/usr/bin:/bin", HOME: root } }).result
+    const session = await first.spawn({ executable: "/bin/sleep", args: ["60"], cwd: root, env: { PATH: "/usr/bin:/bin", HOME: root } }, {}).result
     const registration = registeredProcess(home, "terminals", session)
     expect(registration?.receipt).toMatch(/^[0-9a-f-]{36}$/)
     const restarted = acceptanceTerminal({ home })
-    expect(await restarted.alive(session)).toBe(true)
+    expect(await restarted.alive(session, {})).toBe(true)
     await expect(privateProcesses(home, hostProcessTimers).kill(session, "00000000-0000-0000-0000-000000000000")).rejects.toThrow("receipt")
-    expect(await restarted.alive(session)).toBe(true)
-    await restarted.kill(session)
-    expect(await restarted.alive(session)).toBe(false)
+    expect(await restarted.alive(session, {})).toBe(true)
+    await restarted.kill(session, {})
+    expect(await restarted.alive(session, {})).toBe(false)
   } finally {
     if (owner !== null) await owner.stop()
     await rm(root, { recursive: true, force: true })
@@ -169,12 +169,12 @@ test("a reused registration PID never becomes signalling authority", async () =>
   const sentinel = Bun.spawn(["/bin/sleep", "60"], { cwd: root, env: { HOME: root, PATH: "/usr/bin:/bin" }, detached: true, stdin: "ignore", stdout: "ignore", stderr: "ignore" })
   try {
     const terminal = acceptanceTerminal({ home })
-    const session = await terminal.spawn({ executable: "/bin/sleep", args: ["60"], cwd: root, env: { PATH: "/usr/bin:/bin", HOME: root } }).result
+    const session = await terminal.spawn({ executable: "/bin/sleep", args: ["60"], cwd: root, env: { PATH: "/usr/bin:/bin", HOME: root } }, {}).result
     const receipt = registeredProcess(home, "terminals", session)?.receipt
     expect(typeof receipt).toBe("string")
     registerProcess(home, "terminals", session, { pid: sentinel.pid, receipt })
-    await terminal.kill(session)
-    expect(await terminal.alive(session)).toBe(false)
+    await terminal.kill(session, {})
+    expect(await terminal.alive(session, {})).toBe(false)
     expect(alive(sentinel.pid)).toBe(true)
   } finally {
     await owner.stop()
@@ -195,19 +195,19 @@ test("missing or substituted control socket refuses cleanup until the owned sock
   const held = `${socket}.held`
   try {
     const terminal = acceptanceTerminal({ home })
-    const session = await terminal.spawn({ executable: "/bin/sleep", args: ["60"], cwd: root, env: { PATH: "/usr/bin:/bin", HOME: root } }).result
+    const session = await terminal.spawn({ executable: "/bin/sleep", args: ["60"], cwd: root, env: { PATH: "/usr/bin:/bin", HOME: root } }, {}).result
     await rename(socket, held)
     try {
-      await expect(terminal.kill(session)).rejects.toThrow("ownership cannot be proven")
+      await expect(terminal.kill(session, {})).rejects.toThrow("ownership cannot be proven")
       await symlink(held, socket)
-      await expect(terminal.kill(session)).rejects.toThrow("socket")
+      await expect(terminal.kill(session, {})).rejects.toThrow("socket")
     } finally {
       await unlink(socket).catch((error) => { if (error.code !== "ENOENT") throw error })
       await rename(held, socket)
     }
-    expect(await terminal.alive(session)).toBe(true)
-    await terminal.kill(session)
-    expect(await terminal.alive(session)).toBe(false)
+    expect(await terminal.alive(session, {})).toBe(true)
+    await terminal.kill(session, {})
+    expect(await terminal.alive(session, {})).toBe(false)
   } finally {
     await owner.stop()
     await rm(root, { recursive: true, force: true })
@@ -227,7 +227,7 @@ test("the private owner joins a descendant that ignores termination", async () =
     const shell = `trap '' TERM; echo $$ > ${JSON.stringify(ready)}; exec /bin/sleep 60`
     const program = `const child=Bun.spawn(["/bin/sh","-c",${JSON.stringify(shell)}],{stdin:"ignore",stdout:"ignore",stderr:"ignore"});await child.exited`
     const terminal = acceptanceTerminal({ home })
-    const session = await terminal.spawn({ executable: runtime.executable, args: ["-e", program], cwd: root, env: { PATH: runtime.path, HOME: root } }).result
+    const session = await terminal.spawn({ executable: runtime.executable, args: ["-e", program], cwd: root, env: { PATH: runtime.path, HOME: root } }, {}).result
     if (!existsSync(ready)) await new Promise<void>((resolve, reject) => {
       let settled = false, next: unknown
       const deadline = realTimers.setTimeout(() => finish(new Error("The guarded descendant did not publish its PID.")), 3000)
@@ -250,9 +250,9 @@ test("the private owner joins a descendant that ignores termination", async () =
     })
     const nested = Number((await readFile(ready, "utf8")).trim())
     expect(alive(nested)).toBe(true)
-    await terminal.kill(session)
+    await terminal.kill(session, {})
     expect(alive(nested)).toBe(false)
-    expect(await terminal.alive(session)).toBe(false)
+    expect(await terminal.alive(session, {})).toBe(false)
     complete = true
   } finally {
     let stopped = false
@@ -275,7 +275,7 @@ test("supervisor crash closes the guardian's control pipe and refuses later PID 
   let joined = false
   try {
     const terminal = acceptanceTerminal({ home })
-    const session = await terminal.spawn({ executable: "/bin/sleep", args: ["60"], cwd: root, env: { HOME: root, PATH: "/usr/bin:/bin" } }).result
+    const session = await terminal.spawn({ executable: "/bin/sleep", args: ["60"], cwd: root, env: { HOME: root, PATH: "/usr/bin:/bin" } }, {}).result
     const pid = registeredProcess(home, "terminals", session)!.pid
     expect(alive(pid)).toBe(true)
     const exits = join(home, "guardian-exits")
@@ -309,7 +309,7 @@ test("supervisor crash closes the guardian's control pipe and refuses later PID 
     await owner.abort()
     await observed
     expect(alive(pid)).toBe(false)
-    await expect(terminal.kill(session)).rejects.toThrow()
+    await expect(terminal.kill(session, {})).rejects.toThrow()
     joined = true
   } finally {
     if (joined) {
@@ -330,7 +330,7 @@ test("a stale registration cannot claim a live unrelated process", async () => {
   const sentinel = Bun.spawn(["/bin/sleep", "60"], { cwd: root, env: { HOME: root, PATH: "/usr/bin:/bin" }, detached: true, stdin: "ignore", stdout: "ignore", stderr: "ignore" })
   try {
     registerProcess(home, "terminals", "foreign", { pid: sentinel.pid, receipt: "not-owned" })
-    await expect(acceptanceTerminal({ home }).alive("foreign")).rejects.toThrow("receipt")
+    await expect(acceptanceTerminal({ home }).alive("foreign", {})).rejects.toThrow("receipt")
     expect(alive(sentinel.pid)).toBe(true)
   } finally {
     sentinel.kill("SIGKILL")

@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import {
   makeCommandRunner,
@@ -43,10 +43,12 @@ const fakeRunner = (
   }
 }
 
+const LAUNCH_VARIABLES = { PATH: "/launch/bin:/usr/bin:/bin" }
+
 const adapterCases = [
   {
     name: "zellij",
-    make: (runner: CommandRunner) => zellij({ runner }),
+    make: (runner: CommandRunner) => zellij({ runnerIn: () => runner }),
     isCreate: (argv: readonly string[]) => argv.includes("--create-background"),
     isCleanup: (argv: readonly string[]) =>
       argv.includes("kill-session") || argv.includes("delete-session"),
@@ -62,7 +64,7 @@ const adapterCases = [
   },
   {
     name: "tmux",
-    make: (runner: CommandRunner) => tmux({ runner }),
+    make: (runner: CommandRunner) => tmux({ runnerIn: () => runner }),
     isCreate: (argv: readonly string[]) => argv.includes("new-session"),
     isCleanup: (argv: readonly string[]) => argv.includes("kill-session"),
     absent: (argv: readonly string[]): Partial<CommandResult> | undefined =>
@@ -75,10 +77,35 @@ const adapterCases = [
   },
 ]
 
+describe("the launch environment", () => {
+  test("each adapter runs its own commands in the environment the daemon hands it", async () => {
+    const seen: Readonly<Record<string, string>>[] = []
+    const runnerIn = (environment: Readonly<Record<string, string>>): CommandRunner => {
+      seen.push(environment)
+      return fakeRunner((argv) => argv.includes("has-session") ? { exitCode: 1 } : undefined).runner
+    }
+
+    await zellij({ runnerIn }).alive("tend-aaa", LAUNCH_VARIABLES)
+    await tmux({ runnerIn }).alive("tend-aaa", LAUNCH_VARIABLES)
+
+    expect(seen).toEqual([
+      { ...LAUNCH_VARIABLES, ZELLIJ_SOCKET_DIR: expect.stringMatching(/^\/tmp\/tend-zellij-\d+$/) },
+      LAUNCH_VARIABLES,
+    ])
+  })
+
+  test("the Bun runner runs a command in exactly the environment it was given", async () => {
+    const result = await makeCommandRunner({ PATH: "/usr/bin:/bin", TEND_ONLY: "this" }).run(["env"])
+
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout.trim().split("\n").sort()).toEqual(["PATH=/usr/bin:/bin", "TEND_ONLY=this"])
+  })
+})
+
 describe.each(adapterCases)("$name retirable spawn contract", (adapterCase) => {
   test("retire before start prevents the create command", async () => {
     const { calls, runner } = fakeRunner(adapterCase.absent)
-    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES)
 
     await operation.retire()
 
@@ -107,7 +134,7 @@ describe.each(adapterCases)("$name retirable spawn contract", (adapterCase) => {
         }
       },
     }
-    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES)
     while (!calls.some(adapterCase.isCreate)) await Bun.sleep(0)
 
     const firstRetirement = operation.retire()
@@ -122,7 +149,7 @@ describe.each(adapterCases)("$name retirable spawn contract", (adapterCase) => {
 
   test("retire after result settlement removes the revealed process", async () => {
     const { calls, runner } = fakeRunner(adapterCase.absent)
-    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES)
 
     const id = await operation.result
     await operation.retire()
@@ -138,7 +165,7 @@ describe.each(adapterCases)("$name retirable spawn contract", (adapterCase) => {
       }
       return adapterCase.absent(argv)
     })
-    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES)
 
     await expect(operation.result).rejects.toThrow(/create rejected/)
     const firstRetirement = operation.retire()
@@ -153,7 +180,7 @@ describe.each(adapterCases)("$name retirable spawn contract", (adapterCase) => {
       if (adapterCase.isCreate(argv)) return undefined
       return adapterCase.stillAlive(argv, revealedId)
     })
-    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES)
     revealedId = await operation.result
 
     await expect(operation.retire()).rejects.toThrow()
@@ -167,7 +194,7 @@ describe.each(adapterCases)("$name retirable spawn contract", (adapterCase) => {
       }
       return adapterCase.absent(argv)
     })
-    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES)
 
     await operation.result
     await expect(operation.retire()).resolves.toBeUndefined()
@@ -178,7 +205,7 @@ describe.each(adapterCases)("$name retirable spawn contract", (adapterCase) => {
       if (adapterCase.isCreate(argv)) return undefined
       return { exitCode: 2, stderr: "permission denied" }
     })
-    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES)
 
     await operation.result
     await expect(operation.retire()).rejects.toThrow(/permission denied/)
@@ -195,7 +222,7 @@ describe.each(adapterCases)("$name retirable spawn contract", (adapterCase) => {
         }
         throw new Error("verification transport failed")
       },
-    }).spawn({ executable: "/bin/sh" })
+    }).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES)
 
     await operation.result
     await expect(operation.retire()).rejects.toThrow(
@@ -208,14 +235,14 @@ describe.each([
   {
     name: "zellij",
     make: (runner: CommandRunner, environmentDirectory: string) =>
-      zellij({ runner, environmentDirectory }),
+      zellij({ runnerIn: () => runner, environmentDirectory }),
     absent: (argv: readonly string[]): Partial<CommandResult> | undefined =>
       argv.includes("list-sessions") ? { stdout: "" } : undefined,
   },
   {
     name: "tmux",
     make: (runner: CommandRunner, environmentDirectory: string) =>
-      tmux({ runner, environmentDirectory }),
+      tmux({ runnerIn: () => runner, environmentDirectory }),
     absent: (argv: readonly string[]): Partial<CommandResult> | undefined =>
       argv.includes("has-session") ? { exitCode: 1 } : undefined,
   },
@@ -230,7 +257,7 @@ describe.each([
 
     try {
       await expect(
-        adapterCase.make(runner, environmentDirectory).kill("../victim"),
+        adapterCase.make(runner, environmentDirectory).kill("../victim", LAUNCH_VARIABLES),
       ).resolves.toBeUndefined()
       expect(await readFile(victim, "utf8")).toBe("untouched")
     } finally {
@@ -249,14 +276,14 @@ describe("zellij", () => {
       join(tmpdir(), "tend-zellij-env-test-"),
     )
     const { calls, runner } = fakeRunner()
-    const terminal = zellij({ runner, environmentDirectory })
+    const terminal = zellij({ runnerIn: () => runner, environmentDirectory })
     const secret = "credential-'line\ntwo"
     const id = await terminal.spawn({
       executable: "/bin/zsh",
       args: ["-lc", "echo hi"],
       cwd: "/tmp/work",
       env: { GH_PAGER: "cat", TEND_SESSION_TOKEN: secret },
-    }).result
+    }, LAUNCH_VARIABLES).result
     expect(id.startsWith("tend-")).toBe(true)
     const [argv] = calls
     expect(argv[0]).toBe("zellij")
@@ -281,14 +308,14 @@ describe("zellij", () => {
       `TEND_SESSION_TOKEN=credential-'"'"'line\ntwo`,
     )
 
-    await terminal.kill(id)
+    await terminal.kill(id, LAUNCH_VARIABLES)
     expect(await Bun.file(wrapperPath).exists()).toBe(false)
     await rmdir(environmentDirectory)
   })
 
   test("a plain launch runs its executable directly", async () => {
     const { calls, runner } = fakeRunner()
-    await zellij({ runner }).spawn({ executable: "/bin/sh" }).result
+    await zellij({ runnerIn: () => runner }).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES).result
     const layout = calls[0][calls[0].indexOf("--layout-string") + 1]
     expect(layout).toContain('command="/bin/sh"')
     expect(layout).not.toContain("/usr/bin/env")
@@ -305,10 +332,10 @@ describe("zellij", () => {
     const { calls, runner } = fakeRunner()
 
     await expect(
-      zellij({ runner, environmentDirectory }).spawn({
+      zellij({ runnerIn: () => runner, environmentDirectory }).spawn({
         executable: "/bin/sh",
         env: { TEND_SESSION_TOKEN: "credential" },
-      }).result,
+      }, LAUNCH_VARIABLES).result,
     ).rejects.toThrow(/owner-held directory/)
 
     expect(calls).toEqual([])
@@ -330,10 +357,10 @@ describe("zellij", () => {
     }
     try {
       await expect(
-        zellij({ runner: fakeRunner().runner, environmentDirectory }).spawn({
+        zellij({ runnerIn: () => fakeRunner().runner, environmentDirectory }).spawn({
           executable: "/bin/sh",
           env: { TEND_SESSION_TOKEN: "credential" },
-        }).result,
+        }, LAUNCH_VARIABLES).result,
       ).rejects.toThrow(/injected fsync failure/)
     } finally {
       fs.fsyncSync = originalFsync
@@ -351,7 +378,7 @@ describe("zellij", () => {
     const secret = "credential"
     let wrapperContainedSecret = false
     const operation = zellij({
-      runner: {
+      runnerIn: (): CommandRunner => ({
         run: async () => {
           const [wrapperName] = await readdir(environmentDirectory)
           wrapperContainedSecret = (
@@ -359,12 +386,12 @@ describe("zellij", () => {
           ).includes(secret)
           throw spawnFailure
         },
-      },
+      }),
       environmentDirectory,
     }).spawn({
       executable: "/bin/sh",
       env: { TEND_SESSION_TOKEN: secret },
-    })
+    }, LAUNCH_VARIABLES)
 
     await expect(operation.result).rejects.toBe(spawnFailure)
     expect(wrapperContainedSecret).toBe(true)
@@ -385,7 +412,7 @@ describe("zellij", () => {
       releaseCleanup = resolve
     })
     const operation = zellij({
-      runner: {
+      runnerIn: (): CommandRunner => ({
         run: async (argv) => {
           if (argv.includes("--create-background")) {
             return { exitCode: 1, stdout: "", stderr: "create rejected" }
@@ -400,12 +427,12 @@ describe("zellij", () => {
           }
           return { exitCode: 0, stdout: "", stderr: "" }
         },
-      },
+      }),
       environmentDirectory,
     }).spawn({
       executable: "/bin/sh",
       env: { TEND_SESSION_TOKEN: "credential" },
-    })
+    }, LAUNCH_VARIABLES)
     const result = operation.result.catch((error: unknown) => error)
 
     await enteredCleanup
@@ -424,7 +451,7 @@ describe("zellij", () => {
       return undefined
     })
     await expect(
-      zellij({ runner }).spawn({ executable: "/bin/sh" }).result,
+      zellij({ runnerIn: () => runner }).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES).result,
     ).rejects.toThrow(/0\.43\.1.*0\.44\.1|0\.44\.1.*0\.43\.1/)
   })
 
@@ -437,7 +464,7 @@ describe("zellij", () => {
       return undefined
     })
     await expect(
-      zellij({ runner }).spawn({ executable: "/bin/sh" }).result,
+      zellij({ runnerIn: () => runner }).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES).result,
     ).rejects.toThrow(/something else broke/)
   })
 
@@ -449,10 +476,10 @@ describe("zellij", () => {
     const { runner } = fakeRunner((argv) =>
       argv.includes("list-sessions") ? { stdout: listing } : undefined,
     )
-    const terminal = zellij({ runner })
-    expect(await terminal.alive("tend-aaa")).toBe(true)
-    expect(await terminal.alive("tend-bbb")).toBe(false)
-    expect(await terminal.alive("tend-ccc")).toBe(false)
+    const terminal = zellij({ runnerIn: () => runner })
+    expect(await terminal.alive("tend-aaa", LAUNCH_VARIABLES)).toBe(true)
+    expect(await terminal.alive("tend-bbb", LAUNCH_VARIABLES)).toBe(false)
+    expect(await terminal.alive("tend-ccc", LAUNCH_VARIABLES)).toBe(false)
   })
 
   test("alive askers that overlap share one listing; a kill asks fresh", async () => {
@@ -460,17 +487,17 @@ describe("zellij", () => {
     const { runner, calls } = fakeRunner((argv) =>
       argv.includes("list-sessions") ? { stdout: answer } : undefined,
     )
-    const terminal = zellij({ runner, environmentDirectory: "/tmp/tend-test-env" })
+    const terminal = zellij({ runnerIn: () => runner, environmentDirectory: "/tmp/tend-test-env" })
     const listings = () => calls.filter((argv) => argv.includes("list-sessions")).length
 
-    expect(await Promise.all([terminal.alive("tend-aaa"), terminal.alive("tend-bbb"), terminal.alive("tend-ccc")])).toEqual([true, true, false])
+    expect(await Promise.all([terminal.alive("tend-aaa", LAUNCH_VARIABLES), terminal.alive("tend-bbb", LAUNCH_VARIABLES), terminal.alive("tend-ccc", LAUNCH_VARIABLES)])).toEqual([true, true, false])
     expect(listings()).toBe(1)
 
     answer = "tend-bbb [Created 2s ago]"
     const listedBeforeKill = listings()
-    await terminal.kill("tend-aaa")
+    await terminal.kill("tend-aaa", LAUNCH_VARIABLES)
     expect(listings()).toBe(listedBeforeKill + 1)
-    expect(await terminal.alive("tend-aaa")).toBe(false)
+    expect(await terminal.alive("tend-aaa", LAUNCH_VARIABLES)).toBe(false)
   })
 
   test("no sessions at all reads as not alive, not as a failure", async () => {
@@ -479,12 +506,12 @@ describe("zellij", () => {
         ? { exitCode: 1, stderr: "No active zellij sessions found." }
         : undefined,
     )
-    expect(await zellij({ runner }).alive("tend-aaa")).toBe(false)
+    expect(await zellij({ runnerIn: () => runner }).alive("tend-aaa", LAUNCH_VARIABLES)).toBe(false)
   })
 
   test("the no-active-sessions proof rejects contradictory extra output", async () => {
     const terminal = zellij({
-      runner: {
+      runnerIn: (): CommandRunner => ({
         run: async (argv) =>
           argv.includes("list-sessions")
             ? {
@@ -493,10 +520,10 @@ describe("zellij", () => {
                 stderr: "No active zellij sessions found.\npermission denied",
               }
             : { exitCode: 0, stdout: "", stderr: "" },
-      },
+      }),
     })
 
-    await expect(terminal.alive("tend-aaa")).rejects.toThrow(
+    await expect(terminal.alive("tend-aaa", LAUNCH_VARIABLES)).rejects.toThrow(
       /could not list sessions/,
     )
   })
@@ -505,7 +532,7 @@ describe("zellij", () => {
     const { calls, runner } = fakeRunner((argv) =>
       argv.includes("list-sessions") ? { stdout: "" } : undefined,
     )
-    await zellij({ runner }).kill("tend-aaa")
+    await zellij({ runnerIn: () => runner }).kill("tend-aaa", LAUNCH_VARIABLES)
     const subcommands = calls.map((argv) => argv[1])
     expect(subcommands).toContain("kill-session")
     expect(subcommands).toContain("delete-session")
@@ -516,7 +543,7 @@ describe("zellij", () => {
       if (argv.includes("list-sessions")) return { stdout: "tend-aaa [Created 2s ago]" }
       return { exitCode: 1, stderr: "refused" }
     })
-    await expect(zellij({ runner }).kill("tend-aaa")).rejects.toThrow(
+    await expect(zellij({ runnerIn: () => runner }).kill("tend-aaa", LAUNCH_VARIABLES)).rejects.toThrow(
       /tend-aaa/,
     )
   })
@@ -533,7 +560,7 @@ describe("zellij", () => {
       }
       return undefined
     })
-    const operation = zellij({ runner }).spawn({ executable: "/bin/sh" })
+    const operation = zellij({ runnerIn: () => runner }).spawn({ executable: "/bin/sh" }, LAUNCH_VARIABLES)
     id = await operation.result
 
     await expect(operation.retire()).rejects.toThrow(/delete denied/)
@@ -558,7 +585,7 @@ describe("tmux", () => {
     const { calls, runner } = fakeRunner((argv) =>
       argv.includes("has-session") ? { exitCode: 1 } : undefined,
     )
-    const terminal = tmux({ runner, environmentDirectory })
+    const terminal = tmux({ runnerIn: () => runner, environmentDirectory })
     const secret = "credential-'line\ntwo"
     try {
       const id = await terminal.spawn({
@@ -569,7 +596,7 @@ describe("tmux", () => {
           GH_PAGER: "pager-credential",
           TEND_SESSION_TOKEN: secret,
         },
-      }).result
+      }, LAUNCH_VARIABLES).result
       expect(id.startsWith("tend-")).toBe(true)
       const [argv] = calls
       expect(argv[0]).toBe("tmux")
@@ -600,7 +627,7 @@ describe("tmux", () => {
       expect(wrapperStat.mode & 0o7777).toBe(0o700)
       expect(wrapperStat.nlink).toBe(1)
 
-      await terminal.kill(id)
+      await terminal.kill(id, LAUNCH_VARIABLES)
       expect(await Bun.file(wrapperPath).exists()).toBe(false)
     } finally {
       await rm(environmentDirectory, { recursive: true, force: true })
@@ -636,7 +663,7 @@ describe("tmux", () => {
     let wrapperContainedSecret = false
     const calls: string[][] = []
     const operation = tmux({
-      runner: {
+      runnerIn: (): CommandRunner => ({
         run: async (argv) => {
           calls.push([...argv])
           if (argv.includes("new-session")) {
@@ -656,12 +683,12 @@ describe("tmux", () => {
             stderr: "",
           }
         },
-      },
+      }),
       environmentDirectory,
     }).spawn({
       executable: "/bin/sh",
       env: { TEND_SESSION_TOKEN: "credential" },
-    })
+    }, LAUNCH_VARIABLES)
 
     try {
       await failureCase.expectFailure(operation.result)
@@ -705,10 +732,10 @@ describe("tmux", () => {
         if (argv.includes("has-session")) return verification
         return undefined
       })
-      const operation = tmux({ runner, environmentDirectory }).spawn({
+      const operation = tmux({ runnerIn: () => runner, environmentDirectory }).spawn({
         executable: "/bin/sh",
         env: { TEND_SESSION_TOKEN: "credential" },
-      })
+      }, LAUNCH_VARIABLES)
 
       try {
         await expect(operation.result).rejects.toThrow(expectedFailure)
@@ -731,10 +758,10 @@ describe("tmux", () => {
     )
     const { calls, runner } = fakeRunner()
     try {
-      await tmux({ runner, environmentDirectory }).spawn({
+      await tmux({ runnerIn: () => runner, environmentDirectory }).spawn({
         executable: "/bin/sh",
         args: ["-c", "echo hi"],
-      }).result
+      }, LAUNCH_VARIABLES).result
       const create = calls.find((argv) => argv.includes("new-session"))!
       expect(create.slice(create.indexOf("--") + 1)).toEqual([
         "/bin/sh",
@@ -758,15 +785,15 @@ describe("tmux", () => {
       if (argv.includes("has-session")) return { exitCode: 0 }
       return undefined
     })
-    const terminal = tmux({ runner, environmentDirectory })
+    const terminal = tmux({ runnerIn: () => runner, environmentDirectory })
     try {
       const id = await terminal.spawn({
         executable: "/bin/sh",
         env: { TEND_SESSION_TOKEN: "credential" },
-      }).result
+      }, LAUNCH_VARIABLES).result
       const wrapperPath = `${environmentDirectory}/${id}.sh`
 
-      await expect(terminal.kill(id)).rejects.toThrow(/kill rejected/)
+      await expect(terminal.kill(id, LAUNCH_VARIABLES)).rejects.toThrow(/kill rejected/)
       expect(await Bun.file(wrapperPath).exists()).toBe(true)
     } finally {
       await rm(environmentDirectory, { recursive: true, force: true })
@@ -779,9 +806,9 @@ describe("tmux", () => {
         ? { exitCode: 0 }
         : { exitCode: 1 },
     )
-    const terminal = tmux({ runner })
-    expect(await terminal.alive("tend-aaa")).toBe(true)
-    expect(await terminal.alive("tend-bbb")).toBe(false)
+    const terminal = tmux({ runnerIn: () => runner })
+    expect(await terminal.alive("tend-aaa", LAUNCH_VARIABLES)).toBe(true)
+    expect(await terminal.alive("tend-bbb", LAUNCH_VARIABLES)).toBe(false)
     expect(calls[0]).toContain("has-session")
   })
 
@@ -797,7 +824,7 @@ describe("tmux", () => {
       }
       return undefined
     })
-    await tmux({ runner }).kill("tend-aaa")
+    await tmux({ runnerIn: () => runner }).kill("tend-aaa", LAUNCH_VARIABLES)
     expect(killed).toBe(true)
   })
 
@@ -809,7 +836,7 @@ describe("tmux", () => {
       if (argv.includes("has-session")) return { exitCode: 1 }
       return undefined
     })
-    await expect(tmux({ runner }).kill("tend-gone")).resolves.toBeUndefined()
+    await expect(tmux({ runnerIn: () => runner }).kill("tend-gone", LAUNCH_VARIABLES)).resolves.toBeUndefined()
   })
 
   test("attach answers the argv the app's PTY runs", () => {
@@ -850,7 +877,7 @@ describe.if(tmuxPresent)("tmux against the real binary", () => {
       },
     }
     const terminal = tmux({
-      runner,
+      runnerIn: () => runner,
       environmentDirectory: join(directory, "wrappers"),
     })
     let id: string | undefined
@@ -892,7 +919,7 @@ describe.if(tmuxPresent)("tmux against the real binary", () => {
           output,
         ],
         env: { PATH: launchPath, TEND_PI_PARENT_PATH: parentPath },
-      }).result
+      }, LAUNCH_VARIABLES).result
 
       const create = calls.find((argv) => argv.includes("new-session"))
       expect(create).toBeDefined()
@@ -919,7 +946,7 @@ describe.if(tmuxPresent)("tmux against the real binary", () => {
       expect(environment).toContain(`PATH=${launchPath}`)
       expect(environment).toContain(`TEND_PI_PARENT_PATH=${parentPath}`)
     } finally {
-      if (id !== undefined) await terminal.kill(id).catch(() => undefined)
+      if (id !== undefined) await terminal.kill(id, LAUNCH_VARIABLES).catch(() => undefined)
       await realRunner
         .run(["tmux", "-L", socketName, "kill-server"])
         .catch(() => undefined)
@@ -927,17 +954,19 @@ describe.if(tmuxPresent)("tmux against the real binary", () => {
     }
   }, 15_000)
 
-  test("spawn → alive → kill → not alive", async () => {
+  test("spawn → alive → kill → not alive, finding tmux on the launch PATH", async () => {
+    if (tmuxPath === null) throw new Error("tmux is unavailable")
+    const launch = { PATH: `${dirname(tmuxPath)}:/usr/bin:/bin` }
     const terminal = tmux()
     const id = await terminal.spawn({
       executable: "/bin/sh",
       args: ["-c", "sleep 30"],
-    }).result
+    }, launch).result
     try {
-      expect(await terminal.alive(id)).toBe(true)
+      expect(await terminal.alive(id, launch)).toBe(true)
     } finally {
-      await terminal.kill(id)
+      await terminal.kill(id, launch)
     }
-    expect(await terminal.alive(id)).toBe(false)
+    expect(await terminal.alive(id, launch)).toBe(false)
   }, 15_000)
 })
