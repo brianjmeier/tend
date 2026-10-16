@@ -9,7 +9,7 @@ import { StationHeldElsewhere } from "../../../protocol/src/station-refusals"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import { openExternalHref } from "../platform/external-links"
 import { shortMachine } from "../sessions/names"
-import { FRAME_WORD, frameBusy } from "./StationPage"
+import { frameBusy, frameWordOf } from "./StationPage"
 import { BUILDER_STATION_ID, builderInstalled, builderStationIdOn, DOCS_HREF } from "./palette-index"
 import { beginNewStation, newStationRequestId, readNewStationRecord, settleNewStation, writeNewStationRecord, type NewStationAttempt } from "./new-station-request"
 import { AgentSettings } from "./AgentSettings"
@@ -99,7 +99,7 @@ export const boardStanding = (
     const busy = frameBusy(boardStation.frame.kind)
     return {
       dot: busy ? "needs" : "broken",
-      word: (FRAME_WORD[boardStation.frame.kind] ?? boardStation.frame.kind).toLowerCase(),
+      word: frameWordOf(boardStation.frame.kind).toLowerCase(),
       ...(busy ? {} : { failure: boardStation.frame.detail }),
     }
   }

@@ -7025,29 +7025,8 @@ export default defineStation({
   settings: { login: setting.text({ title: "Login", default: "me" }) },
 })
 `
-  const briefOf = (prompt: { readonly message: string; readonly voice: PromptVoice }): string => {
-    if (prompt.voice.kind !== "spoken" || prompt.voice.by.kind !== "tend") throw new Error("a repair brief is Tend's words, not the person's")
-    return prompt.message
-  }
-  const recordRepairSpawns = (sessions: SessionHost) => {
-    const spawned: Array<{ stationId: string; displayName: string; executable: string; prompt?: string; cwd?: string }> = []
-    const custody: Pick<ConversationCustody, "spawnInto"> = {
-      spawnInto: async (stationId, input) => {
-        spawned.push({
-          stationId,
-          displayName: input.displayName,
-          executable: input.program.command({ newId: testIds(0), stateDir: "/state" }).executable,
-          ...(input.prompt === undefined ? {} : { prompt: briefOf(input.prompt) }),
-          ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
-        })
-        return { id: `fix-${spawned.length}` }
-      },
-    }
-    sessions.wireConversations(custody as ConversationCustody)
-    return spawned
-  }
 
-  test("a missing required setting refuses evaluation and stands as needs setup", async () => {
+  test("a missing required setting refuses evaluation and stands as needs setup, wearing settings-refused rather than a build failure", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     await writeStationDirectory(
       stationsRoot,
@@ -7059,10 +7038,10 @@ export default defineStation({
     const refusal =
       'The setting "login" of "alpha" is not set — enter it in Settings › Stations or in alpha/settings.json.'
     expect(stationsOf(writer)[0].id).toBe("dir:alpha")
-    expect(stationsOf(writer)[0].conditions[0]).toEqual({
-      kind: "reload-failing",
+    expect(stationsOf(writer)[0].conditions).toEqual([{
+      kind: "settings-refused",
       detail: refusal,
-    })
+    }])
     expect(host.stations()).toEqual([
       {
         name: "alpha",
@@ -7099,7 +7078,7 @@ export default defineStation({
   })
 
   test("a normal reload publishes the replacement settings schema immediately", async () => {
-    const { stationsRoot, host } = await openWorld()
+    const { stationsRoot, host, writer } = await openWorld()
     await writeStationDirectory(
       stationsRoot,
       "alpha",
@@ -7127,6 +7106,7 @@ export default defineStation({
       token: { kind: "text", title: "Access token" },
     })
     expect(host.stations()[0]?.needsSetup).toContain('The setting "token"')
+    expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "settings-refused", detail: expect.stringContaining('The setting "token"') }])
   })
 
   test("machineOf chooses the ssh machine the settings name", async () => {

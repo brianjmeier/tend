@@ -152,6 +152,7 @@ describe("frameOf", () => {
       "building",
       "reconnecting",
       "reload-failing",
+      "settings-refused",
       "unpinned-activation",
       "program-missing",
       "adapter-failing",

@@ -43,7 +43,7 @@ import type {
 import type { ConversationProgressEvent } from "./conversation-wire"
 import type { SessionFileReading, SessionFileStamp, SessionFolderListing } from "./session-files"
 import type { SessionRevealed } from "./session-reveal"
-import type { AgentWait, MemoryHold, TurnEnd, ConversationAsk, ConversationInterruption, ConversationStatus, FrameKind, WireSessionRef } from "./wire-vocabulary"
+import type { AgentWait, MemoryHold, TurnEnd, ConversationAsk, ConversationInterruption, ConversationStatus, FrameKind, MachineFrameKind, WireSessionRef } from "./wire-vocabulary"
 
 
 export interface TendSettings {
@@ -172,7 +172,7 @@ export interface TendStationAction {
   readonly takesInput: boolean
 }
 
-export type TendFrameKind = FrameKind | "machine-unreachable" | "machine-sign-in"
+export type TendFrameKind = FrameKind | MachineFrameKind
 
 export interface TendBoardFrame {
   readonly kind: TendFrameKind

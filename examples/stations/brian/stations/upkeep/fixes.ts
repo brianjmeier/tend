@@ -1,9 +1,9 @@
-import type { StationHealth, StationHealthListing } from "tend"
+import { FRAME_KINDS, frameTraitOf, type StationHealth, type StationHealthListing } from "tend"
 
+import { isOpen, type FixPhase } from "./fix-phase"
 import { isInstant, isRecord, isString } from "./lib/decode"
 import { engineFor } from "./lib/rules-engine/table"
 
-export type FixPhase = "fixing" | "waiting" | "watching" | "healthy" | "failed-again" | "needs-you" | "let-go"
 
 export type Failure = { kind: string; detail: string; stack: readonly string[] }
 
@@ -35,16 +35,10 @@ export const EMPTY_BOOK: FixBook = { next: 1, fixes: [] }
 
 export const FIX_HOLD_MS = 10 * 60 * 1000
 
-export const FAILURE_KINDS: readonly string[] = Object.freeze(["stopped-after-failure", "restarted-after-failure", "reload-failing", "loop-failing", "arrival-failing"])
-
-export const CLOSED_PHASES: readonly FixPhase[] = ["healthy", "let-go"]
-
-export const isOpen = (fix: Fix): boolean => !CLOSED_PHASES.includes(fix.phase)
-
+const CODE_FAILURES: readonly string[] = FRAME_KINDS.filter((kind) => frameTraitOf(kind)?.failure === "code")
 
 export const failureOf = (station: StationHealth): Failure | null => {
-  const ranked = FAILURE_KINDS.flatMap((kind) => station.conditions.filter((condition) => condition.kind === kind))
-  const first = ranked[0]
+  const first = CODE_FAILURES.flatMap((kind) => station.conditions.filter((condition) => condition.kind === kind))[0]
   return first === undefined ? null : { kind: first.kind, detail: first.detail, stack: station.stack }
 }
 

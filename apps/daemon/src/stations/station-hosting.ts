@@ -129,7 +129,7 @@ import type {
   AdapterRegistryUpdate,
   PreparedAdapterRegistry,
 } from "../sessions/session-host"
-import { TEND_BUILD_ID, isRecord, isStationId, isVersionFingerprint, type CarryFrameKind, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { FRAME_TRAITS, TEND_BUILD_ID, isRecord, isStationId, isVersionFingerprint, type CarryFrameKind, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 import { LOCAL_CARRIES_REFUSAL } from "../../../../packages/tend/src/station-admission"
 import { CREDENTIAL_CANNOT_REACH, stationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { report } from "../runtime/report"
@@ -141,6 +141,7 @@ const PROGRAM_CHECK_JOIN_MS = OWNER_STOP_BOUND_MS
 const RECONCILER_KINDS: readonly FrameKind[] = [
   "duplicate-id",
   "reload-failing",
+  "settings-refused",
   "station-unavailable",
   "unpinned-activation",
   "building",
@@ -1738,6 +1739,7 @@ export const startStationHosting = (options: {
       const failedCurrent = state.discoveryFailed ?? (
         state.failed?.fingerprint === current?.activation ? state.failed : undefined
       )
+      const failedKind: FrameKind = failedCurrent !== undefined && isSettingsRefusal(failedCurrent.message) ? "settings-refused" : "reload-failing"
       const willRun = willRunOf(state)
       const claimId = claimIdOf(state)
       const colliding = contested(claims, claimId)
@@ -1794,7 +1796,7 @@ export const startStationHosting = (options: {
               id,
               title: state.owner === undefined ? state.name : id,
               conditions: [
-                { kind: "reload-failing", detail: failedCurrent.message },
+                { kind: failedKind, detail: failedCurrent.message },
               ],
               real: false,
               hasLoop: false,
@@ -1822,7 +1824,7 @@ export const startStationHosting = (options: {
         (state.activation !== undefined || state.restored !== undefined)
       ) {
         conditions.push({
-          kind: "reload-failing",
+          kind: failedKind,
           detail: failedCurrent.message,
         })
       }
@@ -1844,7 +1846,7 @@ export const startStationHosting = (options: {
         })
       }
       const activationFailure = ready === undefined ? standingActivationFailure(state) : undefined
-      if (activationFailure !== undefined && !conditions.some(condition => condition.kind === "reload-failing")) {
+      if (activationFailure !== undefined && !conditions.some(condition => condition.kind === failedKind)) {
         conditions.push({ kind: "reload-failing", detail: activationFailure })
       }
       if (colliding) {
@@ -3842,7 +3844,6 @@ export const startStationHosting = (options: {
       .filter((state) => !isOwnedName(state.name))
       .map(stationRow)
       .sort((left, right) => left.name.localeCompare(right.name))
-  const THROWN_FRAME_KINDS: readonly FrameKind[] = ["loop-failing", "restarted-after-failure", "stopped-after-failure"]
   const stationIdOfState = (state: DirectoryState): string =>
     heldStationId(state) ?? state.evaluated?.config.id ?? `dir:${state.name}`
   const health = (): StationHealth[] => {
@@ -3857,7 +3858,7 @@ export const startStationHosting = (options: {
           destinationName: state?.name ?? null,
           activation: state?.activation === undefined ? null : { fingerprint: state.activation.versionFingerprint },
           conditions: record.conditions.map(({ kind, detail }) => ({ kind, detail })),
-          stack: record.conditions.some(({ kind }) => THROWN_FRAME_KINDS.includes(kind)) ? state?.failureStack ?? [] : [],
+          stack: record.conditions.some(({ kind }) => FRAME_TRAITS[kind].thrown) ? state?.failureStack ?? [] : [],
         }
       })
   }

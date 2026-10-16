@@ -17,7 +17,7 @@ import {
   useCarry,
 } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import { FRAME_WORD, frameBusy, frameRecovery, type FrameRecovery } from "./StationPage"
+import { frameBusy, frameRecovery, frameWordOf, type FrameRecovery } from "./StationPage"
 import { useMachineRecovery } from "./machine-recovery"
 import { Opening } from "./Opening"
 import { holdsTab, type MachineReachModel, type SidebarRowModel, type SidebarSectionModel } from "./sidebar-model"
@@ -95,7 +95,7 @@ function FrameRow({
       ) : (
         <StateDot state="broken" size={6} />
       )}
-      <span className="flex-1 truncate">{FRAME_WORD[frame.kind] ?? frame.kind}</span>
+      <span className="flex-1 truncate">{frameWordOf(frame.kind)}</span>
       {busy || recovery === null ? null : (
         <RecoveryPress recovery={recovery} phone={phone === true} onPress={onRetry} />
       )}
@@ -129,7 +129,7 @@ function ReachRow({
         <StateDot state="broken" size={6} />
       )}
       {reach.machine === null ? null : <span className="min-w-0 truncate font-mono text-fact text-faint">{reach.machine}</span>}
-      <span className="flex-none">{FRAME_WORD[reach.frame.kind] ?? reach.frame.kind}</span>
+      <span className="flex-none">{frameWordOf(reach.frame.kind)}</span>
       {busy || recovery === null ? null : (
         <span className="ml-auto flex-none">
           <RecoveryPress recovery={recovery} phone={phone} onPress={onRetry} />

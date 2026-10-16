@@ -7,7 +7,8 @@ import { cleanup, fireEvent, render, within } from "../../test-support/render"
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardMachinePin, type TendStationRequest, type TendStationChange } from "../../../protocol/src/client"
 import type { HeaderStateAction, RegionStage } from "../../../kit/src/index"
-import { StationPage } from "./StationPage"
+import { FRAME_TRAITS, MACHINE_FRAME_TRAITS } from "../../../protocol/src/wire-vocabulary"
+import { frameRecovery, StationPage } from "./StationPage"
 
 afterEach(cleanup)
 
@@ -103,6 +104,12 @@ describe("the station page's frame in the header state slot", () => {
     }
   })
 
+  test("every frame's press is the one its trait names, on a machine that can sign in and redial", () => {
+    for (const [kind, trait] of [...Object.entries(FRAME_TRAITS), ...Object.entries(MACHINE_FRAME_TRAITS)]) {
+      expect([kind, frameRecovery(kind, DESKTOP_RECOVERY)?.verb ?? null]).toEqual([kind, trait.recovery])
+    }
+  })
+
   test("a failing loop offers Retry, not Reload", () => {
     let retries = 0
     const view = mount({ frame: { kind: "loop-failing", detail: "The loop threw." } }, () => {
@@ -166,6 +173,18 @@ describe("the station page's frame in the header state slot", () => {
     const alone = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {})
     expect(alone.queryByRole("button", { name: "Fix in Upkeep" })).toBeNull()
     expect(alone.getByRole("button", { name: "Reload station" })).toBeDefined()
+  })
+
+  test("a station its settings refused says it needs settings and offers Configure, never a lent fix or a reload", () => {
+    let configures = 0
+    const lent = [{ label: "Fix in Upkeep", icon: "wrench" as const, onPress: () => {} }]
+    const view = mount({ frame: { kind: "settings-refused", detail: 'The setting "login" of "alpha" is not set.' } }, () => { configures += 1 }, lent)
+
+    expect(wordOf().textContent).toBe("Needs settings · dev-brian")
+    expect(view.queryByRole("button", { name: "Fix in Upkeep" })).toBeNull()
+    expect(view.queryByRole("button", { name: /Retry|Reload/ })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Configure" }))
+    expect(configures).toBe(1)
   })
 
   test("a frame with no retry lent offers no verb", () => {

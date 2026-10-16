@@ -840,7 +840,8 @@ export type LogGroupListing = {
 }
 
 /** A frame a station wears, as its host shows it: `kind` is the frame's
- *  kind (`loop-failing`, `reload-failing`, …), `detail` Tend's sentence. */
+ *  kind (`loop-failing`, `settings-refused`, …; `frameTraitOf(kind)` says
+ *  what it means), `detail` Tend's sentence. */
 export type StationCondition = { kind: string; detail: string }
 
 /** One station as the daemon that hosts it sees it: the directory its

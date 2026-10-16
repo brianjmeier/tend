@@ -3,7 +3,7 @@ import { usePresentationMenu } from "./presentation-menu"
 import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
 import { cx, FOCUS_RING, HeaderState, IconButton, Menu, PageHeader, RequestList, type HeaderStateAction, type HeaderStateProps, type IconName, type PaneNav } from "../../../kit/src/index"
-import { isStationFailureFrame } from "../../../protocol/src/wire-vocabulary"
+import { frameTraitOf, type FrameRecoveryVerb } from "../../../protocol/src/wire-vocabulary"
 import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationRequest, TendStationChange } from "../../../protocol/src/client"
 import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
 import { useTimers } from "../../../kit/src/clock"
@@ -48,26 +48,7 @@ export const restingSessionsOf = (station: TendBoardStation): readonly TendBoard
   })
 }
 
-export const FRAME_WORD: Readonly<Record<string, string>> = {
-  provisioning: "Provisioning",
-  building: "Building",
-  reconnecting: "Reconnecting",
-  "station-unavailable": "Unreachable",
-  "machine-unreachable": "Unreachable",
-  "machine-sign-in": "Signed out",
-  "duplicate-id": "Duplicate",
-  "loop-failing": "Failing",
-  "restarted-after-failure": "Restarted",
-  "stopped-after-failure": "Stopped",
-  "program-missing": "Missing program",
-  "reload-failing": "Build failed",
-  "carry-refused": "Not carried",
-  "carry-skipped": "Symlinks skipped",
-  "carry-declared": "Carry changed",
-  "carry-conflict": "Changed on the machine",
-  "carry-run-failed": "Carry step failed",
-  "carry-failed": "Carry failed",
-}
+export const frameWordOf = (kind: string): string => frameTraitOf(kind)?.word ?? kind
 
 const UNNAMED: RequestNames = { station: () => undefined, session: () => undefined }
 
@@ -75,30 +56,35 @@ export type FrameRecovery = {
   readonly label: string
   readonly word: string
   readonly icon: IconName
-  readonly verb: "reload" | "restart" | "retry" | "redial" | "sign-in"
+  readonly verb: FrameRecoveryVerb
 }
 
-const FRAME_RECOVERY: Readonly<Record<string, FrameRecovery | null>> = {
-  "reload-failing": { label: "Reload station", word: "Retry", icon: "refresh", verb: "reload" },
-  "stopped-after-failure": { label: "Restart", word: "Retry", icon: "refresh", verb: "restart" },
-  "restarted-after-failure": null,
+const RECOVERY_PRESS: Readonly<Record<FrameRecoveryVerb, FrameRecovery>> = {
+  reload: { label: "Reload station", word: "Retry", icon: "refresh", verb: "reload" },
+  restart: { label: "Restart", word: "Retry", icon: "refresh", verb: "restart" },
+  retry: { label: "Retry connection", word: "Retry", icon: "refresh", verb: "retry" },
+  redial: { label: "Retry connection", word: "Retry", icon: "refresh", verb: "redial" },
+  "sign-in": { label: "Sign in", word: "Sign in", icon: "key", verb: "sign-in" },
+  configure: { label: "Configure", word: "Configure", icon: "settings", verb: "configure" },
 }
 
-const machineFrameRecovery = (kind: string, machine: MachineRecovery): FrameRecovery | null | undefined => {
-  if (kind === "machine-sign-in" && machine.signIn !== null) return { label: "Sign in", word: "Sign in", icon: "key", verb: "sign-in" }
-  if (kind !== "machine-sign-in" && kind !== "machine-unreachable") return undefined
-  return machine.retry === null ? null : { label: "Retry connection", word: "Retry", icon: "refresh", verb: "redial" }
+const machineCanAnswer = (verb: FrameRecoveryVerb, machine: MachineRecovery): FrameRecoveryVerb | null => {
+  if (verb === "sign-in" && machine.signIn === null) return machineCanAnswer("redial", machine)
+  if (verb === "redial" && machine.retry === null) return null
+  return verb
 }
 
+/** The press that answers a frame, as its trait names it; a kind this build
+ *  does not know retries the connection. A machine that cannot sign in or
+ *  redial here offers what it can, or nothing. */
 export const frameRecovery = (kind: string, machine: MachineRecovery): FrameRecovery | null => {
-  const forMachine = machineFrameRecovery(kind, machine)
-  if (forMachine !== undefined) return forMachine
-  if (Object.hasOwn(FRAME_RECOVERY, kind)) return FRAME_RECOVERY[kind]!
-  return kind.startsWith("carry-") ? null : { label: "Retry connection", word: "Retry", icon: "refresh", verb: "retry" }
+  const named = frameTraitOf(kind)
+  const verb = named === null ? "retry" : named.recovery
+  const answered = verb === null ? null : machineCanAnswer(verb, machine)
+  return answered === null ? null : RECOVERY_PRESS[answered]
 }
 
-
-export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "building" || kind === "reconnecting"
+export const frameBusy = (kind: string): boolean => frameTraitOf(kind)?.busy === true
 
 const scrollLeftAt = new Map<string, number>()
 
@@ -313,7 +299,7 @@ export function StationPage({
       ? undefined
       : {
           state: frameBusy(frame.kind) ? "needs" : "broken",
-          word: [FRAME_WORD[frame.kind] ?? frame.kind, pin === undefined ? undefined : shortMachine(pin.pinned)]
+          word: [frameWordOf(frame.kind), pin === undefined ? undefined : shortMachine(pin.pinned)]
             .filter((part): part is string => part !== undefined && part.length > 0)
             .join(" · "),
           sentence: frame.detail,
@@ -321,7 +307,7 @@ export function StationPage({
           actions: frameBusy(frame.kind)
             ? []
             : [
-                ...(isStationFailureFrame(frame.kind) ? offers : []),
+                ...(frameTraitOf(frame.kind)?.failure === "code" ? offers : []),
                 ...(onRetry === undefined || recovery === null ? [] : [{ label: recovery.label, icon: recovery.icon, onPress: onRetry }]),
               ],
         }

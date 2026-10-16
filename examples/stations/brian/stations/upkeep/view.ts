@@ -1,7 +1,8 @@
 import type { Report, ReportCall, ReportFiling, ReportListing } from "tend"
 
 import { goalTitle } from "./lib/text"
-import { isOpen, type FailingStation, type Failure, type Fix, type FixBook, type FixPhase } from "./fixes"
+import { isOpen, type FixPhase } from "./fix-phase"
+import type { FailingStation, Failure, Fix, FixBook } from "./fixes"
 import { pickId, reportOfCase, reportsOf, type AgentPick, type Case, type GroupSeen, type Outcome, type Phase, type Spec, type State } from "./memory"
 
 export type Source = "agent" | "you" | "log watcher" | "station"

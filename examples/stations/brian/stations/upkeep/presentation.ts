@@ -1,3 +1,4 @@
+import type { CodeFailureFrameKind } from "tend"
 import type { DotState, StationPresenter } from "tend/kit"
 
 import type { Phase } from "./memory"
@@ -23,7 +24,7 @@ export const PHASE_WORD: Readonly<Record<Phase, string>> = {
 
 export type StationPress = "fix" | "letGo"
 
-const FAILURE_WORD: Readonly<Record<string, string>> = {
+const FAILURE_WORD: Readonly<Record<CodeFailureFrameKind, string>> = {
   "stopped-after-failure": "Stopped after its one restart",
   "restarted-after-failure": "Restarted after a failure",
   "reload-failing": "Its build failed",
@@ -31,7 +32,7 @@ const FAILURE_WORD: Readonly<Record<string, string>> = {
   "arrival-failing": "Its arrival failed",
 }
 
-export const failureWordOf = (kind: string): string => FAILURE_WORD[kind] ?? kind
+export const failureWordOf = (kind: string): string => Object.hasOwn(FAILURE_WORD, kind) ? FAILURE_WORD[kind as CodeFailureFrameKind] : kind
 
 export const STATION_PHASE: Readonly<Record<StationPhase, { word: string; dot: DotState; presses: readonly StationPress[] }>> = {
   failing: { word: "Failing", dot: "needs", presses: ["fix"] },

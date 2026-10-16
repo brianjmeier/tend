@@ -421,6 +421,14 @@ test("a failing station on either machine stands under Stations with Fix in Upke
   await expect(f.invoke("fix", { stationId: "alpha", machine: "local" })).rejects.toThrow("Alpha on local is not failing.")
 })
 
+test("a station its settings refused is left to Configure: it never stands under Stations, and Fix in Upkeep refuses it", async () => {
+  const f = fixture()
+  f.health([healthOf("alpha", "Alpha", null, [{ kind: "settings-refused", detail: 'The setting "login" of "alpha" is not set.' }])], [])
+  await f.heard()
+  expect(f.lastDraw().stations).toEqual([])
+  await expect(f.invoke("fix", { stationId: "alpha", machine: "local" })).rejects.toThrow("Alpha on local is not failing.")
+})
+
 test("Fix in Upkeep starts one fixer on this Mac in a clone of the setup, briefed with the failure, the recent changes and the tests, and opens it; pressed again it opens the same fixer", async () => {
   const f = fixture()
   f.health([], [stoppedPrs])

@@ -98,33 +98,73 @@ export const isVersionFingerprint = (value: unknown): value is string =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/.test(value)
 
 
-export const FRAME_KINDS = Object.freeze([
-  "station-unavailable",
-  "duplicate-id",
-  "provisioning",
-  "building",
-  "reconnecting",
-  "reload-failing",
-  "unpinned-activation",
-  "program-missing",
-  "adapter-failing",
-  "arrival-failing",
-  "loop-failing",
-  "restarted-after-failure",
-  "stopped-after-failure",
-  "carry-refused",
-  "carry-skipped",
-  "carry-declared",
-  "carry-conflict",
-  "carry-run-failed",
-  "carry-failed",
-] as const)
+/** What a frame says about a station. `word` names it in a few words;
+ *  `failure` says what failed — the station's own code (a change to it is
+ *  the fix), its settings (Configure is), or nothing of the station's;
+ *  `thrown` marks a frame its code threw, so its stack is known; `busy`
+ *  marks Tend still at work, with nothing to press; `recovery` is the one
+ *  press that answers it, or null when none does. */
+export type FrameTrait = {
+  readonly word: string
+  readonly failure: "code" | "settings" | null
+  readonly thrown: boolean
+  readonly busy: boolean
+  readonly recovery: FrameRecoveryVerb | null
+}
 
-export type FrameKind = (typeof FRAME_KINDS)[number]
+/** What a frame's recovery press does: reload the station's code, restart
+ *  it, retry the connection, redial its machine, sign the machine in, or
+ *  open its settings. */
+export type FrameRecoveryVerb = "reload" | "restart" | "retry" | "redial" | "sign-in" | "configure"
 
-export const STATION_FAILURE_FRAME_KINDS = Object.freeze(["reload-failing", "loop-failing", "arrival-failing", "restarted-after-failure", "stopped-after-failure"] as const satisfies readonly FrameKind[])
+/** Every frame kind a station wears on the wire and its traits, in the
+ *  order a station shows them: when it wears several, the earliest stands. */
+export const FRAME_TRAITS = Object.freeze({
+  "station-unavailable": { word: "Unreachable", failure: null, thrown: false, busy: false, recovery: "retry" },
+  "duplicate-id": { word: "Duplicate", failure: null, thrown: false, busy: false, recovery: "retry" },
+  provisioning: { word: "Provisioning", failure: null, thrown: false, busy: true, recovery: null },
+  building: { word: "Building", failure: null, thrown: false, busy: true, recovery: null },
+  reconnecting: { word: "Reconnecting", failure: null, thrown: false, busy: true, recovery: null },
+  "reload-failing": { word: "Build failed", failure: "code", thrown: false, busy: false, recovery: "reload" },
+  "settings-refused": { word: "Needs settings", failure: "settings", thrown: false, busy: false, recovery: "configure" },
+  "unpinned-activation": { word: "Not pinned", failure: null, thrown: false, busy: false, recovery: "retry" },
+  "program-missing": { word: "Missing program", failure: null, thrown: false, busy: false, recovery: "retry" },
+  "adapter-failing": { word: "Adapter failing", failure: null, thrown: false, busy: false, recovery: "retry" },
+  "arrival-failing": { word: "Arrival failing", failure: "code", thrown: false, busy: false, recovery: "retry" },
+  "loop-failing": { word: "Failing", failure: "code", thrown: true, busy: false, recovery: "retry" },
+  "restarted-after-failure": { word: "Restarted", failure: "code", thrown: true, busy: false, recovery: null },
+  "stopped-after-failure": { word: "Stopped", failure: "code", thrown: true, busy: false, recovery: "restart" },
+  "carry-refused": { word: "Not carried", failure: null, thrown: false, busy: false, recovery: null },
+  "carry-skipped": { word: "Symlinks skipped", failure: null, thrown: false, busy: false, recovery: null },
+  "carry-declared": { word: "Carry changed", failure: null, thrown: false, busy: false, recovery: null },
+  "carry-conflict": { word: "Changed on the machine", failure: null, thrown: false, busy: false, recovery: null },
+  "carry-run-failed": { word: "Carry step failed", failure: null, thrown: false, busy: false, recovery: null },
+  "carry-failed": { word: "Carry failed", failure: null, thrown: false, busy: false, recovery: null },
+} as const satisfies Readonly<Record<string, FrameTrait>>)
 
-export const isStationFailureFrame = (kind: string): boolean => (STATION_FAILURE_FRAME_KINDS as readonly string[]).includes(kind)
+export type FrameKind = keyof typeof FRAME_TRAITS
+
+/** The frames a client derives from how a station's machine answers; they
+ *  never travel on the wire. */
+export const MACHINE_FRAME_TRAITS = Object.freeze({
+  "machine-unreachable": { word: "Unreachable", failure: null, thrown: false, busy: false, recovery: "redial" },
+  "machine-sign-in": { word: "Signed out", failure: null, thrown: false, busy: false, recovery: "sign-in" },
+} as const satisfies Readonly<Record<string, FrameTrait>>)
+
+export type MachineFrameKind = keyof typeof MACHINE_FRAME_TRAITS
+
+/** The frame kinds a change to the station's own code fixes. */
+export type CodeFailureFrameKind = { [K in FrameKind]: (typeof FRAME_TRAITS)[K]["failure"] extends "code" ? K : never }[FrameKind]
+
+export const FRAME_KINDS: readonly FrameKind[] = Object.freeze(Object.keys(FRAME_TRAITS) as FrameKind[])
+
+/** The traits of a frame kind, or null for a kind this build does not know
+ *  (a newer machine may send one). */
+export const frameTraitOf = (kind: string): FrameTrait | null => {
+  if (Object.hasOwn(FRAME_TRAITS, kind)) return FRAME_TRAITS[kind as FrameKind]
+  if (Object.hasOwn(MACHINE_FRAME_TRAITS, kind)) return MACHINE_FRAME_TRAITS[kind as MachineFrameKind]
+  return null
+}
 
 export const CARRY_FRAME_KINDS = Object.freeze(["carry-refused", "carry-skipped", "carry-declared"] as const satisfies readonly FrameKind[])
 export type CarryFrameKind = (typeof CARRY_FRAME_KINDS)[number]
