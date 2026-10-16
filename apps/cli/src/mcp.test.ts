@@ -408,8 +408,8 @@ describe("tend mcp", () => {
     await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
     await client.notify("notifications/initialized", {})
     const refusals = [
-      { name: "sessions.send", input: { id: "sess-plan", body: "a note", delivery: "steer", when: "running" }, code: "turn-not-running" },
-      { name: "sessions.send", input: { id: "sess-plan", body: "a note", delivery: "queue", when: "running" }, code: "running-needs-steer" },
+      { name: "sessions.send", input: { requestId: "note-steered", id: "sess-plan", body: "a note", delivery: "steer", when: "running" }, code: "turn-not-running" },
+      { name: "sessions.send", input: { requestId: "note-queued", id: "sess-plan", body: "a note", delivery: "queue", when: "running" }, code: "running-needs-steer" },
       { name: "sessions.peers", input: { ref: { kind: "epic", id: "atlas" } }, code: "ref-out-of-reach" },
     ]
     for (const { name, input, code } of refusals) {
