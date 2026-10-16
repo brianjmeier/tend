@@ -76,7 +76,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   boundary. The head stamps (`handled` per lane, `acted.nudge`) are the
   durable half: a read shows only the last ten comments, and a chatty bot can
   push our ask out of them.
-- **briefs.ts** — what a worker is told: `fixBrief` (with the current head's
+- **briefs.ts** — what a worker is told (a fixer's and a reviewer's brief on
+  a PR whose lane wears a project ref also carries `projectPeerGuidance`,
+  added in `lanes.ts`; the guided executor's does not): `fixBrief` (with the current head's
   held self-review in it), `reviewBrief`, `rereviewBrief` (a public draft of a
   head that moved), `selfReviewBrief` (with the last round's findings), and
   `reviewForAuthor` — a self-review as its author reads it, held or landed. Every brief

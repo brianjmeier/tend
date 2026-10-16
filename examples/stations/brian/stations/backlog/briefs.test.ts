@@ -5,6 +5,7 @@ import { requestTestKit } from "tend/testing"
 
 import { BUILD_BRIEF_MAX_BYTES, buildBrief, specBrief } from "./briefs"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
+import { projectPeerGuidance } from "./lib/projects/peer-guidance"
 import { EMPTY_MEMORY, type Mode, type Subject } from "./memory"
 import type { Said } from "./lib/lanes/lane"
 import type { Settings } from "./settings"
@@ -171,5 +172,17 @@ describe("no brief names a person", () => {
       expect(brief).not.toMatch(/Brian/)
       expect(brief).toContain("when only a person can decide")
     }
+  })
+})
+
+describe("a lane on a project", () => {
+  const DEADLINES = { id: "p1", name: "Deadlines" }
+
+  test("the spec worker and the builder on a ticket of a project are shown its other sessions and the fence; off a project they are not", () => {
+    const guidance = projectPeerGuidance("backlog")
+    expect(specBrief(subject({ id: "THE-1", project: DEADLINES }, "on"), SETTINGS, "42")).toContain(guidance)
+    expect(buildGoal(subject({ id: "THE-1", project: DEADLINES }, "on"), SETTINGS, "42")).toContain(guidance)
+    expect(specBrief(subject({ id: "THE-1" }, "on"), SETTINGS, "42")).not.toContain("## Your project's other sessions")
+    expect(buildGoal(subject({ id: "THE-1" }, "on"), SETTINGS, "42")).not.toContain("## Your project's other sessions")
   })
 })

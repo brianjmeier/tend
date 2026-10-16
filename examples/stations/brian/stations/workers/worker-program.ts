@@ -6,6 +6,7 @@ import { collaborationGuidance } from "./collaboration-guidance";
 import { monitorGuidance } from "./monitor-guidance";
 import { pantryGuidance } from "./pantry-guidance";
 import { prGuidance } from "./pr-guidance";
+import { projectGuidance } from "./project-guidance";
 import { withPathFront } from "./supabase-shim";
 import { stationChangeGuidance } from "./station-change-guidance";
 
@@ -16,14 +17,14 @@ const skillsNamed = (sources: readonly string[]): Skills =>
 		return [name, source];
 	}));
 
-export const workerSkillsOf = (pantry: boolean): Skills =>
-	skillsNamed([monitorGuidance, collaborationGuidance, stationChangeGuidance, prGuidance, ...(pantry ? [pantryGuidance] : [])]);
+export const workerSkillsOf = (pantry: boolean, backlog: string): Skills =>
+	skillsNamed([monitorGuidance, collaborationGuidance, stationChangeGuidance, prGuidance, projectGuidance(backlog), ...(pantry ? [pantryGuidance] : [])]);
 
 export const guidedMachine = (profile: WorkflowProfile) => {
 	const base = profile.execution.authoring.machine(true);
 	if (!base.agent) return base;
 	const { pantry } = profile.providers;
-	const skills = workerSkillsOf(pantry);
+	const skills = workerSkillsOf(pantry, profile.state.stationId("backlog"));
 	const taught = (program: AgentProgram): AgentProgram => {
 		const skilled = withSkills(program, skills);
 		return pantry ? withPathFront(skilled) : skilled;

@@ -24,6 +24,7 @@ import type { Io } from "./lanes"
 import { NO_ITEMS } from "./lib/item-shapes"
 import { itemsPath, publishItems } from "./lib/published-items"
 import { prsPath, readPrs } from "./lib/published-prs"
+import { projectPeerGuidance } from "./lib/projects/peer-guidance"
 
 test("a review the reviewer holds waits for Post, whatever the switch", async () => {
   const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: 1, requestedReviewers: [ME] }] })
@@ -198,6 +199,22 @@ test("a PR on a bare branch files under the ticket whose builder opened it, in t
     { project: "Inbox", headed: false, prs: [2] },
     { project: null, headed: false, prs: [3] },
   ])
+})
+
+test("a fixer on a PR whose ticket is in a project is shown its project's other sessions and the fence; a fixer on a PR in no project is not", async () => {
+  const world: World = {
+    backlog: { source: "backlog", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "namer", name: "Worker namer" }], tickets: [{ key: "THE-4932", project: "namer" }] } },
+    prs: [{ number: 1, author: ME, ci: "failing", branch: "brian/the-4932-namer" }, { number: 2, author: ME, ci: "failing", branch: "brian/tidy-docs" }],
+  }
+  const tend = await tendOf(world)
+  await tend.tick()
+  await tend.press.fix(1)
+  await tend.press.fix(2)
+  await tend.tick()
+  const goals = new Map(tend.happened.flatMap((event) => (event.kind === "started" ? [[event.pr, event.goal] as const] : [])))
+  expect(goals.get(1)).toContain(projectPeerGuidance("backlog"))
+  expect(goals.get(2)).toBeDefined()
+  expect(goals.get(2)).not.toContain("## Your project's other sessions")
 })
 
 test("a PR whose session wears a project ref files under that project, over its branch's ticket; a PR nobody works files by its ticket", async () => {

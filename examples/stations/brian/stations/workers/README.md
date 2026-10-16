@@ -275,7 +275,9 @@ The six folders beneath these: `workflows/` (a Worker's workflow:
 stages, each a station it owns that its sub-Workers work in, on any
 program; the Worker gives the structure and Workers draws it on the
 Worker's board as its delegate, see `workflows/README.md`; the
-`worker-collaboration` skill teaches it), `replacement/` (a Worker changing
+`worker-collaboration` skill teaches it; `worker-projects`
+teaches a Worker on a project its peers, a ticket note and the R16 fence,
+from `lib/projects/peer-guidance.ts`), `replacement/` (a Worker changing
 the station that runs it), `desk/` (a row's life word), `monitors/` (a Worker's monitors), `folders/`
 (the folders and who may file). `mail-relations.ts` is the station's
 `mail.relations`: the tags it declares on mail between its sessions.

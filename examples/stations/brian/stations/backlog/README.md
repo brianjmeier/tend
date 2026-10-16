@@ -63,7 +63,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **settings.ts** — `BACKLOG_*` with defaults: `me`, capacity, the state
   path (`backlog/backlog.json`), the builders' branch prefix and repository,
   the team, `BACKLOG_PRODUCT_CHANNEL`.
-- **briefs.ts** — what a spec worker and a builder are told: the verbs by
+- **briefs.ts** — what a spec worker and a builder are told (on a ticket of a
+  project, `projectPeerGuidance` from `lib/projects` too: its peers, how to
+  tell one, a ticket note, the R16 fence): the verbs by
   name, `ask` before assuming (`to: you` · the ticket · the product channel,
   posted through the worker's own Slack tool behind its per-message
   permission and recorded as `to: {slack}`), the landing judgment

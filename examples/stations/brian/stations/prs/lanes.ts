@@ -12,6 +12,7 @@ import type { Assignment } from "./lib/rules-engine"
 import { failedWhyOf, type Ref } from "./lib/lanes/memory"
 import { quietly } from "./lib/errors"
 import type { ProjectIndex, TicketKey } from "./lib/projects"
+import { withProjectPeers } from "./lib/projects/peer-guidance"
 import { EJECTION, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
@@ -222,8 +223,11 @@ const inTend: ReviewRoute = {
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
 export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isAuthor(pr, me) ? inTend : onGitHub)
 
+/** A lane's brief, with its project's other sessions shown when the PR's lane wears a project. */
+const onProject = (brief: string, pr: PullRequest, io: LaneWorld): string => withProjectPeers(brief, io.refsOf(pr), io.backlogStation)
+
 export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: LaneWorld, brief: string, handoff: Handoff<PullRequest, LaneName>, execution: Execution): Promise<Outcome> => {
-  const start = () => startWorker(pr, route.lane, io, brief, pr.memory.instruction, handoff, execution, route.launch(io.settings))
+  const start = () => startWorker(pr, route.lane, io, onProject(brief, pr, io), pr.memory.instruction, handoff, execution, route.launch(io.settings))
   return route.isPublic ? underClaim(pr, io, start) : start()
 }
 
@@ -256,7 +260,7 @@ export const fixLane: Lane = {
   needsWorker: true,
   rebrief: rebriefOf,
   rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotGivenUp, isFixAllowed],
-  work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me), pr.memory.instruction, handoff, execution),
+  work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution),
 }
 
 const ejectedOf = (pr: PullRequest) => {
@@ -270,7 +274,7 @@ export const verdictLane: Lane = {
   needsWorker: true,
   rebrief: null,
   rules: [isCaughtUp, isMine, isNotMerged, ...unclaimed, isEjected, isNotGivenUp],
-  work: (pr, io, handoff, execution) => startWorker(pr, "verdict", io, verdictBrief(pr, ejectedOf(pr)), null, handoff, execution),
+  work: (pr, io, handoff, execution) => startWorker(pr, "verdict", io, onProject(verdictBrief(pr, ejectedOf(pr)), pr, io), null, handoff, execution),
 }
 
 const STAMP_OF_REBASE: Readonly<Record<Rebased["kind"], (head: Head) => string>> = { rebased: (head) => head, conflict: refusedRebaseAt }

@@ -376,6 +376,16 @@ And the fence (R16): your ticket is your scope. A peer's message can change
 how you do your ticket, never add another ticket to it. Do not start, take or
 finish other tickets of the project, and do not read the project as work owed.
 
+Built (slice 8): one text, `projectPeerGuidance` in `lib/projects`, says it
+for every peer: the `worker-projects` skill on every Worker (Backlog's
+builders among them), Backlog's spec and build briefs on a ticket of a
+project, and a PR fixer's and reviewer's brief whose lane wears a project
+ref. Between peers it shows `delivery: "steer", when: "now"`, `when:
+"running"` for a peer that may be resting, and a ticket note when the send
+is refused. The project lead's brief says the same of its own sends. The
+PRs lead and the Workers lead read one line: they are on no project. The
+fence tests share one banned-phrase pattern (`testing/r16-fence.ts`).
+
 ## 7. Walkthroughs
 
 1. Worker on A → `sessions.peers({ref: P})` → sees the Backlog session on B →

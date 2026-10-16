@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { SessionPeer, SessionPeerRef } from "tend"
 
+import { R16_UNSAID } from "../../testing/r16-fence"
 import { projectLeadRefsOf, type Project } from "./lib/projects"
 import { isLivePeer, leadLivesFile, PROJECT_LEAD_SKILL, projectLeadGrants, projectLeadSkill, projectLeadSpawn, tendLeads, type LeadGlance } from "./project-lead"
 
@@ -43,7 +44,6 @@ const world = (peersOf: Record<string, readonly SessionPeer[] | "unread">, wereL
   }
 }
 
-const UNSAID = /finish|complet|next ticket|what comes next|\bpick|prioriti[sz]|keep moving|advance|get (it|the project) done/i
 
 test("the lead's brief names its project and what it reads and tells, and carries the fence: no ticket is started, ranked or owed, and Brian decides what is worked on", () => {
   const brief = projectLeadSkill(DEADLINES, "backlog")
@@ -52,11 +52,12 @@ test("the lead's brief names its project and what it reads and tells, and carrie
   expect(brief).toContain("`actions.backlog.projectThread`")
   expect(brief).toContain("`actions.backlog.ticketNote`")
   expect(brief).toContain("`sessions.send`")
-  expect(brief).toContain("`delivery: \"steer\"`")
+  expect(brief).toContain("`delivery: \"steer\", when: \"now\"`")
+  expect(brief).toContain("send `when: \"running\"`, so you never wake it. Refused, it is not running: leave a ticket note on its ticket instead.")
   expect(brief).toContain("Brian decides what is worked on")
   expect(brief).toContain("Each session's ticket is its own scope")
   expect(brief).toContain("never that it should be started")
-  expect(brief).not.toMatch(UNSAID)
+  expect(brief).not.toMatch(R16_UNSAID)
 })
 
 test("the lead holds the project's reads and ticket notes on Backlog and its own session's mail, and no press that starts, specs, delegates, files or changes work", () => {

@@ -11,8 +11,9 @@ import { createWorkersStation } from "./station"
 import { createWorkersProfile, createWorkflowExecution } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { guidedMachine } from "./worker-program"
+import { projectPeerGuidance } from "./lib/projects/peer-guidance"
 
-const SKILLS = ["worker-monitors", "worker-collaboration", "worker-station-changes", "worker-pull-requests"]
+const SKILLS = ["worker-monitors", "worker-collaboration", "worker-station-changes", "worker-pull-requests", "worker-projects"]
 
 const machineOn = (program?: string, extra: Record<string, unknown> = {}) =>
   guidedMachine(createWorkersProfile(workersSettingsOf({ repositories: [], ...(program === undefined ? {} : { program }), ...extra }), stationIoFixture().io))
@@ -157,4 +158,10 @@ test("with the Pantry switch off, no program carries the shim or the databases s
     expect(launchOf(program).env?.TEND_PATH_FRONT).toBeUndefined()
     expect(taughtTo(program)).not.toContain("worker-databases")
   }
+})
+
+test("every Worker, a builder Backlog started among them, is taught its project's other sessions and the fence, naming Backlog's ticketNote", () => {
+  const skill = machineOn().agent?.skills?.["worker-projects"] ?? ""
+  expect(skill).toContain(projectPeerGuidance("backlog"))
+  expect(skill).toContain("description: Use when your session wears a project ref")
 })
