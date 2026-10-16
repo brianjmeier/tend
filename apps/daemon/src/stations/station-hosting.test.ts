@@ -3077,8 +3077,8 @@ describe("the walking skeleton", () => {
     expect(stationsOf(writer).map((entry) => entry.id)).toEqual(["real-now"])
   })
 
-  test("sessions born under a gravestone come home when the directory first evaluates", async () => {
-    const { stationsRoot, writer, host, sessions } = await openWorld()
+  test("sessions an older build left under a gravestone come home when the directory first evaluates", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
     const directory = await writeStationDirectory(
       stationsRoot,
       "fresh-typo",
@@ -3087,23 +3087,14 @@ describe("the walking skeleton", () => {
     await host.tick()
     expect(stationsOf(writer)[0].id).toBe("dir:fresh-typo")
 
-    sessions.wireConversations({
-      spawnInto: async (stationId: string) => {
-        await writer.write((document) => ({
-          ...document,
-          stations: document.stations.map((station) =>
-            station.id === stationId
-              ? { ...station, sessions: [...station.sessions, repairSession("repair-1")] }
-              : station,
-          ),
-        }))
-        return { id: "repair-1" }
-      },
-    } as never)
-    await sessions.userVerbs().spawnInto("dir:fresh-typo", {
-      displayName: "Fix fresh-typo",
-      conversation: { prompt: "brief", cwd: directory, keepAlive: false },
-    })
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) =>
+        station.id === "dir:fresh-typo"
+          ? { ...station, sessions: [...station.sessions, repairSession("repair-1")] }
+          : station,
+      ),
+    }))
     expect(sessionsOf(writer, "dir:fresh-typo").map((session) => session.id)).toEqual(["repair-1"])
 
     await writeFile(
@@ -7384,15 +7375,14 @@ export default defineStation({
     )
   })
 
-  test("a directory that never evaluated lends the repair program; a running station keeps its own", async () => {
+  test("a directory that never evaluated lends no agent program, so no conversation is born under it; a running station keeps its own", async () => {
     const { stationsRoot, host } = await openWorld()
     await writeStationDirectory(stationsRoot, "typo", `import { nope } from "tend"\nexport default nope`)
     await writeStationDirectory(stationsRoot, "alpha", agentSettingsSource("station-pi"))
     await host.tick()
 
     const commandOf = (stationId: string) => host.agentProgram(stationId)?.command({ newId: testIds(0), stateDir: "/state" })
-    expect(host.agentProgram("dir:typo")?.id).toBe("pi")
-    expect(commandOf("dir:typo")?.executable).toBe("pi")
+    expect(host.agentProgram("dir:typo")).toBeUndefined()
     expect(commandOf("alpha")?.executable).toBe("station-pi")
     expect(host.agentProgram("dir:ghost")).toBeUndefined()
     expect(host.agentProgram("ghost")).toBeUndefined()

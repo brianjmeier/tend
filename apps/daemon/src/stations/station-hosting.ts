@@ -49,7 +49,6 @@ import {
   stationOwningFailure,
   stationStackOf,
 } from "./station-build"
-import { pi } from "../../../../packages/tend/src/agents"
 import {
   MAXIMUM_PIN_VIEW_DETAIL_LENGTH,
   pruneStationPins,
@@ -136,8 +135,6 @@ import { CREDENTIAL_CANNOT_REACH, stationHeldElsewhere } from "../../../../packa
 import { report } from "../runtime/report"
 import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
 import { actionFailureLine } from "./action-failure-line"
-
-const REPAIR_PROGRAM: AgentProgram = pi()
 
 const PROGRAM_CHECK_JOIN_MS = OWNER_STOP_BOUND_MS
 
@@ -333,6 +330,7 @@ type DirectoryState = {
   pinInspected?: boolean
   unpinnedFrame?: string
   stoppedAfterFailure?: Stopped
+  failureStack?: readonly string[]
   ready?: ReadyVersion
   activationAttempt?: { readonly from: string; readonly to: string; failure?: string }
   quiet?: { readonly whole: string; settled: boolean; timer: unknown }
@@ -829,7 +827,7 @@ export const startStationHosting = (options: {
                 timers,
                 deferFirstRun: true,
                 report: (message, detail) => {
-                  failureStacks.set(config.id, stationStackOf(detail, config, state.name))
+                  state.failureStack = stationStackOf(detail, config, state.name)
                   logLine("error", message, detail)
                 },
               })
@@ -1029,16 +1027,9 @@ export const startStationHosting = (options: {
     }
   }
 
-  const directoryNameOfGravestone = (stationId: string): string | undefined =>
-    stationId.startsWith("dir:") ? stationId.slice("dir:".length) : undefined
-
   const agentProgram = (stationId: string): AgentProgram | undefined => {
     const activation = runsOn(stationId)
-    if (activation !== undefined) return activation.programs.find(program => program.id === activation.config.machine.agent?.id)
-    const name = directoryNameOfGravestone(stationId)
-    return name !== undefined && directories.get(name) !== undefined
-      ? REPAIR_PROGRAM
-      : undefined
+    return activation?.programs.find(program => program.id === activation.config.machine.agent?.id)
   }
 
   const agentPrograms = (stationId: string): readonly AgentProgram[] => {
@@ -2420,7 +2411,6 @@ export const startStationHosting = (options: {
   }
 
   const handlingFailure = new Set<Activation>()
-  const failureStacks = new Map<string, readonly string[]>()
   const heldStationId = (state: DirectoryState): string | undefined => state.activation?.config.id ?? state.stoppedAfterFailure?.stationId
   const restartedAfterFailure = new WeakSet<StationConfig>()
   const versionOf = (activation: Activation): ReadyVersion => Object.freeze({
@@ -2462,7 +2452,7 @@ export const startStationHosting = (options: {
       return true
     }
     handlingFailure.add(activation)
-    failureStacks.set(stationId, stationStackOf(reason, activation.config, state.name))
+    state.failureStack = stationStackOf(reason, activation.config, state.name)
     const failure = messageOf(reason)
     const response = restartedAfterFailure.has(activation.config)
       ? { said: "it had been restarted once, so it stays stopped", undone: "stopped", run: () => stopAfterFailure(state, activation, failure) }
@@ -3867,7 +3857,7 @@ export const startStationHosting = (options: {
           destinationName: state?.name ?? null,
           activation: state?.activation === undefined ? null : { fingerprint: state.activation.versionFingerprint },
           conditions: record.conditions.map(({ kind, detail }) => ({ kind, detail })),
-          stack: record.conditions.some(({ kind }) => THROWN_FRAME_KINDS.includes(kind)) ? failureStacks.get(record.id) ?? [] : [],
+          stack: record.conditions.some(({ kind }) => THROWN_FRAME_KINDS.includes(kind)) ? state?.failureStack ?? [] : [],
         }
       })
   }
