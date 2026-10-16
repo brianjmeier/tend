@@ -662,7 +662,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const sendsTo = async (session: Session | undefined, words: string): Promise<boolean> => {
     if (session === undefined) return false
     try {
-      await io.workers.send(session, words, ["review"], `review-${session.id}`)
+      await io.workers.send(session, words, ["review"], `review-${session.id}-${session.startedAt}`)
       return true
     } catch {
       return false

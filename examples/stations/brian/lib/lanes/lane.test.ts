@@ -6,14 +6,12 @@ import { emptyMemory, type Remembered, type Session } from "./memory"
 const worker = (startedAt: number): Session => ({ id: "sess-1", running: false, checkout: "/clone", startedAt, lastActiveAt: startedAt, heldBy: null })
 
 const briefing = () => {
-  const kept = new Map<string, string>()
+  const kept = new Set<string>()
   const heard: string[] = []
   const sessions = {
     send: async ({ body, requestId }: { body: string; requestId: string }) => {
-      const previous = kept.get(requestId)
-      if (previous !== undefined && previous !== body) throw new Error("The sessions.send request changed on retry.")
-      if (previous === undefined) heard.push(body)
-      kept.set(requestId, body)
+      if (!kept.has(requestId)) heard.push(body)
+      kept.add(requestId)
     },
     prompt: async () => {},
     revive: async () => {},

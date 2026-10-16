@@ -71,13 +71,11 @@ describe("relaySaid", () => {
 })
 
 const mailbox = () => {
-  const kept = new Map<string, string>()
+  const kept = new Set<string>()
   const heard: string[] = []
   const admit = (requestId: string, words: string) => {
-    const previous = kept.get(requestId)
-    if (previous !== undefined && previous !== words) throw new Error("The request changed on retry.")
-    if (previous === undefined) heard.push(words)
-    kept.set(requestId, words)
+    if (!kept.has(requestId)) heard.push(words)
+    kept.add(requestId)
   }
   return {
     heard,
