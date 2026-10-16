@@ -279,8 +279,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     read: (id) => standing.io.tickets.read(id),
     comment: (id, text) => standing.io.tickets.comment(id, text),
     mail: (to, body, requestId) => tend.sessions.send({ id: to.id, body, delivery: "steer", when: "running", requestId }).then((): Mailing => "sent", (error: unknown): Mailing => {
-      if (!isTurnNotRunning(error)) throw error
-      return "refused"
+      if (isTurnNotRunning(error)) return "refused"
+      if (isRunningNeedsSteer(error)) return "unsteerable"
+      throw error
     }),
     hearing: (holder, requestId) => hearingOf(tend, holder.id, requestId, 0),
     hearings: noteHearings,

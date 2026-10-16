@@ -96,3 +96,17 @@ test("a note mailed to a holder names its verified sender", async () => {
   await createNoteTaker().now(pass, "note-1", world)
   expect(bodies).toEqual([expect.stringContaining("brave-heron left a note on THE-1, which you hold")])
 })
+
+test("a running holder whose program cannot be steered is no holder the note can reach: alone, the note becomes the comment; beside another, it is sent to the other", async () => {
+  const alone = noteWorld({ holders: async () => [holder("w-claude")], mail: async () => "unsteerable" })
+  const lone = passWith({ kind: "agent", sessionId: "sess-sender" }, NOTE)
+  await createNoteTaker().now(lone.pass, "note-1", alone.world)
+  expect(lone.outcome()).toMatchObject({ state: "settled", result: { outcome: "commented", ticket: "THE-1" } })
+  expect(alone.comments).toHaveLength(1)
+  const sent: string[] = []
+  const beside = noteWorld({ holders: async () => [holder("w-claude"), holder("w-pi")], mail: async (to) => { if (to.id === "w-claude") return "unsteerable"; sent.push(to.id); return "sent" } })
+  const both = passWith({ kind: "agent", sessionId: "sess-sender" }, NOTE)
+  expect(await createNoteTaker().now(both.pass, "note-1", beside.world)).toEqual({ kind: "sent", to: ["called-w-pi"], for: [], awaiting: [] })
+  expect(sent).toEqual(["w-pi"])
+  expect(beside.comments).toEqual([])
+})

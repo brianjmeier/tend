@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { RefOutOfReach, SessionNotFound, TurnNotRunning, type ActionProps, type SessionMailAmongMessage, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
+import { RefOutOfReach, RunningNeedsSteer, SessionNotFound, TurnNotRunning, type ActionProps, type SessionMailAmongMessage, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
@@ -137,6 +137,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const mailboxOf = (id: string) => mail.filter((held) => held.id === id).flatMap((held, index) => (trimmed.has(held) ? [] : [{ ...held, revision: index + 1, spoken: index < (spokenThrough.get(id) ?? 0) }]))
   let peersFailure: Error | null = null
   let beforeSend: (() => unknown) | null = null
+  const unsteerable = new Set<string>()
   const carries = (refs: readonly SessionPeerRef[] | undefined, ref: SessionPeerRef) => (refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id)
   const pointsAtBacklog = (refs: readonly SessionRef[] | undefined, ref: SessionPeerRef) => (refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id && carried.target?.station === "backlog")
   const peers = async (ref: SessionPeerRef) => {
@@ -167,6 +168,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         const lane = kit.conversations.find((candidate) => candidate.id === input.id)
         const isRunning = peer === undefined ? lane !== undefined && lane.alive && lane.glance.status === "running" : !peer.archived && peer.glance?.status === "running"
         if (input.when === "running" && !isRunning) throw new TurnNotRunning(input.id)
+        if (input.when === "running" && unsteerable.has(input.id)) throw new RunningNeedsSteer(input.id, "unsteerable")
         mail.push(input)
         onSent?.()
         return { delivery: "steer" }
@@ -230,6 +232,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     failReads: (failure: Error | null) => { readFailure = failure },
     onNextRead: (hook: () => unknown) => { duringRead = hook },
     onNextSend: (hook: () => unknown) => { beforeSend = hook },
+    unsteerable,
     speak: (id: string) => { spokenThrough.set(id, mail.filter((held) => held.id === id).length) },
     deleteSession: (id: string) => { deleted.add(id) },
     startTurn: (id: string) => {
@@ -1735,6 +1738,25 @@ test("a peers read that fails for any reason but reach keeps the note pending an
   f.failPeers(null)
   await f.loop()
   expect(commentBodies(f)).toHaveLength(1)
+})
+
+test("a note to a running holder whose program cannot be steered never waits on it: with no other holder to take it, it lands on the ticket", async () => {
+  const f = await fixture()
+  f.elsewhere.push({ ...workerOn("w-builder", "THE-1", "running"), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
+  f.unsteerable.add("w-builder")
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "commented", ticket: "THE-1" })
+  expect(f.mail).toEqual([])
+  expect(commentBodies(f)).toEqual([expect.stringContaining(NOTE)])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
+})
+
+test("a note to a holder that cannot be steered waits only for the holders that can take it", async () => {
+  const f = await fixture()
+  f.elsewhere.push({ ...workerOn("w-builder", "THE-1", "running"), refs: [AT_BACKLOG("THE-1"), DEADLINES] }, { ...workerOn("w-reviewer", "THE-1", "idle"), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
+  f.unsteerable.add("w-builder")
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-reviewer"] })
+  expect(f.mail).toEqual([])
+  expect(commentBodies(f)).toEqual([])
 })
 
 test("a ticket-note request for a ticket the source does not know is refused with the reason, and nothing is written", async () => {

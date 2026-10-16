@@ -26,7 +26,9 @@ export type NoteStanding =
 
 export type Hearing = "absent" | "unspoken" | "spoken"
 
-export type Mailing = "sent" | "refused"
+/** A steer sent into a holder's running turn: taken, refused because the
+ *  turn ended, or refused because the holder's program cannot be steered. */
+export type Mailing = "sent" | "refused" | "unsteerable"
 
 export type NoteWorld = {
   source: string
@@ -181,9 +183,13 @@ const hearingOf = async (world: NoteWorld, id: string, peer: SessionPeer): Promi
   return hearing
 }
 
-const holdersOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<Holders> => {
+/** Holders whose program cannot be steered: a note is never handed them
+ *  without a turn of their own, so it counts them as holding nothing. */
+type Unreachable = ReadonlySet<string>
+
+const holdersOf = async (world: NoteWorld, id: string, note: TicketNote, unreachable: Unreachable): Promise<Holders> => {
   const holders: Holder[] = []
-  for (const peer of (await world.holders(note.ticket)).filter((each) => isOtherHolder(each, note.from))) holders.push({ peer, hearing: await hearingOf(world, id, peer) })
+  for (const peer of (await world.holders(note.ticket)).filter((each) => isOtherHolder(each, note.from) && !unreachable.has(each.id))) holders.push({ peer, hearing: await hearingOf(world, id, peer) })
   return { live: holders.filter((holder) => !holder.peer.archived), gone: holders.filter((holder) => holder.peer.archived) }
 }
 
@@ -195,38 +201,55 @@ const senderStateOf = async (world: NoteWorld, sender: NoteSender): Promise<Send
   return (await world.senderStands(sender.sessionId)) ? "stands" : "gone"
 }
 
-const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<Facts> => {
-  const seen = await holdersOf(world, id, note)
+const factsOf = async (world: NoteWorld, id: string, note: TicketNote, unreachable: Unreachable): Promise<Facts> => {
+  const seen = await holdersOf(world, id, note, unreachable)
   if (!isReadNeeded(seen)) return { id, note, source: world.source, ...seen, read: UNASKED }
   const read = await readOf(world, note.ticket)
-  return { id, note, source: world.source, ...(await holdersOf(world, id, note)), read }
+  return { id, note, source: world.source, ...(await holdersOf(world, id, note, unreachable)), read }
 }
 
 const signerOf = async (world: NoteWorld, note: TicketNote, sender: SenderState): Promise<Signer> =>
   sender === "gone" ? { kind: "tend" } : { kind: "sender", from: note.from, project: await world.projectOf(note.from) }
 
-const mailedOf = async (world: NoteWorld, id: string, note: TicketNote, step: Extract<Step, { kind: "mail" }>): Promise<NoteStanding> => {
+type Mailed = { standing: NoteStanding; unsteerable: readonly string[] }
+
+const mailedOf = async (world: NoteWorld, id: string, note: TicketNote, step: Extract<Step, { kind: "mail" }>): Promise<Mailed> => {
   const { to, unheard, absent } = step
   const sent: string[] = []
+  const unsteerable: string[] = []
   for (const holder of to) {
-    if (await world.mail(holder, mailOf(note), id) === "sent") {
+    const mailing = await world.mail(holder, mailOf(note), id)
+    if (mailing === "sent") {
       await world.hearings.sent(id, holder.id)
       sent.push(holder.callsign)
     }
+    if (mailing === "unsteerable") unsteerable.push(holder.id)
   }
-  const waiting = unheard.map((holder) => holder.callsign).filter((callsign) => !sent.includes(callsign))
-  const awaiting = absent.filter((holder) => !sent.includes(holder.callsign)).map((holder) => holder.id)
-  return sent.length > 0 ? { kind: "sent", to: sent, for: waiting, awaiting } : { kind: "held", for: waiting, awaiting }
+  const waitsOn = (holder: SessionPeer) => !sent.includes(holder.callsign) && !unsteerable.includes(holder.id)
+  const waiting = unheard.filter(waitsOn).map((holder) => holder.callsign)
+  const awaiting = absent.filter(waitsOn).map((holder) => holder.id)
+  return { standing: sent.length > 0 ? { kind: "sent", to: sent, for: waiting, awaiting } : { kind: "held", for: waiting, awaiting }, unsteerable }
 }
 
-const run = async (world: NoteWorld, f: Facts, step: Step): Promise<NoteStanding> => {
+/** The note's standing once the holders it can reach are known: when the
+ *  only holders it was mailed to cannot be steered, it is weighed again
+ *  without them, so it never waits on a holder that can never take it. */
+const settleNote = async (world: NoteWorld, id: string, note: TicketNote, unreachable: Unreachable): Promise<NoteStanding> => {
+  const facts = await factsOf(world, id, note, unreachable)
+  const step = notes.show(NOTE, facts).value
+  if (step.kind !== "mail") return run(world, facts, step)
+  const mailed = await mailedOf(world, id, note, step)
+  if (mailed.standing.kind === "sent" || mailed.unsteerable.length === 0) return mailed.standing
+  return settleNote(world, id, note, new Set([...unreachable, ...mailed.unsteerable]))
+}
+
+const run = async (world: NoteWorld, f: Facts, step: Exclude<Step, { kind: "mail" }>): Promise<NoteStanding> => {
   const { id, note } = f
   switch (step.kind) {
     case "answer": return { kind: "answered", answer: { result: step.noted } }
     case "refuse": return { kind: "answered", answer: { refusal: step.why } }
     case "hold": return { kind: "held", for: step.for.map((holder) => holder.callsign), awaiting: step.absent.map((holder) => holder.id) }
     case "retry": return { kind: "pending", why: step.why }
-    case "mail": return mailedOf(world, id, note, step)
     case "comment": {
       for (const holder of f.gone.filter((gone) => gone.hearing === "unspoken")) {
         await world.withdraw(holder.peer, id)
@@ -244,9 +267,7 @@ const standingOf = async (world: NoteWorld, request: Pick<StationRequest, "id" |
   try {
     const asked = await noteOf(world, request, me)
     if (asked.kind === "refused") return { kind: "answered", answer: { refusal: asked.why } }
-    const { note } = asked
-    const facts = await factsOf(world, request.id, note)
-    return await run(world, facts, notes.show(NOTE, facts).value)
+    return await settleNote(world, request.id, asked.note, new Set())
   }
   catch (error) { return { kind: "pending", why: messageOf(error) } }
 }

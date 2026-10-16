@@ -272,7 +272,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   sent early and nothing is woken, and Linear is not read while live
   holders keep it and nobody is to be mailed. The steer is sent `when: "running"`: a holder whose turn ended
   after Backlog last looked refuses it (`turn-not-running`) with nothing
-  written. Mail committed while a holder runs can wait for its next turn; a
+  written. A holder whose program cannot be steered refuses it too
+  (`running-needs-steer`): it could take the note only by a turn of its own,
+  so the note counts it as holding nothing and is weighed again without it,
+  becoming the comment when no other holder can take it. Mail committed while a holder runs can wait for its next turn; a
   holder archived with it unspoken holds it no longer, and with no live
   holder left and none that heard it, the note is
   the comment below. Otherwise it is a comment on the ticket signed with
