@@ -390,7 +390,7 @@ test("a daemon SIGTERMed while a committed update hold stands drains cleanly and
     "--linux-runtime-path", join(root, "unused-linux-runtime.gz"),
     "--linux-daemon-bundle-path", join(root, "unused-linux-daemon.mjs"),
     "--linux-artifact-descriptor-path", join(root, "unused-linux-artifact.json"),
-  ], { stdout: "ignore", stderr: "pipe" })
+  ], { env: { ...process.env, CLOUDSDK_CONFIG: root }, stdout: "ignore", stderr: "pipe" })
   running.push({ stop: async () => { daemon.kill("SIGKILL"); await daemon.exited } })
   const stderr = new Response(daemon.stderr).text()
   const local = (path: string, init: RequestInit = {}) => fetch(`http://tend.local${path}`, { ...init, unix: socketPath } as RequestInit)

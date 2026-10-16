@@ -24,7 +24,7 @@ const launch = (root: string) => {
     "--linux-runtime-path", join(root, "unused.gz"),
     "--linux-daemon-bundle-path", join(root, "unused.mjs"),
     "--linux-artifact-descriptor-path", join(root, "unused.json"),
-  ], { stdout: "pipe", stderr: "pipe" })
+  ], { env: { ...process.env, CLOUDSDK_CONFIG: root }, stdout: "pipe", stderr: "pipe" })
   const stderr = new Response(child.stderr).text()
   const stdout = new Response(child.stdout).text()
   const request = (path: string, init?: RequestInit) => fetch(`http://tend.local${path}`, {

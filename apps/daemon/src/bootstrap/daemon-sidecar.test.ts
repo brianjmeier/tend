@@ -72,7 +72,7 @@ test("a directly launched daemon creates its missing state root privately", asyn
       "--linux-artifact-descriptor-path",
       join(root, "unused-linux-artifact.json"),
     ],
-    { stdout: "pipe", stderr: "pipe" },
+    { env: { ...process.env, CLOUDSDK_CONFIG: root }, stdout: "pipe", stderr: "pipe" },
   )
   const stderr = new Response(child.stderr).text()
   const unixFetch = fetch as typeof fetch &
@@ -1279,7 +1279,7 @@ const spawnLoggedDaemon = (root: string, extra: string[] = [], env: Record<strin
       join(root, "unused-linux-artifact.json"),
       ...extra,
     ],
-    { stdin: "ignore", stdout: logFd, stderr: logFd, env },
+    { stdin: "ignore", stdout: logFd, stderr: logFd, env: { ...env, CLOUDSDK_CONFIG: root } },
   )
   closeSync(logFd)
   return { child, stateDirectory, stationsDirectory, socketPath, logPath, lockPath: `${socketPath}.lock` }
@@ -1547,7 +1547,7 @@ test("normal bootstrap reclaims its killed private socket through the dead-owner
       "--linux-runtime-path", join(root, "unused-linux-runtime.gz"),
       "--linux-daemon-bundle-path", join(root, "unused-linux-daemon.mjs"),
       "--linux-artifact-descriptor-path", join(root, "unused-linux-artifact.json")],
-      { stdout: "ignore", stderr: "pipe" })
+      { env: { ...process.env, CLOUDSDK_CONFIG: root }, stdout: "ignore", stderr: "pipe" })
     const stderr = new Response(child.stderr).text()
     return { child, stderr }
   }

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -68,6 +68,23 @@ test("the file-system watch names the entry gcloud rewrote", async () => {
   try {
     for (let write = 0; !names.includes("credentials.db") && write < 100; write += 1) {
       await writeFile(join(directory, "credentials.db"), `signed in ${write}`)
+      await Bun.sleep(20)
+    }
+    expect(names).toContain("credentials.db")
+  } finally {
+    stop()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("the file-system watch hears credentials that arrive by an atomic rename", async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-rename-")))
+  const names: (string | null)[] = []
+  const stop = fileSystemDirectoryWatch(directory, name => names.push(name), error => { throw error })
+  try {
+    for (let write = 0; !names.includes("credentials.db") && write < 100; write += 1) {
+      await writeFile(join(directory, `credentials.db.${write}`), `signed in ${write}`)
+      await rename(join(directory, `credentials.db.${write}`), join(directory, "credentials.db"))
       await Bun.sleep(20)
     }
     expect(names).toContain("credentials.db")

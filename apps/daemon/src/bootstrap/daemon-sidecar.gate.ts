@@ -87,7 +87,7 @@ export default defineStation({
       "--linux-artifact-descriptor-path",
       join(root, "unused-linux-artifact.json"),
     ],
-    { stdout: "pipe", stderr: "pipe" },
+    { env: { ...process.env, CLOUDSDK_CONFIG: root }, stdout: "pipe", stderr: "pipe" },
   )
   const stderr = new Response(child.stderr).text()
   const statePath = join(stateDirectory, STATE_DOCUMENT_FILENAME)

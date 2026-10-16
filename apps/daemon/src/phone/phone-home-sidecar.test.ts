@@ -157,6 +157,7 @@ const spawnSidecar = async (options: {
     {
       env: {
         ...process.env,
+        CLOUDSDK_CONFIG: options.root,
         TEND_GATEWAY_BIND: options.gatewayBind ?? "127.0.0.1",
         TEND_RELAY_URL: options.relayUrl,
       },
