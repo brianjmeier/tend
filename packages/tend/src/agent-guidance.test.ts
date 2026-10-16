@@ -63,6 +63,8 @@ describe("Tend agent guidance", () => {
       "At a cap, do what the refusal says",
       'figure class="tend-board" id="flow"',
       "680 px",
+      "The column is the page's `body`",
+      "`body{max-width:none}`",
       "one accent",
       "title states the finding",
       'anchor: {page: "doc", element: "flow"}',

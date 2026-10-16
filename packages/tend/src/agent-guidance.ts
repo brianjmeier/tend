@@ -223,7 +223,9 @@ conversations.
 Use a reading column and one accent. The title states the finding. The
 stylesheet centres about 680 px of content inside the page, sets the heading
 scale, wraps code and fills the column with tables. Use a 744 px page for that
-column and its margins; wider pages keep the same reading width. Prose carries
+column and its margins; a narrower page wraps inside it. The column is the page's
+\`body\`: write \`body{max-width:960px}\` for a wider one or \`body{max-width:none}\` to
+fill a wide page. Prose carries
 the reasoning; diagrams show relationships. Keep paragraphs short and give each
 section a useful heading. The quiet metadata line is \`tend-meta\`.
 

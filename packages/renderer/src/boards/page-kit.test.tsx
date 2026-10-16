@@ -92,6 +92,12 @@ describe("the page stylesheet", () => {
     expect(described).toContain('<pre class=\"mermaid\">'.replaceAll("\\", ""))
   })
 
+  test("tells agents the reading column is the body and how their own CSS widens it", () => {
+    const described = TEND_TOOL_DEFINITIONS.find((tool) => tool.name === "board.patch")!.description
+    expect(described).toContain("the column is the page's body")
+    expect(described).toContain("body{max-width:none}")
+  })
+
   test("rides in every page's own head and colours itself from Tend's tokens", async () => {
     const { docOf, ...hooks } = page(NO_PAGE_DIAGRAMS)
     render(<HtmlShape html='<div class="tend-callout is-warn">Check this</div>' title="report" {...hooks} />)
