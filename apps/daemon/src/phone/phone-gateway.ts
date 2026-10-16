@@ -60,7 +60,7 @@ import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { reporterOf } from "../runtime/report"
-import type { RearmReason } from "../../../../packages/protocol/src/connection-state"
+import type { RearmReason } from "../machines/remote-stations"
 
 export const DEFAULT_GATEWAY_PORT = 7420
 export const GATEWAY_DOCUMENT_NAME = "gateway.json"

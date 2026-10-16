@@ -69,7 +69,7 @@ export type {
   RemoteMachineHandle,
 } from "./remote-station-types"
 import { report as defaultReport, reportOnChange, type Report } from "../runtime/report"
-import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
+import type { HeartbeatPolicy, RearmRequest } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import type { Clock, Timers } from "../runtime/timers"
@@ -868,6 +868,8 @@ export const createSshMachineGateway = (options: {
   }
 }
 
+
+export type RearmReason = RearmRequest | "sign-in"
 
 export type RemoteStationCoordinator = {
   ready(): Promise<void>

@@ -66,7 +66,7 @@ import type { PermissionAllowOnceInput, PermissionChecksInput } from "../../../.
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { CREDENTIAL_CANNOT_REACH } from "../../../../packages/protocol/src/station-refusals"
-import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
+import { isRearmRequest, REARM_REQUESTS, type RearmRequest } from "../../../../packages/protocol/src/connection-state"
 import type { UpdateLine } from "./update-status"
 import type { Reports } from "../reports/reports"
 import type { LogGroups } from "../diagnostics/log-groups"
@@ -430,7 +430,7 @@ export const buildProcedures = (options: {
   }
   agents?: AgentSettings
   remoteHosting?: RemoteHostingController
-  connections?: { rearm(reason: RearmReason): void }
+  connections?: { rearm(reason: RearmRequest): void }
   updates?: { commit(lease: string): void }
   updateLine?: UpdateLine
   reports?: Reports
@@ -901,10 +901,10 @@ export const buildProcedures = (options: {
     requireDesktop(execution, "Connections")
     const body = expectOnly(input, "connections.rearm", ["reason"])
     const reason = body.reason === undefined ? "manual" : body.reason
-    if (!(REARM_REASONS as readonly unknown[]).includes(reason)) {
-      speakably("connections.rearm takes reason: wake, network-path or manual.")
+    if (!isRearmRequest(reason)) {
+      speakably(`connections.rearm takes reason: ${REARM_REQUESTS.slice(0, -1).join(", ")} or ${REARM_REQUESTS.at(-1)!}.`)
     }
-    options.connections?.rearm(reason as RearmReason)
+    options.connections?.rearm(reason)
     return { reason }
   }
   procedures["updates.commit"] = async (input, execution) => {

@@ -14,6 +14,7 @@ import { agentActionProjection, buildProcedures, makeActionProcedureResolver, SE
 import { createRemoteUpdateLine, createUpdateLine } from "./update-status"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { REARM_REQUESTS, type RearmRequest } from "../../../../packages/protocol/src/connection-state"
 import { createSessionHost, type HostingPort } from "../sessions/session-host"
 import { PreCommitSnapshotStaleError } from "../sessions/session-mail"
 import { openSessionGrantStore } from "../sessions/grant-store"
@@ -2178,6 +2179,17 @@ describe("connections.rearm", () => {
     await expect(
       procedures["connections.rearm"]({}, { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }),
     ).rejects.toThrow(/cannot reach that procedure/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("takes only the reasons a client may give: a sign-in is the daemon's own to hear, never asked for over the wire", async () => {
+    const rearmed: RearmRequest[] = []
+    const { writer, procedures } = await openWorld({
+      connections: { rearm: (reason) => { rearmed.push(reason) } },
+    })
+    for (const reason of REARM_REQUESTS) await procedures["connections.rearm"]({ reason })
+    await expect(procedures["connections.rearm"]({ reason: "sign-in" })).rejects.toThrow("connections.rearm takes reason: wake, network-path or manual.")
+    expect(rearmed).toEqual(["wake", "network-path", "manual"])
     await runtime.dispose(); await writer.close()
   })
 })
