@@ -59,7 +59,7 @@ import {
   type StationPinRefusal,
   type StationPinView,
 } from "./station-pin"
-import { watchStationHealth, type StationFramesSignal } from "./station-health-watch"
+import { stationHealthChanges, watchStationHealth, type StationHealthSignal } from "./station-health-watch"
 import { openStationSourceFilesystem, type StationSourceFilesystem, type RecordedSourceTree, type SourceDirectoryIdentity } from "./station-source-filesystem"
 import { decodeCapturedStationSource, type CapturedStationSource } from "./station-source-snapshot"
 import { buildStationViewModule } from "./station-view"
@@ -83,7 +83,7 @@ import {
   type StationActivationLifetime,
 } from "./station-activation"
 import type { ViewStore } from "./station-view-store"
-import type { MachinePinSink } from "../../../../packages/protocol/src/snapshot-merge"
+import type { MachinePinSink, SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import {
   duplicateStationMessage,
   unpinnedActivationMessage,
@@ -579,7 +579,7 @@ export const startStationHosting = (options: {
   logLine?: DaemonLog["line"]
   readLogGroups?: () => Promise<import("../../../../packages/tend/src/index").LogGroupListing>
   readStationHealth?: () => Promise<StationHealthListing>
-  stationFrames?: StationFramesSignal
+  servedSnapshots?: SnapshotSource
   memory?: import("./station-activation").StationMemoryPort
   changes?: StationChangeLog
   machineId?: string
@@ -838,10 +838,10 @@ export const startStationHosting = (options: {
       startWork: (scope, handle) => {
         modelCatalogs.start(scope)
         const heard = config.stationHealth
-        if (heard !== undefined && !isOwned && options.stationFrames !== undefined && options.readStationHealth !== undefined) {
+        if (heard !== undefined && !isOwned && healthChanges !== undefined && options.readStationHealth !== undefined) {
           const props = stationProps(config)
           watchStationHealth({
-            scope, stationId: config.id, frames: healthChanges(options.stationFrames), read: options.readStationHealth, timers,
+            scope, stationId: config.id, changes: healthChanges, read: options.readStationHealth, timers,
             run: async (health, signal) => { await heard.run(handle, health, { ...props(), signal }) },
             report: (message, detail) => logLine("error", message, detail),
           })
@@ -3862,19 +3862,9 @@ export const startStationHosting = (options: {
         }
       })
   }
-  const healthChanges = (frames: StationFramesSignal): StationFramesSignal => ({
-    subscribe: (listener) => {
-      let key = JSON.stringify(health())
-      const local = options.writer.subscribe(() => {
-        const next = JSON.stringify(health())
-        if (next === key) return
-        key = next
-        listener()
-      })
-      const remote = frames.subscribe(listener)
-      return () => { local(); remote() }
-    },
-  })
+  const healthChanges: StationHealthSignal | undefined = options.servedSnapshots === undefined
+    ? undefined
+    : stationHealthChanges({ served: options.servedSnapshots, health })
   const currentFailure = (state: DirectoryState): string | undefined => {
     if (state.discoveryFailed !== undefined) return state.discoveryFailed.message
     const failed = state.failed

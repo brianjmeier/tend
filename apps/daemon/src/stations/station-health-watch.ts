@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 
-import type { StationHealthListing } from "../../../../packages/tend/src/index"
+import type { StationHealth, StationHealthListing } from "../../../../packages/tend/src/index"
 import type { WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
 import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import type { DaemonScope } from "../runtime/daemon-runtime"
@@ -8,37 +8,49 @@ import { foreignPromise } from "../runtime/foreign-work"
 import type { Timers } from "../runtime/timers"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 
-/** Hears that a station's frame changed on some machine this daemon reaches. */
-export type StationFramesSignal = {
+export type StationHealthSignal = {
   subscribe(listener: () => void): () => void
 }
 
-const framesKeyOf = (snapshot: WireSnapshot): string =>
-  JSON.stringify(snapshot.stations.map((station) => [station.id, station.frame?.kind ?? null, station.frame?.detail ?? null]))
+const keyOf = (snapshot: WireSnapshot, health: readonly StationHealth[]): string =>
+  JSON.stringify([health, snapshot.stations.map((station) => [station.id, station.frame?.kind ?? null, station.frame?.detail ?? null])])
 
-/** The frames every station wears in the snapshots this daemon serves: a
- *  listener hears a change of any station's frame, and nothing else. */
-export const stationFramesOf = (snapshots: SnapshotSource): StationFramesSignal => ({
-  subscribe: (listener) => {
-    let key = framesKeyOf(snapshots.current())
-    return snapshots.subscribe((snapshot) => {
-      const next = framesKeyOf(snapshot)
-      if (next === key) return
-      key = next
-      listener()
-    })
-  },
-})
+export const stationHealthChanges = (sources: { served: SnapshotSource; health: () => readonly StationHealth[] }): StationHealthSignal => {
+  const listeners = new Set<() => void>()
+  let key = ""
+  let stop: (() => void) | null = null
+  const heard = (snapshot: WireSnapshot): void => {
+    const next = keyOf(snapshot, sources.health())
+    if (next === key) return
+    key = next
+    for (const listener of [...listeners]) listener()
+  }
+  return {
+    subscribe: (listener) => {
+      if (stop === null) {
+        key = keyOf(sources.served.current(), sources.health())
+        stop = sources.served.subscribe(heard)
+      }
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size > 0 || stop === null) return
+        stop()
+        stop = null
+      }
+    },
+  }
+}
 
 /** Runs a station's stationHealth closure once now and again after every
- *  frame change, never two at once: a change during a run makes one more run
+ *  health change, never two at once: a change during a run makes one more run
  *  after it. A run is skipped when health reads as the last good run heard
  *  it, so a run that moves frames without changing health cannot loop. A
  *  failure is reported; the next change runs it again. */
 export const watchStationHealth = (options: {
   scope: DaemonScope
   stationId: string
-  frames: StationFramesSignal
+  changes: StationHealthSignal
   read: () => Promise<StationHealthListing>
   run: (health: StationHealthListing, signal: AbortSignal) => Promise<void>
   report: (message: string, detail: unknown) => void
@@ -77,6 +89,6 @@ export const watchStationHealth = (options: {
       } while (again && scope.accepting)
     }).pipe(Effect.ensuring(Effect.sync(() => { running = false }))))
   }
-  scope.own(options.frames.subscribe(pass))
+  scope.own(options.changes.subscribe(pass))
   pass()
 }

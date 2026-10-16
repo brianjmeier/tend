@@ -67,6 +67,7 @@ import {
 } from "../machines/remote-stations"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { createSessionHost } from "../sessions/session-host"
+import { createStateSnapshotSource } from "../state/daemon-snapshot-projections"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
@@ -131,13 +132,14 @@ const privateStateHome = (path: string) => {
 const openWorld = async (
   extra: Pick<
     HostingOptions,
-    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs" | "logLine" | "recentViews" | "discoveryWorker" | "readStationHealth" | "stationFrames"
+    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs" | "logLine" | "recentViews" | "discoveryWorker" | "readStationHealth"
   > & {
     native?: true
     grants?: true
+    servesState?: true
   } = {},
 ) => {
-  const { native, grants, ...hostingOptions } = extra
+  const { native, grants, servesState, ...hostingOptions } = extra
   const root = await temporary.create("tend-hosting-")
   const stationsRoot = join(root, "stations")
   const nativeStationsRoot = join(root, "native")
@@ -159,6 +161,7 @@ const openWorld = async (
     writer,
     sessions,
     rehomeSessions: (from, to) => sessions.moveAll(from, to),
+    ...(servesState === true ? { servedSnapshots: createStateSnapshotSource(writer) } : {}),
     ...(native === true
       ? {
           nativeStationsRoot,
@@ -8586,15 +8589,14 @@ export default defineStation({
     return { ...world, directory, seam }
   }
 
-  test("a station that hears station health hears it at start and again when a frame changes, with what the health read answers", async () => {
+  test("a station that hears station health hears it at start and again when this machine's health changes, with what the health read answers", async () => {
     const heard: string[][] = []
     const slots = globalThis as unknown as Record<symbol, unknown>
     slots[Symbol.for("tend.test.health-heard")] = (ids: string[]) => { heard.push(ids) }
     restores.push(() => { delete slots[Symbol.for("tend.test.health-heard")] })
-    const listeners = new Set<() => void>()
     let reads = 0
     const { stationsRoot, host } = await openWorld({
-      stationFrames: { subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+      servesState: true,
       readStationHealth: async () => ({ hosts: [{ machine: "local", local: true, stations: [{ stationId: `read-${String(++reads)}`, title: "R", destinationName: null, activation: null, conditions: [], stack: [] }] }], unreachable: [] }),
     })
     await writeStationDirectory(stationsRoot, "listener", [
@@ -8604,12 +8606,11 @@ export default defineStation({
       `export default defineStation({ id: "listener", title: "Listener", machine: local({ terminal }), stationHealth: { run: (_tend, health) => { heard(health.hosts.flatMap((h) => h.stations.map((s) => s.stationId))) } } })`,
     ].join("\n"))
     await host.tick()
-    await eventually(() => { expect(heard).toEqual([["read-1"]]) })
-    for (const listener of listeners) listener()
-    await eventually(() => { expect(heard).toEqual([["read-1"], ["read-2"]]) })
+    await eventually(() => { expect(heard[0]).toEqual(["read-1"]) })
+    const before = heard.length
     await writeStationDirectory(stationsRoot, "alpha", stationSource("alpha", "Alpha", "a"))
     await host.tick()
-    await eventually(() => { expect(heard.length).toBeGreaterThan(2) })
+    await eventually(() => { expect(heard.length).toBeGreaterThan(before) })
   })
 
   test("health names a stopped station's directory, that it runs no version, and where in its own source its code threw", async () => {
