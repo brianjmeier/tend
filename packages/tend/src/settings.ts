@@ -116,16 +116,31 @@ export class SettingsRefusal extends Error {
   }
 }
 
-export const UNREADABLE_SETTINGS_KEY = "tend.settings.unreadable"
-const UNREADABLE = Symbol.for(UNREADABLE_SETTINGS_KEY)
+class Refused extends Error {}
 
-export const unreadableSettings = (reason: string): object =>
+const refuseSetting: (message: string) => never = (message) => {
+  throw new Refused(message)
+}
+
+const UNREADABLE_KEY = "tend.settings.unreadable"
+const UNREADABLE: unique symbol = Symbol.for(UNREADABLE_KEY)
+
+export type UnreadableSettings = { readonly [UNREADABLE]: string }
+
+export const unreadableSettings = (reason: string): UnreadableSettings =>
   Object.freeze({ [UNREADABLE]: reason })
 
-export const unreadableReasonOf = (values: unknown): string | undefined => {
+const unreadableReasonOf = (values: unknown): string | undefined => {
   if (!isNonNullObject(values)) return undefined
-  const reason = (values as Record<symbol, unknown>)[UNREADABLE]
+  const reason = (values as Partial<UnreadableSettings>)[UNREADABLE]
   return typeof reason === "string" ? reason : undefined
+}
+
+export const settingsLiteralOf = (values: unknown): string => {
+  const unreadable = unreadableReasonOf(values)
+  return unreadable === undefined
+    ? JSON.stringify(values)
+    : `{ [Symbol.for(${JSON.stringify(UNREADABLE_KEY)})]: ${JSON.stringify(unreadable)} }`
 }
 
 export type SettingsOf<S extends SettingsSchema> = {
@@ -134,13 +149,10 @@ export type SettingsOf<S extends SettingsSchema> = {
 
 type AdmittedSetting = { readonly present: boolean; readonly value: unknown }
 
-type Refuse = (message: string) => never
-
 const admittedValue = (
   field: SettingField,
   value: unknown,
   where: string,
-  refuseSetting: Refuse,
 ): unknown => {
   if (field.kind === "text") {
     if (typeof value !== "string") refuseSetting(`${where} must be a string.`)
@@ -168,11 +180,10 @@ const admittedSetting = (
   field: SettingField,
   value: unknown,
   station: string,
-  refuseSetting: Refuse,
 ): AdmittedSetting => {
   const where = `The setting "${key}" of "${station}"`
   if (value !== undefined) {
-    return { present: true, value: admittedValue(field, value, where, refuseSetting) }
+    return { present: true, value: admittedValue(field, value, where) }
   }
   if (field.kind === "machine") return { present: true, value: "local" }
   if (field.kind === "switch") return { present: true, value: field.default ?? false }
@@ -189,14 +200,11 @@ const admittedSetting = (
   )
 }
 
-export const settingsOf = <S extends SettingsSchema>(
+const admittedSettingsOf = <S extends SettingsSchema>(
   schema: S,
   values: unknown,
   station: string,
 ): SettingsOf<S> => {
-  const refuseSetting: Refuse = (message) => {
-    throw new SettingsRefusal(message, schema)
-  }
   const unreadable = unreadableReasonOf(values)
   if (unreadable !== undefined) refuseSetting(unreadable)
   if (!isNonNullObject(values) || Array.isArray(values)) {
@@ -208,12 +216,25 @@ export const settingsOf = <S extends SettingsSchema>(
   }
   const admitted = Object.entries(schema).reduce<Record<string, unknown>>(
     (soFar, [key, field]) => {
-      const admission = admittedSetting(key, field, values[key], station, refuseSetting)
+      const admission = admittedSetting(key, field, values[key], station)
       return admission.present ? { ...soFar, [key]: admission.value } : soFar
     },
     {},
   )
   return Object.freeze(admitted) as SettingsOf<S>
+}
+
+export const settingsOf = <S extends SettingsSchema>(
+  schema: S,
+  values: unknown,
+  station: string,
+): SettingsOf<S> => {
+  try {
+    return admittedSettingsOf(schema, values, station)
+  } catch (error) {
+    if (error instanceof Refused) throw new SettingsRefusal(error.message, schema)
+    throw error
+  }
 }
 
 const hasOneTrimmedTitle = (value: Record<string, unknown>): boolean =>

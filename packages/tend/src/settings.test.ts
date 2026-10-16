@@ -12,7 +12,7 @@ import {
   type SettingsSchema,
   type Terminal,
 } from "./index"
-import { isSettingsSchema, unreadableReasonOf, unreadableSettings } from "./settings"
+import { isSettingsSchema, unreadableSettings } from "./settings"
 
 const fakeTerminal = (): Terminal => ({
   id: "fake",
@@ -131,8 +131,6 @@ describe("settingsOf", () => {
     expect(() => settingsOf(workersSchema, unreadableSettings('The settings file of "workers" is not valid JSON: oops.'), "workers")).toThrow(
       'The settings file of "workers" is not valid JSON: oops.',
     )
-    expect(unreadableReasonOf(unreadableSettings("why"))).toBe("why")
-    expect(unreadableReasonOf({})).toBeUndefined()
   })
 
   test("a wrong type is refused, naming the setting", () => {

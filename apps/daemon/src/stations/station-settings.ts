@@ -7,15 +7,10 @@ import {
   settingsOf,
   type StationConfig,
 } from "../../../../packages/tend/src/index"
-import { SettingsRefusal, unreadableSettings } from "../../../../packages/tend/src/settings"
+import { unreadableSettings } from "../../../../packages/tend/src/settings"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 
 export const stationSettingsFilename = "settings.json"
-
-export type FailureCause = "settings" | "code"
-
-export const failureCauseOf = (error: unknown): FailureCause =>
-  error instanceof SettingsRefusal ? "settings" : "code"
 
 export const settingsFileOf = (directory: string): string =>
   join(directory, stationSettingsFilename)

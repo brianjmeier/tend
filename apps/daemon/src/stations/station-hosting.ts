@@ -28,8 +28,6 @@ import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import {
   admitStationSettings,
-  failureCauseOf,
-  type FailureCause,
   readStationSettingsFile,
   settingsFileOf,
 } from "./station-settings"
@@ -312,10 +310,10 @@ export type ActionToolAudience =
 type Restart = { readonly state: DirectoryState; readonly ready: ReadyVersion; readonly frame: string | null }
 type Stopped = { readonly stationId: string; readonly detail: string; readonly version: ReadyVersion }
 
-type ReloadFailure = { fingerprint: string; whole?: string; message: string; cause: FailureCause }
+type ReloadFailure = { fingerprint: string; whole?: string; message: string; refused: SettingsSchema | null }
 
 const reloadFailureOf = (fingerprint: string, error: unknown): ReloadFailure =>
-  ({ fingerprint, message: clampDetail(messageOf(error), "The reload failed."), cause: failureCauseOf(error) })
+  ({ fingerprint, message: clampDetail(messageOf(error), "The reload failed."), refused: error instanceof SettingsRefusal ? error.settings : null })
 
 type DirectoryState = {
   name: string
@@ -331,7 +329,6 @@ type DirectoryState = {
   fingerprint?: DirectoryFingerprint
   evaluated?: { fingerprint: string; config: StationConfig; source: Uint8Array; settings: Readonly<Record<string, unknown>> }
   failed?: ReloadFailure
-  refusedSettings?: SettingsSchema
   discoveryFailed?: { message: string }
   activation?: Activation
   restored?: ReadyVersion
@@ -1482,12 +1479,10 @@ export const startStationHosting = (options: {
       state.remote = declaresRemote(config)
       if (state.remote && !wasRemote) state.pinInspected = false
       state.failed = undefined
-      state.refusedSettings = undefined
     } catch (error) {
       const failed = reloadFailureOf(fingerprint, error)
       state.failed = state.fingerprint === undefined ? failed : { ...failed, whole: state.fingerprint.whole }
       state.evaluated = undefined
-      state.refusedSettings = error instanceof SettingsRefusal ? error.settings : undefined
     }
   }
 
@@ -1739,7 +1734,7 @@ export const startStationHosting = (options: {
       const failedCurrent = state.discoveryFailed ?? (
         state.failed?.fingerprint === current?.activation ? state.failed : undefined
       )
-      const failedKind: FrameKind = failedCurrent !== undefined && "cause" in failedCurrent && failedCurrent.cause === "settings" ? "settings-refused" : "reload-failing"
+      const failedKind: FrameKind = failedCurrent !== undefined && "refused" in failedCurrent && failedCurrent.refused !== null ? "settings-refused" : "reload-failing"
       const willRun = willRunOf(state)
       const claimId = claimIdOf(state)
       const colliding = contested(claims, claimId)
@@ -3820,7 +3815,7 @@ export const startStationHosting = (options: {
       ...(stationId === undefined ? {} : { stationId }),
       ...(config === undefined ? {} : { title: config.title }),
     }
-    const schema = state.refusedSettings ?? declared
+    const schema = state.failed?.refused ?? declared
     const withSettings =
       schema === undefined
         ? row
@@ -3832,7 +3827,7 @@ export const startStationHosting = (options: {
               file: settingsFileOf(personDirectoryOf(state)),
             },
           }
-    return state.failed !== undefined && state.failed.cause === "settings"
+    return state.failed !== undefined && state.failed.refused !== null
       ? { ...withSettings, needsSetup: state.failed.message }
       : withSettings
   }
@@ -3904,11 +3899,7 @@ export const startStationHosting = (options: {
   const configureStation = async (name: string, values: unknown): Promise<void> => {
     const state = directories.get(name)
     if (state === undefined) throw new Error(`There is no station named "${name}".`)
-    const config =
-      state.activation !== undefined
-        ? state.activation.config
-        : state.evaluated?.config
-    const schema = config === undefined ? state.refusedSettings : config.settings
+    const schema = state.failed?.refused ?? (state.activation?.config ?? state.evaluated?.config)?.settings
     if (schema === undefined) {
       throw new Error(`"${name}" has no evaluated definition to configure against.`)
     }

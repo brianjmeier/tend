@@ -5,13 +5,13 @@ import { join } from "node:path"
 
 import {
   admitStationSettings,
-  failureCauseOf,
   readStationSettingsFile,
 } from "./station-settings"
 import {
   local,
   ssh,
   setting,
+  SettingsRefusal,
   type StationConfig,
   type Terminal,
 } from "../../../../packages/tend/src/index"
@@ -75,7 +75,7 @@ describe("reading a station's settings file", () => {
       expect(() => admitStationSettings(config({ settings }), file.values, "alpha")).toThrow(
         /^The settings file of "alpha" is not valid JSON: .+\.$/,
       )
-      expect(failureCauseOf(refusalOf(() => admitStationSettings(config({ settings }), file.values, "alpha")))).toBe("settings")
+      expect((refusalOf(() => admitStationSettings(config({ settings }), file.values, "alpha")) as SettingsRefusal).settings).toBe(settings)
     })
   })
 })
@@ -128,12 +128,13 @@ describe("admitting a station's settings", () => {
   })
 })
 
-describe("a failure's cause", () => {
-  test("is settings for what the settings refused, and code for anything a station's code throws, whatever its words", () => {
-    const schema = config({ settings: { login: setting.text({ title: "Login" }) } })
-    expect(failureCauseOf(refusalOf(() => admitStationSettings(schema, {}, "alpha")))).toBe("settings")
-    expect(failureCauseOf(refusalOf(() => admitStationSettings(schema, [], "alpha")))).toBe("settings")
-    expect(failureCauseOf(refusalOf(() => admitStationSettings(schema, { login: 3 }, "alpha")))).toBe("settings")
-    expect(failureCauseOf(new Error('The setting "login" of "alpha" is not set.'))).toBe("code")
+describe("a settings refusal", () => {
+  test("carries the settings the station declares, whatever the settings got wrong", () => {
+    const settings = { login: setting.text({ title: "Login" }) }
+    for (const values of [{}, [], { login: 3 }]) {
+      const refusal = refusalOf(() => admitStationSettings(config({ settings }), values, "alpha"))
+      expect(refusal).toBeInstanceOf(SettingsRefusal)
+      expect((refusal as SettingsRefusal).settings).toBe(settings)
+    }
   })
 })
