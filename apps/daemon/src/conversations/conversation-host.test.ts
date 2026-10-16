@@ -3304,6 +3304,49 @@ describe("the conversation host", () => {
     await until(() => carriesNote().length === 1 ? true : undefined, "the steered note")
   })
 
+  test("mail that may reach only a running turn is refused, never held, when it would wait for the turn to end", async () => {
+    const child = controlledPiChild()
+    const { host } = await world({ spawnProcess: () => child.process as never })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Queued while running", program: fakeProgram })
+    child.speak({ type: "agent_start" })
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
+
+    await expect(host.deliverMail(id, "a queued note", "queue", "running")).rejects.toMatchObject({ code: "turn-not-running", sessionId: id })
+
+    expect(host.transcript(id)?.queue).toEqual([])
+    expect(child.written.filter(frame => String(frame.message ?? "").includes("a queued note"))).toEqual([])
+  })
+
+  test("mail that may reach only a running turn is refused, never held, by a program that cannot be steered", async () => {
+    const child = controlledPiChild()
+    const unsteerable: AgentProgramSpawn = { ...controlledProgram("unsteerable"), transport: { ...piTransport(), deliveries: [] } }
+    const { host } = await world({ spawnProcess: () => child.process as never })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Unsteerable", program: unsteerable })
+    child.speak({ type: "agent_start" })
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
+
+    await expect(host.deliverMail(id, "a note", "steer", "running")).rejects.toMatchObject({ code: "turn-not-running", sessionId: id })
+
+    expect(host.transcript(id)?.queue).toEqual([])
+  })
+
+  test("mail that may reach only a running turn is refused, never held, while another send holds the conversation's gate", async () => {
+    const child = controlledPiChild("prompt")
+    const { host } = await world({ spawnProcess: () => child.process as never })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Gated", program: fakeProgram })
+    child.speak({ type: "agent_start" })
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
+    const steering = host.prompt(id, { delivery: "steer", recall: null, message: "the person steers" }, PERSON)
+    await until(() => child.written.some(frame => String(frame.message ?? "").includes("the person steers")) ? true : undefined, "the person's steer in flight")
+
+    await expect(host.deliverMail(id, "a note", "steer", "running")).rejects.toMatchObject({ code: "turn-not-running", sessionId: id })
+
+    expect(host.transcript(id)?.queue).toEqual([])
+    child.release()
+    await steering
+    expect(child.written.filter(frame => String(frame.message ?? "").includes("a note"))).toEqual([])
+  })
+
   test("a fork whose source moves before its record commits refuses and leaves only the moved source", async () => {
     const spawned: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
     const { host, writer, faults } = await world({
@@ -9579,6 +9622,30 @@ describe("a usage limit", () => {
     expect(host.transcript(id)?.queue.map(entry => entry.message)).toEqual(["mail during the move"])
     await settledTurn(host, writer, id, async () => { released.resolve(); await handed.spoken }, "You said: mail during the move")
     await host.rest(id, "person")
+  })
+
+  test("mail that may reach only a running turn is refused, never held, while a usage limit's strategy governs the conversation", async () => {
+    let isGoverning = false
+    const slow: HandoffStrategy = {
+      id: "slow",
+      handOff: async (_input, operations) => {
+        isGoverning = true
+        await operations.promptSource({ message: "sleep" }).catch(() => undefined)
+        return "stayed"
+      },
+    }
+    const source = limitedAgent("fake-a", WARNED)
+    const { policy } = policyOf([source, plainAgent("fake-b")], [slow])
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+    await governedBy(writer, [{ program: "fake-b" }], "slow")
+    const { id } = await spawnSettled(host, writer, { displayName: "Moving", program: source }, "first attempt")
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+    await until(() => isGoverning && host.transcript(id)?.status === "running" ? true : undefined, "the strategy's own turn")
+
+    await expect(host.deliverMail(id, "a note", "steer", "running")).rejects.toMatchObject({ code: "turn-not-running", sessionId: id })
+
+    expect(host.transcript(id)?.queue).toEqual([])
+    await host.rest(id)
   })
 
   test("a spent limit with nothing left on the ladder says the conversation waits for an agent and switches nothing", async () => {

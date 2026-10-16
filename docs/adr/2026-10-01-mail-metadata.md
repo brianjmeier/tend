@@ -192,14 +192,22 @@ over after the commit, and mail held behind a turn starts the next one.
   `TurnNotRunning` (code `turn-not-running`) and nothing is written — no
   message, no input revision. Idle, waiting, compacting, failed, resting and
   terminal sessions all refuse it.
+- **`running` must steer.** Words Tend holds behind a turn are spoken as
+  the next turn once it ends, so a `running` send that could only be held is
+  refused at the send, writing nothing, with `RunningNeedsSteer` (code
+  `running-needs-steer`): when it names `delivery: "queue"`, and when the
+  recipient's program cannot be steered.
 - **The message keeps `when: "running"`**, retained like the other send
   terms: a retry under the same `requestId` must name it too, and delivery
   honours it. A batch of mail that is all `running` is handed over only while
-  the recipient's turn runs, is never the reason a session is revived, and is
-  refused by the conversation at hand-over when its turn has ended there,
-  under the conversation's own lock. Such mail waits in the mailbox for the
-  next turn that runs for another reason. A batch with any `now` mail in it
-  is delivered as before.
+  the recipient's turn runs, and is never the reason a session is revived.
+  At hand-over the conversation refuses it with `TurnNotRunning`, under its
+  own lock, wherever it would otherwise hold it past the turn: the turn has
+  ended there, the delivery would be queued, a usage-limit strategy governs
+  the conversation, or another send holds its gate. Such mail waits in the
+  mailbox for the next turn that runs for another reason; the daemon records
+  the refusal and logs no failure. A batch with any `now` mail in it is
+  delivered as before.
 - The person's composer and Tend's own words send `now`; the CLI names it
   with `--when`.
 - **Every stored message names its `when`**, `now` included: there is no

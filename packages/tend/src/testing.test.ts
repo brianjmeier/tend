@@ -51,6 +51,16 @@ describe("the conversation test kit", () => {
     ])
   })
 
+  test("a send for a running turn steers or is refused: queued, it is refused with running-needs-steer and records nothing", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({ displayName: "builder", conversation: { prompt: "go" } })
+
+    await expect(kit.sessions.send({ id, body: "a note", delivery: "queue", when: "running" })).rejects.toMatchObject({ code: "running-needs-steer", why: "queued" })
+    expect(kit.get(id).sends).toEqual([])
+    await kit.sessions.send({ id, body: "a note", delivery: "steer", when: "running" })
+    expect(kit.get(id).sends).toEqual([expect.objectContaining({ body: "a note", delivery: "steer" })])
+  })
+
   test("a lane spawned on a subject carries its refs, and a rename replaces them whole", async () => {
     const kit = conversationTestKit()
     const onTicket = { kind: "ticket", id: "TEN-12", target: { station: "backlog", desk: "TEN-12" } }

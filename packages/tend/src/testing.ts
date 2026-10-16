@@ -40,7 +40,7 @@ import type {
   UploadedFile,
 } from "./index"
 import { IdentityRevisionMoved } from "./identity-revision"
-import { TurnNotRunning } from "./turn-running"
+import { RunningNeedsSteer, TurnNotRunning } from "./turn-running"
 import { modelValueOf } from "./agent-model"
 import {
   askedBy,
@@ -137,9 +137,9 @@ export type ConversationTestKit = {
     draft(input: { id: string; draft: string }): Promise<void>
     /** The daemon's mail: recorded on the lane, and a resting one is
      *  revived to hear it, exactly as `revive` would. Delivery and when are
-     *  named every time, as the daemon requires; `when: "running"` to a lane
-     *  whose turn is not running is refused with `TurnNotRunning` and
-     *  records nothing. The answer is the delivery asked, since the fake
+     *  named every time, as the daemon requires; `when: "running"` queued
+     *  is refused with `RunningNeedsSteer`, and to a lane whose turn is not
+     *  running with `TurnNotRunning`; neither records anything. The answer is the delivery asked, since the fake
      *  program steers. */
     send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; when: SendWhen; requestId: string; tags?: MessageTag[] }): Promise<SessionSendAnswer>
     /** The daemon's relay: recorded on the lane as a send, with whose words
@@ -245,6 +245,7 @@ export const conversationTestKit = (): ConversationTestKit => {
     }
     const lane = get(id)
     if (lane.sends.some((sent) => sent.requestId === message.requestId)) return { delivery: message.delivery }
+    if (message.when === "running" && message.delivery === "queue") throw new RunningNeedsSteer(id, "queued")
     if (message.when === "running" && !(lane.alive && lane.glance.status === "running")) throw new TurnNotRunning(id)
     lane.sends.push(message)
     if (message.to === undefined) lane.inputRevision += 1

@@ -38,7 +38,7 @@ import { projectSnapshot, withConversationRun, type StationRecord } from "../sta
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { MAIL_TAIL } from "../state/mail-tail"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
-import { isTurnNotRunning, TurnNotRunning, type Terminal } from "../../../../packages/tend/src/index"
+import { isRunningNeedsSteer, isTurnNotRunning, TurnNotRunning, type Terminal } from "../../../../packages/tend/src/index"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
@@ -924,7 +924,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
 describe("a send that reaches only a running turn", () => {
   type Spoken = { id: string; message: string; delivery: string; when: string }
 
-  const laneAt = async (status: ConversationStatus, alive = true) => {
+  const laneAt = async (status: ConversationStatus, alive = true, canSteer = true) => {
     const world = await openWorld()
     const { id } = await world.host
       .verbsFor("planner")
@@ -937,7 +937,7 @@ describe("a send that reaches only a running turn", () => {
         spoken.push({ id: recipientId, message, delivery, when })
         return { spoken: Promise.resolve() }
       },
-      canSteer: () => true,
+      canSteer: () => canSteer,
     } as never)
     return { world, id, spoken }
   }
@@ -959,6 +959,31 @@ describe("a send that reaches only a running turn", () => {
       expect(spoken).toEqual([])
     })
   }
+
+  test("queued, it is refused with the running-needs-steer code and writes nothing, since it would wait for the turn to end", async () => {
+    const { world, id, spoken } = await laneAt("running")
+    const before = sessionRecord(world, id)!.inputRevision
+
+    const refused = await refusalOf(world.host.verbsFor("backlog").send({ id, body: "a note", delivery: "queue", when: "running", requestId: "note-1" }, STATION_CLOSURE))
+    await world.host.mailDelivery.settled()
+
+    expect(isRunningNeedsSteer(refused)).toBe(true)
+    expect(refused).toMatchObject({ code: "running-needs-steer", sessionId: id, why: "queued" })
+    expect(sessionRecord(world, id)!.mail).toBeUndefined()
+    expect(sessionRecord(world, id)!.inputRevision).toBe(before)
+    expect(spoken).toEqual([])
+  })
+
+  test("to a program that cannot be steered, it is refused with the running-needs-steer code and writes nothing", async () => {
+    const { world, id, spoken } = await laneAt("running", true, false)
+
+    const refused = await refusalOf(world.host.verbsFor("backlog").send({ id, body: "a note", delivery: "steer", when: "running", requestId: "note-1" }, STATION_CLOSURE))
+    await world.host.mailDelivery.settled()
+
+    expect(refused).toMatchObject({ code: "running-needs-steer", sessionId: id, why: "unsteerable" })
+    expect(sessionRecord(world, id)!.mail).toBeUndefined()
+    expect(spoken).toEqual([])
+  })
 
   test("is refused to a terminal session, which runs no turn", async () => {
     const world = await openWorld()
@@ -995,6 +1020,11 @@ describe("a send that reaches only a running turn", () => {
     const world = await openWorld()
     const { id } = await world.host.verbsFor("planner").spawn({ displayName: "Planner lane", launch: { executable: "pi" } })
     await becomeConversation(world, id, { status: "running", revision: 4 })
+    world.host.wireConversations({
+      revive: async () => { throw new Error("a running-only send never revives") },
+      deliverMail: async (recipientId: string) => { throw new TurnNotRunning(recipientId) },
+      canSteer: () => true,
+    } as never)
     await world.host.verbsFor("backlog").send({ id, body: "a note", delivery: "steer", when: "running", requestId: "note-1" }, STATION_CLOSURE)
     await world.host.mailDelivery.settled()
     await becomeConversation(world, id, { status: "idle", revision: 5 })

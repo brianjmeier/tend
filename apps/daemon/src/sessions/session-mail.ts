@@ -27,7 +27,7 @@ import type {
   SessionSendAnswer,
   SessionSendInput,
 } from "../../../../packages/tend/src/index"
-import { decodeTendToolInput, joinMessageTags, MAIL_MAX_PAGE, TurnNotRunning } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, joinMessageTags, MAIL_MAX_PAGE, RunningNeedsSteer, TurnNotRunning } from "../../../../packages/tend/src/index"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
@@ -376,6 +376,7 @@ export const createSessionMail = (options: {
     }
     const delivery = decoded.delivery as SessionSendInput["delivery"]
     const when = decoded.when as SessionSendInput["when"]
+    if (when === "running" && delivery === "queue") throw new RunningNeedsSteer(id, "queued")
     const { via, tags } = provenanceOf(sender, author, id, (decoded.tags ?? []) as readonly unknown[])
     const message = {
       id: stableMessageId(id, author, requestId),
@@ -428,6 +429,7 @@ export const createSessionMail = (options: {
         speakably(`The session "${id}" input revision changed; expected ${message.expectedInputRevision}, current ${current}.`)
       }
       if (message.when === "running" && !isTurnRunning(session)) throw new TurnNotRunning(id)
+      if (message.when === "running" && !canSteer(id)) throw new RunningNeedsSteer(id, "unsteerable")
       const entersSession = message.to === undefined
       if (entersSession && current >= Number.MAX_SAFE_INTEGER) {
         speakably(`The session "${id}" input revision cannot advance further.`)

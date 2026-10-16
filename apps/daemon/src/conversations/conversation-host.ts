@@ -3383,7 +3383,7 @@ export const createConversationHost = (options: {
 
   const deliverMail = (id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail> => speakInto(id, message, delivery, when, MAIL)
 
-  const speakInto = (id: string, message: string, delivery: MessageDelivery, when: SendWhen, voice: Voice): Promise<HandedMail> => {
+  const speakInto = async (id: string, message: string, delivery: MessageDelivery, when: SendWhen, voice: Voice): Promise<HandedMail> => {
     const admitted = (): Running => {
       const entry = requireRunning(id)
       if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
@@ -3393,11 +3393,15 @@ export const createConversationHost = (options: {
       if (when === "running" && wireStatus(entry.state) !== "running") throw new TurnNotRunning(id)
       return entry
     }
+    const held = (entry: Running): HandedMail => {
+      if (when === "running") throw new TurnNotRunning(id)
+      return heldSpoken(entry, message, voice)
+    }
     const work = async (): Promise<HandedMail> => {
       const entry = admitted()
-      if (governing.has(id)) return heldSpoken(entry, message, voice)
+      if (governing.has(id)) return held(entry)
       const plan = planOf(entry, delivery)
-      if (plan.kind === "hold") return heldSpoken(entry, message, voice)
+      if (plan.kind === "hold") return held(entry)
       const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true, voice)
       if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
       return { spoken: Promise.resolve() }
@@ -3405,7 +3409,7 @@ export const createConversationHost = (options: {
     if (gateHeld.has(id) && (refreshing.has(id) || memoryWaiting.has(id))) return withGate(id, work)
     if (gateHeld.has(id)) {
       assertOpen()
-      return Promise.resolve(heldSpoken(admitted(), message, voice))
+      return held(admitted())
     }
     return withGateNow(id, work)
   }

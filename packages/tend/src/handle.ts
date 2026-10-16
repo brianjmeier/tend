@@ -135,7 +135,9 @@ export type SessionSendInput = {
   delivery: MessageDelivery
   /** Named on every send; there is no default. `running` is refused with
    *  `TurnNotRunning`, and nothing is written, unless the recipient's turn
-   *  is running when the message is committed. */
+   *  is running when the message is committed; and with `RunningNeedsSteer`
+   *  when it is queued or the recipient's program cannot be steered, since
+   *  it would then wait for the turn to end. */
   when: SendWhen
   /** Station code only: tags a loop, arrival or lifecycle send names
    *  inline. An agent's and the person's sends carry none of their own. */
