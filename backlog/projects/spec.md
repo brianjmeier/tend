@@ -384,7 +384,11 @@ ref. Between peers it shows `delivery: "steer", when: "now"`, `when:
 "running"` for a peer that may be resting, and a ticket note when the send
 is refused. The project lead's brief says the same of its own sends. The
 PRs lead and the Workers lead read one line: they are on no project. The
-fence tests share one banned-phrase pattern (`testing/r16-fence.ts`).
+fence tests share one banned-phrase pattern (`testing/r16-fence.ts`): the
+strict one over the project texts, and a narrower one (a ticket chosen after
+another, a project framed as something to get through) over every whole
+brief and skill a peer or a station lead reads, where words like "finish"
+also name the agent's own work.
 
 ## 7. Walkthroughs
 

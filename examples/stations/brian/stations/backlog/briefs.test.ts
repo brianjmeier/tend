@@ -6,6 +6,7 @@ import { requestTestKit } from "tend/testing"
 import { BUILD_BRIEF_MAX_BYTES, buildBrief, specBrief } from "./briefs"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { projectPeerGuidance } from "./lib/projects/peer-guidance"
+import { R16_DRIVES_WORK } from "../../testing/r16-fence"
 import { EMPTY_MEMORY, type Mode, type Subject } from "./memory"
 import type { Said } from "./lib/lanes/lane"
 import type { Settings } from "./settings"
@@ -184,5 +185,10 @@ describe("a lane on a project", () => {
     expect(buildGoal(subject({ id: "THE-1", project: DEADLINES }, "on"), SETTINGS, "42")).toContain(guidance)
     expect(specBrief(subject({ id: "THE-1" }, "on"), SETTINGS, "42")).not.toContain("## Your project's other sessions")
     expect(buildGoal(subject({ id: "THE-1" }, "on"), SETTINGS, "42")).not.toContain("## Your project's other sessions")
+  })
+
+  test("R16: neither brief, whole, chains a ticket after this one or frames the project as owed", () => {
+    expect(specBrief(subject({ id: "THE-1", project: DEADLINES }, "on"), SETTINGS, "42")).not.toMatch(R16_DRIVES_WORK)
+    expect(buildGoal(subject({ id: "THE-1", project: DEADLINES }, "on"), SETTINGS, "42")).not.toMatch(R16_DRIVES_WORK)
   })
 })

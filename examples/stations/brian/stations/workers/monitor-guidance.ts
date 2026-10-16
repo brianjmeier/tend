@@ -11,8 +11,8 @@ read-only. Remove a monitor when the wait is over.
 
 ## Acting when the wait is over
 
-When the next step needs no judgment — start the next ticket once the first
-is done, report to the backlog — let the monitor take it. Give \`addMonitor\`
+When the next step needs no judgment — post the release note once the
+deploy is green, report to the backlog — let the monitor take it. Give \`addMonitor\`
 \`then: { kind: "act", action, input }\` instead of \`{ kind: "mail" }\`: the
 action is one you may call yourself (\`actions.<station>.<action>\`), the input
 its input as JSON object text. \`when: "turns-alert"\` runs it each time the

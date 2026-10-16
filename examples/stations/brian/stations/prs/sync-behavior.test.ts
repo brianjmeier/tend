@@ -25,6 +25,7 @@ import { NO_ITEMS } from "./lib/item-shapes"
 import { itemsPath, publishItems } from "./lib/published-items"
 import { prsPath, readPrs } from "./lib/published-prs"
 import { projectPeerGuidance } from "./lib/projects/peer-guidance"
+import { R16_DRIVES_WORK } from "../../testing/r16-fence"
 
 test("a review the reviewer holds waits for Post, whatever the switch", async () => {
   const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: 1, requestedReviewers: [ME] }] })
@@ -213,6 +214,7 @@ test("a fixer on a PR whose ticket is in a project is shown its project's other 
   await tend.tick()
   const goals = new Map(tend.happened.flatMap((event) => (event.kind === "started" ? [[event.pr, event.goal] as const] : [])))
   expect(goals.get(1)).toContain(projectPeerGuidance("backlog"))
+  expect(goals.get(1)).not.toMatch(R16_DRIVES_WORK)
   expect(goals.get(2)).toBeDefined()
   expect(goals.get(2)).not.toContain("## Your project's other sessions")
 })
