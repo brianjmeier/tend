@@ -8598,6 +8598,14 @@ export default defineStation({
     return { ...world, directory, seam }
   }
 
+  test("health names a stopped station's directory and that it runs no version, so a fixer can find its source", async () => {
+    const { host } = await stoppedLeaky()
+    expect(host.health().find((station) => station.stationId === "leaky")).toEqual({
+      stationId: "leaky", title: "Leaky", destinationName: "leaky", activation: null,
+      conditions: [{ kind: "stopped-after-failure", detail: expect.stringContaining("The restarted code failed as it started.") }],
+    })
+  })
+
   test("a stopped station's source can still be read and replaced, so a fix lands on it and runs", async () => {
     const { host, writer, stationsRoot, stateDirectory } = await stoppedLeaky()
     const loads = createTestStationLoads({ runtime, stationsRoot, stateDirectory, hosting: host })

@@ -3835,7 +3835,7 @@ export const startStationHosting = (options: {
       .map(stationRow)
       .sort((left, right) => left.name.localeCompare(right.name))
   const stationIdOfState = (state: DirectoryState): string =>
-    state.activation?.config.id ?? state.evaluated?.config.id ?? `dir:${state.name}`
+    heldStationId(state) ?? state.evaluated?.config.id ?? `dir:${state.name}`
   const health = (): StationHealth[] =>
     options.writer.current().stations
       .filter((record) => record.ownerSessionId === undefined)
