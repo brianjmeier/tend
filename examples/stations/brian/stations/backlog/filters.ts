@@ -1,5 +1,5 @@
 
-import { isRecord, isStringArray } from "./lib/decode"
+import { isRecord } from "./lib/decode"
 import { loadDurableFileSync, saveDurableFileSync } from "./lib/durable-file"
 import { engineFor } from "./lib/rules-engine/table"
 import type { FilterClause, FilterChoices } from "./presentation"
@@ -30,8 +30,10 @@ const cycleOf = (value: unknown, path: string): CycleChoice => {
   return invalid(path)
 }
 
+const isProjectChoice = (value: unknown): value is ProjectChoice => typeof value === "string" || (isRecord(value) && typeof value.id === "string")
+
 const clauseOf = (value: unknown, path: string): Clause => {
-  if (!isRecord(value) || !Array.isArray(value.status) || !value.status.every(isStatus) || !isStringArray(value.project)) return invalid(path)
+  if (!isRecord(value) || !Array.isArray(value.status) || !value.status.every(isStatus) || !Array.isArray(value.project) || !value.project.every(isProjectChoice)) return invalid(path)
   return { assignee: assigneeOf(value.assignee, path), cycle: cycleOf(value.cycle, path), status: value.status, project: value.project }
 }
 
@@ -87,14 +89,16 @@ const cycleChoiceOf = (word: string): CycleChoice => {
   return { number: Number.isSafeInteger(number) ? number : invalid("the cycle") }
 }
 
-const clauseChosen = (clause: FilterClause): Clause => ({
+const projectChoiceOf = (word: string, known: readonly { id: string }[]): ProjectChoice => (known.some((project) => project.id === word) ? { id: word } : word)
+
+const clauseChosen = (known: readonly { id: string }[]) => (clause: FilterClause): Clause => ({
   assignee: assigneeChoiceOf(clause.assignee ?? "anyone"),
   cycle: cycleChoiceOf(clause.cycle ?? "any"),
   status: clause.status ?? [],
-  project: clause.project === undefined ? [] : [clause.project],
+  project: clause.project === undefined ? [] : [projectChoiceOf(clause.project, known)],
 })
 
-export const filterChosen = (clauses: readonly FilterClause[]): Filter => ({ clauses: clauses.map(clauseChosen) })
+export const filterChosen = (clauses: readonly FilterClause[], known: readonly { id: string }[]): Filter => ({ clauses: clauses.map(clauseChosen(known)) })
 
 const cycles = engineFor<Facets["cycles"][number]>()
 const RELATIVE = cycles.table<"current" | "next" | "previous" | null>([
@@ -109,5 +113,5 @@ export const choicesOf = (facets: Facets): FilterChoices => ({
     const relative = cycles.show(RELATIVE, cycle).value
     return { number: cycle.number, starts: cycle.startsAt, ends: cycle.endsAt, ...(relative === null ? {} : { relative }) }
   }),
-  projects: facets.projects.map((project) => project.name),
+  projects: facets.projects.map((project) => ({ id: project.id, name: project.name })),
 })

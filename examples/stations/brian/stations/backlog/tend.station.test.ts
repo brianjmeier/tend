@@ -362,11 +362,21 @@ test("the loop reads the source and draws the page: rows on their plates, the sw
     current: [{ assignee: "me", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
     saved: [{ assignee: "me", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
     isDefault: true,
-    choices: { assignees: [{ id: "u-alan", name: "Alan" }], cycles: [{ number: 42, starts: "2026-09-08", ends: "2026-09-21", relative: "current" }], projects: ["Deadlines"] },
+    choices: { assignees: [{ id: "u-alan", name: "Alan" }], cycles: [{ number: 42, starts: "2026-09-08", ends: "2026-09-21", relative: "current" }], projects: [{ id: "p1", name: "Deadlines" }] },
     listed: 2,
     cost: null,
   })
   expect(drawn.readAge).toBe(0)
+})
+
+test("a filter naming a project Backlog knows by its id asks the source for that one project; any other word is a project's name", async () => {
+  const f = await fixture()
+  await f.loop()
+  f.listAsked.length = 0
+  await f.invoke("filters", { clauses: [{ project: "p1" }] })
+  await f.invoke("filters", { clauses: [{ project: "Deadlines" }] })
+  expect(f.listAsked.map((filter) => filter.clauses.map((clause) => clause.project))).toEqual([[[{ id: "p1" }]], [["Deadlines"]]])
+  expect(f.lastDraw().filter.current).toEqual([{ project: "Deadlines", status: [] }])
 })
 
 test("Brian's update writes to the source and the draw shows the row where it landed; a lane's switch is drawn as set", async () => {

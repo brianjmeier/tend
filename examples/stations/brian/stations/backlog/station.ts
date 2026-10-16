@@ -643,7 +643,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       filters: {
         description: "Select what the page lists: clauses OR-ed, each an AND of assignee · cycle · status · project. The selection drives the source's read.",
         input: filtersInput, access: "user", delegable: true,
-        run: press<InferActionInput<typeof filtersInput>>(async (standing, input) => { filters.select(filterChosen(input.clauses as FilterClause[])); standing.quicken(); await standing.tick() }),
+        run: press<InferActionInput<typeof filtersInput>>(async (standing, input) => { filters.select(filterChosen(input.clauses as FilterClause[], projects())); standing.quicken(); await standing.tick() }),
       },
       saveFilters: {
         description: "Save the selection as the default.",

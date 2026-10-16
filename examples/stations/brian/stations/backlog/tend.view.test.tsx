@@ -535,17 +535,21 @@ describe("the Backlog's ⌘K", () => {
 		expect(filtered).toEqual([{ kind: "centerOpened", title: "Backlog filters" }]);
 	});
 
-	test("the filters desk asked for one project (`filters?project=Tend`, the project desk's filter press) opens the filters on the project facet, the project asked for at the top", () => {
+	test("the filters desk asked for one project by its id (`filters?project=project-Tend`, the project desk's filter press) opens the filters on the project facet, the project named at the top, and choosing it filters by that id", () => {
 		const filtered: Happened[] = [];
-		const { stage, center } = stageOf(filtered, "filters?project=Tend");
+		const dispatched: { action: string; input: unknown }[] = [];
+		const { stage, center } = stageOf(filtered, "filters?project=project-Tend");
 		render(
 			<TendViewProvider runtime={runtimeOf(drawOf(world))}>
-				<Desk draw={drawOf(world)} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} staged="filters?project=Tend" Conversation={FakeConversation} />
+				<Desk draw={drawOf(world)} sessions={[]} frame={null} dispatch={async (action, input) => { dispatched.push({ action, input }); return {}; }} stage={stage} staged="filters?project=project-Tend" Conversation={FakeConversation} />
 			</TendViewProvider>,
 		);
 		expect(filtered).toEqual([{ kind: "centerOpened", title: "Filter by project · clause 1" }]);
 		expect(center()!.query).toBe("Tend");
-		expect(center()!.search("Tend").find((section) => section.label === "Project")!.rows.map((row) => row.title)).toEqual(["Tend"]);
+		const rows = center()!.search("Tend").find((section) => section.label === "Project")!.rows;
+		expect(rows.map((row) => row.title)).toEqual(["Tend"]);
+		rows[0]!.onSelect?.();
+		expect(dispatched).toEqual([{ action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE, project: "project-Tend" }, { cycle: "current", status: NOT_DONE }] } }]);
 	});
 });
 

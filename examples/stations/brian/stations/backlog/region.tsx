@@ -32,7 +32,7 @@ import { ProjectCellRows } from "./lib/projects/group";
 import { ProjectDesk } from "./project-desk";
 import { ColumnHeaders, Line, PhoneLine, type Keys } from "./line";
 import { countOf, flatten, nodesOf, pageOf } from "./page";
-import { filterChipsOf, MODES, projectOfFilterKey, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
+import { filterChipsOf, MODES, projectOfFilterKey, projectWord, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
 import { PLATE_LABEL, PLATES } from "./view-presentation";
 import { bandOfDrop, stepOf, type Banded } from "./priority";
 import { intentOf, writesOfDrop } from "./sorting";
@@ -188,7 +188,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 		if (draw === null) return;
 		dispose.current?.();
 		dispose.current = stage.openCommandCenter?.(backlogCommandCenter({
-			draw, ...(scope === undefined ? {} : { scope }), ...(scope === "filters" && project !== null ? { facet: "project" as const, query: project } : {}), highlighted: focused === null ? null : rowById(focused) ?? null, folds,
+			draw, ...(scope === undefined ? {} : { scope }), ...(scope === "filters" && project !== null ? { facet: "project" as const, query: projectWord(project, draw.filter.choices) } : {}), highlighted: focused === null ? null : rowById(focused) ?? null, folds,
 			dispatch: (action, input) => controls.run(controlKey(action, String((input as { id?: string }).id ?? "page")), action, input),
 			open: (id, how) => stage.open(id, how),
 			openPr: hands.openPr, openOutside: hands.openOutside, copy: hands.copy,

@@ -144,7 +144,7 @@ export const drawOf = (world: World): BacklogDrawLike => {
       choices: {
         cycles: filter.cycles ?? [{ number: 41, relative: "previous" }, { number: 42, relative: "current", starts: "2026-09-08", ends: "2026-09-21" }, { number: 43, relative: "next" }],
         assignees: (filter.assignees ?? ["alan", "mariana"]).map((member) => (typeof member === "string" ? { id: member, name: member } : member)),
-        projects: filter.projects ?? [...new Set(rows.flatMap((row) => (row.project === null ? [] : [row.project.name])))],
+        projects: filter.projects?.map((name) => ({ id: `project-${name}`, name })) ?? [...new Map(rows.flatMap((row) => (row.project === null ? [] : [[row.project.id, row.project] as const]))).values()],
       },
       listed: filter.listed ?? rows.length,
       cost: filter.cost ?? "fast",

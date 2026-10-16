@@ -10,7 +10,7 @@ export const clauseInput = {
     assignee: { type: "string", optional: true, description: "me, anyone, unassigned, or a member's id." },
     cycle: { type: "string", optional: true, description: "current, next, previous, any, or a cycle number." },
     status: { type: "array", items: { type: "string", enum: ["triage", "backlog", "prioritized", "inProgress", "inReview", "done"] }, optional: true },
-    project: { type: "string", optional: true },
+    project: { type: "string", optional: true, description: "A project's id, or its name." },
   },
 } as const
 export const filtersInput = { clauses: { type: "array", items: clauseInput, description: "The clauses, OR-ed; each an AND of its facets." } } as const

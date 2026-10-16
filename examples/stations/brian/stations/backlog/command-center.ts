@@ -2,7 +2,7 @@
 import type { CommandCenterItem, CommandCenterMode, CommandCenterSection, IconName } from "tend/kit"
 
 import { searchTerms, searchText } from "./lib/search-fields"
-import { assigneeWord, capitalized, FACETS, NOT_DONE, pressInputOf, PRIORITY_WORD, prRefOf, RAIL, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterChoices, type FilterClause, type FilterState } from "./presentation"
+import { assigneeWord, capitalized, projectWord, FACETS, NOT_DONE, pressInputOf, PRIORITY_WORD, prRefOf, RAIL, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterChoices, type FilterClause, type FilterState } from "./presentation"
 import { PLATE_LABEL, PRESS_LABEL } from "./view-presentation"
 import { stepOf } from "./priority"
 import { PRIORITIES, STATUSES, type Priority, type Status } from "./sources/contract"
@@ -52,7 +52,7 @@ const FACET_WORD: Readonly<Record<Facet, (value: string | readonly Status[], cho
   assignee: (value, choices) => assigneeWord(String(value), choices),
   cycle: (value) => capitalized(String(value)),
   status: (value) => statusWordsOf(value as readonly Status[]),
-  project: (value) => String(value),
+  project: (value, choices) => projectWord(String(value), choices),
 }
 
 const UNCHOSEN: Readonly<Record<Facet, { readonly word: string; readonly value: string }>> = {
@@ -94,7 +94,7 @@ const CHOICES: Readonly<Record<Facet, (filter: FilterState) => Choice[]>> = {
   ],
   cycle: cycleChoices,
   status: () => STATUSES.map((status) => ({ value: status, title: STATUS_WORD[status] })),
-  project: (filter) => [...(filter.choices?.projects ?? []).map((project) => ({ value: project, title: project })), { value: ANY, title: "Any" }],
+  project: (filter) => [...(filter.choices?.projects ?? []).map((project) => ({ value: project.id, title: project.name })), { value: ANY, title: "Any" }],
 }
 
 const FACET_ICON: Readonly<Record<Facet, IconName>> = { assignee: "users", cycle: "clock", status: "list", project: "package" }

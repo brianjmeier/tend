@@ -224,7 +224,7 @@ describe("filter-focused entry", () => {
   })
 
   test("long project facets put the selected value and Any before unselected projects", () => {
-    const filtered = standing({ filter: { clauses: [{ project: "Relay" }] } }, null, "filters")
+    const filtered = standing({ filter: { clauses: [{ project: "project-Relay" }] } }, null, "filters")
     const project = filtered.sections().flatMap((section) => section.rows).find((row) => row.id === "0:filter:project")!.onSelect()!
     const choices = project.search("").find((section) => section.label === "Project")!.rows
     expect(choices.slice(0, 2).map((row) => row.title)).toEqual(["Relay", "Any"])

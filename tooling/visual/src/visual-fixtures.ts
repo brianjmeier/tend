@@ -1841,7 +1841,7 @@ const backlogDraw: BacklogDrawLike = {
   filter: {
     current: [{ assignee: "me", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
     isDefault: true,
-    choices: { assignees: [{ id: "alan", name: "alan" }, { id: "mariana", name: "mariana" }], cycles: [{ number: 41, relative: "previous" }, { number: 42, relative: "current", starts: "2026-09-08", ends: "2026-09-21" }, { number: 43, relative: "next" }], projects: ["Tend", "Relay"] },
+    choices: { assignees: [{ id: "alan", name: "alan" }, { id: "mariana", name: "mariana" }], cycles: [{ number: 41, relative: "previous" }, { number: 42, relative: "current", starts: "2026-09-08", ends: "2026-09-21" }, { number: 43, relative: "next" }], projects: [TEND_PROJECT, RELAY_PROJECT] },
     listed: 48, cost: "fast",
   },
   readAge: 12 * 60_000,

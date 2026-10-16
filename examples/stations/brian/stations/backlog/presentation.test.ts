@@ -177,6 +177,8 @@ describe("the filter as chips", () => {
     expect(readout.groups.map((group) => group.map((chip) => chip.text))).toEqual([["Anyone", "Cycle ·"], ["Unassigned", "Project · Tend"]])
     const named = filter({ current: [{ assignee: "75288669-fad6" }], choices: { assignees: [{ id: "75288669-fad6", name: "Dani" }] } })
     expect(filterChipsOf(named).groups).toEqual([[{ facet: "assignee", text: "Dani" }]])
+    const project = filter({ current: [{ project: "8f2c-tend" }], choices: { projects: [{ id: "8f2c-tend", name: "Tend" }] } })
+    expect(filterChipsOf(project).groups).toEqual([[{ facet: "project", text: "Project · Tend" }]])
     expect(filterChipsOf(filter({ current: [{ status: ["inProgress", "inReview"] }] })).groups).toEqual([[{ facet: "status", text: "Status · In progress, In review" }]])
     expect(readout.groups[0]?.[1]).toEqual({ facet: "cycle", text: "Cycle ·", faint: "41" })
     expect(readout.standing).toBe("edited")

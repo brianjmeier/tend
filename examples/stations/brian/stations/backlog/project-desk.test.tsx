@@ -204,11 +204,11 @@ test("closed tickets stand folded under one press that counts them, in Linear's 
 	expect(view.container.querySelector("[data-project-closed]")).toBeNull();
 });
 
-test("the desk's filter press opens Backlog's filters on this project", async () => {
+test("the desk's filter press opens Backlog's filters on this project by its id", async () => {
 	const { view, opened } = mount();
 	await settled();
 	fireEvent.click(view.getByRole("button", { name: "Filter Backlog by Deadlines" }));
-	expect(opened).toEqual(["filters?project=Deadlines"]);
+	expect(opened).toEqual(["filters?project=p1"]);
 });
 
 test("the desk reads again every 30 seconds through the kit's timers, keeps what it holds when a read fails, and stops reading once it closes", async () => {
