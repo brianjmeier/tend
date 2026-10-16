@@ -85,12 +85,11 @@ import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
-import { ticketKeyOf, ticketOfRefs, wornOnTicket } from "./lib/projects";
+import { ticketKeyOf, ticketOfRefs, wornOnTicket, type ProjectIndex } from "./lib/projects";
 import { stampArrival, stampTickets } from "./lib/projects/stamp";
 import { renamedTo, renameSession, wearing } from "./lib/session-identity";
 import { readProjectIndex } from "./lib/published-items";
 import { workersFiled, workerWornTicketOf } from "./worker-filing";
-import { launchTicketOf } from "./lib/worker-projection";
 
 const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	archive: "deletes",
@@ -250,9 +249,8 @@ export const createWorkersStation = (
 		const ticket = ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace));
 		return ticket === null ? input : { ...input, refs: wornOnTicket(refs, ticket, index, backlogId) };
 	};
-	const stampWorkers = async (tend: Tend<WorkerRegion, WorkerCard>, sessions: StationProps["sessions"]) => {
-		const index = await readIndex();
-		const tickets = new Map((await roster.entries()).flatMap((entry) => (entry.sessionId === undefined ? [] : [[entry.sessionId, workerWornTicketOf(index.prefixes, { launchTicket: launchTicketOf(entry), workspace: entry.workspace })] as const])));
+	const stampWorkers = async (tend: Tend<WorkerRegion, WorkerCard>, sessions: StationProps["sessions"], workers: WorkersProjection["workers"], index: ProjectIndex) => {
+		const tickets = new Map(workers.flatMap((worker) => (worker.sessionId === null ? [] : [[worker.sessionId, workerWornTicketOf(index.prefixes, worker)] as const])));
 		await stampTickets(tend.sessions, sessions, index, backlogId, (session) => tickets.get(session.id) ?? null);
 	};
 	const enqueue = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput, selected?: Parameters<typeof workerController.enqueue>[3]) =>
@@ -380,11 +378,10 @@ export const createWorkersStation = (
 	let standing: WorkersProjection | undefined;
 	let hasHeardSpokenDrafts = false;
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
-	const regionOf = async (projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
+	const regionOf = async (projection: WorkersProjection, ctx: StationProps, index: ProjectIndex): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
 		const folders = await foldersOrNone();
 		const defaultRepository = profile.repositories.default;
-		const index = await readIndex();
 		return {
 			...projection,
 			...workersFiled(projection.workers, ctx.sessions, index),
@@ -399,13 +396,14 @@ export const createWorkersStation = (
 			machine: machine.transport === "local" ? "local" : machine.host,
 		};
 	};
-	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
+	const publishWith = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, index: ProjectIndex) => {
 		standing = projection;
-		await tend.draw(await regionOf(projection, ctx));
+		await tend.draw(await regionOf(projection, ctx, index));
 	};
+	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => publishWith(tend, ctx, projection, await readIndex());
 	const drafted = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => {
 		standing = projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []);
-		await tend.draw(await regionOf(standing, ctx));
+		await tend.draw(await regionOf(standing, ctx, await readIndex()));
 	};
 	const prestart = async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx: ActionProps) => {
 		if (ctx.agentChoice.kind !== "available") throw new Error(ctx.agentChoice.kind === "unavailable" ? ctx.agentChoice.reason : "Workers has no agent program to start this draft on.");
@@ -570,7 +568,6 @@ export const createWorkersStation = (
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
-				await quietly(stampWorkers(tend, ctx.sessions));
 				await quietly(recoverGitHubRequests(tend.requests, prsId));
 				const handoffs = await babysitting.advance({
 					pass: { tend, ctx },
@@ -598,6 +595,8 @@ export const createWorkersStation = (
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
+				const index = await readIndex();
+				await quietly(stampWorkers(tend, ctx.sessions, projection.workers, index));
 				await quietly(workflows.settle(tend, ctx));
 				if (profile.providers.pantry) {
 					await quietly(installSupabaseShim(shimDirectoryOf(environment)));
@@ -608,7 +607,7 @@ export const createWorkersStation = (
 				await quietly(lead.tick(tend, ctx.sessions));
 				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
 				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx) : []), ...handoffs]));
-				await publish(tend, ctx, projection);
+				await publishWith(tend, ctx, projection, index);
 				await lead.passWatches(tend, ctx.sessions);
 			},
 		},
@@ -881,7 +880,7 @@ export const createWorkersStation = (
 				access: "user",
 				delegable: true,
 				run: async (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => {
-					const region = await regionOf(await projectionNow(ctx), ctx);
+					const region = await regionOf(await projectionNow(ctx), ctx, await readIndex());
 					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
 					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
 					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId)) };

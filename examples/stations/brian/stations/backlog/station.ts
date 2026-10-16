@@ -182,11 +182,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)).map(standing.factsOf), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
   const indexed = (held: Items): Items => (index === null ? held : { ...held, index })
   const projectIndexNow = async (): Promise<ProjectIndex> => projectIndexOf(await readItems(itemsFile))
-  const publish = async (standing: Store, ctx: StationProps) => {
-    if (standing.read().refreshedAt === 0) return
+  const publish = async (standing: Store, ctx: StationProps): Promise<ProjectIndex> => {
+    if (standing.read().refreshedAt === 0) return projectIndexNow()
     const items = indexed(itemsHeld(standing, ctx))
     await publishItems(itemsFile, items)
     await publishSpecs(specsFile, specsOf(standing.listed().map(standing.factsOf)))
+    return projectIndexOf(items)
   }
   const waiting = (pass: RequestPass, kind: string, carried: ReadonlySet<string>) =>
     pass.ctx.requests.filter((request) => request.kind === kind && !carried.has(request.id)).slice(0, RESOLVES_PER_TICK)
@@ -527,9 +528,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await specOwedSpecs(standing, tend as BacklogTend, ctx)
           await standing.tick()
           await standing.pruneIntents()
-          await publish(standing, ctx)
-          await quietly(projectIndexNow().then((projects) => stampTickets(tend.sessions, ctx.sessions, projects, stationId, NO_OTHER_TICKET)))
-          await quietly(projectIndexNow().then((projects) => tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), projects.projects, ctx.sessions)))
+          const index = await publish(standing, ctx)
+          await quietly(stampTickets(tend.sessions, ctx.sessions, index, stationId, NO_OTHER_TICKET))
+          await quietly(tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), index.projects, ctx.sessions))
           const pass: RequestPass = { tend, ctx }
           const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
           await settleResolves(standing, pass, carried)
