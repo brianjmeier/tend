@@ -31,7 +31,7 @@ contextWindow contextPercent contextTokens context_management contextPercentOf c
 model_context_window contextCompaction contextUsage environment_context turn_context generate_context
 useContext createContext AnnotationContext ToolPresentationContext ClockContext StatusContext
 ContentContext TipDelayContext TimersContext IdsContext RailContext ChatLinkNoticeContext
-ChatLinkMachineContext ChatSessionRefsContext WorkerDoorContext DeskContext TestContext RuntimeContext CompletionContext PiEventContext
+ChatLinkMachineContext ChatSessionRefsContext WorkerDoorContext DeskContext CommentOutboxesContext MachineRecoveryContext TestContext RuntimeContext CompletionContext PiEventContext
 PiCommandContext ProcedureExecutionContext DiagnosticContext DiagnosticContextV1
 DIAGNOSTIC_CONTEXT_BYTE_LIMIT acceptedDiagnosticContext decodeNativeDiagnosticContext
 telemetry_context_crosses_the_native_seal networkApprovalContext BrowserContext
@@ -83,7 +83,6 @@ const SCOPED: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^packages\/tend\/src\/catalogue\.ts$/, /deprecated `contexts` alias/, "the one-alpha tool alias"],
   [/^apps\/daemon\/src\/machines\/(remote-daemon-plan\.ts|remote-user-service(\.test)?\.ts|persistent-remote-daemon-adoption\.test\.ts|machine-provisioner\.test\.ts)$/, /contexts-directory/, "the before-station-rename-v1 unit rung launches with the old flag"],
   [/^apps\/daemon\/src\/machines\/(remote-daemon-plan|machine-provisioner)(\.test)?\.ts$/, /\/contexts[`"]/, "a devbox's persistent unit keeps its pre-rename stations root"],
-  [/^examples\/stations\/brian\/stations\/upkeep\/settings\.ts$/, /"brian-setup", "tend", "contexts"\)/, "the setup's station folders still sit under their pre-rename folder on disk"],
   [/^examples\/stations\/brian\/carry-declaration\.test\.ts$/, /"tend", "contexts"|"tend\/contexts\//, "the setup's station folders still sit under their pre-rename folder on disk"],
   [/^examples\/stations\/brian\/scripts\/link-carried-setup\.sh$/, /\bagents context extensions\b/, "Pi's context-files directory in the carried setup"],
   [/^examples\/stations\/brian\/stations\/prs\/checks\.ts$/, /\bcontext\?: string|entry\.context\b/, "GitHub's status-check context, a check's name"],
@@ -97,6 +96,7 @@ const SCOPED_WORDS: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^tooling\/benchmarks\/interaction-latency\/README\.md$/, /\bbrowser context\b/g, "the benchmark browser profile"],
   [/^tooling\/benchmarks\/interaction-latency\/run\.ts$/, /\bbrowser\.newContext(?=\()|\bcontext(?= = await browser\.newContext\(|\.newPage\(|\.tracing\.(?:start|stop)\(|\.close\()/g, "the benchmark Playwright profile and its exact API calls"],
   [/^apps\/relay\/worker-owner-migration\.test\.ts$/, /\bcontext(?= = \(storage: Storage, sockets: Socket\[\] = \[\]\) => \(\{ storage, getWebSockets: \(\) => sockets \}\) as unknown as DurableObjectState\b|\(storage(?:, \[(?:homeSocket, foreign, machineSocket|home)\])?\))/g, "Cloudflare's DurableObjectState fixture and its exact calls"],
+  [/^examples\/stations\/brian\/stations\/upkeep\/(settings\.ts|landing\.test\.ts|tend\.station\.test\.ts|README\.md)$/, /\bcontexts(?=\/)|\bstations: "contexts"/g, "the setup's station folders still sit under their pre-rename folder on disk"],
   [/^tooling\/build\/prepare-wry-android\.ts$/, /zero-context unified diff offset\.|patch context/g, "unified diff hunk terminology"],
   [/^tooling\/build\/wry-main-frame\.gate\.ts$/, /\bbrowser\.newContext(?=\(\))/g, "Playwright's external browser API"],
   [/^tooling\/benchmarks\/interaction-latency\/run\.ts$/, /\bbrowser\.newContext(?=\(\{ viewport: \{ width: 1440, height: 1000 \} \}\))/g, "Playwright's external browser API in the interaction measurement"],
@@ -120,7 +120,7 @@ const unplacedRow = (row: string): boolean => {
   return isOurs && number !== "" && stray.length > 0 && !MARKERS.test(line) && !isScoped
 }
 
-test("known Cloudflare, unified diff and Playwright words leave unrelated station vocabulary guarded", () => {
+test("known Cloudflare, unified diff, Playwright and setup-folder words leave unrelated station vocabulary guarded", () => {
   const rows = [
     'apps/relay/worker-owner-migration.test.ts:48:const context = (storage: Storage, sockets: Socket[] = []) => ({ storage, getWebSockets: () => sockets }) as unknown as DurableObjectState',
     'apps/relay/worker-owner-migration.test.ts:77:new TendRelayDoor(context(storage, [homeSocket, foreign, machineSocket]), env as never)',
@@ -129,6 +129,8 @@ test("known Cloudflare, unified diff and Playwright words leave unrelated statio
     'tooling/build/prepare-wry-android.ts:79:// This is the standard zero-context unified diff offset.',
     'tooling/build/prepare-wry-android.ts:85:throw refused("patch context")',
     'tooling/build/wry-main-frame.gate.ts:93:const control = await browser.newContext()',
+    'examples/stations/brian/stations/upkeep/settings.ts:30:    stations: "contexts",',
+    'examples/stations/brian/stations/upkeep/landing.test.ts:138:  await expect(w.land()).rejects.toThrow("contexts/prs holds changes nobody committed in the live checkout")',
     'tooling/benchmarks/interaction-latency/run.ts:54:const browserSession = await browser.newContext({ viewport: { width: 1440, height: 1000 } })',
   ]
   for (const row of rows) {
