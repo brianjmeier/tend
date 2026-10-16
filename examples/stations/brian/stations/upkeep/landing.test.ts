@@ -63,8 +63,12 @@ const world = async () => {
   const setup: Setup = { repository: "ai-sharing", checkout: live, root: "brian-setup/tend", stations: "contexts" }
   const loads: StationLoadInput[] = []
   let duringLoad = async () => {}
+  let duringTests = async () => {}
   const io: LandingIo = {
-    run: (argv, options) => run(argv, options.cwd),
+    run: async (argv, options) => {
+      if (argv[0] === "bun") await duringTests()
+      return run(argv, options.cwd)
+    },
     load: async (input) => {
       loads.push(input)
       if (input.source.machine !== "local") throw new Error("Upkeep lands from this Mac.")
@@ -93,7 +97,7 @@ const world = async () => {
   const land = () => landFixFrom(io, setup, fix, clone, change)
   const originLog = () => sh(origin, "git", "log", "--format=%s", "main")
   const originFiles = (rev: string) => sh(origin, "git", "show", "--name-only", "--format=", rev)
-  return { live, clone, loads, land, pushFromOther, brianIsMidWork, originLog, originFiles, onLoad: (work: () => Promise<void>) => { duringLoad = work } }
+  return { live, clone, loads, land, pushFromOther, brianIsMidWork, originLog, originFiles, onLoad: (work: () => Promise<void>) => { duringLoad = work }, onTests: (work: () => Promise<void>) => { duringTests = work } }
 }
 
 test("a landing commits only the station's files on main and pushes them, and Brian's own changes stay his, uncommitted and staged as he left them", async () => {
@@ -157,4 +161,39 @@ test("a live checkout off main refuses before anything is loaded", async () => {
   await sh(w.live, "git", "checkout", "--quiet", "-b", "brian/try")
   await expect(w.land()).rejects.toThrow("The live checkout is on brian/try, not main")
   expect(w.loads).toEqual([])
+})
+
+test("changes Brian makes in the station's folder while the clone's tests run refuse the landing before it overwrites them", async () => {
+  const w = await world()
+  w.onTests(() => writeFile(join(w.live, STATION, "queue.ts"), "export const head = (queue: string[]) => queue.at(0)\n"))
+  await expect(w.land()).rejects.toThrow("contexts/prs holds changes nobody committed in the live checkout")
+  expect(w.loads).toEqual([])
+  expect(await readFile(join(w.live, STATION, "queue.ts"), "utf8")).toBe("export const head = (queue: string[]) => queue.at(0)\n")
+})
+
+test("an untracked file in the station's folder refuses even when the checkout hides untracked files from status", async () => {
+  const w = await world()
+  await sh(w.live, "git", "config", "status.showUntrackedFiles", "no")
+  await writeFile(join(w.live, STATION, "notes.md"), "Brian's notes\n")
+  await expect(w.land()).rejects.toThrow("contexts/prs holds changes nobody committed in the live checkout")
+  expect(w.loads).toEqual([])
+})
+
+test("origin changing the station while the clone's tests run refuses, so the landing never undoes it", async () => {
+  const w = await world()
+  w.onTests(() => w.pushFromOther(`${STATION}/lanes.ts`, "export const lanes = 1\n"))
+  await expect(w.land()).rejects.toThrow("Origin main changed contexts/prs")
+  expect(w.loads).toEqual([])
+  expect(await w.originLog()).toBe(`other: ${STATION}/lanes.ts\nsetup`)
+})
+
+test("a commit Brian makes on the live main while the fix loads is never pushed for him", async () => {
+  const w = await world()
+  w.onLoad(async () => {
+    await writeFile(join(w.live, "brian-setup/opencode/spend.json"), "{\"spent\": 1}\n")
+    await sh(w.live, "git", "commit", "--quiet", "-m", "Brian's local commit", "--", "brian-setup/opencode/spend.json")
+  })
+  const landing = await w.land()
+  expect(landing.recorded).toEqual({ kind: "unpushed", commit: expect.stringMatching(/^[0-9a-f]{40}$/), reason: expect.stringContaining("commit(s) origin does not") })
+  expect(await w.originLog()).toBe("setup")
 })

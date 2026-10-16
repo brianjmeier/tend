@@ -66,6 +66,7 @@ const fixture = () => {
   const answers = new Map<string, ManagedCommandResult>([
     ["git rev-parse --abbrev-ref HEAD", { exitCode: 0, stdout: "main\n", stderr: "" }],
     ["git rev-parse HEAD", { exitCode: 0, stdout: "abc1234def5678\n", stderr: "" }],
+    ["git rev-parse abc1234def5678~1", { exitCode: 0, stdout: "abc1234def5678\n", stderr: "" }],
     ["git rev-list --left-right --count", { exitCode: 0, stdout: "0\t0\n", stderr: "" }],
     ["git merge-base", { exitCode: 0, stdout: "base0000\n", stderr: "" }],
   ])
@@ -496,20 +497,12 @@ test("landFix loads the clone's station through the guarded replace, then commit
     change: { subject: "Read the queue's head only when the queue holds one", body: expect.stringContaining(`Upkeep fixer F-1 (called-${session}) for Pull requests on ${DEVBOX}`) },
   }])
   const live = "/setup/brian-setup/tend"
-  expect(f.ran).toEqual([
-    { argv: ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd: live },
-    { argv: ["git", "status", "--porcelain", "--", "contexts/prs"], cwd: live },
-    { argv: ["git", "fetch", "--quiet", "origin", "main"], cwd: clone },
-    { argv: ["git", "merge-base", "HEAD", "FETCH_HEAD"], cwd: clone },
-    { argv: ["git", "diff", "--quiet", "base0000", "FETCH_HEAD", "--", "contexts/prs"], cwd: clone },
-    { argv: ["bun", "test", "contexts/prs"], cwd: clone },
-    { argv: ["git", "fetch", "--quiet", "origin", "main"], cwd: live },
-    { argv: ["git", "rev-list", "--left-right", "--count", "HEAD...FETCH_HEAD"], cwd: live },
+  expect(f.ran.filter((call) => ["add", "commit", "push", "merge", "reset"].includes(call.argv[1]!))).toEqual([
     { argv: ["git", "add", "-A", "--", "contexts/prs"], cwd: live },
     { argv: ["git", "commit", "--quiet", "-m", "Read the queue's head only when the queue holds one", "-m", expect.stringContaining("Upkeep fixer F-1"), "--", "contexts/prs"], cwd: live },
-    { argv: ["git", "rev-parse", "HEAD"], cwd: live },
-    { argv: ["git", "push", "--quiet", "origin", "HEAD:main"], cwd: live },
+    { argv: ["git", "push", "--quiet", "origin", "abc1234def5678:refs/heads/main"], cwd: live },
   ])
+  expect(f.ran.findIndex((call) => call.argv[0] === "bun")).toBeLessThan(f.ran.findIndex((call) => call.argv[1] === "add"))
   expect(f.row("F-1")).toMatchObject({ phase: "waiting", meta: `F-1 · ${DEVBOX} · ${STOPPED} · landed d-1 · pushed abc1234de` })
 })
 
