@@ -9,7 +9,7 @@ import { subtitleOf, type DrawnInstance } from "./view";
 
 const CARRIED = { machine: "dev-example", setupRoot: "../..", carryRequestsTo: "workers" };
 
-test("a Pantry configured with only its machine and setup caps at 15 and excludes studio, pg-meta, inbucket, logflare, vector and imgproxy", () => {
+test("a Pantry configured with only its machine and setup caps at 15 and excludes studio, postgres-meta, mailpit, logflare, vector and imgproxy", () => {
 	const settings = pantrySettingsOf(CARRIED);
 	expect(settings.machine).toBe("dev-example");
 	expect(settings.exclude).toEqual([...DEFAULT_EXCLUDED]);

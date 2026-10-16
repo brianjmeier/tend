@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "../lib/managed-command";
+import { answerFor } from "../lib/request-pass";
 import { connectOf, contentPathsOf, createSupabaseDriver, DEFAULT_EXCLUDED, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
 
 const CONFIG = `project_id = "monorepo"
@@ -117,11 +118,12 @@ describe("the digest", () => {
 describe("the driver", () => {
 	const STATUS = JSON.stringify({ REST_URL: "http://127.0.0.1:55121/rest/v1", DB_URL: "postgresql://postgres:postgres@127.0.0.1:55122/postgres", PUBLISHABLE_KEY: "sb_publishable_x", SECRET_KEY: "sb_secret_y" });
 
-	const fake = (statusAnswers: number[]) => {
+	const fake = (statusAnswers: number[], startFailure?: string) => {
 		const calls: string[] = [];
 		const runner: ManagedCommandRunner = {
 			run: async (argv: readonly string[], _options?: ManagedCommandOptions) => {
 				calls.push(argv.join(" "));
+				if (argv[1] === "start" && startFailure !== undefined) return { exitCode: 1, stdout: "", stderr: startFailure };
 				if (argv[1] === "status") {
 					const code = statusAnswers.shift() ?? 0;
 					return { exitCode: code, stdout: code === 0 ? STATUS : "", stderr: code === 0 ? "" : "not running" };
@@ -143,7 +145,7 @@ describe("the driver", () => {
 		});
 		expect(calls).toEqual([
 			"supabase status -o json --workdir /pantry/1",
-			"supabase start -x studio,meta,inbucket,analytics,vector,imgproxy --workdir /pantry/1",
+			"supabase start -x studio,postgres-meta,mailpit,logflare,vector,imgproxy --workdir /pantry/1",
 			"docker ps -a -q --filter label=com.supabase.cli.project=pantry-1",
 			"docker update --restart=no c1 c2",
 			"supabase status -o json --workdir /pantry/1",
@@ -160,11 +162,47 @@ describe("the driver", () => {
 		]);
 	});
 
+	const PULLED = Array.from({ length: 60 }, (_, index) => `service-${index} Skipped - Image is already pulled.`);
+	const RERUN = "Try rerunning the command with --debug to troubleshoot the error.";
+
+	test("a start that fails tells Workers the CLI's own error, past its warnings and image lines", async () => {
+		const stderr = [
+			"Using workdir /pantry/1",
+			"WARNING: The following container names are not valid to exclude: meta, inbucket, analytics",
+			...PULLED,
+			"Applying migration 20261014030926_the_5772_notification_subject_organization_stage1.sql...",
+			'ERROR: duplicate key value violates unique constraint "schema_migrations_pkey" (SQLSTATE 23505)',
+			"At statement: 0",
+			`INSERT INTO supabase_migrations.schema_migrations(version, name, statements) VALUES($1, $2, $3) ${"-- statement ".repeat(200)}`,
+			RERUN,
+		].join("\n");
+		const { driver } = fake([1], stderr);
+		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false }).then(() => null, (error: Error) => error.message);
+		const told = answerFor({ refusal: `The database failed to start: ${failure}` });
+		expect(told).toEqual({ refusal: expect.stringContaining('Applying migration 20261014030926_the_5772_notification_subject_organization_stage1.sql... ERROR: duplicate key value violates unique constraint "schema_migrations_pkey" (SQLSTATE 23505) At statement: 0') });
+		expect(told).toEqual({ refusal: expect.not.stringContaining("Skipped") });
+	});
+
+	test("a start that fails without an ERROR line tells the CLI's last words", async () => {
+		const { driver } = fake([1], ["Using workdir /pantry/1", ...PULLED, "supabase start is already running.", "supabase_db_pantry-1 container is not running: exited", RERUN].join("\n"));
+		const failure = await driver.bringUp("/pantry/1", "pantry-1", { reset: false }).then(() => null, (error: Error) => error.message);
+		expect(answerFor({ refusal: `The database failed to start: ${failure}` })).toEqual({ refusal: expect.stringContaining("supabase start is already running. supabase_db_pantry-1 container is not running: exited") });
+	});
+
 	test("stopping keeps the data unless told otherwise", async () => {
 		const { calls, driver } = fake([]);
-		await driver.stop("/pantry/1", { keepData: true });
-		await driver.stop("/pantry/2", { keepData: false });
-		expect(calls).toEqual(["supabase stop --workdir /pantry/1", "supabase stop --no-backup --workdir /pantry/2"]);
+		const kept = join(await supabaseDir(), "..");
+		const dropped = join(await supabaseDir(), "..");
+		await driver.stop(kept, { keepData: true });
+		await driver.stop(dropped, { keepData: false });
+		expect(calls).toEqual([`supabase stop --workdir ${kept}`, `supabase stop --no-backup --workdir ${dropped}`]);
+	});
+
+	test("an instance whose workdir is already gone has nothing left to stop", async () => {
+		const { calls, driver } = fake([]);
+		await driver.stop("/pantry/gone", { keepData: false });
+		await driver.stop("/pantry/gone", { keepData: true });
+		expect(calls).toEqual([]);
 	});
 
 	test("strays are the projects Pantry does not hold, counted; Stop stops their running containers and nothing else", async () => {

@@ -1,18 +1,19 @@
 
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, relative } from "node:path";
 
 import { isRecord } from "../lib/decode";
 import { isMissing } from "../lib/private-state";
 import { runChecked, type ManagedCommandRunner } from "../lib/managed-command";
+import { clip } from "../lib/text";
 import type { DatabaseConnect } from "../lib/pantry-protocol";
 import type { Stray } from "../view";
 
 export const PROJECT_LABEL = "com.supabase.cli.project";
 export const projectOf = (instance: string): string => `pantry-${instance}`;
 
-export const DEFAULT_EXCLUDED = ["studio", "meta", "inbucket", "analytics", "vector", "imgproxy"] as const;
+export const DEFAULT_EXCLUDED = ["studio", "postgres-meta", "mailpit", "logflare", "vector", "imgproxy"] as const;
 
 const PORT_LINE = /^(\s*[a-z_]*port\s*=\s*)(\d+)(.*)$/;
 const PROJECT_LINE = /^\s*project_id\s*=/;
@@ -133,14 +134,39 @@ export type SupabaseDriver = {
 	stopProject(project: string): Promise<number>;
 };
 
+const RERUN_HINT = /^Try rerunning the command with --debug/;
+const ERROR_LINE = /^(ERROR|FATAL|Error):/;
+const CAUSE_MAX = 800;
+
+const causeOf = (stderr: string): string => {
+	const lines = stderr.split("\n").map((line) => line.trim()).filter((line) => line !== "" && !RERUN_HINT.test(line));
+	const errorAt = lines.findIndex((line) => ERROR_LINE.test(line));
+	if (errorAt !== -1) return clip(lines.slice(Math.max(0, errorAt - 1)).join(" "), CAUSE_MAX);
+	const told = lines.join(" ");
+	return told.length <= CAUSE_MAX ? told : `…${told.slice(-(CAUSE_MAX - 1))}`;
+};
+
+const hasWorkdir = async (workdir: string): Promise<boolean> => {
+	try {
+		await stat(join(workdir, "supabase", "config.toml"));
+		return true;
+	} catch (error) {
+		if (isMissing(error)) return false;
+		throw error;
+	}
+};
+
 const START_MS = 15 * 60_000;
 const RESET_MS = 10 * 60_000;
 const STOP_MS = 3 * 60_000;
 const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cli: string; exclude: readonly string[] }): SupabaseDriver => {
-	const supabase = (workdir: string, argv: readonly string[], timeoutMs: number) =>
-		runChecked(runner, [options.cli, ...argv, "--workdir", workdir], { timeoutMs, source: "pantry.supabase" });
+	const supabase = async (workdir: string, argv: readonly string[], timeoutMs: number): Promise<string> => {
+		const result = await runner.run([options.cli, ...argv, "--workdir", workdir], { timeoutMs, source: "pantry.supabase" });
+		if (result.exitCode !== 0) throw new Error(`supabase ${argv[0]} exited with status ${result.exitCode}: ${causeOf(result.stderr) || "it said nothing"}`);
+		return result.stdout;
+	};
 	const docker = (argv: readonly string[]) => runChecked(runner, ["docker", ...argv], { source: "pantry.docker" });
 	const containersOf = async (project: string, all: boolean): Promise<string[]> =>
 		(await docker(["ps", ...(all ? ["-a"] : []), "-q", "--filter", `label=${PROJECT_LABEL}=${project}`])).split("\n").map((line) => line.trim()).filter((line) => line !== "");
@@ -164,6 +190,7 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 			return connect;
 		},
 		stop: async (workdir, { keepData }) => {
+			if (!(await hasWorkdir(workdir))) return;
 			await supabase(workdir, ["stop", ...(keepData ? [] : ["--no-backup"])], STOP_MS);
 		},
 		strays: async (held) => {

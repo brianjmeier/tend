@@ -10,7 +10,7 @@ answers the lease with the connect info.
 - **Instances** run from `~/.local/state/tend/pantry/instances/<id>/supabase`,
   a copy of the asking clone's `supabase/` with `project_id = "pantry-<id>"`
   and the port block `55000 + 100·n`. Started with
-  `supabase start --workdir … -x studio,meta,inbucket,analytics,vector,imgproxy`,
+  `supabase start --workdir … -x studio,postgres-meta,mailpit,logflare,vector,imgproxy`,
   then `docker update --restart=no`: nothing Pantry starts comes back by itself.
   Files `config.toml` names by `content_path` (email templates, resolved by
   the CLI against the clone root, outside `supabase/`) are copied to the same
