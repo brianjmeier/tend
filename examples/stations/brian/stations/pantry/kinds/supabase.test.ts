@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "../lib/managed-command";
 import { answerFor } from "../lib/request-pass";
-import { bytesOf, connectOf, contentPathsOf, createSupabaseDriver, excludedFor, foldersIn, migrationProblemOf, preflightOf, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
+import { bytesOf, connectOf, pantryVolumesOf, contentPathsOf, createSupabaseDriver, excludedFor, foldersIn, migrationProblemOf, preflightOf, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
 
 const CONFIG = `project_id = "monorepo"
 
@@ -218,6 +218,7 @@ describe("the driver", () => {
 		const { calls, driver } = fake(QUIET);
 		await driver.cloneVolume({ project: "pantry-g-k1", image: "public.ecr.aws/supabase/postgres:17.6.1.132" }, "pantry-7");
 		expect(calls).toEqual([
+			"docker volume rm -f supabase_db_pantry-7",
 			"docker volume create --label com.supabase.cli.project=pantry-7 supabase_db_pantry-7",
 			"docker run --rm -v supabase_db_pantry-g-k1:/from:ro -v supabase_db_pantry-7:/to public.ecr.aws/supabase/postgres:17.6.1.132 cp -a /from/. /to/",
 		]);
@@ -305,6 +306,11 @@ describe("the driver", () => {
 		expect(pinned).toEndWith(PANTRY);
 		const copied = await driverOf(failing("cp -a", "no space left on device")).cloneVolume({ project: "pantry-g-k1", image: "postgres" }, "pantry-1").then(() => "", (error: Error) => error.message);
 		expect(copied).toEndWith(PANTRY);
+		const removals: string[] = [];
+		const halfCopied = failing("cp -a", "no space left on device");
+		await createSupabaseDriver({ run: async (argv, options) => { if (argv.join(" ").startsWith("docker volume rm")) removals.push(argv.join(" ")); return halfCopied.run(argv, options); } }, { cli: "supabase", wait: async () => {} })
+			.cloneVolume({ project: "pantry-g-k1", image: "postgres" }, "pantry-1").catch(() => undefined);
+		expect(removals).toEqual(["docker volume rm -f supabase_db_pantry-1", "docker volume rm -f supabase_db_pantry-1"]);
 		const built = await driverOf(failing("start", "Applying migration 20261014030926_a.sql...\nERROR: column \"x\" does not exist (SQLSTATE 42703)")).buildGolden("/pantry/golden/k1", "pantry-g-k1").then(() => "", (error: Error) => error.message);
 		expect(built).toEndWith("Your source is broken: fix it, then ask again; asking again without a fix fails the same way.");
 	});
@@ -378,21 +384,40 @@ describe("the driver", () => {
 		await expect(driver.stopProject("a; rm -rf /")).rejects.toThrow("is not a Supabase project name");
 	});
 
-	test("free disk is read under Docker's root, and volume sizes as docker prints them", async () => {
+	test("free disk is read under Docker's root with POSIX df, as Linux and macOS both print it, and volume sizes as docker prints them", async () => {
+		let df = { exitCode: 0, stdout: "Filesystem     1024-blocks      Used Available Capacity Mounted on\n/dev/root        252838256 198546796  54275076      79% /\n", stderr: "" };
 		const runner: ManagedCommandRunner = {
 			run: async (argv) => {
 				if (argv[1] === "info") return { exitCode: 0, stdout: "/var/lib/docker\n", stderr: "" };
-				if (argv[0] === "df") return { exitCode: 0, stdout: "       Avail\n49283104768\n", stderr: "" };
-				if (argv[1] === "system") return { exitCode: 0, stdout: JSON.stringify([{ Name: "supabase_db_pantry-1", Size: "155.5MB" }, { Name: "supabase_db_pantry-g-k1", Size: "1.2GB" }]), stderr: "" };
+				if (argv[0] === "df") return df;
+				if (argv[1] === "system") return { exitCode: 0, stdout: JSON.stringify([{ Name: "supabase_db_pantry-1", Size: "155.5MB" }, { Name: "supabase_db_pantry-g-k1", Size: "1.2GB" }, { Name: "remote", Size: "N/A" }]), stderr: "" };
 				return { exitCode: 0, stdout: "", stderr: "" };
 			},
 		};
 		const driver = createSupabaseDriver(runner, { cli: "supabase", wait: async () => {} });
-		expect(await driver.diskFree()).toBe(49_283_104_768);
+		expect(await driver.diskFree()).toBe(54_275_076 * 1024);
+		df = { exitCode: 0, stdout: "Filesystem   1024-blocks     Used Available Capacity  Mounted on\nmap auto_home          0        0         0   100%    /System/Volumes/Data/home\n", stderr: "" };
+		expect(await driver.diskFree()).toBe(0);
+		df = { exitCode: 1, stdout: "", stderr: "df: /var/lib/docker: No such file or directory" };
+		await expect(driver.diskFree()).rejects.toThrow("df cannot read /var/lib/docker, where Docker keeps its data; Docker may keep it inside a VM this machine cannot see (df: /var/lib/docker: No such file or directory).");
 		expect([...await driver.volumeBytes()]).toEqual([["supabase_db_pantry-1", 155_500_000], ["supabase_db_pantry-g-k1", 1_200_000_000]]);
 		expect(bytesOf("0B")).toBe(0);
 		expect(bytesOf("3.4kB")).toBe(3_400);
 		expect(() => bytesOf("lots")).toThrow("cannot read");
+	});
+
+	test("Pantry's own volumes are its projects' by name, each dated by its oldest volume; any other project is never one", () => {
+		expect(pantryVolumesOf([
+			"pantry-0a1b2c3d\t2026-10-15T18:12:53Z",
+			"pantry-0a1b2c3d\t2026-10-15T18:10:00Z",
+			"pantry-g-0123456789ab\t2026-10-14T14:28:41-03:00",
+			"pantry-smoke-db\t2026-10-15T18:12:53Z",
+			"monorepo\t2026-10-02T15:31:51-03:00",
+			"pantry-deadbeef\tnot a date",
+		].join("\n"))).toEqual([
+			{ name: "pantry-0a1b2c3d", changedAt: Date.parse("2026-10-15T18:10:00Z") },
+			{ name: "pantry-g-0123456789ab", changedAt: Date.parse("2026-10-14T14:28:41-03:00") },
+		]);
 	});
 
 	test("status keys the CLI renamed are read under either name; missing ones are named", () => {
