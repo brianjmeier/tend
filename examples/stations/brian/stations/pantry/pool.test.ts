@@ -29,6 +29,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	let free = 100e9;
 	let diskUnreadable: string | null = null;
 	const volumes = new Map<string, number>();
+	const volumesAt = new Map<string, number>();
 	const MB = 1e6;
 	let prepareFailure: string | null = null;
 	const recordedAtPrepare: PoolState["instances"][] = [];
@@ -70,6 +71,11 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 			return free;
 		},
 		volumeBytes: async () => new Map(volumes),
+		pantryVolumes: async () => [...volumes.keys()].map((name) => ({ name: name.replace("supabase_db_", ""), changedAt: volumesAt.get(name) ?? at })),
+		takeDown: async (project) => {
+			calls.push(`take down ${project}`);
+			volumes.delete(`supabase_db_${project}`);
+		},
 		strays: async (held) => strays.filter((stray) => !held.has(stray.project)),
 		stopProject: async (project) => { calls.push(`stop-project ${project}`); return 2; },
 	};
@@ -184,7 +190,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		state = { ...state, goldens: [...state.goldens, ...ready] };
 	};
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
+	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
 };
 
 describe("explaining a lease", () => {
@@ -766,7 +772,7 @@ describe("putting away what nobody holds", () => {
 		await w.pass();
 		const draw = await w.pass();
 		expect(w.calls.filter((call) => call.startsWith("rm ") || call.startsWith("stop "))).toEqual([]);
-		expect(draw.events.map((event) => event.text).filter((text) => text.includes("older than"))).toEqual(["Pantry leaves 2 database folders older than its record; it removes only folders its own record lost."]);
+		expect(draw.events.map((event) => event.text).filter((text) => text.includes("older than"))).toEqual(["Pantry leaves 2 database folders older than its record; it removes only what its own record lost."]);
 	});
 
 	test("a record kept from before Pantry dated its record still sweeps the folders its passes left", async () => {
@@ -782,7 +788,29 @@ describe("putting away what nobody holds", () => {
 		w.failListing("EACCES: permission denied, scandir '/pantry'");
 		await w.ask("a", "schema-1");
 		expect(await w.granted("a")).toMatchObject({ state: "settled", result: { instance: "1" } });
-		expect(w.state().events.map((event) => event.text).filter((text) => text.startsWith("Could not list"))).toEqual(["Could not list the database folders to find ones no record names: EACCES: permission denied, scandir '/pantry'"]);
+		expect(w.state().events.map((event) => event.text).filter((text) => text.startsWith("Could not list"))).toEqual([
+			"Could not list the volumes to find ones no record names: EACCES: permission denied, scandir '/pantry'",
+			"Could not list the database folders to find ones no record names: EACCES: permission denied, scandir '/pantry'",
+		]);
+		expect(w.calls.filter((call) => call.startsWith("take down"))).toEqual([]);
+	});
+
+	test("volumes no record names and no folder holds, made since Pantry's record began, are taken down; older ones and a folder's own are left", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1");
+		await w.granted("a");
+		w.leaveVolumes(["pantry-orphan", "pantry-g-orphan"]);
+		w.leaveVolumes(["pantry-ancient"], Date.parse("2026-09-01T00:00:00.000Z"));
+		w.leaveFolders(["left"], Date.parse("2026-09-01T00:00:00.000Z"));
+		w.leaveVolumes(["pantry-left"]);
+		const draw = await w.pass();
+		expect(w.calls.filter((call) => call.startsWith("take down"))).toEqual(["take down pantry-orphan", "take down pantry-g-orphan"]);
+		expect([...w.volumes.keys()]).toEqual(expect.arrayContaining(["supabase_db_pantry-1", "supabase_db_pantry-ancient", "supabase_db_pantry-left"]));
+		expect(draw.events.map((event) => event.text).filter((text) => text.includes("volume"))).toEqual([
+			"Removed 2 volumes no record named, and their data.",
+			"Pantry leaves 1 volume older than its record; it removes only what its own record lost.",
+		]);
 	});
 
 	test("folders no database record names, left by a pass that never saved, are stopped and removed a few at a time", async () => {

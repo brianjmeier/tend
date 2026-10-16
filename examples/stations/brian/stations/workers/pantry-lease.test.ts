@@ -47,6 +47,8 @@ const world = async () => {
 			return { needs: "full" as const, apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
 		},
 		stop: async () => {},
+		pantryVolumes: async () => [],
+		takeDown: async () => {},
 		strays: async () => [],
 		stopProject: async () => 0,
 	};

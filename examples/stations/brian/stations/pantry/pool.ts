@@ -123,7 +123,7 @@ const LAST_BLOCK = 99;
 
 const explanationOf = <R>(shown: Shown<R>) => ({ matched: shown.matched, passedOver: shown.passedOver });
 
-type Leftovers = { word: string; folders(): Promise<Folder[]>; named(state: PoolState): ReadonlySet<string>; destroy(name: string): Promise<void> };
+type Leftovers = { word: string; folders(): Promise<Folder[]>; named(state: PoolState): Promise<ReadonlySet<string>>; destroy(name: string): Promise<void> };
 
 export const createPantry = (deps: PoolDeps) => {
 	const { now } = deps;
@@ -638,31 +638,40 @@ export const createPantry = (deps: PoolDeps) => {
 				current = goldenPutAwayFailed(current, golden, error);
 			}
 		}
-		const swept = await leftoversRemoved(current, since, {
+		const databasesSwept = await leftoversRemoved(current, since, {
 			word: "database folder",
 			folders: deps.foldersOnDisk,
-			named: (held) => new Set(held.instances.map((instance) => instance.id)),
+			named: async (held) => new Set(held.instances.map((instance) => instance.id)),
 			destroy,
 		});
-		return leftoversRemoved(swept, since, {
+		const schemasSwept = await leftoversRemoved(databasesSwept, since, {
 			word: "schema folder",
 			folders: deps.goldenFoldersOnDisk,
-			named: (held) => new Set(held.goldens.map((golden) => shortKeyOf(golden.key))),
+			named: async (held) => new Set(held.goldens.map((golden) => shortKeyOf(golden.key))),
 			destroy: destroyGolden,
+		});
+		return leftoversRemoved(schemasSwept, since, {
+			word: "volume",
+			folders: deps.driver.pantryVolumes,
+			named: async (held) => {
+				const [instances, goldens] = await Promise.all([deps.foldersOnDisk(), deps.goldenFoldersOnDisk()]);
+				return new Set([...ownProjects(held), ...instances.map((folder) => projectOf(folder.name)), ...goldens.map((folder) => goldenProjectOf(folder.name))]);
+			},
+			destroy: deps.driver.takeDown,
 		});
 	};
 
 	const olderFoldersTold = (state: PoolState, word: string, older: number): PoolState => {
 		if (older === (olderTold.get(word) ?? 0)) return state;
 		olderTold.set(word, older);
-		return older === 0 ? state : noted(state, `Pantry leaves ${countWord(older, word)} older than its record; it removes only folders its own record lost.`);
+		return older === 0 ? state : noted(state, `Pantry leaves ${countWord(older, word)} older than its record; it removes only what its own record lost.`);
 	};
 
 	const leftoversRemoved = async (state: PoolState, since: string, kind: Leftovers): Promise<PoolState> => {
-		const named = kind.named(state);
 		let folders: Folder[];
+		let named: ReadonlySet<string>;
 		try {
-			folders = await kind.folders();
+			[folders, named] = await Promise.all([kind.folders(), kind.named(state)]);
 		} catch (error) {
 			const message = messageOf(error);
 			if (toldOnce.get(kind.word) === message) return state;
