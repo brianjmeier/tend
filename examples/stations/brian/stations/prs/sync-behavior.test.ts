@@ -363,10 +363,10 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
   }
 })
 
-test("each pass publishes the open pull requests as drawn, each with its ticket, its row's state dot and plate word, for Backlog's project desk to read without asking GitHub again", async () => {
+test("each GitHub read publishes the open pull requests as drawn, each with its ticket, the project its row files under, its state dot and plate word, beside the station and when it read, for Backlog's project desk to read without asking GitHub again", async () => {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-published-")))
   try {
-    const now = Date.parse(NOW)
+    let now = Date.parse(NOW)
     const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
     await publishItems(itemsPath(environment, "backlog"), { source: "Linear · THE", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }], tickets: [{ key: "THE-1", project: "p-namer" }] } })
     const world: World = { prs: [{ number: 1, author: ME, ci: "failing", branch: "brian/the-1-namer" }] }
@@ -384,10 +384,15 @@ test("each pass publishes the open pull requests as drawn, each with its ticket,
     const draws: PrsDraw[] = []
     const tend = { sessions: conversationTestKit().sessions, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }) }, draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
     const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null } as unknown as StationProps
-    expect(await readPrs(prsPath(environment, "prs"))).toEqual({ prs: [] })
+    expect(await readPrs(prsPath(environment, "prs"))).toEqual({ kind: "unpublished" })
     await station.loop!.run(tend, ctx)
     const row = draws.at(-1)!.rows[0]!
-    expect(await readPrs(prsPath(environment, "prs"))).toEqual({ prs: [{ number: 1, title: row.title, url: row.url, ticket: "THE-1", state: row.state, word: row.plateLabel }] })
+    const published = (readAt: number) => ({ kind: "published" as const, published: { station: "prs", readAt: new Date(readAt).toISOString(), prs: [{ number: 1, title: row.title, url: row.url, ticket: "THE-1", project: "p-namer", state: row.state, word: row.plateLabel }] } })
+    const firstRead = Date.parse(NOW)
+    expect(await readPrs(prsPath(environment, "prs"))).toEqual(published(firstRead))
+    now += 10 * 60_000
+    await station.loop!.run(tend, ctx)
+    expect(await readPrs(prsPath(environment, "prs"))).toEqual(published(now))
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }

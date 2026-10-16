@@ -1889,11 +1889,11 @@ const PROJECT_DESK_READ: DeskRead = {
     { ...PEER_REVIEW, displayName: "#212 · Ship the ticket desk", refs: [...onTendTicket("THE-4290"), { kind: "pr", id: "#212" }], station: { id: "prs", name: "Pull Requests" }, archived: false, status: "waiting" },
     { id: "lead-tend", callsign: "still-heron", displayName: "Lead · Tend", refs: [TEND_REF, { ...TEND_REF, kind: "project-lead" }], station: { id: "backlog", name: "Backlog" }, archived: false, status: "idle" },
   ],
-  prs: [
-    { number: 212, title: "Ship the ticket desk", url: "https://github.com/acme/tend/pull/212", ticket: "THE-4290", state: "needs", word: "Needs you" },
-    { number: 218, title: "Draft the deadline digest email", url: "https://github.com/acme/tend/pull/218", ticket: "THE-4346", state: "resting", word: "Your drafts" },
-    { number: 224, title: "Drop the polling fallback", url: "https://github.com/acme/tend/pull/224", ticket: "THE-4263", state: "needs", word: "Needs you" },
-  ],
+  prs: { kind: "published", published: { station: "prs", readAt: mailAt(2), prs: [
+    { number: 212, title: "Ship the ticket desk", url: "https://github.com/acme/tend/pull/212", ticket: "THE-4290", project: TEND_PROJECT.id, state: "needs", word: "Needs you" },
+    { number: 218, title: "Draft the deadline digest email", url: "https://github.com/acme/tend/pull/218", ticket: "THE-4346", project: TEND_PROJECT.id, state: "resting", word: "Your drafts" },
+    { number: 224, title: "Drop the polling fallback", url: "https://github.com/acme/tend/pull/224", ticket: "THE-4263", project: TEND_PROJECT.id, state: "needs", word: "Needs you" },
+  ] } },
   thread: {
     messages: [
       projectMail("m-03", 96, PEER_BUILD, PEER_RENAME, 4, "steer", "The socket frames carry the relay's old name in the `kind` field. If you rename the relay, rename the frame kind in `board-stream.ts` in the same change, or my reader drops every frame."),

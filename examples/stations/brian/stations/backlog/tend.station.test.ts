@@ -1868,13 +1868,16 @@ test("a project's desk reads the project's open tickets, asking the source by th
   expect(f.requests.standing).toEqual([])
 })
 
-test("a project's desk reads the pull requests the PRs station published for the project's tickets, asking GitHub nothing", async () => {
+test("a project's desk reads the pull requests the PRs station published under the project, as PRs files them, with when PRs read GitHub, asking GitHub nothing", async () => {
   const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
   await f.loop()
-  const published = (number: number, ticket: string | null) => ({ number, title: `PR ${number}`, url: `https://github.com/acme/repo/pull/${number}`, ticket, state: "needs" as const, word: "Needs you" })
-  await publishPrs(prsPath({ XDG_STATE_HOME: f.state }, "prs"), { prs: [published(212, "THE-1"), published(213, "THE-80"), published(214, null)] })
-  expect(await f.invoke("projectDesk", { project: "p1", tickets: "cached" })).toMatchObject({ kind: "known", prs: [published(212, "THE-1")] })
-  expect(await f.invoke("projectDesk", { project: "p0", tickets: "cached" })).toMatchObject({ kind: "known", prs: [published(213, "THE-80")] })
+  const desk = (project: string) => f.invoke("projectDesk", { project, tickets: "cached" })
+  expect(await desk("p1")).toMatchObject({ kind: "known", prs: { kind: "unpublished" } })
+  const published = (number: number, ticket: string | null, project: string | null) => ({ number, title: `PR ${number}`, url: `https://github.com/acme/repo/pull/${number}`, ticket, project, state: "needs" as const, word: "Needs you" })
+  const readAt = "2026-09-15T09:58:00.000Z"
+  await publishPrs(prsPath({ XDG_STATE_HOME: f.state }, "prs"), { station: "prs", readAt, prs: [published(212, "THE-1", "p1"), published(213, "THE-80", "p0"), published(214, null, null), published(215, "THE-80", "p1")] })
+  expect(await desk("p1")).toMatchObject({ kind: "known", prs: { kind: "published", published: { station: "prs", readAt, prs: [published(212, "THE-1", "p1"), published(215, "THE-80", "p1")] } } })
+  expect(await desk("p0")).toMatchObject({ kind: "known", prs: { kind: "published", published: { prs: [published(213, "THE-80", "p0")] } } })
 })
 
 test("two desks open on a project for half an hour, each reading every 30 seconds, ask the source for its open tickets a bounded number of times, and for its closed tickets only once one unfolds them", async () => {

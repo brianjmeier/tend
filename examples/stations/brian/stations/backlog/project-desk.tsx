@@ -57,15 +57,33 @@ function TicketHead({ row, stage, closed }: { readonly row: DeskTicketRow; reado
 	}
 }
 
-function PrLine({ pr, showTicket }: { readonly pr: DeskPrRow; readonly showTicket: boolean }) {
+const PR_LOOK = "flex min-w-0 flex-1 items-center gap-2 text-ui text-ink no-underline hover:text-accent-text";
+
+function PrName({ pr, showTicket }: { readonly pr: DeskPrRow; readonly showTicket: boolean }) {
+	return (
+		<>
+			{showTicket && pr.ticket !== null ? <span className="flex-none font-mono text-fact text-faint">{pr.ticket}</span> : null}
+			<span className="flex-none font-mono text-fact text-faint">#{pr.number}</span>
+			<span className="min-w-0 truncate">{pr.title}</span>
+		</>
+	);
+}
+
+function PrOpening({ pr, stage, showTicket }: { readonly pr: DeskPrRow; readonly stage: Stage; readonly showTicket: boolean }) {
+	const { openDesk } = stage;
+	if (openDesk === undefined) return <Link href={pr.url} label={`#${pr.number} on GitHub`} className={PR_LOOK}><PrName pr={pr} showTicket={showTicket} /></Link>;
+	return (
+		<button type="button" aria-label={`Open #${pr.number}`} onClick={() => openDesk(pr.desk, "beside")} className={cx(PR_LOOK, "cursor-pointer rounded-press border-0 bg-transparent p-0 text-left")}>
+			<PrName pr={pr} showTicket={showTicket} />
+		</button>
+	);
+}
+
+function PrLine({ pr, stage, showTicket }: { readonly pr: DeskPrRow; readonly stage: Stage; readonly showTicket: boolean }) {
 	return (
 		<li data-pr={pr.number} className="flex min-w-0 items-center gap-2 py-[3px]">
 			<StandingMark standing={pr.standing} />
-			<Link href={pr.url} label={`#${pr.number} on GitHub`} className="flex min-w-0 flex-1 items-center gap-2 text-ui text-ink no-underline hover:text-accent-text">
-				{showTicket && pr.ticket !== null ? <span className="flex-none font-mono text-fact text-faint">{pr.ticket}</span> : null}
-				<span className="flex-none font-mono text-fact text-faint">#{pr.number}</span>
-				<span className="min-w-0 truncate">{pr.title}</span>
-			</Link>
+			<PrOpening pr={pr} stage={stage} showTicket={showTicket} />
 		</li>
 	);
 }
@@ -74,7 +92,7 @@ function OnTicketLines({ on, stage, showTicket }: { readonly on: DeskOnTicket; r
 	return (
 		<>
 			{on.work.map((work) => <WorkLine key={work.id} work={work} stage={stage} showTicket={showTicket} />)}
-			{on.prs.map((pr) => <PrLine key={pr.number} pr={pr} showTicket={showTicket} />)}
+			{on.prs.map((pr) => <PrLine key={pr.number} pr={pr} stage={stage} showTicket={showTicket} />)}
 		</>
 	);
 }
@@ -322,6 +340,7 @@ const leadOf = (standing: ReturnType<typeof useStationView>["sessions"], peers: 
 
 export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { readonly project: string; readonly draw: BacklogDrawLike | null; readonly dispatch: DeskProps["dispatch"]; readonly stage: Stage; readonly Conversation: DeskProps["Conversation"] }) {
 	const screen = useScreen();
+	const now = useNow();
 	const station = useStationView();
 	const [opened, setOpened] = useState<string | null>(null);
 	const timers = useTimers();
@@ -404,6 +423,7 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 		...(desk.work.kind === "byTicket" ? [{ label: "Open tickets", value: String(desk.work.tickets.length) }] : []),
 		{ label: "Sessions", value: String(desk.live) },
 		{ label: "Messages", value: older === null ? String(rows.length) : `${rows.length}+` },
+		...(desk.prsReadAt === null ? [] : [{ label: "Pull requests read", value: `${ageOf(desk.prsReadAt, now)} ago` }]),
 	];
 	return (
 		<div data-project-desk={desk.project.id} className="flex min-h-0 flex-1 flex-col">

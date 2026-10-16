@@ -23,7 +23,7 @@ const io = (over: Partial<DeskIo> = {}): DeskIo => ({
   projectWithId: async (id) => (id === "p1" ? DEADLINES : null),
   tickets: async () => [ticket("THE-1", { cycle: null, status: "prioritized", sortOrder: -40.5 }), ticket("THE-3", { priority: "high", sortOrder: -212020 })],
   peers: async () => [],
-  prs: async () => [],
+  prs: async () => ({ kind: "unpublished" }),
   thread: async () => ({ messages: [], older: null }),
   ...over,
 })
@@ -145,23 +145,33 @@ test("the desk reads only the project's open tickets; its closed ones, done or c
   expect(desk.work.elsewhere).toEqual({ work: [], prs: [] })
 })
 
-const pr = (number: number, ticketKey: string | null, over: Partial<DeskPr> = {}): DeskPr => ({ number, title: `PR ${number}`, url: `https://github.com/acme/repo/pull/${number}`, ticket: ticketKey, state: "needs", word: "Needs you", ...over })
+const pr = (number: number, ticketKey: string | null, over: Partial<DeskPr> = {}): DeskPr => ({ number, title: `PR ${number}`, url: `https://github.com/acme/repo/pull/${number}`, ticket: ticketKey, project: "p1", state: "needs", word: "Needs you", ...over })
+const READ_AT = "2026-10-16T09:00:00.000Z"
+const published = (prs: DeskPr[]) => async () => ({ kind: "published" as const, published: { station: "prs-brian", readAt: READ_AT, prs } })
 
 test("a pull request no session works stands under its ticket with PRs' state dot and word, one on a ticket the desk does not list stands with the other tickets, and one a lane works shows once, as that lane", async () => {
   const lane = peer("p-review", "THE-3", { station: { id: "prs", name: "Pull Requests" }, refs: [{ kind: "ticket", id: "THE-3" }, { kind: "pr", id: "#212" }, PROJECT_REF] })
   const prs = [pr(212, "THE-3"), pr(213, "THE-3", { state: "working", word: "Working" }), pr(214, "THE-9", { state: "settled", word: "Yours" })]
-  const desk = projectDeskOf(await readProjectDesk(io({ peers: async () => [lane], prs: async () => prs }), "p1", PERSON, "cached"), UNASKED, new Set())
+  const desk = projectDeskOf(await readProjectDesk(io({ peers: async () => [lane], prs: published(prs) }), "p1", PERSON, "cached"), UNASKED, new Set())
   if (desk.kind !== "known" || desk.work.kind !== "byTicket") throw new Error("expected a read desk")
   const digest = desk.work.tickets.find((row) => row.key === "THE-3")!
   expect(digest.work.map((work) => work.id)).toEqual(["p-review"])
-  expect(digest.prs).toEqual([{ number: 213, title: "PR 213", url: "https://github.com/acme/repo/pull/213", ticket: "THE-3", standing: { dot: "working", word: "Working" } }])
+  expect(digest.prs).toEqual([{ number: 213, title: "PR 213", url: "https://github.com/acme/repo/pull/213", ticket: "THE-3", standing: { dot: "working", word: "Working" }, desk: { station: "prs-brian", desk: "213" } }])
   expect(desk.work.elsewhere.prs.map((row) => [row.number, row.ticket, row.standing.word])).toEqual([[214, "THE-9", "Yours"]])
   expect(desk.live).toBe(1)
+  expect(desk.prsReadAt).toBe(READ_AT)
+})
+
+test("with nothing PRs published, the desk shows no pull request and no time PRs read them", async () => {
+  const desk = projectDeskOf(await readProjectDesk(io(), "p1", PERSON, "cached"), UNASKED, new Set())
+  if (desk.kind !== "known" || desk.work.kind !== "byTicket") throw new Error("expected a read desk")
+  expect(desk.prsReadAt).toBeNull()
+  expect(desk.work.tickets.flatMap((row) => row.prs)).toEqual([])
 })
 
 test("an archived lane leaves its pull request bare on the desk; with Linear unread the bare pull requests stand with the sessions", async () => {
   const lane = peer("p-old", "THE-3", { archived: true, refs: [{ kind: "ticket", id: "THE-3" }, { kind: "pr", id: "#212" }, PROJECT_REF] })
-  const desk = projectDeskOf(await readProjectDesk(io({ tickets: async () => { throw new Error("Linear is unreachable") }, peers: async () => [lane], prs: async () => [pr(212, "THE-3")] }), "p1", PERSON, "cached"), UNASKED, new Set())
+  const desk = projectDeskOf(await readProjectDesk(io({ tickets: async () => { throw new Error("Linear is unreachable") }, peers: async () => [lane], prs: published([pr(212, "THE-3")]) }), "p1", PERSON, "cached"), UNASKED, new Set())
   if (desk.kind !== "known" || desk.work.kind !== "unread") throw new Error("expected an unread desk")
   expect(desk.work.prs.map((row) => row.number)).toEqual([212])
 })

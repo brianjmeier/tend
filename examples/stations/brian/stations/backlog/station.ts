@@ -29,7 +29,7 @@ import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checko
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
-import { PROJECT_REF_KIND, projectFiled, projectIndexOf, projectLeadAmongPeers, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
+import { PROJECT_REF_KIND, projectIndexOf, projectLeadAmongPeers, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
 import { BY_TICKET_REF, stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp"
 import { renameSession } from "./lib/session-identity"
 import type { WorkerCard } from "./lib/worker-delegation"
@@ -44,7 +44,7 @@ import type { Facets, Ticket, TicketSource, TicketStanding } from "./sources/con
 import type { Owing } from "./owed-specs"
 import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, readClosedTickets, readProjectDesk, readProjectThread, type DeskIo, type DeskPeer } from "./project-desk-model"
 import { deskTickets, forgettingDeskTickets, type TicketRead } from "./desk-tickets"
-import { prsPath, readPrs } from "./lib/published-prs"
+import { prsPath, prsUnder, readPrs } from "./lib/published-prs"
 import { isLivePeer, leadLivesFile, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife } from "./project-lead"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
@@ -303,10 +303,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     projectWithId,
     tickets: (project, which, how) => deskTicketsHeld.read(standing.io.tickets, project.id, which, how),
     peers: async (ref) => (await peersOn(tend, ref)).map(deskPeerOf),
-    prs: async (project) => {
-      const [index, published] = await Promise.all([projectIndexNow(), readPrs(prsFile)])
-      return published.prs.filter((pr) => projectFiled(index, { refs: [], ticket: pr.ticket })?.id === project.id)
-    },
+    prs: async (project) => prsUnder(await readPrs(prsFile), project.id),
     thread: (ref, before) => tend.sessions.mailAmong({ ref, before, limit: THREAD_PAGE }).then(({ messages, older }) => ({ messages, older }), (error: unknown) => {
       if (isRefOutOfReach(error)) return { messages: [], older: null }
       throw error

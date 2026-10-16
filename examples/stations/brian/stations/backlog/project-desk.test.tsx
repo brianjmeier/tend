@@ -25,11 +25,11 @@ const READ: DeskRead = {
 		{ id: "w-build", callsign: "brave-heron", displayName: "Deadline digest", refs: onTicket("THE-3"), station: { id: "workers", name: "Workers" }, archived: false, status: "running" },
 		{ id: "p-review", callsign: "quiet-otter", displayName: "Review #212", refs: [...onTicket("THE-3"), { kind: "pr", id: "#212" }], station: { id: "prs", name: "Pull Requests" }, archived: false, status: "waiting" },
 	],
-	prs: [
-		{ number: 212, title: "Ship the deadline digest", url: "https://github.com/acme/repo/pull/212", ticket: "THE-3", state: "needs", word: "Needs you" },
-		{ number: 218, title: "Draft the digest template", url: "https://github.com/acme/repo/pull/218", ticket: "THE-3", state: "resting", word: "Your drafts" },
-		{ number: 230, title: "Drop the polling fallback", url: "https://github.com/acme/repo/pull/230", ticket: "THE-9", state: "needs", word: "Needs you" },
-	],
+	prs: { kind: "published", published: { station: "prs-brian", readAt: new Date(Date.parse(NOW) - 2 * 60 * 60_000).toISOString(), prs: [
+		{ number: 212, title: "Ship the deadline digest", url: "https://github.com/acme/repo/pull/212", ticket: "THE-3", project: "p1", state: "needs", word: "Needs you" },
+		{ number: 218, title: "Draft the digest template", url: "https://github.com/acme/repo/pull/218", ticket: "THE-3", project: "p1", state: "resting", word: "Your drafts" },
+		{ number: 230, title: "Drop the polling fallback", url: "https://github.com/acme/repo/pull/230", ticket: "THE-9", project: "p1", state: "needs", word: "Needs you" },
+	] } },
 	thread: { messages: [message("m2", 30, "The payload moved to ISO dates.\nParse them as such.")], older: "c1" },
 };
 
@@ -67,8 +67,11 @@ const CLOSED: TicketsRead = { kind: "read", tickets: [
 
 const ANSWERS: Readonly<Record<string, object>> = { projectThread: OLDER, projectLead: { sessionId: "lead-new" }, projectClosed: CLOSED };
 
-const mount = (timers: KitTimers = QUIET, answer: (action: string) => object = (action) => ANSWERS[action] ?? READ, standing: readonly object[] = []) => {
+type Hands = "shell" | "harness";
+
+const mount = (timers: KitTimers = QUIET, answer: (action: string) => object = (action) => ANSWERS[action] ?? READ, standing: readonly object[] = [], hands: Hands = "shell") => {
 	const asked: [string, object][] = [];
+	const desks: [object, string | undefined][] = [];
 	const opened: string[] = [];
 	const sessions: [string, object | undefined][] = [];
 	const dispatch = async (action: string, input: object) => {
@@ -80,7 +83,8 @@ const mount = (timers: KitTimers = QUIET, answer: (action: string) => object = (
 		station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw, view: null, sessions: standing, frame: null } as unknown as TendViewRuntime["station"],
 		titleId: "backlog-title", now: Date.parse(NOW),
 	};
-	const stage = { key: "project:p1", open: (key: string) => { opened.push(key); }, close: () => {}, openSession: (id: string, _how: string, options?: object) => { sessions.push([id, options]); } };
+	const shell = hands === "shell" ? { openDesk: (target: object, how?: string) => { desks.push([target, how]); } } : {};
+	const stage = { key: "project:p1", open: (key: string) => { opened.push(key); }, close: () => {}, openSession: (id: string, _how: string, options?: object) => { sessions.push([id, options]); }, ...shell };
 	const view = render(
 		<TimersContext.Provider value={timers}>
 			<TendViewProvider runtime={runtime}>
@@ -88,7 +92,7 @@ const mount = (timers: KitTimers = QUIET, answer: (action: string) => object = (
 			</TendViewProvider>
 		</TimersContext.Provider>,
 	);
-	return { view, asked, opened, sessions };
+	return { view, asked, opened, sessions, desks };
 };
 
 const settled = () => act(async () => { await Promise.resolve(); });
@@ -130,17 +134,33 @@ test("a lead standing on another station is the desk's lead, found among the pro
 	expect(slot.querySelector("textarea")).toBeNull();
 });
 
-test("a pull request no session works stands under its ticket with its state, opening on GitHub; one on a ticket the desk does not list stands with the other tickets; one its lane works shows once, as the lane; none is a press", async () => {
-	const { view } = mount();
+test("a pull request no session works stands under its ticket with its state and opens its desk on the PRs station that published it; one on a ticket the desk does not list stands with the other tickets; one its lane works shows once, as the lane; the facts say when PRs read GitHub", async () => {
+	const { view, desks } = mount();
 	await settled();
 	const digest = view.container.querySelector("[data-ticket='THE-3']") as HTMLElement;
 	expect([...digest.querySelectorAll("[data-pr]")].map((row) => [row.getAttribute("data-pr"), row.querySelector("[data-standing]")?.textContent])).toEqual([["218", "Your drafts"]]);
-	const link = digest.querySelector("[data-pr='218'] a") as HTMLAnchorElement;
-	expect(link.getAttribute("href")).toBe("https://github.com/acme/repo/pull/218");
-	expect(digest.querySelector("[data-pr='218'] button")).toBeNull();
+	fireEvent.click(within(digest.querySelector("[data-pr='218']") as HTMLElement).getByRole("button", { name: "Open #218" }));
+	expect(desks).toEqual([[{ station: "prs-brian", desk: "218" }, "beside"]]);
+	expect(digest.querySelector("[data-pr='218'] a")).toBeNull();
 	expect(view.container.querySelector("[data-pr='212']")).toBeNull();
 	const elsewhere = view.container.querySelector("[data-project-elsewhere]") as HTMLElement;
 	expect([...elsewhere.querySelectorAll("[data-pr]")].map((row) => row.textContent)).toEqual([expect.stringContaining("THE-9#230Drop the polling fallback")]);
+	expect(view.container.querySelector("[data-facts]")?.textContent).toContain("Pull requests read2h ago");
+});
+
+test("where the shell cannot open another station's desk, a pull request opens on GitHub", async () => {
+	const { view } = mount(QUIET, (action) => ANSWERS[action] ?? READ, [], "harness");
+	await settled();
+	const link = view.container.querySelector("[data-pr='218'] a") as HTMLAnchorElement;
+	expect(link.getAttribute("href")).toBe("https://github.com/acme/repo/pull/218");
+});
+
+test("a desk showing no pull request says nothing of when PRs read GitHub", async () => {
+	const bare: DeskRead = READ.kind === "known" ? { ...READ, prs: { kind: "unpublished" } } : READ;
+	const { view } = mount(QUIET, (action) => (action === "projectDesk" ? bare : ANSWERS[action] ?? READ));
+	await settled();
+	expect(view.container.querySelector("[data-pr]")).toBeNull();
+	expect(view.container.querySelector("[data-facts]")?.textContent).not.toContain("Pull requests read");
 });
 
 test("with no lead standing, the desk offers Brian's words to the project's lead; sending them asks Backlog for it and its conversation opens in place, and no press starts, wakes or proposes work", async () => {

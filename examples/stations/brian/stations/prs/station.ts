@@ -141,13 +141,17 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	};
 	const prsFile = join(dirname(settings.statePath), PRS_FILE);
 	let publishedText: string | null = null;
-	const publishedOf = (standing: Store): PublishedPrs => ({ prs: standing.rows().map((row) => ({ number: row.number, title: row.title, url: row.url, ticket: row.ticket, state: row.state, word: row.plateLabel })) });
+	const publishedOf = (standing: Store): PublishedPrs => ({
+		station: stationId,
+		readAt: new Date(standing.read().refreshedAt).toISOString(),
+		prs: standing.rows().map((row) => ({ number: row.number, title: row.title, url: row.url, ticket: row.ticket, project: row.project?.id ?? null, state: row.state, word: row.plateLabel })),
+	});
 	const publishRows = async (standing: Store) => {
 		if (standing.read().refreshedAt === 0) return;
-		const prs = publishedOf(standing);
-		const text = JSON.stringify(prs);
+		const published = publishedOf(standing);
+		const text = JSON.stringify(published);
 		if (text === publishedText) return;
-		await publishPrs(prsFile, prs);
+		await publishPrs(prsFile, published);
 		publishedText = text;
 	};
 	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, unreadable: why, backlog: backlogStationId });

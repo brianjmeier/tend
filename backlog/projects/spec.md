@@ -237,9 +237,11 @@ One desk per project, the target of the project chip:
 - **Work:** the project's tickets, its live Workers and its PRs, each grouped
   through `lib/projects`, each opening its own desk. Ruled 2026-10-16: a PR
   no session works on shows too, read from the rows the PRs station
-  publishes (`prs.rows.json`), never from GitHub again; it files under its
-  ticket or the other tickets, shows PRs' state as a dot and a word, opens
-  the PR, and is never a press that starts work. A PR whose lane wears its
+  publishes (`prs.rows.json`), never from GitHub again, under the project
+  PRs files it in; it files under its ticket or the other tickets, shows
+  PRs' state as a dot and a word, opens the PR's desk on PRs, and is never
+  a press that starts work. The desk's facts say how long ago PRs read
+  GitHub while a PR shows. A PR whose lane wears its
   `pr` ref shows once, as the lane. Read again reads Linear now; Backlog's
   own ticket writes drop the desk's five-minute ticket cache.
 - **Thread:** `sessions.mailAmong` as kit `FoldedTurn` rows, oldest first:
