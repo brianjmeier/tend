@@ -210,6 +210,10 @@ over after the commit, and mail held behind a turn starts the next one.
   delivered as before.
 - The person's composer and Tend's own words send `now`; the CLI names it
   with `--when`.
+- **A wait can name a running turn.** `sessions.await({session: {id, until:
+  "running"}})` answers when that session's conversation turn runs, so a
+  sender holding words for a turn reacts to the turn starting instead of
+  polling for it, and still sends them `when: "running"`.
 - **Every stored message names its `when`**, `now` included: there is no
   default. The `mailWhen` rung of the state ladder gives `when: "now"` to
   every message written before it that named none, live and archived, and

@@ -305,7 +305,9 @@ export type SessionAwaitAnswer =
   | { kind: "session"; state: SessionAwaitState }
   | { kind: "timeout" }
 
-export type SessionAwaitState = "resting" | "alive" | "gone"
+/** A session's lifecycle as a wait names it; `running` is a conversation
+ *  whose turn runs. */
+export type SessionAwaitState = "resting" | "alive" | "gone" | "running"
 
 export type SessionMessagesInput = {
   id?: string

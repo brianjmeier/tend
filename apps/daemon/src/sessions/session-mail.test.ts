@@ -1602,6 +1602,20 @@ describe("await", () => {
     expect(await parked).toEqual({ kind: "message", revision: 2 })
   })
 
+  test("a wait for a running turn parks while the conversation is idle and wakes when its turn starts", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+
+    const running = world.host.mail.await({ session: { id, until: "running" } }, { kind: "station", stationId: "backlog" } as never)
+    await becomeConversation(world, id, { status: "waiting", revision: 5 })
+    expect(world.host.mail.parkedWaiters()).toBe(1)
+    await becomeConversation(world, id, { status: "running", revision: 6 })
+
+    expect(await running).toEqual({ kind: "session", state: "running" })
+    expect(await world.host.mail.await({ session: { id, until: "running" } }, asUser)).toEqual({ kind: "session", state: "running" })
+  })
+
   test("a lifecycle wait wakes on resting, alive, and gone alike", async () => {
     const world = await openWorld()
     const id = await spawn(world)

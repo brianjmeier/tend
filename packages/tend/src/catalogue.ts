@@ -1006,7 +1006,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.await",
     kind: "read",
     description:
-      "Park until a coordination message arrives past a revision, a session reaches a lifecycle state, or the wait times out.",
+      "Park until a coordination message arrives past a revision, a session reaches a lifecycle state (\"running\": its conversation's turn runs), or the wait times out.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -1024,7 +1024,7 @@ export const TEND_TOOL_DEFINITIONS = [
           required: ["id", "until"],
           properties: {
             id: nonEmptyStringToolSchema,
-            until: { type: "string", enum: ["resting", "alive", "gone"] },
+            until: { type: "string", enum: ["resting", "alive", "gone", "running"] },
           },
         },
         timeoutMs: { type: "number" },

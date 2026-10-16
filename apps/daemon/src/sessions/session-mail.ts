@@ -235,13 +235,15 @@ export const withMailTo = (
   })),
 })
 
-const stateOf = (
+const isInState = (
   document: StateDocument,
   id: string,
-): SessionAwaitState => {
+  state: SessionAwaitState,
+): boolean => {
   const live = findLive(document, id)
-  if (live === undefined) return "gone"
-  return live.alive ? "alive" : "resting"
+  if (live === undefined) return state === "gone"
+  if (state === "running") return isTurnRunning(live)
+  return state === (live.alive ? "alive" : "resting")
 }
 
 const expectCount = (
@@ -552,7 +554,7 @@ export const createSessionMail = (options: {
     } else {
       const { id, until } = decoded.session!
       answerIn = (document) =>
-        stateOf(document, id) === until
+        isInState(document, id, until)
           ? { kind: "session", state: until }
           : undefined
     }
