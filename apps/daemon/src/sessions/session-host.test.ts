@@ -3229,7 +3229,7 @@ describe("archive, restore, rename — amendment 01", () => {
     await expect(host.verbsFor("workers").deleteArchived()).resolves.toEqual({
       deleted: 1,
       alreadyDeleting: 0,
-      refused: [{ id: collision.id, title: "Live collision", reason: `The session "${collision.id}" is still on the board.` }],
+      refused: [{ id: collision.id, title: "Live collision", reason: "It is still on the board." }],
     })
 
     expect(writer.current().revision).toBe(before + 1)
@@ -5785,8 +5785,8 @@ describe("session lifecycle hooks (§6)", () => {
       deleted: 0,
       alreadyDeleting: 0,
       refused: [
-        { id: first, title: "First", reason: `The station "workers" could not release "${first}" before the delete: clone busy` },
-        { id: second, title: "Second", reason: `The station "workers" could not release "${second}" before the delete: clone busy` },
+        { id: first, title: "First", reason: `The station "workers" could not release it before the delete: clone busy` },
+        { id: second, title: "Second", reason: `The station "workers" could not release it before the delete: clone busy` },
       ],
     })
     expect(world.writer.current().archived).toHaveLength(2)
@@ -5821,7 +5821,7 @@ describe("session lifecycle hooks (§6)", () => {
       deleted: 1,
       alreadyDeleting: 1,
       refused: [
-        { id: busy, title: "Busy", reason: `The station "workers" could not release "${busy}" before the delete: clone busy` },
+        { id: busy, title: "Busy", reason: `The station "workers" could not release it before the delete: clone busy` },
       ],
     })
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([leaving, busy])
@@ -5866,7 +5866,7 @@ describe("session lifecycle hooks (§6)", () => {
       deleted: 1,
       alreadyDeleting: 0,
       refused: [
-        { id: hung, title: "Hung", reason: `The station "workers" could not release "${hung}" before the delete: the hook did not answer within 60 seconds` },
+        { id: hung, title: "Hung", reason: `The station "workers" could not release it before the delete: the hook did not answer within 60 seconds` },
       ],
     })
     world.hooks.onRemove = undefined
@@ -6056,7 +6056,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(clear).toEqual({
       deleted: 0,
       alreadyDeleting: 0,
-      refused: [{ id, title: "Returning", reason: `The session "${id}" is being restored; it can be deleted once that finishes.` }],
+      refused: [{ id, title: "Returning", reason: "It is being restored; it can be deleted once that finishes." }],
     })
     expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([id])
     await world.host.userVerbs().delete(id)

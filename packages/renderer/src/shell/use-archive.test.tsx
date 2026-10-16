@@ -244,7 +244,7 @@ describe("the archive surface", () => {
             return {
               deleted: 1,
               alreadyDeleting: 1,
-              refused: [{ id: "s3", title: "Busy", reason: "The station \"workers\" could not release \"s3\" before the delete: clone busy" }],
+              refused: [{ id: "s3", title: "Busy", reason: "The station \"workers\" could not release it before the delete: clone busy" }],
             }
           },
         }),
@@ -267,7 +267,7 @@ describe("the archive surface", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete 5 forever" }))
 
     await waitFor(() => expect(view.getByText("Deleted 2. 1 was already being deleted. 2 could not be deleted:")).toBeDefined())
-    expect(view.getByText("Busy: The station \"workers\" could not release \"s3\" before the delete: clone busy")).toBeDefined()
+    expect(view.getByText("Busy: The station \"workers\" could not release it before the delete: clone busy")).toBeDefined()
     expect(view.getByText("Plan: The board is still open.")).toBeDefined()
     expect(view.queryByRole("alert")).toBeNull()
     expect(deletedBoards).toEqual(["live/notes"])

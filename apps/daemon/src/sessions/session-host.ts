@@ -2271,6 +2271,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const lifecycleInFlight = new Set<string>()
 
+  type SessionWords = { readonly subject: string; readonly object: string }
+  const wordsOfSession = (id: string): SessionWords => ({ subject: `The session "${id}"`, object: `"${id}"` })
+  const LISTED_SESSION: SessionWords = { subject: "It", object: "it" }
+
   const throughLifecycleHook = async (
     run: () => Promise<void>,
   ): Promise<void> => {
@@ -2285,12 +2289,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     owner: string,
     action: "archive" | "restore" | "delete",
     invoke: (port: HostingPort) => Promise<void>,
+    words: SessionWords,
   ): Promise<void> => {
     const port = hostingPort
     if (port === undefined || port.declaredFacts(owner) === undefined) {
       const done = { archive: "archived", restore: "restored", delete: "deleted" }[action]
       speakably(
-        `The session "${id}" is owned by "${owner}", which is not running; it can be ${done} once that station returns.`,
+        `${words.subject} is owned by "${owner}", which is not running; it can be ${done} once that station returns.`,
       )
     }
     lifecycleInFlight.add(id)
@@ -2300,17 +2305,17 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       const detail = clampDetail(messageOf(error), "the hook failed")
       speakably(
         action === "restore"
-          ? `The station "${owner}" could not prepare "${id}" for its restore: ${detail}`
-          : `The station "${owner}" could not release "${id}" before the ${action}: ${detail}`,
+          ? `The station "${owner}" could not prepare ${words.object} for its restore: ${detail}`
+          : `The station "${owner}" could not release ${words.object} before the ${action}: ${detail}`,
       )
     } finally {
       lifecycleInFlight.delete(id)
     }
   }
 
-  const nestedDispatchRefusal = (id: string, owner: string): string | undefined =>
+  const nestedDispatchRefusal = (id: string, owner: string, words: SessionWords): string | undefined =>
     lifecycleInFlight.has(id)
-      ? `The session "${id}" is already inside "${owner}"'s lifecycle hook; that hook must finish first.`
+      ? `${words.subject} is already inside "${owner}"'s lifecycle hook; that hook must finish first.`
       : undefined
 
   const refuseWith = (refusal: string | undefined): void => {
@@ -2318,7 +2323,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   }
 
   const refuseNestedDispatch = (id: string, owner: string): void =>
-    refuseWith(nestedDispatchRefusal(id, owner))
+    refuseWith(nestedDispatchRefusal(id, owner, wordsOfSession(id)))
 
   const heldForRemoval = new Map<string, SessionRemovalReason>()
 
@@ -2342,26 +2347,27 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
-  const heldForRestoreRefusal = (id: string): string | undefined =>
+  const heldForRestoreRefusal = (id: string, words: SessionWords): string | undefined =>
     heldForRestore.has(id)
-      ? `The session "${id}" is being restored; it can be deleted once that finishes.`
+      ? `${words.subject} is being restored; it can be deleted once that finishes.`
       : undefined
 
-  const heldForRemovalRefusal = (id: string, clause: string): string | undefined => {
+  const heldForRemovalRefusal = (id: string, clause: string, words: SessionWords): string | undefined => {
     const reason = heldForRemoval.get(id)
     return reason === undefined
       ? undefined
-      : `The session "${id}" is being ${reason === "archive" ? "archived" : "deleted"}; ${clause} once that finishes.`
+      : `${words.subject} is being ${reason === "archive" ? "archived" : "deleted"}; ${clause} once that finishes.`
   }
 
   const refuseHeldForRemoval = (id: string, clause: string): void =>
-    refuseWith(heldForRemovalRefusal(id, clause))
+    refuseWith(heldForRemovalRefusal(id, clause, wordsOfSession(id)))
 
   const dispatchRemoval = (
     id: string,
     owner: string,
     reason: SessionRemovalReason,
     session: SessionRecord,
+    words: SessionWords,
   ): Promise<void> =>
     dispatchLifecycleHook(id, owner, reason, (port) =>
       port.runSessionRemoval(owner, {
@@ -2374,6 +2380,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           alive: session.alive,
         },
       }),
+      words,
     )
 
   const spawnInto = async (
@@ -2876,7 +2883,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
       try {
         if (lifecycleOwner !== undefined) {
-          await dispatchRemoval(id, lifecycleOwner, reason, found.session)
+          await dispatchRemoval(id, lifecycleOwner, reason, found.session, wordsOfSession(id))
         }
         await writer.write((document: StateDocument) => {
           lease?.assertLive()
@@ -2997,6 +3004,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
               ...(entry.session.subtitle === undefined ? {} : { subtitle: entry.session.subtitle }),
               ...(entry.session.refs === undefined ? {} : { refs: cloneRefs(entry.session.refs) }),
             }),
+          wordsOfSession(id),
         )
       }
       await writer.write((document: StateDocument) => {
@@ -3085,13 +3093,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const archiveDeleteRefusalOf = (
     document: StateDocument,
     entry: ArchivedEntry,
+    words: SessionWords,
   ): string | undefined => {
     const { id } = entry.session
     const owner = lifecycleOwnerOf(entry.stationId, entry.session)
-    if (liveSessionIn(document, id) !== undefined) return `The session "${id}" is still on the board.`
-    return heldForRestoreRefusal(id) ??
-      heldForRemovalRefusal(id, "it can be deleted") ??
-      (owner === undefined ? undefined : nestedDispatchRefusal(id, owner)) ??
+    if (liveSessionIn(document, id) !== undefined) return `${words.subject} is still on the board.`
+    return heldForRestoreRefusal(id, words) ??
+      heldForRemovalRefusal(id, "it can be deleted", words) ??
+      (owner === undefined ? undefined : nestedDispatchRefusal(id, owner, words)) ??
       (entry.session.run?.kind === "conversation" && conversationCustody === undefined
         ? "Conversations are not available on this daemon."
         : undefined)
@@ -3115,13 +3124,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     lease?.assertLive()
     const read = writer.current()
     const entry = archivedEntry(read)
-    refuseWith(archiveDeleteRefusalOf(read, entry))
+    refuseWith(archiveDeleteRefusalOf(read, entry, wordsOfSession(id)))
     const owner = lifecycleOwnerOf(entry.stationId, entry.session)
     const release = holdForRemoval(id, "delete")
     try {
       if (owner !== undefined) {
         lease?.assertLive()
-        await dispatchRemoval(id, owner, "delete", entry.session)
+        await dispatchRemoval(id, owner, "delete", entry.session, wordsOfSession(id))
       }
       await writer.write((document: StateDocument) => {
         lease?.assertLive()
@@ -3145,7 +3154,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const owner = lifecycleOwnerOf(entry.stationId, entry.session)
     if (owner === undefined) return undefined
     try {
-      await dispatchRemoval(entry.session.id, owner, "delete", entry.session)
+      await dispatchRemoval(entry.session.id, owner, "delete", entry.session, LISTED_SESSION)
       return undefined
     } catch (error: unknown) {
       return messageOf(error)
@@ -3165,7 +3174,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const attempts: ArchivedEntry[] = []
     let alreadyDeleting = 0
     for (const entry of read.archived.filter(inReach)) {
-      const reason = archiveDeleteRefusalOf(read, entry)
+      const reason = archiveDeleteRefusalOf(read, entry, LISTED_SESSION)
       if (heldForRemoval.get(entry.session.id) === "delete") alreadyDeleting += 1
       else if (reason === undefined) attempts.push(entry)
       else refusals.set(entry.session.id, reason)
@@ -3188,7 +3197,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           if (approved.has(id)) return approved.get(id) === entry.session.token
           return !seen.has(id) &&
             lifecycleOwnerOf(entry.stationId, entry.session) === undefined &&
-            archiveDeleteRefusalOf(document, entry) === undefined
+            archiveDeleteRefusalOf(document, entry, LISTED_SESSION) === undefined
         })
         const removed = new Set(deleted)
         return {
@@ -3198,7 +3207,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       })
       const deletedIds = new Set(deleted.map(entry => entry.session.id))
       for (const id of approved.keys()) {
-        if (!deletedIds.has(id)) refusals.set(id, `The session "${id}" changed mid-delete; delete it again.`)
+        if (!deletedIds.has(id)) refusals.set(id, "It changed mid-delete; delete it again.")
       }
       await Promise.all(deleted.map(entry => cleanupDeletedArchive(entry.session)))
       pruneAdapterRegistry()
