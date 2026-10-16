@@ -35,12 +35,12 @@ export const piModelInventory = (state: unknown, models: unknown): AgentModelInv
   if (offered.length === 0) throw catalogUnavailable("Pi listed no models")
   if (offered.length > 512) throw catalogUnavailable(`Pi listed ${offered.length} models, more than the 512 a picker holds`)
   const seen = new Set<string>()
-  const rows = offered.map((raw, index) => {
+  const rows = offered.flatMap((raw, index) => {
     if (!isRecord(raw) || !catalogText(raw.provider, 64) || !catalogText(raw.id, 200)) throw catalogUnavailable(`Pi's model ${index + 1} has no usable provider and id`)
     const value = `${raw.provider}/${raw.id}`
-    if (seen.has(value)) throw catalogUnavailable(`Pi listed ${value} twice`)
+    if (seen.has(value)) return []
     seen.add(value)
-    return { value, provider: raw.provider, id: raw.id, name: catalogText(raw.name, 200) ? raw.name : raw.id }
+    return [{ value, provider: raw.provider, id: raw.id, name: catalogText(raw.name, 200) ? raw.name : raw.id }]
   })
   const data = isRecord(state) ? state : undefined
   const selected = isRecord(data?.model) ? data.model : undefined

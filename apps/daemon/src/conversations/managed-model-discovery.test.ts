@@ -202,6 +202,20 @@ test("Pi's state names the configured launch model and thinking level, not the f
   })
 })
 
+test("Pi listing one model twice still has a catalog: the row Pi itself runs for that value stands once", () => {
+  expect(piModelInventory(
+    {},
+    { models: [
+      { provider: "openai-codex", id: "gpt-6-astra", name: "GPT-6 Astra" },
+      { provider: "openai-codex", id: "gpt-6-luna", name: "GPT-6 Luna" },
+      { provider: "openai-codex", id: "gpt-6-astra", name: "GPT-6 Astra (extension)" },
+    ] },
+  ).rows).toEqual([
+    { value: "openai-codex/gpt-6-astra", provider: "openai-codex", id: "gpt-6-astra", name: "GPT-6 Astra" },
+    { value: "openai-codex/gpt-6-luna", provider: "openai-codex", id: "gpt-6-luna", name: "GPT-6 Luna" },
+  ])
+})
+
 test("Pi no-session RPC probes the configured launch flags without a prompt or saved session", async () => {
   const directory = mkdtempSync(join(tmpdir(), "tend-pi-inventory-"))
   const captured = join(directory, "commands.json")
