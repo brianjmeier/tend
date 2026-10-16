@@ -54,7 +54,7 @@ import {
 } from "./view-model-rows";
 import { toggled, useFolds } from "./lib/folds";
 import { ATTENTION_LABEL } from "./lib/inbox";
-import type { Project } from "./lib/projects";
+import { projectCellKey, type Project } from "./lib/projects";
 import { isProjectCellOpen, ProjectCellRows } from "./lib/projects/group";
 
 export { Desk, conversation } from "./desk";
@@ -604,8 +604,8 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 										) : null}
 									</div>
 								)}
-								{!open ? null : plate.cells === undefined ? plate.rows.map((row) => withMetaClick(row, <Row {...rowProps(row, false, zone)} />)) : plate.cells.map((cell) => (
-									<ProjectCellRows key={cell.project?.id ?? ""} cell={cell} scope={cell.rows[0]!.attention} folds={projectFolds} onToggle={toggleProject}>
+								{!open ? null : plate.cells === undefined ? plate.rows.map((row) => withMetaClick(row, <Row {...rowProps(row, false, zone)} />)) : plate.cells.map((cell, place) => (
+									<ProjectCellRows key={projectCellKey(cell, place)} cell={cell} scope={cell.rows[0]!.attention} folds={projectFolds} onToggle={toggleProject}>
 										{cell.rows.map(({ item: row }) => withMetaClick(row, <Row {...rowProps(row, false, zone, cell.headed ? null : cell.project)} />))}
 									</ProjectCellRows>
 								))}

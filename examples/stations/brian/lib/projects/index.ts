@@ -272,6 +272,12 @@ export type ProjectCell<R> = { readonly rows: readonly R[] } & (
 
 const NO_PROJECT = Symbol("no project");
 
+/** The key a cell stands under among a tier's cells: its project's id, or,
+ *  for a cell on no project (the rows leading the page, the rows filed under
+ *  none), its place. */
+export const projectCellKey = (cell: { readonly project: Project | null }, place: number): string =>
+	cell.project === null ? `none:${place}` : cell.project.id;
+
 /** One cell per project in `order`, a project `order` does not list after
  *  them, the rows without one last; a cell is headed only at two rows. */
 export const projectCellsOf = <R>(rows: readonly R[], projectOf: (row: R) => Project | null, order: readonly Project[]): ProjectCell<R>[] => {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, RegionActions, type RegionProps, Segmented, Suggestion, useIntents, useStationView } from "tend/kit";
+import { projectCellKey } from "./lib/projects";
 
 import { toggled, useFolds } from "./lib/folds";
 import { ATTENTION_LABEL, type Attention } from "./lib/inbox";
@@ -161,8 +162,8 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 										</div>
 									) : null}
 								</div>
-								{open ? cells.map((cell) => (
-									<ProjectCellRows key={cell.project?.id ?? ""} cell={cell} scope={id} folds={filtering ? NO_FOLDS : projectFolds} onToggle={toggleProject}>
+								{open ? cells.map((cell, place) => (
+									<ProjectCellRows key={projectCellKey(cell, place)} cell={cell} scope={id} folds={filtering ? NO_FOLDS : projectFolds} onToggle={toggleProject}>
 										{cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={filtering ? NO_FOLDS : rowFolds} onFold={toggleRow} />)}
 									</ProjectCellRows>
 								)) : null}

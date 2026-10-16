@@ -27,7 +27,7 @@ import {
 import { backlogCommandCenter, type Folds } from "./command-center";
 import { TicketDesk } from "./desk";
 import { toggled, useFolds } from "./lib/folds";
-import { projectOfDesk } from "./lib/projects";
+import { projectCellKey, projectOfDesk } from "./lib/projects";
 import { ProjectCellRows } from "./lib/projects/group";
 import { ProjectDesk } from "./project-desk";
 import { ColumnHeaders, Line, PhoneLine, type Keys } from "./line";
@@ -265,10 +265,10 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 									/>
 									{open && screen.kind !== "phone" ? <ColumnHeaders /> : null}
 								</div>
-								{open ? screenOf[id].tiers.flatMap((tier) => tier.cells.map((cell) => {
+								{open ? screenOf[id].tiers.flatMap((tier) => tier.cells.map((cell, place) => {
 									const headed = cell.headed ? cell.project.id : null;
 									return (
-										<ProjectCellRows key={`${tier.attention}:${cell.project?.id ?? ""}`} cell={cell} scope={`${id}:${tier.attention}`} folds={projectFolds} onToggle={toggleProject}>
+										<ProjectCellRows key={`${tier.attention}:${projectCellKey(cell, place)}`} cell={cell} scope={`${id}:${tier.attention}`} folds={projectFolds} onToggle={toggleProject}>
 											{cell.rows.map(({ item: node }) => (screen.kind === "phone"
 												? <PhoneLine key={node.row.id} node={node} depth={0} stage={stage} />
 												: <Line key={node.row.id} node={node} depth={0} controls={controls} stage={stage} hands={hands} folds={rowFolds} onFold={toggleRow} keys={keys} carrying={{ carry, zone: id }} headed={headed} />
