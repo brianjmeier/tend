@@ -3,7 +3,7 @@ import { modelValueOf, type AgentModel } from "../../tend/src/agent-model"
 import type { BoardsRecord } from "../../boards/src/board-geometry"
 import type { BoardViewersRecord } from "../../boards/src/board-hands"
 import { isRecord, type AgentWait, type MemoryHold, type TurnEnd, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
-import type { ConnectionFailureReason, UpdateProgress } from "./connection-state"
+import type { ConnectionFailureReason } from "./connection-state"
 
 export type FrameCondition = { kind: FrameKind; detail: string; reason?: ConnectionFailureReason }
 
@@ -106,8 +106,11 @@ export type WireMachineUpdate = {
   readonly label: string
   readonly from: string
   readonly to: string
-  readonly loading: UpdateProgress | null
+  readonly phase: MachineUpdatePhase
 }
+
+export const MACHINE_UPDATE_PHASES = ["updating", "settling"] as const
+export type MachineUpdatePhase = (typeof MACHINE_UPDATE_PHASES)[number]
 
 export type WireSnapshot = {
   revision: number

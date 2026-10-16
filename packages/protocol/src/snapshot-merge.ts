@@ -157,7 +157,7 @@ const sameStations = (
 
 const settleProgress = (state: MachineState): void => {
   if (state.state !== "settling" || state.connection.kind !== "updating") return
-  const declared = (state.snapshot?.stations ?? []).filter((station) => state.declarations.has(station.id))
+  const declared = (state.snapshot?.stations ?? []).filter((station) => state.ownsSnapshot || state.declarations.has(station.id))
   const building = declared.filter((station) => station.frame?.kind === "building").length
   if (building === 0) {
     state.state = "ready"
@@ -196,8 +196,8 @@ export const createSnapshotMerger = (options: {
   const machines = new Map<string, MachineState>()
   const updatingMachines = (): WireMachineUpdate[] => [...machines.values()].flatMap((machine): WireMachineUpdate[] => {
     if (machine.connection.kind !== "updating") return []
-    const { from, to, loading } = machine.connection
-    return [{ machineId: machine.id, label: machine.label, from, to, loading: loading === null ? null : { ...loading } }]
+    const { from, to } = machine.connection
+    return [{ machineId: machine.id, label: machine.label, from, to, phase: machine.state === "settling" ? "settling" : "updating" }]
   })
   let publishedUpdates = "[]"
   const declaredMachines = new Map<string, string>()

@@ -531,13 +531,16 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const update = { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 3, of: 7 } }
+    const update = { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "settling" as const }
     consumer.receive(snapshotLine({ revision: 1, stations: [wireStation()], machineUpdates: [update] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].machineUpdates).toEqual([update])
     consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()], machineUpdates: [{ ...update, to: 86 }] }, 3))
     expect(world.snapshots).toHaveLength(1)
     expect(world.failures[0]).toContain("machineUpdates[0].to")
+    consumer.receive(snapshotLine({ revision: 3, stations: [wireStation()], machineUpdates: [{ ...update, phase: "loading" }] }, 4))
+    expect(world.snapshots).toHaveLength(1)
+    expect(world.failures[1]).toContain("machineUpdates[0].phase")
   })
 
   test("an older daemon's retired Inbox feed is dropped unread, never a refused snapshot", () => {

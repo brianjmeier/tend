@@ -116,7 +116,7 @@ test("an action naming a station no machine serves is refused before any client 
 })
 
 test("a peer HOME says is updating keeps its rows under HOME's words, and a press there gets the desktop's refusal without reaching the peer", async () => {
-  const updating = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null }] }
+  const updating = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "updating" as const }] }
   const home = source(updating), peer = source(snapshot("workers"))
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
@@ -128,8 +128,6 @@ test("a peer HOME says is updating keeps its rows under HOME's words, and a pres
   expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
   expect(workers()?.sessions.map(session => session.id)).toEqual(["workers-session"])
   await expect(client.dispatchAction("workers", "run", {})).rejects.toThrow(new Error("dev-brian is updating to alpha.86"))
-  home.publish({ status: "ready", settings, snapshot: { ...updating, revision: 2, machineUpdates: [{ ...updating.machineUpdates[0]!, loading: { activated: 3, of: 7 } }] } })
-  expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · alpha.86 · loading 3 of 7 stations" })
   peer.publish({ status: "ready", settings, snapshot: { ...snapshot("workers"), revision: 2 } })
   home.publish({ status: "ready", settings, snapshot: { ...snapshot("tunnels"), revision: 3 } })
   expect(workers()?.frame).toBeNull()
@@ -138,8 +136,25 @@ test("a peer HOME says is updating keeps its rows under HOME's words, and a pres
   await client.stop()
 })
 
+test("a peer HOME says is settling frames only its stations still building with the desktop's loading words, and a press reaches it", async () => {
+  const building = { kind: "building" as const, detail: "Building this station; it goes live when its build finishes." }
+  const settling = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "settling" as const }] }
+  const peerStations = (pantry: typeof building | null): TendBoardSnapshot => ({ revision: 2, stations: [...snapshot("workers").stations, { ...snapshot("pantry").stations[0]!, frame: pantry }] })
+  const home = source(settling), peer = source(peerStations(building))
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+  const frameOf = (id: string) => client.getState().snapshot?.stations.find(station => station.id === id)?.frame
+  expect(frameOf("workers")).toBeNull()
+  expect(frameOf("pantry")).toEqual({ kind: "provisioning", detail: "dev-brian · alpha.86 · loading 1 of 2 stations" })
+  await client.dispatchAction("workers", "run", {})
+  expect(peer.calls.filter(call => call !== "sessions.archived:{}")).toEqual(["actions.workers.run:{\"invocationId\":\"inv\"}"])
+  peer.publish({ status: "ready", settings, snapshot: { ...peerStations(null), revision: 3 } })
+  expect(frameOf("pantry")).toBeNull()
+  await client.stop()
+})
+
 test("when HOME goes away its updating word lapses, so a peer back ready shows its rows and takes a press", async () => {
-  const updating = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null }] }
+  const updating = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "updating" as const }] }
   const home = source(updating), peer = source(snapshot("workers"))
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()

@@ -1,6 +1,6 @@
 import { decodeSessionRevealed } from "../../../protocol/src/session-reveal"
 import type { Timers } from "../../../protocol/src/timers"
-import { CONNECTION_FAILURE_REASONS, type UpdateProgress } from "../../../protocol/src/connection-state"
+import { CONNECTION_FAILURE_REASONS } from "../../../protocol/src/connection-state"
 
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } from "../../../protocol/src/stream-objects"
 import { BOARDS_MAX_PER_STATION, BOARDS_MAX_PER_SESSION, decodeBoards } from "../../../boards/src/board-geometry"
@@ -29,7 +29,7 @@ import type {
   TendStationAction,
 } from "../../../protocol/src/client"
 import type { BuildRule } from "../../../protocol/src/build-version"
-import type { WireMachineUpdate } from "../../../protocol/src/board-snapshot"
+import { MACHINE_UPDATE_PHASES, type WireMachineUpdate } from "../../../protocol/src/board-snapshot"
 
 const PROTOCOL_VERSION = 1
 
@@ -379,22 +379,15 @@ const decodeMachinePin = (
   }
 }
 
-const decodeUpdateProgress = (value: unknown, where: string): UpdateProgress | null => {
-  if (value === null) return null
-  if (!isRecord(value)) refuse(`${where} must be an object or null`)
-  expectExactKeys(value, ["activated", "of"], where)
-  return { activated: expectRevision(value.activated, `${where}.activated`), of: expectRevision(value.of, `${where}.of`) }
-}
-
 const decodeMachineUpdate = (value: unknown, where: string): WireMachineUpdate => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectExactKeys(value, ["machineId", "label", "from", "to", "loading"], where)
+  expectExactKeys(value, ["machineId", "label", "from", "to", "phase"], where)
   return {
     machineId: expectString(value.machineId, `${where}.machineId`),
     label: expectString(value.label, `${where}.label`),
     from: expectString(value.from, `${where}.from`),
     to: expectString(value.to, `${where}.to`),
-    loading: decodeUpdateProgress(value.loading, `${where}.loading`),
+    phase: decoderWith(refuse).expectOneOf(value.phase, MACHINE_UPDATE_PHASES, `${where}.phase`),
   }
 }
 

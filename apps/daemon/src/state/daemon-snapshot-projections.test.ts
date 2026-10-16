@@ -66,39 +66,42 @@ test("a Mac desktop sees remote stations without publishing them through the Mac
   projections.mergedSnapshots?.stop()
 })
 
-test("HOME's phone snapshot names each peer it is updating, with HOME's label and builds, and forgets it once the update ends", () => {
+test("HOME's phone snapshot names each peer it is updating, then settling while its stations build, and forgets it once none builds", () => {
   const projections = projectionsFor("local", "on-the-mac")
   const devbox = projections.mergedSnapshots!.machine("brian@dev.internal", "dev-brian")
   devbox.registerStation("on-the-devbox", "on-the-devbox")
-  devbox.beginStream("daemon-dev", "stream-dev").publish({ revision: 8, stations: [wireStation("on-the-devbox")] })
+  const stream = devbox.beginStream("daemon-dev", "stream-dev")
+  stream.publish({ revision: 8, stations: [wireStation("on-the-devbox")] })
   expect(projections.phone.current().machineUpdates).toBeUndefined()
   devbox.setState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })
   expect(projections.phone.current().machineUpdates).toEqual([
-    { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null },
+    { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "updating" },
   ])
   expect(projections.phone.current().stations.map(({ id }) => id)).toEqual(["on-the-mac"])
-  devbox.setState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 3, of: 7 } })
-  expect(projections.phone.current().machineUpdates?.[0]?.loading).toEqual({ activated: 3, of: 7 })
-  devbox.setState("ready")
+  const building = { kind: "building", detail: "Building this station; it goes live when its build finishes." } as const
+  stream.publish({ revision: 9, stations: [{ ...wireStation("on-the-devbox"), frame: building }] })
+  devbox.setState({ kind: "settling", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
+  expect(projections.phone.current().machineUpdates).toEqual([
+    { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "settling" },
+  ])
+  stream.publish({ revision: 10, stations: [wireStation("on-the-devbox")] })
   expect(projections.phone.current().machineUpdates).toBeUndefined()
   projections.mergedSnapshots!.stop()
 })
 
-test("HOME's phone hears a peer with no stations begin, progress through and end its update", () => {
+test("HOME's phone hears a peer with no stations begin its update and end it the moment it answers", () => {
   const projections = projectionsFor("local", "on-the-mac")
   const heard: Array<readonly unknown[] | undefined> = []
   const unsubscribe = projections.phone.subscribe((snapshot) => { heard.push(snapshot.machineUpdates) })
   const devbox = projections.mergedSnapshots!.machine("brian@dev.internal", "dev-brian")
   devbox.setState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })
   expect(projections.phone.current().machineUpdates).toEqual([
-    { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null },
+    { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", phase: "updating" },
   ])
-  devbox.setState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 3, of: 7 } })
-  expect(projections.phone.current().machineUpdates?.[0]?.loading).toEqual({ activated: 3, of: 7 })
-  devbox.setState("ready")
+  devbox.setState({ kind: "settling", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
   expect(projections.phone.current().machineUpdates).toBeUndefined()
   expect(heard.at(-1)).toBeUndefined()
-  expect(heard.filter((updates) => updates !== undefined)).toHaveLength(2)
+  expect(heard.filter((updates) => updates !== undefined)).toHaveLength(1)
   unsubscribe()
   projections.mergedSnapshots!.stop()
 })
