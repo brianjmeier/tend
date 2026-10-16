@@ -448,6 +448,19 @@ describe("the sidebar and the panes", () => {
     expect(panes(view)).toBe(2)
   })
 
+  test("refs opening the same desk of the same station wear one chip, the first; refs opening other places keep theirs", () => {
+    const desk = { station: "prs", desk: "3075" }
+    const builder = { ...session("w1", "Extract Sprint"), refs: [{ kind: "pr", id: "#3075", target: desk }, { kind: "role", id: "#3075", target: desk }, { kind: "pr", id: "#3076", target: { station: "prs", desk: "3076" } }, { kind: "run", id: "wf-7" }, { kind: "run", id: "wf-8" }] }
+    const state: TendClientState = {
+      ...world(),
+      snapshot: { revision: 1, stations: [boardStation("workers", "Workers", [builder]), boardStation("prs", "Pull requests", [], { icon: "git" })], machinePins: [] },
+    }
+    leftAs({ active: "d:workers/session:w1", tree: { kind: "tile", tabs: ["d:workers/session:w1"], active: "d:workers/session:w1" } })
+    const view = render(<TendApp client={createFakeTendClient(state)} />)
+
+    expect([...view.container.querySelectorAll<HTMLElement>("[data-ref-chip]")].map((chip) => chip.textContent)).toEqual(["#3075", "#3076", "wf-7", "wf-8"])
+  })
+
   test("a chip with only a url opens the browser, and a ref with neither is a chip that says its id", () => {
     const opened: string[] = []
     installExternalLinkPort({ open: async (href) => { opened.push(href) } })

@@ -267,6 +267,12 @@ const openOutside = (href: string): void => {
 
 const openDocs = (): void => openOutside(DOCS_HREF)
 
+const isSameTarget = (a: WireSessionRef["target"], b: WireSessionRef["target"]): boolean =>
+  a !== undefined && b !== undefined && a.station === b.station && a.desk === b.desk
+
+const onePerTarget = (refs: readonly WireSessionRef[]): WireSessionRef[] =>
+  refs.filter((ref, at) => ref.target === undefined || refs.findIndex((other) => isSameTarget(other.target, ref.target)) === at)
+
 const openedSessionOf = (answer: object): string | null => {
   const open = (answer as { readonly open?: unknown }).open
   if (typeof open !== "object" || open === null) return null
@@ -1417,7 +1423,7 @@ export function Shell({
     const chip = linkChipOf(session.id, stations)
     const parentId = childrenIndexOf(station.presentation, station.sessions).get(session.id)?.parent
     const parent = parentId === undefined || parentId === session.id ? undefined : sessionsById.get(parentId)?.session
-    const refs = (session.refs ?? []).map((ref) => refChipOf(ref, path))
+    const refs = onePerTarget(session.refs ?? []).map((ref) => refChipOf(ref, path))
     return (
       <SessionPane
         key={session.id}

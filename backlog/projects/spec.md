@@ -337,11 +337,9 @@ lead (Brian's alone).
    review, 2026-10-16: core's `sessions.spawn` takes `resting` beside
    `launch` and `conversation`, and the lead's program never starts until
    it is woken (peers ADR, amendment 2026-10-16).
-3. **The lead's role chip.** The shell draws a chip per ref, labelled by
-   its id, so the lead's pane shows the project id twice, both opening the
-   project desk. Options: (a) keep; (b) drop the role's target, which still
-   leaves a second, inert chip; (c) the shell draws one chip per distinct
-   target.
+3. **The lead's role chip.** Ruled (c), 2026-10-16: the shell draws one
+   chip per distinct target (station and desk), the first ref's, so the
+   lead's two refs show one chip opening the project desk.
 
 ## 6. Guidance for every peer
 
