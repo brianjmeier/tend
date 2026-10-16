@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
 import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectLeadOf, projectLeadRefsOf, projectLedBy, projectOfSession, projectRefOf, projectsNamed, refsOnTicket, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
-import { NO_OTHER_TICKET, stampTickets } from "./stamp";
+import { NO_OTHER_TICKET, stampFailuresTraced, stampTickets } from "./stamp";
 import { createLead } from "../lead";
 import type { SessionRef } from "tend";
 import { conversationTestKit } from "tend/testing";
@@ -237,8 +237,26 @@ describe("stampTickets", () => {
 		const renamed: string[] = [];
 		const onBoard = [{ id: "gone", identityRevision: 0, displayName: "Gone", refs: [{ kind: "ticket", id: "THE-1" }] }, { id: "here", identityRevision: 0, displayName: "Here", refs: [{ kind: "ticket", id: "THE-3" }] }];
 		const sessions = { identity: async (id: string) => identityOf(onBoard.find((session) => session.id === id)!), rename: async (id: string) => { if (id === "gone") throw new Error("left the board"); renamed.push(id); } };
-		await stampTickets(sessions, onBoard, index, "backlog", NO_OTHER_TICKET);
+		expect(await stampTickets(sessions, onBoard, index, "backlog", NO_OTHER_TICKET)).toEqual([{ session: "gone", why: "left the board" }]);
 		expect(renamed).toEqual(["here"]);
+	});
+
+	test("a refused stamp leaves one line in the station's log while it fails the same way, and another when the reason changes or it fails again after landing", () => {
+		const lines: string[] = [];
+		const traced = stampFailuresTraced((line) => lines.push(line));
+		traced([{ session: "s1", why: "left the board" }, { session: "s2", why: "revision moved" }]);
+		traced([{ session: "s1", why: "left the board" }, { session: "s2", why: "revision moved" }]);
+		expect(lines).toEqual([
+			"s1 could not wear its ticket's project, and is tried again each pass: left the board",
+			"s2 could not wear its ticket's project, and is tried again each pass: revision moved",
+		]);
+		traced([{ session: "s1", why: "the daemon is restarting" }]);
+		traced([]);
+		traced([{ session: "s2", why: "revision moved" }]);
+		expect(lines.slice(2)).toEqual([
+			"s1 could not wear its ticket's project, and is tried again each pass: the daemon is restarting",
+			"s2 could not wear its ticket's project, and is tried again each pass: revision moved",
+		]);
 	});
 
 	const racing = () => {

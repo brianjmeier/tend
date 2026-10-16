@@ -86,7 +86,7 @@ import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
 import { ticketKeyOf, ticketOfRefs, wornOnTicket, type ProjectIndex } from "./lib/projects";
-import { stampArrival, stampTickets } from "./lib/projects/stamp";
+import { stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
 import { renamedTo, renameSession, wearing } from "./lib/session-identity";
 import { readProjectIndex } from "./lib/published-items";
 import { workersFiled, workerWornTicketOf } from "./worker-filing";
@@ -249,9 +249,10 @@ export const createWorkersStation = (
 		const ticket = ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace));
 		return ticket === null ? input : { ...input, refs: wornOnTicket(refs, ticket, index, backlogId) };
 	};
+	const traceStamps = stampFailuresTraced((line) => console.error(`[${id}] ${line}`));
 	const stampWorkers = async (tend: Tend<WorkerRegion, WorkerCard>, sessions: StationProps["sessions"], workers: WorkersProjection["workers"], index: ProjectIndex) => {
 		const tickets = new Map(workers.flatMap((worker) => (worker.sessionId === null ? [] : [[worker.sessionId, workerWornTicketOf(index.prefixes, worker)] as const])));
-		await stampTickets(tend.sessions, sessions, index, backlogId, (session) => tickets.get(session.id) ?? null);
+		traceStamps(await stampTickets(tend.sessions, sessions, index, backlogId, (session) => tickets.get(session.id) ?? null));
 	};
 	const enqueue = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput, selected?: Parameters<typeof workerController.enqueue>[3]) =>
 		workerController.enqueue(tend, ctx, await withTicketProject(input), selected);

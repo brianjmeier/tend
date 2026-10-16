@@ -30,7 +30,7 @@ import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { projectIndexOf, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
-import { NO_OTHER_TICKET, stampArrival, stampTickets } from "./lib/projects/stamp"
+import { NO_OTHER_TICKET, stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp"
 import { renameSession } from "./lib/session-identity"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
@@ -181,6 +181,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const itemsHeld = (standing: Store, ctx: StationProps) =>
     itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)).map(standing.factsOf), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
   const indexed = (held: Items): Items => (index === null ? held : { ...held, index })
+  const traceStamps = stampFailuresTraced((line) => console.error(`[${stationId}] ${line}`))
   const projectIndexNow = async (): Promise<ProjectIndex> => projectIndexOf(await readItems(itemsFile))
   const publish = async (standing: Store, ctx: StationProps): Promise<ProjectIndex> => {
     if (standing.read().refreshedAt === 0) return projectIndexNow()
@@ -529,7 +530,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await standing.tick()
           await standing.pruneIntents()
           const index = await publish(standing, ctx)
-          await quietly(stampTickets(tend.sessions, ctx.sessions, index, stationId, NO_OTHER_TICKET))
+          await quietly(stampTickets(tend.sessions, ctx.sessions, index, stationId, NO_OTHER_TICKET).then(traceStamps))
           await quietly(tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), index.projects, ctx.sessions))
           const pass: RequestPass = { tend, ctx }
           const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()

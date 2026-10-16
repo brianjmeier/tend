@@ -416,7 +416,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     backlogStation: "backlog",
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
-      stamp: (onBoard, index, ticketOf) => stampTickets(renaming, onBoard, index, "backlog", ticketOf),
+      stamp: async (onBoard, index, ticketOf) => { await stampTickets(renaming, onBoard, index, "backlog", ticketOf) },
     },
     file: {
       read: async (path) => files.get(path) ?? null,
