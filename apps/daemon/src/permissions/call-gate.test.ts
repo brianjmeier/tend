@@ -370,6 +370,16 @@ describe("a session that ends", () => {
     expect(asked).toHaveLength(4)
   })
 
+  test("a call still waiting when its session ends hears its verdict", async () => {
+    const answers: ((verdict: unknown) => void)[] = []
+    const { gate, settle } = world({ check: () => new Promise((resolve) => { answers.push(resolve) }) })
+    const waiting = gate.judge(callOf("bun run release"))
+    await settle()
+    gate.sessionEnded("worker-1")
+    answers[0]!({ allow: true, reason: "Fine." })
+    expect(await waiting).toEqual({ verdict: "allowed", reason: "Fine." })
+  })
+
   test("hears no verdict that comes after it ended, and keeps no pass from it", async () => {
     const answers: ((verdict: unknown) => void)[] = []
     const { gate, asked, advance, settle, told } = world({ check: () => new Promise((resolve) => { answers.push(resolve) }) })

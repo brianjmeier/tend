@@ -139,7 +139,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     turn.labels.push(labelOf(call))
     const count = turn.refused.length
     if (turns.get(call.sessionId) !== turn) {
-      return { verdict: "refused", reason, stopsTurn: false, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\n${HEARD_LATE}${EARLIER_TURN}` }
+      return { verdict: "refused", reason, stopsTurn: false, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\n${heard === "late" ? HEARD_LATE : ""}${EARLIER_TURN}` }
     }
     if (count >= permissions.stopAfter) {
       await options.stopTurn(call.sessionId)
@@ -190,14 +190,13 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     withDeadline(() => options.check(permissions.checker, call).then(decisionOf), { ms: CHECK_PATIENCE_MS, timers: options.clock, expired: (): Decision => ({ kind: "unavailable", reason: PATIENCE_MISSED }) })
       .catch((error: unknown): Decision => ({ kind: "unavailable", reason: clamp(messageOf(error), MAX_REASON_LENGTH) }))
       .then(async (decision) => {
-        if (deciding.ended) return
-        decidings.delete(id)
+        if (decidings.get(id) === deciding) decidings.delete(id)
         const waiter = deciding.waiter
         if (waiter !== null) {
           waiter(decision)
           return
         }
-        await settleLate(call, key, permissions, decision, deciding.turn)
+        if (!deciding.ended) await settleLate(call, key, permissions, decision, deciding.turn)
       })
       .catch((error: unknown) => { options.report("[tend] a permission verdict that came after its call stopped waiting could not be told:", error) })
     return deciding
