@@ -1372,24 +1372,23 @@ test("inspect with {} or a root answers the roster or that tree in brief — a l
   expect(self.workers).toEqual([expect.objectContaining({ slot: "iso", goal: "iso", mail: expect.anything() })])
 })
 
-test("a draft stepped away from rests and stands again when its screen is back; New worker reopens it standing; prestart starts another", async () => {
+test("a draft's program runs until it is sent or discarded; New worker reopens it, bringing one found resting back once; prestart starts another", async () => {
   const f = await fixture()
   let launched: Promise<unknown> = Promise.resolve()
   Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
   const { slot } = await f.invoke("prestart", { requestId: "draft-r", workspace: { mode: "conversation" } }) as { slot: string }
   await launched
   const lane = f.kit.conversations.at(-1)!
-  await f.invoke("restDraft", { slot })
-  expect(lane.alive).toBe(false)
-  await f.invoke("reviveDraft", { slot })
-  expect(lane.alive).toBe(true)
-  await f.invoke("restDraft", { slot })
-  expect(lane.alive).toBe(false)
   expect(await f.invoke("newWorker", { requestId: "draft-r2", workspace: { mode: "conversation" } })).toMatchObject({ slot, sessionId: lane.id })
   await Promise.resolve()
   expect(lane.alive).toBe(true)
-  expect(lane.revives).toEqual(["words", "words"])
-  const fresh = await f.invoke("prestart", { requestId: "draft-r3", workspace: { mode: "conversation" } }) as { slot: string }
+  expect(lane.revives).toEqual([])
+  f.kit.rest(lane.id)
+  expect(await f.invoke("newWorker", { requestId: "draft-r3", workspace: { mode: "conversation" } })).toMatchObject({ slot, sessionId: lane.id })
+  await Promise.resolve()
+  expect(lane.alive).toBe(true)
+  expect(lane.revives).toEqual(["words"])
+  const fresh = await f.invoke("prestart", { requestId: "draft-r4", workspace: { mode: "conversation" } }) as { slot: string }
   expect(fresh.slot).not.toBe(slot)
 })
 
@@ -1442,8 +1441,6 @@ test("a draft spoken to while Workers was not running is locked under its first 
   const requests = requestTestKit({ stations: ["workers"] })
   const tend = { ...f.tend, manage: () => Promise.resolve(), requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
   const sessions = () => f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine, ...(session.id === lane.id ? { lastPromptAt: "2026-10-15T20:21:58.183Z" } : {}) }))
-  await f.invoke("restDraft", { slot }, { kind: "user" }, sessions())
-  expect(lane.alive).toBe(true)
   await f.station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions: sessions(), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
   expect(lane.unlisted).toBeUndefined()
   expect(lane.displayName).toBe(`worker:${slot} · Rewrite the worker prompt`)

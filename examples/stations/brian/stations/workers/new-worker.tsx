@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Composer, Press, ProgramMark, sessionKey, useMintId, useStationView, UserTurn, type DeskProps, type IntakePrefill } from "tend/kit";
 import type { AgentLaunchPreview } from "../../../../../packages/protocol/src/agents-wire";
 
@@ -169,29 +169,6 @@ const discard = (draft: PendingDraft, dispatch: Dispatch, stage: Stage): void =>
 	stage.close();
 };
 
-const showings = new Map<string, number>();
-
-const useDraftPresence = (dispatch: Dispatch, slot: string | null, shown: boolean, landed: Sessions[number] | undefined): void => {
-	const latest = useRef({ dispatch, landed });
-	latest.current = { dispatch, landed };
-	useEffect(() => {
-		if (slot === null || !shown) return;
-		showings.set(slot, (showings.get(slot) ?? 0) + 1);
-		return () => {
-			showings.set(slot, (showings.get(slot) ?? 1) - 1);
-			queueMicrotask(() => {
-				if ((showings.get(slot) ?? 0) > 0) return;
-				showings.delete(slot);
-				const left = latest.current.landed;
-				if (left !== undefined && isOpenDraft(left)) void latest.current.dispatch("restDraft", { slot }).catch(() => {});
-			});
-		};
-	}, [slot, shown]);
-	useEffect(() => {
-		if (slot !== null && shown && landed?.alive === false) void dispatch("reviveDraft", { slot }).catch(() => {});
-	}, [slot, shown, landed?.alive]);
-};
-
 export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const { draw, sessions, dispatch, stage, Conversation } = props;
 	const requestId = useMintId();
@@ -199,7 +176,6 @@ export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	const draft = usePendingDraft();
 	const landed = draft === null ? undefined : landedOf(draft, sessions);
 	const failure = draft === null ? undefined : failureOf(draft, draw);
-	useDraftPresence(dispatch, draft?.slot ?? null, props.active !== false, landed);
 	useEffect(() => {
 		if (draft === null) beginNewWorker({ dispatch, draw, sessions, requestId: requestId(), preview: station.launchPreview ?? null, opening: { kind: "reopen" } });
 	}, []);

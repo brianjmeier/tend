@@ -117,8 +117,6 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	prestart: "Start a New worker draft",
 	holdDraftWords: "Keep a draft's typed words",
 	discardDraft: "Discard a New worker draft",
-	restDraft: "Rest a New worker draft",
-	reviveDraft: "Bring a New worker draft back",
 	next: "Move on to the next workflow stage",
 	leave: "Leave a workflow stage",
 	ask: "Ask a question",
@@ -742,26 +740,6 @@ export const createWorkersStation = (
 				access: "user",
 				delegable: true,
 				run: (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) => prestart(tend, input, ctx),
-			},
-			restDraft: {
-				description: "The person stepped away from a New worker draft's screen: its program stops, and the draft keeps its words for when its screen is back. User only.",
-				input: draftInput,
-				access: "user",
-				delegable: true,
-				run: async (tend, input: InferActionInput<typeof draftInput>, ctx) => {
-					await workerController.drafts.rest(tend, ctx, input.slot);
-					return {};
-				},
-			},
-			reviveDraft: {
-				description: "A New worker draft's screen is back in front of the person: its rested program stands again behind its words. User only.",
-				input: draftInput,
-				access: "user",
-				delegable: true,
-				run: async (tend, input: InferActionInput<typeof draftInput>, ctx) => {
-					await workerController.drafts.revive(tend, ctx, input.slot);
-					return {};
-				},
 			},
 			holdDraftWords: {
 				description: "Carry words typed while a New worker was starting into its session's composer, including words typed as its first message was sent. User only.",

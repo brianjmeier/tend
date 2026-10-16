@@ -17,7 +17,6 @@ const world = (seed: RosterEntry[], heard: Record<string, string> = {}) => {
 	const tend: DraftTend = {
 		sessions: {
 			delete: async (id) => { calls.push(`delete ${id}`); },
-			rest: async (id) => { calls.push(`rest ${id}`); },
 			revive: async (id) => { calls.push(`revive ${id}`); },
 			show: async (id) => { calls.push(`show ${id}`); },
 			rename: async (id, identity) => { calls.push(`rename ${id} ${identity.displayName} | ${identity.subtitle}`); },
@@ -50,26 +49,7 @@ test("the first word locks a draft: renamed from the words, shown before it stop
 	expect(await w.drafts.lock(w.tend, "sess-z", "hello")).toBe(false);
 });
 
-test("a draft stepped away from rests — program down, session and words kept; one already resting is left be", async () => {
-	const w = world([draft("a", "sess-a"), draft("b", "sess-b")]);
-	const ctx = { sessions: [w.session("sess-a", "worker:a · New worker"), w.session("sess-b", "worker:b · New worker", { alive: false })] };
-	await w.drafts.rest(w.tend, ctx, "a");
-	await w.drafts.rest(w.tend, ctx, "b");
-	expect(w.calls).toEqual(["rest sess-a"]);
-	expect(w.entries()).toHaveLength(2);
-});
-
-test("a draft back on screen stands again; a running one, or a Worker no longer a draft, is left be", async () => {
-	const locked = { ...draft("c", "sess-c"), provisional: false };
-	const w = world([draft("a", "sess-a"), draft("b", "sess-b"), locked]);
-	const ctx = { sessions: [w.session("sess-a", "worker:a · New worker", { alive: false }), w.session("sess-b", "worker:b · New worker"), w.session("sess-c", "worker:c · Real work", { alive: false, unlisted: undefined })] };
-	await w.drafts.revive(w.tend, ctx, "a");
-	await w.drafts.revive(w.tend, ctx, "b");
-	await w.drafts.revive(w.tend, ctx, "c");
-	expect(w.calls).toEqual(["revive sess-a"]);
-});
-
-test("New worker reopens the newest standing draft and stands its program again; a draft whose session left is passed over", async () => {
+test("New worker reopens the newest standing draft, bringing a resting one back once; a draft whose session left is passed over", async () => {
 	const w = world([draft("old", "sess-old"), draft("gone", "sess-gone"), draft("new", "sess-new")]);
 	const ctx = { sessions: [w.session("sess-old", "worker:old · New worker"), w.session("sess-new", "worker:new · New worker", { alive: false })] };
 	expect(await w.drafts.reopen(w.tend, ctx)).toEqual({ slot: "new", sessionId: "sess-new" });
@@ -123,11 +103,10 @@ test("a draft whose launch failed is never reopened and is let go by the reap; a
 	expect(await world([failed]).drafts.reopen(w.tend, { sessions: [] })).toBeUndefined();
 });
 
-test("a draft shown under the person's first words is a Worker before its entry stops being a draft: never reopened, rested or discarded", async () => {
+test("a draft shown under the person's first words is a Worker before its entry stops being a draft: never reopened or discarded", async () => {
 	const w = world([draft("shown", "sess-shown"), draft("quiet", "sess-quiet")]);
 	const ctx = { sessions: [w.session("sess-quiet", "worker:quiet · New worker"), w.session("sess-shown", "worker:shown · Fix the flaky login test", { unlisted: undefined })] };
 	expect(await w.drafts.reopen(w.tend, ctx)).toEqual({ slot: "quiet", sessionId: "sess-quiet" });
-	await w.drafts.rest(w.tend, ctx, "shown");
 	await w.drafts.discard(w.tend, ctx, "shown");
 	expect(w.calls).toEqual([]);
 	expect(w.entries().map((entry) => entry.slot)).toEqual(["shown", "quiet"]);
@@ -137,7 +116,6 @@ test("a draft spoken to while no station heard it is passed over as a Worker, an
 	const w = world([draft("spoken", "sess-spoken"), draft("quiet", "sess-quiet")], { "sess-spoken": "Fix the flaky login test" });
 	const ctx = { sessions: [w.session("sess-quiet", "worker:quiet · New worker"), w.session("sess-spoken", "worker:spoken · New worker", { lastPromptAt: "2026-10-15T20:21:58.183Z" })] };
 	expect(await w.drafts.reopen(w.tend, ctx)).toEqual({ slot: "quiet", sessionId: "sess-quiet" });
-	await w.drafts.rest(w.tend, ctx, "spoken");
 	await w.drafts.discard(w.tend, ctx, "spoken");
 	expect(w.calls).toEqual([]);
 	await w.drafts.lockSpoken(w.tend, ctx);

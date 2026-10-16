@@ -1666,37 +1666,21 @@ describe("New worker at the press", () => {
     await waitFor(() => expect(draftChat(view, "w-new")).not.toBeNull())
     view.rerender(newWorkerDesk(d, [newest, session("w-new", "worker:new-slot · Fix the flaky test")], opened))
     await waitFor(() => expect(opened).toEqual([{ key: sessionKey("w-new"), how: "replace" }]))
+  })
+
+  test("leaving the draft's desk or closing it asks nothing of its program, which runs on until sent or discarded", async () => {
+    const d = slowDaemon()
+    const view = render(newWorkerDesk(d, [newest], []))
+    await act(async () => { d.answer({ slot: "new-slot", sessionId: "w-new" }) })
+    const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
+    view.rerender(newWorkerDesk(d, [newest, standing], []))
+    await waitFor(() => expect(draftChat(view, "w-new")).not.toBeNull())
+    const before = [...d.calls]
+    view.rerender(newWorkerDesk(d, [newest, standing], [], false))
+    view.rerender(newWorkerDesk(d, [newest, standing], [], true))
     view.unmount()
     await Promise.resolve()
-    expect(d.calls.some((call) => call.action === "restDraft")).toBe(false)
-  })
-
-  test("leaving the draft's desk rests its program and coming back wakes it", async () => {
-    const d = slowDaemon()
-    const view = render(newWorkerDesk(d, [newest], []))
-    await act(async () => { d.answer({ slot: "new-slot", sessionId: "w-new" }) })
-    const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
-    view.rerender(newWorkerDesk(d, [newest, standing], []))
-    await waitFor(() => expect(draftChat(view, "w-new")).not.toBeNull())
-    view.rerender(newWorkerDesk(d, [newest, standing], [], false))
-    await waitFor(() => expect(d.calls).toContainEqual({ action: "restDraft", input: { slot: "new-slot" } }))
-    expect(d.calls.some((call) => call.action === "reviveDraft")).toBe(false)
-    const resting = { ...standing, alive: false }
-    view.rerender(newWorkerDesk(d, [newest, resting], [], false))
-    view.rerender(newWorkerDesk(d, [newest, resting], [], true))
-    expect(d.calls.at(-1)).toEqual({ action: "reviveDraft", input: { slot: "new-slot" } })
-  })
-
-  test("a draft rested while its desk is shown, as another screen leaves it, wakes again here", async () => {
-    const d = slowDaemon()
-    const view = render(newWorkerDesk(d, [newest], []))
-    await act(async () => { d.answer({ slot: "new-slot", sessionId: "w-new" }) })
-    const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
-    view.rerender(newWorkerDesk(d, [newest, standing], []))
-    await waitFor(() => expect(draftChat(view, "w-new")).not.toBeNull())
-    expect(d.calls.some((call) => call.action === "reviveDraft")).toBe(false)
-    view.rerender(newWorkerDesk(d, [newest, { ...standing, alive: false }], []))
-    expect(d.calls.at(-1)).toEqual({ action: "reviveDraft", input: { slot: "new-slot" } })
+    expect(d.calls).toEqual(before)
   })
 
   test("a workspace chosen in the draft's chat head starts the draft over there and lets this one go", async () => {

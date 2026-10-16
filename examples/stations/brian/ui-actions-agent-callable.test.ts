@@ -175,7 +175,6 @@ const LEADS = {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",
 		delegate: "ruled out (W4): a new Worker has no name for Brian's word to carry",
 		newWorker: "the New worker draft; ruled out with delegate", prestart: "the New worker draft; ruled out with delegate",
-		restDraft: "the New worker draft; ruled out with delegate", reviveDraft: "the New worker draft; ruled out with delegate",
 		holdDraftWords: "the New worker draft; ruled out with delegate", discardDraft: "the New worker draft; ruled out with delegate",
 		stationSource: "station replacement, ruled out (W4)", replaceStation: "station replacement, ruled out (W4)", landReplacement: "station replacement, ruled out (W4)",
 		ask: "a Worker's own question to Brian", wait: "a Worker's own rest read", models: "a Worker's own model catalogue",

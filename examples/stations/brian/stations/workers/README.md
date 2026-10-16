@@ -377,9 +377,11 @@ Worker's desk, titled with the Worker's name (the shell titles a desk tab from
 that row, so it never prints the session id). The session desk is Tend's own;
 this station's `Desk` export draws only the New worker draft: its own composer
 until the draft's session stands, then that session's chat through the kit
-`Conversation` with the workspace choice in its `head`. Leaving the draft's
-desk rests its program; coming back wakes it. Once the person's words make it
-a Worker, the desk hands over to the Worker's session desk.
+`Conversation` with the workspace choice in its `head`. The draft's program
+runs until the person sends, presses Discard or changes workspace; leaving or
+closing its desk never pauses it, and New worker brings a draft found resting
+back once. Once the person's words make it a Worker, the desk hands over to the
+Worker's session desk.
 
 Tests: `bun test` here (the row's one destination; the `Desk` export). The
 harness state `visual.html?state=desk-workers&layout=x1workers` renders the

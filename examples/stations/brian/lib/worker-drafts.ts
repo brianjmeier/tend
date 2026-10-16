@@ -21,7 +21,6 @@ type LockWait = (ms: number, signal: AbortSignal) => Promise<void>;
 export interface DraftTend {
 	sessions: {
 		delete(id: string): Promise<void>;
-		rest(id: string): Promise<void>;
 		revive(id: string, options: { then: "words" }): Promise<unknown>;
 		show(id: string): Promise<void>;
 		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
@@ -73,23 +72,6 @@ export const createWorkerDrafts = ({
 			...(choice === undefined ? {} : { agentChoice: choice }),
 			...(preview === undefined ? {} : { launchPreview: preview }),
 		};
-	};
-
-	const draftSessionOf = async (ctx: WorkerStation, slot: string): Promise<WorkerSession | undefined> => {
-		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
-		return entry === undefined || !isDraftEntry(entry) ? undefined : sessionOf(ctx, entry);
-	};
-
-	const rest = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {
-		const session = await draftSessionOf(ctx, slot);
-		if (session === undefined || !session.alive || !isOpenDraft(session)) return;
-		await tend.sessions.rest(session.id);
-	};
-
-	const revive = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {
-		const session = await draftSessionOf(ctx, slot);
-		if (session === undefined || session.alive) return;
-		await tend.sessions.revive(session.id, { then: "words" });
 	};
 
 	const discard = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {
@@ -154,7 +136,7 @@ export const createWorkerDrafts = ({
 		await Promise.all(unlisted.filter((session) => !isOwned(session)).map((session) => quietly(tend.sessions.delete(session.id))));
 	};
 
-	return { discard, lock, lockHeard, lockSpoken, reap, reopen, rest, revive };
+	return { discard, lock, lockHeard, lockSpoken, reap, reopen };
 };
 
 export type WorkerDrafts = ReturnType<typeof createWorkerDrafts>;
