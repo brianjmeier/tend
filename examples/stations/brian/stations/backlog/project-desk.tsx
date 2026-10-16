@@ -24,12 +24,15 @@ function StandingMark({ standing }: { readonly standing: Standing }) {
 	);
 }
 
+const ROW_OPENING = "flex min-w-0 flex-1 items-center gap-2 text-ui text-ink no-underline hover:text-accent-text";
+const ROW_PRESS = cx(ROW_OPENING, "cursor-pointer rounded-press border-0 bg-transparent p-0 text-left disabled:cursor-default");
+
 function WorkLine({ work, stage, showTicket }: { readonly work: DeskWork; readonly stage: Stage; readonly showTicket: boolean }) {
 	const open = stage.openSession === undefined ? null : () => stage.openSession?.(work.id, "beside");
 	return (
 		<li data-work={work.id} className="flex min-w-0 items-center gap-2 py-[3px]">
 			<StandingMark standing={work.standing} />
-			<button type="button" disabled={open === null} onClick={open ?? undefined} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent p-0 text-left text-ui text-ink hover:text-accent-text disabled:cursor-default">
+			<button type="button" disabled={open === null} onClick={open ?? undefined} className={ROW_PRESS}>
 				{showTicket && work.ticket !== null ? <span className="flex-none font-mono text-fact text-faint">{work.ticket}</span> : null}
 				{work.name === null ? <span className="min-w-0 truncate font-mono text-fact">{work.callsign}</span> : <span className="min-w-0 truncate">{work.name}</span>}
 			</button>
@@ -57,8 +60,6 @@ function TicketHead({ row, stage, closed }: { readonly row: DeskTicketRow; reado
 	}
 }
 
-const PR_LOOK = "flex min-w-0 flex-1 items-center gap-2 text-ui text-ink no-underline hover:text-accent-text";
-
 function PrName({ pr, showTicket }: { readonly pr: DeskPrRow; readonly showTicket: boolean }) {
 	return (
 		<>
@@ -71,9 +72,9 @@ function PrName({ pr, showTicket }: { readonly pr: DeskPrRow; readonly showTicke
 
 function PrOpening({ pr, stage, showTicket }: { readonly pr: DeskPrRow; readonly stage: Stage; readonly showTicket: boolean }) {
 	const { openDesk } = stage;
-	if (openDesk === undefined) return <Link href={pr.url} label={`#${pr.number} on GitHub`} className={PR_LOOK}><PrName pr={pr} showTicket={showTicket} /></Link>;
+	if (openDesk === undefined) return <Link href={pr.url} label={`#${pr.number} on GitHub`} className={ROW_OPENING}><PrName pr={pr} showTicket={showTicket} /></Link>;
 	return (
-		<button type="button" aria-label={`Open #${pr.number}`} onClick={() => openDesk(pr.desk, "beside")} className={cx(PR_LOOK, "cursor-pointer rounded-press border-0 bg-transparent p-0 text-left")}>
+		<button type="button" aria-label={`Open #${pr.number}`} onClick={() => openDesk(pr.desk, "beside")} className={ROW_PRESS}>
 			<PrName pr={pr} showTicket={showTicket} />
 		</button>
 	);
