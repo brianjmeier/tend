@@ -78,7 +78,10 @@ const pageClient = (fetch: FetchLike) => {
   return createPageTendClient({ buildRule: sameBuild, isolatedViews: null, fetch, timers: clock.timers, now: clock.now, leaseId: () => "lease" })
 }
 
-const WIRE_ANSWER = { messages: [], nextRevision: 0, deleted: 0, alreadyDeleting: 0, refused: [] }
+const wireAnswerFor = (path: string): object =>
+  path.endsWith("/sessions.deleteArchived")
+    ? { deleted: 0, alreadyDeleting: 0, refused: [] }
+    : { messages: [], nextRevision: 0 }
 
 describe("board.patch rides both clients whole", () => {
   const input = {
@@ -209,7 +212,7 @@ describe("the wire bodies both clients send", () => {
         path: String(input),
         body: JSON.parse(String(init?.body ?? "{}")) as unknown,
       })
-      return new Response(JSON.stringify(WIRE_ANSWER), { status: 200 })
+      return new Response(JSON.stringify(wireAnswerFor(String(input))), { status: 200 })
     }
     const client = pageClient(fetch)
     for (const verb of verbCalls) {
@@ -245,7 +248,7 @@ describe("the wire bodies both clients send", () => {
       return {
         status: 200,
         contentType: "application/json",
-        body: Array.from(new TextEncoder().encode(JSON.stringify(WIRE_ANSWER))),
+        body: Array.from(new TextEncoder().encode(JSON.stringify(wireAnswerFor(request.path)))),
       }
     }, { timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => "inv" })
     for (const verb of verbCalls) {

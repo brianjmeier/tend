@@ -1,5 +1,5 @@
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
-import { decodeDeleteArchivedReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
+import { decodeDeleteArchivedReceipt, unreachableReceipt, type DeleteArchivedReceipt } from "../../../../packages/protocol/src/archive-delete-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
 import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
 
@@ -234,34 +234,6 @@ const decodeArchived = (
       )
     : []
   return { sessions: value.sessions, unreachable }
-}
-
-type DeleteArchivedAnswer = DeleteArchivedReceipt & {
-  unreachable: { machineId: string; detail: string }[]
-}
-
-const REFUSED_DELETE_RECEIPT = "The remote archive deletion response was refused."
-
-const isUnreachableEntry = (entry: unknown): boolean =>
-  isRecord(entry) &&
-  hasExactKeys(entry, ["machineId", "detail"]) &&
-  typeof entry.machineId === "string" &&
-  typeof entry.detail === "string"
-
-const decodeDeleteArchived = (value: unknown): DeleteArchivedAnswer => {
-  if (!isRecord(value)) throw new Error(REFUSED_DELETE_RECEIPT)
-  const { unreachable = [], ...receipt } = value
-  if (
-    !Array.isArray(unreachable) ||
-    !unreachable.every(isUnreachableEntry) ||
-    !hasExactKeys(receipt, ["deleted", "alreadyDeleting", "refused"])
-  ) {
-    throw new Error(REFUSED_DELETE_RECEIPT)
-  }
-  return {
-    ...decodeDeleteArchivedReceipt(receipt, REFUSED_DELETE_RECEIPT),
-    unreachable: unreachable as DeleteArchivedAnswer["unreachable"],
-  }
 }
 
 const decodeList = (
@@ -784,13 +756,13 @@ export const createRemoteProcedureRouter = (options: {
         .sort((left, right) => left.localeCompare(right))
       const answers = await settleInOrder([
         Promise.resolve(localDeleteArchived(input, execution)).then(
-          decodeDeleteArchived,
+          decodeDeleteArchivedReceipt,
         ),
-        ...machineIds.map(async (machineId): Promise<DeleteArchivedAnswer> => {
+        ...machineIds.map(async (machineId): Promise<DeleteArchivedReceipt> => {
           const client = options.remote.clientForMachine(machineId)
           try {
             if (client === undefined) throw new MachineUnavailable({ machineId })
-            return decodeDeleteArchived(
+            return decodeDeleteArchivedReceipt(
               await callRemote(
                 { machineId, client },
                 "sessions.deleteArchived",
@@ -801,14 +773,9 @@ export const createRemoteProcedureRouter = (options: {
             )
           } catch (error) {
             if (!isMachineUnavailable(error, machineId)) throw error
-            return {
-              deleted: 0,
-              alreadyDeleting: 0,
-              refused: [],
-              unreachable: [
-                { machineId, detail: (error as MachineUnavailable).message },
-              ],
-            }
+            return unreachableReceipt([
+              { machineId, detail: (error as MachineUnavailable).message },
+            ])
           }
         }),
       ])

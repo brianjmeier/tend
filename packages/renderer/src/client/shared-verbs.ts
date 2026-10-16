@@ -1,5 +1,5 @@
 
-import { decodeDeleteArchivedReceipt, MALFORMED_DELETE_RECEIPT } from "../../../protocol/src/archive-delete-wire"
+import { decodeDeleteArchivedReceipt } from "../../../protocol/src/archive-delete-wire"
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
 import { uploadMachineFile } from "../../../protocol/src/machine-file-upload"
 import { encodeBase64 } from "../../../protocol/src/frames"
@@ -32,7 +32,6 @@ import type {
   TendChatPort,
   TendUploadedFile,
   TendClientPort,
-  TendDeleteArchivedResult,
   TendGatewayPort,
   TendGatewayStatus,
   TendMailboxPage,
@@ -154,13 +153,6 @@ const decodeStationHistory = (value: unknown): readonly TendStationChange[] => {
   if (!isObject(value) || !Array.isArray(value.changes)) throw new Error("The daemon answered a malformed station history.")
   return value.changes.map(decodeStationChange)
 }
-
-const decodeDeleteArchivedResult = (value: unknown): TendDeleteArchivedResult => ({
-  ...decodeDeleteArchivedReceipt(value, MALFORMED_DELETE_RECEIPT),
-  ...(isObject(value) && value.unreachable !== undefined
-    ? { unreachable: decodeUnreachable(value.unreachable) }
-    : {}),
-})
 
 const malformedArchive = (): never => {
   throw new Error("The daemon answered a malformed archived-sessions list.")
@@ -559,7 +551,7 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
         await act("sessions.delete", { id })
       },
       deleteArchived: async () =>
-        decodeDeleteArchivedResult(await call("sessions.deleteArchived", {})),
+        decodeDeleteArchivedReceipt(await call("sessions.deleteArchived", {})),
       desk: async (id, desk) => {
         await call("sessions.desk", { id, desk })
       },

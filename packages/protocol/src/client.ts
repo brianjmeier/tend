@@ -34,6 +34,7 @@ import type {
   ConversationWithdrawAnswer,
   ConversationProgramsAnswer,
   ConversationSettingChange,
+  DeleteArchivedAnswer,
   MessageDelivery,
   MessageMeta,
   ReviveThen,
@@ -386,16 +387,9 @@ export interface TendArchiveListing {
   readonly unreachable: readonly { readonly machineId: string; readonly detail: string }[]
 }
 
-export interface TendArchiveRefusal {
-  readonly id: string
-  readonly title: string
-  readonly reason: string
-}
+export type TendArchiveRefusal = DeleteArchivedAnswer["refused"][number]
 
-export interface TendDeleteArchivedResult {
-  readonly deleted: number
-  readonly alreadyDeleting: number
-  readonly refused: readonly TendArchiveRefusal[]
+export type TendDeleteArchivedResult = DeleteArchivedAnswer & {
   readonly unreachable?: readonly { readonly machineId: string; readonly detail: string }[]
 }
 

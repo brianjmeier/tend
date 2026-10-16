@@ -1,40 +1,37 @@
-import type { TendArchiveRefusal } from "./client"
-import { hasExactKeys, isRecord } from "./wire-vocabulary"
+import type { DeleteArchivedAnswer } from "../../tend/src/index"
+import { decoderWith, expectList } from "./decode"
 
-export type DeleteArchivedReceipt = {
-  readonly deleted: number
-  readonly alreadyDeleting: number
-  readonly refused: readonly TendArchiveRefusal[]
-}
+type Unreachable = { readonly machineId: string; readonly detail: string }
 
-export const MALFORMED_DELETE_RECEIPT = "The daemon answered a malformed archived-session delete receipt."
+export type DeleteArchivedReceipt = DeleteArchivedAnswer & { readonly unreachable: readonly Unreachable[] }
 
-const isCount = (value: unknown): value is number =>
-  Number.isSafeInteger(value) && (value as number) >= 0
+const d = decoderWith(() => {
+  throw new Error("The daemon answered a malformed archived-session delete receipt.")
+})
 
-const isRefusal = (value: unknown): value is TendArchiveRefusal =>
-  isRecord(value) &&
-  hasExactKeys(value, ["id", "title", "reason"]) &&
-  typeof value.id === "string" &&
-  typeof value.title === "string" &&
-  typeof value.reason === "string"
+export const unreachableReceipt = (unreachable: readonly Unreachable[]): DeleteArchivedReceipt =>
+  ({ deleted: 0, alreadyDeleting: 0, refused: [], unreachable })
 
-export const decodeDeleteArchivedReceipt = (
-  value: unknown,
-  refusedReceipt: string,
-): DeleteArchivedReceipt => {
-  if (
-    !isRecord(value) ||
-    !isCount(value.deleted) ||
-    !isCount(value.alreadyDeleting) ||
-    !Array.isArray(value.refused) ||
-    !value.refused.every(isRefusal)
-  ) {
-    throw new Error(refusedReceipt)
-  }
+export const decodeDeleteArchivedReceipt = (value: unknown): DeleteArchivedReceipt => {
+  const receipt = d.expectRecord(value, "receipt")
+  d.expectKeys(receipt, ["deleted", "alreadyDeleting", "refused"], ["unreachable"], "receipt")
   return {
-    deleted: value.deleted,
-    alreadyDeleting: value.alreadyDeleting,
-    refused: value.refused.map(({ id, title, reason }) => ({ id, title, reason })),
+    deleted: d.expectNonNegativeInteger(receipt.deleted, "receipt.deleted"),
+    alreadyDeleting: d.expectNonNegativeInteger(receipt.alreadyDeleting, "receipt.alreadyDeleting"),
+    refused: expectList(receipt.refused, "receipt.refused", d.refuse, (entry, at) => {
+      const refusal = d.expectExactRecord(entry, ["id", "title", "reason"], at)
+      return {
+        id: d.expectString(refusal.id, `${at}.id`),
+        title: d.expectString(refusal.title, `${at}.title`),
+        reason: d.expectString(refusal.reason, `${at}.reason`),
+      }
+    }),
+    unreachable: expectList(receipt.unreachable ?? [], "receipt.unreachable", d.refuse, (entry, at) => {
+      const machine = d.expectExactRecord(entry, ["machineId", "detail"], at)
+      return {
+        machineId: d.expectString(machine.machineId, `${at}.machineId`),
+        detail: d.expectString(machine.detail, `${at}.detail`),
+      }
+    }),
   }
 }

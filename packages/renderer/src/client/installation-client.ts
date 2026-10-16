@@ -1,4 +1,4 @@
-import { decodeDeleteArchivedReceipt, MALFORMED_DELETE_RECEIPT } from "../../../protocol/src/archive-delete-wire"
+import { decodeDeleteArchivedReceipt, unreachableReceipt } from "../../../protocol/src/archive-delete-wire"
 import { collectInstallationArchiveClaims, createInstallationArchiveCache, createInstallationView, installationProcedureTarget, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationOwner } from "../../../protocol/src/installation-view"
 import { isRecord } from "../../../protocol/src/wire-vocabulary"
 import { duplicateSessionMessage, duplicateStationMessage, type WireSnapshot } from "../../../protocol/src/board-snapshot"
@@ -208,7 +208,11 @@ export const createInstallationTendClient = (options: {
     const unreachable = answers.flatMap(answer => answer.failure === undefined
       ? isRecord(answer.answer) && Array.isArray(answer.answer.unreachable) ? answer.answer.unreachable : []
       : [{ machineId: answer.machineId, detail: answer.failure }])
-    if (kind === "deleteArchived") return mergeInstallationDeleteArchivedAnswers([...answers.flatMap(source => source.failure !== undefined ? [] : [{ ...decodeDeleteArchivedReceipt(source.answer, MALFORMED_DELETE_RECEIPT), unreachable: [] }]), { deleted: 0, alreadyDeleting: 0, refused: [], unreachable }])
+    if (kind === "deleteArchived") {
+      return mergeInstallationDeleteArchivedAnswers(answers.map(source => source.failure === undefined
+        ? decodeDeleteArchivedReceipt(source.answer)
+        : unreachableReceipt([{ machineId: source.machineId, detail: source.failure }])))
+    }
     if (kind === "hosts") return mergeInstallationHostListings([...answers.flatMap(source => {
       if (source.failure !== undefined) return []
       if (!isRecord(source.answer) || !Array.isArray(source.answer.hosts) || !source.answer.hosts.every((host: unknown) => isRecord(host) && typeof host.local === "boolean")) throw new Error("The daemon answered a malformed hosts list.")

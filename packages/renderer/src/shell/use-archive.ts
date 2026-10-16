@@ -37,21 +37,21 @@ export type ArchiveSurface =
 const speakable = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message.length > 0 ? error.message : fallback
 
-const counted = (count: number, one: string, many: string): string =>
-  `${count} ${count === 1 ? one : many}`
-
-export const clearOutcomeOf = (answer: {
+const clearOutcomeOf = (answer: {
   readonly deleted: number
   readonly alreadyDeleting: number
-  readonly refused: readonly Pick<TendArchiveRefusal, "title" | "reason">[]
-}): ArchiveClearOutcome => ({
-  summary: [
-    `Deleted ${answer.deleted}`,
-    ...(answer.alreadyDeleting === 0 ? [] : [`${counted(answer.alreadyDeleting, "was", "were")} already being deleted`]),
-    ...(answer.refused.length === 0 ? [] : [`${answer.refused.length} could not be deleted`]),
-  ].join("; ") + ".",
-  refused: answer.refused,
-})
+  readonly refused: ArchiveClearOutcome["refused"]
+}): ArchiveClearOutcome => {
+  const sentences = [
+    ...(answer.deleted === 0 ? [] : [`Deleted ${answer.deleted}.`]),
+    ...(answer.alreadyDeleting === 0 ? [] : [`${answer.alreadyDeleting} ${answer.alreadyDeleting === 1 ? "was" : "were"} already being deleted.`]),
+    ...(answer.refused.length === 0 ? [] : [`${answer.refused.length} could not be deleted:`]),
+  ]
+  return {
+    summary: sentences.length === 0 ? "Nothing was deleted." : sentences.join(" "),
+    refused: answer.refused,
+  }
+}
 
 const failedBy = (error: unknown, fallback: string): ArchiveSurface => ({
   phase: "failed",

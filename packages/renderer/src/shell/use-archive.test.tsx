@@ -266,7 +266,7 @@ describe("the archive surface", () => {
     const confirm = view.getByRole("alertdialog", { name: "Delete everything in the archive" })
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete 5 forever" }))
 
-    await waitFor(() => expect(view.getByText("Deleted 2; 1 was already being deleted; 2 could not be deleted.")).toBeDefined())
+    await waitFor(() => expect(view.getByText("Deleted 2. 1 was already being deleted. 2 could not be deleted:")).toBeDefined())
     expect(view.getByText("Busy: The station \"workers\" could not release \"s3\" before the delete: clone busy")).toBeDefined()
     expect(view.getByText("Plan: The board is still open.")).toBeDefined()
     expect(view.queryByRole("alert")).toBeNull()

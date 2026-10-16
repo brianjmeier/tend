@@ -2298,10 +2298,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       ? `The session "${id}" is already inside "${owner}"'s lifecycle hook; that hook must finish first.`
       : undefined
 
-  const refuseNestedDispatch = (id: string, owner: string): void => {
-    const refusal = nestedDispatchRefusal(id, owner)
+  const refuseWith = (refusal: string | undefined): void => {
     if (refusal !== undefined) speakably(refusal)
   }
+
+  const refuseNestedDispatch = (id: string, owner: string): void =>
+    refuseWith(nestedDispatchRefusal(id, owner))
 
   const heldForRemoval = new Map<string, SessionRemovalReason>()
 
@@ -2337,15 +2339,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       : `The session "${id}" is being ${reason === "archive" ? "archived" : "deleted"}; ${clause} once that finishes.`
   }
 
-  const refuseHeldForRestore = (id: string): void => {
-    const refusal = heldForRestoreRefusal(id)
-    if (refusal !== undefined) speakably(refusal)
-  }
-
-  const refuseHeldForRemoval = (id: string, clause: string): void => {
-    const refusal = heldForRemovalRefusal(id, clause)
-    if (refusal !== undefined) speakably(refusal)
-  }
+  const refuseHeldForRemoval = (id: string, clause: string): void =>
+    refuseWith(heldForRemovalRefusal(id, clause))
 
   const dispatchRemoval = (
     id: string,
@@ -3070,10 +3065,27 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
+  type ArchivedEntry = StateDocument["archived"][number]
+
+  const archiveDeleteRefusalOf = (
+    document: StateDocument,
+    entry: ArchivedEntry,
+  ): string | undefined => {
+    const { id } = entry.session
+    const owner = lifecycleOwnerOf(entry.stationId, entry.session)
+    if (liveSessionIn(document, id) !== undefined) return `The session "${id}" is still on the board.`
+    return heldForRestoreRefusal(id) ??
+      heldForRemovalRefusal(id, "it can be deleted") ??
+      (owner === undefined ? undefined : nestedDispatchRefusal(id, owner)) ??
+      (entry.session.run?.kind === "conversation" && conversationCustody === undefined
+        ? "Conversations are not available on this daemon."
+        : undefined)
+  }
+
   const deleteOneArchive = async (
     id: string,
     withinStationId: string | undefined,
-    lease?: MutationLease,
+    lease: MutationLease | undefined,
   ): Promise<void> => {
     const archivedEntry = (document: StateDocument) => {
       if (liveSessionIn(document, id) !== undefined) {
@@ -3081,17 +3093,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       }
       const entry = document.archived.find(candidate => candidate.session.id === id)
       if (entry === undefined) speakably(`The session "${id}" is not in the archive.`)
-      refuseHeldForRestore(id)
       requireOwnership(id, entry.stationId, withinStationId,
         "a station deletes only its own archived sessions")
       return entry
     }
     lease?.assertLive()
-    const entry = archivedEntry(writer.current())
-    if (entry.session.run?.kind === "conversation") conversationsOr()
-    refuseHeldForRemoval(id, "it can be deleted")
+    const read = writer.current()
+    const entry = archivedEntry(read)
+    refuseWith(archiveDeleteRefusalOf(read, entry))
     const owner = lifecycleOwnerOf(entry.stationId, entry.session)
-    if (owner !== undefined) refuseNestedDispatch(id, owner)
     const release = holdForRemoval(id, "delete")
     try {
       if (owner !== undefined) {
@@ -3116,24 +3126,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
-  const archiveDeleteRefusalOf = (
-    document: StateDocument,
-    entry: StateDocument["archived"][number],
-  ): string | undefined => {
-    const { id } = entry.session
-    const owner = lifecycleOwnerOf(entry.stationId, entry.session)
-    if (liveSessionIn(document, id) !== undefined) return `The session "${id}" is still on the board.`
-    return heldForRestoreRefusal(id) ??
-      heldForRemovalRefusal(id, "it can be deleted") ??
-      (owner === undefined ? undefined : nestedDispatchRefusal(id, owner)) ??
-      (entry.session.run?.kind === "conversation" && conversationCustody === undefined
-        ? "Conversations are not available on this daemon."
-        : undefined)
-  }
-
-  const releaseForDelete = async (
-    entry: StateDocument["archived"][number],
-  ): Promise<string | undefined> => {
+  const releaseForDelete = async (entry: ArchivedEntry): Promise<string | undefined> => {
     const owner = lifecycleOwnerOf(entry.stationId, entry.session)
     if (owner === undefined) return undefined
     try {
@@ -3145,21 +3138,21 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   }
 
   const deleteArchivedSessions = async (
-    withinStationId?: string,
-    lease?: MutationLease,
+    withinStationId: string | undefined,
+    lease: MutationLease | undefined,
   ): Promise<DeleteArchivedAnswer> => {
     lease?.assertLive()
-    const inReach = (entry: StateDocument["archived"][number]) =>
+    const inReach = (entry: ArchivedEntry) =>
       withinStationId === undefined || entry.stationId === withinStationId
     const read = writer.current()
     const seen = new Set(read.archived.map(entry => entry.session.id))
     const refusals = new Map<string, string>()
-    const leaving = read.archived.filter(entry =>
-      inReach(entry) && heldForRemoval.get(entry.session.id) === "delete")
-    const attempts: StateDocument["archived"] = []
-    for (const entry of read.archived.filter(entry => inReach(entry) && !leaving.includes(entry))) {
+    const attempts: ArchivedEntry[] = []
+    let alreadyDeleting = 0
+    for (const entry of read.archived.filter(inReach)) {
       const reason = archiveDeleteRefusalOf(read, entry)
-      if (reason === undefined) attempts.push(entry)
+      if (heldForRemoval.get(entry.session.id) === "delete") alreadyDeleting += 1
+      else if (reason === undefined) attempts.push(entry)
       else refusals.set(entry.session.id, reason)
     }
     const releases = attempts.map(entry => holdForRemoval(entry.session.id, "delete"))
@@ -3171,7 +3164,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         if (reason === undefined) approved.set(entry.session.id, entry.session.token)
         else refusals.set(entry.session.id, reason)
       }
-      let deleted: StateDocument["archived"] = []
+      let deleted: ArchivedEntry[] = []
       await writer.write((document: StateDocument) => {
         lease?.assertLive()
         deleted = document.archived.filter(entry => {
@@ -3183,16 +3176,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             archiveDeleteRefusalOf(document, entry) === undefined
         })
         const removed = new Set(deleted)
-        for (const entry of document.archived) {
-          if (approved.has(entry.session.id) && !removed.has(entry)) {
-            refusals.set(entry.session.id, `The session "${entry.session.id}" changed mid-delete; delete it again.`)
-          }
-        }
         return {
           ...document,
           archived: document.archived.filter(entry => !removed.has(entry)),
         }
       })
+      const deletedIds = new Set(deleted.map(entry => entry.session.id))
+      for (const id of approved.keys()) {
+        if (!deletedIds.has(id)) refusals.set(id, `The session "${id}" changed mid-delete; delete it again.`)
+      }
       await Promise.all(deleted.map(entry => cleanupDeletedArchive(entry.session)))
       pruneAdapterRegistry()
       const refused = read.archived.flatMap(({ session }) => {
@@ -3201,7 +3193,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           ? []
           : [{ id: session.id, title: session.displayName.length > 0 ? session.displayName : session.id, reason }]
       })
-      return { deleted: deleted.length, alreadyDeleting: leaving.length, refused }
+      return { deleted: deleted.length, alreadyDeleting, refused }
     } finally {
       for (const release of releases) release()
     }
@@ -3664,7 +3656,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       archive: (id) => archiveSession(id),
       restore: (id) => restoreSession(id),
       delete: (id) => deleteSession(id),
-      deleteArchived: () => deleteArchivedSessions(),
+      deleteArchived: () => deleteArchivedSessions(undefined, undefined),
       rename: (id, identity) => renameSession(id, identity),
       show: (id) => showSession(id),
       keepAlive: (id, keepAlive) => keepSessionAlive(id, keepAlive),
