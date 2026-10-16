@@ -732,6 +732,16 @@ test("a turn the program starts on its own tells the host a turn began too", asy
   expect(turns).toEqual([id])
 })
 
+test("a conversation spawned with no prompt starts no turn, and rests with none: its program is sent no prompt and the host hears of no turn", async () => {
+  const child = controlledPiChild()
+  const { host, turns } = await world({ spawnProcess: () => child.process as never })
+  const { id } = await host.spawnInto("workers", { by: "automatic", displayName: "Wordless", program: fakeProgram })
+  expect(host.transcript(id)?.status).toBe("idle")
+  await host.rest(id)
+  expect(child.written.filter(frame => frame.type === "prompt")).toEqual([])
+  expect(turns).toEqual([])
+})
+
 test("a new prompt consumes Continue as soon as it is accepted, before start events arrive", async () => {
   const child = controlledPiChild()
   const { host } = await world({ spawnProcess: () => child.process as never })
