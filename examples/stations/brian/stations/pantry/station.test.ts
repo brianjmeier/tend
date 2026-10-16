@@ -1,8 +1,9 @@
 import { stationIoFixture } from "../../testing/station-io";
 
 import { expect, test } from "bun:test";
+import { SettingsRefusal } from "tend";
 
-import { pantrySettingsOf } from "./settings";
+import { PANTRY_SETTINGS, pantrySettingsOf } from "./settings";
 import { createPantryStation } from "./station";
 import { subtitleOf, type DrawnInstance } from "./view";
 
@@ -19,7 +20,15 @@ test("a Pantry configured with only its machine and setup loads, and its presses
 	expect(station.actions?.releaseLease).toMatchObject({ access: "user" });
 });
 
-test("a cap or an exclude list is no longer a Pantry setting", () => {
+test("a cap or an exclude list is no longer a Pantry setting, and naming one is a settings refusal carrying Pantry's settings", () => {
+	let refusal: unknown = null;
+	try {
+		pantrySettingsOf({ ...CARRIED, maxInstances: "4" });
+	} catch (error) {
+		refusal = error;
+	}
+	expect(refusal).toBeInstanceOf(SettingsRefusal);
+	expect((refusal as SettingsRefusal).settings).toBe(PANTRY_SETTINGS);
 	expect(() => pantrySettingsOf({ ...CARRIED, maxInstances: "4" })).toThrow('The setting "maxInstances" is not one "pantry" declares.');
 	expect(() => pantrySettingsOf({ ...CARRIED, exclude: ["studio"] })).toThrow('The setting "exclude" is not one "pantry" declares.');
 });
