@@ -10133,6 +10133,36 @@ describe("releasing idle conversations", () => {
     await host.rest(kept.id, "person")
   })
 
+  test("an idle conversation is re-armed when the idle minutes change: written after it settled, it is released that many minutes later", async () => {
+    const { clock, host, writer } = await releasing(null)
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Already idle", program: fakeProgram }, "first attempt")
+    await writer.write(document => ({ ...document, agents: { ...document.agents, release: { afterIdleMinutes: MINUTES } } }))
+    await clock.whenPending(pending => pending.includes(IDLE_MS))
+    await clock.advance(IDLE_MS)
+    await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release under the new minutes")
+  })
+
+  test("shortened idle minutes take effect at once for a conversation already idle, and its older, longer timer releases nothing", async () => {
+    const { clock, host, writer } = await releasing(MINUTES)
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Shortened", program: fakeProgram }, "first attempt")
+    await clock.whenPending(pending => pending.includes(IDLE_MS))
+    await writer.write(document => ({ ...document, agents: { ...document.agents, release: { afterIdleMinutes: 1 } } }))
+    await clock.whenPending(pending => pending.includes(60_000))
+    await clock.advance(60_000)
+    await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release under the shorter minutes")
+  })
+
+  test("idle minutes removed leave an idle conversation alive past its old deadline", async () => {
+    const { clock, host, writer } = await releasing(MINUTES)
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Unset", program: fakeProgram }, "first attempt")
+    await clock.whenPending(pending => pending.includes(IDLE_MS))
+    await writer.write(({ agents: { release: _removed, ...agents } = {}, ...document }) => ({ ...document, agents }))
+    await clock.advance(10 * IDLE_MS)
+    for (let turn = 0; turn < 20; turn += 1) await new Promise(resolve => setImmediate(resolve))
+    await host.rest(id, "person")
+    expect(runOf(writer, id).restedByDaemon).toBeUndefined()
+  })
+
   test("with no release written, a settled conversation stays", async () => {
     const { clock, host, writer } = await releasing(null)
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Stays", program: fakeProgram }, "first attempt")

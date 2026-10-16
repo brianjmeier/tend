@@ -2414,6 +2414,17 @@ export const createConversationHost = (options: {
     }))))
   }
 
+  let releaseMinutes = writer.current().agents?.release?.afterIdleMinutes
+  scope.own(writer.subscribe((document) => {
+    const minutes = document.agents?.release?.afterIdleMinutes
+    if (minutes === releaseMinutes) return
+    releaseMinutes = minutes
+    for (const entry of running.values()) {
+      entry.activity += 1
+      armRelease(entry)
+    }
+  }))
+
   const deleteArchived = async (
     id: string,
     source: TranscriptSource,
