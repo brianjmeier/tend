@@ -102,6 +102,7 @@ export const AGENT_TOOL_RESOURCE = "@tool"
  *  wins, so discovery and invocation use the same target precedence. */
 export const agentToolResourcePaths = (name: TendToolName): readonly (readonly string[])[] => {
   if (name === "requests.open") return [["to"]]
+  if (name === "requests.progress") return [["id"]]
   if (name === "requests.list") return [["id"], ["stationId"]]
   if (name === "sessions.await") return [["session", "id"]]
   if (name.startsWith("board.")) return [["session"], ["station"]]
@@ -288,6 +289,11 @@ export const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
 export const REQUEST_KIND_PATTERN = /^[a-z][a-z0-9-]{0,63}$/
 /** A refusal is one line of at most this many characters. */
 export const REQUEST_REFUSAL_MAX_LENGTH = 1000
+/** A pending request's progress note is one line of at most this many characters. */
+export const REQUEST_PROGRESS_MAX_LENGTH = 1000
+const LINE_BREAK = /[\r\n\u0085\u2028\u2029]/
+export const isRequestProgressNote = (note: unknown): note is string =>
+  typeof note === "string" && note.trim().length > 0 && [...note].length <= REQUEST_PROGRESS_MAX_LENGTH && !LINE_BREAK.test(note)
 
 /** The most messages one page of mail answers. */
 export const MAIL_MAX_PAGE = 32
@@ -1133,6 +1139,22 @@ export const TEND_TOOL_DEFINITIONS = [
     agent: { omit: [] },
   },
   {
+    name: "requests.progress",
+    kind: "verb",
+    description:
+      "Update or clear the progress note on a pending request addressed to the station that holds you. Set `note` to one line of text, or `null` to clear it. The note is readable on the pending outcome by the sender and receiver through requests.list.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "note"],
+      properties: {
+        id: requestIdToolSchema,
+        note: { type: ["string", "null"], minLength: 1, maxLength: REQUEST_PROGRESS_MAX_LENGTH },
+      },
+    },
+    agent: { omit: [] },
+  },
+  {
     name: "requests.settle",
     kind: "verb",
     description:
@@ -1391,8 +1413,14 @@ const expectRequestSettleInput = (decoded: Record<string, unknown>): void => {
   if (Object.hasOwn(decoded, "result") === Object.hasOwn(decoded, "refusal")) {
     throw new Error("requests.settle takes exactly one of result or refusal.")
   }
-  if (typeof decoded.refusal === "string" && (/[\r\n\u0085\u2028\u2029]/.test(decoded.refusal) || decoded.refusal.trim().length === 0)) {
+  if (typeof decoded.refusal === "string" && (LINE_BREAK.test(decoded.refusal) || decoded.refusal.trim().length === 0)) {
     throw new Error(`A refusal is one line of at most ${REQUEST_REFUSAL_MAX_LENGTH} characters.`)
+  }
+}
+
+const expectRequestProgressInput = (decoded: Record<string, unknown>): void => {
+  if (decoded.note !== null && !isRequestProgressNote(decoded.note)) {
+    throw new Error(`A request progress note is one non-empty line of at most ${REQUEST_PROGRESS_MAX_LENGTH} characters, or null to clear it.`)
   }
 }
 
@@ -1447,6 +1475,7 @@ export const decodeTendToolInput = (
   if (name === "stations.history") expectStationHistoryInput(decoded)
   if (name === "sessions.transcript") expectTranscriptReadInput(decoded)
   if (name === "sessions.mailAmong") expectMailAmongInput(decoded)
+  if (name === "requests.progress") expectRequestProgressInput(decoded)
   if (name === "requests.settle") expectRequestSettleInput(decoded)
   if (name === "grants.mint") expectGrantMintInput(decoded)
   if (name === "grants.revoke") expectGrantRevokeInput(decoded)

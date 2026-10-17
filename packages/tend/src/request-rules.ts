@@ -10,6 +10,8 @@ export const REQUEST_MAX_STANDING_PER_SENDER = 256
 
 export const REQUEST_SETTLED_BY_RECEIVER_MESSAGE =
   "A request is settled by the station it is addressed to, by a session that station holds, or by the person."
+export const REQUEST_PROGRESS_BY_RECEIVER_MESSAGE =
+  "A request's progress is updated by the station it is addressed to or by a session that station holds."
 export const REQUEST_AGENT_SCOPE_MESSAGE =
   "A session reads the requests of the station that holds it."
 
@@ -103,6 +105,7 @@ export const decodeRequestOpen = (input: unknown): RequestOpenCall => {
 }
 
 export type RequestSettleCall = { id: string; stationId?: string; answer: RequestAnswer }
+export type RequestProgressCall = { id: string; note: string | null }
 
 export const decodeRequestSettle = (input: unknown): RequestSettleCall => {
   const decoded = decodeTendToolInput("requests.settle", input)
@@ -113,6 +116,11 @@ export const decodeRequestSettle = (input: unknown): RequestSettleCall => {
       ? { refusal: decoded.refusal as string }
       : { result: carried(decoded.result, "result") },
   }
+}
+
+export const decodeRequestProgress = (input: unknown): RequestProgressCall => {
+  const decoded = decodeTendToolInput("requests.progress", input)
+  return { id: decoded.id as string, note: decoded.note as string | null }
 }
 
 export const decodeRequestForget = (input: unknown): { id: string } => ({
@@ -184,10 +192,12 @@ export const openedByStation = (request: Pick<StationRequest, "from">, stationId
 const touches = (request: StationRequest, stationId: string): boolean =>
   request.to === stationId || openedByStation(request, stationId)
 
-const mayAnswer = (by: MessageAuthor, request: StationRequest, world: RequestWorld): boolean =>
-  by.kind === "user" ||
+const isReceiver = (by: MessageAuthor, request: StationRequest, world: RequestWorld): boolean =>
   (by.kind === "station" && by.stationId === request.to) ||
   (by.kind === "agent" && world.holdingStationOf(by.sessionId) === request.to)
+
+const mayAnswer = (by: MessageAuthor, request: StationRequest, world: RequestWorld): boolean =>
+  by.kind === "user" || isReceiver(by, request, world)
 
 export const settleRequest = <T extends StationRequest>(
   requests: readonly T[],
@@ -213,6 +223,23 @@ export const settleRequest = <T extends StationRequest>(
   return world.senderGone(standing.from)
     ? requests.filter((request) => request.id !== id)
     : requests.map((request) => (request.id === id ? { ...request, outcome } : request))
+}
+
+export const progressRequest = <T extends StationRequest>(
+  requests: readonly T[],
+  call: RequestProgressCall,
+  by: MessageAuthor,
+  world: RequestWorld,
+): T[] | undefined => {
+  const standing = find(requests, call.id) ?? fail(`No request "${call.id}" stands on this daemon.`)
+  if (!isReceiver(by, standing, world)) {
+    fail(`${REQUEST_PROGRESS_BY_RECEIVER_MESSAGE} Request "${call.id}" is addressed to ${standing.to}.`)
+  }
+  const { outcome } = standing
+  if (outcome.state !== "pending") return fail(`Request "${call.id}" is already ${outcome.state}; progress belongs to pending requests.`)
+  if (outcome.progress === (call.note ?? undefined)) return undefined
+  const progressed: StationRequestOutcome = call.note === null ? { state: "pending" } : { state: "pending", progress: call.note }
+  return requests.map((request) => (request.id === call.id ? { ...request, outcome: progressed } : request))
 }
 
 export const forgetRequest = <T extends StationRequest>(

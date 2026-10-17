@@ -136,7 +136,7 @@ const waitsFor = async (
 };
 
 export const createManagedCommandRunner = (
-	tend: ManagedCommandHost & Partial<Pick<Tend, "requests">>,
+	tend: ManagedCommandHost & { requests?: Pick<Tend["requests"], "open" | "list" | "forget" | "settle"> },
 	io: CommandIo,
 	defaults: CommandDefaults = {},
 ): ManagedCommandRunner => {

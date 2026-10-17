@@ -21,6 +21,7 @@ export type RequestListRow = {
    *  station. Absent while pending, and on Tend's own refusal. */
   readonly answeredBy?: string
   readonly input: unknown
+  readonly progress?: string
   /** Present once the request is answered. */
   readonly answer?: { readonly result: unknown } | { readonly refusal: string }
 }
@@ -208,6 +209,11 @@ export function RequestList({
             </div>
           </div>
           <Json label="Input" value={row.input} requestName={`${row.kind} ${row.party}`} />
+          {row.progress === undefined ? null : (
+            <p data-request-progress className="m-0 mt-2 text-meta text-muted">
+              <span className="text-eyebrow uppercase text-faint">Progress</span> {row.progress}
+            </p>
+          )}
           {row.answer === undefined ? null : "refusal" in row.answer ? (
             <p className="m-0 mt-1 text-meta text-muted">
               <span className="text-eyebrow uppercase text-faint">Refusal</span> {row.answer.refusal}

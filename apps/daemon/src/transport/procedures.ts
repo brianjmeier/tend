@@ -672,6 +672,9 @@ export const buildProcedures = (options: {
       options.sessions.boards.patch(input, callerOf(execution)),
     "requests.open": async (input, execution) =>
       options.sessions.requests.open(input, requestCallerOf(execution)),
+    "requests.progress": async (input, execution) => {
+      await options.sessions.requests.progress(input, requestCallerOf(execution))
+    },
     "requests.settle": async (input, execution) => {
       await options.sessions.requests.settle(input, requestCallerOf(execution))
     },

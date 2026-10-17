@@ -14,7 +14,7 @@ export type StationIo = {
 	readonly newId: () => string;
 	readonly workspaceStorage: WorkspaceStorage;
 	wait(ms: number, signal?: AbortSignal): Promise<void>;
-	commands(tend: ManagedCommandHost & Partial<Pick<Tend, "requests">>, defaults?: CommandDefaults): ManagedCommandRunner;
+	commands(tend: ManagedCommandHost & { requests?: Pick<Tend["requests"], "open" | "list" | "forget" | "settle"> }, defaults?: CommandDefaults): ManagedCommandRunner;
 };
 
 export const createStationIo = (ports: {

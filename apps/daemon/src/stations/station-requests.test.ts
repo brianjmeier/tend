@@ -19,6 +19,7 @@ import {
   REQUEST_MAX_PENDING_PER_RECEIVER,
   REQUEST_MAX_PENDING_PER_SENDER_TO_RECEIVER,
   REQUEST_MAX_STANDING_PER_SENDER,
+  REQUEST_PROGRESS_BY_RECEIVER_MESSAGE,
   REQUEST_SETTLED_BY_RECEIVER_MESSAGE,
   requestReceiverGoneRefusal,
   requestsAskedBy,
@@ -292,6 +293,47 @@ describe("settling a request", () => {
   test("a request that stands nowhere cannot be settled", async () => {
     const world = await openWorld()
     await expect(world.requests.settle({ id: "ghost", result: 1 }, WORKERS)).rejects.toThrow('No request "ghost" stands on this daemon.')
+  })
+})
+
+describe("a pending request's progress", () => {
+  test("the receiver's note reaches the sender on the pending outcome, replaced by the next and cleared by null", async () => {
+    const world = await openWorld()
+    const { id } = await world.requests.open({ to: "workers", kind: "delegate", input: {} }, BACKLOG)
+    await world.requests.progress({ id, note: "waiting for disk" }, WORKERS)
+    expect(requestsAskedBy(world.writer.current(), "backlog")[0]!.outcome).toEqual({ state: "pending", progress: "waiting for disk" })
+    await world.requests.progress({ id, note: "starting its database" }, { kind: "agent", sessionId: "sess-worker" })
+    expect(pendingRequestsFor(world.writer.current(), "workers")[0]!.outcome).toEqual({ state: "pending", progress: "starting its database" })
+    await world.requests.progress({ id, note: null }, WORKERS)
+    expect(requestsAskedBy(world.writer.current(), "backlog")[0]!.outcome).toEqual({ state: "pending" })
+  })
+
+  test("a changed note moves the receiver's and the sender's stations, and the same note moves nothing", async () => {
+    const world = await openWorld()
+    const { id } = await world.requests.open({ to: "workers", kind: "delegate", input: {} }, { kind: "agent", sessionId: "sess-planner" })
+    const revisionsOf = () => world.writer.current().stations.map((station) => [station.id, station.updatedRevision])
+    const opened = revisionsOf()
+    await world.requests.progress({ id, note: "waiting for disk" }, WORKERS)
+    const noted = world.writer.current().revision
+    expect(revisionsOf()).toEqual([["backlog", noted], ["workers", noted]])
+    expect(opened).not.toEqual(revisionsOf())
+    await world.requests.progress({ id, note: "waiting for disk" }, WORKERS)
+    expect(world.writer.current().revision).toBe(noted)
+  })
+
+  test("only the receiver or a session it holds writes a note, one line, and only while the request is pending", async () => {
+    const world = await openWorld()
+    const { id } = await world.requests.open({ to: "workers", kind: "delegate", input: {} }, BACKLOG)
+    const refusal = `${REQUEST_PROGRESS_BY_RECEIVER_MESSAGE} Request "${id}" is addressed to workers.`
+    await expect(world.requests.progress({ id, note: "mine" }, BACKLOG)).rejects.toThrow(refusal)
+    await expect(world.requests.progress({ id, note: "mine" }, { kind: "agent", sessionId: "sess-planner" })).rejects.toThrow(refusal)
+    await expect(world.requests.progress({ id, note: "mine" }, USER)).rejects.toThrow(refusal)
+    await expect(world.requests.progress({ id, note: "two\nlines" }, WORKERS)).rejects.toThrow(/one non-empty line/)
+    await expect(world.requests.progress({ id, note: "   " }, WORKERS)).rejects.toThrow(/one non-empty line/)
+    await expect(world.requests.progress({ id }, WORKERS)).rejects.toThrow()
+    await world.requests.settle({ id, result: 1 }, WORKERS)
+    await expect(world.requests.progress({ id, note: "late" }, WORKERS)).rejects.toThrow(`Request "${id}" is already settled; progress belongs to pending requests.`)
+    await expect(world.requests.progress({ id: "ghost", note: "x" }, WORKERS)).rejects.toThrow('No request "ghost" stands on this daemon.')
   })
 })
 

@@ -340,7 +340,7 @@ export type TendMessageAuthor =
   | { readonly kind: "station"; readonly stationId: string }
 
 export type TendRequestOutcome =
-  | { readonly state: "pending" }
+  | { readonly state: "pending"; readonly progress?: string }
   | { readonly state: "settled"; readonly result: unknown; readonly at: string; readonly by?: TendMessageAuthor }
   | { readonly state: "refused"; readonly refusal: string; readonly at: string; readonly by?: TendMessageAuthor }
 

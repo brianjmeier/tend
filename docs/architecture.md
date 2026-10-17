@@ -93,7 +93,7 @@ adapter can vary; they are not themselves a measure of depth.
   receiver reads one total order.
 - `apps/daemon/src/stations/station-requests.ts` — the one owner of that
   list, built by the session host beside mail on a child of its scope.
-  `open`, `settle` and `forget` are plain commits through the writer (each
+  `open`, `progress`, `settle` and `forget` are plain commits through the writer (each
   checks the scope's admission and refuses with the shutdown sentence once
   it closes); `list` reads the current document. The rules each applies —
   who may, every bound, every refusal's words — are
@@ -119,6 +119,11 @@ adapter can vary; they are not themselves a measure of depth.
   machine) is the person's hand; the rules in `request-rules.ts` let the person answer a
   request to any station, and a session only one addressed to the station
   that holds it.
+  While a request is pending, the station it is addressed to (or a session
+  it holds) sets or clears one line on it with `requests.progress({ id,
+  note })`; both sides read it as the pending outcome's `progress`. A note
+  that changes stamps the recency of the receiver and the sender's station,
+  so an open request panel reads the rows again.
 - `apps/daemon/src/state/state-document-version.ts` — the file's version and
   the migration ladder (CS-05). The persisted file wears two envelope keys
   the in-memory document never carries: `schemaVersion`

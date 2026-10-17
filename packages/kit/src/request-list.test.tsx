@@ -17,6 +17,7 @@ const ROWS: readonly RequestListRow[] = [
     age: "14m",
     state: "pending",
     input: { goal: "Ship the parser", refs: [{ kind: "ticket", id: "TEN-12" }] },
+    progress: "waiting for disk",
   },
   {
     id: "req-2",
@@ -44,6 +45,7 @@ describe("the request list", () => {
     expect(rows[2]!.textContent).toContain("No machine is free.")
     expect(rows[1]!.textContent).toContain("settled by Fix 41")
     expect(rows[2]!.textContent).not.toContain(" by ")
+    expect(rows.map((row) => row.querySelector("[data-request-progress]")?.textContent ?? null)).toEqual(["Progress waiting for disk", null, null])
   })
 
   test("arbitrary input and result lead with a bounded key summary; exact JSON opens on disclosure", () => {

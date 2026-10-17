@@ -163,13 +163,14 @@ export type DeleteArchivedAnswer = {
 
 export type MessageAddressee = { kind: "user" }
 
-/** Where a request stands. A request is answered once: settled with a
- *  result, or refused with one line saying why. `by` is who answered,
+/** Where a request stands. While pending, the addressed station may set or
+ *  clear one progress note. A request is answered once: settled with a result, or
+ *  refused with one line saying why. `by` is who answered,
  *  stamped from the credential: the receiver's own code, a session the
  *  receiver holds, or the person. It is absent only on the refusal Tend
  *  itself writes when the receiver leaves the daemon. */
 export type StationRequestOutcome =
-  | { state: "pending" }
+  | { state: "pending"; progress?: string }
   | { state: "settled"; result: unknown; at: string; by?: MessageAuthor }
   | { state: "refused"; refusal: string; at: string; by?: MessageAuthor }
 
@@ -213,6 +214,8 @@ export type RequestSettleInput = (
    *  request that is neither is refused. */
   stationId?: string
 }
+
+export type RequestProgressInput = { id: string; note: string | null }
 
 export type RequestForgetInput = { id: string }
 
@@ -1009,6 +1012,10 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  the call returns; the receiver finds it in `ctx.requests` on its next
      *  run, and the sender reads its outcome from `ctx.asked`. */
     open(input: RequestOpenInput): Promise<{ id: string }>
+    /** Verb: update or clear the progress note on a pending request
+     *  addressed to the station that holds this handle. The note is part of
+     *  its pending outcome and both sides can read it with `requests.list`. */
+    progress(input: RequestProgressInput): Promise<void>
     /** Verb: answer a pending request addressed to this station, once —
      *  with a result or with a refusal. The person may answer any. */
     settle(input: RequestSettleInput): Promise<void>

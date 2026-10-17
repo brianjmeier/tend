@@ -16,10 +16,12 @@ import {
   decodeRequestForget,
   decodeRequestList,
   decodeRequestOpen,
+  decodeRequestProgress,
   decodeRequestSettle,
   forgetRequest,
   openRequest,
   pendingFor,
+  progressRequest,
   readableRequests,
   settleRequest,
   sweptRequests,
@@ -32,6 +34,7 @@ export {
   REQUEST_MAX_PENDING_PER_RECEIVER,
   REQUEST_MAX_PENDING_PER_SENDER_TO_RECEIVER,
   REQUEST_MAX_STANDING_PER_SENDER,
+  REQUEST_PROGRESS_BY_RECEIVER_MESSAGE,
   REQUEST_SETTLED_BY_RECEIVER_MESSAGE,
   requestReceiverGoneRefusal,
   requestUnroutableMessage,
@@ -44,6 +47,7 @@ export type RequestWriteOptions = { assertLive?: () => void }
 
 export type StationRequests = {
   open(input: unknown, caller: Caller, options?: RequestWriteOptions): Promise<{ id: string }>
+  progress(input: unknown, caller: Caller, options?: RequestWriteOptions): Promise<void>
   settle(input: unknown, caller: Caller, options?: RequestWriteOptions): Promise<void>
   forget(input: unknown, caller: Caller, options?: RequestWriteOptions): Promise<void>
   list(input: unknown, caller: Caller): Promise<RequestListAnswer>
@@ -160,6 +164,12 @@ export const createStationRequests = (options: {
       settleRequest(document.requests, call, by, worldOf(document), stamp()))
   }
 
+  const progress: StationRequests["progress"] = async (input, caller, callOptions) => {
+    const call = decodeRequestProgress(input)
+    const by = requestAuthorOf(caller)
+    await commit(callOptions, (document) => progressRequest(document.requests, call, by, worldOf(document)))
+  }
+
   const forget: StationRequests["forget"] = async (input, caller, callOptions) => {
     const { id } = decodeRequestForget(input)
     const by = requestAuthorOf(caller)
@@ -174,5 +184,5 @@ export const createStationRequests = (options: {
     }
   }
 
-  return { open, settle, forget, list }
+  return { open, progress, settle, forget, list }
 }

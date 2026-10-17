@@ -19,6 +19,7 @@ import type { RideOut } from "../../../protocol/src/ride-out"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
+import { isRequestProgressNote } from "../../../tend/src/catalogue"
 import type {
   TendBoardViewerFace,
   TendArchiveListing,
@@ -231,7 +232,11 @@ const malformedRequests = (): never => {
 
 const decodeRequestOutcome = (value: unknown): TendRequestOutcome => {
   if (!isObject(value)) return malformedRequests()
-  if (value.state === "pending") return { state: "pending" }
+  if (value.state === "pending") {
+    if (value.progress === undefined) return { state: "pending" }
+    if (!isRequestProgressNote(value.progress)) return malformedRequests()
+    return { state: "pending", progress: value.progress }
+  }
   if (typeof value.at !== "string") return malformedRequests()
   const by = Object.hasOwn(value, "by") ? { by: decodeMessageAuthor(value.by, malformedRequests) } : {}
   if (value.state === "settled" && Object.hasOwn(value, "result")) return { state: "settled", result: value.result, at: value.at, ...by }

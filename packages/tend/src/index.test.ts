@@ -232,6 +232,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "stations.health",
     "stations.load",
     "requests.open",
+    "requests.progress",
     "requests.settle",
     "requests.forget",
     "requests.list",
@@ -258,14 +259,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is thirty-seven writes and twenty-one reads, each wearing its kind", () => {
+test("the catalogue is thirty-eight writes and twenty-one reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(37)
+  ).toHaveLength(38)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([
@@ -362,12 +363,18 @@ test("a request's kind is a label, its input and result are opaque, and a settle
   expect(() => decodeTendToolInput("requests.settle", { id: "r", result: 1, refusal: "No." })).toThrow("exactly one")
   expect(() => decodeTendToolInput("requests.settle", { id: "r", refusal: "one\ntwo" })).toThrow("A refusal is one line of at most 1000 characters.")
   expect(() => decodeTendToolInput("requests.settle", { id: "r", refusal: "x".repeat(1001) })).toThrow(/refusal/)
+  expect(decodeTendToolInput("requests.progress", { id: "r", note: "waiting for disk" })).toEqual({ id: "r", note: "waiting for disk" })
+  expect(decodeTendToolInput("requests.progress", { id: "r", note: null })).toEqual({ id: "r", note: null })
+  expect(() => decodeTendToolInput("requests.progress", { id: "r" })).toThrow(/note/)
+  expect(() => decodeTendToolInput("requests.progress", { id: "r", note: "one\ntwo" })).toThrow("A request progress note is one non-empty line of at most 1000 characters, or null to clear it.")
+  expect(() => decodeTendToolInput("requests.progress", { id: "r", note: "x".repeat(1001) })).toThrow(/note/)
 })
 
 test("agents hold every request verb and the read, with nothing implied away", () => {
   const entries = TEND_TOOL_DEFINITIONS.filter(({ name }) => name.startsWith("requests."))
   expect(entries.map((entry) => [entry.name, entry.kind, "agent" in entry ? entry.agent.omit : undefined])).toEqual([
     ["requests.open", "verb", []],
+    ["requests.progress", "verb", []],
     ["requests.settle", "verb", []],
     ["requests.forget", "verb", []],
     ["requests.list", "read", []],

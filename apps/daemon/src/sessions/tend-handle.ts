@@ -40,6 +40,7 @@ import type {
   RequestListAnswer,
   RequestListInput,
   RequestOpenInput,
+  RequestProgressInput,
   RequestSettleInput,
   SessionRelayInput,
   SessionSendAnswer,
@@ -132,6 +133,7 @@ export type SessionVerbs = {
     options?: { signal?: AbortSignal },
   ): Promise<SessionAwaitAnswer>
   openRequest(input: RequestOpenInput): Promise<{ id: string }>
+  progressRequest(input: RequestProgressInput): Promise<void>
   settleRequest(input: RequestSettleInput): Promise<void>
   forgetRequest(input: RequestForgetInput): Promise<void>
   listRequests(input?: RequestListInput): Promise<RequestListAnswer>
@@ -197,6 +199,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   messages: () => notBuilt("messages"),
   await: () => notBuilt("await"),
   openRequest: () => Promise.reject(new Error("The verb requests.open is not built yet.")),
+  progressRequest: () => Promise.reject(new Error("The verb requests.progress is not built yet.")),
   settleRequest: () => Promise.reject(new Error("The verb requests.settle is not built yet.")),
   forgetRequest: () => Promise.reject(new Error("The verb requests.forget is not built yet.")),
   listRequests: () => Promise.reject(new Error("The read requests.list is not built yet.")),
@@ -451,6 +454,10 @@ export const makeTendHandle = (options: {
       open: async (input) => {
         assertLive()
         return sessionVerbs.openRequest(input)
+      },
+      progress: async (input) => {
+        assertLive()
+        return sessionVerbs.progressRequest(input)
       },
       settle: async (input) => {
         assertLive()

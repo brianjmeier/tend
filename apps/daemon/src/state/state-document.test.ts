@@ -286,6 +286,18 @@ describe("decodeStateDocument", () => {
     )
   })
 
+  test("a pending request's progress note reads back as one line, and anything else is refused", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    raw.requests[0].outcome = { state: "pending", progress: "waiting for disk" }
+    expect(decodeStateDocument(raw).requests[0]!.outcome).toEqual({ state: "pending", progress: "waiting for disk" })
+    raw.requests[0].outcome = { state: "pending", progress: "two\nlines" }
+    expect(() => decodeStateDocument(raw)).toThrow(/requests\[0\]\.outcome\.progress must be one non-empty line/)
+    raw.requests[0].outcome = { state: "pending", progress: "" }
+    expect(() => decodeStateDocument(raw)).toThrow(/progress must be one non-empty line/)
+    raw.requests[0].outcome = { state: "pending", note: "x" }
+    expect(() => decodeStateDocument(raw)).toThrow(/note/)
+  })
+
   test("a stored subtitle is an optional string and never a rename instruction", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
     raw.stations[0].sessions[0].subtitle = null

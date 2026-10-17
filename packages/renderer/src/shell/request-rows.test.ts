@@ -34,6 +34,7 @@ describe("a station's request rows", () => {
         request({ id: "req-4", from: { kind: "station", stationId: "workers" }, to: "backlog", openedAt: isoAt(-2 * DAY), outcome: { state: "settled", result: [1, 2], at: isoAt(-1.5 * DAY), by: { kind: "agent", sessionId: "sess-1" } } }),
         request({ id: "req-5", from: { kind: "station", stationId: "workers" }, to: "gone", outcome: { state: "refused", refusal: "Station gone is no longer on this daemon.", at: isoAt(-1.5 * DAY) } }),
         request({ id: "req-6", from: { kind: "agent", sessionId: "sess-unknown" } }),
+        request({ id: "req-7", outcome: { state: "pending", progress: "waiting for disk" } }),
       ],
       "workers",
       names,
@@ -46,7 +47,10 @@ describe("a station's request rows", () => {
       ["to Backlog", "delegate", "2d", "settled"],
       ["to gone", "delegate", "14m", "refused"],
       ["from sess-unknown", "delegate", "14m", "pending"],
+      ["from Backlog", "delegate", "14m", "pending"],
     ])
+    expect(rows[6]!.progress).toBe("waiting for disk")
+    expect(rows[0]).not.toHaveProperty("progress")
     expect(rows[0]).not.toHaveProperty("answer")
     expect(rows[3]!.answeredBy).toBe("Planner")
     expect(rows[4]).not.toHaveProperty("answeredBy")

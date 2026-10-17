@@ -614,16 +614,17 @@ describe("the requests read (SDK-08)", () => {
     const calls: { name: string; body: unknown }[] = []
     const settled = { ...pending, id: "req-2", input: [1, "two"], outcome: { state: "settled", result: { anything: null }, at: "2026-09-23T10:05:00.000Z", by: { kind: "agent", sessionId: "sess-1" } } }
     const refused = { ...pending, id: "req-3", from: { kind: "user" }, outcome: { state: "refused", refusal: "No.", at: "2026-09-23T10:06:00.000Z" } }
+    const progressed = { ...pending, id: "req-4", outcome: { state: "pending", progress: "waiting for disk" } }
     const ports = wireVerbs(async (name, body) => {
       calls.push({ name, body })
-      return { requests: [pending, settled, refused] }
+      return { requests: [pending, settled, refused, progressed] }
     })
-    expect(await ports.listRequests("workers")).toEqual([pending, settled, refused] as never)
+    expect(await ports.listRequests("workers")).toEqual([pending, settled, refused, progressed] as never)
     expect(calls).toEqual([{ name: "requests.list", body: { stationId: "workers" } }])
   })
 
   test("refuses a malformed row rather than drawing it", async () => {
-    for (const bad of [{ ...pending, kind: 4 }, { ...pending, from: { kind: "robot" } }, { ...pending, outcome: { state: "settled", at: "x" } }, { ...pending, outcome: { state: "later" } }, { ...pending, outcome: { state: "refused", refusal: "No.", at: "x", by: { kind: "robot" } } }]) {
+    for (const bad of [{ ...pending, kind: 4 }, { ...pending, from: { kind: "robot" } }, { ...pending, outcome: { state: "settled", at: "x" } }, { ...pending, outcome: { state: "later" } }, { ...pending, outcome: { state: "pending", progress: "two\nlines" } }, { ...pending, outcome: { state: "pending", progress: 4 } }, { ...pending, outcome: { state: "refused", refusal: "No.", at: "x", by: { kind: "robot" } } }]) {
       await expect(wireVerbs(async () => ({ requests: [bad] })).listRequests("workers")).rejects.toThrow("The daemon answered a malformed request list.")
     }
     const { input: _input, ...noInput } = pending

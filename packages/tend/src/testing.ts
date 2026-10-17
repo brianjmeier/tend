@@ -34,6 +34,7 @@ import type {
   RequestListAnswer,
   RequestListInput,
   RequestOpenInput,
+  RequestProgressInput,
   RequestSettleInput,
   SessionRef,
   SessionIdentityAt,
@@ -49,10 +50,12 @@ import {
   decodeRequestForget,
   decodeRequestList,
   decodeRequestOpen,
+  decodeRequestProgress,
   decodeRequestSettle,
   forgetRequest,
   openRequest,
   pendingFor,
+  progressRequest,
   readableRequests,
   settleRequest,
   type RequestWorld,
@@ -474,6 +477,7 @@ export const conversationTestKit = (): ConversationTestKit => {
 /** `tend.requests`, as one station holds it. */
 export type TestRequestVerbs = {
   open(input: RequestOpenInput): Promise<{ id: string }>
+  progress(input: RequestProgressInput): Promise<void>
   settle(input: RequestSettleInput): Promise<void>
   forget(input: RequestForgetInput): Promise<void>
   list(input?: RequestListInput): Promise<RequestListAnswer>
@@ -519,6 +523,9 @@ export const requestTestKit = (options: {
       const id = call.id ?? `req-test-${++minted}`
       standing = openRequest(standing, { ...call, id }, author, world, (request) => request, now()) ?? standing
       return { id }
+    },
+    progress: async (input) => {
+      standing = progressRequest(standing, decodeRequestProgress(input), author, world) ?? standing
     },
     settle: async (input) => {
       standing = settleRequest(standing, decodeRequestSettle(input), author, world, now())

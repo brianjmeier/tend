@@ -78,6 +78,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     patchBoard: refuse,
     readBoard: refuse,
     openRequest: refuse,
+    progressRequest: refuse,
     settleRequest: refuse,
     forgetRequest: refuse,
     listRequests: refuse,

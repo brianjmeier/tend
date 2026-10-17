@@ -12,6 +12,7 @@ import {
   projectStation,
   requestCountsOf,
   sameVisibleStation,
+  type RequestRecord,
   type StationRecord,
   type StateDocument,
 } from "./state-document"
@@ -62,6 +63,24 @@ const deepFreeze = <T>(value: T): T => {
   return value
 }
 
+/** The stations that read a pending request whose progress note changed:
+ *  the one it is addressed to, and its sender — a station, or the station
+ *  holding the session that opened it. */
+const progressedStations = (previous: StateDocument, next: StateDocument): Set<string> => {
+  const before = new Map(previous.requests.map((request) => [request.id, request]))
+  const holderOf = new Map(next.stations.flatMap((station) => station.sessions.map((session) => [session.id, station.id] as const)))
+  const isProgressed = (request: RequestRecord): boolean => {
+    const standing = before.get(request.id)
+    return standing !== undefined && standing !== request && standing.outcome.state === "pending" && request.outcome.state === "pending"
+  }
+  const senderOf = ({ from }: RequestRecord): string | undefined => {
+    if (from.kind === "station") return from.stationId
+    if (from.kind === "agent") return holderOf.get(from.sessionId)
+    return undefined
+  }
+  return new Set(next.requests.filter(isProgressed).flatMap((request) => [request.to, senderOf(request)].filter((id) => id !== undefined)))
+}
+
 const stampUpdatedStations = (
   previous: StateDocument,
   next: StateDocument,
@@ -71,11 +90,12 @@ const stampUpdatedStations = (
   const requestsMoved = previous.requests !== next.requests
   const previousCounts = requestsMoved ? requestCountsOf(previous) : undefined
   const nextCounts = requestsMoved ? requestCountsOf(next) : undefined
+  const progressed = requestsMoved ? progressedStations(previous, next) : new Set<string>()
   const countsMoved = (stationId: string): boolean => {
     if (previousCounts === undefined || nextCounts === undefined) return false
     const before = previousCounts.get(stationId)
     const after = nextCounts.get(stationId)
-    return before?.waiting !== after?.waiting || before?.asked !== after?.asked
+    return before?.waiting !== after?.waiting || before?.asked !== after?.asked || progressed.has(stationId)
   }
   return next.stations.map((station) => {
     const standing = previousById.get(station.id)

@@ -3706,6 +3706,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       await: (input, awaitOptions) =>
         mail.await(input, { kind: "station", stationId }, awaitOptions),
       openRequest: (input) => requests.open(input, { kind: "station", stationId }, lease),
+      progressRequest: (input) => requests.progress(input, { kind: "station", stationId }, lease),
       settleRequest: (input) => requests.settle(input, { kind: "station", stationId }, lease),
       forgetRequest: (input) => requests.forget(input, { kind: "station", stationId }, lease),
       listRequests: (input) => requests.list(input ?? {}, { kind: "station", stationId }),

@@ -30,7 +30,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
@@ -1447,8 +1447,11 @@ const LINE_BREAK = /[\r\n\u0085\u2028\u2029]/
 const decodeRequestOutcome = (value: unknown, where: string): StationRequestOutcome => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   if (value.state === "pending") {
-    expectExactKeys(value, ["state"], where)
-    return { state: "pending" }
+    const hasProgress = Object.hasOwn(value, "progress")
+    expectExactKeys(value, hasProgress ? ["state", "progress"] : ["state"], where)
+    if (!hasProgress) return { state: "pending" }
+    if (!isRequestProgressNote(value.progress)) refuse(`${where}.progress must be one non-empty line of at most ${REQUEST_PROGRESS_MAX_LENGTH} characters`)
+    return { state: "pending", progress: value.progress }
   }
   const by = Object.hasOwn(value, "by") ? { by: decodeAuthor(value.by, `${where}.by`) } : {}
   if (value.state === "settled") {
