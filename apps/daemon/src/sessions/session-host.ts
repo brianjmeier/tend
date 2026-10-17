@@ -16,7 +16,7 @@ import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type S
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
-import { createMailDelivery, type HandedMail, type MailDelivery } from "./mail-delivery"
+import { createMailDelivery, MAIL_READY, type HandedMail, type MailDelivery, type MailReadiness } from "./mail-delivery"
 import {
   createSessionBoards,
   linkShapeInDocument,
@@ -692,6 +692,12 @@ export const createSessionHost = (options: {
     heard: (id, through) => mailDelivery.heard(id, through),
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
+  const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
+    if (session.run?.kind !== "conversation") return MAIL_READY
+    if (conversationCustody === undefined) return { kind: "booting" }
+    if (session.alive || !isConfiguredAgentLaunch(session.launch) || programAtHand(stationId, session.run.program).program !== undefined) return MAIL_READY
+    return { kind: "waits", reason: `The program "${session.run.program}" for "${session.id}": configured program unavailable; the mail waits until its station hosts it.` }
+  }
   const mailDelivery = createMailDelivery({
     scope,
     writer,
@@ -699,8 +705,7 @@ export const createSessionHost = (options: {
     timers,
     report,
     port: {
-      isReadyFor: (session) => session.run?.kind !== "conversation" || (conversationCustody !== undefined &&
-        (session.alive || programAtHand(requireSession(session.id).stationId, session.run.program).program !== undefined)),
+      readinessOf: (stationId, session) => mailReadinessOf(stationId, session),
       revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }, "automatic"),
       deliverMail: (id, message, delivery, when) => conversationsOr().deliverMail(id, message, delivery, when),
     },

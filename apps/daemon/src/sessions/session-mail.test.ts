@@ -22,7 +22,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createSessionHost, type HostingPort, type SessionHost } from "./session-host"
-import { createMailDelivery, MAIL_WAKE_TRIES } from "./mail-delivery"
+import { createMailDelivery, MAIL_READY, MAIL_WAKE_TRIES } from "./mail-delivery"
 import {
   createSessionMail,
   MAIL_SHUTDOWN_MESSAGE,
@@ -431,8 +431,9 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(spoken[0]!.message).toContain("from the user")
   })
 
-  test("mail waits for a resting conversation's program to be hosted, then wakes it, with the daemon's release standing until then", async () => {
-    const world = await openWorld()
+  test("mail waits for a resting configured conversation's program to be hosted, saying so once, then wakes it, with the daemon's release standing until then", async () => {
+    const reported: string[] = []
+    const world = await openWorld(reported)
     const id = await spawn(world)
     world.living.clear()
     await world.host.pollOnce()
@@ -441,9 +442,11 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       ...document,
       stations: document.stations.map((station) => ({
         ...station,
-        sessions: station.sessions.map((session) => session.id === id
-          ? mapConversationRun(session, (run) => ({ ...run, rest: { kind: "released" as const } }))
-          : session),
+        sessions: station.sessions.map((session) => {
+          if (session.id !== id || session.run?.kind !== "conversation") return session
+          const { sessionFile: _file, ...run } = session.run
+          return { ...session, launch: { kind: "configured-agent" as const }, run: { ...run, stateDir: `/state/conversations/${id}`, rest: { kind: "released" as const } } }
+        }),
       })),
     }))
     let hosted: readonly { id: string }[] = []
@@ -465,6 +468,15 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const resting = sessionRecord(world, id)!
     expect(resting.alive).toBe(false)
     expect(resting.run?.kind === "conversation" && resting.run.rest.kind).toBe("released")
+    for (const title of ["one", "two"]) {
+      await world.writer.write((document) => ({
+        ...document,
+        stations: document.stations.map((station) => station.id === "workers" ? { ...station, title } : station),
+      }))
+      await world.host.mailDelivery.settled()
+    }
+    expect(wakes).toEqual([])
+    expect(reported.filter((line) => line.includes(`mail could not be delivered to "${id}"`) && line.includes("configured program unavailable"))).toHaveLength(1)
 
     hosted = [{ id: "pi" }]
     await world.writer.write((document) => ({
@@ -476,6 +488,26 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(wakes).toEqual([id])
     expect(spoken).toHaveLength(1)
     expect(spoken[0]).toContain("the brief")
+  })
+
+  test("mail wakes a resting raw-launch conversation with no program hosted, as its revive needs none", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    world.living.clear()
+    await world.host.pollOnce()
+    await becomeConversation(world, id, { status: "exited", revision: 0 }, false)
+    world.host.wireHosting({ ...hostingWith(() => []), agentPrograms: () => [] })
+    const wakes: string[] = []
+    const spoken: string[] = []
+    world.host.wireConversations({
+      revive: async (recipientId: string) => { wakes.push(recipientId) },
+      deliverMail: async (_recipientId: string, message: string) => { spoken.push(message) },
+    } as never)
+
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "the brief" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(wakes).toEqual([id])
+    expect(spoken).toHaveLength(1)
   })
 
   test("mail to a conversation that never stopped is spoken into it", async () => {
@@ -745,7 +777,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       machineId: sessionRecord(world, id)!.machine,
       timers: fakeTimers().timers,
       port: {
-        isReadyFor: () => true,
+        readinessOf: () => MAIL_READY,
         revive: async () => {},
         deliverMail: async (_id, message) => {
           afterRestart.push(message)
@@ -778,7 +810,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       machineId: sessionRecord(world, id)!.machine,
       timers: fakeTimers().timers,
       port: {
-        isReadyFor: () => true,
+        readinessOf: () => MAIL_READY,
         revive: async () => {},
         deliverMail: async (_id, message) => {
           afterRestart.push(message)

@@ -6,7 +6,7 @@ import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { createSessionBoards, unlinkSessionInDocument } from "../sessions/session-boards"
 import { STATION_CLOSURE } from "../sessions/session-mail"
-import { createMailDelivery } from "../sessions/mail-delivery"
+import { createMailDelivery, MAIL_READY } from "../sessions/mail-delivery"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { buildProcedures } from "../transport/procedures"
@@ -10222,7 +10222,7 @@ describe("releasing idle conversations", () => {
       machineId: recordOf(writer, id)!.machine,
       timers: clock.timers,
       port: {
-        isReadyFor: () => true,
+        readinessOf: () => MAIL_READY,
         revive: (recipient) => host.revive(recipient, { by: "automatic", then: "continue", program: target }),
         deliverMail: (recipient, message, how, when) => host.deliverMail(recipient, message, how, when),
       },

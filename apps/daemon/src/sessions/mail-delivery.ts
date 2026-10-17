@@ -24,8 +24,15 @@ import { mailDeliveryText, type MailHeader, type HeaderSender, type MailVia, typ
 
 export type HandedMail = { readonly spoken: Promise<void> }
 
+export type MailReadiness =
+  | { readonly kind: "ready" }
+  | { readonly kind: "booting" }
+  | { readonly kind: "waits"; readonly reason: string }
+
+export const MAIL_READY: MailReadiness = { kind: "ready" }
+
 export type MailDeliveryPort = {
-  isReadyFor(session: SessionRecord): boolean
+  readinessOf(stationId: string, session: SessionRecord): MailReadiness
   revive(id: string): Promise<void>
   deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
 }
@@ -97,6 +104,14 @@ type Batch = { readonly through: number; isSpoken: boolean }
 const restsOnFailedStart = (session: SessionRecord): boolean =>
   !session.alive && session.run?.kind === "conversation" && session.run.rest.kind === "failed-start"
 
+const heldIn = (document: StateDocument, id: string): { readonly stationId: string; readonly session: SessionRecord } | undefined => {
+  for (const station of document.stations) {
+    const session = station.sessions.find((candidate) => candidate.id === id)
+    if (session !== undefined) return { stationId: station.id, session }
+  }
+  return undefined
+}
+
 const withSpoken = (document: StateDocument, id: string, spoken: number): StateDocument => ({
   ...document,
   stations: document.stations.map((station) => ({
@@ -126,6 +141,7 @@ export const createMailDelivery = (options: {
   const failedWakes = new Map<string, number>()
   const wakeTimers = new Map<string, unknown>()
   const wakeDue = new Set<string>()
+  const waitsSaid = new Map<string, string>()
   scope.own(() => {
     for (const timer of wakeTimers.values()) timers.clearTimeout(timer)
     wakeTimers.clear()
@@ -134,8 +150,19 @@ export const createMailDelivery = (options: {
   const mine = (session: SessionRecord): boolean =>
     session.machine === machineId
 
-  const isReadyFor = (session: SessionRecord): boolean =>
-    port.isReadyFor(session) && (!restsOnFailedStart(session) || wakeDue.has(session.id))
+  const isReadyFor = (stationId: string, session: SessionRecord): boolean => {
+    const readiness = port.readinessOf(stationId, session)
+    if (readiness.kind === "ready") {
+      waitsSaid.delete(session.id)
+      return !restsOnFailedStart(session) || wakeDue.has(session.id)
+    }
+    if (readiness.kind === "booting") return false
+    if (waitsSaid.get(session.id) !== readiness.reason) {
+      waitsSaid.set(session.id, readiness.reason)
+      report(`[tend] mail could not be delivered to "${session.id}": ${readiness.reason}`)
+    }
+    return false
+  }
 
   const forgetWakes = (id: string): void => {
     const timer = wakeTimers.get(id)
@@ -211,8 +238,9 @@ export const createMailDelivery = (options: {
   }
 
   const deliver = async (id: string): Promise<boolean> => {
-    const session = findLive(writer.current(), id)
-    if (session === undefined || !mine(session) || !isReadyFor(session)) return false
+    const held = heldIn(writer.current(), id)
+    if (held === undefined || !mine(held.session) || !isReadyFor(held.stationId, held.session)) return false
+    const { session } = held
     const mailbox = session.mail
     if (mailbox === undefined) return false
     const watermark = handed.get(id) ?? mailbox.spoken
@@ -272,16 +300,18 @@ export const createMailDelivery = (options: {
 
   let unsubscribe = () => {}
   scope.own(() => unsubscribe())
-  const isOwed = (session: SessionRecord): boolean =>
+  const isOwed = (stationId: string, session: SessionRecord): boolean =>
     (session.mail?.revision ?? 0) > (handed.get(session.id) ?? 0) &&
     refused.get(session.id) !== session &&
-    isReadyFor(session)
+    isReadyFor(stationId, session)
   const look = (document: StateDocument): void => {
     const onTheBoard = new Set<string>()
-    for (const session of document.stations.flatMap((station) => station.sessions).filter(mine)) {
-      onTheBoard.add(session.id)
-      if (session.alive && !running.has(session.id)) forgetWakes(session.id)
-      if (isOwed(session)) schedule(session.id)
+    for (const station of document.stations) {
+      for (const session of station.sessions.filter(mine)) {
+        onTheBoard.add(session.id)
+        if (session.alive && !running.has(session.id)) forgetWakes(session.id)
+        if (isOwed(station.id, session)) schedule(session.id)
+      }
     }
     let departed: string[] | undefined
     for (const id of handed.keys()) {
@@ -296,6 +326,7 @@ export const createMailDelivery = (options: {
       refused.delete(id)
       spokenThrough.delete(id)
       unspoken.delete(id)
+      waitsSaid.delete(id)
       forgetWakes(id)
     }
   }
