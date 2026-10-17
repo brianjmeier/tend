@@ -1,25 +1,25 @@
 import { describe, expect, test } from "bun:test";
 
-import { NO_PROJECTS, projectIndexOf } from "./lib/projects";
+import { NO_PROJECTS, projectIndexOf, ticketKeysAmong } from "./lib/projects";
 import type { Items } from "./lib/item-shapes";
 import { workerTicketOf, workersFiled } from "./worker-filing";
 
-const PREFIXES = ["THE"];
+const KEYS = ticketKeysAmong(["THE"]);
 const onBranch = (branch: string) => ({ mode: "isolated" as const, cwd: "/clones/x", repository: "tend", branch });
 
 describe("workerTicketOf", () => {
 	test("a Backlog-born builder files by its launch ref, though its branch is the default one", () => {
-		expect(workerTicketOf(PREFIXES, { launchTicket: "THE-1", workspace: onBranch("main"), goal: "Build ticket THE-1" })).toBe("THE-1");
+		expect(workerTicketOf(KEYS, { launchTicket: "THE-1", workspace: onBranch("main"), goal: "Build ticket THE-1" })).toBe("THE-1");
 	});
 	test("a clone on a ticket branch files by its branch, over what the namer read", () => {
-		expect(workerTicketOf(PREFIXES, { workspace: onBranch("brian/the-4932-shared-inbox"), ticket: "THE-12", goal: "Shared inbox" })).toBe("THE-4932");
+		expect(workerTicketOf(KEYS, { workspace: onBranch("brian/the-4932-shared-inbox"), ticket: "THE-12", goal: "Shared inbox" })).toBe("THE-4932");
 	});
 	test("with refs and branch silent the namer's ticket stands, and only then the goal", () => {
-		expect(workerTicketOf(PREFIXES, { workspace: onBranch("main"), ticket: "THE-12", goal: "Fix THE-80" })).toBe("THE-12");
-		expect(workerTicketOf(PREFIXES, { workspace: { mode: "conversation" }, goal: "Fix THE-80 today" })).toBe("THE-80");
+		expect(workerTicketOf(KEYS, { workspace: onBranch("main"), ticket: "THE-12", goal: "Fix THE-80" })).toBe("THE-12");
+		expect(workerTicketOf(KEYS, { workspace: { mode: "conversation" }, goal: "Fix THE-80 today" })).toBe("THE-80");
 	});
 	test("without a known prefix nothing in the branch or goal is a ticket", () => {
-		expect(workerTicketOf([], { workspace: onBranch("brian/the-4932-x"), goal: "Bump UTF-8 handling for GPT-5" })).toBeNull();
+		expect(workerTicketOf(ticketKeysAmong([]), { workspace: onBranch("brian/the-4932-x"), goal: "Bump UTF-8 handling for GPT-5" })).toBeNull();
 	});
 });
 

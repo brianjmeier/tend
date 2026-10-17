@@ -209,7 +209,7 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   updates through its source drops every held list. An
   agent granted them reads only a project whose ref it carries, as
   `sessions.peers` would let it, or the project it leads.
-  `projectDeskOf` turns a read into the desk: open tickets, then closed ones
+  `deskModelOf` turns a read into the desk: open tickets, then closed ones
   (folded under a press, read when it unfolds and then counted, their titles muted), each in Linear's manual order
   (`sortOrder`, lowest first), with Linear's status (a closed one's own
   state: Done, Canceled), priority and cycle and the live work on it (filed by `onTickets`;

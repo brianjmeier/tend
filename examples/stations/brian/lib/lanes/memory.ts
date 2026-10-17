@@ -3,6 +3,7 @@ import type { TurnEnd } from "tend"
 
 import { decodeLedger, type Ledger } from "../rules-engine"
 import type { Said } from "./lane"
+import { isSameRef } from "../same-ref"
 
 export type Stamp = string
 export type Key = string | number
@@ -100,7 +101,6 @@ export const without = <L extends string, V>(record: Partial<Record<L, V>>, lane
   const { [lane]: _, ...rest } = record
   return rest as Partial<Record<L, V>>
 }
-export const isSameRef = (a: Ref, b: Ref) => a.kind === b.kind && a.id === b.id
 const withRefs = (standing: Ref[], added: Ref[] = []): Ref[] => [...standing.filter((ref) => !added.some((next) => isSameRef(ref, next))), ...added]
 const withSession = <L extends string>(sessions: Partial<Record<L, Session>>, lane: L, session: Session | null): Partial<Record<L, Session>> =>
   session === null ? without(sessions, lane) : { ...sessions, [lane]: session }

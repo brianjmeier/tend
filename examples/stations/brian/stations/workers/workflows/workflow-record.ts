@@ -6,6 +6,7 @@ import { isRecord, omit, opt } from "../lib/decode";
 import { loadDurableFile, saveDurableFile, type DurableFileLoad } from "../lib/durable-file";
 import { quietly } from "../lib/errors";
 import { sessionDirectoryName, stateRoot } from "../lib/private-state";
+import { inTurnsPerOwner } from "../lib/turns-per-owner";
 import { ROOT, unreachable } from "./workflow-graph";
 
 export type ArtefactKind = "text" | "file" | "files";
@@ -350,17 +351,6 @@ const decodeRecord = (path: string) => (value: unknown): Decoded => {
 const loadRecord = (path: string): Promise<DurableFileLoad<Decoded>> => loadDurableFile<Decoded>(path, { decode: decodeRecord(path), missing: () => ({ kind: "missing" }) });
 
 const isRetired = (loaded: DurableFileLoad<Decoded>): boolean => loaded.ok && loaded.value.kind === "retired";
-
-export const inTurnsPerOwner = () => {
-	const locks = new Map<string, Promise<unknown>>();
-	return <R>(owner: string, operation: () => Promise<R>): Promise<R> => {
-		const next = (locks.get(owner) ?? Promise.resolve()).then(operation, operation);
-		const settled = next.then(() => undefined, () => undefined);
-		locks.set(owner, settled);
-		void settled.then(() => { if (locks.get(owner) === settled) locks.delete(owner); });
-		return next;
-	};
-};
 
 export type WorkflowRecords = ReturnType<typeof workflowRecords>;
 

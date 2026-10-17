@@ -1,7 +1,7 @@
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
-import { builtTicketsOf, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
+import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
@@ -343,7 +343,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const refsOf = (pr: PullRequest): Ref[] => {
     const ticket = prWornTicketOf(filing, pr.gh)
-    const own = [{ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url }]
+    const own = [{ kind: PR_REF_KIND, id: `#${pr.gh.number}`, url: pr.gh.url }]
     return ticket === null ? own : wornOnTicket(own, ticket, filing.index, outer.backlogStation)
   }
   const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })

@@ -4,7 +4,7 @@ import type { ContextMenuAction, StationPresenter, StationSearchRow, StationSear
 import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, SwitchName, WornRef } from "./memory"
 import { navigationOf, type NavigationRow, type NavigationRowSeed } from "./lib/inbox"
-import { projectDeskOf, type Project } from "./lib/projects"
+import { PR_REF_KIND, projectDeskOf, type Project } from "./lib/projects"
 import { attentionOf, countOf, flatten, inboxOfPage, nodesOf, pageOf, type Node } from "./page"
 import { OPEN_STATUSES, type Priority, type Status } from "./sources/contract"
 import type { DeskFacts, Plate, Press, Row } from "./view"
@@ -84,7 +84,7 @@ export const ageOf = (hours: number | null | undefined): string | undefined => {
   return `${Math.max(1, Math.round(hours / 24))}d`
 }
 
-export const prRefOf = (row: Pick<Row, "refs">): Ref | null => row.refs.find((ref) => ref.kind === "pr") ?? null
+export const prRefOf = (row: Pick<Row, "refs">): Ref | null => row.refs.find((ref) => ref.kind === PR_REF_KIND) ?? null
 
 export const leadWordOf = (row: Pick<Row, "press" | "status" | "refs">): string | null => {
   if (row.press !== null) return PRESS_LABEL[row.press]

@@ -2,7 +2,7 @@
 import { askOnTicket, waitOnTicket } from "./asks"
 import { choicesOf, clauseDrawn, type Filters } from "./filters"
 import { wordsOf, type Ask } from "./lib/asks"
-import { isSameRef } from "./lib/lanes/memory"
+import { isSameRef } from "./lib/same-ref"
 import type { WornRef } from "./memory"
 import { projectFiled, projectIndexOfTickets, projectsNamed } from "./lib/projects"
 import type { BacklogDrawLike, DrawnRow } from "./presentation"

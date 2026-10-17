@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
-import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectLeadOf, projectLeadRefsOf, projectLedBy, projectOfSession, projectRefOf, projectsNamed, refsOnTicket, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
+import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectLeadOf, projectLeadRefsOf, projectLedBy, projectIn, projectOfSession, projectsNamed, refsOnTicket, ticketKeysAmong, ticketProjectRef, ticketRefOf, wearingProject, type ProjectIndex } from "./index";
 import { BY_TICKET_REF, stampFailuresTraced, stampTickets, type Worn } from "./stamp";
 import { leadRefOf } from "../lead-ref";
 import type { SessionRef } from "tend";
@@ -21,25 +21,26 @@ const indexed: Items = {
 
 const NAMER = { id: "p-namer", name: "Worker namer" };
 const INBOX = { id: "p-inbox", name: "Inbox" };
+const refFor = (index: ProjectIndex, ticket: string, backlog: string) => ticketProjectRef(projectIn(index, ticket), backlog);
 
-describe("ticketKeyOf", () => {
+describe("ticketKeysAmong", () => {
 	test("matches only the index's prefixes", () => {
-		expect(ticketKeyOf(["THE"], "Bump UTF-8 handling", "Use GPT-5 for SHA-256 checks")).toBeNull();
-		expect(ticketKeyOf(["THE"], "the UTF-8 branch", "gpt-5", "sha-256")).toBeNull();
+		expect(ticketKeysAmong(["THE"])("Bump UTF-8 handling", "Use GPT-5 for SHA-256 checks")).toBeNull();
+		expect(ticketKeysAmong(["THE"])("the UTF-8 branch", "gpt-5", "sha-256")).toBeNull();
 	});
 
 	test("finds a Linear branch's key, upper-cased", () => {
-		expect(ticketKeyOf(["THE"], "brian/the-4932-namer-finds-the-ticket")).toBe("THE-4932");
-		expect(ticketKeyOf(["the"], "the-4932")).toBe("THE-4932");
+		expect(ticketKeysAmong(["THE"])("brian/the-4932-namer-finds-the-ticket")).toBe("THE-4932");
+		expect(ticketKeysAmong(["the"])("the-4932")).toBe("THE-4932");
 	});
 
 	test("takes the first text that names a ticket", () => {
-		expect(ticketKeyOf(["THE"], null, "main", undefined, "THE-12 Namer finds the ticket", "THE-13")).toBe("THE-12");
+		expect(ticketKeysAmong(["THE"])(null, "main", undefined, "THE-12 Namer finds the ticket", "THE-13")).toBe("THE-12");
 	});
 
 	test("no prefixes, no match", () => {
-		expect(ticketKeyOf([], "brian/the-4932-namer", "THE-4932")).toBeNull();
-		expect(ticketKeyOf([" "], "THE-4932")).toBeNull();
+		expect(ticketKeysAmong([])("brian/the-4932-namer", "THE-4932")).toBeNull();
+		expect(ticketKeysAmong([" "])("THE-4932")).toBeNull();
 	});
 });
 
@@ -76,7 +77,7 @@ describe("projectIndexOf", () => {
 	test("nothing published is no projects", () => {
 		const index = projectIndexOf(NO_ITEMS);
 		expect(index.prefixes).toEqual([]);
-		expect(ticketKeyOf(index.prefixes, "brian/the-1-scope")).toBeNull();
+		expect(index.ticketKeyOf("brian/the-1-scope")).toBeNull();
 	});
 });
 
@@ -106,19 +107,19 @@ describe("builtTicketsOf", () => {
 	});
 });
 
-describe("projectRefOf", () => {
+describe("ticketProjectRef", () => {
 	test("a ticket the index knows names its project and opens the project's desk on Backlog", () => {
-		expect(projectRefOf(projectIndexOf(indexed), "the-3", "backlog-brian")).toEqual({ kind: "project", id: "p-inbox", target: { station: "backlog-brian", desk: "project:p-inbox" } });
+		expect(refFor(projectIndexOf(indexed), "the-3", "backlog-brian")).toEqual({ kind: "project", id: "p-inbox", target: { station: "backlog-brian", desk: "project:p-inbox" } });
 	});
 
 	test("a ticket in no project, or one the index does not know, has no project ref", () => {
-		expect(projectRefOf(projectIndexOf(indexed), "THE-5", "backlog")).toBeNull();
-		expect(projectRefOf(projectIndexOf(indexed), "THE-99", "backlog")).toBeNull();
-		expect(projectRefOf(NO_PROJECTS, "THE-1", "backlog")).toBeNull();
+		expect(refFor(projectIndexOf(indexed), "THE-5", "backlog")).toBeNull();
+		expect(refFor(projectIndexOf(indexed), "THE-99", "backlog")).toBeNull();
+		expect(refFor(NO_PROJECTS, "THE-1", "backlog")).toBeNull();
 	});
 
 	test("a session wearing the ref reads it back as it wears it", () => {
-		const ref = projectRefOf(projectIndexOf(indexed), "THE-1", "backlog")!;
+		const ref = refFor(projectIndexOf(indexed), "THE-1", "backlog")!;
 		expect(projectOfSession([{ kind: "ticket", id: "THE-1" }, ref])).toEqual(ref);
 		expect(projectOfSession([{ kind: "ticket", id: "THE-1" }])).toBeNull();
 	});
@@ -139,7 +140,7 @@ describe("refsOnTicket", () => {
 
 describe("wearingProject", () => {
 	const index = projectIndexOf(indexed);
-	const inbox: { kind: string; id: string } = projectRefOf(index, "THE-3", "backlog")!;
+	const inbox: { kind: string; id: string } = refFor(index, "THE-3", "backlog")!;
 	const ticket = { kind: "ticket", id: "THE-3" };
 
 	test("adds the project once, after what the session wears", () => {
@@ -150,7 +151,7 @@ describe("wearingProject", () => {
 
 	test("no project, nothing added; a second project joins the first", () => {
 		expect(wearingProject([ticket], null)).toEqual([ticket]);
-		const namer = projectRefOf(index, "THE-1", "backlog")!;
+		const namer = refFor(index, "THE-1", "backlog")!;
 		expect(wearingProject([ticket, namer], inbox)).toEqual([ticket, namer, inbox]);
 	});
 
@@ -411,7 +412,7 @@ describe("projectOfDesk", () => {
 describe("projectDeskTarget", () => {
 	test("names Backlog's desk for the project on the Backlog station given, the desk a project ref opens", () => {
 		expect(projectDeskTarget(NAMER, "backlog-2")).toEqual({ station: "backlog-2", desk: "project:p-namer" });
-		expect(projectRefOf(projectIndexOfTickets([NAMER], [["THE-1", NAMER]]), "THE-1", "backlog-2")?.target).toEqual(projectDeskTarget(NAMER, "backlog-2"));
+		expect(refFor(projectIndexOfTickets([NAMER], [["THE-1", NAMER]]), "THE-1", "backlog-2")?.target).toEqual(projectDeskTarget(NAMER, "backlog-2"));
 	});
 });
 

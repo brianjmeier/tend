@@ -1,3 +1,4 @@
+import type { DotState } from "tend/kit";
 
 export type RowLife =
 	"working" | "stopping" | "settled" | "queued" | "needs" | "returned" | "resting" | "gone" | "broken";
@@ -37,4 +38,12 @@ export const sessionLife = (session: LifeSession | undefined): RowLife => {
 	if (conversation.status === "exited") return "resting";
 	if (conversation.status === "failed") return "broken";
 	return "settled";
+};
+
+export type Standing = { readonly dot: DotState; readonly word: string };
+
+/** A session's dot and word, read the same wherever a station shows it. */
+export const sessionStanding = (session: LifeSession): Standing => {
+	const life = sessionLife(session);
+	return { dot: life, word: isWaitingForMemory(session) ? WAITING_FOR_MEMORY : ROW_WORD[life] };
 };

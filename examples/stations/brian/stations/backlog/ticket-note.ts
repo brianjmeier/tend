@@ -11,7 +11,6 @@ import { TicketNotFound, type Ticket } from "./sources/contract"
 
 export const TICKET_NOTE = "ticket-note"
 
-/** The session a note came from, when the request says. */
 export type NoteSender = { kind: "session"; sessionId: string } | { kind: "unknown" }
 
 export type TicketNote = { ticket: string; from: string; body: string; sender: NoteSender }
@@ -33,7 +32,6 @@ export type Mailing = "sent" | "refused" | "unsteerable"
 export type NoteWorld = {
   source: string
   holders: (ticket: string) => Promise<readonly SessionPeer[]>
-  /** The callsign of the session `sessionId`, as the sessions Backlog reaches name it. */
   callsignOf: (sessionId: string) => Promise<string | null>
   projectOf: (callsign: string) => Promise<string | null>
   read: (ticket: string) => Promise<Ticket>
@@ -48,7 +46,7 @@ export type NoteWorld = {
 
 const isWords = (value: unknown): value is string => isString(value) && value.trim() !== ""
 
-export const ticketKeyOf = (ticket: string): string => ticket.trim().toUpperCase()
+export const normalTicketKey = (ticket: string): string => ticket.trim().toUpperCase()
 
 const SHAPELESS = "A ticket-note carries the ticket, who it is from, and the note."
 const UNNAMED = "Backlog cannot name the session that opened this note; leave it with Backlog's ticketNote action, which names you."
@@ -77,7 +75,7 @@ const noteOf = async (world: NoteWorld, request: Pick<StationRequest, "input" | 
   const { input } = request
   if (!isRecord(input) || !isWords(input.ticket) || !isWords(input.body)) return { kind: "refused", why: SHAPELESS }
   const opener = openerOf(input, request.from, me)
-  const asked = { ticket: ticketKeyOf(input.ticket), body: input.body }
+  const asked = { ticket: normalTicketKey(input.ticket), body: input.body }
   if (opener.kind === "refused") return opener
   if (opener.kind === "named") return { kind: "note", note: { ...asked, from: opener.from, sender: opener.sender } }
   const callsign = await world.callsignOf(opener.sessionId)
@@ -110,18 +108,7 @@ type Holders = { live: readonly Holder[]; gone: readonly Holder[] }
 
 type SenderState = "stands" | "gone" | "unknown"
 
-/** Whom Backlog tells that a note became a comment: the sender while it
- *  stands, or nobody. */
-type Telling = { kind: "sender"; sessionId: string } | { kind: "nobody" }
-
-const tellingOf = (sender: NoteSender, state: SenderState): Telling =>
-  sender.kind === "session" && state === "stands" ? { kind: "sender", sessionId: sender.sessionId } : { kind: "nobody" }
-
 const toldOf = (note: TicketNote) => `Your note became a comment on ${note.ticket} in Linear: no session holding the ticket heard it, so whoever Brian starts on it will read it there.`
-
-const tell = async (world: NoteWorld, telling: Telling, note: TicketNote, id: string): Promise<void> => {
-  if (telling.kind === "sender") await world.tell(telling.sessionId, toldOf(note), `${id}-commented`)
-}
 
 type Facts = Holders & { id: string; note: TicketNote; source: string; read: Read }
 
@@ -204,8 +191,7 @@ const senderStateOf = async (world: NoteWorld, sender: NoteSender): Promise<Send
 const factsOf = async (world: NoteWorld, id: string, note: TicketNote, unreachable: Unreachable): Promise<Facts> => {
   const seen = await holdersOf(world, id, note, unreachable)
   if (!isReadNeeded(seen)) return { id, note, source: world.source, ...seen, read: UNASKED }
-  const read = await readOf(world, note.ticket)
-  return { id, note, source: world.source, ...(await holdersOf(world, id, note, unreachable)), read }
+  return { id, note, source: world.source, ...seen, read: await readOf(world, note.ticket) }
 }
 
 const signerOf = async (world: NoteWorld, note: TicketNote, sender: SenderState): Promise<Signer> =>
@@ -257,7 +243,7 @@ const run = async (world: NoteWorld, f: Facts, step: Exclude<Step, { kind: "mail
       }
       const sender = await senderStateOf(world, note.sender)
       await world.comment(step.ticket.id, commentOf(id, note, await signerOf(world, note, sender)))
-      await tell(world, tellingOf(note.sender, sender), note, id)
+      if (note.sender.kind === "session" && sender === "stands") await world.tell(note.sender.sessionId, toldOf(note), `${id}-commented`)
       return { kind: "answered", answer: { result: { outcome: "commented", ticket: note.ticket } } }
     }
   }

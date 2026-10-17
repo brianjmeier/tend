@@ -5,7 +5,8 @@ import { BOARD_MAX_OPS_PER_PATCH, readWholeBoard } from "tend/kit";
 
 import { messageOf } from "../lib/errors";
 import { frameShapeId, frameSideShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
-import { inTurnsPerOwner, UNDRAWN, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
+import { inTurnsPerOwner } from "../lib/turns-per-owner";
+import { UNDRAWN, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
 
 type Board = Awaited<ReturnType<typeof readWholeBoard>>;
 

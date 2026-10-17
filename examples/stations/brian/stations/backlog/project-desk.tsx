@@ -1,10 +1,12 @@
+import type { SessionMailEnd } from "tend";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ageOf, Banner, Chip, cx, type DeskProps, EmptyState, FoldedTurn, Icon, IconButton, Link, Loader, MarkdownPreview, Press, StateWord, useNow, useScreen, useStationView, useTimers } from "tend/kit";
+import { ageOf, Banner, Chip, cx, type DeskProps, EmptyState, FoldedTurn, Icon, IconButton, Link, Loader, MarkdownPreview, Press, sendsOnEnter, StateWord, useNow, useScreen, useStationView, useTimers } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
 import { sessionIdOf } from "./lib/lead-slot";
 import { projectLeadAmongPeers, projectLeadOf } from "./lib/projects";
-import { caughtUp, conversationStanding, peerStanding, PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, projectDeskOf, threadOf, withOlder, type ClosedRead, type ClosedRows, type DeskOnTicket, type DeskPeer, type DeskPrRow, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type HeldThread, type Standing, type ThreadPage, type ThreadParty, type ThreadRow, type TicketsRead } from "./project-desk-model";
+import { sessionStanding, type Standing } from "./lib/session-life";
+import { caughtUp, deskModelOf, peerStanding, PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, threadOf, withOlder, type ClosedRead, type ClosedRows, type DeskOnTicket, type DeskPeer, type DeskPrRow, type DeskRead, type DeskTicketRow, type DeskWork, type DeskWorkRead, type ThreadPage, type ThreadRow, type TicketsRead } from "./project-desk-model";
 import { projectFilterKey, type BacklogDrawLike } from "./presentation";
 import type { PROJECT_LEAD_ACTION } from "./project-lead";
 import type { TicketRead } from "./desk-tickets";
@@ -225,10 +227,9 @@ function LeadComposer({ projectName, onAsk }: { readonly projectName: string; re
 					placeholder={`Ask the lead about ${projectName}`}
 					onInput={(event) => setWords((event.target as HTMLTextAreaElement).value)}
 					onKeyDown={(event) => {
-						if (event.key === "Enter" && !event.shiftKey) {
-							event.preventDefault();
-							void send();
-						}
+						if (!sendsOnEnter(event)) return;
+						event.preventDefault();
+						void send();
 					}}
 				/>
 				<div className="flex items-center gap-1 px-2 pb-2 pt-1">
@@ -269,7 +270,7 @@ function LeadSection({ projectName, lead, onAsk, Conversation }: { readonly proj
 	);
 }
 
-function PartyChip({ party, onOpen }: { readonly party: ThreadParty; readonly onOpen: (() => void) | null }) {
+function PartyChip({ party, onOpen }: { readonly party: SessionMailEnd; readonly onOpen: (() => void) | null }) {
 	return (
 		<button
 			type="button"
@@ -333,7 +334,7 @@ function ThreadSection({ rows, older, olderStanding, onOlder, stage }: { readonl
 
 const leadOf = (standing: ReturnType<typeof useStationView>["sessions"], peers: readonly DeskPeer[], project: string, opened: string | null): Lead | null => {
 	const session = projectLeadOf(standing, project);
-	if (session !== null) return { kind: "standing", id: session.id, callsign: session.callsign, standing: conversationStanding(session) };
+	if (session !== null) return { kind: "standing", id: session.id, callsign: session.callsign, standing: sessionStanding(session) };
 	const elsewhere = projectLeadAmongPeers(peers, project);
 	if (elsewhere !== null) return { kind: "standing", id: elsewhere.id, callsign: elsewhere.callsign, standing: peerStanding(elsewhere) };
 	return opened === null ? null : { kind: "opening", id: opened };
@@ -347,9 +348,9 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 	const timers = useTimers();
 	const [read, setRead] = useState<DeskRead | null>(null);
 	const [failure, setFailure] = useState<string | null>(null);
-	const [thread, setThread] = useState<HeldThread | null>(null);
-	const threadRef = useRef<HeldThread | null>(null);
-	const hold = useCallback((next: HeldThread) => {
+	const [thread, setThread] = useState<ThreadPage | null>(null);
+	const threadRef = useRef<ThreadPage | null>(null);
+	const hold = useCallback((next: ThreadPage) => {
 		threadRef.current = next;
 		setThread(next);
 	}, []);
@@ -412,7 +413,7 @@ export function ProjectDesk({ project, draw, dispatch, stage, Conversation }: { 
 	const retry = <Banner tone="lost" onRetry={() => void readNow("fresh")}>{failure}</Banner>;
 	if (read === null && failure === null) return <div className="flex flex-1 items-center justify-center py-10"><Loader label="Reading the project" /></div>;
 	if (read === null) return retry;
-	const desk = projectDeskOf(read, closed, onPage);
+	const desk = deskModelOf(read, closed, onPage);
 	if (desk.kind === "unknown") {
 		return (
 			<EmptyState icon="list" verb={<Press kind="quiet" size="sm" icon="back" onClick={() => stage.close()}>Back to the board</Press>}>

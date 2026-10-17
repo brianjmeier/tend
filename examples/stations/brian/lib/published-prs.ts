@@ -45,7 +45,6 @@ export const decodePrs = (value: unknown): PublishedPrs => {
 	return { station: value.station, readAt: value.readAt, prs: value.prs.map(boundedPr) };
 };
 
-/** Where the PRs station under `publisher` publishes its open pull requests. */
 export const prsPath = (environment: Readonly<Record<string, string | undefined>>, publisher: string): string => join(stateRoot(environment, publisher), PRS_FILE);
 
 export const publishPrs = (path: string, published: PublishedPrs): Promise<void> =>
@@ -57,6 +56,5 @@ export const readPrs = async (path: string): Promise<PrsRead> => {
 	return loaded.ok ? loaded.value : UNPUBLISHED;
 };
 
-/** What `read` publishes of the project `project`, as PRs files its rows. */
 export const prsUnder = (read: PrsRead, project: string): PrsRead =>
 	read.kind === "unpublished" ? read : { kind: "published", published: { ...read.published, prs: read.published.prs.filter((pr) => pr.project === project) } };

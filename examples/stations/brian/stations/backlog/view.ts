@@ -1,5 +1,5 @@
 
-import type { Project } from "./lib/projects"
+import { PR_REF_KIND, type Project } from "./lib/projects"
 import { lanes } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { isUnresolvedEffect, isWaitingForMemory } from "./lib/lanes/memory"
@@ -61,7 +61,7 @@ const hasSpecStalled = (f: Facts) => f.specStalled !== undefined && !f.isSpecced
 const hasBuildLanded: Holds = (s) => hasLandedAt(s.memory, stampOf(s), "start")
 const hasSpecLanded: Holds = (s) => hasLandedAt(s.memory, stampOf(s), "spec")
 const heldHeadline = (word: string, s: Subject) => heldWordOf(word, wordOf(s.memory))
-const prWord = (s: Subject) => s.memory.refs.find((ref) => ref.kind === "pr")?.id ?? null
+const prWord = (s: Subject) => s.memory.refs.find((ref) => ref.kind === PR_REF_KIND)?.id ?? null
 const builtHeadline = (s: Subject) => ["Built", prWord(s), wordOf(s.memory).why].filter((fact) => fact !== null && fact !== "").join(" · ")
 const speccedHeadline = (s: Subject, me: string) => (hasSpecLanded(s, me) ? `Specced · ${wordOf(s.memory).why}` : "Specced")
 

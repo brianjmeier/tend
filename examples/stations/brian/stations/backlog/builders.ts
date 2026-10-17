@@ -1,5 +1,6 @@
 
 import { delegations, type Standing } from "./lib/delegate-requests"
+import { PR_REF_KIND } from "./lib/projects"
 import type { RequestPass } from "./lib/request-pass"
 import type { RosterEntry } from "./lib/worker-roster"
 import type { Builders } from "./lanes"
@@ -73,7 +74,7 @@ export const buildersOf = (world: BuilderWorld) => {
     const entry = sessionId === null ? undefined : entries.get(sessionId)
     if (entry === undefined) return []
     const pr = entry.done?.pr ?? null
-    return [...(entry.launch?.refs ?? entry.recipe?.refs ?? []).map((ref) => ({ kind: ref.kind, id: ref.id, ...(ref.url === undefined ? {} : { url: ref.url }) })), ...(pr === null ? [] : [{ kind: "pr", id: `#${pr}` }])]
+    return [...(entry.launch?.refs ?? entry.recipe?.refs ?? []).map((ref) => ({ kind: ref.kind, id: ref.id, ...(ref.url === undefined ? {} : { url: ref.url }) })), ...(pr === null ? [] : [{ kind: PR_REF_KIND, id: `#${pr}` }])]
   }
   const peek = async (session: Session): Promise<{ id: string; report: Report } | null> => {
     const handle = session.handle ?? session.id

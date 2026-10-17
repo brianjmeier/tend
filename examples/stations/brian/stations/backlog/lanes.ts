@@ -12,7 +12,7 @@ import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
 import type { Builds } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
-import { refsOnTicket } from "./lib/projects"
+import { PR_REF_KIND, refsOnTicket } from "./lib/projects"
 
 
 export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: WornRef[]; assignmentId: string }) => Promise<Session> }
@@ -100,7 +100,7 @@ const prRefNamed = (pr: string): WornRef | null => {
   const named = pr.trim()
   const match = PR_NUMBER.exec(named)
   if (match === null) return null
-  return { kind: "pr", id: `#${match[1]}`, ...(isUrl(named) ? { url: named } : {}) }
+  return { kind: PR_REF_KIND, id: `#${match[1]}`, ...(isUrl(named) ? { url: named } : {}) }
 }
 const prRefsOf = (report: Extract<Report, { kind: "done" }>): WornRef[] => {
   const ref = report.pr === undefined ? null : prRefNamed(report.pr)

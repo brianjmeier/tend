@@ -9,7 +9,7 @@ import { HELD_FOR } from "./lib/landing-judgment"
 import { listOf } from "./lib/text"
 
 import type { SessionPeerRef } from "tend"
-import { NO_PROJECTS, projectFiled, ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/projects"
+import { NO_PROJECTS, projectFiled, type Project, type ProjectIndex, type TicketKey } from "./lib/projects"
 import { pick, pickAll } from "./lib/rules-engine/rules"
 import { isUnresolvedEffect, isWaitingForMemory } from "./lib/lanes/memory"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
@@ -494,11 +494,11 @@ type Ticketed = Pick<GitHubFacts, "headRef" | "title" | "number">
 
 /** The ticket a PR's sessions wear: its branch, then the builder Backlog says opened it. */
 export const prWornTicketOf = (filing: PrFiling, gh: Ticketed): TicketKey | null =>
-  ticketKeyOf(filing.index.prefixes, gh.headRef) ?? filing.builtTicketOf(gh.number)
+  filing.index.ticketKeyOf(gh.headRef) ?? filing.builtTicketOf(gh.number)
 
 /** The ticket a PR files under: its branch, then its title, then the builder Backlog says opened it. */
 const prTicketOf = (filing: PrFiling, gh: Ticketed): TicketKey | null =>
-  ticketKeyOf(filing.index.prefixes, gh.headRef, gh.title) ?? filing.builtTicketOf(gh.number)
+  filing.index.ticketKeyOf(gh.headRef, gh.title) ?? filing.builtTicketOf(gh.number)
 
 export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, ledger: Ledger, filing: PrFiling, departure: Departure | null): Row => {
   const { gh, memory } = bare

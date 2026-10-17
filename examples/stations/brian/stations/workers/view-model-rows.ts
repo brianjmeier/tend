@@ -11,7 +11,7 @@ import { branchOf } from "./lib/roster-entry";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { groupBy } from "./lib/group-by";
 import { ageOf, clip } from "./lib/text";
-import { isWaitingForMemory, ROW_WORD, sessionLife, WAITING_FOR_MEMORY, type RowLife } from "./desk/worker-life";
+import { isWaitingForMemory, ROW_WORD, sessionLife, WAITING_FOR_MEMORY, type RowLife } from "./lib/session-life";
 import type { Ask } from "./lib/asks";
 import { rowAskOf, type RowAsk } from "./lib/asks-rows";
 import type { ConversationAsk } from "tend/kit";

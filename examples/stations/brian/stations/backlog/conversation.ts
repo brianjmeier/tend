@@ -4,7 +4,7 @@ import type { WorkerLaunchRef as WornRef } from "./lib/worker-roster"
 import type { Subject } from "./memory"
 import { refsOnTicket, type Project } from "./lib/projects"
 import type { IdentityChange } from "tend"
-import { isSameRef } from "./lib/lanes/memory"
+import { isSameRef } from "./lib/same-ref"
 
 export const SPEC_CONVERSATION = "spec-conversation"
 

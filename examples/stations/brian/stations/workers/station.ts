@@ -85,7 +85,7 @@ import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
-import { ticketKeyOf, ticketOfRefs, wornOnTicket, type ProjectIndex } from "./lib/projects";
+import { PR_REF_KIND, ticketOfRefs, wornOnTicket, type ProjectIndex } from "./lib/projects";
 import { stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
 import { renamedTo, renameSession, wearing } from "./lib/session-identity";
 import { readProjectIndex } from "./lib/published-items";
@@ -183,8 +183,7 @@ const babysitterOf = (caller: Caller, named: string | undefined): string => {
 const wearPr = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number, prs: { owner: string; repo: string; station: string }) => {
 	const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
 	if (session === undefined) throw new Error("The session is not on this board.");
-	if ((session.refs ?? []).some((ref) => ref.kind === "pr" && ref.id === `#${pr}`)) return Promise.resolve();
-	return renameSession(tend.sessions, sessionId, wearing({ kind: "pr", id: `#${pr}`, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${pr}`, target: { station: prs.station, desk: String(pr) } }));
+	return renameSession(tend.sessions, sessionId, wearing({ kind: PR_REF_KIND, id: `#${pr}`, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${pr}`, target: { station: prs.station, desk: String(pr) } }));
 };
 
 export type WorkerSeams = {
@@ -246,7 +245,7 @@ export const createWorkersStation = (
 		if (input.role === "background" && input.origin.kind === "session") return input;
 		const index = await readIndex();
 		const refs = input.refs ?? [];
-		const ticket = ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace));
+		const ticket = ticketOfRefs(refs) ?? index.ticketKeyOf(branchOf(input.workspace));
 		return ticket === null ? input : { ...input, refs: wornOnTicket(refs, ticket, index, backlogId) };
 	};
 	const traceStamps = stampFailuresTraced((line) => console.error(`[${id}] ${line}`));
@@ -255,7 +254,7 @@ export const createWorkersStation = (
 		traceStamps(await stampTickets(tend.sessions, sessions, index, backlogId, {
 			ticketOf: (session) => {
 				const worker = known.get(session.id);
-				return worker === undefined ? null : workerWornTicketOf(index.prefixes, worker);
+				return worker === undefined ? null : workerWornTicketOf(index.ticketKeyOf, worker);
 			},
 			parentOf: (session) => known.get(session.id)?.supervisor ?? null,
 		}));

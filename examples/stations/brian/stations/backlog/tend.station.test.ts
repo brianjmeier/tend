@@ -1853,7 +1853,7 @@ test("a project's desk reads the project's open tickets, asking the source by th
     kind: "known",
     project: { id: "p1", name: "Deadlines" },
     tickets: { kind: "read", tickets: [{ id: "THE-1", title: "Emit Deadline events", priority: "high", status: "inProgress", cycle: 42 }, { id: "THE-2", title: "Deadline digest" }] },
-    peers: [{ id: "w-builder", callsign: "called-w-builder", station: { id: "workers", name: "Workers" }, status: "running", archived: false }],
+    peers: [{ id: "w-builder", callsign: "called-w-builder", station: { id: "workers", name: "Workers" }, glance: { status: "running", pendingRequests: 0 }, archived: false }],
     thread: { messages: [{ id: "m1", revision: 1, to: { id: "w-reviewer" } }], older: null },
   })
   expect(f.amongAsked).toEqual([{ ref: { kind: "project", id: "p1" }, before: null, limit: 20 }])

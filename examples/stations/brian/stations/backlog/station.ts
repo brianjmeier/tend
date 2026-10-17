@@ -32,6 +32,7 @@ import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-
 import { PROJECT_REF_KIND, projectIndexOf, projectLeadAmongPeers, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
 import { BY_TICKET_REF, stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp"
 import { renameSession } from "./lib/session-identity"
+import { inTurnsPerOwner } from "./lib/turns-per-owner"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -42,14 +43,14 @@ import { reportInput, reportOf, type ReportInput } from "./report"
 import type { Settings } from "./settings"
 import type { Facets, Ticket, TicketSource, TicketStanding } from "./sources/contract"
 import type { Owing } from "./owed-specs"
-import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, readClosedTickets, readProjectDesk, readProjectThread, type DeskIo, type DeskPeer } from "./project-desk-model"
+import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, glanceOnDesk, readClosedTickets, readProjectDesk, readProjectThread, type DeskIo, type DeskPeer } from "./project-desk-model"
 import { deskTickets, forgettingDeskTickets, type TicketRead } from "./desk-tickets"
 import { prsPath, prsUnder, readPrs } from "./lib/published-prs"
 import { isLivePeer, leadLivesFile, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife } from "./project-lead"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
 import { noteHearingsFile } from "./note-hearings"
-import { createNoteTaker, forgetAnsweredNotes, noteIdOf, TICKET_NOTE, ticketKeyOf, type Hearing, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
+import { createNoteTaker, forgetAnsweredNotes, normalTicketKey, noteIdOf, TICKET_NOTE, type Hearing, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 
@@ -193,13 +194,18 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)).map(standing.factsOf), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
   const indexed = (held: Items): Items => (index === null ? held : { ...held, index })
   const traceStamps = stampFailuresTraced((line) => console.error(`[${stationId}] ${line}`))
-  const projectIndexNow = async (): Promise<ProjectIndex> => projectIndexOf(await readItems(itemsFile))
+  let published: { readonly bytes: string; readonly index: ProjectIndex } | null = null
+  const projectIndexNow = async (): Promise<ProjectIndex> => published?.index ?? projectIndexOf(await readItems(itemsFile))
   const publish = async (standing: Store, ctx: StationProps): Promise<ProjectIndex> => {
     if (standing.read().refreshedAt === 0) return projectIndexNow()
     const items = indexed(itemsHeld(standing, ctx))
-    await publishItems(itemsFile, items)
+    const bytes = JSON.stringify(items)
+    if (published?.bytes !== bytes) {
+      await publishItems(itemsFile, items)
+      published = { bytes, index: projectIndexOf(items) }
+    }
     await publishSpecs(specsFile, specsOf(standing.listed().map(standing.factsOf)))
-    return projectIndexOf(items)
+    return published.index
   }
   const waiting = (pass: RequestPass, kind: string, carried: ReadonlySet<string>) =>
     pass.ctx.requests.filter((request) => request.kind === kind && !carried.has(request.id)).slice(0, RESOLVES_PER_TICK)
@@ -300,7 +306,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   })
   const notes = createNoteTaker()
   const noteHearings = noteHearingsFile(join(dirname(settings.statePath), NOTE_HEARINGS_FILE), logLine)
-  const deskPeerOf = (peer: SessionPeer): DeskPeer => ({ id: peer.id, callsign: peer.callsign, displayName: peer.displayName, refs: peer.refs, station: peer.station, archived: peer.archived, status: peer.glance?.status ?? null })
+  const deskPeerOf = (peer: SessionPeer): DeskPeer => ({ id: peer.id, callsign: peer.callsign, displayName: peer.displayName, refs: peer.refs, station: peer.station, archived: peer.archived, glance: peer.glance === null ? null : glanceOnDesk(peer.glance) })
   const projectWithId = async (id: string): Promise<Project | null> => (await projectIndexNow()).projectWithId(id) ?? projects().find((project) => project.id === id) ?? null
   const deskIoOf = (standing: Store, tend: BacklogTend): DeskIo => ({
     projectWithId,
@@ -360,7 +366,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   }
   const ticketNote = (tend: Tend<BacklogDraw, WorkerCard>, input: InferActionInput<typeof noteInput>, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, async () => {
     if (ctx.caller.kind !== "agent") throw new Error("A ticket note is an agent's word; comment on the ticket yourself.")
-    const note = { ticket: ticketKeyOf(input.ticket), from: ctx.caller.callsign, body: input.body, session: ctx.caller.sessionId }
+    const note = { ticket: normalTicketKey(input.ticket), from: ctx.caller.callsign, body: input.body, session: ctx.caller.sessionId }
     const id = noteIdOf(ctx.caller.sessionId, note)
     await tend.requests.open({ to: stationId, kind: TICKET_NOTE, input: note, id })
     const standing = await takeNote({ tend: tend as BacklogTend, ctx }, id, noteWorldOf(await storeOf(), tend as BacklogTend, ctx.sessions, "in-call"))
@@ -369,15 +375,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   })
 
   const leadLives = leadLivesFile(join(dirname(settings.statePath), LEAD_LIVES_FILE), logLine)
-  const leadTurns = new Map<string, Promise<unknown>>()
+  const inLeadTurn = inTurnsPerOwner()
   const spawnedLeads = new Map<string, string>()
-  const inLeadTurn = <T>(project: string, work: () => Promise<T>): Promise<T> => {
-    const turn = (leadTurns.get(project) ?? Promise.resolve()).then(work, work)
-    const settled = turn.catch(() => undefined)
-    leadTurns.set(project, settled)
-    void settled.then(() => { if (leadTurns.get(project) === settled) leadTurns.delete(project) })
-    return turn
-  }
   type StandingLead = { readonly id: string; readonly isAlive: boolean }
   const leadStanding = async (tend: BacklogTend, project: string, sessions: StationProps["sessions"]): Promise<StandingLead | null> => {
     const own = projectLeadOf(sessions, project)
