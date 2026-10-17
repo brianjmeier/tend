@@ -14,7 +14,7 @@ import { testIds } from "../test-support/ids"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { buildProcedures } from "./procedures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import { isRefOutOfReach, type SessionRef } from "../../../../packages/tend/src/index"
+import { isRefOutOfReach, isSessionNotFound, type SessionRef } from "../../../../packages/tend/src/index"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -230,7 +230,7 @@ test("an unlisted session pointing a ref at a station grants it no reach: peers 
   await expect(tendOf("backlog").sessions.peers({ kind: "ticket", id: "THE-7" })).rejects.toThrow(/none points it at "backlog"/)
 })
 
-test("a refusal for a ref out of reach carries its code and the ref; a failure of any other kind does not", async () => {
+test("a refusal for a ref out of reach carries its code and the ref; an asker that does not exist is refused with its own code", async () => {
   const { tendOf, peers } = await openWorld()
   const refusalOf = (asked: Promise<unknown>) => asked.then(() => null, (error: unknown) => error)
   const station = await refusalOf(tendOf("workers").sessions.peers({ kind: "epic", id: "zephyr" }))
@@ -240,6 +240,7 @@ test("a refusal for a ref out of reach carries its code and the ref; a failure o
   const missing = await refusalOf(peers("nobody", "workers", { kind: "epic", id: "atlas" }))
   expect(missing).toBeInstanceOf(Error)
   expect(isRefOutOfReach(missing)).toBe(false)
+  expect(isSessionNotFound(missing)).toBe(true)
 })
 
 test("station code reads the identity of its own standing sessions only, and the person has no such read", async () => {

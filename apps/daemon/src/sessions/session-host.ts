@@ -127,7 +127,7 @@ import {
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
+import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type RestingConversationSpawnInput, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
@@ -459,19 +459,7 @@ export type ConversationCustody = {
       keepAlive: boolean
     },
   ): Promise<{ id: string }>
-  spawnRestingInto(
-    stationId: string,
-    input: {
-      displayName: string
-      program: AgentProgram
-      cwd?: string
-      env?: Record<string, string>
-      skills?: Skills
-      lifecycleOwner?: { stationId: string }
-      guard?: () => void
-      link?: SpawnLink
-    },
-  ): Promise<{ id: string }>
+  spawnRestingInto(stationId: string, input: RestingConversationSpawnInput): Promise<{ id: string }>
   revive(id: string, options: ProgramAtHand & SessionReviveOptions & { by: StartedBy }): Promise<void>
   rest(id: string, by: TurnStopper): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>

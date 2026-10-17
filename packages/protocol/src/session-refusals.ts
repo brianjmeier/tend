@@ -1,5 +1,6 @@
 import { IDENTITY_REVISION_MOVED } from "../../tend/src/identity-revision"
 import { REF_OUT_OF_REACH } from "../../tend/src/ref-reach"
+import { errorCodeOf } from "../../tend/src/error-code"
 import { RUNNING_NEEDS_STEER, SESSION_NOT_FOUND, TURN_NOT_RUNNING } from "../../tend/src/turn-running"
 
 const SESSION_REFUSAL_CODES = [TURN_NOT_RUNNING, RUNNING_NEEDS_STEER, REF_OUT_OF_REACH, SESSION_NOT_FOUND] as const
@@ -18,11 +19,8 @@ export class SessionRefusal extends Error {
   }
 }
 
-const codeOf = (error: unknown): unknown =>
-  error instanceof Error ? (error as { code?: unknown }).code : undefined
-
 export const sessionRefusalCodeOf = (error: unknown): SessionRefusalCode | undefined => {
-  const code = codeOf(error)
+  const code = errorCodeOf(error)
   return isSessionRefusalCode(code) ? code : undefined
 }
 
@@ -32,6 +30,6 @@ export const decodeSessionRefusal = (code: unknown, message: string): SessionRef
 /** The code a caller reads beside the sentence, for the refusals that
  *  carry one across the wire. */
 export const refusalCodeOf = (error: unknown): string | null => {
-  const code = codeOf(error)
+  const code = errorCodeOf(error)
   return isSessionRefusalCode(code) || code === IDENTITY_REVISION_MOVED ? code : null
 }

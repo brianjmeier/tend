@@ -1,3 +1,5 @@
+import { carriesCode } from "./error-code"
+
 export const TURN_NOT_RUNNING = "turn-not-running" as const
 
 /** A send that asked to reach only a running turn found its recipient's
@@ -9,9 +11,6 @@ export class TurnNotRunning extends Error {
     this.name = "TurnNotRunning"
   }
 }
-
-const carriesCode = (error: unknown, code: string): boolean =>
-  error instanceof Error && (error as { code?: unknown }).code === code
 
 export const isTurnNotRunning = (error: unknown): error is TurnNotRunning => carriesCode(error, TURN_NOT_RUNNING)
 

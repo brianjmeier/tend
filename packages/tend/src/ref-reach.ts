@@ -1,4 +1,5 @@
 import type { SessionPeerRef } from "./handle"
+import { carriesCode } from "./error-code"
 
 export const REF_OUT_OF_REACH = "ref-out-of-reach" as const
 
@@ -13,5 +14,4 @@ export class RefOutOfReach extends Error {
   }
 }
 
-export const isRefOutOfReach = (error: unknown): error is RefOutOfReach =>
-  error instanceof Error && (error as { code?: unknown }).code === REF_OUT_OF_REACH
+export const isRefOutOfReach = (error: unknown): error is RefOutOfReach => carriesCode(error, REF_OUT_OF_REACH)

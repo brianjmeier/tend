@@ -1,4 +1,6 @@
+import { canonicalJson } from "./canonical-json"
 import type { SessionIdentityAt } from "./handle"
+import { carriesCode } from "./error-code"
 
 export const IDENTITY_REVISION_MOVED = "identity-revision-moved" as const
 
@@ -12,8 +14,7 @@ export class IdentityRevisionMoved extends Error {
   }
 }
 
-export const isIdentityRevisionMoved = (error: unknown): error is IdentityRevisionMoved =>
-  error instanceof Error && (error as { code?: unknown }).code === IDENTITY_REVISION_MOVED
+export const isIdentityRevisionMoved = (error: unknown): error is IdentityRevisionMoved => carriesCode(error, IDENTITY_REVISION_MOVED)
 
 /** A session's identity whole, without its revision. */
 export type IdentityOf = Omit<SessionIdentityAt, "identityRevision">
@@ -25,7 +26,7 @@ export type IdentityChange = (identity: IdentityOf) => IdentityOf
 export const RENAME_ATTEMPTS = 4
 
 const isSameIdentity = (a: IdentityOf, b: IdentityOf): boolean =>
-  a.displayName === b.displayName && a.subtitle === b.subtitle && JSON.stringify(a.refs) === JSON.stringify(b.refs)
+  a.displayName === b.displayName && a.subtitle === b.subtitle && canonicalJson(a.refs) === canonicalJson(b.refs)
 
 /** Renames by `change` from the identity `at` read, and when another rename
  *  landed first applies `change` to the identity the refusal carries and

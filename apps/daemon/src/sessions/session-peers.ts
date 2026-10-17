@@ -1,8 +1,10 @@
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { SessionMailAmongAnswer, SessionMailAmongInput, SessionMailAmongMessage, SessionMailEnd, SessionMessage, SessionPeerRef, SessionPeersAnswer } from "../../../../packages/tend/src/index"
 import { RefOutOfReach } from "../../../../packages/tend/src/ref-reach"
+import { SessionNotFound } from "../../../../packages/tend/src/turn-running"
 import { stationTitlesOf } from "../conversations/conversation-state"
 import { cloneRefs, type SessionRecord, type StateDocument } from "../state/state-document"
+import { findLive } from "./session-boards"
 
 type PeerAsker =
   | { readonly kind: "agent"; readonly sessionId: string }
@@ -18,9 +20,11 @@ const pointsAt = (session: Pick<SessionRecord, "refs" | "unlisted">, ref: Sessio
 
 const spoken = (ref: SessionPeerRef): string => `${ref.kind} "${ref.id}"`
 
-const standingSession = (document: StateDocument, id: string): SessionRecord =>
-  document.stations.flatMap((station) => station.sessions).find((session) => session.id === id)
-    ?? speakably(`The session "${id}" does not exist.`)
+const standingSession = (document: StateDocument, id: string): SessionRecord => {
+  const session = findLive(document, id)
+  if (session === undefined) throw new SessionNotFound(id)
+  return session
+}
 
 const placedSessions = (document: StateDocument): PlacedSession[] => [
   ...document.stations.flatMap((station) => station.sessions.map((session) => ({ session, stationId: station.id, archived: false }))),
@@ -30,24 +34,25 @@ const placedSessions = (document: StateDocument): PlacedSession[] => [
 const isPeer = ({ session }: PlacedSession, ref: SessionPeerRef, askerId: string | null): boolean =>
   session.unlisted !== true && session.id !== askerId && carries(session, ref)
 
-const requireReach = (document: StateDocument, ref: SessionPeerRef, asker: PeerAsker): void => {
+const requireReach = (document: StateDocument, placed: readonly PlacedSession[], ref: SessionPeerRef, asker: PeerAsker): void => {
   if (asker.kind === "agent") {
     if (!carries(standingSession(document, asker.sessionId), ref)) {
       throw new RefOutOfReach(ref, `You do not carry the ref ${spoken(ref)}: ask with a ref you carry.`)
     }
     return
   }
-  if (!asker.own.some((session) => carries(session, ref)) && !placedSessions(document).some(({ session }) => pointsAt(session, ref, asker.stationId))) {
+  if (!asker.own.some((session) => carries(session, ref)) && !placed.some(({ session }) => pointsAt(session, ref, asker.stationId))) {
     throw new RefOutOfReach(ref, `A station asks only for a ref its sessions carry or one that points at it: no session of "${asker.stationId}" carries the ref ${spoken(ref)}, and none points it at "${asker.stationId}".`)
   }
 }
 
 export const peersOf = (document: StateDocument, ref: SessionPeerRef, asker: PeerAsker): SessionPeersAnswer => {
-  requireReach(document, ref, asker)
+  const placed = placedSessions(document)
+  requireReach(document, placed, ref, asker)
   const askerId = asker.kind === "agent" ? asker.sessionId : null
   const titles = stationTitlesOf(() => document)
   return {
-    sessions: placedSessions(document)
+    sessions: placed
       .filter((placed) => isPeer(placed, ref, askerId))
       .map(({ session, stationId, archived }) => ({
         id: session.id,
@@ -126,8 +131,9 @@ const mailTo = (recipient: SessionRecord, members: ReadonlyMap<string, SessionRe
   })
 
 export const mailAmongOf = (document: StateDocument, input: SessionMailAmongInput, asker: PeerAsker): SessionMailAmongAnswer => {
-  requireReach(document, input.ref, asker)
-  const members = new Map(placedSessions(document)
+  const placed = placedSessions(document)
+  requireReach(document, placed, input.ref, asker)
+  const members = new Map(placed
     .filter((placed) => isPeer(placed, input.ref, null))
     .map(({ session }) => [session.id, session]))
   const before = input.before === null ? null : keyOfCursor(input.before)

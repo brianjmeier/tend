@@ -32,6 +32,13 @@ test("a change that changes nothing renames nothing", async () => {
   expect(session.renames).toEqual([])
 })
 
+test("refs that differ only in their keys' order are the same identity, and rename nothing", async () => {
+  const session = standing(at(3, "Builder", [{ kind: "pr", id: "#1", target: { station: "prs", desk: "1" } }]))
+  const reordered: IdentityChange = (identity) => ({ ...identity, refs: [{ id: "#1", target: { desk: "1", station: "prs" }, kind: "pr" }] })
+  await renameFrom(session.rename, session.current(), reordered, RENAME_ATTEMPTS)
+  expect(session.renames).toEqual([])
+})
+
 test("a change that refuses on the identity the refusal carries stops there with its own words", async () => {
   const session = standing(at(0, "Builder"))
   session.landElsewhere(at(1, "Theirs"))
