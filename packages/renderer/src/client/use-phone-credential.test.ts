@@ -77,7 +77,7 @@ const remembered: StoredDevice = await (await createDeviceCredentialPort({
   vault: rememberedVault,
   store: { read: () => null, write: () => {} },
   now: () => 0,
-}).enrol()).remember("dev-1")
+}).enrol()).remember("dev-1", { fingerprint: "a".repeat(32) })
 const credentialOn = (held: DeviceStore) =>
   createDeviceCredentialPort({ subtle: crypto.subtle, vault: rememberedVault, store: held, now: () => 0 })
 const forgetTrustOf = (credential: DeviceCredentialPort): (() => Promise<void>) =>
@@ -267,6 +267,27 @@ describe("the phone's credential at boot", () => {
     await waitFor(() => expect(result.current.state.phase).toBe("unpaired"))
     expect(held.held()).toBeNull()
     expect(forgets).toBe(1)
+  })
+
+  test("a failed scan beside a stale remembered device keeps the scan's own reason once the old device is found unpaired", async () => {
+    const held = store(remembered)
+    const credential = credentialOn(held)
+    const client = createFakeTendClient({ status: "connecting" })
+    const { result, rerender } = renderHook(() => usePhoneCredential({
+      credential, forgetTrust: forgetTrustOf(credential),
+      fetch: async () => { throw new Error("offline") },
+      hash: "#pair=ABCD-EFGH", replaceHash: () => {},
+      takePairingInvitation: async () => ({ code: "ABCD-EFGH", fingerprint: "a".repeat(32) }),
+      userAgent: "iPhone",
+      openClient: () => client,
+    }))
+    await waitFor(() => expect(result.current.state).toMatchObject({ phase: "paired", refusal: UNREACHABLE_SENTENCE }))
+    act(() => {
+      client.publish({ status: "unavailable", issue: { code: "device-unpaired", message: "gone" } })
+      rerender()
+    })
+    await waitFor(() => expect(result.current.state).toMatchObject({ phase: "unpaired", refusal: UNREACHABLE_SENTENCE }))
+    expect(held.held()).toBeNull()
   })
 
   test("a refused session forgets every saved store and shows the QR without minting a key", async () => {

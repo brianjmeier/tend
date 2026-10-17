@@ -2,7 +2,7 @@
 import { useEffect } from "react"
 
 import { TendApp } from "../../../../packages/renderer/src/app/App"
-import { createPageTendClient, OUTDATED_SENTENCE, type PageTendClientOptions } from "../../../../packages/renderer/src/client/page-client"
+import { createPageTendClient, DEVICE_UNPAIRED_CODE, OUTDATED_SENTENCE, type PageTendClientOptions } from "../../../../packages/renderer/src/client/page-client"
 import { createInstallationTendClient, type InstallationMachineClient, type InstallationTendClient } from "../../../../packages/renderer/src/client/installation-client"
 import { postIsolatedViewPort } from "../../../../packages/renderer/src/stations/isolated-view-bridge"
 import { randomLeaseId } from "../../../../packages/renderer/src/client/page-attachments"
@@ -13,6 +13,7 @@ import { Opening } from "../../../../packages/renderer/src/shell/Opening"
 import { Icon } from "../../../../packages/kit/src/index"
 import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
 import { MobilePairingScreen } from "./MobilePairingScreen"
+import { nativeInvoke } from "./native-pairing"
 import { rememberHomeMachineLines, readHomeMachineCatalog, fetchFromMountedDestination, decodeMountedMachineCatalog, forgetHomeMachineCatalog, type MountedMachineCatalog } from "./machine-destinations"
 import { createDestinationStore, type SealedDestination } from "../../bootstrap/connection-model.js"
 import type { TendClientPort } from "../../../../packages/protocol/src/client"
@@ -44,54 +45,62 @@ export interface PairedRootPorts {
   readonly leaseId: () => string
 }
 
-export const pagePorts = (page: Window): Omit<PairedRootPorts, "credential"> => ({
-  page: page.document,
-  browser: page,
-  isolatedViews: page.document.querySelector('meta[name="tend-isolated-machine-views"][content="required"]') === null
-    ? null
-    : { frameUrl: "/isolated-view.html", postFrame: postIsolatedViewPort },
-  takePairingInvitation: typeof (page as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke === "function"
-    ? async () => {
-        try {
-          const value: unknown = await (page as Window & { __TAURI__: { core: { invoke: (command: string) => Promise<unknown> } } }).__TAURI__.core.invoke("plugin:pairing|take_pairing_invitation")
-          if (typeof value !== "object" || value === null || !('code' in value) || !('fingerprint' in value) ||
-              typeof value.code !== "string" || typeof value.fingerprint !== "string") return null
-          return { code: value.code, fingerprint: value.fingerprint }
-        } catch { return null }
-      }
-    : undefined,
-  fetch: (input, init) => page.fetch(input, init),
-  storage: page.localStorage,
-  syncNativeDestinations: typeof (page as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke === "function"
-    ? async (home, machines) => { await (page as Window & { __TAURI__: { core: { invoke: (command: string, args: object) => Promise<unknown> } } }).__TAURI__.core.invoke("plugin:pairing|sync_destinations", {
-      home: { lines: home.lines, fingerprint: home.fingerprint },
-      machines: machines.map(machine => ({ lines: machine.lines, fingerprint: machine.fingerprint })),
-    }) }
-    : undefined,
-  mountNativeDestinations: typeof (page as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke === "function"
-    ? async () => await (page as Window & { __TAURI__: { core: { invoke: (command: string) => Promise<unknown> } } }).__TAURI__.core.invoke("plugin:pairing|mount_destinations") as MountedMachineCatalog | null
-    : undefined,
-  forgetNativeTrust: typeof (page as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke === "function"
-    ? async () => { await (page as Window & { __TAURI__: { core: { invoke: (command: string) => Promise<unknown> } } }).__TAURI__.core.invoke("plugin:pairing|forget_trust") }
-    : async () => {},
-  reload: () => page.location.reload(),
-  skewStore: page.sessionStorage,
-  hash: page.location.hash,
-  replaceHash: () =>
-    page.history.replaceState(null, "", `${page.location.pathname}${page.location.search}`),
-  userAgent: page.navigator.userAgent,
-  maxTouchPoints: page.navigator.maxTouchPoints,
-  timers: realTimers,
-  now: Date.now,
-  leaseId: randomLeaseId,
-})
+export const pagePorts = (page: Window): Omit<PairedRootPorts, "credential"> => {
+  const invoke = nativeInvoke(page)
+  return {
+    page: page.document,
+    browser: page,
+    isolatedViews: page.document.querySelector('meta[name="tend-isolated-machine-views"][content="required"]') === null
+      ? null
+      : { frameUrl: "/isolated-view.html", postFrame: postIsolatedViewPort },
+    takePairingInvitation: invoke === undefined
+      ? undefined
+      : async () => {
+          try {
+            const value: unknown = await invoke("plugin:pairing|take_pairing_invitation")
+            if (typeof value !== "object" || value === null || !('code' in value) || !('fingerprint' in value) ||
+                typeof value.code !== "string" || typeof value.fingerprint !== "string") return null
+            return { code: value.code, fingerprint: value.fingerprint }
+          } catch { return null }
+        },
+    fetch: (input, init) => page.fetch(input, init),
+    storage: page.localStorage,
+    syncNativeDestinations: invoke === undefined
+      ? undefined
+      : async (home, machines) => { await invoke("plugin:pairing|sync_destinations", {
+        home: { lines: home.lines, fingerprint: home.fingerprint },
+        machines: machines.map(machine => ({ lines: machine.lines, fingerprint: machine.fingerprint })),
+      }) },
+    mountNativeDestinations: invoke === undefined
+      ? undefined
+      : async () => await invoke("plugin:pairing|mount_destinations") as MountedMachineCatalog | null,
+    forgetNativeTrust: invoke === undefined
+      ? async () => {}
+      : async () => { await invoke("plugin:pairing|forget_trust") },
+    reload: () => page.location.reload(),
+    skewStore: page.sessionStorage,
+    hash: page.location.hash,
+    replaceHash: () =>
+      page.history.replaceState(null, "", `${page.location.pathname}${page.location.search}`),
+    userAgent: page.navigator.userAgent,
+    maxTouchPoints: page.navigator.maxTouchPoints,
+    timers: realTimers,
+    now: Date.now,
+    leaseId: randomLeaseId,
+  }
+}
 
 export const createPairedInstallationClient = (ports: PairedRootPorts, device: StoredDevice): InstallationTendClient => {
   const held = new Map<string, InstallationMachineClient>()
   let homeFetch = ports.fetch
+  const lost = (machine: InstallationMachineClient): boolean => {
+    if (machine.client.isStopped()) return true
+    const state = machine.client.getState()
+    return machine.machineId !== "local" && state.status === "unavailable" && state.issue.code === DEVICE_UNPAIRED_CODE
+  }
   const source = (machineId: string, fetch: FetchLike, identity: string): InstallationMachineClient => {
     const existing = held.get(identity)
-    if (existing !== undefined && !existing.client.isStopped()) return existing
+    if (existing !== undefined && !lost(existing)) return existing
     const machine = { machineId, client: createPageTendClient({ buildRule: sameVersion, fetch, isolatedViews: ports.isolatedViews,
       timers: ports.timers, now: ports.now, leaseId: ports.leaseId,
       session: createSessionPort({ fetch, credential: ports.credential, device }),

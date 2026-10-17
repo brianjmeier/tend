@@ -374,12 +374,12 @@ test("a saved home whose native shell cannot open never silently selects a peer 
   expect(view.window.document.body.dataset.screen).toBe("error");
 })
 
-const refusedSentence = "The sealed line closed (4403 the phone expects another home).";
+const sealRefused = { code: "seal-refused", message: "The sealed line closed (4403 the phone expects another home)." };
 
 test("a home line closed before the seal, which the relay could forge, forgets nothing and offers the scan", async () => {
   const view = await launcher("", "granted", {
     home: homeLine,
-    openLine: async () => { throw new Error(refusedSentence); },
+    openLine: async () => { throw sealRefused; },
   });
   await tick();
   await tick();
@@ -398,7 +398,7 @@ test("a refused machine line forgets nothing", async () => {
     home: homeLine,
     machines: [machineDestination],
     openLine: async ({ lines }) => {
-      if (lines[0] === machineLine) throw new Error(refusedSentence);
+      if (lines[0] === machineLine) throw sealRefused;
       return "http://127.0.0.1:9137/";
     },
   });

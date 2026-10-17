@@ -65,6 +65,10 @@ export const openIsolatedViewChannel = (
     if (record(event.data) && event.data.kind === "error" && typeof event.data.message === "string") {
       onStatus?.({ kind: "error", message: event.data.message.slice(0, 1000) }); return
     }
+    if (record(event.data) && Object.keys(event.data).sort().join(",") === "id,kind" && event.data.kind === "action-abandoned" &&
+        typeof event.data.id === "number") {
+      pending.delete(event.data.id); return
+    }
     const action = decodeViewAction(event.data)
     if (action === null || pending.size >= MAX_PENDING_ACTIONS || seen.size >= MAX_ACTIONS_PER_FRAME || seen.has(action.id)) return
     seen.add(action.id)

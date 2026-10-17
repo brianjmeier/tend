@@ -28,9 +28,34 @@ export const parseTendAddress = (typed) => {
   };
 };
 
-const routeInBase = (base) => {
-  const match = /^\/r\/([a-z2-7]{26})\/$/.exec(new URL(base).pathname);
+const ROUTE_BASE_PATH = /^\/r\/([a-z2-7]{26})\/$/;
+const ROUTE_PIPE_PATH = /^\/r\/([a-z2-7]{26})\/pipe$/;
+
+export const routeOfBase = (base) => {
+  const match = ROUTE_BASE_PATH.exec(new URL(base).pathname);
   return match === null ? null : match[1];
+};
+
+export const routeOfPipeLine = (line) => {
+  try {
+    const match = ROUTE_PIPE_PATH.exec(new URL(line).pathname);
+    return match === null ? null : match[1];
+  } catch {
+    return null;
+  }
+};
+
+export const pipeSchemeOf = (protocol) => protocol === "http:" ? "ws:" : "wss:";
+
+export const pipeLineOf = (relayOrigin, route) => {
+  const relay = new URL(relayOrigin);
+  return `${pipeSchemeOf(relay.protocol)}//${relay.host}/r/${route}/pipe`;
+};
+
+export const isRelayLine = (line, relayOrigin) => {
+  const url = new URL(line);
+  const relay = new URL(relayOrigin);
+  return url.protocol === pipeSchemeOf(relay.protocol) && url.host === relay.host;
 };
 
 /** A native launch payload may select only a direct machine route on this
@@ -68,11 +93,10 @@ export const parseIncomingMachineAddress = (incoming, relayOrigin) => {
   ) return null;
   const match = url.pathname.match(/^\/r\/([a-z2-7]{26})\/?$/);
   if (match === null || !isRouteId(match[1])) return null;
-  const scheme = relay.protocol === "http:" ? "ws:" : "wss:";
   return {
     route: match[1],
     fingerprint: sealFingerprintOf(url.hash),
-    line: `${scheme}//${relay.host}/r/${match[1]}/pipe`,
+    line: pipeLineOf(relayOrigin, match[1]),
   };
 };
 
@@ -81,7 +105,7 @@ export const parseIncomingMachineAddress = (incoming, relayOrigin) => {
 export const parseTendScan = (content) => {
   const target = parseTendAddress(content);
   if (target === null || !PAIRING_CODE.test(target.fragment)) return null;
-  const route = routeInBase(target.base);
+  const route = routeOfBase(target.base);
   if (route === null) return null;
   return { base: target.base, address: target.address, fragment: target.fragment, route };
 };

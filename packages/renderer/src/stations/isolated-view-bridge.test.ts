@@ -95,6 +95,27 @@ test("a refused station answers the frame with the parent's refusal and the port
   channel.close()
 })
 
+test("a press the frame abandoned frees its host slot while the dispatch is still in flight", async () => {
+  let visitor: MessagePort | undefined
+  const frame = document.createElement("iframe")
+  frame.setAttribute("sandbox", "allow-scripts")
+  const dispatched: number[] = []
+  const eighth = Promise.withResolvers<void>(), ninth = Promise.withResolvers<void>()
+  const channel = openIsolatedViewChannel(frame, "workers", (_station, _action, input) => {
+    dispatched.push((input as { index: number }).index)
+    if (dispatched.length === 8) eighth.resolve()
+    if (dispatched.length === 9) ninth.resolve()
+    return new Promise<object>(() => {})
+  }, () => true, (_frame, port) => { visitor = port })
+  for (let index = 1; index <= 9; index += 1) visitor!.postMessage({ kind: "action", id: index, name: "run", input: { index } })
+  await eighth.promise
+  visitor!.postMessage({ kind: "action-abandoned", id: 1 })
+  visitor!.postMessage({ kind: "action", id: 10, name: "run", input: { index: 10 } })
+  await ninth.promise
+  expect(dispatched).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10])
+  channel.close()
+})
+
 test("an action naming a station on another machine than the frame's is refused and never dispatched", async () => {
   let visitor: MessagePort | undefined
   const frame = document.createElement("iframe")

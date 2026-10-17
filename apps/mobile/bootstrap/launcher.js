@@ -5,18 +5,14 @@ import {
   parseTendScan,
   pairingCodeFromFragment,
   pipeUrlOf,
+  routeOfPipeLine,
   sealFingerprintOf,
 } from "./pair-url.js";
 import { REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
 import { withDeadline } from "./deadline.js";
 
 const RELAY_ORIGIN = "https://tend-door.tend-relay.workers.dev";
-const REFUSED_SENTENCE = "The sealed line closed (4403 the phone expects another home).";
-
-const routeInLine = (line) => {
-  const match = /^wss?:\/\/[^/]+\/r\/([a-z2-7]{26})\/pipe$/.exec(String(line));
-  return match === null ? null : match[1];
-};
+const SEAL_REFUSED = "seal-refused";
 
 const destinations = createDestinationStore(localStorage, RELAY_ORIGIN);
 const body = document.body;
@@ -123,8 +119,8 @@ const openSealed = async (line, fragment, remember, pairingCode) => {
     local = await invoke("open_line", { lines: line.lines, fingerprint: line.fingerprint, audience: line.audience, ...(pairingCode === undefined ? {} : { pairingCode }) });
     await prepareConnection(local);
   } catch (error) {
-    const reason = String(error);
-    const isSealRefused = reason.includes(REFUSED_SENTENCE);
+    const reason = typeof error?.code === "string" ? String(error.message) : String(error);
+    const isSealRefused = error?.code === SEAL_REFUSED;
     if (isSealRefused && line.audience === "home") {
       opening = false;
       chooseConnection();
@@ -305,7 +301,7 @@ const start = async () => {
       const catalog = await invoke("saved_destinations");
       if (catalog?.home && Array.isArray(catalog.machines)) {
         destinations.remember({ kind: "sealed", lines: catalog.home.lines, fingerprint: catalog.home.fingerprint, audience: "home" });
-        destinations.rememberMachines(catalog.machines.map(machine => ({ kind: "sealed", lines: machine.lines, fingerprint: machine.fingerprint, audience: routeInLine(machine.lines[0]) })));
+        destinations.rememberMachines(catalog.machines.map(machine => ({ kind: "sealed", lines: machine.lines, fingerprint: machine.fingerprint, audience: routeOfPipeLine(machine.lines[0]) })));
       }
     } catch { /* A corrupt or unavailable native catalog never invents a destination. */ }
   }

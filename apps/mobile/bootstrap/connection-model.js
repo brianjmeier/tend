@@ -1,4 +1,4 @@
-import { isRouteId } from "./pair-url.js";
+import { isRelayLine, isRouteId, routeOfBase, routeOfPipeLine } from "./pair-url.js";
 
 /**
  * A destination says whose page the launcher opens and which proof audience it
@@ -12,9 +12,9 @@ import { isRouteId } from "./pair-url.js";
 
 /** @returns {PageDestination | null} */
 export const pageDestination = ({ base, address }) => {
-  const match = /^\/r\/([a-z2-7]{26})\/$/.exec(new URL(base).pathname);
-  if (match === null || !isRouteId(match[1])) return null;
-  return { kind: "pairing-authority", base, address, route: match[1] };
+  const route = routeOfBase(base);
+  if (!isRouteId(route)) return null;
+  return { kind: "pairing-authority", base, address, route };
 };
 
 // These are the existing on-device keys. One owner decodes and replaces them
@@ -24,27 +24,19 @@ const SEALED_KEY = "tend.line";
 const HOME_KEY = "tend.home-line";
 const MACHINES_KEY = "tend.machine-lines";
 
-const sealed = (value) => value?.kind === "sealed" && Array.isArray(value.lines) && value.lines.length > 0 &&
-  value.lines.every(line => typeof line === "string") && typeof value.fingerprint === "string";
-
 const storedLine = (value) => Array.isArray(value?.lines) && value.lines.length > 0 &&
   value.lines.every(line => typeof line === "string") && typeof value.fingerprint === "string";
 
-const ROUTE_PIPE = /^\/r\/([a-z2-7]{26})\/pipe$/;
-const FINGERPRINT = /^[a-z2-7]{32}$/;
+const sealed = (value) => value?.kind === "sealed" && storedLine(value);
 
-const routeOfLine = (line) => {
-  const match = ROUTE_PIPE.exec(new URL(line).pathname);
-  return match === null ? null : match[1];
-};
+const FINGERPRINT = /^[a-z2-7]{32}$/;
 
 const machineOf = (value, relayOrigin) => {
   if (!sealed(value) || value.lines.length !== 1 || !FINGERPRINT.test(value.fingerprint)) return null;
   try {
     const url = new URL(value.lines[0]);
-    const relay = new URL(relayOrigin);
-    const route = routeOfLine(value.lines[0]);
-    return url.protocol === relay.protocol.replace("http", "ws") && url.host === relay.host && !url.username && !url.password && !url.search && !url.hash && isRouteId(route) && value.audience === route
+    const route = routeOfPipeLine(value.lines[0]);
+    return isRelayLine(value.lines[0], relayOrigin) && !url.username && !url.password && !url.search && !url.hash && isRouteId(route) && value.audience === route
       ? { route } : null;
   } catch { return null; }
 };
@@ -52,14 +44,13 @@ const machineOf = (value, relayOrigin) => {
 const homeRouteOf = (value, relayOrigin) => {
   if (!sealed(value) || value.audience !== "home" || !FINGERPRINT.test(value.fingerprint)) return null;
   try {
-    const relay = new URL(relayOrigin);
     let route = null;
     for (const line of value.lines) {
       const url = new URL(line);
       if (url.username || url.password || url.search || url.hash) return null;
       if (url.pathname !== "/pipe") {
-        const found = routeOfLine(line);
-        if (!isRouteId(found) || url.protocol !== relay.protocol.replace("http", "ws") || url.host !== relay.host) return null;
+        const found = routeOfPipeLine(line);
+        if (!isRouteId(found) || !isRelayLine(line, relayOrigin)) return null;
         if (route !== null && route !== found) return null;
         route = found;
       }
@@ -71,17 +62,19 @@ const homeRouteOf = (value, relayOrigin) => {
 const stored = (storage, key) => { try { return JSON.parse(storage.getItem(key) ?? "null"); } catch { return null; } };
 const rememberedHome = (storage, relayOrigin) => {
   const standing = stored(storage, HOME_KEY);
-  if (homeRouteOf(standing, relayOrigin) !== null) return standing;
-  const selected = stored(storage, SEALED_KEY);
-  const legacy = selected === null ? null : { kind: "sealed", lines: selected.lines, fingerprint: selected.fingerprint };
-  return homeRouteOf(legacy, relayOrigin) === null ? null : legacy;
+  return homeRouteOf(standing, relayOrigin) === null ? null : standing;
+};
+
+const machineRoutes = (lines, relayOrigin) => {
+  if (!Array.isArray(lines) || lines.length > 32) return null;
+  const machines = lines.map(line => machineOf(line, relayOrigin));
+  return machines.some(machine => machine === null) ? null : machines.map(machine => machine.route);
 };
 
 const catalogOf = (storage, relayOrigin) => {
   const value = stored(storage, MACHINES_KEY);
-  if (!Array.isArray(value) || value.length > 32 || value.some(line => machineOf(line, relayOrigin) === null)) return [];
-  const routes = value.map(line => machineOf(line, relayOrigin).route);
-  return new Set(routes).size === routes.length ? value : [];
+  const routes = machineRoutes(value, relayOrigin);
+  return routes !== null && new Set(routes).size === routes.length ? value : [];
 };
 
 export const createDestinationStore = (storage, relayOrigin) => ({
@@ -90,10 +83,8 @@ export const createDestinationStore = (storage, relayOrigin) => ({
   rememberMachines: (lines) => {
     const home = rememberedHome(storage, relayOrigin);
     const homeRoute = homeRouteOf(home, relayOrigin);
-    if (homeRoute === null || !Array.isArray(lines) || lines.length > 32 ||
-        lines.some(line => machineOf(line, relayOrigin) === null) ||
-        new Set(lines.map(line => machineOf(line, relayOrigin).route)).size !== lines.length ||
-        lines.some(line => machineOf(line, relayOrigin).route === homeRoute)) {
+    const routes = machineRoutes(lines, relayOrigin);
+    if (homeRoute === null || routes === null || new Set(routes).size !== routes.length || routes.includes(homeRoute)) {
       throw new Error("The machine destinations were refused.");
     }
     storage.setItem(MACHINES_KEY, JSON.stringify(lines));

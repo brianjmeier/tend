@@ -40,69 +40,53 @@ fn strip_line_comments(text: &str) -> String {
         .join("\n")
 }
 
+struct LiteralRefusals {
+    missing: &'static str,
+    not_literal: &'static str,
+    empty: &'static str,
+}
+
+fn declared_literal(anchor: &str, refusals: LiteralRefusals) -> String {
+    let start = WIRE_VOCABULARY_SOURCE.find(anchor).unwrap_or_else(|| panic!("{}", refusals.missing));
+    let rest = &WIRE_VOCABULARY_SOURCE[start + anchor.len()..];
+    let literal = quoted_literals(rest.lines().next().unwrap_or(""))
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("{}", refusals.not_literal));
+    assert!(!literal.is_empty(), "{}", refusals.empty);
+    literal
+}
+
 pub(crate) fn tend_build_version() -> &'static str {
     static BUILD_VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    BUILD_VERSION.get_or_init(|| {
-        const ANCHOR: &str = "export const TEND_BUILD_VERSION = ";
-        let start = WIRE_VOCABULARY_SOURCE.find(ANCHOR).unwrap_or_else(|| {
-            panic!(
-                "packages/protocol/src/wire-vocabulary.ts no longer declares TEND_BUILD_VERSION. \
+    BUILD_VERSION.get_or_init(|| declared_literal("export const TEND_BUILD_VERSION = ", LiteralRefusals {
+        missing: "packages/protocol/src/wire-vocabulary.ts no longer declares TEND_BUILD_VERSION. \
                  native/tend-shell/src/desktop/daemon.rs compares an answering daemon's build against the \
                  build id made from it to decide whether to retire it — repoint this reader, do not delete \
-                 the check, or the shell silently stops replacing outdated daemons."
-            )
-        });
-        let rest = &WIRE_VOCABULARY_SOURCE[start + ANCHOR.len()..];
-        let literal = quoted_literals(rest.lines().next().unwrap_or(""))
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| {
-                panic!(
-                    "TEND_BUILD_VERSION in packages/protocol/src/wire-vocabulary.ts is no longer a double-quoted \
+                 the check, or the shell silently stops replacing outdated daemons.",
+        not_literal: "TEND_BUILD_VERSION in packages/protocol/src/wire-vocabulary.ts is no longer a double-quoted \
                      literal on its declaring line, so native/tend-shell/src/desktop/daemon.rs cannot read the \
-                     build it has to compare against."
-                )
-            });
-        assert!(
-            !literal.is_empty(),
-            "TEND_BUILD_VERSION in packages/protocol/src/wire-vocabulary.ts is empty. Every daemon would read as \
-             skewed and the shell would retire each one it starts."
-        );
-        literal
-    })
+                     build it has to compare against.",
+        empty: "TEND_BUILD_VERSION in packages/protocol/src/wire-vocabulary.ts is empty. Every daemon would read as \
+             skewed and the shell would retire each one it starts.",
+    }))
 }
 
 const CUTOVER_FLOOR_DECLARATION: &str = "export const TEND_CUTOVER_FLOOR = ";
 
 pub(crate) fn tend_cutover_floor() -> &'static str {
     static CUTOVER_FLOOR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    CUTOVER_FLOOR.get_or_init(|| {
-        let start = WIRE_VOCABULARY_SOURCE.find(CUTOVER_FLOOR_DECLARATION).unwrap_or_else(|| {
-            panic!(
-                "packages/protocol/src/wire-vocabulary.ts no longer declares TEND_CUTOVER_FLOOR. \
+    CUTOVER_FLOOR.get_or_init(|| declared_literal(CUTOVER_FLOOR_DECLARATION, LiteralRefusals {
+        missing: "packages/protocol/src/wire-vocabulary.ts no longer declares TEND_CUTOVER_FLOOR. \
                  native/tend-shell/src/desktop/updates.rs never offers a build below the cutover floor and \
                  native/tend-shell/src/desktop/update_stager.rs never stages one — repoint this reader, do not \
-                 delete the check, or the shell hands out builds that cannot reach the new relay."
-            )
-        });
-        let rest = &WIRE_VOCABULARY_SOURCE[start + CUTOVER_FLOOR_DECLARATION.len()..];
-        let literal = quoted_literals(rest.lines().next().unwrap_or(""))
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| {
-                panic!(
-                    "TEND_CUTOVER_FLOOR in packages/protocol/src/wire-vocabulary.ts is no longer a double-quoted \
+                 delete the check, or the shell hands out builds that cannot reach the new relay.",
+        not_literal: "TEND_CUTOVER_FLOOR in packages/protocol/src/wire-vocabulary.ts is no longer a double-quoted \
                      literal on its declaring line, so native/tend-shell/src/desktop/updates.rs cannot read the \
-                     floor below which a build is never offered or kept."
-                )
-            });
-        assert!(
-            !literal.is_empty(),
-            "TEND_CUTOVER_FLOOR in packages/protocol/src/wire-vocabulary.ts is empty. Every build would read as \
-             below the floor and the shell would refuse every update it is offered."
-        );
-        literal
-    })
+                     floor below which a build is never offered or kept.",
+        empty: "TEND_CUTOVER_FLOOR in packages/protocol/src/wire-vocabulary.ts is empty. Every build would read as \
+             below the floor and the shell would refuse every update it is offered.",
+    }))
 }
 
 fn build_id_of(version: &str, metadata: Option<&str>) -> String {
@@ -173,31 +157,34 @@ pub(crate) fn renderer_attachment_sentences() -> Vec<(&'static str, String)> {
 }
 
 #[cfg(test)]
-pub(crate) fn build_identity_cases() -> Vec<(String, bool)> {
-    #[derive(serde::Deserialize)]
-    struct Case {
-        value: String,
-        accepted: bool,
-    }
-    #[derive(serde::Deserialize)]
-    struct Table {
-        cases: Vec<Case>,
-    }
-
-    let table: Table = serde_json::from_str(BUILD_IDENTITY_CASES)
+fn case_table<Case: serde::de::DeserializeOwned>(key: &str, verdict: fn(&Case) -> bool, both_verdicts: &str) -> Vec<Case> {
+    let table: serde_json::Value = serde_json::from_str(BUILD_IDENTITY_CASES)
         .expect("packages/protocol/src/build-identity-cases.json is not the shape both sides read");
-    assert!(
-        table.cases.iter().any(|case| case.accepted)
-            && table.cases.iter().any(|case| !case.accepted),
+    let cases: Vec<Case> = serde_json::from_value(table[key].clone())
+        .expect("packages/protocol/src/build-identity-cases.json is not the shape both sides read");
+    assert!(cases.iter().any(verdict) && cases.iter().any(|case| !verdict(case)), "{both_verdicts}");
+    cases
+}
+
+#[cfg(test)]
+#[derive(serde::Deserialize)]
+struct VerdictCase {
+    value: String,
+    accepted: bool,
+}
+
+#[cfg(test)]
+pub(crate) fn build_identity_cases() -> Vec<(String, bool)> {
+    case_table::<VerdictCase>(
+        "cases",
+        |case| case.accepted,
         "packages/protocol/src/build-identity-cases.json must carry cases of both verdicts. A table \
          with only accepts, only rejects, or nothing at all agrees with any \
-         implementation and pins none."
-    );
-    table
-        .cases
-        .into_iter()
-        .map(|case| (case.value, case.accepted))
-        .collect()
+         implementation and pins none.",
+    )
+    .into_iter()
+    .map(|case| (case.value, case.accepted))
+    .collect()
 }
 
 #[cfg(test)]
@@ -208,57 +195,26 @@ pub(crate) fn cutover_floor_cases() -> Vec<(String, String, bool)> {
         floor: String,
         below: bool,
     }
-    #[derive(serde::Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Table {
-        cutover_floor_cases: Vec<Case>,
-    }
-
-    let table: Table = serde_json::from_str(BUILD_IDENTITY_CASES)
-        .expect("packages/protocol/src/build-identity-cases.json is not the shape both sides read");
-    assert!(
-        table.cutover_floor_cases.iter().any(|case| case.below)
-            && table.cutover_floor_cases.iter().any(|case| !case.below),
-        "packages/protocol/src/build-identity-cases.json must carry floor cases of both verdicts"
-    );
-    table
-        .cutover_floor_cases
-        .into_iter()
-        .map(|case| (case.build, case.floor, case.below))
-        .collect()
+    case_table::<Case>(
+        "cutoverFloorCases",
+        |case| case.below,
+        "packages/protocol/src/build-identity-cases.json must carry floor cases of both verdicts",
+    )
+    .into_iter()
+    .map(|case| (case.build, case.floor, case.below))
+    .collect()
 }
 
 #[cfg(test)]
 pub(crate) fn artifact_generation_cases() -> Vec<(String, bool)> {
-    #[derive(serde::Deserialize)]
-    struct Case {
-        value: String,
-        accepted: bool,
-    }
-    #[derive(serde::Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Table {
-        artifact_generation_cases: Vec<Case>,
-    }
-
-    let table: Table = serde_json::from_str(BUILD_IDENTITY_CASES)
-        .expect("packages/protocol/src/build-identity-cases.json is not the shape both sides read");
-    assert!(
-        table
-            .artifact_generation_cases
-            .iter()
-            .any(|case| case.accepted)
-            && table
-                .artifact_generation_cases
-                .iter()
-                .any(|case| !case.accepted),
-        "the shared artifact-generation table must carry both verdicts"
-    );
-    table
-        .artifact_generation_cases
-        .into_iter()
-        .map(|case| (case.value, case.accepted))
-        .collect()
+    case_table::<VerdictCase>(
+        "artifactGenerationCases",
+        |case| case.accepted,
+        "the shared artifact-generation table must carry both verdicts",
+    )
+    .into_iter()
+    .map(|case| (case.value, case.accepted))
+    .collect()
 }
 
 #[cfg(test)]

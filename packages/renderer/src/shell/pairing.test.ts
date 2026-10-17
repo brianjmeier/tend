@@ -95,9 +95,9 @@ describe("the device store", () => {
     const storage = memoryStorage()
     const store = createStorageDeviceStore(storage)
     expect(store.read()).toBeNull()
-    const device = { deviceId: "dev-1", credential: { kind: "key" as const } }
+    const device = { deviceId: "dev-1" }
     store.write(device)
-    expect(JSON.parse(storage.getItem(DEVICE_STORE_KEY)!)).toEqual(device)
+    expect(JSON.parse(storage.getItem(DEVICE_STORE_KEY)!)).toEqual({ ...device, credential: { kind: "key" } })
     expect(store.read()).toEqual(device)
     store.write(null)
     expect(storage.getItem(DEVICE_STORE_KEY)).toBeNull()

@@ -307,7 +307,7 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
   const clock = manualTimers({ startsAt: 0 })
   const store = memoryStore()
   const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
-  const device = await (await credential.enrol()).remember("phone-1")
+  const device = await (await credential.enrol()).remember("phone-1", { fingerprint: "a".repeat(32) })
   const view = render(
     <PairedRoot isolatedViews={null} page={document} browser={window} credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} forgetNativeTrust={async () => {}} />,
   )
@@ -324,7 +324,7 @@ test("a ready paired home refreshes its machine destinations once per connection
   const store = memoryStore()
   const clock = manualTimers({ startsAt: 0 })
   const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
-  await (await credential.enrol()).remember("phone-1")
+  await (await credential.enrol()).remember("phone-1", { fingerprint: "c".repeat(32) })
   const installation = "a".repeat(26), route = "b".repeat(26)
   let lineCalls = 0
   const fetch: FetchLike = async (path, init) => {
@@ -582,6 +582,51 @@ test("a home refusal wipes the page's saved lines, catalog, device and key and c
   expect(await vault.load("phone-1")).toBeNull()
   expect(nativeCalls.filter(call => (call as unknown[])[0] === "plugin:pairing|forget_trust")).toHaveLength(1)
   view.unmount()
+})
+
+test("a peer refused its session is rebuilt on the next home heartbeat and opens once its grant returns", async () => {
+  const clock = manualTimers({ startsAt: 0 }), arm = networkArm(), peer = networkArm(), store = memoryStore()
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
+  const fingerprint = "c".repeat(32), installation = "a".repeat(26), route = "b".repeat(26)
+  const device = await (await credential.enrol()).remember("phone-1", { fingerprint })
+  const homeLine = `wss://relay.example/r/${installation}/pipe`
+  const machine = { machineId: "brian@devbox", routeId: route, fingerprint: "d".repeat(32), line: `wss://relay.example/r/${route}/pipe` }
+  const answer = { fingerprint, lines: [{ kind: "relay", url: homeLine }], machines: [machine] }
+  await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(answer) })
+  const browser = nativeBrowser(), homeBase = `http://127.0.0.1:4201/_tend/peers/${"a".repeat(64)}/`, peerBase = `http://127.0.0.1:4202/_tend/peers/${"b".repeat(64)}/`
+  const mounted: MountedMachineCatalog = {
+    home: { kind: "sealed", lines: [homeLine], fingerprint, baseUrl: homeBase, audience: "home" },
+    machines: [{ kind: "sealed", lines: [machine.line], fingerprint: machine.fingerprint, baseUrl: peerBase, audience: route }],
+  }
+  let refusing = true, peerProofs = 0
+  const fetch: FetchLike = async (path, init) => {
+    const isHome = path.startsWith(homeBase), base = isHome ? homeBase : peerBase
+    if (!path.startsWith(base)) throw new Error("a source escaped its pinned native base")
+    const wire = `/${path.slice(base.length)}`
+    if (wire === "/v1/lines") return Response.json(answer)
+    if (wire === "/v1/session/nonce") return Response.json({ nonce: "nonce" }, { headers: { "tend-line-audience": `${isHome ? "home" : route}.${isHome ? fingerprint : machine.fingerprint}` } })
+    if (!isHome && wire === "/v1/session") {
+      peerProofs += 1
+      if (refusing) return Response.json({ error: { code: "session-refused" } }, { status: 403 })
+    }
+    return (isHome ? arm : peer).fetch(wire, init)
+  }
+  const client = createPairedInstallationClient({ isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} }, page: document, browser, credential, fetch,
+    storage: window.localStorage, timers: clock.timers, now: clock.now, leaseId: () => "lease", hash: "", replaceHash: () => {}, userAgent: "iPhone", forgetNativeTrust: async () => {},
+    mountNativeDestinations: async () => mounted, syncNativeDestinations: async () => {},
+  }, device)
+  await client.start()
+  await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
+  arm.stream().snapshot([{ id: "tunnels", title: "Tunnels" }], 1)
+  await waitFor(() => expect(peerProofs).toBeGreaterThanOrEqual(1))
+  await waitFor(() => expect(client.getState().snapshot?.stations.map(station => station.id)).toEqual(["tunnels"]))
+  refusing = false
+  await client.heartbeat()
+  await waitFor(() => expect(peer.calls).toContain("GET /v1/board/stream"))
+  peer.stream().snapshot([{ id: "workers", title: "Workers" }], 1)
+  await waitFor(() => expect(client.getState().snapshot?.stations.some(station => station.id === "workers")).toBe(true))
+  expect(store.held()?.deviceId).toBe("phone-1")
+  await client.stop()
 })
 
 test("a peer refusal wipes nothing", async () => {

@@ -1,7 +1,7 @@
 /** A paired phone learns machine routes only from the authenticated home
  * `/v1/lines` answer. This writes no credential: the one device key stays in
  * the existing vault on this installation origin. */
-import { isRouteId } from "../../../../packages/protocol/src/route-relay-wire"
+import { parseRoutePath } from "../../../../packages/protocol/src/route-relay-wire"
 import { decodeLinesAnswer, isSealFingerprint, type LinesAnswer, type MachineLine } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { readBoundedResponseText } from "../../../../packages/protocol/src/bounded-response"
 import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
@@ -27,8 +27,8 @@ const sealedUrl = (line: string): URL | null => {
 }
 
 const routeOf = (url: URL): string | null => {
-  const route = /^\/r\/([a-z2-7]{26})\/pipe$/.exec(url.pathname)?.[1]
-  return isRouteId(route) ? route : null
+  const place = parseRoutePath(url.pathname)
+  return place?.door === "pipe" ? place.route : null
 }
 
 const isSealedLine = (url: URL): boolean =>

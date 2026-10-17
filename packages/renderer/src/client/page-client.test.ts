@@ -25,7 +25,7 @@ import { installPhoneConnection } from "./phone-connection"
 import { manualTimers, type ManualTimers } from "../shell/manual-timers.test-support"
 import { randomLeaseId } from "./page-attachments"
 import { createDeviceCredentialPort, createMemoryKeyVault, createSessionPort, type StoredDevice } from "../shell/device-credential"
-import { gatewayBusyBody, GATEWAY_BUSY_SENTENCE, GATEWAY_BUSY_STATUS, sessionProofMessage } from "../../../protocol/src/phone-gateway-wire"
+import { gatewayBusyBody, GATEWAY_BUSY_SENTENCE, GATEWAY_BUSY_STATUS, SESSION_PROOF_STALE_CODE, SESSION_PROOF_STALE_STATUS, sessionProofMessage } from "../../../protocol/src/phone-gateway-wire"
 
 interface Call {
   readonly path: string
@@ -200,7 +200,7 @@ const retainedKeyWorld = async (code = DEVICE_UNPAIRED_CODE) => {
   const device = await enrolment.remember("retained-device", { fingerprint: audience.fingerprint })
   const key = await crypto.subtle.importKey("jwk", enrolment.publicKey!, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"])
   const world = { online: true, cookie: false, revoked: false, refused: false, denyCookie: false, busyPath: null as string | null,
-    firstBoardEnds: false, nonceCalls: 0, proofs: 0, verified: 0, holdProof: undefined as Promise<void> | undefined }
+    firstBoardEnds: false, nonceCalls: 0, proofs: 0, verified: 0, staleProofs: 0, holdProof: undefined as Promise<void> | undefined }
   let nonce = "", boards = 0
   const transport = fakeFetch(async call => {
     if (!world.online) return new Response("offline", { status: 503 })
@@ -217,6 +217,10 @@ const retainedKeyWorld = async (code = DEVICE_UNPAIRED_CODE) => {
       const value = JSON.parse(call.body!), proof = value.proof
       if (world.revoked) return unpaired()
       if (world.refused) return Response.json({ error: { code: "session-refused" } }, { status: 403 })
+      if (world.staleProofs > 0) {
+        world.staleProofs -= 1
+        return Response.json({ error: { code: SESSION_PROOF_STALE_CODE } }, { status: SESSION_PROOF_STALE_STATUS })
+      }
       const valid = value.deviceId === device.deviceId && proof.nonce === nonce && proof.route === audience.route &&
         proof.fingerprint === audience.fingerprint && await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key,
           new Uint8Array(Buffer.from(proof.signature, "base64url")),
@@ -317,6 +321,25 @@ test("a session answering 403 session-refused reports the unpaired issue once an
     expect(world.proofs).toBe(1)
     expect(calls.filter(call => call.path === "/v1/board/stream")).toEqual([])
     expect(reported).toEqual([DEVICE_UNPAIRED_CODE])
+  } finally { await client.stop() }
+})
+
+test("a stale proof is proven again from a fresh nonce on the busy ladder and never forgets the key", async () => {
+  const { world, clock, client, credential, device } = await retainedKeyWorld()
+  world.staleProofs = 1
+  try {
+    const started = client.start()
+    await until(() => world.proofs === 1)
+    await until(() => busyPasses(clock).length === 1)
+    expect(busyPasses(clock)).toEqual([BUSY_RETRY_MS[0]!])
+    await clock.advance(BUSY_RETRY_MS[0]!)
+    await started
+    await until(() => client.getState().status === "ready")
+    expect(world.nonceCalls).toBe(2)
+    expect(world.proofs).toBe(2)
+    expect(world.verified).toBe(1)
+    expect(credential.remembered()).toEqual(device)
+    expect(client.getState()).not.toMatchObject({ issue: { code: DEVICE_UNPAIRED_CODE } })
   } finally { await client.stop() }
 })
 
@@ -543,7 +566,7 @@ test("an old held board 401 cannot prove or clobber a newer ready stream", async
   const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, ...timed(clock), fetch: transport.fetch,
     session: { open: async () => ++proofs <= 2 ? { kind: "opened" as const, expiresAt: 3_600_000 } : { kind: "refused" as const } } })
   try {
-    await client.start(); await until(() => boards === 1)
+    await client.start(); await until(() => boards === 1); await settle()
     await client.retry(); await until(() => client.connected())
     expect(proofs).toBe(2)
     oldBody.enqueue(new TextEncoder().encode(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE } }))); oldBody.close()

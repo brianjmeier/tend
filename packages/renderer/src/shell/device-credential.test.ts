@@ -60,9 +60,9 @@ describe("the device credential", () => {
     expect(device.home).toEqual({ fingerprint })
     expect(port.remembered()).toEqual(device)
     storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ deviceId: "old", credential: { kind: "key" } }))
-    expect(port.remembered()).toEqual({ deviceId: "old", credential: { kind: "key" } })
+    expect(port.remembered()).toEqual({ deviceId: "old" })
     storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ deviceId: "odd", credential: { kind: "key" }, home: { fingerprint: "nope" } }))
-    expect(port.remembered()).toEqual({ deviceId: "odd", credential: { kind: "key" } })
+    expect(port.remembered()).toEqual({ deviceId: "odd" })
   })
 
   test("a saved secret device reads as no device", () => {
@@ -81,8 +81,8 @@ describe("the device credential", () => {
     const port = createDeviceCredentialPort({ subtle, vault, store, now: testClock({ startsAt: 1_700 }).now })
     const enrolment = await port.enrol()
     expect(enrolment.publicKey).toEqual({ kty: "EC", crv: "P-256", x: "X", y: "Y" })
-    const device = await enrolment.remember("dev-2")
-    expect(device).toEqual({ deviceId: "dev-2", credential: { kind: "key" } })
+    const device = await enrolment.remember("dev-2", { fingerprint: "a".repeat(32) })
+    expect(device).toEqual({ deviceId: "dev-2", home: { fingerprint: "a".repeat(32) } })
     expect(await vault.load("dev-2")).not.toBeNull()
     const proof = await port.prove(device, { nonce: "nonce-1", audience: HOME })
     const forMachine = await port.prove(device, { nonce: "nonce-2", audience: MACHINE })
@@ -93,7 +93,6 @@ describe("the device credential", () => {
     expect(proof).toMatchObject({ kind: "signature", version: 2, nonce: "nonce-1", ts: 1_700, route: "home", fingerprint: HOME.fingerprint })
     expect(forMachine).toMatchObject({ kind: "signature", version: 2, nonce: "nonce-2", route: MACHINE.route, fingerprint: MACHINE.fingerprint })
     if (proof?.kind === "signature") expect(proof.signature).toMatch(/^[A-Za-z0-9_-]+$/)
-    expect(await port.prove(device)).toBeNull()
     expect(signed).toHaveLength(2)
     await port.forget()
     expect(await vault.load("dev-2")).toBeNull()
@@ -105,7 +104,7 @@ describe("the session port", () => {
   test("aborting an opening cancels its nonce request and never sends a later proof", async () => {
     const clock = testClock({ startsAt: 0 }), store = createStorageDeviceStore(memoryStorage())
     const credential = createDeviceCredentialPort({ subtle: fakeSubtle().subtle, vault: createMemoryKeyVault(), store, now: clock.now })
-    const device = await (await credential.enrol()).remember("dev")
+    const device = await (await credential.enrol()).remember("dev", { fingerprint: "a".repeat(32) })
     const abort = new AbortController()
     let cancelled = false
     const paths: string[] = []
@@ -129,7 +128,7 @@ describe("the session port", () => {
     })
   const enrolledKey = async () => {
     const credential = credentialFor(fakeSubtle().subtle)
-    return { credential, device: await (await credential.enrol()).remember("dev-key") }
+    return { credential, device: await (await credential.enrol()).remember("dev-key", { fingerprint: "a".repeat(32) }) }
   }
   const nonceAnswer = () =>
     Response.json({ nonce: "n-1" }, { headers: { "tend-line-audience": `home.${HOME.fingerprint}` } })
@@ -137,7 +136,7 @@ describe("the session port", () => {
   test("a key device asks for a nonce and signs it for the audience its door names", async () => {
     const { subtle, signed } = fakeSubtle()
     const credential = credentialFor(subtle)
-    const device = await (await credential.enrol()).remember("dev-2")
+    const device = await (await credential.enrol()).remember("dev-2", { fingerprint: "a".repeat(32) })
     const paths: string[] = []
     const proofs: unknown[] = []
     const port = createSessionPort({
@@ -162,7 +161,7 @@ describe("the session port", () => {
   test("a door that names no audience is an out-of-date Tend app on this phone: nothing is signed or sent, and the key stays", async () => {
     const { subtle, signed } = fakeSubtle()
     const credential = credentialFor(subtle)
-    const device = await (await credential.enrol()).remember("dev-2")
+    const device = await (await credential.enrol()).remember("dev-2", { fingerprint: "a".repeat(32) })
     for (const audience of [undefined, "home", `home.${HOME.fingerprint}.extra`]) {
       const paths: string[] = []
       const port = createSessionPort({
@@ -212,7 +211,8 @@ describe("the session port", () => {
   test("only an explicit unknown-device verdict from session opening is authoritative", async () => {
     const { credential, device } = await enrolledKey()
     for (const [status, code, kind] of [[401, "device-unpaired", "unpaired"], [403, "device-unpaired", "refused"],
-      [401, "session-expired", "unreachable"], [403, "session-refused", "refused"]] as const) {
+      [401, "session-expired", "unreachable"], [403, "session-refused", "refused"], [409, "session-proof-stale", "stale"],
+      [403, "session-proof-stale", "refused"]] as const) {
       const port = createSessionPort({ fetch: async (path) => path === "/v1/session/nonce" ? nonceAnswer() : Response.json({ error: { code } }, { status }),
         credential, device })
       expect(await port.open()).toEqual({ kind })
@@ -222,7 +222,7 @@ describe("the session port", () => {
   test("a missing local private key cannot authorize automatic forgetting", async () => {
     const { subtle } = fakeSubtle()
     const credential = credentialFor(subtle)
-    const device: StoredDevice = { deviceId: "missing-key", credential: { kind: "key" } }
+    const device: StoredDevice = { deviceId: "missing-key" }
     const paths: string[] = []
     const port = createSessionPort({ fetch: async path => {
       paths.push(path)

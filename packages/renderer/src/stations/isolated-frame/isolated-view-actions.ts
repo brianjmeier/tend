@@ -1,6 +1,7 @@
 import { isStationId } from "../../../../protocol/src/wire-vocabulary"
 import { MAX_ACTIONS_PER_FRAME, MAX_PENDING_ACTIONS } from "../isolated-view-bridge"
 import type { Timers } from "../../../../protocol/src/timers"
+import { UNREACHABLE_AFTER_MS } from "../../../../protocol/src/connection-state"
 
 export type IsolatedViewActions = {
   readonly dispatch: (name: string, input: object) => Promise<object>
@@ -8,7 +9,7 @@ export type IsolatedViewActions = {
   readonly receive: (message: unknown) => boolean
 }
 
-export const ISOLATED_ACTION_TIMEOUT_MS = 30_000
+export const ISOLATED_ACTION_TIMEOUT_MS = UNREACHABLE_AFTER_MS + 30_000
 
 type Held = {
   resolve(value: object): void
@@ -34,6 +35,7 @@ export const createIsolatedViewActions = (options: {
       nextActionId += 1
       const timeout = options.timers.setTimeout(() => {
         waiting.delete(id)
+        options.post({ kind: "action-abandoned", id })
         reject(new Error("The isolated view action did not answer in time."))
       }, timeoutMs)
       waiting.set(id, {

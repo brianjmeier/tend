@@ -167,6 +167,8 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
      A connecting or otherwise unavailable client keeps its credential so
      the ordinary retry ladder can heal it. */
   const client = state.phase === "paired" ? state.client : undefined
+  const exchangeRefusal = useRef<string | null>(null)
+  exchangeRefusal.current = state.phase === "paired" ? state.refusal : null
   useEffect(() => () => { void client?.stop?.() }, [client])
   const clientState = useSyncExternalStore(
     useMemo(() => client?.subscribe ?? NO_SUBSCRIBE, [client]),
@@ -178,7 +180,7 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
     if (clientState.issue.code === SESSION_PROOF_OUTDATED_CODE) {
       setState((current) => current.phase === "paired" ? { phase: "outdated", device: current.device } : current)
     } else if (clientState.issue.code === DEVICE_UNPAIRED_CODE) {
-      unpair(UNPAIRED_SENTENCE)
+      unpair(exchangeRefusal.current ?? UNPAIRED_SENTENCE)
     } else if (clientState.issue.code === "daemon-build-skew") {
       const { reload, skewStore } = portsRef.current
       if (reload !== undefined && skewStore !== undefined && shouldReloadForSkew(skewStore, clientState.issue.message)) {

@@ -586,8 +586,8 @@ mod tests {
         let mut index = super::super::OriginIndex::read(&root).unwrap();
         index.value.origins.push(super::super::Origin { group: "installation:https://relay.test/another".into(), port: 49152 });
         index.save().unwrap();
-        let (group, endpoint) = super::super::selection_identity(&lines, pin, super::super::HOME_ROUTE).unwrap();
-        let keeper = Arc::new(LineKeeper::new(lines, pin.into(), super::super::HOME_ROUTE.into()));
+        let (group, endpoint) = super::super::selection_identity(&lines, pin, &super::super::Audience::Home).unwrap();
+        let keeper = Arc::new(LineKeeper::new(lines, pin.into(), super::super::Audience::Home));
         let door = open(keeper.clone()).await.unwrap();
         door.serving.lock().unwrap().as_ref().unwrap().abort();
         let held = super::super::Held::default();

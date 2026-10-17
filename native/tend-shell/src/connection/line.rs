@@ -20,6 +20,17 @@ use crate::connection::seal::{decode_plain, encode_control, PhoneHello, Plain, S
 use crate::connection::state::{ConnectionState, FailureReason, HeartbeatPolicy};
 
 pub const PIPE_ACK_BYTES: usize = 64 * 1024;
+pub const ROUTE_PIPE_BACKLOG_BOUND: usize = 2 * crate::request_limits::REQUEST_FRAME_BOUND;
+
+fn ack_frames(mut bytes: usize) -> Vec<String> {
+    let mut frames = Vec::new();
+    while bytes > 0 {
+        let piece = bytes.min(ROUTE_PIPE_BACKLOG_BOUND);
+        frames.push(format!("{{\"t\":\"ack\",\"bytes\":{piece}}}"));
+        bytes -= piece;
+    }
+    frames
+}
 
 /// How long one request waits for the home's response head before the
 /// line answers for it — `RELAY_HEAD_DEADLINE_MS` on the relay, so a phone
@@ -371,10 +382,11 @@ impl SealedLine {
                             }
                         }
                         _ = shared.acknowledge.notified() => {
-                            let bytes = shared.unacknowledged.swap(0, Ordering::SeqCst);
-                            if bytes > 0 && sink.send(Message::Text(format!("{{\"t\":\"ack\",\"bytes\":{bytes}}}").into())).await.is_err() {
-                                break;
+                            let mut sent = true;
+                            for frame in ack_frames(shared.unacknowledged.swap(0, Ordering::SeqCst)) {
+                                if sink.send(Message::Text(frame.into())).await.is_err() { sent = false; break; }
                             }
+                            if !sent { break; }
                         }
                         _ = ticker.tick() => {
                             if shared.heartbeat_dead() {
@@ -579,11 +591,11 @@ impl LineKeeper {
         format!("{}#{}", lines.join(","), self.fingerprint)
     }
 
-    pub fn new(lines: Vec<String>, fingerprint: String, audience: String) -> Self {
+    pub fn new(lines: Vec<String>, fingerprint: String, audience: super::Audience) -> Self {
         Self::with_policy(lines, fingerprint, audience, HeartbeatPolicy::DEFAULT, LineDeadlines::DEFAULT)
     }
 
-    pub fn with_policy(lines: Vec<String>, fingerprint: String, audience: String, policy: HeartbeatPolicy, deadlines: LineDeadlines) -> Self {
+    pub fn with_policy(lines: Vec<String>, fingerprint: String, audience: super::Audience, policy: HeartbeatPolicy, deadlines: LineDeadlines) -> Self {
         let audience = super::line_audience(&lines, &fingerprint, &audience);
         Self { lines, fingerprint, audience, policy, deadlines, state: Mutex::new(KeeperState::default()) }
     }
@@ -848,6 +860,20 @@ mod tests {
         let wire = include_str!("../../../../packages/protocol/src/route-relay-wire.ts");
         assert!(wire.contains("export const ROUTE_PIPE_ACK_BYTES = 64 * 1024\n"));
         assert_eq!(PIPE_ACK_BYTES, 64 * 1024);
+        assert!(wire.contains("export const ROUTE_PIPE_BACKLOG_BOUND = 2 * REQUEST_FRAME_BOUND\n"));
+    }
+
+    #[test]
+    fn an_acknowledgement_past_the_backlog_bound_goes_in_pieces_the_relay_accepts() {
+        assert_eq!(ack_frames(0), Vec::<String>::new());
+        assert_eq!(ack_frames(7), vec!["{\"t\":\"ack\",\"bytes\":7}".to_string()]);
+        let bound = ROUTE_PIPE_BACKLOG_BOUND;
+        assert_eq!(ack_frames(bound), vec![format!("{{\"t\":\"ack\",\"bytes\":{bound}}}")]);
+        assert_eq!(ack_frames(2 * bound + 5), vec![
+            format!("{{\"t\":\"ack\",\"bytes\":{bound}}}"),
+            format!("{{\"t\":\"ack\",\"bytes\":{bound}}}"),
+            "{\"t\":\"ack\",\"bytes\":5}".to_string(),
+        ]);
     }
 
     #[test]
@@ -863,7 +889,7 @@ mod tests {
 
     #[test]
     fn a_keeper_reads_reconnecting_before_its_first_dial_and_exhausted_once_retired() {
-        let keeper = LineKeeper::new(vec!["ws://127.0.0.1:1/pipe".into()], "abcdefghijklmnopqrstuvwxyz234567".into(), crate::connection::HOME_ROUTE.to_string());
+        let keeper = LineKeeper::new(vec!["ws://127.0.0.1:1/pipe".into()], "abcdefghijklmnopqrstuvwxyz234567".into(), crate::connection::Audience::Home);
         assert_eq!(keeper.state(), ConnectionState::Reconnecting { attempt: 1, reason: None });
         locked(&keeper.state).closed = true;
         assert_eq!(keeper.state(), ConnectionState::Exhausted { attempts: 1, reason: None });

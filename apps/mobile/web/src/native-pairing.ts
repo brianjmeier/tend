@@ -1,11 +1,15 @@
 import type { PairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 
-const nativeInvoke = () =>
-  (globalThis as { __TAURI__?: { core?: { invoke?: (command: string, args?: Record<string, unknown>) => Promise<unknown> } } }).__TAURI__?.core?.invoke
+export type NativeInvoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>
+
+export const nativeInvoke = (host: object): NativeInvoke | undefined => {
+  const invoke = (host as { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke
+  return typeof invoke === "function" ? invoke as NativeInvoke : undefined
+}
 
 export const nativePairingScanner = (): PairingScanner | undefined => {
-  const invoke = nativeInvoke()
-  return typeof invoke === "function" ? async (initialCode = "") => {
+  const invoke = nativeInvoke(globalThis)
+  return invoke !== undefined ? async (initialCode = "") => {
     try {
       const appearance = document.documentElement.dataset.appearance === "dark" ? "dark" : "light"
       await invoke("plugin:pairing|open_scanner", { initialCode, appearance })

@@ -205,7 +205,12 @@ export const createSnapshotMerger = (options: {
     const { from, to } = machine.connection
     return [{ machineId: machine.id, label: machine.label, from, to, phase: machine.state === "settling" ? "settling" : "updating" }]
   })
-  let publishedUpdates = "[]"
+  let publishedUpdates: readonly WireMachineUpdate[] = []
+  const sameUpdate = (left: WireMachineUpdate, right: WireMachineUpdate): boolean =>
+    left.machineId === right.machineId && left.label === right.label && left.from === right.from &&
+    left.to === right.to && left.phase === right.phase
+  const sameUpdates = (left: readonly WireMachineUpdate[], right: readonly WireMachineUpdate[]): boolean =>
+    left.length === right.length && left.every((update, index) => sameUpdate(update, right[index]!))
   const declaredMachines = new Map<string, string>()
   const stationCollisions = new Map<
     string,
@@ -525,12 +530,12 @@ export const createSnapshotMerger = (options: {
       baselineStationIds,
     )
     const machinePins = projectMachinePins(stations)
-    const updates = JSON.stringify(updatingMachines())
+    const updates = updatingMachines()
     if (
       sameStations(stations, current.stations) &&
       samePins(machinePins, current.machinePins ?? []) &&
       sameComposer(local.composer, current.composer) &&
-      updates === publishedUpdates
+      sameUpdates(updates, publishedUpdates)
     ) {
       return
     }

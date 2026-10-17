@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { testClock } from "../../../../protocol/src/test-clock"
+import { UNREACHABLE_AFTER_MS } from "../../../../protocol/src/connection-state"
 import { createIsolatedViewActions, ISOLATED_ACTION_TIMEOUT_MS } from "./isolated-view-actions"
 
 const channel = () => {
@@ -66,18 +67,21 @@ test("an answer nobody is waiting for is left to the entry", () => {
   expect(posted).toHaveLength(0)
 })
 
-test("a press that is never answered gives up at thirty seconds", async () => {
+test("a press that is never answered outlasts the ride-out, then gives up and tells the host it gave up", async () => {
   const { actions, posted, clock } = channel()
   let state = "pending"
   const press = actions.dispatch("slow", {})
   void press.then(() => { state = "resolved" }, () => { state = "rejected" })
-  await clock.advance(29_999)
+  await clock.advance(UNREACHABLE_AFTER_MS + 15_000)
+  expect(state).toBe("pending")
+  await clock.advance(ISOLATED_ACTION_TIMEOUT_MS - UNREACHABLE_AFTER_MS - 15_000 - 1)
   expect(state).toBe("pending")
   await clock.advance(1)
   expect(state).toBe("rejected")
   await expect(press).rejects.toThrow("The isolated view action did not answer in time.")
+  expect(posted[1]).toEqual({ kind: "action-abandoned", id: 1 })
   const later = actions.dispatch("again", {})
-  expect(posted).toHaveLength(2)
+  expect(posted).toHaveLength(3)
   actions.receive({ kind: "action-result", id: 2, result: {} })
   await later
 })

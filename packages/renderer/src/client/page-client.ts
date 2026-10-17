@@ -5,12 +5,16 @@ import { MACHINE_UNAVAILABLE_CODE, TransientFailure } from "../../../protocol/sr
 import { STREAM_OBJECT_ACCEPT, isStreamObjectContentType } from "../../../protocol/src/stream-objects"
 import { decodeStreamObjectBytes, STREAM_INPUT_MAX_BYTES } from "../../../protocol/src/stream-objects"
 import { readBoundedResponseBytes } from "../../../protocol/src/bounded-response"
+import { isRecord } from "../../../protocol/src/wire-vocabulary"
 
 import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/station-view-surface"
 import {
   DEVICE_UNPAIRED_CODE,
+  errorCodeOfBody,
   GATEWAY_BUSY_CODE,
   GATEWAY_BUSY_STATUS,
+  gatewayErrorCode,
+  isGatewayBusyAnswer,
   SESSION_EXPIRED_CODE,
   SESSION_PROOF_OUTDATED_CODE,
   SESSION_PROOF_OUTDATED_SENTENCE,
@@ -82,19 +86,21 @@ export class DeviceUnpairedError extends Error {
   }
 }
 
-const errorCodeOf = (text: string): string | undefined => {
+type Refusal = { readonly code: string | undefined; readonly message: string | undefined; readonly moved: unknown }
+const UNREADABLE_REFUSAL: Refusal = { code: undefined, message: undefined, moved: undefined }
+const refusalOf = (text: string): Refusal => {
   try {
-    return (JSON.parse(text) as { error?: { code?: string } }).error?.code
+    const body: unknown = JSON.parse(text)
+    const error = isRecord(body) && isRecord(body.error) ? body.error : {}
+    return { code: errorCodeOfBody(body), message: typeof error.message === "string" ? error.message : undefined, moved: error.moved }
   } catch {
-    return undefined
+    return UNREADABLE_REFUSAL
   }
 }
-const isDeviceUnpaired = (status: number, text: string): boolean =>
-  status === 401 && errorCodeOf(text) === DEVICE_UNPAIRED_CODE
-const isSessionExpired = (status: number, text: string): boolean =>
-  status === 401 && errorCodeOf(text) === SESSION_EXPIRED_CODE
-const isGatewayBusy = (status: number, text: string): boolean =>
-  status === GATEWAY_BUSY_STATUS && errorCodeOf(text) === GATEWAY_BUSY_CODE
+const isDeviceUnpaired = (status: number, code: string | undefined): boolean =>
+  status === 401 && code === DEVICE_UNPAIRED_CODE
+const isSessionExpired = (status: number, code: string | undefined): boolean =>
+  status === 401 && code === SESSION_EXPIRED_CODE
 
 const pump = async (
   reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -228,17 +234,33 @@ export const createPageTendClient = (
     readonly body?: string
     readonly signal?: AbortSignal
   }
-  const requestAt = async (path: string, init: PageRequest, attempt: number): Promise<Response> => {
-    const response = await doFetch(path, { ...init, credentials: "include" })
-    if (response.status !== GATEWAY_BUSY_STATUS) return response
-    const text = await response.text()
-    const answered = new Response(text, { status: response.status, headers: response.headers })
-    if (attempt === BUSY_RETRY_MS.length || !isGatewayBusy(response.status, text)) return answered
-    await waitBusyPass(attempt, init.signal)
-    if (stopped) throw new Error("This Tend connection is closed.")
-    return requestAt(path, init, attempt + 1)
+  type BusyAnswer<Answer> = { readonly answer: Answer; readonly busy: boolean }
+  const retryWhileBusy = async <Answer,>(
+    attempt: () => Promise<BusyAnswer<Answer>>,
+    signal: AbortSignal | undefined,
+    whenStopped: (answer: Answer) => Answer,
+  ): Promise<Answer> => {
+    for (let tries = 0; ; tries += 1) {
+      const { answer, busy } = await attempt()
+      if (!busy || tries === BUSY_RETRY_MS.length) return answer
+      await waitBusyPass(tries, signal)
+      if (stopped) return whenStopped(answer)
+    }
   }
-  const request = (path: string, init: PageRequest): Promise<Response> => requestAt(path, init, 0)
+  const requestOnce = async (path: string, init: PageRequest): Promise<BusyAnswer<Response>> => {
+    const response = await doFetch(path, { ...init, credentials: "include" })
+    if (response.status !== GATEWAY_BUSY_STATUS) return { answer: response, busy: false }
+    const text = await response.text()
+    return {
+      answer: new Response(text, { status: response.status, headers: response.headers }),
+      busy: isGatewayBusyAnswer(response.status, gatewayErrorCode(text)),
+    }
+  }
+  const closedConnection = (): never => {
+    throw new Error("This Tend connection is closed.")
+  }
+  const request = (path: string, init: PageRequest): Promise<Response> =>
+    retryWhileBusy(() => requestOnce(path, init), init.signal, closedConnection)
 
   let renewing: Promise<boolean> | undefined
   let renewTimer: unknown
@@ -251,17 +273,15 @@ export const createPageTendClient = (
       void renew()
     }, wait)
   }
-  const openSession = async (port: SessionPort, attempt: number): Promise<SessionOpening> => {
-    const opening = await port.open(sessionAbort.signal)
-    if (opening.kind !== "busy" || attempt === BUSY_RETRY_MS.length) return opening
-    await waitBusyPass(attempt, undefined)
-    if (stopped) return opening
-    return openSession(port, attempt + 1)
-  }
+  const openSession = (port: SessionPort): Promise<SessionOpening> =>
+    retryWhileBusy(async () => {
+      const opening = await port.open(sessionAbort.signal)
+      return { answer: opening, busy: opening.kind === "busy" || opening.kind === "stale" }
+    }, undefined, opening => opening)
   const renew = (): Promise<boolean> => {
     if (session === undefined || outdated || unpaired || stopped) return Promise.resolve(false)
     if (renewing !== undefined) return renewing
-    renewing = openSession(session, 0)
+    renewing = openSession(session)
       .then((opening) => {
         if (stopped || outdated || unpaired) return false
         switch (opening.kind) {
@@ -269,8 +289,6 @@ export const createPageTendClient = (
             scheduleRenewal(opening.expiresAt)
             return true
           case "unpaired":
-            onUnpaired()
-            return false
           case "refused":
             onUnpaired()
             return false
@@ -278,10 +296,9 @@ export const createPageTendClient = (
             onOutdated()
             return false
           case "unavailable":
-            return false
           case "unreachable":
-            return false
           case "busy":
+          case "stale":
             return false
         }
       })
@@ -293,10 +310,10 @@ export const createPageTendClient = (
 
   // Protected routes cannot distinguish a missing cookie from a forgotten
   // device. Only a fresh session proof may deliver that authoritative verdict.
-  const recoverDeviceSession = async (status: number, text: string, renewed: boolean, signal?: AbortSignal, epoch = generation): Promise<boolean> => {
+  const recoverDeviceSession = async (status: number, code: string | undefined, renewed: boolean, signal?: AbortSignal, epoch = generation): Promise<boolean> => {
     signal?.throwIfAborted()
     if (stopped || outdated || unpaired) return false
-    if (session === undefined || !(isDeviceUnpaired(status, text) || isSessionExpired(status, text))) return false
+    if (session === undefined || !(isDeviceUnpaired(status, code) || isSessionExpired(status, code))) return false
     if (epoch !== generation) return false
     const opened = !renewed && await renew()
     signal?.throwIfAborted()
@@ -339,23 +356,15 @@ export const createPageTendClient = (
     if (response.ok && encoded && bytes) return decodeStreamObjectBytes(bytes, { signal, timers })
     const text = bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : await response.text()
     if (!response.ok) {
-      if (session === undefined && isDeviceUnpaired(response.status, text)) {
+      const { code, message: refusedWith, moved } = refusalOf(text)
+      if (session === undefined && isDeviceUnpaired(response.status, code)) {
         onUnpaired()
         throw new DeviceUnpairedError()
       }
-      if (await recoverDeviceSession(response.status, text, renewed, signal, epoch)) {
+      if (await recoverDeviceSession(response.status, code, renewed, signal, epoch)) {
         return rpc(name, body, signal, true)
       }
-      let message = `${name} refused (${response.status})`
-      let code: string | undefined
-      let moved: unknown
-      try {
-        const parsed = JSON.parse(text) as { error?: { message?: string; code?: string; moved?: unknown } }
-        if (typeof parsed.error?.message === "string") message = parsed.error.message
-        if (typeof parsed.error?.code === "string") code = parsed.error.code
-        moved = parsed.error?.moved
-      } catch {
-      }
+      const message = refusedWith ?? `${name} refused (${response.status})`
       if (response.status >= 500 || code === MACHINE_UNAVAILABLE_CODE || code === GATEWAY_BUSY_CODE) throw new TransientFailure(message)
       throw decodeIdentityRevisionMoved(code, moved) ?? decodeConversationReadFailure(code, message) ?? decodeStationRefusal(code, message) ?? new Error(message)
     }
@@ -371,8 +380,9 @@ export const createPageTendClient = (
     })
     if (response.status !== 401) return response
     const text = await response.text()
-    if (session === undefined && isDeviceUnpaired(response.status, text)) { onUnpaired(); throw new DeviceUnpairedError() }
-    if (await recoverDeviceSession(response.status, text, renewed, signal, epoch)) {
+    const code = gatewayErrorCode(text)
+    if (session === undefined && isDeviceUnpaired(response.status, code)) { onUnpaired(); throw new DeviceUnpairedError() }
+    if (await recoverDeviceSession(response.status, code, renewed, signal, epoch)) {
       return attachmentRequest(path, body, signal, true)
     }
     return new Response(text, { status: response.status, headers: response.headers })
@@ -431,7 +441,7 @@ export const createPageTendClient = (
           )
           if (response.status === 401) {
             const text = await response.text()
-            if (await recoverDeviceSession(401, text, false, abort.signal, epoch)) {
+            if (await recoverDeviceSession(401, gatewayErrorCode(text), false, abort.signal, epoch)) {
               if (cancelled || disposed || stopped) return
               response = await request(wirePath(`/v1/sessions/${sessionId}/conversation/stream`), { signal: abort.signal })
             }
@@ -591,10 +601,11 @@ export const createPageTendClient = (
       if (!response.ok || response.body === null) {
         const text = await response.text()
         if (epoch !== generation || !live()) return
-        if (session === undefined && isDeviceUnpaired(response.status, text)) {
+        const code = gatewayErrorCode(text)
+        if (session === undefined && isDeviceUnpaired(response.status, code)) {
           throw new DeviceUnpairedError()
         }
-        if (await recoverDeviceSession(response.status, text, renewed, abort.signal, epoch)) {
+        if (await recoverDeviceSession(response.status, code, renewed, abort.signal, epoch)) {
           if (epoch !== generation || !live()) return
           generation -= 1
           return open(true)
@@ -649,11 +660,12 @@ export const createPageTendClient = (
     const response = await request(wirePath(href), {})
     const text = await response.text()
     if (!response.ok) {
-      if (session === undefined && isDeviceUnpaired(response.status, text)) {
+      const code = gatewayErrorCode(text)
+      if (session === undefined && isDeviceUnpaired(response.status, code)) {
         onUnpaired()
         throw new DeviceUnpairedError()
       }
-      if (await recoverDeviceSession(response.status, text, renewed, undefined, epoch)) return fetchViewBundleRaw(href, true)
+      if (await recoverDeviceSession(response.status, code, renewed, undefined, epoch)) return fetchViewBundleRaw(href, true)
       throw new Error(`the view bundle answered ${response.status}`)
     }
     return text

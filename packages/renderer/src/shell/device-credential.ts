@@ -4,9 +4,10 @@ import {
   decodeLineAudience,
   decodeSessionAnswer,
   DEVICE_UNPAIRED_CODE,
-  GATEWAY_BUSY_CODE,
-  GATEWAY_BUSY_STATUS,
+  gatewayErrorCode,
+  isGatewayBusyAnswer,
   isSealFingerprint,
+  isSessionProofStaleAnswer,
   LINE_AUDIENCE_HEADER,
   SESSION_PROOF_OUTDATED_CODE,
   SESSION_PROOF_VERSION,
@@ -14,6 +15,7 @@ import {
   type LineAudience,
   type SessionProof,
 } from "../../../protocol/src/phone-gateway-wire"
+import { base64UrlEncode } from "../../../protocol/src/route-relay-wire"
 import { wirePath } from "./wire-path"
 
 export const DEVICE_STORE_KEY = "tend.device"
@@ -22,9 +24,10 @@ export const KEY_STORE = "keys"
 
 export type StoredDevice = {
   readonly deviceId: string
-  readonly credential: { readonly kind: "key" }
   readonly home?: { readonly fingerprint: string }
 }
+
+const STORED_CREDENTIAL = { kind: "key" } as const
 
 const homeOf = (parsed: Record<string, unknown>): { home?: { readonly fingerprint: string } } => {
   const home = parsed.home as Record<string, unknown> | undefined
@@ -48,7 +51,7 @@ export const createStorageDeviceStore = (storage: Storage): DeviceStore => ({
       const deviceId = parsed.deviceId
       if (typeof deviceId !== "string") return null
       const credential = parsed.credential as Record<string, unknown> | undefined
-      if (credential?.kind === "key") return { deviceId, credential: { kind: "key" }, ...homeOf(parsed) }
+      if (credential?.kind === STORED_CREDENTIAL.kind) return { deviceId, ...homeOf(parsed) }
       return null
     } catch {
       return null
@@ -57,7 +60,7 @@ export const createStorageDeviceStore = (storage: Storage): DeviceStore => ({
   write: (device) => {
     try {
       if (device === null) storage.removeItem(DEVICE_STORE_KEY)
-      else storage.setItem(DEVICE_STORE_KEY, JSON.stringify(device))
+      else storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ ...device, credential: STORED_CREDENTIAL }))
     } catch {
     }
   },
@@ -121,11 +124,6 @@ export type { SessionProof }
 
 export type SessionChallenge = { readonly nonce: string; readonly audience: LineAudience }
 
-const base64url = (bytes: ArrayBuffer): string =>
-  btoa(String.fromCharCode(...new Uint8Array(bytes)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "")
 
 export interface DeviceCredentialPorts {
   readonly subtle: SubtleCrypto
@@ -139,16 +137,19 @@ export interface Enrolment {
   readonly prove: (message: string) => Promise<string>
   readonly remember: (
     deviceId: string,
-    home?: { readonly fingerprint: string },
+    home: { readonly fingerprint: string },
   ) => Promise<StoredDevice>
 }
 
 export interface DeviceCredentialPort {
   readonly remembered: () => StoredDevice | null
   readonly enrol: () => Promise<Enrolment>
-  readonly prove: (device: StoredDevice, challenge?: SessionChallenge) => Promise<SessionProof | null>
+  readonly prove: (device: StoredDevice, challenge: SessionChallenge) => Promise<SessionProof | null>
   readonly forget: () => Promise<void>
 }
+
+const signed = async (subtle: SubtleCrypto, key: CryptoKey, message: string): Promise<string> =>
+  base64UrlEncode(new Uint8Array(await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(message))))
 
 export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): DeviceCredentialPort => ({
   remembered: () => ports.store.read(),
@@ -160,34 +161,21 @@ export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): Device
     const exported = await ports.subtle.exportKey("jwk", pair.publicKey)
     return {
       publicKey: { kty: "EC", crv: "P-256", x: exported.x, y: exported.y },
-      prove: async (message) => base64url(await ports.subtle.sign(
-        { name: "ECDSA", hash: "SHA-256" },
-        pair.privateKey,
-        new TextEncoder().encode(message),
-      )),
+      prove: (message) => signed(ports.subtle, pair.privateKey, message),
       remember: async (deviceId, home) => {
         await ports.vault.save(deviceId, pair)
-        const device: StoredDevice = {
-          deviceId,
-          credential: { kind: "key" },
-          ...(home === undefined ? {} : { home }),
-        }
+        const device: StoredDevice = { deviceId, home }
         ports.store.write(device)
         return device
       },
     }
   },
   prove: async (device, challenge) => {
-    if (challenge === undefined) return null
     const pair = await ports.vault.load(device.deviceId)
     if (pair === null) return null
     const { nonce, audience } = challenge
     const ts = ports.now()
-    const signature = await ports.subtle.sign(
-      { name: "ECDSA", hash: "SHA-256" },
-      pair.privateKey,
-      new TextEncoder().encode(sessionProofMessage(nonce, device.deviceId, ts, audience)),
-    )
+    const signature = await signed(ports.subtle, pair.privateKey, sessionProofMessage(nonce, device.deviceId, ts, audience))
     return {
       kind: "signature",
       version: SESSION_PROOF_VERSION,
@@ -195,7 +183,7 @@ export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): Device
       ts,
       route: audience.route,
       fingerprint: audience.fingerprint,
-      signature: base64url(signature),
+      signature,
     }
   },
   forget: async () => {
@@ -214,15 +202,10 @@ export type SessionOpening =
   | { readonly kind: "outdated" }
   | { readonly kind: "unreachable" }
   | { readonly kind: "busy" }
+  | { readonly kind: "stale" }
 
-const refusalCodeOf = async (response: Response): Promise<unknown> => {
-  try {
-    const body = (await response.json()) as { error?: { code?: unknown } } | null
-    return body?.error?.code
-  } catch {
-    return undefined
-  }
-}
+const refusalCodeOf = async (response: Response): Promise<string | undefined> =>
+  gatewayErrorCode(await response.text().catch(() => ""))
 
 export interface SessionPort {
   readonly open: (signal?: AbortSignal) => Promise<SessionOpening>
@@ -239,8 +222,8 @@ export const createSessionPort = (ports: {
       const challenge = await ports.fetch(wirePath("/v1/session/nonce"), { credentials: "include", signal })
       signal?.throwIfAborted()
       if (!challenge.ok) {
-        const refused = challenge.status === GATEWAY_BUSY_STATUS && await refusalCodeOf(challenge) === GATEWAY_BUSY_CODE
-        return refused ? { kind: "busy" } : { kind: "unreachable" }
+        const busy = isGatewayBusyAnswer(challenge.status, await refusalCodeOf(challenge))
+        return busy ? { kind: "busy" } : { kind: "unreachable" }
       }
       const audience = decodeLineAudience(challenge.headers.get(LINE_AUDIENCE_HEADER))
       if (audience === undefined) return { kind: "outdated" }
@@ -267,7 +250,8 @@ export const createSessionPort = (ports: {
           : { kind: "opened", expiresAt }
       }
       const code = await refusalCodeOf(response)
-      if (response.status === GATEWAY_BUSY_STATUS && code === GATEWAY_BUSY_CODE) return { kind: "busy" }
+      if (isGatewayBusyAnswer(response.status, code)) return { kind: "busy" }
+      if (isSessionProofStaleAnswer(response.status, code)) return { kind: "stale" }
       if (code === SESSION_PROOF_OUTDATED_CODE) return { kind: "outdated" }
       if (response.status === 401 && code === DEVICE_UNPAIRED_CODE) return { kind: "unpaired" }
       if (response.status === 403) return { kind: "refused" }

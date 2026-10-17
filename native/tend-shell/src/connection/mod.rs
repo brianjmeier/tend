@@ -63,15 +63,14 @@ pub(crate) struct MountedDestination { lines: Vec<String>, fingerprint: String, 
 #[derive(serde::Serialize)]
 pub(crate) struct MountedCatalog { home: MountedDestination, machines: Vec<MountedDestination> }
 
-fn catalog_contains(catalog: &NativeCatalog, group: &str, endpoint: &str) -> bool {
-    catalog_group(catalog).as_deref() == Some(group) &&
-        std::iter::once(&catalog.home).chain(catalog.machines.iter()).any(|destination|
-            endpoint_of(&destination.lines, &destination.fingerprint) == endpoint)
+fn catalog_holds(catalog: &NativeCatalog, endpoint: &str) -> bool {
+    std::iter::once(&catalog.home).chain(catalog.machines.iter()).any(|destination|
+        endpoint_of(&destination.lines, &destination.fingerprint) == endpoint)
 }
 
 fn catalog_valid(catalog: &NativeCatalog) -> bool {
     if catalog.machines.len() > 32 { return false; }
-    let Ok((group, _)) = selection_identity(&catalog.home.lines, &catalog.home.fingerprint, HOME_ROUTE) else { return false; };
+    let Ok((group, _)) = selection_identity(&catalog.home.lines, &catalog.home.fingerprint, &Audience::Home) else { return false; };
     if catalog.machines.is_empty() { return true; }
     if !group.starts_with("installation:") { return false; }
     let Some((home_route, home_origin)) = catalog.home.lines.iter().find_map(|line| route_line(line)) else { return false; };
@@ -80,15 +79,22 @@ fn catalog_valid(catalog: &NativeCatalog) -> bool {
         if machine.lines.len() != 1 { return false; }
         let Some((route, origin)) = route_line(&machine.lines[0]) else { return false; };
         if origin != home_origin || route == home_route { return false; }
-        if line_audience(&machine.lines, &machine.fingerprint, &route).is_none() { return false; }
+        if line_audience(&machine.lines, &machine.fingerprint, &Audience::Machine(route.clone())).is_none() { return false; }
         routes.insert(route)
     })
 }
 
-fn catalog_home_matches(catalog: &NativeCatalog, group: &str, audience: Option<&str>) -> bool {
-    catalog_group(catalog).as_deref() == Some(group) &&
-        line_audience(&catalog.home.lines, &catalog.home.fingerprint, HOME_ROUTE).as_deref() == audience &&
+fn catalog_home_serves(catalog: &NativeCatalog, audience: Option<&str>) -> bool {
+    line_audience(&catalog.home.lines, &catalog.home.fingerprint, &Audience::Home).as_deref() == audience &&
         audience.is_some_and(|audience| audience.starts_with("home."))
+}
+
+fn catalog_home_matches(catalog: &NativeCatalog, group: &str, audience: Option<&str>) -> bool {
+    catalog_group(catalog).as_deref() == Some(group) && catalog_home_serves(catalog, audience)
+}
+
+fn catalog_admits(catalog: &NativeCatalog, group: &str, endpoint: &str, audience: Option<&str>) -> bool {
+    catalog_group(catalog).as_deref() == Some(group) && (catalog_holds(catalog, endpoint) || catalog_home_serves(catalog, audience))
 }
 
 fn catalog_from_selected_home(catalog: &NativeCatalog, group: &str, audience: Option<&str>, page: &tauri::Url, door: &tauri::Url) -> bool {
@@ -97,7 +103,7 @@ fn catalog_from_selected_home(catalog: &NativeCatalog, group: &str, audience: Op
 }
 
 fn catalog_group(catalog: &NativeCatalog) -> Option<String> {
-    selection_identity(&catalog.home.lines, &catalog.home.fingerprint, HOME_ROUTE).ok().map(|(group, _)| group)
+    selection_identity(&catalog.home.lines, &catalog.home.fingerprint, &Audience::Home).ok().map(|(group, _)| group)
 }
 
 fn retire_foreign_catalog(origins: &mut Origins, group: &str) -> bool {
@@ -269,10 +275,54 @@ fn seal_pin(fingerprint: &str) -> bool { fingerprint.len() == 32 && fingerprint.
 /// The route a proof names for the installation's home.
 pub const HOME_ROUTE: &str = "home";
 
+const MACHINE_FROM_CATALOG: &str = "A machine opens only from the catalog its home sent.";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Audience { Home, Machine(String) }
+
+impl Audience {
+    pub fn parse(value: &str) -> Option<Self> {
+        if value == HOME_ROUTE { return Some(Self::Home); }
+        routing_id(value).then(|| Self::Machine(value.to_string()))
+    }
+
+    pub fn route(&self) -> &str {
+        match self {
+            Self::Home => HOME_ROUTE,
+            Self::Machine(route) => route,
+        }
+    }
+}
+
+const SEAL_REFUSED_REASON: &str = "the phone expects another home";
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum OpenRefusalCode { SealRefused, Failed }
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct OpenRefusal { code: OpenRefusalCode, message: String }
+
+impl OpenRefusal {
+    fn of_line(error: &line::LineError) -> Self {
+        let code = match error {
+            line::LineError::Closed { code: 4403, reason } if reason == SEAL_REFUSED_REASON => OpenRefusalCode::SealRefused,
+            _ => OpenRefusalCode::Failed,
+        };
+        Self { code, message: error.to_string() }
+    }
+}
+
+impl From<String> for OpenRefusal {
+    fn from(message: String) -> Self { Self { code: OpenRefusalCode::Failed, message } }
+}
+
+fn http_origin(url: &tauri::Url) -> String { url.origin().ascii_serialization().replacen("ws", "http", 1) }
+
 fn route_line(line: &str) -> Option<(String, String)> {
     let url = tauri::Url::parse(line).ok()?;
     match url.path().split('/').collect::<Vec<_>>().as_slice() {
-        ["", "r", route, "pipe"] if routing_id(route) => Some(((*route).to_string(), url.origin().ascii_serialization().replacen("ws", "http", 1))),
+        ["", "r", route, "pipe"] if routing_id(route) => Some(((*route).to_string(), http_origin(&url))),
         _ => None,
     }
 }
@@ -283,10 +333,10 @@ fn endpoint_of(lines: &[String], fingerprint: &str) -> String {
     format!("{}#{fingerprint}", normalized.join(","))
 }
 
-pub fn line_audience(lines: &[String], fingerprint: &str, audience: &str) -> Option<String> {
+pub fn line_audience(lines: &[String], fingerprint: &str, audience: &Audience) -> Option<String> {
     if !seal_pin(fingerprint) || lines.is_empty() { return None; }
-    let is_home = audience == HOME_ROUTE;
-    if !is_home && !routing_id(audience) { return None; }
+    let is_home = *audience == Audience::Home;
+    if !is_home && !routing_id(audience.route()) { return None; }
     let mut home_route: Option<String> = None;
     for line in lines {
         let url = tauri::Url::parse(line).ok()?;
@@ -296,7 +346,7 @@ pub fn line_audience(lines: &[String], fingerprint: &str, audience: &str) -> Opt
                 if is_home {
                     if home_route.as_deref().is_some_and(|current| current != *route) { return None; }
                     home_route = Some((*route).to_string());
-                } else if *route != audience {
+                } else if *route != audience.route() {
                     return None;
                 }
             }
@@ -305,10 +355,10 @@ pub fn line_audience(lines: &[String], fingerprint: &str, audience: &str) -> Opt
         }
     }
     if !is_home && lines.len() != 1 { return None; }
-    Some(format!("{audience}.{fingerprint}"))
+    Some(format!("{}.{fingerprint}", audience.route()))
 }
 
-fn selection_identity(lines: &[String], fingerprint: &str, audience: &str) -> Result<(String, String), String> {
+fn selection_identity(lines: &[String], fingerprint: &str, audience: &Audience) -> Result<(String, String), String> {
     if lines.is_empty() || lines.len() > 16 || !seal_pin(fingerprint) { return Err("The secure connection identity is invalid.".into()); }
     let mut relay_origin: Option<String> = None; let mut relay_route: Option<String> = None;
     for line in lines {
@@ -318,7 +368,7 @@ fn selection_identity(lines: &[String], fingerprint: &str, audience: &str) -> Re
         let parts: Vec<_> = url.path().split('/').collect();
         match parts.as_slice() {
             ["", "r", route, "pipe"] if routing_id(route) => {
-                let origin = url.origin().ascii_serialization().replacen("ws", "http", 1);
+                let origin = http_origin(&url);
                 if relay_origin.as_ref().is_some_and(|current| current != &origin) { return Err("The secure routes belong to different installations.".into()); }
                 if relay_route.as_ref().is_some_and(|current| current.as_str() != *route) { return Err("The secure routes belong to different installations.".into()); }
                 relay_origin = Some(origin);
@@ -329,7 +379,7 @@ fn selection_identity(lines: &[String], fingerprint: &str, audience: &str) -> Re
         }
     }
     if line_audience(lines, fingerprint, audience).is_none() { return Err("The secure connection identity is invalid.".into()); }
-    if audience != HOME_ROUTE { return Err("A machine opens only from the catalog its home sent.".into()); }
+    if *audience != Audience::Home { return Err(MACHINE_FROM_CATALOG.into()); }
     let endpoint = endpoint_of(lines, fingerprint);
     let group = relay_origin.map_or_else(|| format!("local:{endpoint}"), |origin| format!("installation:{origin}/{}", relay_route.unwrap_or_default()));
     if group.len() > 4096 { return Err("The secure connection identity is too long.".into()); }
@@ -422,13 +472,13 @@ impl Held {
             None if current.keeper.serves_home() => NativeCatalog { home: current.keeper.destination(), machines: Vec::new() },
             None => return Ok(None),
         };
-        if !catalog_contains(&catalog, &current.group, &current.endpoint) && !catalog_home_matches(&catalog, &current.group, current.keeper.audience()) {
+        if !catalog_admits(&catalog, &current.group, &current.endpoint, current.keeper.audience()) {
             return Err("The selected destination is not in this home catalog.".into());
         }
         let mut keepers = Vec::new();
-        let mut prepare = |destination: NativeDestination, audience: String| -> Result<(NativeDestination, Arc<line::LineKeeper>), String> {
-            let endpoint = if audience == HOME_ROUTE {
-                selection_identity(&destination.lines, &destination.fingerprint, HOME_ROUTE)?.1
+        let mut prepare = |destination: NativeDestination, audience: Audience| -> Result<(NativeDestination, Arc<line::LineKeeper>), String> {
+            let endpoint = if audience == Audience::Home {
+                selection_identity(&destination.lines, &destination.fingerprint, &Audience::Home)?.1
             } else {
                 endpoint_of(&destination.lines, &destination.fingerprint)
             };
@@ -437,10 +487,10 @@ impl Held {
             keepers.push(keeper.clone());
             Ok((destination, keeper))
         };
-        let home = prepare(catalog.home, HOME_ROUTE.to_string())?;
+        let home = prepare(catalog.home, Audience::Home)?;
         let machines = catalog.machines.into_iter().map(|machine| {
             let Some((route, _)) = machine.lines.first().and_then(|line| route_line(line)) else { return Err("The machine destination catalog is invalid.".to_string()); };
-            prepare(machine, route)
+            prepare(machine, Audience::Machine(route))
         }).collect::<Result<Vec<_>, _>>()?;
         current.door.mount_keepers(keepers).await.map_err(|error| error.to_string())?;
         if self.selection_epoch() != expected_epoch { return Err("The secure selection was superseded.".into()); }
@@ -487,43 +537,43 @@ impl Held {
     }
 
     /// The path is supplied by AppHandle in production, never by the WebView.
-    pub async fn open(&self, root: &Path, lines: Vec<String>, fingerprint: String, audience: String) -> Result<String, String> {
-        self.open_if_epoch(root, lines, fingerprint, audience, None).await?
+    pub async fn open(&self, root: &Path, lines: Vec<String>, fingerprint: String, audience: Audience) -> Result<String, String> {
+        self.open_if_epoch(root, lines, fingerprint, audience, None).await.map_err(|refusal| refusal.message)?
             .ok_or_else(|| "The secure selection was superseded.".to_string())
     }
 
-    async fn open_if_epoch(&self, root: &Path, lines: Vec<String>, fingerprint: String, audience: String, expected: Option<u64>) -> Result<Option<String>, String> {
+    async fn open_if_epoch(&self, root: &Path, lines: Vec<String>, fingerprint: String, audience: Audience, expected: Option<u64>) -> Result<Option<String>, OpenRefusal> {
         let mut slot = self.0.lock().await;
         if expected.is_some_and(|epoch| self.selection_epoch() != epoch) { return Ok(None); }
         let mut index = match origins_or_unpaired(root)? {
             Some(index) => index,
-            None if audience == HOME_ROUTE => OriginIndex::read(root).map_err(|_| origin_error())?,
-            None => return Err("A machine opens only from the catalog its home sent.".into()),
+            None if audience == Audience::Home => OriginIndex::read(root).map_err(|_| origin_error())?,
+            None => return Err(MACHINE_FROM_CATALOG.to_string().into()),
         };
         // An exact previously home-admitted pin can open the trusted shell
         // offline. Fresh invitations still prove the seal before creating or
         // replacing an origin; saved peers are read independently after mount.
-        let (group, endpoint, admitted) = if audience == HOME_ROUTE {
-            let (group, endpoint) = selection_identity(&lines, &fingerprint, HOME_ROUTE)?;
+        let (group, endpoint, admitted) = if audience == Audience::Home {
+            let (group, endpoint) = selection_identity(&lines, &fingerprint, &Audience::Home)?;
             let admitted = index.value.catalog.as_ref().is_some_and(|catalog|
-                catalog_contains(catalog, &group, &endpoint) || catalog_home_matches(catalog, &group, line_audience(&lines, &fingerprint, HOME_ROUTE).as_deref()));
+                catalog_admits(catalog, &group, &endpoint, line_audience(&lines, &fingerprint, &Audience::Home).as_deref()));
             (group, endpoint, admitted)
         } else {
-            let catalog = index.value.catalog.as_ref().ok_or_else(|| "A machine opens only from the catalog its home sent.".to_string())?;
+            let catalog = index.value.catalog.as_ref().ok_or_else(|| MACHINE_FROM_CATALOG.to_string())?;
             let destination = catalog.machines.iter().find(|machine| machine.lines == lines && machine.fingerprint == fingerprint)
-                .ok_or_else(|| "A machine opens only from the catalog its home sent.".to_string())?;
+                .ok_or_else(|| MACHINE_FROM_CATALOG.to_string())?;
             let group = catalog_group(catalog).ok_or_else(origin_error)?;
             (group, endpoint_of(&destination.lines, &destination.fingerprint), true)
         };
         if let Some(current) = slot.as_ref() {
-            if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error()); }
+            if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error().into()); }
             if current.group == group && current.endpoint == endpoint {
-                if !admitted { current.keeper.line().await.map_err(|error| error.to_string())?; }
+                if !admitted { current.keeper.line().await.map_err(|error| OpenRefusal::of_line(&error))?; }
                 return Ok(expected.is_none_or(|epoch| self.selection_epoch() == epoch).then(|| current.door.url()));
             }
         }
         let keeper = Arc::new(line::LineKeeper::new(lines, fingerprint, audience));
-        if !admitted { keeper.line().await.map_err(|error| error.to_string())?; }
+        if !admitted { keeper.line().await.map_err(|error| OpenRefusal::of_line(&error))?; }
         if expected.is_some_and(|epoch| self.selection_epoch() != epoch) {
             keeper.close().await;
             return Ok(None);
@@ -565,7 +615,7 @@ impl Held {
             Ok(Some(url))
         }.await;
         if result.is_err() { keeper.close().await; }
-        result.map(|url| if expected.is_none_or(|epoch| self.selection_epoch() == epoch) { url } else { None })
+        result.map(|url| if expected.is_none_or(|epoch| self.selection_epoch() == epoch) { url } else { None }).map_err(OpenRefusal::from)
     }
 
     pub async fn close(&self) {
@@ -596,9 +646,10 @@ impl Held {
 }
 
 #[tauri::command]
-pub(crate) async fn open_line(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, lines: Vec<String>, fingerprint: String, audience: String, pairing_code: Option<String>) -> Result<String, String> {
-    if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may select a secure connection.".into()); }
-    if pairing_code.is_some() && (audience != HOME_ROUTE || pairing_code.as_deref().is_some_and(|code| !pairing_code_valid(code))) { return Err("Only a complete trusted pairing QR may start pairing.".into()); }
+pub(crate) async fn open_line(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>, lines: Vec<String>, fingerprint: String, audience: String, pairing_code: Option<String>) -> Result<String, OpenRefusal> {
+    if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may select a secure connection.".to_string().into()); }
+    let audience = Audience::parse(&audience).ok_or_else(|| "The secure connection identity is invalid.".to_string())?;
+    if pairing_code.is_some() && (audience != Audience::Home || pairing_code.as_deref().is_some_and(|code| !pairing_code_valid(code))) { return Err("Only a complete trusted pairing QR may start pairing.".to_string().into()); }
     let epoch = held.begin_explicit_selection();
     let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
     let local = held.open_if_epoch(&root, lines, fingerprint.clone(), audience, Some(epoch)).await?
@@ -668,8 +719,8 @@ mod tests {
         for lines in [vec!["ws://127.0.0.1:9/pipe".to_string()], vec!["ws://127.0.0.1:9/pipe".to_string(), format!("ws://127.0.0.1:9/r/{INSTALLATION}/pipe")]] {
             let root = std::env::temp_dir().join(format!("tend-home-api-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
             let held = Held::default();
-            let (group, endpoint) = selection_identity(&lines, PIN, HOME_ROUTE).unwrap();
-            let keeper = Arc::new(LineKeeper::new(lines.clone(), PIN.into(), HOME_ROUTE.into()));
+            let (group, endpoint) = selection_identity(&lines, PIN, &Audience::Home).unwrap();
+            let keeper = Arc::new(LineKeeper::new(lines.clone(), PIN.into(), Audience::Home));
             let door = proxy::open(keeper.clone()).await.unwrap();
             let page: tauri::Url = door.url().parse().unwrap();
             let mut index = OriginIndex::read(&root).unwrap();
@@ -723,7 +774,7 @@ mod tests {
             } else {
                 let lines: Vec<String> = serde_json::from_value(value["lines"].clone()).unwrap();
                 let fingerprint = value["fingerprint"].as_str().unwrap().to_owned();
-                let audience = value["audience"].as_str().unwrap().to_owned();
+                let audience = Audience::parse(value["audience"].as_str().unwrap()).unwrap();
                 match held.open(&root, lines, fingerprint, audience).await {
                     Ok(url) => serde_json::json!({ "url": url }),
                     Err(error) => serde_json::json!({ "error": error }),
@@ -744,7 +795,7 @@ mod tests {
         index.value.catalog = Some(NativeCatalog { home: home.clone(), machines: vec![machine.clone(), second] });
         index.save().unwrap();
         let held = Held::default();
-        let local = held.open(&root, home.lines.clone(), home.fingerprint.clone(), HOME_ROUTE.into()).await.unwrap();
+        let local = held.open(&root, home.lines.clone(), home.fingerprint.clone(), Audience::Home).await.unwrap();
         let page: tauri::Url = local.parse().unwrap();
         let mounted = held.mount_catalog(&root, &page).await.unwrap().unwrap();
         assert_eq!(mounted.machines.len(), 2, "all peers remain available together");
@@ -760,9 +811,9 @@ mod tests {
         assert!(held.mount_catalog(&root, &"http://127.0.0.1:9138/".parse().unwrap()).await.is_err());
         assert!(held.mount_catalog(&root, &page.join("v1/health").unwrap()).await.is_err());
         held.close().await;
-        assert_eq!(held.open(&root, home.lines.clone(), home.fingerprint.clone(), HOME_ROUTE.into()).await.unwrap(), local, "saved offline startup keeps its durable port");
+        assert_eq!(held.open(&root, home.lines.clone(), home.fingerprint.clone(), Audience::Home).await.unwrap(), local, "saved offline startup keeps its durable port");
         assert!(held.sync_catalog(&root, &page, NativeCatalog { home: home.clone(), machines: vec![machine.clone()] }).await.is_ok());
-        held.open(&root, machine.lines.clone(), machine.fingerprint.clone(), MACHINE.into()).await.unwrap();
+        held.open(&root, machine.lines.clone(), machine.fingerprint.clone(), Audience::Machine(MACHINE.into())).await.unwrap();
         assert!(held.sync_catalog(&root, &page, NativeCatalog { home, machines: vec![machine] }).await.is_err(), "a trusted shell selected on a machine cannot author the home catalog");
         held.close().await;
         std::fs::remove_dir_all(root).unwrap();
@@ -778,7 +829,7 @@ mod tests {
         index.value.catalog = Some(NativeCatalog { home: home.clone(), machines: vec![machine.clone(), second] });
         index.save().unwrap();
         let held = Held::default();
-        let local = held.open(&root, home.lines.clone(), home.fingerprint.clone(), HOME_ROUTE.into()).await.unwrap();
+        let local = held.open(&root, home.lines.clone(), home.fingerprint.clone(), Audience::Home).await.unwrap();
         let page: tauri::Url = local.parse().unwrap();
         held.mount_catalog(&root, &page).await.unwrap().unwrap();
         let port = held.0.lock().await.as_ref().unwrap().door.address.port();
@@ -861,7 +912,7 @@ mod tests {
         assert!(OriginIndex::read(&root).is_err(), "the pre-cutover catalog is not a valid current index");
 
         let held = Held::default();
-        let result = held.open(&root, vec![old_machine], "a".repeat(32), MACHINE.into()).await;
+        let result = held.open(&root, vec![old_machine], "a".repeat(32), Audience::Machine(MACHINE.into())).await;
         assert_eq!(result.unwrap_err(), "A machine opens only from the catalog its home sent.");
         assert!(std::fs::symlink_metadata(root.join("sealed-origins").join("origins-v1.json")).is_err(), "the unreadable index is forgotten");
         assert!(OriginIndex::read(&root).unwrap().value.catalog.is_none());
@@ -872,8 +923,8 @@ mod tests {
     async fn a_scanned_pinned_home_qr_is_one_use_and_belongs_to_its_selected_native_door() {
         let held = Held::default();
         let lines = vec![format!("wss://relay.test/r/{INSTALLATION}/pipe")];
-        let (group, endpoint) = selection_identity(&lines, PIN, HOME_ROUTE).unwrap();
-        let keeper = Arc::new(LineKeeper::new(lines, PIN.into(), HOME_ROUTE.into()));
+        let (group, endpoint) = selection_identity(&lines, PIN, &Audience::Home).unwrap();
+        let keeper = Arc::new(LineKeeper::new(lines, PIN.into(), Audience::Home));
         let door = proxy::open(keeper.clone()).await.unwrap();
         let page: tauri::Url = door.url().parse().unwrap();
         *held.0.lock().await = Some(Selection { group, endpoint, keeper, door });
@@ -903,9 +954,9 @@ mod tests {
         let held = Held::default();
         let home_lines = vec![format!("wss://relay.test/r/{INSTALLATION}/pipe")];
         let lines = vec![format!("wss://relay.test/r/{MACHINE}/pipe")];
-        let (group, _) = selection_identity(&home_lines, PIN, HOME_ROUTE).unwrap();
+        let (group, _) = selection_identity(&home_lines, PIN, &Audience::Home).unwrap();
         let endpoint = endpoint_of(&lines, PIN);
-        let keeper = Arc::new(LineKeeper::new(lines, PIN.into(), MACHINE.into()));
+        let keeper = Arc::new(LineKeeper::new(lines, PIN.into(), Audience::Machine(MACHINE.into())));
         let door = proxy::open(keeper.clone()).await.unwrap();
         let page: tauri::Url = door.url().parse().unwrap();
         *held.0.lock().await = Some(Selection { group, endpoint, keeper, door });
@@ -920,9 +971,9 @@ mod tests {
         let held = Held::default();
         let home_lines = vec![format!("wss://relay.test/r/{INSTALLATION}/pipe")];
         let machine_lines = vec![format!("wss://relay.test/r/{MACHINE}/pipe")];
-        let (group, home_endpoint) = selection_identity(&home_lines, PIN, HOME_ROUTE).unwrap();
+        let (group, home_endpoint) = selection_identity(&home_lines, PIN, &Audience::Home).unwrap();
         let machine_endpoint = endpoint_of(&machine_lines, PIN);
-        let keeper = Arc::new(LineKeeper::new(home_lines.clone(), PIN.into(), HOME_ROUTE.into()));
+        let keeper = Arc::new(LineKeeper::new(home_lines.clone(), PIN.into(), Audience::Home));
         let door = proxy::open(keeper.clone()).await.unwrap();
         let page: tauri::Url = door.url().parse().unwrap();
         *held.0.lock().await = Some(Selection { group, endpoint: home_endpoint.clone(), keeper, door });
@@ -932,8 +983,8 @@ mod tests {
         {
             let mut slot = held.0.lock().await;
             let current = slot.as_mut().unwrap();
-            held.replace_selection_keeper(current, Arc::new(LineKeeper::new(machine_lines, PIN.into(), MACHINE.into())), machine_endpoint).await.unwrap();
-            held.replace_selection_keeper(current, Arc::new(LineKeeper::new(home_lines, PIN.into(), HOME_ROUTE.into())), home_endpoint).await.unwrap();
+            held.replace_selection_keeper(current, Arc::new(LineKeeper::new(machine_lines, PIN.into(), Audience::Machine(MACHINE.into()))), machine_endpoint).await.unwrap();
+            held.replace_selection_keeper(current, Arc::new(LineKeeper::new(home_lines, PIN.into(), Audience::Home)), home_endpoint).await.unwrap();
         }
         assert_eq!(held.selection_epoch(), epoch, "replacing an endpoint does not itself record a new explicit choice");
         assert!(held.take_pairing_intent(&page).await.is_none(), "returning to the home cannot revive the prior QR");
@@ -950,7 +1001,7 @@ mod tests {
             &root,
             vec![format!("wss://relay.test/r/{INSTALLATION}/pipe")],
             PIN.into(),
-            HOME_ROUTE.into(),
+            Audience::Home,
             Some(expected),
         ).await.unwrap();
         assert!(result.is_none());
@@ -962,10 +1013,10 @@ mod tests {
         let pin = "a".repeat(32);
         let route = "b".repeat(26);
         let line = format!("wss://relay.test/r/{route}/pipe");
-        assert_eq!(line_audience(&[line.clone()], &pin, HOME_ROUTE), Some(format!("home.{pin}")));
-        assert_eq!(line_audience(&[line.clone()], &pin, &route), Some(format!("{route}.{pin}")));
-        assert_eq!(line_audience(&[line.clone()], &pin, &"c".repeat(26)), None);
-        assert_eq!(line_audience(&["ws://192.168.0.2:7420/pipe".into()], &pin, &route), None);
+        assert_eq!(line_audience(&[line.clone()], &pin, &Audience::Home), Some(format!("home.{pin}")));
+        assert_eq!(line_audience(&[line.clone()], &pin, &Audience::Machine(route.clone())), Some(format!("{route}.{pin}")));
+        assert_eq!(line_audience(&[line.clone()], &pin, &Audience::Machine("c".repeat(26))), None);
+        assert_eq!(line_audience(&["ws://192.168.0.2:7420/pipe".into()], &pin, &Audience::Machine(route.clone())), None);
     }
 
     #[test]
@@ -981,9 +1032,9 @@ mod tests {
         let duplicate_route = NativeDestination { lines: vec![format!("wss://relay.test/r/{MACHINE}/pipe")], fingerprint: "a".repeat(32) };
         assert!(!catalog_valid(&NativeCatalog { home: home.clone(), machines: vec![duplicate_route, NativeDestination { lines: vec![format!("wss://relay.test/r/{MACHINE}/pipe")], fingerprint: "b".repeat(32) }] }));
         let catalog = NativeCatalog { home: home.clone(), machines: vec![] };
-        assert_eq!(catalog_group(&catalog), Some(selection_identity(&home.lines, &home.fingerprint, HOME_ROUTE).unwrap().0));
-        assert_ne!(catalog_group(&catalog), Some(selection_identity(&[format!("wss://relay.test/r/{MACHINE}/pipe")], PIN, HOME_ROUTE).unwrap().0));
-        let group = selection_identity(&home.lines, &home.fingerprint, HOME_ROUTE).unwrap().0;
+        assert_eq!(catalog_group(&catalog), Some(selection_identity(&home.lines, &home.fingerprint, &Audience::Home).unwrap().0));
+        assert_ne!(catalog_group(&catalog), Some(selection_identity(&[format!("wss://relay.test/r/{MACHINE}/pipe")], PIN, &Audience::Home).unwrap().0));
+        let group = selection_identity(&home.lines, &home.fingerprint, &Audience::Home).unwrap().0;
         let audience = format!("home.{}", home.fingerprint);
         let page = tauri::Url::parse("http://127.0.0.1:9137/").unwrap();
         assert!(catalog_from_selected_home(&catalog, &group, Some(&audience), &page, &page));
@@ -991,7 +1042,7 @@ mod tests {
         assert!(!catalog_from_selected_home(&catalog, &group, Some(&format!("home.{}", "d".repeat(32))), &page, &page));
         assert!(!catalog_from_selected_home(&catalog, &group, Some(&format!("{MACHINE}.{}", home.fingerprint)), &page, &page));
         let both = vec!["ws://192.168.0.2:7420/pipe".to_string(), home.lines[0].clone()];
-        assert!(catalog_from_selected_home(&catalog, &selection_identity(&both, &home.fingerprint, HOME_ROUTE).unwrap().0, LineKeeper::new(both, home.fingerprint.clone(), HOME_ROUTE.into()).audience(), &page, &page), "the pinned home may be reached by LAN and relay lines together");
+        assert!(catalog_from_selected_home(&catalog, &selection_identity(&both, &home.fingerprint, &Audience::Home).unwrap().0, LineKeeper::new(both, home.fingerprint.clone(), Audience::Home).audience(), &page, &page), "the pinned home may be reached by LAN and relay lines together");
     }
 
     #[test]
@@ -1004,14 +1055,37 @@ mod tests {
             machines: vec![NativeDestination { lines: machine.clone(), fingerprint: PIN.into() }],
         };
         assert!(catalog_valid(&catalog));
-        assert_eq!(catalog_group(&catalog), Some(selection_identity(&home, PIN, HOME_ROUTE).unwrap().0), "a machine lives on the home's derived origin");
-        assert!(selection_identity(&machine, PIN, MACHINE).is_err(), "a machine line has no native identity of its own");
-        assert_ne!(selection_identity(&home, PIN, HOME_ROUTE).unwrap().0, selection_identity(&other_home, PIN, HOME_ROUTE).unwrap().0);
-        assert_ne!(selection_identity(&["ws://127.0.0.1:7420/pipe".into()], PIN, HOME_ROUTE).unwrap().0, selection_identity(&home, PIN, HOME_ROUTE).unwrap().0);
-        assert!(selection_identity(&[home[0].clone(), other_home[0].clone()], PIN, HOME_ROUTE).is_err());
+        assert_eq!(catalog_group(&catalog), Some(selection_identity(&home, PIN, &Audience::Home).unwrap().0), "a machine lives on the home's derived origin");
+        assert!(selection_identity(&machine, PIN, &Audience::Machine(MACHINE.into())).is_err(), "a machine line has no native identity of its own");
+        assert_ne!(selection_identity(&home, PIN, &Audience::Home).unwrap().0, selection_identity(&other_home, PIN, &Audience::Home).unwrap().0);
+        assert_ne!(selection_identity(&["ws://127.0.0.1:7420/pipe".into()], PIN, &Audience::Home).unwrap().0, selection_identity(&home, PIN, &Audience::Home).unwrap().0);
+        assert!(selection_identity(&[home[0].clone(), other_home[0].clone()], PIN, &Audience::Home).is_err());
         for url in [format!("wss://relay.test/r/{INSTALLATION}/pipe?x=1"), "wss://user:password@relay.test/pipe".into(), "wss://relay.test/i/short/m/short/pipe".into()] {
-            assert!(selection_identity(&[url], PIN, HOME_ROUTE).is_err());
+            assert!(selection_identity(&[url], PIN, &Audience::Home).is_err());
         }
+    }
+
+    #[test]
+    fn an_audience_is_the_home_or_one_machine_route() {
+        assert_eq!(Audience::parse("home"), Some(Audience::Home));
+        assert_eq!(Audience::parse(MACHINE), Some(Audience::Machine(MACHINE.into())));
+        assert_eq!(Audience::parse("HOME"), None);
+        assert_eq!(Audience::parse("short"), None);
+        assert_eq!(Audience::Machine(MACHINE.into()).route(), MACHINE);
+    }
+
+    #[test]
+    fn only_a_home_that_expects_another_seal_answers_seal_refused() {
+        let refused = OpenRefusal::of_line(&line::LineError::Closed { code: 4403, reason: "the phone expects another home".into() });
+        assert_eq!(serde_json::to_value(&refused).unwrap(), serde_json::json!({ "code": "seal-refused", "message": "The sealed line closed (4403 the phone expects another home)." }));
+        for other in [
+            line::LineError::Closed { code: 4403, reason: "another home".into() },
+            line::LineError::Closed { code: 4400, reason: "the phone expects another home".into() },
+            line::LineError::Aborted,
+        ] {
+            assert_eq!(OpenRefusal::of_line(&other).code, OpenRefusalCode::Failed);
+        }
+        assert_eq!(serde_json::to_value(OpenRefusal::from("no".to_string())).unwrap(), serde_json::json!({ "code": "failed", "message": "no" }));
     }
 
     #[test]
@@ -1020,20 +1094,20 @@ mod tests {
         let lan = "ws://192.168.0.2:7420/pipe".to_string();
         let machine = format!("wss://relay.test/r/{MACHINE}/pipe");
         let other = format!("wss://relay.test/r/{INSTALLATION}/pipe");
-        assert_eq!(line_audience(&[home.clone()], PIN, HOME_ROUTE), Some(format!("home.{PIN}")));
-        assert_eq!(line_audience(&[lan.clone()], PIN, HOME_ROUTE), Some(format!("home.{PIN}")));
-        assert_eq!(line_audience(&[lan.clone(), home.clone()], PIN, HOME_ROUTE), Some(format!("home.{PIN}")));
-        assert_eq!(line_audience(&[machine.clone()], PIN, MACHINE), Some(format!("{MACHINE}.{PIN}")));
-        assert_eq!(line_audience(&[other.clone()], PIN, INSTALLATION), Some(format!("{INSTALLATION}.{PIN}")));
-        assert_eq!(line_audience(&[home.clone(), machine.clone()], PIN, HOME_ROUTE), None);
-        assert_eq!(line_audience(&[], PIN, HOME_ROUTE), None);
-        assert_eq!(line_audience(&["wss://relay.test/elsewhere/pipe".into()], PIN, HOME_ROUTE), None);
-        assert_eq!(line_audience(&[machine.clone()], "NOTAPIN", MACHINE), None);
-        assert_eq!(line_audience(&[lan], PIN, MACHINE), None, "a LAN pipe names no machine route");
-        assert_eq!(LineKeeper::new(vec![machine.clone()], PIN.into(), MACHINE.into()).audience(), Some(format!("{MACHINE}.{PIN}").as_str()));
-        assert!(LineKeeper::new(vec![home.clone()], PIN.into(), HOME_ROUTE.into()).serves_home());
-        assert!(!LineKeeper::new(vec![machine.clone()], PIN.into(), MACHINE.into()).serves_home());
-        assert!(!LineKeeper::new(vec![home, machine], PIN.into(), HOME_ROUTE.into()).serves_home());
+        assert_eq!(line_audience(&[home.clone()], PIN, &Audience::Home), Some(format!("home.{PIN}")));
+        assert_eq!(line_audience(&[lan.clone()], PIN, &Audience::Home), Some(format!("home.{PIN}")));
+        assert_eq!(line_audience(&[lan.clone(), home.clone()], PIN, &Audience::Home), Some(format!("home.{PIN}")));
+        assert_eq!(line_audience(&[machine.clone()], PIN, &Audience::Machine(MACHINE.into())), Some(format!("{MACHINE}.{PIN}")));
+        assert_eq!(line_audience(&[other.clone()], PIN, &Audience::Machine(INSTALLATION.into())), Some(format!("{INSTALLATION}.{PIN}")));
+        assert_eq!(line_audience(&[home.clone(), machine.clone()], PIN, &Audience::Home), None);
+        assert_eq!(line_audience(&[], PIN, &Audience::Home), None);
+        assert_eq!(line_audience(&["wss://relay.test/elsewhere/pipe".into()], PIN, &Audience::Home), None);
+        assert_eq!(line_audience(&[machine.clone()], "NOTAPIN", &Audience::Machine(MACHINE.into())), None);
+        assert_eq!(line_audience(&[lan], PIN, &Audience::Machine(MACHINE.into())), None, "a LAN pipe names no machine route");
+        assert_eq!(LineKeeper::new(vec![machine.clone()], PIN.into(), Audience::Machine(MACHINE.into())).audience(), Some(format!("{MACHINE}.{PIN}").as_str()));
+        assert!(LineKeeper::new(vec![home.clone()], PIN.into(), Audience::Home).serves_home());
+        assert!(!LineKeeper::new(vec![machine.clone()], PIN.into(), Audience::Machine(MACHINE.into())).serves_home());
+        assert!(!LineKeeper::new(vec![home, machine], PIN.into(), Audience::Home).serves_home());
     }
 
     #[tokio::test]
@@ -1042,11 +1116,11 @@ mod tests {
         let home_lines = vec![format!("ws://127.0.0.1:9/r/{INSTALLATION}/pipe")];
         let machine_lines = vec![format!("ws://127.0.0.1:9/r/{MACHINE}/pipe")];
         let held = Held::default();
-        let error = held.open(&root, machine_lines.clone(), PIN.into(), MACHINE.into()).await.unwrap_err();
+        let error = held.open(&root, machine_lines.clone(), PIN.into(), Audience::Machine(MACHINE.into())).await.unwrap_err();
         assert_eq!(error, "A machine opens only from the catalog its home sent.");
 
-        let (group, endpoint) = selection_identity(&home_lines, PIN, HOME_ROUTE).unwrap();
-        let keeper = Arc::new(LineKeeper::new(home_lines.clone(), PIN.into(), HOME_ROUTE.into()));
+        let (group, endpoint) = selection_identity(&home_lines, PIN, &Audience::Home).unwrap();
+        let keeper = Arc::new(LineKeeper::new(home_lines.clone(), PIN.into(), Audience::Home));
         let door = proxy::open(keeper.clone()).await.unwrap();
         let page: tauri::Url = door.url().parse().unwrap();
         let mut index = OriginIndex::read(&root).unwrap();
@@ -1060,7 +1134,7 @@ mod tests {
         };
         assert!(catalog_valid(&catalog));
         held.sync_catalog(&root, &page, catalog).await.unwrap();
-        let opened = held.open(&root, machine_lines, PIN.into(), MACHINE.into()).await.unwrap();
+        let opened = held.open(&root, machine_lines, PIN.into(), Audience::Machine(MACHINE.into())).await.unwrap();
         assert!(opened.starts_with("http://127.0.0.1:"));
         held.close().await;
         std::fs::remove_dir_all(root).unwrap();
@@ -1123,7 +1197,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("tend-origin-catalog-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
         let mut index = OriginIndex::read(&root).unwrap();
         let home = NativeDestination { lines: vec![format!("wss://relay.test/r/{INSTALLATION}/pipe")], fingerprint: PIN.into() };
-        let home_group = selection_identity(&home.lines, PIN, HOME_ROUTE).unwrap().0;
+        let home_group = selection_identity(&home.lines, PIN, &Audience::Home).unwrap().0;
         index.value.catalog = Some(NativeCatalog { home, machines: vec![] });
         index.save().unwrap();
         let mut retained = OriginIndex::read(&root).unwrap();

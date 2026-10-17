@@ -1,5 +1,5 @@
 import { decodeDeleteArchivedReceipt, unreachableReceipt } from "../../../protocol/src/archive-delete-wire"
-import { collectInstallationArchiveClaims, createInstallationArchiveCache, createInstallationView, INSTALLATION_READS_WHILE_UPDATING, installationProcedureTarget, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationOwner } from "../../../protocol/src/installation-view"
+import { collectInstallationArchiveClaims, createInstallationArchiveCache, createInstallationView, INSTALLATION_READS_WHILE_UPDATING, installationProcedureTarget, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationOwner, type InstallationProcedureTarget } from "../../../protocol/src/installation-view"
 import { isRecord } from "../../../protocol/src/wire-vocabulary"
 import { duplicateSessionMessage, duplicateStationMessage, type WireMachineUpdate, type WireSnapshot } from "../../../protocol/src/board-snapshot"
 import { machineUpdatingRefusal, TransientFailure, type ConnectionState } from "../../../protocol/src/connection-state"
@@ -189,8 +189,9 @@ export const createInstallationTendClient = (options: {
   const stationSource = (id: string): Source => resolveOwner(view.stationOwner(id), "station", id)
   const sessionSource = (id: string): Source => resolveOwner(installationSessionOwner(view.sessionOwner(id), archivedOwners.get(id)), "session", id)
   let archivedOwners: ReadonlyMap<string, readonly InstallationArchiveOwner[]> = new Map()
+  const ownFirst = (source: Source): number => source.machineId === OWN_MACHINE ? 0 : 1
   const acrossMachines = async (name: string, input: object, signal?: AbortSignal) =>
-    Promise.all([...sources.values()].sort((left, right) => left.machineId === OWN_MACHINE ? -1 : right.machineId === OWN_MACHINE ? 1 : left.machineId.localeCompare(right.machineId)).map(async source => {
+    Promise.all([...sources.values()].sort((left, right) => ownFirst(left) - ownFirst(right) || left.machineId.localeCompare(right.machineId)).map(async source => {
       try { return { machineId: source.machineId, answer: await requireMachine(source.machineId).client.rpc(name, input, signal === undefined ? source.callbacks.signal : AbortSignal.any([signal, source.callbacks.signal])) } }
       catch (error) { signal?.throwIfAborted(); return { machineId: source.machineId, failure: error instanceof Error ? error.message : String(error) } }
     }))
@@ -249,6 +250,12 @@ export const createInstallationTendClient = (options: {
       return source.answer.tools
     }) }
   }
+  const targetSource = (target: InstallationProcedureTarget, sessionOwner: InstallationOwner | undefined): Source => {
+    if (target.kind === "station") return stationSource(target.id)
+    if (target.kind === "session") return resolveOwner(sessionOwner!, "session", target.id)
+    if (target.kind === "machine") return requireMachine(target.id)
+    return requireMachine(OWN_MACHINE)
+  }
   const call: ProcedureCall = async (name, input, signal) => {
     const target = installationProcedureTarget(name, input)
     if (target.kind === "invalid") throw new Error(`The procedure "${name}" has no ownership target.`)
@@ -270,9 +277,7 @@ export const createInstallationTendClient = (options: {
       sessionOwner = installationSessionOwner(view.sessionOwner(target.id), archivedOwners.get(target.id))
       refuseWhileUpdating(sessionOwner, name)
     }
-    const source = target.kind === "station" ? stationSource(target.id)
-      : target.kind === "session" ? resolveOwner(sessionOwner!, "session", target.id)
-        : requireMachine(target.kind === "machine" ? target.id : OWN_MACHINE)
+    const source = targetSource(target, sessionOwner)
     if (name === "sessions.move" && "stationId" in input && typeof input.stationId === "string") {
       const destination = stationSource(input.stationId)
       if (source.machineId !== destination.machineId) throw new Error("A move is legal only between stations on the same machine and terminal.")

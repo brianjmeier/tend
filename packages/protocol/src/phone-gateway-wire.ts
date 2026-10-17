@@ -1,6 +1,7 @@
 import { decoderWith } from "./decode"
 import { decodeConnectionState, type ConnectionState } from "./connection-state"
 import { RELAY_DOORS, type RelayDoor } from "./relay-routes"
+import { isRouteId, parseRoutePath } from "./route-relay-wire"
 import { isRecord,
   isIsoStamp,
   normalizePairingCode,
@@ -13,6 +14,25 @@ export const GATEWAY_BUSY_CODE = "gateway-busy"
 export const GATEWAY_BUSY_SENTENCE = "Tend is carrying as many requests as it can right now."
 export const gatewayBusyBody = (): string =>
   JSON.stringify({ error: { code: GATEWAY_BUSY_CODE, message: GATEWAY_BUSY_SENTENCE } })
+
+export const errorCodeOfBody = (body: unknown): string | undefined =>
+  isRecord(body) && isRecord(body.error) && typeof body.error.code === "string" ? body.error.code : undefined
+
+export const gatewayErrorCode = (text: string): string | undefined => {
+  try {
+    return errorCodeOfBody(JSON.parse(text))
+  } catch {
+    return undefined
+  }
+}
+
+export const isGatewayBusyAnswer = (status: number, code: string | undefined): boolean =>
+  status === GATEWAY_BUSY_STATUS && code === GATEWAY_BUSY_CODE
+
+export const SESSION_PROOF_STALE_STATUS = 409
+export const SESSION_PROOF_STALE_CODE = "session-proof-stale"
+export const isSessionProofStaleAnswer = (status: number, code: string | undefined): boolean =>
+  status === SESSION_PROOF_STALE_STATUS && code === SESSION_PROOF_STALE_CODE
 
 export type GatewayDoor = "home" | "away"
 export const GATEWAY_DOORS: readonly GatewayDoor[] = ["home", "away"]
@@ -96,7 +116,6 @@ export type MachineLine = {
 
 
 export const HOME_ROUTE = "home"
-const MACHINE_ROUTE = /^[a-z2-7]{26}$/
 const SEAL_FINGERPRINT = /^[a-z2-7]{32}$/
 
 export type LineAudience = { readonly route: string; readonly fingerprint: string }
@@ -104,7 +123,7 @@ export type LineAudience = { readonly route: string; readonly fingerprint: strin
 export const LINE_AUDIENCE_HEADER = "tend-line-audience"
 
 export const isProofRoute = (value: unknown): value is string =>
-  typeof value === "string" && (value === HOME_ROUTE || MACHINE_ROUTE.test(value))
+  typeof value === "string" && (value === HOME_ROUTE || isRouteId(value))
 export const isSealFingerprint = (value: unknown): value is string =>
   typeof value === "string" && SEAL_FINGERPRINT.test(value)
 
@@ -202,13 +221,13 @@ export const decodeLinesAnswer = (value: unknown): LinesAnswer => {
       if (!isRecord(entry)) refuse(`${where} must be an object`)
       expectKeys(entry, ["machineId", "routeId", "fingerprint", "line"], where)
       if (typeof entry.machineId !== "string" || entry.machineId.length === 0 || entry.machineId.length > 512 ||
-          typeof entry.routeId !== "string" || !MACHINE_ROUTE.test(entry.routeId) ||
+          !isRouteId(entry.routeId) ||
           !isSealFingerprint(entry.fingerprint) || typeof entry.line !== "string") refuse(`${where} is invalid`)
       let url: URL
       try { url = new URL(entry.line) } catch { return refuse(`${where} has an invalid line`) }
-      const parsed = /^\/r\/([a-z2-7]{26})\/pipe$/.exec(url.pathname)
-      const route = parsed !== null ? parsed[1] : undefined
-      if (!(["ws:", "wss:"].includes(url.protocol)) || url.username || url.password || url.search || url.hash || route !== entry.routeId) refuse(`${where} names another route`)
+      const place = parseRoutePath(url.pathname)
+      const isPipeOfRoute = place?.door === "pipe" && place.route === entry.routeId
+      if (!(["ws:", "wss:"].includes(url.protocol)) || url.username || url.password || url.search || url.hash || !isPipeOfRoute) refuse(`${where} names another route`)
       return { machineId: entry.machineId, routeId: entry.routeId, fingerprint: entry.fingerprint, line: entry.line }
     })
     if (new Set(machines.map(machine => machine.routeId)).size !== machines.length) refuse("lines.machines repeats a route")
