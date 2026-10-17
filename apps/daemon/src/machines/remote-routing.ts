@@ -19,6 +19,7 @@ import {
 } from "../runtime/product-copy"
 import { CONVERSATION_COMPACTION_TIMEOUT_MS, CONVERSATION_PROBE_TIMEOUT_MS, CONVERSATION_PROMPT_TIMEOUT_MS } from "../conversations/timeouts"
 import { SESSION_LIFECYCLE_HOOK_TIMEOUT_MS } from "../sessions/session-host"
+import { PAGE_CAPTURE_ANSWER_MS, PAGE_CAPTURE_LISTEN_MS } from "../boards/page-captures"
 import {
   isMachineUnavailable,
   MachineUnavailable,
@@ -161,6 +162,8 @@ const forwardDeadlineOf = (name: string, input: unknown): number | undefined => 
   if (name === "sessions.configure" && isRecord(input) && input.compact === true) return COMPACTION_FORWARD_DEADLINE_MS
   if (name === "sessions.configure" && isRecord(input) && input.setting === "program") return PROGRAM_SWITCH_FORWARD_DEADLINE_MS
   if (name === "sessions.restart") return PROGRAM_SWITCH_FORWARD_DEADLINE_MS
+  if (name === "boards.capture.listen") return PAGE_CAPTURE_LISTEN_MS + AWAIT_FORWARD_MARGIN_MS
+  if (name === "board.read" && isRecord(input) && input.as === "image") return PAGE_CAPTURE_ANSWER_MS + AWAIT_FORWARD_MARGIN_MS
   return undefined
 }
 const awaitDeadlineOf = (input: unknown): number => {
@@ -528,9 +531,10 @@ export const createRemoteProcedureRouter = (options: {
         sessionId === undefined
           ? undefined
           : await clientForSession({ id: sessionId })
+      const deadlineMs = forwardDeadlineOf(name, input)
       return target === undefined
         ? local(input, execution)
-        : callRemote(target, name, input, execution)
+        : callRemote(target, name, input, execution, deadlineMs === undefined ? {} : { deadlineMs })
     }
   }
   for (const name of INSTALLATION_PROCEDURE_TARGETS.presence) {

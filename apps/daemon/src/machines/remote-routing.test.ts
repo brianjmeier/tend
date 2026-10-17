@@ -213,6 +213,7 @@ const world = (options?: {
       "board.comments.delete",
       "boards.present",
       "boards.absent",
+      "boards.capture.listen",
       "credentials.list",
       "credentials.enter",
       "agents.policy",
@@ -776,6 +777,24 @@ test("board.patch follows the session it names; an agent's own is always local",
   expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
     { name: "board.patch", input: { session: "session-local", board: "plan", ops } },
     { name: "board.patch", input: { board: "plan", ops } },
+  ])
+})
+
+test("an app's listen for page captures on a remote session's board is held past the unary deadline, for the whole listen", async () => {
+  const { remoteCalls, routed } = world()
+  await routed.procedures["boards.capture.listen"]!({ session: "session-remote", board: "plan" }, { caller: { kind: "user" } })
+  expect(remoteCalls.filter(({ name }) => name === "boards.capture.listen")).toEqual([
+    { name: "boards.capture.listen", input: { session: "session-remote", board: "plan" }, deadlineMs: 20_000 + 10_000 },
+  ])
+})
+
+test("a board read as an image on a remote session is held for its page captures; a read as data keeps the unary deadline", async () => {
+  const { remoteCalls, routed } = world()
+  await routed.procedures["board.read"]!({ session: "session-remote", board: "plan", as: "image" }, { caller: { kind: "user" } })
+  await routed.procedures["board.read"]!({ session: "session-remote", board: "plan" }, { caller: { kind: "user" } })
+  expect(remoteCalls.filter(({ name }) => name === "board.read")).toEqual([
+    { name: "board.read", input: { session: "session-remote", board: "plan", as: "image" }, deadlineMs: 4_000 + 10_000 },
+    { name: "board.read", input: { session: "session-remote", board: "plan" } },
   ])
 })
 
