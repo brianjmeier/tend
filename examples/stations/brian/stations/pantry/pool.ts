@@ -35,7 +35,7 @@ export type { PantryDraw } from "./view";
 /** What a pass is handed: Pantry also writes what a pending ask waits on as its progress. */
 export type PantryPass = RequestPass & { tend: { requests: Pick<Tend["requests"], "progress"> } };
 
-export type InstanceState ="preparing" | "starting" | "ready" | "stopped" | "failed" | "removing";
+export type InstanceState = "preparing" | "starting" | "ready" | "stopped" | "failed" | "removing";
 
 export type Instance = {
 	id: string;

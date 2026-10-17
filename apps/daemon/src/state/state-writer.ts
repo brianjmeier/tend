@@ -71,7 +71,7 @@ const progressedStations = (previous: StateDocument, next: StateDocument): Set<s
   const holderOf = new Map(next.stations.flatMap((station) => station.sessions.map((session) => [session.id, station.id] as const)))
   const isProgressed = (request: RequestRecord): boolean => {
     const standing = before.get(request.id)
-    return standing !== undefined && standing !== request && standing.outcome.state === "pending" && request.outcome.state === "pending"
+    return standing !== undefined && standing.outcome.state === "pending" && request.outcome.state === "pending" && standing.outcome.progress !== request.outcome.progress
   }
   const senderOf = ({ from }: RequestRecord): string | undefined => {
     if (from.kind === "station") return from.stationId

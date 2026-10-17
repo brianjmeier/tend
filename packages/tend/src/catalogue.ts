@@ -102,7 +102,6 @@ export const AGENT_TOOL_RESOURCE = "@tool"
  *  wins, so discovery and invocation use the same target precedence. */
 export const agentToolResourcePaths = (name: TendToolName): readonly (readonly string[])[] => {
   if (name === "requests.open") return [["to"]]
-  if (name === "requests.progress") return [["id"]]
   if (name === "requests.list") return [["id"], ["stationId"]]
   if (name === "sessions.await") return [["session", "id"]]
   if (name.startsWith("board.")) return [["session"], ["station"]]
