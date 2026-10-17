@@ -34,7 +34,7 @@ import {
   STATION_CLOSURE,
   type StationMailRun,
 } from "./session-mail"
-import { projectSnapshot, withConversationRun, type StationRecord } from "../state/state-document"
+import { mapConversationRun, projectSnapshot, withConversationRun, type StationRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { MAIL_TAIL } from "../state/mail-tail"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
@@ -120,7 +120,7 @@ const hostingWith = (mailRelations: HostingPort["mailRelations"]): HostingPort =
   runSessionCapabilities: async () => [],
   runSessionMailPolicy: async () => "base",
   agentProgram: () => undefined,
-  agentPrograms: () => [],
+  agentPrograms: () => [{ id: "pi" } as never],
   runArrival: async () => {},
   runPrompted: async () => {},
   declaresSessionLifecycle: () => false,
@@ -428,6 +428,53 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(spoken[0]!.id).toBe(id)
     expect(spoken[0]!.message).toContain("resume this")
     expect(spoken[0]!.message).toContain("from the user")
+  })
+
+  test("mail waits for a resting conversation's program to be hosted, then wakes it, with the daemon's release standing until then", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    world.living.clear()
+    await world.host.pollOnce()
+    await becomeConversation(world, id, { status: "exited", revision: 0 }, false)
+    await world.writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === id
+          ? mapConversationRun(session, (run) => ({ ...run, restedByDaemon: true as const }))
+          : session),
+      })),
+    }))
+    let hosted: readonly { id: string }[] = []
+    world.host.wireHosting({ ...hostingWith(() => []), agentPrograms: () => hosted as never })
+    const wakes: string[] = []
+    const spoken: string[] = []
+    world.host.wireConversations({
+      revive: async (recipientId: string, options: { program?: { id: string } }) => {
+        if (options.program?.id !== "pi") throw new Error(`The program "pi" for "${recipientId}": configured program unavailable; restore its station/adapter to resume.`)
+        wakes.push(recipientId)
+      },
+      deliverMail: async (_recipientId: string, message: string) => { spoken.push(message) },
+    } as never)
+
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "the brief" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(wakes).toEqual([])
+    expect(spoken).toEqual([])
+    const resting = sessionRecord(world, id)!
+    expect(resting.alive).toBe(false)
+    expect(resting.run?.kind === "conversation" && resting.run.restedByDaemon).toBe(true)
+
+    hosted = [{ id: "pi" }]
+    await world.writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => station.id === "workers" ? { ...station, title: "Workers, hosted" } : station),
+    }))
+    await world.host.mailDelivery.settled()
+
+    expect(wakes).toEqual([id])
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0]).toContain("the brief")
   })
 
   test("mail to a conversation that never stopped is spoken into it", async () => {

@@ -698,7 +698,8 @@ export const createSessionHost = (options: {
     machineId,
     report,
     port: {
-      isReadyFor: (session) => session.run?.kind !== "conversation" || conversationCustody !== undefined,
+      isReadyFor: (session) => session.run?.kind !== "conversation" || (conversationCustody !== undefined &&
+        (session.alive || programAtHand(requireSession(session.id).stationId, session.run.program).program !== undefined)),
       revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }, "automatic"),
       deliverMail: (id, message, delivery, when) => conversationsOr().deliverMail(id, message, delivery, when),
     },
