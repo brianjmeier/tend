@@ -1888,13 +1888,11 @@ describe("a view opens a session with words waiting in its composer", () => {
       said: { letters: [{ from: { kind: "session", name: "called-w2" }, mail: { via: null, tags: [], revision }, content: { kind: "words", body } }] },
     })
     const composing = composingChat(drafts, [])
+    const subscribed: Parameters<TendChatPort["subscribe"]>[1][] = []
     const lettered: TendChatPort = {
       ...composing,
-      subscribe: (sessionId, handlers) => {
-        queueMicrotask(() => {
-          handlers.onLine({ kind: "hello", epoch: 1 })
-          handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", items: [letter(6, "Earlier words."), letter(7, "Rebase onto main first.")] } })
-        })
+      subscribe: (_sessionId, handlers) => {
+        subscribed.push(handlers)
         return () => {}
       },
     }
@@ -1912,7 +1910,14 @@ describe("a view opens a session with words waiting in its composer", () => {
     const view = render(<TendApp client={client} />)
     fireEvent.click(await view.findByRole("button", { name: "Open at the message" }))
     await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"]))
-    await waitFor(() => expect(view.container.querySelector('[data-mail-revision="7"] [data-folded-body]')?.textContent).toContain("Rebase onto main first."))
+    await waitFor(() => expect(subscribed.length).toBeGreaterThan(0))
+    await act(async () => {
+      for (const handlers of subscribed) {
+        handlers.onLine({ kind: "hello", epoch: 1 })
+        handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", items: [letter(6, "Earlier words."), letter(7, "Rebase onto main first.")] } })
+      }
+    })
+    expect(view.container.querySelector('[data-mail-revision="7"] [data-folded-body]')?.textContent).toContain("Rebase onto main first.")
     expect(view.container.querySelector('[data-mail-revision="6"] [data-folded-body]')).toBeNull()
     expect(drafts).toEqual([])
   })
