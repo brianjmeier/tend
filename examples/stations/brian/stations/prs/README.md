@@ -277,12 +277,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     babysitter's, never the last round's (archived as the next one starts; a
     retry within a round wakes the same one); the route is the `selfReview`
     setting, the brief `selfReviewBrief` with the last round's findings. The reviewer commits its
-    work, checks that its clone is clean and pushes without force, then
-    delegates the simplification to a background sub-Worker with
-    `actions.prs.delegate`: Claude Code on the Claude Opus model
-    `actions.prs.models` lists, in an isolated clone of the PR's head branch.
-    The sub-Worker runs `/simplify` over the PR's changed files (the remote
-    PR files and the reviewer's local commits), then the `leanness-review`
+    work and checks that its clone is clean, then delegates the
+    simplification to a background sub-Worker with `actions.prs.delegate`:
+    Claude Code on the Claude Opus model `actions.prs.models` lists, in its
+    own clone, which fetches the reviewer's local head. The sub-Worker runs
+    `/simplify` over the PR's changed files (the remote PR files and the
+    reviewer's local commits), then the `leanness-review`
     skill over the same files, and commits without pushing; its report names
     that commit, its checkout and the leanness candidates. The reviewer
     fetches the commit, keeps or discards each change and takes or leaves

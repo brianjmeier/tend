@@ -108,7 +108,7 @@ Resource `@action` means operation-only.
 | fixing / reviewing | Lane autonomy switches | user → user + delegable | @action | — |
 | refresh | Read GitHub again | user → user + delegable | @action | — |
 | push | Release a fix held for the person's eyes | user → user + delegable (expose-pass answer 2, DAY-05): held by nobody until a station grants it; a granted agent is the person's hand, PRs' own workers still refused | @action | — |
-| report, babysit, claudeCode, board* | Agent-side verbs, not dispatched by the page | unchanged | — | — |
+| report, babysit, board* | Agent-side verbs, not dispatched by the page | unchanged | — | — |
 
 ### Workers
 

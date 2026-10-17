@@ -15,8 +15,8 @@ const SELF_REVIEW_LANDING = "A self-review is never held, and nothing is posted 
 
 const SELF_REVIEW_PREPARATION = [
   "First finish your review work and commit it on this PR's branch; check `git status` and do not proceed until every intended change is committed and the checkout is clean. Do not commit unrelated work.",
-  "Then combine the remote PR files from `gh pr diff <PR number> --name-only --repo <owner/repo>` with the locally committed files from `git diff --name-only origin/<PR head branch> HEAD`; a fresh reviewer clone is shallow, but its own origin/head ref exists. Push the branch without force, so a fresh clone of it starts at your head.",
-  "Delegate the simplification to a background sub-Worker with `actions.prs.delegate`: `program: \"claude-code\"`, `model` the Claude Opus model `actions.prs.models` lists for `{program: \"claude-code\"}` — never a guessed id — and `workspace: {mode: \"isolated\", branch: \"<PR head branch>\"}`. Its `goal` names your pushed head and the union of files, and asks it to run `/simplify` in write mode over those files, not the clean working tree; then run the `leanness-review` skill over the same files; commit the simplify edits without pushing; and report the full SHA of that commit, or that nothing changed, the absolute path of its checkout, and every leanness candidate as the skill returned it.",
+  "Then combine the remote PR files from `gh pr diff <PR number> --name-only --repo <owner/repo>` with the locally committed files from `git diff --name-only origin/<PR head branch> HEAD`; a fresh reviewer clone is shallow, but its own origin/head ref exists.",
+  "Delegate the simplification to a background sub-Worker with `actions.prs.delegate`: `program: \"claude-code\"` and `model` the Claude Opus model `actions.prs.models` lists for `{program: \"claude-code\"}`. Its `goal` names your checkout's absolute path, your head's full SHA and the union of files, and asks it to `git fetch <your checkout path> <your head SHA>` and `git checkout FETCH_HEAD`; run `/simplify` in write mode over those files, not the clean working tree; then run the `leanness-review` skill over the same files; commit the simplify edits without pushing; and report the full SHA of that commit, or that nothing changed, the absolute path of its checkout, and every leanness candidate as the skill returned it.",
   "Its report wakes you. `git fetch <its checkout path> <its commit SHA>` and inspect `git diff HEAD FETCH_HEAD`. Keep or discard each change, and take or leave each leanness candidate: the skill returns candidates, not a verdict. Test what you keep, commit it, and push the branch without force. If the delegate is refused or the sub-Worker fails, keep none of its edits and continue the review.",
   "Review the final pushed head, not the head in the original brief. In the `simplification` field of your `reviewed` report tell the author what changed, what you kept or discarded, and each leanness candidate you took or left with its reason, or why the pass did not run. The PRs station delivers that review to the authoring worker.",
 ].join("\n")
@@ -210,7 +210,7 @@ export const selfReviewBrief = (pr: PullRequest, me: string, earlier: Review | n
   SELF_REVIEW_PREPARATION,
   SELF_REVIEW_LANDING,
   ...SELF_REVIEW_REPORT,
-  "- A self-review's `reviewed` report also requires `simplification`: what you kept or discarded and the leanness candidates you took or left, or why the pass did not run; the author sees this field separately from the review body.",
+  "- A self-review's `reviewed` report also requires `simplification`; the author sees this field separately from the review body.",
   saidBy(pr.memory.instruction),
 ])
 

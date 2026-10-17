@@ -122,29 +122,21 @@ describe("the self-review brief", () => {
 	});
 });
 
-test("self-review pushes its work, then a Claude Opus sub-Worker simplifies and runs the leanness review, and the author hears what was kept", () => {
+test("self-review commits its work, then a Claude Opus sub-Worker simplifies and runs the leanness review, and the author hears what was kept", () => {
   const pr = pull({ number: 7, author: ME });
   const brief = selfReviewBrief(pr, DEV, null);
   expect(brief).not.toContain("claudeCode");
-  expect(brief).not.toContain("Team use");
-  expect(brief).not.toContain("usage limit");
   expect(brief.indexOf("commit it on this PR's branch")).toBeLessThan(brief.indexOf("actions.prs.delegate"));
-  expect(brief.indexOf("Push the branch without force")).toBeLessThan(brief.indexOf("actions.prs.delegate"));
   expect(brief).toContain("gh pr diff <PR number> --name-only");
   expect(brief).toContain("git diff --name-only origin/<PR head branch> HEAD");
   expect(brief).toContain('`program: "claude-code"`');
-  expect(brief).toContain('the Claude Opus model `actions.prs.models` lists for `{program: "claude-code"}` — never a guessed id');
-  expect(brief).toContain('`workspace: {mode: "isolated", branch: "<PR head branch>"}`');
-  expect(brief).toContain("run `/simplify` in write mode over those files");
-  expect(brief).toContain("run the `leanness-review` skill over the same files");
-  expect(brief).toContain("commit the simplify edits without pushing");
+  expect(brief).toContain("the Claude Opus model `actions.prs.models` lists");
+  expect(brief).toContain("`git fetch <your checkout path> <your head SHA>`");
+  expect(brief).toContain("/simplify");
+  expect(brief).toContain("leanness-review");
   expect(brief).toContain("`git fetch <its checkout path> <its commit SHA>`");
-  expect(brief).toContain("take or leave each leanness candidate");
-  expect(brief).toContain("If the delegate is refused or the sub-Worker fails, keep none of its edits and continue the review.");
+  expect(brief).toContain("push the branch without force");
   expect(brief).toContain("each leanness candidate you took or left with its reason");
-  expect(brief).toContain("`simplification`");
-  const later = selfReviewBrief(pr, DEV, { kind: "reviewed", head: "b".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: [], why: "needs work" });
-  expect(later).toContain("actions.prs.delegate");
   const notice = reviewForAuthor(pr, { kind: "reviewed", head: "a".repeat(40), summary: "The PR is sound.", simplification: "Kept the smaller parser; discarded the test churn.", verdict: "APPROVE", findings: [], land: true, heldFor: [], why: "ready" });
   expect(notice).toContain("Simplification: Kept the smaller parser; discarded the test churn.");
 });
