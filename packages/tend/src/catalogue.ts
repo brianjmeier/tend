@@ -1093,7 +1093,7 @@ export const TEND_TOOL_DEFINITIONS = [
           subject: { type: "string", minLength: 1, maxLength: 72 },
           body: { type: "string", maxLength: 4096 },
         } },
-        requestId: { type: "string", minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" },
+        requestId: requestIdToolSchema,
         source: { type: "object", additionalProperties: false, required: ["machine", "directory"], properties: {
           machine: { type: "string", minLength: 1, maxLength: 512 }, directory: pathToolSchema,
           expectedManifest: { type: "object", additionalProperties: false, required: ["version", "files"], properties: {

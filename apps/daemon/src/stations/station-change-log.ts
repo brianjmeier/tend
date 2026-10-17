@@ -1,7 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeTendToolInput, type StationChange, type StationChangeAuthor, type StationChangeCarried, type StationChangeFiles, type StationChangeMessage, type StationHistoryInput, type StationHistoryReceipt, type StationLoadManifest } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, REQUEST_ID_PATTERN, type StationChange, type StationChangeAuthor, type StationChangeCarried, type StationChangeFiles, type StationChangeMessage, type StationHistoryInput, type StationHistoryReceipt, type StationLoadManifest } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
 import { createSerialWorker } from "../runtime/serial-worker"
@@ -19,7 +19,6 @@ export const stationChangeLimits = {
 
 const DIRECTORY = "station-changes"
 const DIGEST = /^[0-9a-f]{64}$/
-const REQUEST_ID = /^[A-Za-z0-9_-]+$/
 
 export type StationSourceReading = { readonly sourceDigest: string; readonly manifest: StationLoadManifest }
 
@@ -112,7 +111,7 @@ export const decodeStationChange = (value: unknown): StationChange => {
   const at = text(entry.at, "at", 64)
   if (Number.isNaN(Date.parse(at))) return invalid("at is not a time")
   const requestId = text(entry.requestId, "requestId", stationChangeLimits.requestIdBytes)
-  if (!REQUEST_ID.test(requestId)) return invalid("requestId is malformed")
+  if (!REQUEST_ID_PATTERN.test(requestId)) return invalid("requestId is malformed")
   if (!STATION_ID.test(String(entry.stationId))) return invalid("stationId is malformed")
   const files = record(entry.files, "files")
   if (Object.keys(files).length !== 4 || !Number.isSafeInteger(files.omitted) || (files.omitted as number) < 0) return invalid("files is malformed")

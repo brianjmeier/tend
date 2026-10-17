@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { REQUEST_ID_PATTERN } from "tend";
 import { agentCaller } from "tend/testing";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -50,7 +51,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 		},
 		sessions: {
 			move: async (id: string, to: string) => { moves.push({ id, to }); },
-			send: async (input: { id: string; body: string; delivery: "queue" | "steer"; when: "now" | "running"; requestId: string; tags?: string[] }) => { mail.push(input); },
+			send: async (input: { id: string; body: string; delivery: "queue" | "steer"; when: "now" | "running"; requestId: string; tags?: string[] }) => { expect(input.requestId).toMatch(REQUEST_ID_PATTERN); mail.push(input); },
 		},
 		stations: {
 			host: async (input: (typeof hosted)[number]) => { hosted.push(input); return { stationId: input.expectedStationId, fingerprint: "fp", revision: hosted.length }; },

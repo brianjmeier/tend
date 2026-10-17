@@ -628,7 +628,7 @@ export const createWorkersStation = (
 				await stampArrival(tend.sessions, session, readIndex, backlogId);
 				const arrived = await quietly(peers().then((siblings) => registerArrival(roster, siblings, session.id)));
 				await workerController.adopt(session);
-				if (arrived != null) await quietly(tend.sessions.send({ id: session.id, body: arrivalBrief({ workers: id, prs: prsId }, arrived.goal), delivery: "queue", when: "now", tags: ["moved-in"], requestId: `moved-in-${session.id}-${stamp()}` }));
+				if (arrived != null) await quietly(tend.sessions.send({ id: session.id, body: arrivalBrief({ workers: id, prs: prsId }, arrived.goal), delivery: "queue", when: "now", tags: ["moved-in"], requestId: `moved-in-${session.id}-${now()}` }));
 				const projection = await workerController.settle(tend, ctx);
 				const worker = projection.workers.find((candidate) => candidate.sessionId === session.id);
 				await tend.sessions.draw(session.id, workerCard(worker));

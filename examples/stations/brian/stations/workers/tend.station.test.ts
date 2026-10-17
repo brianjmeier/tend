@@ -1,6 +1,7 @@
 import { stationIoFixture } from "../../testing/station-io";
 
 import { testClock } from "../../../../../packages/protocol/src/test-clock"
+import { REQUEST_ID_PATTERN } from "tend"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -64,6 +65,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const transcriptReads: unknown[] = []
   const heard = new Map<string, string>()
   const send = async (input: { id: string; body: string; delivery: "queue" | "steer"; when: "now" | "running"; requestId: string }) => {
+    expect(input.requestId).toMatch(REQUEST_ID_PATTERN)
     mail.push(input)
     await kit.sessions.send(input)
   }

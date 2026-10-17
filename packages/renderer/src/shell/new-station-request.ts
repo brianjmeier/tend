@@ -1,3 +1,5 @@
+import { REQUEST_ID_PATTERN } from "../../../tend/src/catalogue"
+
 
 export type NewStationAttempt = {
   readonly requestId: string
@@ -22,7 +24,7 @@ const isAttempt = (value: unknown): value is NewStationAttempt =>
   typeof value === "object" &&
   value !== null &&
   typeof (value as { requestId?: unknown }).requestId === "string" &&
-  /^[A-Za-z0-9_-]{1,128}$/.test((value as { requestId: string }).requestId) &&
+  REQUEST_ID_PATTERN.test((value as { requestId: string }).requestId) &&
   typeof (value as { directory?: unknown }).directory === "string" &&
   typeof (value as { at?: unknown }).at === "string"
 

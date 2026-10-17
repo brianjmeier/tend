@@ -138,7 +138,7 @@ export const openStationSourceJournal = async (options: {
     const withinCapacity = (held: number, encoded: number, decoded: number) => held < format.journalLimits.records && encoded <= format.journalLimits.totalAdmissionBytes && decoded <= format.journalLimits.decodedBytes
     let entries = new Map<string, Entry>()
     let fenced = false, active: Promise<void> | undefined, closed: Promise<void> | undefined
-    const keyFor = (requestId: string) => format.requestKey(authority, format.identifier(requestId))
+    const keyFor = (requestId: string) => format.requestKey(authority, format.requestId(requestId))
     const guardRoot = async () => { if (!same(await inspectPrivateDirectory(journalPath, "The source journal root changed."), journalIdentity)) throw new Error("The source journal root changed.") }
     const read = (name: string, limit: number) => readJournalRecord(journalPath, name, limit)
     const load = async () => {
@@ -538,7 +538,7 @@ export const openStationSourceJournal = async (options: {
     const assertScope = (given: AdmittedSourceScope) => { if (!scopes.has(given)) throw new Error("The source scope is not admitted by this journal.") }
     const admitRequest = async (given: AdmittedSourceScope, requestId: string, raw: format.NormalizedPublicationInput, source: CapturedStationSource) => {
       assertScope(given)
-      const id = format.identifier(requestId), normalized = format.input(raw, authority), key = keyFor(id)
+      const id = format.requestId(requestId), normalized = format.input(raw, authority), key = keyFor(id)
       let entry = entries.get(key)
       if (entry && !same(entry.metadata.admission.input, normalized)) throw new Error("The request ID was already admitted with different input.")
       if (fenced) return undefined

@@ -1,6 +1,6 @@
 import { preRenameDigest } from "../state/pre-rename-spelling"
 import { isAbsolute, normalize, relative } from "node:path"
-import type { StationConfig } from "../../../../packages/tend/src/index"
+import { REQUEST_ID_PATTERN, type StationConfig } from "../../../../packages/tend/src/index"
 import { decodeStampedStationChange, type StampedStationChange } from "./station-change-log"
 import { isStationId, isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeCapturedStationSource, decodeStationSourceManifest, type CapturedStationSource, type StationSourceManifest } from "./station-source-snapshot"
@@ -67,6 +67,7 @@ const string = (v: unknown, maximum = 4096): string => { if (typeof v !== "strin
 const decimal = (v: unknown): string => { const s = string(v, 20); if (!/^(0|[1-9][0-9]*)$/.test(s)) return invalid(); return s }
 const adapterId = (v: unknown): string => { if (typeof v !== "string" || !v || Buffer.byteLength(v) > journalLimits.progressBytes) return invalid(); return v }
 export const digest = (v: unknown): string => { const s = string(v, 64); if (!/^[0-9a-f]{64}$/.test(s)) return invalid(); return s }
+export const requestId = (v: unknown): string => { const s = string(v, 128); if (!REQUEST_ID_PATTERN.test(s)) return invalid(); return s }
 export const identifier = (v: unknown): string => { const s = string(v, 128); if (!/^[A-Za-z0-9_-]+$/.test(s)) return invalid(); return s }
 export const canonicalPath = (v: unknown): string => { const s = string(v); if (!isAbsolute(s) || normalize(s) !== s) return invalid(); return s }
 export const filename = (v: unknown): string => { const s = string(v, 255); if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(s) || s.toLowerCase().endsWith(".bak")) return invalid(); return s }
@@ -105,7 +106,7 @@ export const admission = (v: unknown): Admission => {
         hash(normalized.change === undefined ? null : normalized.change) !== hash(request.input.change === undefined ? null : request.input.change)) return invalid()
     validatePublicationCapture(request, capture)
   }
-  return Object.freeze({ version: 1, authority: scope, requestId: identifier(o.requestId), input: normalized, inputDigest, capture })
+  return Object.freeze({ version: 1, authority: scope, requestId: requestId(o.requestId), input: normalized, inputDigest, capture })
 }
 export const preparedFacts = (config: StationConfig, viewStatus: PreparedFacts["viewStatus"], artifactGeneration: string | null): PreparedFacts => facts({ id: config.id, title: config.title, machine: { transport: config.machine.transport, host: config.machine.transport === "ssh" ? config.machine.host : null, terminalId: config.machine.terminal.id, agentId: config.machine.agent?.id ?? null }, viewStatus, build: { bunVersion: Bun.version, artifactGeneration } })
 const facts = (v: unknown): PreparedFacts => {

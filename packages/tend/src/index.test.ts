@@ -61,6 +61,10 @@ test("the station-load catalogue validates the expected replacement identity", (
   for (const expectedStationId of ["_invalid", "with space", "a".repeat(81)]) {
     expect(() => decodeTendToolInput("stations.load", { ...input, operation: { ...input.operation, expectedStationId } })).toThrow("expectedStationId")
   }
+  expect(decodeTendToolInput("stations.load", { ...input, requestId: "replace.2" })).toEqual({ ...input, requestId: "replace.2" })
+  for (const requestId of ["_replace", "re:place", "a".repeat(129)]) {
+    expect(() => decodeTendToolInput("stations.load", { ...input, requestId })).toThrow("requestId")
+  }
 })
 
 test("a carried replace names its slot and subtree, its manifest names every executable bit, and only a replace may carry one", () => {
