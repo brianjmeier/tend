@@ -1072,6 +1072,9 @@ const plannedRoute = (proof: ManagedPhoneProof): PlannedRoute => {
   }
 }
 
+const endpointPinned = (endpoint: ManagedPhoneEndpoint | undefined): boolean => endpoint !== undefined &&
+  (endpoint.savedFingerprint !== undefined || endpoint.intent.route.kind === "recorded" && endpoint.intent.route.fingerprint !== undefined)
+
 const memoize = <T>(work: () => Promise<T>): (() => Promise<T>) => {
   let running: Promise<T> | undefined
   return () => (running ??= work())
@@ -2032,18 +2035,20 @@ export const createRemoteDaemonProvisioner = (options: {
     const start = required("start", input.launch.lifecycle.start, undefined)
     const authority = input.requiredAuthority
     if (authority === undefined) return { root: input.root, steps: [...activation, start], phone: { kind: "none" } }
-    const proof = managedPhoneProof(input.launch, await options.readManagedPhoneEndpoint?.(), authority.installationId)
+    const endpoint = await options.readManagedPhoneEndpoint?.()
+    const proof = managedPhoneProof(input.launch, endpoint, authority.installationId)
     const route = plannedRoute(proof)
     const publication = grantAuthorityPublication(input.launch, authority)
+    const marker: readonly NamedCutoverStep[] = endpointPinned(endpoint) ? [] : [{ name: "phone-marker", step: { argv: proof.marker,
+      stdin: undefined, passes: { prints: MARKER_STANDING }, whenRefused: route.kind === "planned" ? "continue" : "stop", runs: "after-a-refusal" } }]
     return {
       root: input.root,
       steps: [
         ...activation,
         required("phone-retire", proof.retire, undefined),
         { name: "phone-files", step: { argv: proof.files.argv, stdin: proof.files.stdin,
-          passes: { prints: INERT_PHONE }, whenRefused: "continue", runs: "always" } },
-        { name: "phone-marker", step: { argv: proof.marker, stdin: undefined,
-          passes: { prints: MARKER_STANDING }, whenRefused: route.kind === "planned" ? "continue" : "stop", runs: "after-a-refusal" } },
+          passes: { prints: INERT_PHONE }, whenRefused: marker.length > 0 || route.kind === "planned" ? "continue" : "stop", runs: "always" } },
+        ...marker,
         ...(route.kind === "planned"
           ? [{ name: "phone-route" as const, step: { argv: route.invocation.argv, stdin: route.invocation.stdin,
               passes: { prints: EXISTING_PHONE_ROUTE }, whenRefused: "stop" as const, runs: "after-a-refusal" as const } }]

@@ -4876,7 +4876,7 @@ test("pending recovery rejects a foreign verifier before returning a preparation
 
 type CutoverStep = "move" | "promote" | "intent" | "unit" | "phone-files" | "phone-route" | "authority" | "start"
 
-const cutoverFixture = (phone: "inert" | "existing" | "foreign" | "pending", failure?: Readonly<{ at: CutoverStep; as: "refused" | "lost" }>) => {
+const cutoverFixture = (phone: "inert" | "existing" | "foreign" | "pending" | "stray" | "pinned-marker", failure?: Readonly<{ at: CutoverStep; as: "refused" | "lost" }>) => {
   const oldDaemonBundle = new TextEncoder().encode("older daemon bundle")
   const phoneProbeBundle = new TextEncoder().encode("export const probe = 1\n")
   const oldDescriptor = describeLinuxArtifact({ runtime: defaultRuntime, runtimeArchive: defaultRuntimeArchive, daemonBundle: oldDaemonBundle })
@@ -4990,10 +4990,10 @@ const cutoverFixture = (phone: "inert" | "existing" | "foreign" | "pending", fai
       }
       if (argv[2] === "activation-marker-stands") {
         events.push("phone-marker")
-        return phone === "pending" ? result(0, "managed-phone-marker-standing-v1\n") : result(1)
+        return phone === "pending" || phone === "pinned-marker" ? result(0, "managed-phone-marker-standing-v1\n") : result(1)
       }
       if (argv[2] === "existing-phone-route") {
-        return step("phone-route", () => phone === "pending" ? result(1) : result(0, `existing-phone-route-proved-v1 ${endpoint.savedFingerprint}\n`))
+        return step("phone-route", () => phone === "existing" ? result(0, `existing-phone-route-proved-v1 ${endpoint.savedFingerprint}\n`) : result(1))
       }
       if (argv[3] === "tend-active-move-previous") {
         return step("move", () => {
@@ -5087,6 +5087,8 @@ const cutoverFixture = (phone: "inert" | "existing" | "foreign" | "pending", fai
       inert: undefined,
       existing: endpoint,
       foreign: { ...endpoint, intent: { ...endpoint.intent, installationId: "z".repeat(26) } },
+      stray: undefined,
+      "pinned-marker": endpoint,
       pending: { intent: { machineId: grant.machineId, installationId: grant.installationId,
         route: { kind: "recorded" as const, machineRouteId: "b".repeat(26), phoneActivationPending: true as const } },
         relayUrl: "wss://relay.example/hosts" },
@@ -5110,15 +5112,31 @@ test("an upgrade under a standing activation marker starts the candidate inert b
   expect(fixture.state()).toMatchObject({ active: "candidate", service: "candidate", previous: false, startIntent: false })
 })
 
-test("an upgrade whose phone files stand without a marker or a provable route still rolls back", async () => {
-  const fixture = cutoverFixture("foreign")
+const causeChain = (error: unknown): string => error instanceof Error
+  ? `${error.message} | ${causeChain(error.cause)}${error instanceof AggregateError ? error.errors.map(causeChain).join(" | ") : ""}`
+  : ""
+
+test("an upgrade whose phone files stand without a marker or a provable route never starts the candidate and keeps its predecessor", async () => {
+  const fixture = cutoverFixture("stray")
+  const failure = await fixture.createProvisioner().deploy().then(() => undefined, (error: unknown) => error)
+  expect(failure).toBeInstanceOf(MachineUnavailable)
+  expect(causeChain(failure)).toContain("no exact home authority")
+  expect(fixture.events.filter((event) => event !== "probe")).toEqual(
+    ["stop", "move", "promote", "intent", "unit", "phone-files", "phone-marker"])
+  expect(fixture.state()).toMatchObject({ service: "stopped", previous: true, grant: false })
+})
+
+test("an upgrade under a pinned route never takes a standing marker as proof, so the candidate is not started", async () => {
+  const fixture = cutoverFixture("pinned-marker")
   await expect(fixture.createProvisioner().deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(fixture.events).not.toContain("phone-marker")
   expect(fixture.events).not.toContain("start")
+  expect(fixture.state()).toMatchObject({ service: "stopped", previous: true, grant: false })
 })
 
 const settledCutover = { active: "candidate", previous: false, startIntent: false, service: "candidate", unit: "current", grant: true } as const
 const upgradeEvents = (phone: "inert" | "existing") =>
-  ["stop", "move", "promote", "intent", "unit", "phone-files", ...(phone === "existing" ? ["phone-marker", "phone-route"] : []), "authority", "start"]
+  ["stop", "move", "promote", "intent", "unit", "phone-files", ...(phone === "existing" ? ["phone-route"] : []), "authority", "start"]
 
 describe("the persistent cut-over between the stop and the candidate's start", () => {
   test.each(["inert", "existing"] as const)("an upgrade with a %s phone moves, promotes, marks, moves the unit, proves the phone, stages the verifier and starts", async (phone) => {
@@ -5143,7 +5161,7 @@ describe("the persistent cut-over between the stop and the candidate's start", (
     expect(trips.slice(stop, trips.indexOf("batch") + 1)).toEqual(["systemctl stop", "systemctl show", "batch"])
     expect(fixture.fake.batches.map((steps) => steps.map(tripOf))).toEqual([[
       "tend-previous-build-write", "tend-active-move-previous", "tend-active-promote", "tend-active-start-intent-mark", "tend-user-service-install",
-      "retire-pre-cutover-phone-files", "phone-files", "activation-marker-stands", ...(phone === "existing" ? ["existing-phone-route"] : []), "grant-authority", "systemctl start",
+      "retire-pre-cutover-phone-files", "phone-files", ...(phone === "existing" ? ["existing-phone-route"] : ["activation-marker-stands"]), "grant-authority", "systemctl start",
     ]])
     const intentRoot = fixture.fake.batches[0]![3]![4]
     expect(bounds).toEqual([["flock", "-n", "-o", intentRoot, "timeout", "-k", "10", "240"]])
