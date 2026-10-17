@@ -1,13 +1,18 @@
-import { watch } from "node:fs"
+import { lstatSync, watch } from "node:fs"
 import { dirname, join } from "node:path"
 
 import { reportFailure, type Report } from "../runtime/report"
+import type { Timers } from "../runtime/timers"
 
 export type DirectoryWatch = (
   directory: string,
   onEntry: (name: string | null) => void,
   onError: (error: unknown) => void,
 ) => () => void
+
+export type EntryFingerprint = (path: string) => string | null
+
+export const SIGN_IN_CHECK_INTERVAL_MS = 30_000
 
 const SIGN_IN_ENTRIES: ReadonlySet<string> = new Set(["credentials.db", "active_config"])
 
@@ -69,22 +74,66 @@ const watchOnceThere = (
 export const watchSignIn = (options: {
   readonly directory: string
   readonly watch: DirectoryWatch
+  readonly timers: Timers
+  readonly fingerprint: EntryFingerprint
   readonly onSignIn: () => void
   readonly report: Report
 }): (() => void) => {
   const unheard = reportFailure(`[tend] sign-ins under ${options.directory} cannot be heard; Sign in, Retry and waking the computer still reconnect.`, options.report)
-  let stop: () => void = () => {}
-  try {
-    stop = watchOnceThere(
-      options.watch,
-      options.directory,
-      (name) => { if (name === null || SIGN_IN_ENTRIES.has(name)) options.onSignIn() },
-      (error) => { stop(); unheard(error) },
-    )
-  } catch (error) {
+  const entries = [...SIGN_IN_ENTRIES]
+  const fingerprints = () => entries.map(entry => options.fingerprint(join(options.directory, entry)))
+  let seen: readonly (string | null)[] = []
+  let stopped = false
+  let stopWatch: () => void = () => {}
+  let nextCheck: unknown = null
+  const stop = () => {
+    stopped = true
+    options.timers.clearTimeout(nextCheck)
+    stopWatch()
+  }
+  const fail = (error: unknown) => {
+    stop()
     unheard(error)
   }
-  return () => stop()
+  const heard = (name: string | null) => {
+    seen = fingerprints()
+    if (name === null || SIGN_IN_ENTRIES.has(name)) options.onSignIn()
+  }
+  const check = () => {
+    try {
+      const now = fingerprints()
+      const changed = entries.filter((_, index) => now[index] !== seen[index])
+      seen = now
+      for (const entry of changed) heard(entry)
+    } catch (error) {
+      fail(error)
+    }
+    if (!stopped) nextCheck = options.timers.setTimeout(check, SIGN_IN_CHECK_INTERVAL_MS)
+  }
+  try {
+    seen = fingerprints()
+    stopWatch = watchOnceThere(
+      options.watch,
+      options.directory,
+      (name) => {
+        try {
+          heard(name)
+        } catch (error) {
+          fail(error)
+        }
+      },
+      fail,
+    )
+    nextCheck = options.timers.setTimeout(check, SIGN_IN_CHECK_INTERVAL_MS)
+  } catch (error) {
+    fail(error)
+  }
+  return stop
+}
+
+export const fileSystemFingerprint: EntryFingerprint = (path) => {
+  const stats = lstatSync(path, { throwIfNoEntry: false })
+  return stats === undefined ? null : `${stats.ino}:${stats.size}:${stats.mtimeMs}`
 }
 
 export const fileSystemDirectoryWatch: DirectoryWatch = (directory, onEntry, onError) => {

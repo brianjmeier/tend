@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 
-import { fileSystemDirectoryWatch, googleCloudConfigDirectory, watchSignIn, type DirectoryWatch } from "./sign-in-watch"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { fileSystemDirectoryWatch, fileSystemFingerprint, googleCloudConfigDirectory, SIGN_IN_CHECK_INTERVAL_MS, watchSignIn, type DirectoryWatch } from "./sign-in-watch"
 
 const fakeWatch = () => {
   const watched: string[] = []
@@ -17,6 +18,13 @@ const fakeWatch = () => {
     return () => { stopped += 1 }
   }
   return { watch, watched, change: (name: string | null) => entry(name), fail: (error: unknown) => failure(error), stopped: () => stopped }
+}
+
+const unchecked = () => ({ timers: testClock({ startsAt: 0 }).timers, fingerprint: () => null })
+
+const fingerprints = (entries: Readonly<Record<string, string>>) => {
+  const current = new Map(Object.entries(entries))
+  return { fingerprint: (path: string) => current.get(path) ?? null, rewrite: (path: string, fingerprint: string) => { current.set(path, fingerprint) } }
 }
 
 const missing = (path: string) => Object.assign(new Error(`ENOENT: no such file or directory, watch '${path}'`), { code: "ENOENT" })
@@ -45,7 +53,7 @@ test("a configuration folder that does not exist yet is waited for in its parent
   const tree = fakeTree(["/Users/brian/.config"])
   let signIns = 0
   const lines: unknown[][] = []
-  const stop = watchSignIn({ directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => { signIns += 1 }, report: (...line) => { lines.push(line) } })
+  const stop = watchSignIn({ ...unchecked(), directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => { signIns += 1 }, report: (...line) => { lines.push(line) } })
   expect(tree.watching()).toEqual(["/Users/brian/.config"])
   tree.create("/Users/brian/.config/zed")
   expect(tree.watching()).toEqual(["/Users/brian/.config"])
@@ -63,7 +71,7 @@ test("a configuration folder that does not exist yet is waited for in its parent
 test("each missing folder on the way is waited for in turn", () => {
   const tree = fakeTree(["/", "/Users", "/Users/brian"])
   let signIns = 0
-  const stop = watchSignIn({ directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  const stop = watchSignIn({ ...unchecked(), directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
   expect(tree.watching()).toEqual(["/Users/brian"])
   tree.create("/Users/brian/.config")
   expect(tree.watching()).toEqual(["/Users/brian/.config"])
@@ -77,7 +85,7 @@ test("each missing folder on the way is waited for in turn", () => {
 test("a folder whose arrival went unheard is found by the next change in the folder above", () => {
   const tree = fakeTree(["/Users/brian/.config"])
   let signIns = 0
-  const stop = watchSignIn({ directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  const stop = watchSignIn({ ...unchecked(), directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
   tree.appear("/Users/brian/.config/gcloud")
   expect(tree.watching()).toEqual(["/Users/brian/.config"])
   tree.change("/Users/brian/.config", "zed")
@@ -94,7 +102,7 @@ test("a folder made while the folder above was being watched is found without wa
     return stop
   }
   let signIns = 0
-  const stop = watchSignIn({ directory: "/Users/brian/.config/gcloud", watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  const stop = watchSignIn({ ...unchecked(), directory: "/Users/brian/.config/gcloud", watch, onSignIn: () => { signIns += 1 }, report: () => {} })
   expect(tree.watching()).toEqual(["/Users/brian/.config/gcloud"])
   expect(signIns).toBe(1)
   stop()
@@ -108,7 +116,7 @@ test("a change heard above after the watch stopped watches nothing", () => {
     heard.push(onEntry)
     return tree.watch(directory, onEntry, onError)
   }
-  const stop = watchSignIn({ directory: "/Users/brian/.config/gcloud", watch, onSignIn: () => {}, report: () => {} })
+  const stop = watchSignIn({ ...unchecked(), directory: "/Users/brian/.config/gcloud", watch, onSignIn: () => {}, report: () => {} })
   stop()
   tree.appear("/Users/brian/.config/gcloud")
   heard[0]!("gcloud")
@@ -117,9 +125,105 @@ test("a change heard above after the watch stopped watches nothing", () => {
 
 test("waiting for the folder stops with the watch", () => {
   const tree = fakeTree(["/Users/brian/.config"])
-  const stop = watchSignIn({ directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => {}, report: () => {} })
+  const stop = watchSignIn({ ...unchecked(), directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => {}, report: () => {} })
   stop()
   expect(tree.watching()).toEqual([])
+})
+
+test("credentials gcloud rewrote without an event being heard are reported by the next check", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const files = fingerprints({ "/Users/brian/.config/gcloud/credentials.db": "1:10:100", "/Users/brian/.config/gcloud/active_config": "2:7:100" })
+  let signIns = 0
+  const stop = watchSignIn({ timers: clock.timers, fingerprint: files.fingerprint, directory: "/Users/brian/.config/gcloud", watch: fakeWatch().watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  files.rewrite("/Users/brian/.config/gcloud/credentials.db", "1:12:200")
+  await clock.advance(SIGN_IN_CHECK_INTERVAL_MS - 1)
+  expect(signIns).toBe(0)
+  await clock.advance(1)
+  expect(signIns).toBe(1)
+  await clock.advance(SIGN_IN_CHECK_INTERVAL_MS)
+  expect(signIns).toBe(1)
+  stop()
+})
+
+test("nothing is reported by the checks while gcloud's sign-in files stay the same", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const files = fingerprints({ "/Users/brian/.config/gcloud/credentials.db": "1:10:100" })
+  let signIns = 0
+  const stop = watchSignIn({ timers: clock.timers, fingerprint: files.fingerprint, directory: "/Users/brian/.config/gcloud", watch: fakeWatch().watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  files.rewrite("/Users/brian/.config/gcloud/access_tokens.db", "3:1:300")
+  await clock.advance(3 * SIGN_IN_CHECK_INTERVAL_MS)
+  expect(signIns).toBe(0)
+  stop()
+})
+
+test("a rewrite the watch already heard is not reported again by the check", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const fake = fakeWatch()
+  const files = fingerprints({ "/Users/brian/.config/gcloud/credentials.db": "1:10:100" })
+  let signIns = 0
+  const stop = watchSignIn({ timers: clock.timers, fingerprint: files.fingerprint, directory: "/Users/brian/.config/gcloud", watch: fake.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  files.rewrite("/Users/brian/.config/gcloud/credentials.db", "1:12:200")
+  fake.change("credentials.db")
+  await clock.advance(SIGN_IN_CHECK_INTERVAL_MS)
+  expect(signIns).toBe(1)
+  stop()
+})
+
+test("a gcloud folder that arrives unheard is reported by the check once its credentials are written", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const tree = fakeTree(["/Users/brian/.config"])
+  const files = fingerprints({})
+  let signIns = 0
+  const stop = watchSignIn({ timers: clock.timers, fingerprint: files.fingerprint, directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  tree.appear("/Users/brian/.config/gcloud")
+  files.rewrite("/Users/brian/.config/gcloud/credentials.db", "1:10:100")
+  await clock.advance(SIGN_IN_CHECK_INTERVAL_MS)
+  expect(signIns).toBe(1)
+  stop()
+})
+
+test("the checks stop with the watch", () => {
+  const clock = testClock({ startsAt: 0 })
+  const stop = watchSignIn({ timers: clock.timers, fingerprint: () => null, directory: "/Users/brian/.config/gcloud", watch: fakeWatch().watch, onSignIn: () => {}, report: () => {} })
+  expect(clock.armed()).toBe(1)
+  stop()
+  expect(clock.armed()).toBe(0)
+})
+
+test("a sign-in file that cannot be read is reported once and the checks stop", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const fake = fakeWatch()
+  let readable = true
+  const lines: unknown[][] = []
+  watchSignIn({
+    timers: clock.timers,
+    fingerprint: () => { if (readable) return null; throw Object.assign(new Error("EACCES"), { code: "EACCES" }) },
+    directory: "/Users/brian/.config/gcloud",
+    watch: fake.watch,
+    onSignIn: () => {},
+    report: (...line) => { lines.push(line) },
+  })
+  readable = false
+  await clock.advance(2 * SIGN_IN_CHECK_INTERVAL_MS)
+  expect(lines.map(line => line[0])).toEqual(["[tend] sign-ins under /Users/brian/.config/gcloud cannot be heard; Sign in, Retry and waking the computer still reconnect."])
+  expect(fake.stopped()).toBe(1)
+  expect(clock.armed()).toBe(0)
+})
+
+test("the file-system fingerprint changes when a file is rewritten and is null while it is missing", async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-fingerprint-")))
+  try {
+    const path = join(directory, "credentials.db")
+    expect(fileSystemFingerprint(path)).toBeNull()
+    await writeFile(path, "signed in")
+    const first = fileSystemFingerprint(path)
+    await writeFile(join(directory, "credentials.db.next"), "signed in again")
+    await rename(join(directory, "credentials.db.next"), path)
+    expect(first).not.toBeNull()
+    expect(fileSystemFingerprint(path)).not.toBe(first)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 test("gcloud's configuration lives where CLOUDSDK_CONFIG says, else under the home's .config", () => {
@@ -130,7 +234,7 @@ test("gcloud's configuration lives where CLOUDSDK_CONFIG says, else under the ho
 test("a sign-in is heard when gcloud's stored credentials or active configuration change, never on a token refresh", () => {
   const fake = fakeWatch()
   let signIns = 0
-  const stop = watchSignIn({ directory: "/Users/brian/.config/gcloud", watch: fake.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  const stop = watchSignIn({ ...unchecked(), directory: "/Users/brian/.config/gcloud", watch: fake.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
   expect(fake.watched).toEqual(["/Users/brian/.config/gcloud"])
   fake.change("access_tokens.db")
   fake.change("logs")
@@ -146,6 +250,7 @@ test("a sign-in is heard when gcloud's stored credentials or active configuratio
 test("a directory that cannot be watched is reported once and leaves the other re-arms working", () => {
   const lines: unknown[][] = []
   const stop = watchSignIn({
+    ...unchecked(),
     directory: "/nowhere/gcloud",
     watch: () => { throw Object.assign(new Error("EACCES"), { code: "EACCES" }) },
     onSignIn: () => {},
@@ -158,7 +263,7 @@ test("a directory that cannot be watched is reported once and leaves the other r
 test("a watch that fails later is reported and stopped", () => {
   const fake = fakeWatch()
   const lines: unknown[][] = []
-  watchSignIn({ directory: "/Users/brian/.config/gcloud", watch: fake.watch, onSignIn: () => {}, report: (...line) => { lines.push(line) } })
+  watchSignIn({ ...unchecked(), directory: "/Users/brian/.config/gcloud", watch: fake.watch, onSignIn: () => {}, report: (...line) => { lines.push(line) } })
   fake.fail(new Error("watcher closed"))
   expect(lines.map(line => line[0])).toEqual(["[tend] sign-ins under /Users/brian/.config/gcloud cannot be heard; Sign in, Retry and waking the computer still reconnect."])
   expect(fake.stopped()).toBe(1)
@@ -166,7 +271,7 @@ test("a watch that fails later is reported and stopped", () => {
 
 test("a folder with nothing above it to watch is reported once", () => {
   const lines: unknown[][] = []
-  watchSignIn({ directory: "/nowhere/gcloud", watch: fakeTree([]).watch, onSignIn: () => {}, report: (...line) => { lines.push(line) } })
+  watchSignIn({ ...unchecked(), directory: "/nowhere/gcloud", watch: fakeTree([]).watch, onSignIn: () => {}, report: (...line) => { lines.push(line) } })
   expect(lines.map(line => line[0])).toEqual(["[tend] sign-ins under /nowhere/gcloud cannot be heard; Sign in, Retry and waking the computer still reconnect."])
 })
 
@@ -182,7 +287,7 @@ test("on the file system, a configuration folder made after the watch began is h
   const directory = join(parent, "gcloud")
   let signedIn = false
   const lines: unknown[][] = []
-  const stop = watchSignIn({ directory, watch: fileSystemDirectoryWatch, onSignIn: () => { signedIn = true }, report: (...line) => { lines.push(line) } })
+  const stop = watchSignIn({ timers: testClock({ startsAt: 0 }).timers, fingerprint: fileSystemFingerprint, directory, watch: fileSystemDirectoryWatch, onSignIn: () => { signedIn = true }, report: (...line) => { lines.push(line) } })
   try {
     await mkdir(directory)
     await probeUntil(() => signedIn || lines.length > 0, write => writeFile(join(parent, "probe"), `probe ${write}`))

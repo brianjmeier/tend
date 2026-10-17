@@ -5,7 +5,7 @@ import { secureRandom } from "../runtime/random"
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
-import { fileSystemDirectoryWatch, googleCloudConfigDirectory, watchSignIn } from "../machines/sign-in-watch"
+import { fileSystemDirectoryWatch, fileSystemFingerprint, googleCloudConfigDirectory, watchSignIn } from "../machines/sign-in-watch"
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
@@ -728,6 +728,8 @@ const boot = bootDaemonWithRollback({
       const stopWatchingSignIn = watchSignIn({
         directory: googleCloudConfigDirectory(process.env, homedir()),
         watch: fileSystemDirectoryWatch,
+        timers: realTimers,
+        fingerprint: fileSystemFingerprint,
         onSignIn: () => remoteStations.rearm("sign-in"),
         report: daemonReport,
       })
