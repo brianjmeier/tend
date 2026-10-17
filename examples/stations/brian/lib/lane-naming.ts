@@ -81,12 +81,13 @@ export const createLaneNaming = ({
 					...(branch === undefined ? {} : { branch }),
 				});
 				if (named !== undefined) {
-					if (named.title !== stamp.title) await renameSession(tend.sessions, sessionId, renamedTo(named.title));
-					stamp.title = named.title;
+					const title = named.trouble !== null && stamp.title !== undefined ? stamp.title : named.title;
+					if (title !== stamp.title) await renameSession(tend.sessions, sessionId, renamedTo(title));
+					stamp.title = title;
 					stamp.policy = NAMING.policy;
 					stamp.ticket = named.ticket;
 					stamp.settled = named.settled;
-					if (named.trouble !== null) failure = `Worker naming kept a provisional name for ${candidate.slot}: ${named.trouble}`;
+					if (named.trouble !== null) failure = `Worker naming is provisional for ${candidate.slot}: ${named.trouble}`;
 				}
 			}
 		} catch (error) {

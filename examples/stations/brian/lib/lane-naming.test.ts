@@ -96,7 +96,8 @@ const world = async ({
 		if (failure !== undefined) throw new Error(failure);
 	};
 	const worker = async () => projectWorkers(await roster.entries(), sessions()).workers[0]!;
-	return { clock: fixture.clock, roster, replies, prompts, renamed, say, named, tick, worker };
+	const failNext = (error: Error) => { nextRunnerFailure = error; };
+	return { clock: fixture.clock, roster, replies, prompts, renamed, say, named, tick, worker, failNext };
 };
 
 describe("a Worker's name", () => {
@@ -119,7 +120,7 @@ describe("a Worker's name", () => {
 		const lane = await world({ runnerFailure: new Error("/bin/sh timed out after 45000ms.") });
 		lane.replies.push({ action: "Add unread index to notifications", ticket: null, clear: true });
 
-		expect(await lane.named()).toBe("Worker naming kept a provisional name for slot-1: The namer's pi call failed: /bin/sh timed out after 45000ms.");
+		expect(await lane.named()).toBe("Worker naming is provisional for slot-1: The namer's pi call failed: /bin/sh timed out after 45000ms.");
 		expect(lane.renamed).toEqual(["Help me with the notifications work"]);
 		const named = (await lane.roster.entries())[0]!.named!;
 		expect(named).toMatchObject({ title: "Help me with the notifications work", items: 2, policy: 3 });
@@ -131,6 +132,18 @@ describe("a Worker's name", () => {
 		await lane.tick();
 		expect(lane.prompts).toHaveLength(2);
 		expect(lane.renamed).toEqual(["Help me with the notifications work", "Add unread index to notifications"]);
+	});
+
+	test("a Pi timeout on a Worker the model already named keeps that name and says why", async () => {
+		const lane = await world();
+		lane.replies.push({ action: "Explore notifications", ticket: null, clear: false });
+		await lane.tick();
+		expect(lane.renamed).toEqual(["Explore notifications"]);
+		await lane.clock.advance(HOUR + 1_000);
+		lane.say("user", "Also cover the retry edge");
+		lane.failNext(new Error("/bin/sh timed out after 45000ms."));
+		expect(await lane.named()).toBe("Worker naming is provisional for slot-1: The namer's pi call failed: /bin/sh timed out after 45000ms.");
+		expect(lane.renamed).toEqual(["Explore notifications"]);
 	});
 
 	test("an unclear goal is asked again each hour while the Worker grows, and the asking stops once the goal is clear", async () => {
