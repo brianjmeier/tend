@@ -3,6 +3,7 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 import { bridgedPages, type PageLayout } from "../../test-support/page-frames"
+import { NO_PAGE_DIAGRAMS } from "../../test-support/page-diagrams"
 
 import { BOARD_COLORS } from "../../../boards/src/board-geometry"
 import type { BoardGoMark } from "../../../kit/src/board"
@@ -11,7 +12,6 @@ import {
   HTML_PAGE_MAX_PX,
   pageShellOf,
   HtmlShape,
-  NO_PAGE_DIAGRAMS,
   PAGE_BROKEN_WORDS,
   PAGE_LEFT_WORDS,
   PLAIN_GOES,

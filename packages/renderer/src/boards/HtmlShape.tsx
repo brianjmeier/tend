@@ -92,11 +92,6 @@ export type PageDiagrams = {
   readonly draw: (id: string, source: string) => Promise<DiagramResult>
 }
 
-export const NO_PAGE_DIAGRAMS: PageDiagrams = {
-  theme: "none",
-  draw: () => Promise.resolve({ error: { message: "Diagrams are not drawn here" } }),
-}
-
 const drawnOf = (result: DiagramResult): PageDrawn => {
   if ("svg" in result) return { svg: result.svg }
   if ("error" in result) return { reason: result.error.message }
