@@ -1131,12 +1131,12 @@ export const buildProcedures = (options: {
       await options.sessions.presence.absent(input, callerOf(execution))
     },
     "boards.capture.listen": async (input, execution) => {
-      requireUser(execution)
+      requireDesktop(execution, "Capturing a board's pages")
       const body = expectOnly(input, "boards.capture.listen", ["session", "station", "board"])
       return { ask: await options.sessions.captures.listen(captureHolderOf(body, "boards.capture.listen"), expectString(body.board, "board"), execution?.signal) }
     },
     "boards.capture.answer": async (input, execution) => {
-      requireUser(execution)
+      requireDesktop(execution, "Capturing a board's pages")
       const body = expectOnly(input, "boards.capture.answer", ["session", "station", "ask", "pages"])
       options.sessions.captures.answer(captureHolderOf(body, "boards.capture.answer"), expectString(body.ask, "ask"), decodePageShots(body.pages))
       return {}

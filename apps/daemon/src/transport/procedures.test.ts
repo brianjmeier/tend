@@ -281,11 +281,14 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("boards.capture.listen and boards.capture.answer are the person's app's alone, and an answer is a base64 PNG per page", async () => {
+  test("boards.capture.listen and boards.capture.answer are the desktop's alone, and an answer is a base64 PNG per page", async () => {
     const { writer, procedures } = await openWorld({})
     const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
     await expect(procedures["boards.capture.listen"]({ session: "s-1", board: "plan" }, agent)).rejects.toThrow(/cannot reach that procedure/)
     await expect(procedures["boards.capture.answer"]({ session: "s-1", ask: "a", pages: {} }, agent)).rejects.toThrow(/cannot reach that procedure/)
+    const phone = { caller: { kind: "device", id: "device-a", label: "Phone" } as never }
+    await expect(procedures["boards.capture.listen"]({ session: "s-1", board: "plan" }, phone)).rejects.toThrow(/Capturing a board's pages is the desktop's alone/)
+    await expect(procedures["boards.capture.answer"]({ session: "s-1", ask: "a", pages: {} }, phone)).rejects.toThrow(/Capturing a board's pages is the desktop's alone/)
     const leaving = new AbortController()
     leaving.abort()
     expect(await procedures["boards.capture.listen"]({ session: "s-1", board: "plan" }, { signal: leaving.signal })).toEqual({ ask: null })

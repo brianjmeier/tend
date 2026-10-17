@@ -48,7 +48,7 @@ export const installationProcedureTarget = (name: string, input: unknown): Insta
   if (includes(INSTALLATION_PROCEDURE_TARGETS.machine)) return target("machine", body.machine ?? "local")
   if (includes(INSTALLATION_PROCEDURE_TARGETS.station) || ["host.reload", "host.release", "stations.history", "stations.source"].includes(name)) return target("station", body.stationId)
   if (includes(INSTALLATION_PROCEDURE_TARGETS.session) || ["sessions.move", "sessions.restore", "sessions.delete", "sessions.attach"].includes(name)) return target("session", body.id)
-  if (includes(INSTALLATION_PROCEDURE_TARGETS.board) || includes(INSTALLATION_PROCEDURE_TARGETS.presence)) return target("session", body.session)
+  if (includes(INSTALLATION_PROCEDURE_TARGETS.board) || includes(INSTALLATION_PROCEDURE_TARGETS.presence)) return typeof body.station === "string" ? target("station", body.station) : target("session", body.session)
   if (name === "sessions.await") return target("session", isRecord(body.session) ? body.session.id : undefined)
   return { kind: "home" }
 }

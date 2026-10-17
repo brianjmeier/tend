@@ -514,6 +514,8 @@ export const createRemoteProcedureRouter = (options: {
 
   const boardSessionOf = (input: unknown): string | undefined =>
     isRecord(input) && typeof input.session === "string" ? input.session : undefined
+  const boardStationOf = (input: unknown) =>
+    isRecord(input) && typeof input.station === "string" ? remoteStation({ stationId: input.station }) : undefined
   for (const name of INSTALLATION_PROCEDURE_TARGETS.board) {
     const local = options.local[name]
     if (local === undefined) continue
@@ -522,7 +524,7 @@ export const createRemoteProcedureRouter = (options: {
       const sessionId = boardSessionOf(input)
       const target =
         sessionId === undefined
-          ? undefined
+          ? boardStationOf(input)
           : await clientForSession({ id: sessionId })
       const deadlineMs = forwardDeadlineOf(name, input)
       return target === undefined
@@ -536,7 +538,12 @@ export const createRemoteProcedureRouter = (options: {
     procedures[name] = async (input, execution) => {
       if (execution?.caller?.kind === "agent") return local(input, execution)
       const sessionId = boardSessionOf(input)
-      if (sessionId === undefined) return local(input, execution)
+      if (sessionId === undefined) {
+        const station = boardStationOf(input)
+        return station === undefined
+          ? local(input, execution)
+          : callRemote(station, name, forwardedPresence(input, callerOf(execution)), execution)
+      }
       const owner = options.view.sessionOwner(sessionId)
       if (owner.kind === "ambiguous") {
         throw ambiguousSession(sessionId)

@@ -148,6 +148,8 @@ test("procedure targets are shared station, session, board and machine facts", (
   expect(installationProcedureTarget("stations.start", { stationId: "workers" })).toEqual({ kind: "station", id: "workers" })
   expect(installationProcedureTarget("sessions.transcript", { id: "session" })).toEqual({ kind: "session", id: "session" })
   expect(installationProcedureTarget("board.comments.reply", { session: "session" })).toEqual({ kind: "session", id: "session" })
+  expect(installationProcedureTarget("board.patch", { station: "workers", board: "plan" })).toEqual({ kind: "station", id: "workers" })
+  expect(installationProcedureTarget("boards.present", { station: "workers", board: "plan" })).toEqual({ kind: "station", id: "workers" })
   expect(installationProcedureTarget("sessions.await", { session: { id: "session" } })).toEqual({ kind: "session", id: "session" })
   expect(installationProcedureTarget("accounts.add", { machine: "brian@peer" })).toEqual({ kind: "machine", id: "brian@peer" })
   expect(installationProcedureTarget("sessions.prompt", {})).toEqual({ kind: "invalid" })

@@ -803,6 +803,22 @@ test("a board read as an image on a remote session is held for its page captures
   ])
 })
 
+test("a board a station holds follows that station's machine, and so does a viewer's presence on it", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const user = { caller: { kind: "user" as const } }
+  const ops = [{ op: "clear" }]
+  await routed.procedures["board.patch"]!({ station: "workers", board: "plan", ops }, user)
+  await routed.procedures["board.patch"]!({ station: "local", board: "plan", ops }, user)
+  await routed.procedures["boards.present"]!({ station: "workers", board: "plan", viewer: "v-1" }, user)
+  expect(remoteCalls.filter(({ name }) => name !== "sessions.archived").map(({ name, input }) => ({ name, station: input.station }))).toEqual([
+    { name: "board.patch", station: "workers" },
+    { name: "boards.present", station: "workers" },
+  ])
+  expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "board.patch", input: { station: "local", board: "plan", ops } },
+  ])
+})
+
 test("a board's comments follow the session that holds the board, like a patch; an agent's own are local", async () => {
   const { localCalls, remoteCalls, routed } = world()
   const user = { caller: { kind: "user" as const } }
