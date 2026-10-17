@@ -114,6 +114,7 @@ interface HarnessOptions {
   readonly bootstrap?: () => unknown
   readonly settingsUpdate?: (settings: unknown) => unknown
   readonly attach?: () => void
+  readonly waitBeforeConnectionRecovery?: () => Promise<void>
   readonly daemonRequest?: (request: {
     method?: string
     path: string
@@ -223,7 +224,7 @@ const createHarness = (options: HarnessOptions = {}) => {
     },
     waitBeforeConnectionRecovery: (attemptNumber) => {
       recoveryWaits.push(attemptNumber)
-      return Promise.resolve()
+      return (options.waitBeforeConnectionRecovery ?? (() => Promise.resolve()))()
     },
   })
   client.subscribe(() => states.push(client.getState()))
@@ -263,6 +264,23 @@ const settingsOf = (state: TendClientState): TendSettings => {
   }
   return state.settings
 }
+
+const failingFirst = (failures: number, failure: () => unknown) => {
+  let calls = 0
+  return () => {
+    calls += 1
+    return calls <= failures ? failure() : bootstrapPayload()
+  }
+}
+
+const shellRefusal = () => {
+  throw new Error("the shell could not spawn a daemon")
+}
+
+const reconnecting = {
+  code: "daemon-unavailable",
+  message: "Tend lost its local service connection. Reconnecting…",
+} as const
 
 const connected = async (options: HarnessOptions = {}) => {
   const world = createHarness(options)
@@ -511,19 +529,21 @@ describe("createTauriTendClient", () => {
     expect(world.streams).toEqual([])
   })
 
-  test("a bootstrap the shell refuses is named as the local service, with a retry to offer", async () => {
-    const world = await connected({
-      bootstrap: () => {
-        throw new Error("the shell could not spawn a daemon")
-      },
-    })
+  test("a first bootstrap the shell refuses is named as the local service and recovers on its own", async () => {
+    const world = await connected({ bootstrap: failingFirst(1, shellRefusal) })
 
-    const issue = issueOf(world.client.getState())
-    expect(issue.code).toBe("daemon-unavailable")
-    expect(issue.message).toBe(
-      "Tend could not start its local service. Retry to try again.",
-    )
-    expect(world.streams).toEqual([])
+    expect(issueOf(world.client.getState())).toEqual({
+      code: "daemon-unavailable",
+      message: "Tend could not start its local service. Reconnecting…",
+    })
+    expect(world.recoveryWaits).toEqual([1])
+    expect(world.bootstraps()).toBe(2)
+    expect(world.streams.length).toBe(1)
+
+    world.streams[0].emit(helloLine())
+    world.streams[0].emit(statusLine())
+    world.streams[0].emit(snapshotLine(board(3)))
+    expect(world.client.getState().status).toBe("ready")
   })
 
   test("a bootstrap payload carrying an unpromised key is protocol failure, not a daemon fault", async () => {
@@ -539,9 +559,9 @@ describe("createTauriTendClient", () => {
     expect(world.commands()).toEqual(["native_bootstrap"])
   })
 
-  test("a bootstrap reporting an unavailable daemon publishes its issue and its settings", async () => {
+  test("a bootstrap reporting an unavailable daemon publishes its issue and its settings, then keeps reconnecting", async () => {
     const world = await connected({
-      bootstrap: () =>
+      bootstrap: failingFirst(3, () =>
         bootstrapPayload({
           daemon: {
             status: "unavailable",
@@ -550,16 +570,23 @@ describe("createTauriTendClient", () => {
               message: "The Tend daemon is unavailable.",
             },
           },
-        }),
+        })),
     })
 
     const state = world.client.getState()
     expect(issueOf(state)).toEqual({
       code: "daemon-unavailable",
-      message: "Tend’s local service could not be reached. Retry to reconnect.",
+      message: "Tend’s local service could not be reached. Reconnecting…",
     })
     expect(settingsOf(state)).toEqual(settings)
-    expect(world.commands()).toEqual(["native_bootstrap"])
+    expect(world.recoveryWaits).toEqual([1, 2, 3])
+    expect(world.commands()).toEqual([
+      "native_bootstrap",
+      "native_bootstrap",
+      "native_bootstrap",
+      "native_bootstrap",
+      "native_board_stream",
+    ])
   })
 
   test("after build skew, the stream's later lines are not heard", async () => {
@@ -607,11 +634,25 @@ describe("createTauriTendClient", () => {
     await settle()
 
     expect(world.streamRetries).toEqual([1, 2])
-    expect(world.streams.length).toBe(3)
-    expect(issueOf(world.client.getState())).toEqual({
-      code: "daemon-unavailable",
-      message: "Tend lost its local service connection. Retry to reconnect.",
-    })
+    expect(issueOf(world.client.getState())).toEqual(reconnecting)
+    expect(world.recoveryWaits).toEqual([1])
+    expect(world.streams.length).toBe(4)
+  })
+
+  test("a close before any board recovers on its own", async () => {
+    const world = await connected()
+
+    world.streams[0].close()
+    await settle()
+
+    expect(issueOf(world.client.getState())).toEqual(reconnecting)
+    expect(world.recoveryWaits).toEqual([1])
+    expect(world.bootstraps()).toBe(2)
+
+    world.streams[1].emit(helloLine(TEND_BUILD_ID, "s-2"))
+    world.streams[1].emit(statusLine("s-2"))
+    world.streams[1].emit(snapshotLine(board(4), 2, "s-2"))
+    expect(world.client.getState().status).toBe("ready")
   })
 
   test("a daemon Tend just spawned keeps its readiness grace past the three-start cap", async () => {
@@ -669,7 +710,7 @@ describe("createTauriTendClient", () => {
     expect(world.client.getState().snapshot?.revision).toBe(4)
   })
 
-  test("a stream that dies over and over admits the outage after two recoveries", async () => {
+  test("a stream that dies over and over says it is reconnecting after two silent recoveries", async () => {
     const world = await started()
 
     world.streams[0].close()
@@ -683,36 +724,57 @@ describe("createTauriTendClient", () => {
     world.streams[2].close()
     await settle()
 
-    expect(world.recoveryWaits).toEqual([1, 2])
-    expect(world.bootstraps()).toBe(3)
+    expect(world.recoveryWaits).toEqual([1, 2, 3])
+    expect(world.bootstraps()).toBe(4)
     const state = world.client.getState()
-    expect(issueOf(state)).toEqual({
-      code: "daemon-unavailable",
-      message: "Tend lost its local service connection. Retry to reconnect.",
-    })
+    expect(issueOf(state)).toEqual(reconnecting)
     expect(state.snapshot?.revision).toBe(3)
   })
 
-  test("retry joins an automatic recovery instead of racing it", async () => {
+  test("recovery keeps going past two failed attempts and reaches ready", async () => {
     const world = await started()
+    world.invokeBootstrap = failingFirst(3, shellRefusal)
+
     world.streams[0].close()
     await settle()
 
-    let joined = false
-    void world.client.retry().then(() => {
-      joined = true
-    })
-    await settle()
-
-    expect(world.bootstraps()).toBe(2)
-    expect(joined).toBe(false)
+    expect(world.recoveryWaits).toEqual([1, 2, 3, 4])
+    expect(world.bootstraps()).toBe(5)
+    expect(issueOf(world.client.getState())).toEqual(reconnecting)
 
     world.streams[1].emit(helloLine(TEND_BUILD_ID, "s-2"))
     world.streams[1].emit(statusLine("s-2"))
     world.streams[1].emit(snapshotLine(board(4), 2, "s-2"))
-    await settle()
+    expect(world.client.getState().status).toBe("ready")
+    expect(world.client.getState().snapshot?.revision).toBe(4)
+  })
 
-    expect(joined).toBe(true)
+  test("retry during a recovery wait bootstraps now instead of waiting out the backoff", async () => {
+    let endWait = () => {}
+    const world = await connected({
+      bootstrap: failingFirst(1, shellRefusal),
+      waitBeforeConnectionRecovery: () =>
+        new Promise<void>((resolve) => {
+          endWait = resolve
+        }),
+    })
+    expect(world.recoveryWaits).toEqual([1])
+    expect(world.bootstraps()).toBe(1)
+
+    await world.client.retry()
+    await settle()
+    expect(world.calls.filter((call) => call.command === "native_bootstrap").map((call) => call.args)).toEqual([
+      undefined,
+      { retry: true },
+    ])
+    world.streams[0].emit(helloLine())
+    world.streams[0].emit(statusLine())
+    world.streams[0].emit(snapshotLine(board(3)))
+    expect(world.client.getState().status).toBe("ready")
+
+    endWait()
+    await settle()
+    expect(world.bootstraps()).toBe(2)
     expect(world.client.getState().status).toBe("ready")
   })
 
@@ -1442,10 +1504,7 @@ describe("explicit reload", () => {
     world.streams[2].close()
     await settle()
 
-    expect(issueOf(world.client.getState())).toEqual({
-      code: "daemon-unavailable",
-      message: "Tend lost its local service connection. Retry to reconnect.",
-    })
+    expect(issueOf(world.client.getState())).toEqual(reconnecting)
   })
 
   test("host.reload returns its committed receipt without comparing source and board revisions", async () => {

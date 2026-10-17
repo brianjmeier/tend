@@ -41,9 +41,9 @@ const INVALID_NATIVE_RESPONSE_MESSAGE =
   "Tend received an invalid response from its native service."
 const DAEMON_STARTUP_GRACE_MS = 3_000
 const MAX_STREAM_START_ATTEMPTS = 3
-const MAX_CONNECTION_RECOVERY_ATTEMPTS = 2
+const SILENT_CONNECTION_RECOVERY_ATTEMPTS = 2
 const STREAM_RETRY_DELAYS_MS = [75, 150] as const
-const CONNECTION_RECOVERY_DELAYS_MS = [250, 500] as const
+const CONNECTION_RECOVERY_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000] as const
 
 export const LOCAL_BUILD_SKEW_ISSUE = {
   code: "daemon-build-skew",
@@ -439,7 +439,7 @@ const decodeNativeDaemon = (
     status: "unavailable",
     issue: {
       code: "daemon-unavailable",
-      message: "Tend’s local service could not be reached. Retry to reconnect.",
+      message: "Tend’s local service could not be reached. Reconnecting…",
     },
   }
 }
@@ -544,9 +544,6 @@ export const createTauriTendClient = (
   options: TauriTendClientOptions,
 ): TauriTendClientPort => {
   interface AutomaticRecovery {
-    readonly promise: Promise<void>
-    readonly resolve: () => void
-    readonly settings: TendSettings
     attemptActive: boolean
   }
 
@@ -641,7 +638,7 @@ export const createTauriTendClient = (
     options.waitBeforeStreamRetry ??
     ((retryNumber: number) =>
       new Promise<void>((resolve) => {
-        setTimeout(
+        options.timers.setTimeout(
           resolve,
           STREAM_RETRY_DELAYS_MS[retryNumber - 1] ??
             STREAM_RETRY_DELAYS_MS.at(-1),
@@ -651,7 +648,7 @@ export const createTauriTendClient = (
     options.waitBeforeConnectionRecovery ??
     ((attemptNumber: number) =>
       new Promise<void>((resolve) => {
-        setTimeout(
+        options.timers.setTimeout(
           resolve,
           CONNECTION_RECOVERY_DELAYS_MS[attemptNumber - 1] ??
             CONNECTION_RECOVERY_DELAYS_MS.at(-1),
@@ -670,33 +667,23 @@ export const createTauriTendClient = (
 
   const lostConnectionIssue = () => ({
     code: "daemon-unavailable" as const,
-    message: "Tend lost its local service connection. Retry to reconnect.",
+    message: "Tend lost its local service connection. Reconnecting…",
   })
 
   const finishAutomaticRecovery = () => {
-    const recovery = automaticRecovery
     automaticRecovery = undefined
-    recovery?.resolve()
   }
 
   let bootstrap: (silentRecovery?: AutomaticRecovery, manual?: boolean) => Promise<boolean>
 
-  const scheduleAutomaticRecovery = (settings: TendSettings): Promise<void> => {
-    if (connectionRecoveryAttempts >= MAX_CONNECTION_RECOVERY_ATTEMPTS) {
-      finishAutomaticRecovery()
-      publish(unavailableState(lostConnectionIssue(), settings))
-      return Promise.resolve()
+  const scheduleAutomaticRecovery = () => {
+    if (connectionRecoveryAttempts >= SILENT_CONNECTION_RECOVERY_ATTEMPTS && state.status !== "unavailable") {
+      publish(unavailableState(lostConnectionIssue()))
     }
 
-    if (automaticRecovery === undefined) {
-      let resolve!: () => void
-      const promise = new Promise<void>((complete) => {
-        resolve = complete
-      })
-      automaticRecovery = { promise, resolve, settings, attemptActive: false }
-    }
+    automaticRecovery ??= { attemptActive: false }
     const recovery = automaticRecovery
-    if (recovery.attemptActive) return recovery.promise
+    if (recovery.attemptActive) return
 
     const attemptNumber = ++connectionRecoveryAttempts
     recovery.attemptActive = true
@@ -706,16 +693,15 @@ export const createTauriTendClient = (
       } catch {
         if (automaticRecovery !== recovery) return
         recovery.attemptActive = false
-        void scheduleAutomaticRecovery(recovery.settings)
+        scheduleAutomaticRecovery()
         return
       }
       if (automaticRecovery !== recovery) return
       const started = await bootstrap(recovery)
       if (automaticRecovery !== recovery) return
       recovery.attemptActive = false
-      if (!started) void scheduleAutomaticRecovery(recovery.settings)
+      if (!started) scheduleAutomaticRecovery()
     })()
-    return recovery.promise
   }
 
   const startBoardStream = (
@@ -767,11 +753,8 @@ export const createTauriTendClient = (
       onClosed: () => {
         if (!isCurrent()) return
         cancelAttempt()
-        if (lastSnapshot !== undefined) {
-          void scheduleAutomaticRecovery(currentSettings())
-          return
-        }
-        publish(unavailableState(lostConnectionIssue(), currentSettings()))
+        if (lastSnapshot === undefined) publish(unavailableState(lostConnectionIssue(), currentSettings()))
+        scheduleAutomaticRecovery()
       },
     })
     cancelAttempt = () => {
@@ -829,10 +812,10 @@ export const createTauriTendClient = (
       publish(
         unavailableState({
           code: "daemon-unavailable",
-          message:
-            "Tend could not start its local service. Retry to try again.",
+          message: "Tend could not start its local service. Reconnecting…",
         }),
       )
+      scheduleAutomaticRecovery()
       return false
     }
     let result: NativeBootstrapResult
@@ -863,6 +846,7 @@ export const createTauriTendClient = (
           result.settings,
         ),
       )
+      if (result.daemon.issue.code === "daemon-unavailable") scheduleAutomaticRecovery()
       return false
     }
     if (silentRecovery === undefined || result.daemon.status === "restarted") {
@@ -889,9 +873,7 @@ export const createTauriTendClient = (
   }
 
   const retry = () => {
-    if (automaticRecovery !== undefined) {
-      return automaticRecovery.promise
-    }
+    finishAutomaticRecovery()
     retryAttempt ??= bootstrap(undefined, true)
       .then(() => undefined)
       .finally(() => {

@@ -31,7 +31,6 @@ const DISABLED_LEDGER: Readonly<Record<string, number>> = {
 }
 
 const TRY_AGAIN_LEDGER: Readonly<Record<string, number>> = {
-  "apps/desktop/src/tauri-client.ts": 1,
   "examples/stations/brian/lib/lanes/store.ts": 4,
   "examples/stations/brian/stations/prs/lanes.ts": 1,
   "examples/stations/brian/lib/gcloud-auth.ts": 1,
