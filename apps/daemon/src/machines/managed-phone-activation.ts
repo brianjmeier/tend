@@ -28,8 +28,7 @@ export type ManagedPhoneActivationPort = Readonly<{
   fenceManagedClient(signal: AbortSignal): Promise<void>
   /** A saved pin must not advertise an unproved normal route. */
   markPending(signal: AbortSignal): Promise<void>
-  /** Releases the fence only while no pending write has begun: a begun write
-   * may be durable even when it failed, and recovery then owns the fence. */
+  /** Before any pending write began, no recovery owns the fence. */
   releaseFenceUnlessPending(): Promise<void>
   /** Fence clients; stop/prove persistent; fsync and re-observe the marker;
    * publish projection, relay and credential only under that marker. */
