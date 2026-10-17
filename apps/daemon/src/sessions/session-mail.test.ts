@@ -197,7 +197,7 @@ const becomeConversation = async (
                 ...(alive ? {} : { terminalSessionId: null }),
               },
               {
-                kind: "conversation", keepAlive: false,
+                kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
                 program: "pi",
                 sessionFile: `/state/conversations/${id}.jsonl`,
                 summary: { ...summary, epoch: 1, pendingRequests: summary.status === "waiting" ? 1 : 0 },
@@ -441,7 +441,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       stations: document.stations.map((station) => ({
         ...station,
         sessions: station.sessions.map((session) => session.id === id
-          ? mapConversationRun(session, (run) => ({ ...run, restedByDaemon: true as const }))
+          ? mapConversationRun(session, (run) => ({ ...run, rest: { kind: "released" as const } }))
           : session),
       })),
     }))
@@ -463,7 +463,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(spoken).toEqual([])
     const resting = sessionRecord(world, id)!
     expect(resting.alive).toBe(false)
-    expect(resting.run?.kind === "conversation" && resting.run.restedByDaemon).toBe(true)
+    expect(resting.run?.kind === "conversation" && resting.run.rest.kind).toBe("released")
 
     hosted = [{ id: "pi" }]
     await world.writer.write((document) => ({
@@ -891,7 +891,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     world.host.wireConversations({
       revive: async (recipientId: string) => {
         wakes.push(recipientId)
-        await mapRun((run) => ({ ...run, startFailure: "The conversation's transcript could not be read; the session did not start.", summary: { ...run.summary, epoch: run.summary.epoch + 1 } }), false)
+        await mapRun((run) => ({ ...run, rest: { kind: "failed-start", reason: "The conversation's transcript could not be read; the session did not start." }, summary: { ...run.summary, epoch: run.summary.epoch + 1 } }), false)
         throw new Error("The conversation's transcript could not be read; the session did not start.")
       },
       deliverMail: async (_recipientId: string, message: string) => {
@@ -915,7 +915,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(wakes).toEqual([id])
     expect(spoken).toEqual([])
 
-    await mapRun(({ startFailure: _failed, ...run }) => ({ ...run, summary: { ...run.summary, status: "idle" } }), true)
+    await mapRun((run) => ({ ...run, rest: { kind: "none" }, summary: { ...run.summary, status: "idle" } }), true)
     await world.host.mailDelivery.settled()
     expect(wakes).toEqual([id])
     expect(spoken).toHaveLength(1)

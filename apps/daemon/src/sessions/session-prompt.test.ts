@@ -39,9 +39,8 @@ const seed = (writer: StateWriter, directory: string, resting: Resting = "awake"
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { kind: "configured-agent" }, card: { station: null, agent: null },
         run: {
-          kind: "conversation", keepAlive: false, program: "fake", stateDir: join(directory, "conversations", ID),
+          kind: "conversation", keepAlive: false, rest: resting === "released" ? { kind: "released" as const } : { kind: "none" as const }, program: "fake", stateDir: join(directory, "conversations", ID),
           summary: { status: resting === "awake" ? "idle" : "exited", revision: 3, epoch: 1, pendingRequests: 0 },
-          ...(resting === "released" ? { restedByDaemon: true as const } : {}),
         },
       }],
     }],

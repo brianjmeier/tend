@@ -30,7 +30,7 @@ const session = (id: string, program: string, over: Partial<SessionRecord> = {})
   id, callsign: `called-${id}`, identityRevision: 0, displayName: id, alive: false, machine: "brian@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept-token", launch: { executable: "/bin/sh", args: ["-c", "old shell", "/old/session.jsonl"] },
   card: { station: null, agent: null },
-  run: { kind: "conversation", keepAlive: false, program, sessionFile: `/state/conversations/${id}.jsonl`, summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words" },
+  run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program, sessionFile: `/state/conversations/${id}.jsonl`, summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words" },
   ...over,
 } as SessionRecord)
 
@@ -38,12 +38,12 @@ const fixture = (): StateDocument => ({
   ...emptyStateDocument(), revision: 9,
   stations: [
     { id: "workers", title: "Workers", agent: "pi", updatedRevision: 8, draw: null, view: null, conditions: [], sessions: [
-      session("sess-legacy", "devbox-pi", { run: { kind: "conversation", keepAlive: false, program: "devbox-pi", sessionFile: "/state/conversations/sess-legacy.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true, interruptedTurn: { kind: "shutdown", epoch: 7, observedAt: "2026-09-25T18:00:00.000Z" } } }),
+      session("sess-legacy", "devbox-pi", { run: { kind: "conversation", keepAlive: false, program: "devbox-pi", sessionFile: "/state/conversations/sess-legacy.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", rest: { kind: "released" as const }, interruptedTurn: { kind: "shutdown", epoch: 7, observedAt: "2026-09-25T18:00:00.000Z" } } }),
       session("sess-current", "pi"),
     ] },
     { id: "prs", title: "PRs", agent: "pi", updatedRevision: 7, draw: null, view: null, conditions: [], sessions: [] },
   ],
-  archived: [{ stationId: "prs", session: session("sess-archived", "shell-pi", { run: { kind: "conversation", keepAlive: false, program: "shell-pi", sessionFile: "/state/conversations/sess-archived.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true } }) }],
+  archived: [{ stationId: "prs", session: session("sess-archived", "shell-pi", { run: { kind: "conversation", keepAlive: false, program: "shell-pi", sessionFile: "/state/conversations/sess-archived.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", rest: { kind: "released" as const } } }) }],
 })
 
 const intent: PiMigrationIntent = {
@@ -65,13 +65,13 @@ test("offline Pi migration rekeys live and archived records only after authored 
   expect(live.id).toBe("sess-legacy")
   expect(live.launch).toEqual(before.stations[0]!.sessions[0]!.launch)
   expect(live.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-legacy.jsonl", draft: "unsent words", interruptedTurn: { kind: "shutdown", epoch: 7 } })
-  expect(live.run).not.toHaveProperty("restedByDaemon")
+  expect(live.run).toMatchObject({ rest: { kind: "none" } })
   expect(live.run?.kind === "conversation" ? live.run.files?.["worker.md"] : undefined).toMatch(/^[0-9a-f]{64}$/)
   expect(migrated.deferredRevives).toEqual([{ stationId: "workers", id: "sess-legacy", epoch: 7, interruptedThisCutover: true }])
   expect(migrated.document.stations[0]!.sessions[1]).toEqual(before.stations[0]!.sessions[1])
   expect(archived.id).toBe("sess-archived")
   expect(archived.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-archived.jsonl", draft: "unsent words" })
-  expect(archived.run).toMatchObject({ restedByDaemon: true })
+  expect(archived.run).toMatchObject({ rest: { kind: "released" } })
   expect(migrated.document.archived[0]!.stationId).toBe("prs")
 })
 
@@ -98,7 +98,7 @@ test("the blocked legacy Worker keeps its exact transcript locator and prior rev
     ...old, id: "sess-38d2dea1-7c3c", callsign: "called-sess-38d2dea1-7c3c", launch: { executable: "/bin/sh", args: ["-c", "old devbox-pi", "/state/conversations/sess-38d2dea1-7c3c.jsonl"] },
     run: { kind: "conversation", keepAlive: false, program: "devbox-pi", sessionFile: "/state/conversations/sess-38d2dea1-7c3c.jsonl",
       files: { "brian-worker-boards.md": "a".repeat(64), "brian-worker-monitors.md": "b".repeat(64) },
-      summary: { status: "exited", revision: 8, epoch: 23, pendingRequests: 0 }, restedByDaemon: true },
+      summary: { status: "exited", revision: 8, epoch: 23, pendingRequests: 0 }, rest: { kind: "released" as const } },
   }
   before.stations[0]!.sessions[0] = blocked
   const migrated = planPiProgramMigration(before, { ...intent, interrupted: [] })
@@ -106,7 +106,7 @@ test("the blocked legacy Worker keeps its exact transcript locator and prior rev
   expect(after.id).toBe(blocked.id)
   expect(after.launch).toEqual(blocked.launch)
   expect(after.run).toMatchObject({ program: "pi", sessionFile: "/state/conversations/sess-38d2dea1-7c3c.jsonl", summary: { epoch: 23 } })
-  expect(after.run).not.toHaveProperty("restedByDaemon")
+  expect(after.run).toMatchObject({ rest: { kind: "none" } })
   expect(migrated.deferredRevives).toEqual([{ stationId: "workers", id: blocked.id, epoch: 23, interruptedThisCutover: false }])
 })
 
@@ -127,7 +127,7 @@ test("a missing live transcript keeps its old id and locator, but defers futile 
     skipMissing: [{ place: "live", stationId: "workers", id: old.id, from: "devbox-pi", epoch: 7, reason: "transcript-missing" }] })
   const after = result.document.stations[0]!.sessions[0]!
   expect(after.run).toMatchObject({ program: "devbox-pi", sessionFile: "/state/conversations/sess-legacy.jsonl" })
-  expect(after.run).not.toHaveProperty("restedByDaemon")
+  expect(after.run).toMatchObject({ rest: { kind: "none" } })
   expect(result.skipped).toEqual([{ place: "live", stationId: "workers", id: old.id, from: "devbox-pi", epoch: 7, reason: "transcript-missing", hadRestedByDaemon: true, clearedRestedByDaemon: true }])
 })
 

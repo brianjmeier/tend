@@ -11,7 +11,7 @@ test("the person revises a doc label, marks its row, and sends one durable batch
   const world = await openWorld({ clock: testClock({ startsAt: 1000000000000 }) })
   const session: SessionRecord = {
     id: "sess-docs", callsign: "docs", identityRevision: 0, displayName: "Docs", alive: true, machine: "local", terminal: "fixture", terminalSessionId: null, token: "d".repeat(32), launch: { executable: "sh" }, card: { station: null, agent: null },
-    run: { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/fixture/docs.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
+    run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/fixture/docs.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
   }
   const directory = join(world.stationsRoot, "docs")
   await mkdir(directory)

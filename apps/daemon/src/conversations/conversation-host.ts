@@ -64,6 +64,8 @@ import {
   isConfiguredAgentLaunch,
   isConfiguredAgentSession,
   mapConversationRun,
+  NOT_RESTING,
+  type ConversationRest,
   type ConfiguredAgentLaunchRecord,
   type ConversationConfigured,
   type ConversationFallbackFrom,
@@ -721,6 +723,12 @@ const readRestingHistory = async (
 export type AgentProgramSpawn = AgentProgram
 
 type ConversationRun = ConversationRunRecord
+
+const AS_RECORDED = "as-recorded"
+
+type SummaryStanding = typeof AS_RECORDED | ConversationRest
+
+const RELEASED: ConversationRest = { kind: "released" }
 
 type ReviveRuntime = {
   executable: string
@@ -1539,8 +1547,7 @@ export const createConversationHost = (options: {
 
   const writeSummary = async (
     entry: Running,
-    aliveOverride?: boolean,
-    restedByDaemon?: true,
+    standing: SummaryStanding,
   ): Promise<void> => {
     const held = entry.heldForAgent
     const summarized = withStop(summarizeConversation(entry.state, entry.kept), entry.stop)
@@ -1552,10 +1559,10 @@ export const createConversationHost = (options: {
         (session) => {
           if (session.run?.kind !== "conversation") return session
           if (session.run.summary.epoch > entry.epoch) return session
-          return mapConversationRun(
-            { ...session, ...(aliveOverride === undefined ? {} : { alive: aliveOverride }) },
-            (run) => ({ ...run, summary, ...(restedByDaemon === undefined ? {} : { restedByDaemon }) }),
-          )
+          if (standing === AS_RECORDED) {
+            return mapConversationRun(session, (run) => ({ ...run, summary, rest: session.alive ? NOT_RESTING : run.rest }))
+          }
+          return mapConversationRun({ ...session, alive: false }, (run) => ({ ...run, summary, rest: standing }))
         },
       )
       return changed ? next : undefined
@@ -1566,7 +1573,7 @@ export const createConversationHost = (options: {
 
   const writeSummaryReported = (entry: Running): void => {
     entry.summaryWrittenAt = now()
-    report(entry.scope, () => writeSummary(entry),
+    report(entry.scope, () => writeSummary(entry, AS_RECORDED),
       `[tend] a conversation summary write failed for "${entry.sessionId}":`)
   }
 
@@ -1783,14 +1790,14 @@ export const createConversationHost = (options: {
       if (read.failure !== undefined) {
         entry.state = withReadFailure(entry.state, read.failure)
         broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
-        await writeSummary(entry)
+        await writeSummary(entry, AS_RECORDED)
       }
       return "incomplete"
     }
     const rows = read.unread === undefined ? read.rows : [systemNoteRow(unreadOnCardText(read.unread)), ...read.rows]
     entry.state = withItems(entry.state, withSaidRows(readingOf(entry), canonicalRows(entry.prefix, rows, envelopeOf(entry)), entry.prefix.length))
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
-    await writeSummary(entry)
+    await writeSummary(entry, AS_RECORDED)
     return "replaced"
   }
 
@@ -1805,7 +1812,7 @@ export const createConversationHost = (options: {
     entry.state = withExit(entry.state, exit)
     if (endsTurn) entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop, { kind: "exited", code: exit.code }) }
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
-    await writeSummary(entry, false)
+    await writeSummary(entry, NOT_RESTING)
   }
 
   const withoutEnvelope = (entry: Running, event: ConversationEvent): ConversationEvent =>
@@ -2290,6 +2297,7 @@ export const createConversationHost = (options: {
                           input.kept ?? {},
                         )),
                         keepAlive: input.keepAlive,
+                        rest: NOT_RESTING,
                         ...(Object.keys(configured).length === 0 ? {} : { configured }),
                         ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
                       },
@@ -2400,11 +2408,11 @@ export const createConversationHost = (options: {
     running.delete(id)
     dropHeld(id, "it was put to rest")
     entry.stop = { kind: "child", by: cause === "person" ? "person" : "tend" }
-    await writeSummary(entry)
+    await writeSummary(entry, AS_RECORDED)
     await takeChild(entry)
     entry.state = isTurnCut ? { ...withRest(entry.state), turnEnd: turnEndOf(entry.stop, { kind: "ended" }) } : withRest(entry.state)
     broadcast(id, { type: "snapshot", state: entry.state })
-    await writeSummary(entry, false, cause === "idle" ? true : undefined)
+    await writeSummary(entry, cause === "idle" ? RELEASED : NOT_RESTING)
   }
 
   const rest = async (id: string, by: TurnStopper): Promise<void> =>
@@ -2708,7 +2716,7 @@ export const createConversationHost = (options: {
         entry.stop = { kind: "child", by: "tend" }
         const stopFailures: unknown[] = []
         try {
-          await writeSummary(entry)
+          await writeSummary(entry, AS_RECORDED)
         } catch (error) {
           stopFailures.push(error)
         }
@@ -2720,7 +2728,7 @@ export const createConversationHost = (options: {
         entry.state = withRest(entry.state)
         broadcast(id, { type: "snapshot", state: entry.state })
         try {
-          await writeSummary(entry, false)
+          await writeSummary(entry, NOT_RESTING)
         } catch (error) {
           stopFailures.push(error)
         }
@@ -2808,7 +2816,7 @@ export const createConversationHost = (options: {
               speakably(`The session "${id}" input revision changed before refresh could start.`)
             }
             const nextInputRevision = admittedInputRevision === undefined ? advancedInputRevisionOf(session) : session.inputRevision ?? 0
-            const { restedByDaemon: _rested, startFailure: _failed, ...current } = session.run
+            const { rest: _rested, ...current } = session.run
             const { sessionFile: _oldFile, stateDir: _oldDir, resume: _oldResume, transcriptAccess: _oldAccess, ...rest } = current
             const atHand = options?.program !== undefined && options.program.id === rest.program ? options.program : undefined
             const { programLabel: _oldLabel, programIcon: _oldIcon, ...faceless } = rest
@@ -2818,6 +2826,7 @@ export const createConversationHost = (options: {
               ...(derived.run.resume === undefined ? {} : { resume: derived.run.resume }),
               ...(derived.run.skills === undefined ? {} : { skills: derived.run.skills }),
               ...(derived.access === undefined ? {} : { transcriptAccess: derived.access }),
+              rest: NOT_RESTING,
               summary: {
                 ...summarizeConversation(initialConversationState(epoch), kept),
                 epoch,
@@ -2848,8 +2857,7 @@ export const createConversationHost = (options: {
                 ...rest,
                 ...(relocated ? derivedTranscript : priorTranscript),
                 ...(priorAccess === undefined ? {} : { transcriptAccess: { ...priorAccess, epoch } }),
-                ...(run.restedByDaemon === true ? { restedByDaemon: true as const } : {}),
-                ...(startFailure === undefined ? {} : { startFailure }),
+                rest: startFailure === undefined ? run.rest : { kind: "failed-start", reason: startFailure },
                 summary: startFailure === undefined ? resting : { ...resting, statusLine: clipGlanceLine(`Did not start: ${startFailure}`) },
               }
             })
@@ -2925,7 +2933,7 @@ export const createConversationHost = (options: {
         await seed(entry)
         broadcast(id, { type: "hello", epoch })
         broadcast(id, { type: "snapshot", state: entry.state })
-        await writeSummary(entry)
+        await writeSummary(entry, AS_RECORDED)
       }, [() => takeChild(entry), (failure) => restFailedRevive(failure)])
       if (run.interruptedTurn !== undefined && options.then === "continue") await continueInterrupted(entry)
   }
@@ -3919,6 +3927,7 @@ export const createConversationHost = (options: {
           ...(access === undefined ? {} : { transcriptAccess: access }),
           summary: { ...run.summary, epoch },
           keepAlive: run.keepAlive,
+          rest: NOT_RESTING,
         }
         let failure: unknown = provisional.failure
         let probe: HistoryRead = { kind: "incomplete" }
@@ -3971,7 +3980,7 @@ export const createConversationHost = (options: {
           stateDir: _retiredDir,
           sessionFile: _retiredFile,
           transcriptAccess: _retiredAccess,
-          restedByDaemon: _retiredRest,
+          rest: _retiredRest,
           retired: _earlierRetired,
           programLabel: _retiredLabel,
           programIcon: _retiredIcon,
@@ -4000,6 +4009,7 @@ export const createConversationHost = (options: {
           ...(live.resume === undefined ? {} : { resume: live.resume }),
           handoff,
           ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
+          rest: NOT_RESTING,
           summary: summarizeConversation(live.state),
         }
         planned = { handoff, nextRun, overflow: allRetired.slice(0, allRetired.length - retired.length) }
@@ -4632,7 +4642,7 @@ export const createConversationHost = (options: {
     if (stopped !== undefined) entry.continuationStop = stopped
     const previousStop = entry.stop
     if (isTurnActive(entry.state)) entry.stop = { kind: "turn", by }
-    await writeSummary(entry)
+    await writeSummary(entry, AS_RECORDED)
     try {
       await request(entry, { kind: "abort" })
       if (entry.continuationStop === stopped && stopped !== undefined && stopped.turn === entry.turnSequence) stopped.accepted = true
@@ -4641,7 +4651,7 @@ export const createConversationHost = (options: {
       entry.stop = previousStop
       if (entry.continuationStop === stopped && stopped?.accepted === false) entry.continuationStop = undefined
       publishContinuation(entry)
-      await writeSummary(entry)
+      await writeSummary(entry, AS_RECORDED)
       throw error
     }
   }
@@ -4667,7 +4677,7 @@ export const createConversationHost = (options: {
       if (running.get(id) !== entry) return
       entry.state = withRequestAnswered(entry.state, requestId)
       broadcast(id, { type: "snapshot", state: entry.state })
-      await writeSummary(entry)
+      await writeSummary(entry, AS_RECORDED)
     })()
     responds.set(key, attempt)
     try { await attempt } finally { responds.delete(key) }
@@ -4948,7 +4958,7 @@ export const createConversationHost = (options: {
             return mapConversationRun({ ...session, alive: false }, (run) => ({
               ...run,
               summary: restingSummary(run.summary),
-              restedByDaemon: true as const,
+              rest: RELEASED,
               ...(interrupted ? { interruptedTurn: { kind: "lost-host" as const, epoch: run.summary.epoch, observedAt: new Date(now()).toISOString() } } : {}),
             }))
           }),
@@ -4993,12 +5003,12 @@ export const createConversationHost = (options: {
           sessions: station.sessions.map(session => {
             const taken = takenAtShutdown.get(session.id)
             if (taken === undefined || session.machine !== machineId || session.run?.kind !== "conversation" || session.run.summary.epoch !== taken.epoch) return session
-            if (!session.alive && session.run.summary.status === "exited" && session.run.restedByDaemon === true) return session
+            if (!session.alive && session.run.summary.status === "exited" && session.run.rest.kind === "released") return session
             changed = true
             return mapConversationRun({ ...session, alive: false }, run => ({
               ...run,
               summary: restingSummary(run.summary),
-              restedByDaemon: true as const,
+              rest: RELEASED,
               ...(taken.activeTurn ? { interruptedTurn: { kind: "shutdown" as const, epoch: taken.epoch, observedAt: new Date(now()).toISOString() } } : {}),
             }))
           }),

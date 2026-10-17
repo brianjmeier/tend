@@ -321,7 +321,7 @@ switched to another program from its resting history.
   new one.
 - **A start that fails rests the conversation and says why.** A revive that
   fails after it stood the child up leaves the record resting with
-  `startFailure`, and the board row's line reads *Did not start: …*. Mail
+  its rest `failed-start` and the reason, and the board row's line reads *Did not start: …*. Mail
   does not wake such a conversation again; it waits until someone revives
   it, and a revive that stands clears the reason.
 - **Hooks and SDK MCP servers registered by a host** (`mcp_message`) are not something Tend

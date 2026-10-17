@@ -567,7 +567,7 @@ describe("decodeStateDocument", () => {
             identityRevision: 0,
             run: {
               kind: "conversation" as const,
-              keepAlive: false,
+              keepAlive: false, rest: { kind: "none" as const },
               program: "pi",
               sessionFile: "/state/conversations/sess-c9.jsonl",
               summary: {
@@ -599,7 +599,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(station.sessions[0]!),
           run: {
             kind: "conversation" as const,
-            keepAlive: false,
+            keepAlive: false, rest: { kind: "none" as const },
             program: "fake-agent",
             stateDir: "/state/conversations/sess-c9",
             summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 },
@@ -616,36 +616,48 @@ describe("decodeStateDocument", () => {
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify(conversation({ settings: ["careful"] }))))).toThrow(/settings must be an object/)
   })
 
-  test("the daemon's rest mark rides the run record as `true` or not at all, and never reaches the wire", () => {
+  test("a run records why it rests, a record written before the reason reads as the daemon's release or none, and the reason never reaches the wire", () => {
     const document = populatedDocument()
-    const marked: StateDocument = {
+    const restingAs = (rest: ConversationRunRecord["rest"]): StateDocument => ({
       ...document,
       stations: document.stations.map((station) => ({
         ...station,
         sessions: station.sessions.map((session) => ({
           ...rawSession(session),
+          alive: false,
           run: {
             kind: "conversation" as const,
             keepAlive: false,
+            rest,
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
-            restedByDaemon: true as const,
           },
         })),
       })),
+    })
+    const runAt = (raw: unknown) => decodeStateDocument(raw).stations[0]!.sessions[0]!.run
+    for (const rest of [{ kind: "none" }, { kind: "released" }, { kind: "failed-start", reason: "The transcript could not be read." }] as const) {
+      const marked = restingAs(rest)
+      expect(decodeStateDocument(JSON.parse(JSON.stringify(marked)))).toEqual(marked)
     }
-    const raw = JSON.parse(JSON.stringify(marked))
-    expect(decodeStateDocument(raw)).toEqual(marked)
-    const projected = projectSnapshot(marked).stations[0]!.sessions[0]!
-    expect(JSON.stringify(projected)).not.toContain("restedByDaemon")
-    const bare = JSON.parse(JSON.stringify(marked))
-    delete bare.stations[0].sessions[0].run.restedByDaemon
-    const restored = decodeStateDocument(bare).stations[0]!.sessions[0]!.run
-    expect(restored && Object.hasOwn(restored, "restedByDaemon")).toBe(false)
-    const off = JSON.parse(JSON.stringify(marked))
-    off.stations[0].sessions[0].run.restedByDaemon = false
-    expect(() => decodeStateDocument(off)).toThrow(/restedByDaemon must be true/)
+    expect(JSON.stringify(projectSnapshot(restingAs({ kind: "failed-start", reason: "The transcript could not be read." })).stations[0]!.sessions[0])).not.toContain("failed-start")
+    expect(projectSnapshot(restingAs({ kind: "released" })).stations[0]!.sessions[0]!.conversation).toMatchObject({ released: true })
+
+    const legacy = JSON.parse(JSON.stringify(restingAs({ kind: "none" })))
+    delete legacy.stations[0].sessions[0].run.rest
+    expect(runAt(legacy)).toMatchObject({ rest: { kind: "none" } })
+    legacy.stations[0].sessions[0].run.restedByDaemon = true
+    expect(runAt(legacy)).toMatchObject({ rest: { kind: "released" } })
+    expect(Object.hasOwn(runAt(legacy)!, "restedByDaemon")).toBe(false)
+    legacy.stations[0].sessions[0].run.restedByDaemon = false
+    expect(() => decodeStateDocument(legacy)).toThrow(/restedByDaemon must be true/)
+    const both = JSON.parse(JSON.stringify(restingAs({ kind: "released" })))
+    both.stations[0].sessions[0].run.restedByDaemon = true
+    expect(() => decodeStateDocument(both)).toThrow(/both rest and restedByDaemon/)
+    const unknown = JSON.parse(JSON.stringify(restingAs({ kind: "none" })))
+    unknown.stations[0].sessions[0].run.rest = { kind: "asleep" }
+    expect(() => decodeStateDocument(unknown)).toThrow(/rest\.kind is invalid/)
   })
 
   test("an interrupted turn record survives decoding and idle sessions have no interruption", () => {
@@ -658,7 +670,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            keepAlive: false,
+            keepAlive: false, rest: { kind: "none" as const },
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -684,7 +696,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            keepAlive: false,
+            keepAlive: false, rest: { kind: "none" as const },
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0, waitingForAgent: { until: null } },
@@ -719,7 +731,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            keepAlive: false,
+            keepAlive: false, rest: { kind: "none" as const },
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -784,7 +796,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            keepAlive: false,
+            keepAlive: false, rest: { kind: "none" as const },
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             draft: "unfinished daemon-owned words",
@@ -843,7 +855,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            keepAlive: false,
+            keepAlive: false, rest: { kind: "none" as const },
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "idle" as const, revision: 4, epoch: 1, pendingRequests: 0, model: "Opus 5", thinkingLevel: "High" },
@@ -905,7 +917,7 @@ describe("decodeStateDocument", () => {
           ...rawSession(session),
           run: {
             kind: "conversation" as const,
-            keepAlive: false,
+            keepAlive: false, rest: { kind: "none" as const },
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: summary as never,
@@ -1275,7 +1287,7 @@ describe("the run helpers", () => {
     overrides: Partial<ConversationRunRecord> = {},
   ): SessionRecord => {
     const base: ConversationRunRecord & { stateDir: string } = {
-      kind: "conversation", keepAlive: false,
+      kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "pi",
       stateDir,
       summary: { ...idleSummary },
@@ -1304,13 +1316,13 @@ describe("the run helpers", () => {
   test("a configured record keeps its program and state directory whatever run it is handed", () => {
     const input = configured()
     const replaced = withConversationRun(input, {
-      kind: "conversation", keepAlive: false,
+      kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "claude",
       stateDir: "/elsewhere",
       summary: { ...waitingSummary },
     })
     const erased = withConversationRun(input, {
-      kind: "conversation", keepAlive: false,
+      kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "pi",
       summary: { ...idleSummary, revision: 5 },
     })
@@ -1321,13 +1333,13 @@ describe("the run helpers", () => {
   test("a callback's returned run cannot replace or erase a configured record's program or home", () => {
     const input = configured()
     const replaced = mapConversationRun(input, () => ({
-      kind: "conversation", keepAlive: false,
+      kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "claude",
       stateDir: "/elsewhere",
       summary: { ...waitingSummary },
     }))
     const erased = mapConversationRun(input, () => ({
-      kind: "conversation", keepAlive: false,
+      kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "pi",
       summary: { ...idleSummary, revision: 5 },
     }))
@@ -1384,7 +1396,7 @@ describe("the run helpers", () => {
     let called = false
     const change = (): ConversationRunRecord => {
       called = true
-      return { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary: { ...idleSummary } }
+      return { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", stateDir, summary: { ...idleSummary } }
     }
     expect(mapConversationRun(runless, change)).toBe(runless)
     expect(mapConversationRun(terminal, change)).toBe(terminal)
@@ -1401,7 +1413,7 @@ describe("the run helpers", () => {
         env: { HOME: "/home/u", GH_PAGER: "cat" },
       },
       run: {
-        kind: "conversation", keepAlive: false,
+        kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
         program: "pi",
         sessionFile: "/state/c.jsonl",
         summary: { ...idleSummary },

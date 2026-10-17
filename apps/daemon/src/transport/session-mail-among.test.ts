@@ -41,7 +41,7 @@ const conversation = (id: string, refs: SessionRef[] | null, extra: Partial<Sess
   id, callsign: `called-${id}`, identityRevision: 0, displayName: `Session ${id}`, alive: true, machine: "local",
   terminal: "conversation", terminalSessionId: null, token: `token-${id}`,
   launch: { executable: "test" }, card: { station: null, agent: null },
-  run: { kind: "conversation", program: "pi", sessionFile: `/unused/${id}.jsonl`,
+  run: { kind: "conversation", program: "pi", rest: { kind: "none" }, sessionFile: `/unused/${id}.jsonl`,
     summary: { status: "idle", revision: 3, epoch: 1, pendingRequests: 0 } },
   ...(refs === null ? {} : { refs }),
   ...extra,

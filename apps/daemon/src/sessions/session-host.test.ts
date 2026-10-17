@@ -3087,7 +3087,7 @@ describe("archive, restore, rename — amendment 01", () => {
                 },
                 run: {
                   kind: "conversation" as const,
-                  keepAlive: false,
+                  keepAlive: false, rest: { kind: "none" as const },
                   program: "pi",
                   sessionFile: `/state/${id}.jsonl`,
                   summary: {
@@ -3179,7 +3179,7 @@ describe("archive, restore, rename — amendment 01", () => {
                   ...rawSession(entry.session),
                   run: {
                     kind: "conversation" as const,
-                    keepAlive: false,
+                    keepAlive: false, rest: { kind: "none" as const },
                     program: "pi",
                     sessionFile: `/state/${id}.jsonl`,
                     summary: {
@@ -5573,7 +5573,7 @@ describe("the user's procedures", () => {
                   card: { station: null, agent: null },
                   run: {
                     kind: "conversation" as const,
-                    keepAlive: false,
+                    keepAlive: false, rest: { kind: "none" as const },
                     program: "pi",
                     sessionFile: "/state/sess-plan.jsonl",
                     summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -5690,7 +5690,7 @@ describe("the user's procedures", () => {
                   card: { station: null, agent: null },
                   run: {
                     kind: "conversation" as const,
-                    keepAlive: false,
+                    keepAlive: false, rest: { kind: "none" as const },
                     program: "peer",
                     sessionFile: "/state/sess-chooser.jsonl",
                     summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -6567,7 +6567,7 @@ describe("a program switch through sessions.configure", () => {
     card: { station: null, agent: null },
     run: {
       kind: "conversation" as const,
-      keepAlive: false,
+      keepAlive: false, rest: { kind: "none" as const },
       program: "fake-a",
       sessionFile: `/state/${id}.jsonl`,
       summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },

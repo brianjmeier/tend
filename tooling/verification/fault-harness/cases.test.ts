@@ -157,7 +157,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
     launch: { executable: "pi" },
     card: { station: null, agent: null },
     run: {
-      kind: "conversation", keepAlive: false,
+      kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "pi",
       sessionFile: join(directory, "sess-a1.jsonl"),
       summary: { status: "idle", revision: 4, epoch: 1, pendingRequests: 0 },

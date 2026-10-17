@@ -78,7 +78,7 @@ const conversation = (id: string): RawLaunchSessionRecord => {
       agent: null,
     },
     run: {
-      kind: "conversation", keepAlive: false,
+      kind: "conversation", keepAlive: false, rest: { kind: "released" },
       program: "pi",
       sessionFile,
       summary: {
@@ -87,7 +87,6 @@ const conversation = (id: string): RawLaunchSessionRecord => {
         epoch: 2,
         pendingRequests: 0,
       },
-      restedByDaemon: true,
     },
   }
 }
@@ -430,7 +429,7 @@ describe("remote durable-state migration", () => {
         env: { PROGRAM_HOME: `${sourceDir}/home`, OPAQUE_PATH: `${sourceRoot}/opaque-env` },
       },
       run: {
-        kind: "conversation", keepAlive: false,
+        kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
         program: "pi",
         stateDir: sourceDir,
         resume: { sessionFile: forked },
@@ -465,7 +464,7 @@ describe("remote durable-state migration", () => {
       source.stations[0]!.sessions.push({
         ...conversation("branchy"),
         launch,
-        run: { kind: "conversation", keepAlive: false, program: "pi", stateDir: sourceDir, summary },
+        run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", stateDir: sourceDir, summary },
       })
       return source
     }
@@ -509,7 +508,7 @@ describe("remote durable-state migration", () => {
       source.stations[0]!.sessions.push({
         ...conversation("branchy"),
         launch: { kind: "configured-agent" },
-        run: { kind: "conversation", keepAlive: false, program: "fake-b", stateDir: sourceDir, summary, retired },
+        run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "fake-b", stateDir: sourceDir, summary, retired },
       })
       return source
     }
@@ -543,7 +542,7 @@ describe("remote durable-state migration", () => {
       ...conversation("branchy"),
       launch: { kind: "configured-agent" },
       run: {
-        kind: "conversation", keepAlive: false,
+        kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
         program: "pi",
         stateDir: sourceDir,
         summary,
@@ -582,7 +581,7 @@ describe("remote durable-state migration", () => {
       source.stations[0]!.sessions.push({
         ...conversation("branchy"),
         launch,
-        run: { kind: "conversation", keepAlive: false, program: "pi", stateDir: sourceDir, summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 } },
+        run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", stateDir: sourceDir, summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 } },
       })
       return source
     }
@@ -828,7 +827,7 @@ describe("remote durable-state migration", () => {
       standing.stations[0]!.sessions.push({
         ...conversation("branchy"),
         launch: { executable: "/usr/bin/pi", args: ["--mode", "rpc", "--session", join(home, "session-fork-1.jsonl")], env: { PROGRAM_HOME: join(home, "home") } },
-        run: { kind: "conversation", keepAlive: false, program: "pi", stateDir: home, resume: { sessionFile: join(home, "session-fork-1.jsonl") }, summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 } },
+        run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", stateDir: home, resume: { sessionFile: join(home, "session-fork-1.jsonl") }, summary: { status: "exited", revision: 3, epoch: 2, pendingRequests: 0 } },
       })
       await writeFile(join(world.legacy, STATE_DOCUMENT_FILENAME), `${JSON.stringify(preRename(standing), null, 2)}\n`)
 

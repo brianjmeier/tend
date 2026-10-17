@@ -500,7 +500,7 @@ describe("the user's session procedures", () => {
             card: { station: null, agent: null },
             run: {
               kind: "conversation" as const,
-              keepAlive: false,
+              keepAlive: false, rest: { kind: "none" as const },
               program: "pi",
               sessionFile: "/state/sess-draft.jsonl",
               summary: {
@@ -1931,7 +1931,7 @@ describe("the hosting procedures", () => {
       card: { station: null, agent: null },
       run: {
         kind: "conversation" as const,
-        keepAlive: false,
+        keepAlive: false, rest: { kind: "none" as const },
         program: "pi",
         sessionFile: `/state/${id}.jsonl`,
         summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -2124,7 +2124,7 @@ describe("the board read", () => {
       card: { station: null, agent: null },
       run: {
         kind: "conversation" as const,
-        keepAlive: false,
+        keepAlive: false, rest: { kind: "none" as const },
         program: "pi",
         sessionFile: `/state/${id}.jsonl`,
         summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },

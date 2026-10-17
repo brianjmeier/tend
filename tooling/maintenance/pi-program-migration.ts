@@ -115,23 +115,22 @@ export const planPiProgramMigration = (before: StateDocument, intent: PiMigratio
       if (absent.from !== from || absent.epoch !== run.summary.epoch || absent.reason !== "transcript-missing" ||
         marked.has(`${stationId}/${session.id}`)) throw new Error(`The missing-transcript review for "${session.id}" changed.`)
       missing.delete(`${place}/${stationId}/${session.id}`)
-      const markedForRevive = run.restedByDaemon === true
+      const markedForRevive = run.rest.kind === "released"
       skipped.push({ ...absent, hadRestedByDaemon: markedForRevive, clearedRestedByDaemon: place === "live" && markedForRevive })
       if (place !== "live" || !markedForRevive) return session
-      const { restedByDaemon: _stale, ...rest } = run
-      return { ...session, run: rest } as SessionRecord
+      return { ...session, run: { ...run, rest: { kind: "none" } } } as SessionRecord
     }
     const deliberate = marked.get(`${stationId}/${session.id}`)
     if (deliberate !== undefined) {
-      if (place !== "live" || run.summary.epoch !== deliberate.epoch || run.restedByDaemon !== true || run.interruptedTurn?.kind !== "shutdown") {
+      if (place !== "live" || run.summary.epoch !== deliberate.epoch || run.rest.kind !== "released" || run.interruptedTurn?.kind !== "shutdown") {
         throw new Error(`The interrupted-session proof for "${session.id}" no longer matches.`)
       }
       marked.delete(`${stationId}/${session.id}`)
     }
-    if (place === "live" && run.restedByDaemon === true) {
+    if (place === "live" && run.rest.kind === "released") {
       deferredRevives.push({ stationId, id: session.id, epoch: run.summary.epoch, interruptedThisCutover: deliberate !== undefined })
     }
-    const { restedByDaemon: _rested, programIcon: _icon, files: _oldFiles, ...rest } = run
+    const { rest: rested, programIcon: _icon, files: _oldFiles, ...rest } = run
     const transcript = run.stateDir ?? run.sessionFile
     if (transcript === undefined) throw new Error(`The old Pi session "${session.id}" has no transcript locator.`)
     entries.push({ place, stationId, id: session.id, from, epoch: run.summary.epoch, transcript })
@@ -143,7 +142,7 @@ export const planPiProgramMigration = (before: StateDocument, intent: PiMigratio
         program: "pi",
         programLabel: "Pi",
         ...(Object.keys(manifests[stationId] ?? {}).length === 0 ? {} : { files: manifests[stationId] }),
-        ...(place === "archived" && _rested === true ? { restedByDaemon: true as const } : {}),
+        rest: place === "archived" ? rested : { kind: "none" },
       },
     } as SessionRecord
   }

@@ -14,7 +14,7 @@ export const interruptedIds = (document: StateDocument, machineId: string): stri
         (session) =>
           session.run?.kind === "conversation" &&
           session.machine === machineId &&
-          session.run.restedByDaemon === true &&
+          session.run.rest.kind !== "none" &&
           session.run.interruptedTurn !== undefined,
       )
       .map((session) => session.id),

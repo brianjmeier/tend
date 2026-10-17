@@ -43,7 +43,7 @@ const session = (id: string, run: SessionRecord["run"]): SessionRecord => ({
 
 const conversation = (id: string): SessionRecord =>
   session(id, {
-    kind: "conversation", keepAlive: false,
+    kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
     program: "pi",
     sessionFile: `/state/${id}.jsonl`,
     summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },

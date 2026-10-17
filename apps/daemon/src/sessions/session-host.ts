@@ -1659,7 +1659,7 @@ export const createSessionHost = (options: {
   }
 
   const isReleased = (session: SessionRecord): boolean =>
-    !session.alive && session.run?.kind === "conversation" && session.run.restedByDaemon === true
+    !session.alive && session.run?.kind === "conversation" && session.run.rest.kind === "released"
 
   /** The person's words wake any resting conversation, so his send is one
    *  operation: revive, then the prompt, under one invocation. A station's

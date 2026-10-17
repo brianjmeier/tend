@@ -6,6 +6,7 @@ import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { createSessionBoards, unlinkSessionInDocument } from "../sessions/session-boards"
 import { STATION_CLOSURE } from "../sessions/session-mail"
+import { createMailDelivery } from "../sessions/mail-delivery"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { buildProcedures } from "../transport/procedures"
@@ -2376,7 +2377,7 @@ describe("the conversation host", () => {
                   card: { station: null, agent: null },
                   run: {
                     kind: "conversation" as const,
-                    keepAlive: false,
+                    keepAlive: false, rest: { kind: "none" as const },
                     program: "fake-pi",
                     stateDir: join(directory, "conversations", id),
                     summary: {
@@ -2665,7 +2666,7 @@ describe("the conversation host", () => {
     expect(resting?.alive).toBe(false)
     if (resting?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(resting.run.summary.status).toBe("exited")
-    expect(resting.run.restedByDaemon).toBe(true)
+    expect(resting.run.rest.kind).toBe("released")
     await rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     await until(
       () => (recordOf(rebooted.writer, id)?.alive === true ? true : undefined),
@@ -2674,7 +2675,7 @@ describe("the conversation host", () => {
     expect(children).toHaveLength(1)
     const revivedRun = recordOf(rebooted.writer, id)?.run
     if (revivedRun?.kind !== "conversation") throw new Error("unreachable")
-    expect(revivedRun.restedByDaemon).toBeUndefined()
+    expect(revivedRun.rest.kind).toBe("none")
   })
 
   test("a daemon restart rests every conversation; revive resumes it whole", async () => {
@@ -2702,7 +2703,7 @@ describe("the conversation host", () => {
     if (resting?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(resting.run.summary.status).toBe("exited")
     expect(resting.run.summary.pendingRequests).toBe(0)
-    expect(resting.run.restedByDaemon).toBe(true)
+    expect(resting.run.rest.kind).toBe("released")
     await expect(
       rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "anyone home?" }, PERSON),
     ).rejects.toThrow(/resting/)
@@ -2742,7 +2743,7 @@ describe("the conversation host", () => {
       id, callsign: `called-${id}`, identityRevision: 0, displayName: "Older", alive: false, machine: "local", terminal: "fake-pi", terminalSessionId: null, token: "old-token",
       launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile] },
       card: { station: null, agent: null },
-      run: { kind: "conversation", keepAlive: false, program: "fake-pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 } },
+      run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 } },
     }
     await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [older] } : station) }))
 
@@ -2779,7 +2780,7 @@ describe("the conversation host", () => {
     const old: SessionRecord = {
       id, callsign: `called-${id}`, identityRevision: 0, displayName: "Saved Pi worker", alive: false, machine: "local", terminal: "pi", terminalSessionId: null, token: "old-token",
       launch: { executable: "/dev/null/tend-pi-station-required", args: [] }, card: { station: null, agent: null },
-      run: { kind: "conversation", keepAlive: false, program: "pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 7, pendingRequests: 0 } },
+      run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 7, pendingRequests: 0 } },
     }
     await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [old] } : station) }))
     const program = piProgram("pi")
@@ -2841,24 +2842,24 @@ describe("the conversation host", () => {
       prompt: { message: "hello", voice: PERSON },
     })
     await host.rest(sleeper, "person")
-    expect(runOf(writer, sleeper).restedByDaemon).toBeUndefined()
+    expect(runOf(writer, sleeper).rest.kind).toBe("none")
 
     await host.stop()
-    expect(runOf(writer, survivor).restedByDaemon).toBe(true)
-    expect(runOf(writer, sleeper).restedByDaemon).toBeUndefined()
+    expect(runOf(writer, survivor).rest.kind).toBe("released")
+    expect(runOf(writer, sleeper).rest.kind).toBe("none")
     await writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
 
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    expect(runOf(rebooted.writer, survivor).restedByDaemon).toBe(true)
-    expect(runOf(rebooted.writer, sleeper).restedByDaemon).toBeUndefined()
+    expect(runOf(rebooted.writer, survivor).rest.kind).toBe("released")
+    expect(runOf(rebooted.writer, sleeper).rest.kind).toBe("none")
 
     await rebooted.host.revive(survivor, { by: "person", then: "continue", program: fakeProgram })
-    expect(runOf(rebooted.writer, survivor).restedByDaemon).toBeUndefined()
+    expect(runOf(rebooted.writer, survivor).rest.kind).toBe("none")
     expect(recordOf(rebooted.writer, survivor)?.alive).toBe(true)
     await rebooted.host.rest(survivor, "person")
-    expect(runOf(rebooted.writer, survivor).restedByDaemon).toBeUndefined()
+    expect(runOf(rebooted.writer, survivor).rest.kind).toBe("none")
   })
 
   test("a graceful restart brings idle agents back released, waking none of them, and leaves a person's rest alone", async () => {
@@ -2875,9 +2876,9 @@ describe("the conversation host", () => {
     const { id: resting } = await host.spawnInto("prs", { keepAlive: false, by: "person", displayName: "Resting", program: fakeProgram })
     await host.rest(resting, "person")
     await host.stop()
-    expect(runOf(writer, worker).restedByDaemon).toBe(true)
-    expect(runOf(writer, reviewer).restedByDaemon).toBe(true)
-    expect(runOf(writer, resting).restedByDaemon).toBeUndefined()
+    expect(runOf(writer, worker).rest.kind).toBe("released")
+    expect(runOf(writer, reviewer).rest.kind).toBe("released")
+    expect(runOf(writer, resting).rest.kind).toBe("none")
     expect(runOf(writer, worker).interruptedTurn).toBeUndefined()
     expect(runOf(writer, reviewer).interruptedTurn).toBeUndefined()
     await writer.close()
@@ -2893,10 +2894,10 @@ describe("the conversation host", () => {
     expect(swept).toEqual({ attempted: [], failed: [] })
     expect(recordOf(rebooted.writer, worker)?.alive).toBe(false)
     expect(recordOf(rebooted.writer, reviewer)?.alive).toBe(false)
-    expect(runOf(rebooted.writer, worker).restedByDaemon).toBe(true)
-    expect(runOf(rebooted.writer, reviewer).restedByDaemon).toBe(true)
+    expect(runOf(rebooted.writer, worker).rest.kind).toBe("released")
+    expect(runOf(rebooted.writer, reviewer).rest.kind).toBe("released")
     expect(recordOf(rebooted.writer, resting)?.alive).toBe(false)
-    expect(runOf(rebooted.writer, resting).restedByDaemon).toBeUndefined()
+    expect(runOf(rebooted.writer, resting).rest.kind).toBe("none")
   })
 
   test("an active turn is recorded as interrupted and continues at boot, while an idle agent stays released", async () => {
@@ -2919,7 +2920,7 @@ describe("the conversation host", () => {
     })
     expect(runOf(rebooted.writer, idle).interruptedTurn).toBeUndefined()
     expect(recordOf(rebooted.writer, idle)?.alive).toBe(false)
-    expect(runOf(rebooted.writer, idle).restedByDaemon).toBe(true)
+    expect(runOf(rebooted.writer, idle).rest.kind).toBe("released")
     await until(() => said(rebooted.host, active).includes("You said: Continue the interrupted work.") ? true : undefined, "the interrupted turn continued")
     expect(runOf(rebooted.writer, active).interruptedTurn).toBeUndefined()
   })
@@ -3023,7 +3024,7 @@ describe("the conversation host", () => {
     await host.bootReconcile()
     const remote = recordOf(writer, "remote-session")!
     expect(remote.alive).toBe(true)
-    expect(remote.run?.kind === "conversation" ? remote.run.restedByDaemon : undefined).toBeUndefined()
+    expect(remote.run?.kind === "conversation" ? remote.run.rest : undefined).toEqual({ kind: "none" })
   })
 
   test("configuring a resting conversation dresses the next revive", async () => {
@@ -4045,7 +4046,7 @@ describe("conversation scope ownership", () => {
     const record = recordOf(writer, id)!
     expect(record.alive).toBe(false)
     expect(runOf(writer, id).draft).not.toBe("must not commit")
-    expect(runOf(writer, id).restedByDaemon).toBe(true)
+    expect(runOf(writer, id).rest.kind).toBe("released")
   })
 
   test("a compaction refresh cannot erase the next turn while its facts are in flight", async () => {
@@ -4923,7 +4924,7 @@ describe("configured agent launch storage", () => {
                 token: "legacy-token",
                 launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile], env: { PROGRAM_HOME: "/old/home" } },
                 card: { station: null, agent: null },
-                run: { kind: "conversation" as const, keepAlive: false, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
+                run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
               }],
             }
           : station,
@@ -5122,7 +5123,7 @@ describe("legacy launch storage", () => {
                 token: "legacy-token",
                 launch: recorded,
                 card: { station: null, agent: null },
-                run: { kind: "conversation" as const, keepAlive: false, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
+                run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
               }],
             }
           : station),
@@ -5201,7 +5202,7 @@ describe("legacy launch storage", () => {
               token: "legacy-token",
               launch: recorded,
               card: { station: null, agent: null },
-              run: { kind: "conversation" as const, keepAlive: false, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
+              run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
         : station),
@@ -5264,7 +5265,7 @@ describe("legacy launch storage", () => {
       token: "legacy-token",
       launch,
       card: { station: null, agent: null },
-      run: { kind: "conversation" as const, keepAlive: false, program: "pi", sessionFile, files: prepared.manifest, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
+      run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile, files: prepared.manifest, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
     }
     return { source, sessionFile, launch, record }
   }
@@ -5348,7 +5349,7 @@ describe("legacy launch storage", () => {
               token: "legacy-token",
               launch: recorded,
               card: { station: null, agent: null },
-              run: { kind: "conversation" as const, keepAlive: false, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
+              run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
         : station),
@@ -5389,7 +5390,7 @@ describe("forks through the reserved action", () => {
               token: "legacy-token",
               launch: recorded,
               card: { station: null, agent: null },
-              run: { kind: "conversation" as const, keepAlive: false, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 }, resume: { sessionFile: "session.jsonl" } },
+              run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 }, resume: { sessionFile: "session.jsonl" } },
             }],
           }
         : station),
@@ -5655,13 +5656,13 @@ describe("transcript access", () => {
     await configuredAs({ model: { provider: "fake", modelId: "refused" } })
     await expect(host.revive(id, { by: "person", then: "continue", program: fakeProgram })).rejects.toThrow(/refused its configuration/)
     expect(recordOf(writer, id)!.alive).toBe(false)
-    expect(runOf(writer, id).startFailure).toBe("The revived conversation refused its configuration: no such model: refused.")
+    expect(runOf(writer, id).rest).toEqual({ kind: "failed-start", reason: "The revived conversation refused its configuration: no such model: refused." })
     expect(rowOf().conversation!.statusLine).toBe("Did not start: The revived conversation refused its configuration: no such model: refused.")
 
     await configuredAs({})
     await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     expect(recordOf(writer, id)!.alive).toBe(true)
-    expect(Object.hasOwn(runOf(writer, id), "startFailure")).toBe(false)
+    expect(runOf(writer, id).rest).toEqual({ kind: "none" })
     expect(rowOf().conversation!.statusLine).toBeUndefined()
     await host.rest(id, "person")
   })
@@ -5798,7 +5799,7 @@ describe("transcript access", () => {
               card: { station: null, agent: null },
               run: {
                 kind: "conversation" as const,
-                keepAlive: false,
+                keepAlive: false, rest: { kind: "none" as const },
                 program: "fake-agent-ext",
                 stateDir,
                 resume: { session: join(external, "fake-agent.jsonl") },
@@ -5860,7 +5861,7 @@ describe("transcript access", () => {
               token: "legacy-token",
               launch: recorded,
               card: { station: null, agent: null },
-              run: { kind: "conversation" as const, keepAlive: false, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
+              run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
             }],
           }
         : station),
@@ -6030,7 +6031,7 @@ describe("transcript access", () => {
                   launch: recorded,
                   run: {
                     kind: "conversation" as const,
-                    keepAlive: false,
+                    keepAlive: false, rest: { kind: "none" as const },
                     program: "fake-pi",
                     sessionFile: legacyFile,
                     configured: { model: { provider: "fake", modelId: "refused" } },
@@ -7470,7 +7471,7 @@ describe("actual child working directory", () => {
               card: { station: null, agent: null },
               run: {
                 kind: "conversation" as const,
-                keepAlive: false,
+                keepAlive: false, rest: { kind: "none" as const },
                 program: "cwd-raw",
                 stateDir,
                 summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
@@ -8700,7 +8701,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     expect(recordOf(writer, id)!.alive).toBe(true)
     expect(run.program).toBe("fake-b")
     expect(run.summary.epoch).toBe(epoch + 1)
-    expect(run.restedByDaemon).toBeUndefined()
+    expect(run.rest.kind).toBe("none")
     expect(await carriedText(writer, id)).toContain("first attempt")
     expect(host.transcript(id)?.status).toBe("idle")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "second attempt")
@@ -8715,7 +8716,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Graceful", program: a }, "first attempt")
     await host.switchProgram(id, b)
     await host.stop()
-    expect(runOf(writer, id).restedByDaemon).toBe(true)
+    expect(runOf(writer, id).rest.kind).toBe("released")
     expect(recordOf(writer, id)!.alive).toBe(false)
     await writer.close()
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
@@ -8731,12 +8732,12 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
       clock: testClock({ startsAt: 0 }),
     })
     expect(swept).toEqual({ attempted: [], failed: [] })
-    expect(runOf(rebooted.writer, id).restedByDaemon).toBe(true)
+    expect(runOf(rebooted.writer, id).rest.kind).toBe("released")
     await rebooted.host.revive(id, { by: "person", then: "continue", program: b })
     const revived = runOf(rebooted.writer, id)
     expect(revived.program).toBe("fake-b")
     expect(revived.handoff?.lifecycle).toBe("pending")
-    expect(revived.restedByDaemon).toBeUndefined()
+    expect(revived.rest.kind).toBe("none")
     await settledTurn(rebooted.host, rebooted.writer, id, () => rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "after the boot" }, PERSON), "after the boot")
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sent")
     expect(handedOf(revived.stateDir!).match(/You said: first attempt/g)?.length).toBe(1)
@@ -10178,9 +10179,9 @@ describe("releasing idle conversations", () => {
   const IDLE_MS = MINUTES * 60_000
   const releasing = async (minutes: number | null) => {
     const clock = manualTimers({ startsAt: 0 })
-    const { host, writer } = await world({ hostTimers: clock.timers, hostClock: clock })
+    const { host, writer, owner } = await world({ hostTimers: clock.timers, hostClock: clock })
     if (minutes !== null) await writer.write(document => ({ ...document, agents: { ...document.agents, release: { afterIdleMinutes: minutes } } }))
-    return { clock, host, writer }
+    return { clock, host, writer, owner }
   }
 
   test("a settled conversation is released after the idle minutes the agents policy names: its program stops, its record stays, marked as the daemon's", async () => {
@@ -10189,9 +10190,56 @@ describe("releasing idle conversations", () => {
     await clock.whenPending(pending => pending.includes(IDLE_MS))
     await clock.advance(IDLE_MS)
     await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release")
-    expect(runOf(writer, id).restedByDaemon).toBe(true)
+    expect(runOf(writer, id).rest.kind).toBe("released")
     expect(runOf(writer, id).interruptedTurn).toBeUndefined()
     expect(host.transcript(id)).toBeUndefined()
+  })
+
+  test("a start that failed, then a program switch that stood, then a release: mail wakes the conversation again (fern-lynx, 2026-10-17)", async () => {
+    const { clock, host, writer, owner } = await releasing(MINUTES)
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Switched", program: fakeProgram }, "first attempt")
+    await host.rest(id, "person")
+    const configuredAs = (configured: ConversationRunRecord["configured"]) => writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === id ? mapConversationRun(session, (run) => ({ ...run, configured })) : session),
+      })),
+    }))
+    await configuredAs({ model: { provider: "fake", modelId: "refused" } })
+    await expect(host.revive(id, { by: "person", then: "continue", program: fakeProgram })).rejects.toThrow(/refused its configuration/)
+    await configuredAs({})
+    const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
+    await host.switchProgram(id, target)
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    await clock.whenPending(pending => pending.includes(IDLE_MS))
+    await clock.advance(IDLE_MS)
+    await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release")
+
+    const delivery = createMailDelivery({
+      scope: owner,
+      writer,
+      machineId: recordOf(writer, id)!.machine,
+      port: {
+        isReadyFor: () => true,
+        revive: (recipient) => host.revive(recipient, { by: "automatic", then: "continue", program: target }),
+        deliverMail: (recipient, message, how, when) => host.deliverMail(recipient, message, how, when),
+      },
+    })
+    delivery.start()
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === id
+          ? { ...session, mail: { revision: 1, bytes: 9, spoken: 0, messages: [{ id: "msg-1", revision: 1, from: { kind: "user" as const }, body: "read this", createdAt: new Date(0).toISOString(), when: "now" as const, meta: { delivery: "queue" as const } }] } }
+          : session),
+      })),
+    }))
+    await delivery.settled()
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    await until(() => said(host, id).includes("read this") ? true : undefined, "the mail spoken")
+    await host.rest(id, "person")
   })
 
   test("a turn that starts before the idle minutes are up keeps the conversation, and its next settle counts afresh", async () => {
@@ -10295,7 +10343,7 @@ describe("releasing idle conversations", () => {
     await clock.advance(IDLE_MS)
     await until(() => recordOf(writer, idle.id)?.alive === false ? true : undefined, "the idle one's release")
     expect(recordOf(writer, kept.id)?.alive).toBe(true)
-    expect(runOf(writer, kept.id).restedByDaemon).toBeUndefined()
+    expect(runOf(writer, kept.id).rest.kind).toBe("none")
     await host.rest(kept.id, "person")
   })
 
@@ -10326,7 +10374,7 @@ describe("releasing idle conversations", () => {
     await clock.advance(10 * IDLE_MS)
     for (let turn = 0; turn < 20; turn += 1) await new Promise(resolve => setImmediate(resolve))
     await host.rest(id, "person")
-    expect(runOf(writer, id).restedByDaemon).toBeUndefined()
+    expect(runOf(writer, id).rest.kind).toBe("none")
   })
 
   test("with no release written, a settled conversation stays", async () => {
@@ -10353,7 +10401,7 @@ describe("releasing idle conversations", () => {
     expect(last?.state).toMatchObject({ status: "exited", exit: null })
   })
 
-  test("no written document ever has a released session alive:false without restedByDaemon:true", async () => {
+  test("no written document ever has a released session alive:false without its rest saying released", async () => {
     const { clock, host, writer } = await releasing(MINUTES)
     const documents: StateDocument[] = []
     const unsubscribe = writer.subscribe(document => documents.push(document))
@@ -10365,12 +10413,12 @@ describe("releasing idle conversations", () => {
     const unmarked = documents.filter(document => {
       const session = document.stations.flatMap(station => station.sessions).find(candidate => candidate.id === id)
       return session !== undefined && session.alive === false &&
-        (session.run?.kind !== "conversation" || session.run.restedByDaemon !== true)
+        (session.run?.kind !== "conversation" || session.run.rest.kind !== "released")
     })
     expect(unmarked).toEqual([])
   })
 
-  test("a person's rest() also broadcasts exit null and leaves restedByDaemon off", async () => {
+  test("a person's rest() also broadcasts exit null and leaves the rest unreleased", async () => {
     const { host, writer } = await releasing(null)
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Manual", program: fakeProgram }, "first attempt")
     const lines: ConversationStreamLine[] = []
@@ -10382,7 +10430,7 @@ describe("releasing idle conversations", () => {
     }
     const last = lines.filter((line): line is Extract<ConversationStreamLine, { type: "snapshot" }> => line.type === "snapshot").at(-1)
     expect(last?.state).toMatchObject({ status: "exited", exit: null })
-    expect(runOf(writer, id).restedByDaemon).toBeUndefined()
+    expect(runOf(writer, id).rest.kind).toBe("none")
   })
 
   test("revive after a release sends hello with the next epoch to the still-open subscriber", async () => {
@@ -10706,7 +10754,7 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
     await stopped
     expect(host.transcript(id)?.status).toBe("running")
     await host.stop()
-    expect(runOf(writer, id).restedByDaemon).toBe(true)
+    expect(runOf(writer, id).rest.kind).toBe("released")
     expect(runOf(writer, id).interruptedTurn).toBeUndefined()
   })
 

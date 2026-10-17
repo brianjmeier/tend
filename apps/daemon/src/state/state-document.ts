@@ -158,6 +158,13 @@ export type ConversationFallbackFrom = {
   resetsAt: string
 }
 
+export type ConversationRest =
+  | { readonly kind: "none" }
+  | { readonly kind: "released" }
+  | { readonly kind: "failed-start"; readonly reason: string }
+
+export const NOT_RESTING: ConversationRest = { kind: "none" }
+
 export type ConversationRunRecord = {
   kind: "conversation"
   program: string
@@ -180,9 +187,8 @@ export type ConversationRunRecord = {
   boards?: BoardsRecord
   archivedBoards?: ClosedBoardsRecord
   boardViewers?: BoardViewersRecord
-  restedByDaemon?: true
+  rest: ConversationRest
   interruptedTurn?: ConversationInterruption
-  startFailure?: string
 }
 
 export type RunRecord = TerminalRunRecord | ConversationRunRecord
@@ -494,7 +500,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
             ...(session.run.programIcon === undefined ? {} : { programIcon: session.run.programIcon }),
             ...session.run.summary,
             ...(session.run.interruptedTurn === undefined ? {} : { interruptedTurn: { ...session.run.interruptedTurn } }),
-            ...(session.run.restedByDaemon === true && !session.alive ? { released: true as const } : {}),
+            ...(session.run.rest.kind === "released" && !session.alive ? { released: true as const } : {}),
             ...(session.run.boards === undefined
               ? {}
               : { boards: cloneBoards(session.run.boards) }),
@@ -1007,6 +1013,25 @@ const decodeFallbackFrom = (value: unknown, where: string): ConversationFallback
   }
 }
 
+const decodeRest = (record: Record<string, unknown>, where: string): ConversationRest => {
+  if (Object.hasOwn(record, "restedByDaemon")) {
+    if (Object.hasOwn(record, "rest")) refuse(`${where} names both rest and restedByDaemon`)
+    if (record.restedByDaemon !== true) refuse(`${where}.restedByDaemon must be true when present`)
+    return { kind: "released" }
+  }
+  if (!Object.hasOwn(record, "rest")) return NOT_RESTING
+  const rest = record.rest
+  if (!isRecord(rest)) refuse(`${where}.rest must be an object`)
+  if (rest.kind === "failed-start") {
+    expectExactKeys(rest, ["kind", "reason"], `${where}.rest`)
+    return { kind: "failed-start", reason: expectString(rest.reason, `${where}.rest.reason`) }
+  }
+  expectExactKeys(rest, ["kind"], `${where}.rest`)
+  if (rest.kind === "none") return NOT_RESTING
+  if (rest.kind === "released") return { kind: "released" }
+  return refuse(`${where}.rest.kind is invalid`)
+}
+
 const decodeRun = (value: unknown, where: string): RunRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -1030,9 +1055,9 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "boards",
         "archivedBoards",
         "boardViewers",
+        "rest",
         "restedByDaemon",
         "interruptedTurn",
-        "startFailure",
         "transcriptAccess",
         "handoff",
         "retired",
@@ -1051,12 +1076,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         refuse(`${where}.resume must be JSON of at most ${CONVERSATION_RESUME_MAX_BYTES} bytes`)
       }
     }
-    if (
-      Object.hasOwn(record, "restedByDaemon") &&
-      record.restedByDaemon !== true
-    ) {
-      refuse(`${where}.restedByDaemon must be true when present`)
-    }
+    const rest = decodeRest(record, where)
     let interruptedTurn: ConversationRunRecord["interruptedTurn"]
     if (Object.hasOwn(record, "interruptedTurn")) {
       if (!isRecord(record.interruptedTurn)) refuse(`${where}.interruptedTurn must be an object`)
@@ -1115,9 +1135,8 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
       keepAlive: record.keepAlive,
       ...(draft === undefined ? {} : { draft }),
       ...(sent === undefined ? {} : { sent }),
-      ...(record.restedByDaemon === true ? { restedByDaemon: true as const } : {}),
+      rest,
       ...(interruptedTurn === undefined ? {} : { interruptedTurn }),
-      ...(Object.hasOwn(record, "startFailure") ? { startFailure: expectString(record.startFailure, `${where}.startFailure`) } : {}),
       ...(Object.hasOwn(record, "transcriptAccess")
         ? { transcriptAccess: decodeTranscriptAccess(record.transcriptAccess, `${where}.transcriptAccess`) }
         : {}),

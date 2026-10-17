@@ -11,7 +11,7 @@ import { digestFile, prefixDigest, metadataOnlyTail, reviveRpc, provePrivateDire
 const session = (id: string, program: string, epoch: number, alive = false): SessionRecord => ({
   id, callsign: `called-${id}`, identityRevision: 0, displayName: id, alive, machine: "brian_theoai_ai@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept", launch: { executable: "/bin/sh", args: ["-c", "nix develop"] }, card: { station: null, agent: null },
-  run: { kind: "conversation", keepAlive: false, program, sessionFile: `/state/conversations/${id}.jsonl`, files: { "skill.md": "a".repeat(64) },
+  run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program, sessionFile: `/state/conversations/${id}.jsonl`, files: { "skill.md": "a".repeat(64) },
     summary: { status: alive ? "idle" : "exited", revision: 3, epoch, pendingRequests: 0 } },
 })
 
@@ -20,7 +20,7 @@ const setup = () => {
   const current: StateDocument = { ...emptyStateDocument(), revision: 12, stations: [{ id: "workers", title: "Workers", agent: "pi", updatedRevision: 12,
     draw: null, view: null, conditions: [], sessions: ids.map((id) => session(id, "pi", 23)) }] }
   const backup: StateDocument = { ...emptyStateDocument(), revision: 10, stations: [{ ...current.stations[0]!, agent: "shell-pi",
-    sessions: ids.map((id) => ({ ...session(id, "devbox-pi", 23), run: { ...session(id, "devbox-pi", 23).run!, files: undefined, restedByDaemon: true } } as SessionRecord)) }] }
+    sessions: ids.map((id) => ({ ...session(id, "devbox-pi", 23), run: { ...session(id, "devbox-pi", 23).run!, files: undefined, rest: { kind: "released" as const } } } as SessionRecord)) }] }
   const receipt = {
     version: 1, buildId: "0.0.1-alpha.48", oldSha256: "a".repeat(64), newSha256: "b".repeat(64), count: 3,
     inventory: [], skipped: [], activeSources: {}, manifests: { workers: { "skill.md": "a".repeat(64) } },

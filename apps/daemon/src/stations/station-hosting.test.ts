@@ -468,7 +468,7 @@ const repairSession = (id: string): SessionRecord => ({
   launch: { executable: "pi" },
   card: { station: null, agent: null },
   run: {
-    kind: "conversation", keepAlive: false,
+    kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
     program: "pi",
     sessionFile: `/state/${id}.jsonl`,
     summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },

@@ -89,10 +89,8 @@ const undelivered = (
 
 type Batch = { readonly through: number; isSpoken: boolean }
 
-/** A conversation whose last start failed rests until someone revives it;
- *  mail waits for it rather than retrying a start that already failed. */
 const restsOnFailedStart = (session: SessionRecord): boolean =>
-  !session.alive && session.run?.kind === "conversation" && session.run.startFailure !== undefined
+  !session.alive && session.run?.kind === "conversation" && session.run.rest.kind === "failed-start"
 
 const withSpoken = (document: StateDocument, id: string, spoken: number): StateDocument => ({
   ...document,

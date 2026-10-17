@@ -37,7 +37,7 @@ const world = async () => {
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { kind: "configured-agent" }, card: { station: null, agent: null },
         run: {
-          kind: "conversation", keepAlive: false, program: "fake", stateDir: join(directory, "conversations", "sess-conversation"),
+          kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "fake", stateDir: join(directory, "conversations", "sess-conversation"),
           summary: { status: "waiting", revision: 3, epoch: 1, pendingRequests: 1 },
         },
       }],

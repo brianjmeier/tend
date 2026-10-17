@@ -42,7 +42,7 @@ const reviewOne = (
   const run = session.run
   if (item.interruptedThisCutover || run.interruptedTurn !== undefined || prior.run.interruptedTurn !== undefined) return "held"
   if (run.summary.epoch !== item.epoch || run.summary.status !== "exited" || run.summary.pendingRequests !== 0 ||
-    run.restedByDaemon === true || homeOf(session) !== entry.transcript ||
+    run.rest.kind === "released" || homeOf(session) !== entry.transcript ||
     !same(run.files ?? {}, receipt.manifests[item.stationId] ?? {}) ||
     !same(session.mail, prior.mail) || !same(session.launch, prior.launch) || session.token !== prior.token ||
     !same(run.resume, prior.run.resume) || !same(run.transcriptAccess, prior.run.transcriptAccess) ||

@@ -77,7 +77,7 @@ const world = async (options: { resting?: boolean; empty?: boolean; timers?: Tim
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { executable: "test" }, card: { station: null, agent: null },
         run: {
-          kind: "conversation", keepAlive: false, program: "pi", sessionFile: join(directory, "history.jsonl"),
+          kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: join(directory, "history.jsonl"),
           summary: { status: options.resting === true ? "exited" : "idle", revision: 7, epoch: 1, pendingRequests: 0 },
         },
       }],
