@@ -200,7 +200,7 @@ export const createMonitorRunner = ({
 		const then = record.then;
 		if (!outcome.isTriggered || then.kind !== "act") {
 			await store.patch(record.id, ran);
-			if (outcome.mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: outcome.mail, delivery: "queue", when: "now", requestId: `monitor-${record.id}-${at}` }));
+			if (outcome.mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: outcome.mail, delivery: "queue", when: "now", requestId: `monitor-${record.id}-${started}` }));
 			return;
 		}
 		acting.add(record.id);
@@ -229,7 +229,7 @@ export const createMonitorRunner = ({
 			act: acted,
 			...(isRefused ? { paused: { at: acted.at, reason: acted.summary } } : {}),
 		}));
-		if (isRefused) await quietly(tend.sessions.send({ id: record.sessionId, body: refusedMail(record, then.action, acted.summary), delivery: "queue", when: "now", requestId: `monitor-refused-${record.id}-${acted.at}` }));
+		if (isRefused) await quietly(tend.sessions.send({ id: record.sessionId, body: refusedMail(record, then.action, acted.summary), delivery: "queue", when: "now", requestId: `monitor-refused-${record.id}-${Date.parse(acted.at)}` }));
 	};
 
 	const isInterrupted = (record: MonitorRecord): boolean => record.act?.state === "acting" && !acting.has(record.id);
@@ -242,7 +242,7 @@ export const createMonitorRunner = ({
 			...current,
 			act: { state: "acted", at, outcome: "unknown", summary: INTERRUPTED },
 		}));
-		await quietly(tend.sessions.send({ id: record.sessionId, body: interruptedMail(record, then.action), delivery: "queue", when: "now", requestId: `monitor-interrupted-${record.id}-${at}` }));
+		await quietly(tend.sessions.send({ id: record.sessionId, body: interruptedMail(record, then.action), delivery: "queue", when: "now", requestId: `monitor-interrupted-${record.id}-${Date.parse(at)}` }));
 	};
 
 	const isRunnable = (record: MonitorRecord): boolean => record.enabled && record.paused === undefined;

@@ -3,6 +3,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { REQUEST_ID_PATTERN } from "tend";
 import { testClock } from "tend/testing";
 import type { ManagedCommandRunner } from "../lib/managed-command";
 import { ensurePrivateDirectory, writePrivateJson } from "../lib/private-state";
@@ -55,7 +56,10 @@ const world = () => {
 	const mail: string[] = [];
 	const tend = {
 		manage: () => Promise.reject(new Error("The monitor world runs no managed work.")),
-		sessions: { send: async (input: { id: string; body: string }) => { mail.push(`${input.id}: ${input.body}`); } },
+		sessions: { send: async (input: { id: string; body: string; requestId: string }) => {
+			if (!REQUEST_ID_PATTERN.test(input.requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.");
+			mail.push(`${input.id}: ${input.body}`);
+		} },
 	} as unknown as MonitorTend;
 	const noCommands: ManagedCommandRunner = { run: () => Promise.reject(new Error("The monitor world runs no commands.")) } as unknown as ManagedCommandRunner;
 	const runner = () => createMonitorRunner({

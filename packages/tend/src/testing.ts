@@ -43,6 +43,7 @@ import type {
 import { IdentityRevisionMoved } from "./identity-revision"
 import { RunningNeedsSteer, TurnNotRunning } from "./turn-running"
 import { modelValueOf } from "./agent-model"
+import { REQUEST_ID_PATTERN } from "./catalogue"
 import {
   askedBy,
   decodeRequestForget,
@@ -244,6 +245,9 @@ export const conversationTestKit = (): ConversationTestKit => {
     }
     if ((message as { when?: unknown }).when === undefined) {
       speakably('sessions.send needs when: "now" or "running"; there is no default.')
+    }
+    if (!REQUEST_ID_PATTERN.test(message.requestId)) {
+      speakably("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.")
     }
     const lane = get(id)
     if (lane.sends.some((sent) => sent.requestId === message.requestId)) return { delivery: message.delivery }

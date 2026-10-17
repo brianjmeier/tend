@@ -1,5 +1,6 @@
 
 import { MINUTE, SECOND, testClock } from "tend/testing"
+import { REQUEST_ID_PATTERN } from "tend"
 import { expect, test } from "bun:test"
 
 import type { RosterEntry } from "./roster-entry"
@@ -55,6 +56,7 @@ const tendOver = (mailbox: Mail[] = [], items: readonly unknown[] = []) => {
       messages: async () => ({ messages: mailbox, nextRevision: mailbox.length }),
       transcript: async () => ({ items, status: "exited" }),
       send: async (input: { id: string; body: string; delivery: string; when: string; requestId: string; tags?: string[] }) => {
+        if (!REQUEST_ID_PATTERN.test(input.requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.")
         sent.push(input)
       },
     },
@@ -200,7 +202,7 @@ test("a launch that failed tells the supervisor once, tagged a launch failure", 
     delivery: "queue",
     when: "now",
     tags: ["launch-failure"],
-    requestId: `launch-failure-sub-${isoAt(-18 * MINUTE)}`,
+    requestId: `launch-failure-sub-${Date.parse(isoAt(-18 * MINUTE))}`,
   }])
   expect(read()[0]!.launchFailureMailedAt).toBe(CLOCK)
 })
@@ -220,7 +222,7 @@ test("a leaving failure mails the session that asked, once", async () => {
     delivery: "queue",
     when: "now",
     tags: ["leaving-failure"],
-    requestId: `leaving-failure-sub-${isoAt(-18 * MINUTE)}`,
+    requestId: `leaving-failure-sub-${Date.parse(isoAt(-18 * MINUTE))}`,
   }])
   expect(read()[0]!.leavingFailureMailedAt).toBe(CLOCK)
 

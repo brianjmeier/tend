@@ -61,6 +61,14 @@ describe("the conversation test kit", () => {
     expect(kit.get(id).sends).toEqual([expect.objectContaining({ body: "a note", delivery: "steer" })])
   })
 
+  test("a send whose requestId the daemon would refuse is refused here too, and records nothing", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({ displayName: "supervisor", conversation: { keepAlive: false, prompt: "go" } })
+
+    await expect(kit.sessions.send({ requestId: "rest-notice-slot-2026-10-16T21:27:16.531Z", id, body: "done", delivery: "queue", when: "now" })).rejects.toThrow("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.")
+    expect(kit.get(id).sends).toEqual([])
+  })
+
   test("a lane spawned resting is recorded resting, with no prompt and no turn, and wakes on a revive", async () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({ displayName: "lead", resting: { keepAlive: false, skills: { lead: "the brief" } } })
