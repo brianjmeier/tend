@@ -139,7 +139,9 @@ still different questions asked at different moments.
   Tend's own durable request (`tend.requests.*`, SDK-08). The sender opens it
   (`tend.requests.open({ to, kind, input, id })`), the receiver finds it in
   `ctx.requests` on its next pass and settles it with a result or a refusal,
-  the sender reads the outcome in `ctx.asked` and forgets it. The daemon holds
+  the addressed station can update or clear a one-line progress note with
+  `tend.requests.progress({ id, note })`, and both sides read it on the pending
+  outcome. The sender reads the outcome in `ctx.asked` and forgets it. The daemon holds
   it (restart-safe, idempotent by id, the sender stamped from its credential)
   and Tend shows each station's waiting count. `lib/request-pass.ts` is the
   one shape the protocols take per pass (the verbs and the props); `babysit`,
