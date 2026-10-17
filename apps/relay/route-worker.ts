@@ -32,6 +32,7 @@ export class TendRouteDoor extends DurableObject<Env> {
   private readonly sessions = new Map<WebSocket, EndpointSession>()
   private readonly pipes = new Map<WebSocket, PipeSession>()
   private readonly raws = new Map<RouteSocket, WebSocket>()
+  private readonly routeSockets = new Map<WebSocket, RouteSocket>()
   private pingScheduled = false
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -84,6 +85,7 @@ export class TendRouteDoor extends DurableObject<Env> {
       },
     }
     this.raws.set(socket, ws)
+    this.routeSockets.set(ws, socket)
     return socket
   }
 
@@ -120,7 +122,6 @@ export class TendRouteDoor extends DurableObject<Env> {
     this.pingScheduled = true
     this.timers.setTimeout(() => {
       this.pingScheduled = false
-      this.core.sweep()
       this.schedulePing()
     }, ROUTE_PING_INTERVAL_MS)
   }
@@ -183,9 +184,9 @@ export class TendRouteDoor extends DurableObject<Env> {
     this.pipes.delete(ws)
     this.sessions.get(ws)?.closed()
     this.sessions.delete(ws)
-    for (const [socket, raw] of this.raws) {
-      if (raw === ws) this.raws.delete(socket)
-    }
+    const socket = this.routeSockets.get(ws)
+    if (socket !== undefined) this.raws.delete(socket)
+    this.routeSockets.delete(ws)
   }
 }
 

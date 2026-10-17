@@ -159,8 +159,10 @@ export const decodeRelayKey = (value: unknown): RelayKey | undefined => {
   return { privateJwk, publicJwk }
 }
 
-export const routeIdOf = async (subtle: SubtleCrypto, publicJwk: JsonWebKey): Promise<string> => {
-  const key = await subtle.importKey("jwk", publicJwk, ECDSA, true, ["verify"])
+export const routeIdOf = async (subtle: SubtleCrypto, publicJwk: JsonWebKey): Promise<string> =>
+  routeIdOfKey(subtle, await subtle.importKey("jwk", publicJwk, ECDSA, true, ["verify"]))
+
+const routeIdOfKey = async (subtle: SubtleCrypto, key: CryptoKey): Promise<string> => {
   const point = new Uint8Array(await subtle.exportKey("raw", key))
   const domain = new TextEncoder().encode(ROUTE_DOMAIN)
   const material = new Uint8Array(domain.byteLength + point.byteLength)
@@ -207,10 +209,10 @@ export const verifyClaim = async (
     if (!isRouteNonce(nonce)) return false
     if (!isRoutePublicKey(claim.publicKey)) return false
     if (typeof claim.signature !== "string") return false
-    if ((await routeIdOf(subtle, claim.publicKey)) !== route) return false
+    const key = await subtle.importKey("jwk", claim.publicKey, ECDSA, true, ["verify"])
+    if ((await routeIdOfKey(subtle, key)) !== route) return false
     const signature = base64UrlDecode(claim.signature)
     if (signature === undefined) return false
-    const key = await subtle.importKey("jwk", claim.publicKey, ECDSA, false, ["verify"])
     const message = new TextEncoder().encode(claimMessage(host, nonce, route))
     return await subtle.verify(ECDSA_SIGN, key, signature, message)
   } catch {

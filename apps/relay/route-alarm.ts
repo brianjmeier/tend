@@ -11,6 +11,7 @@ export class AlarmTimers implements Timers {
   private nextId = 1
   private readonly scheduled = new Map<number, Scheduled>()
   private arming: Promise<void> = Promise.resolve()
+  private armedAt: number | undefined
 
   constructor(
     private readonly storage: AlarmStorage,
@@ -33,6 +34,7 @@ export class AlarmTimers implements Timers {
   }
 
   async alarm(): Promise<void> {
+    this.arming = this.arming.then(() => { this.armedAt = undefined })
     this.sweep()
     const at = this.now()
     const due = [...this.scheduled.entries()].filter(([, entry]) => entry.at <= at)
@@ -55,7 +57,11 @@ export class AlarmTimers implements Timers {
     }
     const schedule = earliest
     this.arming = this.arming
-      .then(() => schedule === undefined ? this.storage.deleteAlarm() : this.storage.setAlarm(schedule))
+      .then(async () => {
+        if (schedule === this.armedAt) return
+        await (schedule === undefined ? this.storage.deleteAlarm() : this.storage.setAlarm(schedule))
+        this.armedAt = schedule
+      })
       .catch(this.report)
   }
 }
