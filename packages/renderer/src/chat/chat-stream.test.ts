@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { TEND_BUILD_ID, TEND_BUILD_VERSION } from "../../../protocol/src/wire-vocabulary"
 import { encodeStreamObject } from "../../../protocol/src/stream-objects"
 import { createChatStreamConsumer } from "./chat-stream"
-import { sameBuild, sameVersion } from "../../../protocol/src/build-version"
+import { buildSkewSentence, sameBuild, sameVersion } from "../../../protocol/src/build-version"
 const envelope = { protocolVersion: 1, daemonInstanceId: "d", streamId: "s" }
 const hello = { ...envelope, sequence: 0, type: "hello", buildId: TEND_BUILD_ID, epoch: 1 }
 test("framed chat publishes a complete semantic snapshot and keeps small greetings synchronous", async () => {
@@ -42,6 +42,6 @@ test("a chat greeting from another build of this version is refused by the deskt
     consumer.receive(new TextEncoder().encode(JSON.stringify(rebuilt) + "\n")); consumer.cancel()
     return { lines, failures }
   }
-  expect(greet(sameBuild)).toEqual({ lines: [], failures: [`the daemon was built from ${TEND_BUILD_VERSION}+ffffffffffff`] })
+  expect(greet(sameBuild)).toEqual({ lines: [], failures: [buildSkewSentence(TEND_BUILD_ID, `${TEND_BUILD_VERSION}+ffffffffffff`)] })
   expect(greet(sameVersion)).toEqual({ lines: [{ kind: "hello", epoch: 1 }], failures: [] })
 })

@@ -6,7 +6,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
-import type { BuildRule } from "../../../protocol/src/build-version"
+import { buildSkewSentence, type BuildRule } from "../../../protocol/src/build-version"
 import type { TendChatStreamLine } from "../../../protocol/src/client"
 import { decodeConversationProgress } from "../../../protocol/src/conversation-wire"
 
@@ -129,7 +129,7 @@ export const createChatStreamConsumer = (
           return
         }
         if (!handlers.buildRule(TEND_BUILD_ID, parsed.buildId)) {
-          refuse(`the daemon was built from ${parsed.buildId}`)
+          refuse(buildSkewSentence(TEND_BUILD_ID, parsed.buildId))
           return
         }
         if (!isCount(parsed.epoch)) {

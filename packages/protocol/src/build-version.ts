@@ -132,6 +132,16 @@ export const sameBuild: BuildRule = (localBuildId, remoteBuildId) =>
 export const sameVersion: BuildRule = (localBuildId, remoteBuildId) =>
   relateBuilds(localBuildId, remoteBuildId) === "same"
 
+const SKEW_REMEDY = {
+  "remote-newer": "Update this app, then open it again.",
+  "remote-older": "Update Tend there, then open this app again.",
+  same: "Install the same Tend build on both, then open this app again.",
+  incomparable: "Install the same Tend build on both, then open this app again.",
+} as const
+
+export const buildSkewSentence = (localBuildId: string, remoteBuildId: string): string =>
+  `This app runs Tend ${localBuildId}; the Tend it reached runs ${remoteBuildId}. ${SKEW_REMEDY[relateBuilds(localBuildId, remoteBuildId)]}`
+
 export const describeBuildSkew = (skew: {
   readonly machineLabel: string
   readonly remoteBuildId: string

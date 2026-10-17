@@ -36,7 +36,7 @@ import { wirePath } from "../shell/wire-path"
 import { createPageAttachments } from "./page-attachments"
 import { REOPEN_LADDER_MS } from "../../../protocol/src/backoff"
 import type { Timers } from "../../../protocol/src/timers"
-import { relateBuilds, type BuildRule } from "../../../protocol/src/build-version"
+import { buildSkewSentence, type BuildRule } from "../../../protocol/src/build-version"
 
 const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
@@ -71,17 +71,6 @@ export type PageConnectionEvent = {
 
 export { DEVICE_UNPAIRED_CODE, SESSION_EXPIRED_CODE, SESSION_PROOF_OUTDATED_CODE }
 export const OUTDATED_SENTENCE = SESSION_PROOF_OUTDATED_SENTENCE
-
-const SKEW_REMEDY = {
-  "remote-newer": " Update this app, then open it again.",
-  "remote-older": " Update Tend there, then open this app again.",
-  same: "",
-  incomparable: "",
-} as const
-
-export const buildSkewSentence = (localBuildId: string, remoteBuildId: string): string =>
-  `This app runs Tend ${localBuildId}; the Tend it reached runs ${remoteBuildId}.${SKEW_REMEDY[relateBuilds(localBuildId, remoteBuildId)]}`
-
 export const SESSION_RENEW_AHEAD_MS = 10 * 60_000
 
 export { REOPEN_LADDER_MS }

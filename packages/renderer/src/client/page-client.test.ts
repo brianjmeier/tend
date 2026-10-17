@@ -4,14 +4,13 @@ import "../../test-support/test-dom"
 import { describe, expect, test } from "bun:test"
 
 import { TEND_BUILD_ID, TEND_BUILD_VERSION } from "../../../protocol/src/wire-vocabulary"
-import { sameBuild, sameVersion } from "../../../protocol/src/build-version"
+import { buildSkewSentence, sameBuild, sameVersion } from "../../../protocol/src/build-version"
 import { StationHeldElsewhere } from "../../../protocol/src/station-refusals"
 import { isIdentityRevisionMoved, type IdentityRevisionMoved } from "../../../tend/src/identity-revision"
 import { isTransientFailure } from "../../../protocol/src/connection-state"
 import type { TendGatewayStatus } from "../../../protocol/src/client"
 import {
   BUSY_RETRY_MS,
-  buildSkewSentence,
   REOPEN_HEAL_MS,
   REOPEN_LADDER_MS,
   createPageTendClient,
@@ -1203,6 +1202,8 @@ test("a skew names both builds and which side to update", () => {
     "This app runs Tend 0.0.1-alpha.111+aaaaaaaaaaaa; the Tend it reached runs 0.0.1-alpha.112+bbbbbbbbbbbb. Update this app, then open it again.")
   expect(buildSkewSentence("0.0.1-alpha.112+aaaaaaaaaaaa", "0.0.1-alpha.111+bbbbbbbbbbbb")).toBe(
     "This app runs Tend 0.0.1-alpha.112+aaaaaaaaaaaa; the Tend it reached runs 0.0.1-alpha.111+bbbbbbbbbbbb. Update Tend there, then open this app again.")
+  expect(buildSkewSentence("0.0.1-alpha.112+aaaaaaaaaaaa", "0.0.1-alpha.112+bbbbbbbbbbbb")).toBe(
+    "This app runs Tend 0.0.1-alpha.112+aaaaaaaaaaaa; the Tend it reached runs 0.0.1-alpha.112+bbbbbbbbbbbb. Install the same Tend build on both, then open this app again.")
 })
 
 describe("a daemon built from other sources of this version", () => {
@@ -1215,7 +1216,7 @@ describe("a daemon built from other sources of this version", () => {
     try {
       await client.start()
       await until(() => client.getState().status === "unavailable")
-      expect(client.getState()).toMatchObject({ issue: { code: "daemon-build-skew", message: `This app runs Tend ${TEND_BUILD_ID}; the Tend it reached runs ${rebuilt}.` } })
+      expect(client.getState()).toMatchObject({ issue: { code: "daemon-build-skew", message: buildSkewSentence(TEND_BUILD_ID, rebuilt) } })
     } finally { await client.stop() }
   })
 
