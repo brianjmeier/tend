@@ -10486,6 +10486,25 @@ describe("a conversation waits for its machine's memory", () => {
     await machine.dispose()
   })
 
+  test("mail that reaches a conversation a revive is still standing up is heard once it starts, not refused as resting", async () => {
+    const admitted = Promise.withResolvers<void>()
+    const reports: string[] = []
+    let memory: Parameters<typeof createConversationHost>[0]["memory"] = plentyOfMemory
+    const { host, writer } = await world({ memory: { wait: (start) => memory.wait(start) }, report: (...parts: unknown[]) => { reports.push(parts.map(String).join(" ")) } })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Stands up", program: fakeProgram })
+    await host.rest(id, "person")
+    memory = { wait: () => admitted.promise }
+    const revived = host.revive(id, { by: "automatic", program: fakeProgram, then: "continue" })
+    await until(() => recordOf(writer, id)?.alive === true ? true : undefined, "the revive standing it up")
+    const mail = host.deliverMail(id, "the brief", "queue", "now")
+    admitted.resolve()
+    await revived
+    await mail
+    await until(() => said(host, id).includes("You said: the brief") ? true : undefined, "the mail once it started")
+    expect(reports).toEqual([])
+    await host.rest(id, "person")
+  })
+
   test("a revive answers at once while it waits, and the conversation comes back when memory frees", async () => {
     const machine = scarceMemory()
     let memory: Parameters<typeof createConversationHost>[0]["memory"] = plentyOfMemory

@@ -1349,6 +1349,7 @@ export const createConversationHost = (options: {
   const nascent = new Map<string, ConversationState>()
   const gateHeld = new Set<string>()
   const refreshing = new Set<string>()
+  const reviving = new Set<string>()
   const switching = new Set<string>()
   const governing = new Set<string>()
   const warnedWindows = new Map<string, Set<string>>()
@@ -1376,6 +1377,7 @@ export const createConversationHost = (options: {
     } finally {
       gateHeld.delete(id)
       refreshing.delete(id)
+      reviving.delete(id)
       release()
       if (gates.get(id) === queued) gates.delete(id)
       resumeHeld(id)
@@ -2745,6 +2747,7 @@ export const createConversationHost = (options: {
         speakably(`The session "${id}" input revision changed before refresh could start.`)
       }
       if (found.session.alive || running.has(id)) return
+      reviving.add(id)
       const run = found.session.run
       if (run?.kind !== "conversation") {
         speakably(`The session "${id}" is not a conversation.`)
@@ -3425,7 +3428,7 @@ export const createConversationHost = (options: {
       if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
       return { spoken: Promise.resolve() }
     }
-    if (gateHeld.has(id) && (refreshing.has(id) || memoryWaiting.has(id))) return withGate(id, work)
+    if (gateHeld.has(id) && (refreshing.has(id) || memoryWaiting.has(id) || reviving.has(id))) return withGate(id, work)
     if (gateHeld.has(id)) {
       assertOpen()
       return held(admitted())
