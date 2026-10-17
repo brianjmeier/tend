@@ -153,6 +153,37 @@ test("a PR worker whose program waits for memory is carried to the lanes as wait
 	}
 });
 
+test("a fixer this station just sent to Workers gets no card from a tick whose snapshot still lists it, and gets one again once it is back", async () => {
+	const owner = new Map([["sess-fixer", "prs"]]);
+	const drawn: string[] = [];
+	const tend = { sessions: {
+		move: async (id: string, stationId: string) => { owner.set(id, stationId); },
+		draw: async (id: string) => {
+			if (owner.get(id) !== "prs") throw new Error(`The session "${id}" belongs to "${owner.get(id)}" — a station draws only on its own sessions' cards.`);
+			drawn.push(id);
+		},
+	} } as unknown as PrsTend;
+	const delegation = { reconcile: async () => ({ workers: [{ slot: "worker", sessionId: "sess-fixer", role: "background", origin: { kind: "station", stationId: "prs" }, supervisor: null, root: "worker", depth: 0, goal: "Fix PR #3580", state: "idle", createdAt: "2026-10-16T23:00:00.000Z" }] }) } as unknown as WorkerDelegation;
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "/state/prs.json" };
+	const listed = { sessions: [{ id: "sess-fixer", alive: true, lastActiveAt: "2026-10-16T23:12:00.000Z" }] } as unknown as StationProps;
+	let ctx = listed;
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-moved-"));
+	try {
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-16T23:13:00Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); } });
+		expect(await io.toWorkers({ id: "sess-fixer" } as never)).toBe("sent");
+		await io.roster();
+		expect(drawn).toEqual([]);
+		ctx = { sessions: [] } as unknown as StationProps;
+		await io.roster();
+		owner.set("sess-fixer", "prs");
+		ctx = listed;
+		await io.roster();
+		expect(drawn).toEqual(["sess-fixer"]);
+	} finally {
+		await rmdir(dir);
+	}
+});
+
 test("a PR worker whose conversation waits for an agent to come back is carried to the lanes as waiting", async () => {
 	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
 	const delegation = { reconcile: async () => ({ workers: [{ slot: "worker", sessionId: "sess-held", role: "background", origin: { kind: "station", stationId: "prs" }, supervisor: null, root: "worker", depth: 0, goal: "Fix PR #3662", state: "idle", createdAt: "2026-10-08T16:00:00.000Z" }] }) } as unknown as WorkerDelegation;

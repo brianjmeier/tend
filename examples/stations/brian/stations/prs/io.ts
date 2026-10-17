@@ -96,6 +96,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		return runChecked(world.githubRunnerOf(activation), ["gh", ...args], { source: "prs" });
 	};
 	let squashing: Promise<unknown> = Promise.resolve();
+	const sentAway = new Set<string>();
 	const traceStamps = stampFailuresTraced((line) => console.error(`[prs] ${line}`));
 	return {
 		settings,
@@ -170,7 +171,11 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		fileReport: (session, report) => mailbox.file(session.id, report),
 		toWorkers: async (session) => {
 			const { tend, ctx } = current();
-			const send = async () => { await tend.sessions.move(session.id, world.workersStationId); return "sent" as const; };
+			const send = async () => {
+				await tend.sessions.move(session.id, world.workersStationId);
+				sentAway.add(session.id);
+				return "sent" as const;
+			};
 			try { return await send() }
 			catch (refusal) {
 				if (ctx.sessions.some((entry) => entry.id === session.id)) throw refusal;
@@ -190,7 +195,9 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			const { tend, ctx } = current();
 			const projection = await delegation.reconcile(tend, ctx);
 			const warnings = databaseRestoreChips(await world.databaseWrites.list());
-			const onBoard = new Set(ctx.sessions.map((session) => session.id));
+			const listed = new Set(ctx.sessions.map((session) => session.id));
+			for (const id of sentAway) if (!listed.has(id)) sentAway.delete(id);
+			const onBoard = new Set([...listed].filter((id) => !sentAway.has(id)));
 			for (const worker of projection.workers) {
 				if (worker.sessionId !== null && onBoard.has(worker.sessionId)) {
 					const card = workerCard(worker);
