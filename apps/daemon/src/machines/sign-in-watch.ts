@@ -1,5 +1,5 @@
 import { watch } from "node:fs"
-import { basename, dirname, join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { reportFailure, type Report } from "../runtime/report"
 
@@ -25,34 +25,45 @@ const watchOnceThere = (
   onEntry: (name: string | null) => void,
   onError: (error: unknown) => void,
 ): (() => void) => {
-  const armed = (): (() => void) | null => {
+  let watched: string | null = null
+  let stopped = false
+  let stopWatched: () => void = () => {}
+  const armed = (candidate: string): (() => void) | null => {
     try {
-      return watchDirectory(directory, onEntry, onError)
+      return watchDirectory(candidate, candidate === directory ? onEntry : heardAbove, onError)
     } catch (error) {
-      if (!isMissing(error) || dirname(directory) === directory) throw error
+      if (!isMissing(error) || dirname(candidate) === candidate) throw error
       return null
     }
   }
-  const direct = armed()
-  if (direct !== null) return direct
-  const name = basename(directory)
-  let current: () => void = () => {}
-  current = watchOnceThere(watchDirectory, dirname(directory), (entry) => {
-    if (entry !== null && entry !== name) return
-    let watching: (() => void) | null
+  const deepestArmed = (candidate: string): { readonly at: string, readonly stop: () => void } | null => {
+    if (candidate === watched) return null
+    const stop = armed(candidate)
+    return stop === null ? deepestArmed(dirname(candidate)) : { at: candidate, stop }
+  }
+  const watchDeepest = (): void => {
+    const deeper = deepestArmed(directory)
+    if (deeper === null) return
+    const waited = watched !== null
+    stopWatched()
+    stopWatched = deeper.stop
+    watched = deeper.at
+    if (deeper.at !== directory) return watchDeepest()
+    if (waited) onEntry(null)
+  }
+  const heardAbove = () => {
+    if (stopped) return
     try {
-      watching = armed()
+      watchDeepest()
     } catch (error) {
       onError(error)
-      return
     }
-    if (watching === null) return
-    const parent = current
-    current = watching
-    parent()
-    onEntry(null)
-  }, onError)
-  return () => current()
+  }
+  watchDeepest()
+  return () => {
+    stopped = true
+    stopWatched()
+  }
 }
 
 export const watchSignIn = (options: {

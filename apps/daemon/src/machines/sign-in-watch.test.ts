@@ -36,6 +36,7 @@ const fakeTree = (present: readonly string[]) => {
       directories.add(path)
       watchers.get(dirname(path))?.(basename(path))
     },
+    appear: (path: string) => { directories.add(path) },
     change: (directory: string, name: string) => watchers.get(directory)?.(name),
   }
 }
@@ -70,6 +71,47 @@ test("each missing folder on the way is waited for in turn", () => {
   expect(tree.watching()).toEqual(["/Users/brian/.config/gcloud"])
   expect(signIns).toBe(1)
   stop()
+  expect(tree.watching()).toEqual([])
+})
+
+test("a folder whose arrival went unheard is found by the next change in the folder above", () => {
+  const tree = fakeTree(["/Users/brian/.config"])
+  let signIns = 0
+  const stop = watchSignIn({ directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  tree.appear("/Users/brian/.config/gcloud")
+  expect(tree.watching()).toEqual(["/Users/brian/.config"])
+  tree.change("/Users/brian/.config", "zed")
+  expect(tree.watching()).toEqual(["/Users/brian/.config/gcloud"])
+  expect(signIns).toBe(1)
+  stop()
+})
+
+test("a folder made while the folder above was being watched is found without waiting for a change", () => {
+  const tree = fakeTree(["/Users/brian", "/Users/brian/.config"])
+  const watch: DirectoryWatch = (directory, onEntry, onError) => {
+    const stop = tree.watch(directory, onEntry, onError)
+    if (directory === "/Users/brian/.config") tree.appear("/Users/brian/.config/gcloud")
+    return stop
+  }
+  let signIns = 0
+  const stop = watchSignIn({ directory: "/Users/brian/.config/gcloud", watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  expect(tree.watching()).toEqual(["/Users/brian/.config/gcloud"])
+  expect(signIns).toBe(1)
+  stop()
+  expect(tree.watching()).toEqual([])
+})
+
+test("a change heard above after the watch stopped watches nothing", () => {
+  const tree = fakeTree(["/Users/brian/.config"])
+  const heard: ((name: string | null) => void)[] = []
+  const watch: DirectoryWatch = (directory, onEntry, onError) => {
+    heard.push(onEntry)
+    return tree.watch(directory, onEntry, onError)
+  }
+  const stop = watchSignIn({ directory: "/Users/brian/.config/gcloud", watch, onSignIn: () => {}, report: () => {} })
+  stop()
+  tree.appear("/Users/brian/.config/gcloud")
+  heard[0]!("gcloud")
   expect(tree.watching()).toEqual([])
 })
 
@@ -128,21 +170,23 @@ test("a folder with nothing above it to watch is reported once", () => {
   expect(lines.map(line => line[0])).toEqual(["[tend] sign-ins under /nowhere/gcloud cannot be heard; Sign in, Retry and waking the computer still reconnect."])
 })
 
-test("on the file system, a configuration folder made after the watch began is heard arriving", async () => {
+const probeUntil = async (heard: () => boolean, probe: (write: number) => Promise<void>) => {
+  for (let write = 0; !heard(); write += 1) {
+    await probe(write)
+    await Bun.sleep(20)
+  }
+}
+
+test("on the file system, a configuration folder made after the watch began is heard by the next change beside it, even when its own arrival is dropped", async () => {
   const parent = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-parent-")))
   const directory = join(parent, "gcloud")
-  const signedIn = Promise.withResolvers<void>()
-  const heardInParent: (string | null)[] = []
-  const watch: DirectoryWatch = (watched, onEntry, onError) =>
-    fileSystemDirectoryWatch(watched, (name) => { if (watched === parent) heardInParent.push(name); onEntry(name) }, onError)
-  const stop = watchSignIn({ directory, watch, onSignIn: () => signedIn.resolve(), report: (message, error) => signedIn.reject(new Error(`${String(message)} ${String(error)}`)) })
+  let signedIn = false
+  const lines: unknown[][] = []
+  const stop = watchSignIn({ directory, watch: fileSystemDirectoryWatch, onSignIn: () => { signedIn = true }, report: (...line) => { lines.push(line) } })
   try {
-    for (let write = 0; !heardInParent.includes("probe") && write < 100; write += 1) {
-      await writeFile(join(parent, "probe"), `probe ${write}`)
-      await Bun.sleep(20)
-    }
     await mkdir(directory)
-    await signedIn.promise
+    await probeUntil(() => signedIn || lines.length > 0, write => writeFile(join(parent, "probe"), `probe ${write}`))
+    expect(lines).toEqual([])
   } finally {
     stop()
     await rm(parent, { recursive: true, force: true })
@@ -154,10 +198,7 @@ test("the file-system watch names the entry gcloud rewrote", async () => {
   const names: (string | null)[] = []
   const stop = fileSystemDirectoryWatch(directory, name => names.push(name), error => { throw error })
   try {
-    for (let write = 0; !names.includes("credentials.db") && write < 100; write += 1) {
-      await writeFile(join(directory, "credentials.db"), `signed in ${write}`)
-      await Bun.sleep(20)
-    }
+    await probeUntil(() => names.includes("credentials.db"), write => writeFile(join(directory, "credentials.db"), `signed in ${write}`))
     expect(names).toContain("credentials.db")
   } finally {
     stop()
@@ -170,11 +211,10 @@ test("the file-system watch hears credentials that arrive by an atomic rename", 
   const names: (string | null)[] = []
   const stop = fileSystemDirectoryWatch(directory, name => names.push(name), error => { throw error })
   try {
-    for (let write = 0; !names.includes("credentials.db") && write < 100; write += 1) {
+    await probeUntil(() => names.includes("credentials.db"), async write => {
       await writeFile(join(directory, `credentials.db.${write}`), `signed in ${write}`)
       await rename(join(directory, `credentials.db.${write}`), join(directory, "credentials.db"))
-      await Bun.sleep(20)
-    }
+    })
     expect(names).toContain("credentials.db")
   } finally {
     stop()
