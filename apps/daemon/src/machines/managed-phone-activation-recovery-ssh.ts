@@ -148,9 +148,12 @@ export const recoverManagedPhoneInsideTransition = async (
   const activeGeneration = deriveArtifactGeneration(activeIdentity.runtimeDigest, activeIdentity.bundleDigest)
   const intent: ManagedPhoneActivationIntent = { path: managedPhoneActivationIntentPath(service.daemon.stateDirectory),
     text: source, document, digest: digest(source), bytes: Buffer.byteLength(source) }
+  const filesCommand = (action: "check" | "restore") => managedPhoneFilesCommand({ runtimePath: service.daemon.active.runtimePath,
+    stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
+    action, gateway: document.projection, relay: document.relay,
+    route: route === undefined ? "" : route })
   return recoverPendingManagedPhoneActivation({ expected: {
     machineId: connection.id, installationId: endpoint.installationId,
-    artifactGeneration: document.artifactGeneration,
   }, port: {
     readPending: async () => source,
     observeExact: async () => { await requireRemote(connection, managedPhoneActivationIntentCommand({
@@ -158,6 +161,10 @@ export const recoverManagedPhoneInsideTransition = async (
       stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid, intent,
     }), undefined, "present-v1\n") },
     fenceManagedClient: async () => {}, // Already fenced before decoding any marker bytes.
+    proveRetirable: async () => {
+      const command = filesCommand("check")
+      await requireRemote(connection, command.argv, command.stdin, "managed-phone-restorable-v1\n")
+    },
     stopPersistent: async () => {
       if (input.operations?.drainTransient !== undefined) await input.operations.drainTransient()
       else await requireRemote(connection, managedPhoneRecoveryDrainCommand(service, intent), undefined, "transient-inert-v1\n", 75_000)
@@ -168,10 +175,7 @@ export const recoverManagedPhoneInsideTransition = async (
       else await proveRemoteUserServiceQuiescent(service, argv => connection.runRemote(argv))
     },
     retireExactFiles: async () => {
-      const command = managedPhoneFilesCommand({ runtimePath: service.daemon.active.runtimePath,
-        stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
-        action: "restore", gateway: document.projection, relay: document.relay,
-        route: route === undefined ? "" : route })
+      const command = filesCommand("restore")
       await requireRemote(connection, command.argv, command.stdin, "managed-phone-inert-v1\n")
     },
     startPersistentInert: async () => { await requireRemote(connection, service.lifecycle.start) },

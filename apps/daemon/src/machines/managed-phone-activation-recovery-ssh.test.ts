@@ -22,7 +22,7 @@ const activeIdentity = { runtimeDigest: "c".repeat(64), runtimeBytes: 100,
   bundleDigest: "d".repeat(64), bundleBytes: 200 }
 const sourceLauncher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
 
-const world = async (failure?: "drain" | "inert") => {
+const world = async (failure?: "drain" | "inert" | "check") => {
   const localStateDirectory = await mkdtemp("/tmp/tend-phone-recovery-home-")
   const gateway = { enabled: true, port: 7420, devices: [], grantRevision: 0,
     home: { id: installationId, secret: "e".repeat(64) } }
@@ -45,6 +45,11 @@ const world = async (failure?: "drain" | "inert") => {
     else if (argv === service.lifecycle.start) calls.push("start inert")
     else if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "endpoint-key" && argv.at(-1) === "read") calls.push("read endpoint key")
     else if (argv[3] === "observe") calls.push("observe exact marker")
+    else if (argv.at(-1) === "check") {
+      calls.push("check retirable")
+      expect(JSON.parse(options?.stdin ?? "")).toMatchObject({ gateway: intent.document.projection,
+        relay: intent.document.relay, route: machineRouteId })
+    }
     else if (argv.at(-1) === "restore") {
       calls.push("retire exact files")
       expect(JSON.parse(options?.stdin ?? "")).toMatchObject({ gateway: intent.document.projection,
@@ -56,6 +61,7 @@ const world = async (failure?: "drain" | "inert") => {
     if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "endpoint-key") return { exitCode: 0, stdout: `endpoint-key-v1 ${machineRouteId}\n`, stderr: "" }
     if (argv[3] === "observe") return { exitCode: 0, stdout: "present-v1\n", stderr: "" }
     if (argv[3] === "clear") return { exitCode: 0, stdout: "cleared-v1\n", stderr: "" }
+    if (argv.at(-1) === "check") return failure === "check" ? { exitCode: 1, stdout: "", stderr: "" } : { exitCode: 0, stdout: "managed-phone-restorable-v1\n", stderr: "" }
     return { exitCode: 0, stdout: "managed-phone-inert-v1\n", stderr: "" }
   } } as unknown as SshConnection
   const input = { connection, service, stateDirectory: localStateDirectory,
@@ -77,7 +83,7 @@ test("restart recovery fences on a pending marker, retires only its files, and r
   const { input, calls, cleanup } = await world()
   try {
     expect(await recoverManagedPhoneOverSsh(input)).toBe(true)
-    expect(calls).toEqual(["read marker", "fence", "read endpoint key", "read active", "observe exact marker", "drain transient",
+    expect(calls).toEqual(["read marker", "fence", "read endpoint key", "read active", "observe exact marker", "check retirable", "drain transient",
       "stop persistent", "prove stopped", "retire exact files", "start inert", "prove inert", "clear exact marker", "release"])
   } finally { await cleanup() }
 })
@@ -89,6 +95,16 @@ test("a marker written by an older generation is recovered by whichever generati
     expect(await recoverManagedPhoneOverSsh({ ...input, operations: { ...input.operations,
       readActiveIdentity: async () => { calls.push("read active"); return newer } } })).toBe(true)
     expect(calls.at(-1)).toBe("release")
+  } finally { await cleanup() }
+})
+
+test("files the active runtime cannot retire refuse the recovery before anything is stopped", async () => {
+  const { input, calls, cleanup } = await world("check")
+  try {
+    await expect(recoverManagedPhoneOverSsh(input)).rejects.toThrow(/refused/)
+    expect(calls).not.toContain("stop persistent")
+    expect(calls).not.toContain("start inert")
+    expect(calls.at(-1)).toBe("check retirable")
   } finally { await cleanup() }
 })
 

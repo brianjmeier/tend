@@ -7,10 +7,10 @@
  * while the marker stands, so even systemd's automatic restart stays inert.
  */
 
+import { bothFailures } from "./machine-failures"
 import {
   decodeManagedPhoneActivationIntent,
   type ManagedPhoneActivationDocument,
-  type ManagedPhoneActivationIdentity,
 } from "./managed-phone-activation-intent"
 
 export type ManagedPhoneActivationRecoveryPort = Readonly<{
@@ -20,6 +20,8 @@ export type ManagedPhoneActivationRecoveryPort = Readonly<{
   /** Remote digest/ownership recheck before the local client is fenced. */
   observeExact(intent: ManagedPhoneActivationDocument): Promise<void>
   fenceManagedClient(): Promise<void>
+  /** Refuses exactly where retirement would, without touching a file. */
+  proveRetirable(intent: ManagedPhoneActivationDocument): Promise<void>
   stopPersistent(): Promise<void>
   /** An ambiguous stop must not let file retirement run against a live door. */
   proveStopped(): Promise<void>
@@ -39,14 +41,18 @@ export type ManagedPhoneActivationRecoveryPort = Readonly<{
  * leave admission fenced and the marker standing wherever possible; callers
  * must not expose or return a managed client on a rejected recovery. */
 export const recoverPendingManagedPhoneActivation = async (input: {
-  readonly expected: ManagedPhoneActivationIdentity
+  readonly expected: Readonly<{ machineId: string; installationId: string }>
   readonly port: ManagedPhoneActivationRecoveryPort
 }): Promise<boolean> => {
   const source = await input.port.readPending()
   if (source === null) return false
-  const intent = decodeManagedPhoneActivationIntent(source, input.expected)
+  const intent = decodeManagedPhoneActivationIntent(source)
+  if (intent.machineId !== input.expected.machineId || intent.installationId !== input.expected.installationId) {
+    throw new Error("The managed machine phone activation intent is invalid or pending recovery.")
+  }
   await input.port.observeExact(intent)
   await input.port.fenceManagedClient()
+  await input.port.proveRetirable(intent)
   try {
     await input.port.stopPersistent()
     await input.port.proveStopped()
@@ -54,7 +60,7 @@ export const recoverPendingManagedPhoneActivation = async (input: {
   } catch (primary) {
     try { await input.port.startPersistentInert() }
     catch (restart) {
-      throw new AggregateError([primary, restart], "The phone activation recovery and the inert restart that followed it both failed.")
+      throw bothFailures(primary, restart, "The phone activation recovery and the inert restart that followed it both failed.")
     }
     throw primary
   }

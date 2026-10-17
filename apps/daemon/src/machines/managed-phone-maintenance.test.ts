@@ -175,6 +175,24 @@ test("restore refuses a seal-less gateway whose values differ from the marker's 
   } finally { await rm(it.root, { recursive: true, force: true }) }
 })
 
+test("the restore check proves the marker's files retirable without touching them, and refuses where restore would", async () => {
+  const check = (state: string) => command("phone-files", [state, String(process.getuid!()), "check"],
+    JSON.stringify({ gateway: MARKER_PROJECTION, relay: "wss://relay.example/hosts\n", route: "" }))
+  const retirable = await restoreWorld(COMPACT_PUBLICATION)
+  const stuck = await restoreWorld('{"enabled":true,"port":7420,"devices":[],"grantRevision":2}\n')
+  try {
+    expect(await check(retirable.state)).toMatchObject({ code: 0, stdout: "managed-phone-restorable-v1\n" })
+    expect(await readFile(join(retirable.state, "gateway.json"), "utf8")).toBe(COMPACT_PUBLICATION)
+    expect((await lstat(join(retirable.state, "relay.url"))).isFile()).toBe(true)
+    expect((await check(stuck.state)).code).not.toBe(0)
+    expect((await stuck.restore()).code).not.toBe(0)
+    expect((await lstat(join(stuck.state, "gateway.json"))).isFile()).toBe(true)
+  } finally {
+    await rm(retirable.root, { recursive: true, force: true })
+    await rm(stuck.root, { recursive: true, force: true })
+  }
+})
+
 test("gateway-publish writes the marker's projection bytes, so restore and the probe read back what was published", async () => {
   const root = await mkdtemp("/tmp/tend-maintenance-publish-format-")
   const state = join(root, "state")

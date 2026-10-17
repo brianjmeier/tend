@@ -200,7 +200,7 @@ const phoneFiles = async (args: readonly string[], subtle: SubtleCrypto): Promis
   if (args.length < 3 || args.length > 4) refused()
   const [root, uidText, action, expectedFingerprint] = args as [string, string, string, string | undefined]
   const pinned = action === "prove"
-  if (!privatePath(root) || !UID.test(uidText) || !["prepare", "restore", "prove"].includes(action) ||
+  if (!privatePath(root) || !UID.test(uidText) || !["prepare", "restore", "check", "prove"].includes(action) ||
       (pinned ? !/^[a-z2-7]{32}$/.test(expectedFingerprint ?? "") || !root.endsWith("/state") : expectedFingerprint !== undefined)) refused()
   const uid = Number(uidText)
   const source = await readInput(1_056_768)
@@ -287,6 +287,13 @@ const phoneFiles = async (args: readonly string[], subtle: SubtleCrypto): Promis
   }
   const currentDirectory = await privateDirectory(root, uid)
   if (currentDirectory.dev !== directory.dev || currentDirectory.ino !== directory.ino) refused()
+  if (action === "check") {
+    for (const [index, entry] of observed.entries()) {
+      if (entry !== undefined && !same(entry.stat, await lstat(paths[index]!))) refused()
+    }
+    process.stdout.write("managed-phone-restorable-v1\n")
+    return
+  }
   const removeAt = async (index: number): Promise<void> => {
     const entry = observed[index]
     if (entry === undefined) return

@@ -9,7 +9,7 @@ export const managedPhoneFilesCommand = (input: {
   readonly runtimePath: string
   readonly stateDirectory: string
   readonly ownerUid: string
-  readonly action: "prepare" | "restore"
+  readonly action: "prepare" | "restore" | "check"
   readonly gateway: string
   readonly relay: string
   readonly route: string

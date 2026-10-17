@@ -38,6 +38,13 @@ export const failureDetail = (error: unknown): unknown => {
   return `${error.message}${reason}${cause}`
 }
 
+export const bothFailures = (primary: unknown, secondary: unknown, message: string): Error => {
+  const both = new AggregateError([primary, secondary], message)
+  if (!(primary instanceof MachineUnavailable)) return both
+  return new MachineUnavailable({ machineId: primary.machineId,
+    ...(primary.reason === undefined ? {} : { reason: primary.reason }), cause: both })
+}
+
 export const isMachineUnavailable = (
   error: unknown,
   machineId: string,
