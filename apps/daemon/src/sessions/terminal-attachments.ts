@@ -2,6 +2,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
 import type { Timers } from "../runtime/timers"
 import { stopByLadder } from "../runtime/disposable-subprocess"
+import { hostProcessGroupSignals } from "../conversations/process-groups"
 import type { TendAttachmentEvent } from "../../../../packages/protocol/src/client"
 import { ATTACHMENT_INPUT_BOUND, ATTACHMENT_OUTPUT_BOUND } from "../../../../packages/protocol/src/attachment-wire"
 import { report } from "../runtime/report"
@@ -40,29 +41,17 @@ const SESSION_LEADER = [
 export const endMarkerOf = (nonce: string): string => `\x1b]tend-attachment-ended;${nonce}\x07`
 
 export const outputBeforeMarker = (text: string) => {
-  const marker = new TextEncoder().encode(text)
-  let held = new Uint8Array(0)
-  const startsAt = (bytes: Uint8Array, at: number) => {
-    for (let index = 0; index < marker.length && at + index < bytes.length; index++) {
-      if (bytes[at + index] !== marker[index]) return false
-    }
-    return true
-  }
+  const marker = Buffer.from(text)
+  let held = Buffer.alloc(0)
   return (chunk: Uint8Array): { data: Uint8Array; ended: boolean } => {
-    const bytes = new Uint8Array(held.length + chunk.length)
-    bytes.set(held)
-    bytes.set(chunk, held.length)
-    for (let at = 0; at < bytes.length; at++) {
-      if (!startsAt(bytes, at)) continue
-      if (at + marker.length <= bytes.length) {
-        held = new Uint8Array(0)
-        return { data: bytes.subarray(0, at), ended: true }
-      }
-      held = bytes.slice(at)
-      return { data: bytes.subarray(0, at), ended: false }
-    }
-    held = new Uint8Array(0)
-    return { data: bytes, ended: false }
+    const bytes = held.length === 0 ? Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength) : Buffer.concat([held, chunk])
+    const at = bytes.indexOf(marker)
+    if (at >= 0) return { data: bytes.subarray(0, at), ended: true }
+    const from = bytes.lastIndexOf(marker[0]!)
+    const tail = from < 0 ? 0 : bytes.length - from
+    const keep = tail > 0 && tail < marker.length && bytes.subarray(from).equals(marker.subarray(0, tail)) ? tail : 0
+    held = Buffer.from(bytes.subarray(bytes.length - keep))
+    return { data: bytes.subarray(0, bytes.length - keep), ended: false }
   }
 }
 
@@ -98,9 +87,6 @@ export const createAttachmentPty = (options: {
     env: { ...options.launchEnvironment.variables(), TERM: "xterm-256color", ...command.env },
   })
   const terminal = process.terminal!
-  const signalGroup = (signal: "SIGTERM" | "SIGKILL") => {
-    try { globalThis.process.kill(-process.pid, signal) } catch { process.kill(signal) }
-  }
   let stopping: Promise<void> | undefined
   return {
     write: bytes => {
@@ -111,12 +97,10 @@ export const createAttachmentPty = (options: {
       terminal.resize(nextCols, nextRows)
     },
     stop: () => stopping ??= (async () => {
-      if (process.exitCode === null) {
-        await stopByLadder(signalGroup, process.exited, {
-          ladder: [{ signal: "SIGTERM", graceMs: DEADLINE_MS }, { signal: "SIGKILL", graceMs: Infinity }],
-          sleep: options.sleep,
-        })
-      }
+      await stopByLadder(signal => hostProcessGroupSignals.signal(process.pid, signal), process.exited, {
+        ladder: [{ signal: "SIGTERM", graceMs: DEADLINE_MS }, { signal: "SIGKILL", graceMs: Infinity }],
+        sleep: options.sleep,
+      })
       terminal.close()
     })(),
   }
