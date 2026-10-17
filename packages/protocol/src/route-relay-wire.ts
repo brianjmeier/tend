@@ -1,8 +1,9 @@
+import { base32Encode } from "./base32"
+import { REQUEST_FRAME_BOUND, SEALED_FRAME_PAYLOAD_BOUND } from "./request-limits"
 import { hasExactKeys, isRecord } from "./wire-vocabulary"
-import { REQUEST_FRAME_BOUND } from "./request-limits"
 
-export const ROUTE_ID_PATTERN = /^[a-z2-7]{26}$/
-export const ROUTE_NONCE_PATTERN = /^[A-Za-z0-9_-]{43}$/
+const ROUTE_ID_PATTERN = /^[a-z2-7]{26}$/
+const ROUTE_NONCE_PATTERN = /^[A-Za-z0-9_-]{43}$/
 export const ROUTE_CLAIM_GRACE_MS = 5_000
 export const ROUTE_REFUSED_CODE = 4403
 export const ROUTE_MALFORMED_CODE = 4400
@@ -18,17 +19,16 @@ export const ROUTE_PIPE_ACK_BYTES = 64 * 1024
 export const ROUTE_PING_INTERVAL_MS = 30_000
 export const ROUTE_PONG_GRACE_MS = 60_000
 export const ROUTE_CONTROL_FRAME_BOUND = 64 * 1024
+export const ROUTE_UNADMITTED_BYTES_BOUND = SEALED_FRAME_PAYLOAD_BOUND + ROUTE_CONTROL_FRAME_BOUND
 
 export const isRouteId = (value: unknown): value is string => typeof value === "string" && ROUTE_ID_PATTERN.test(value)
 
 export const isRouteNonce = (value: unknown): value is string =>
   typeof value === "string" && ROUTE_NONCE_PATTERN.test(value)
 
-export type RouteDoor = "endpoint" | "pipe"
+type RouteDoor = "endpoint" | "pipe"
 
-export type RoutePlace =
-  | { readonly route: string; readonly door: RouteDoor }
-  | { readonly door: "page"; readonly route: string }
+type RoutePlace = { readonly route: string; readonly door: RouteDoor | "page" }
 
 const ROUTE_PREFIX = "/r/"
 const ROUTE_DOOR_PATTERN = /^\/r\/([a-z2-7]{26})\/(endpoint|pipe)$/
@@ -41,7 +41,7 @@ export const parseRoutePath = (pathname: string): RoutePlace | undefined => {
   const door = ROUTE_DOOR_PATTERN.exec(pathname)
   if (door !== null) return { route: door[1], door: door[2] === "endpoint" ? "endpoint" : "pipe" }
   const page = ROUTE_PAGE_PATTERN.exec(pathname)
-  if (page !== null) return { door: "page", route: page[1] }
+  if (page !== null) return { route: page[1], door: "page" }
   return undefined
 }
 
@@ -68,27 +68,10 @@ export type RouteControl =
 
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
 const ECDSA_SIGN = { name: "ECDSA", hash: "SHA-256" } as const
-const BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
 const ROUTE_DOMAIN = "tend relay route v1\0"
 const ROUTE_ID_LENGTH = 26
 const CONTROL_STRING_BOUND = 4096
 const PIPE_ID_LIMIT = 2 ** 32
-
-const base32Encode = (bytes: Uint8Array): string => {
-  let bits = 0
-  let held = 0
-  let out = ""
-  for (const byte of bytes) {
-    held = ((held << 8) | byte) >>> 0
-    bits += 8
-    while (bits >= 5) {
-      out += BASE32[(held >>> (bits - 5)) & 31]
-      bits -= 5
-    }
-  }
-  if (bits > 0) out += BASE32[(held << (5 - bits)) & 31]
-  return out
-}
 
 export const base64UrlEncode = (bytes: Uint8Array): string => {
   let binary = ""
@@ -127,14 +110,14 @@ const isCloseCode = (value: unknown): value is number =>
 const isPipeDoors = (value: unknown): value is readonly ["pipe"] =>
   Array.isArray(value) && value.length === 1 && value[0] === "pipe"
 
-export const isRoutePublicKey = (value: unknown): value is RoutePublicKey => {
+const isRoutePublicKey = (value: unknown): value is RoutePublicKey => {
   if (!isRecord(value)) return false
   if (!hasExactKeys(value, ["kty", "crv", "x", "y"])) return false
   if (value.kty !== "EC" || value.crv !== "P-256") return false
   return isBoundedString(value.x) && isBoundedString(value.y)
 }
 
-const isEcJwk = (jwk: unknown, isPrivate: boolean): jwk is JsonWebKey => {
+export const isEcJwk = (jwk: unknown, isPrivate: boolean): jwk is JsonWebKey => {
   if (!isRecord(jwk)) return false
   const hasCoordinates =
     jwk.kty === "EC" && jwk.crv === "P-256" && typeof jwk.x === "string" && typeof jwk.y === "string"
@@ -222,7 +205,7 @@ export const verifyClaim = async (
 
 export const encodeRouteControl = (control: RouteControl): string => JSON.stringify(control)
 
-export const parseRouteControl = (text: string): RouteControl | undefined => {
+const parseBoundedRecord = (text: string): Record<string, unknown> | undefined => {
   if (text.length > ROUTE_CONTROL_FRAME_BOUND) return undefined
   let value: unknown
   try {
@@ -230,8 +213,12 @@ export const parseRouteControl = (text: string): RouteControl | undefined => {
   } catch {
     return undefined
   }
-  if (!isRecord(value)) return undefined
-  const control = value
+  return isRecord(value) ? value : undefined
+}
+
+export const parseRouteControl = (text: string): RouteControl | undefined => {
+  const control = parseBoundedRecord(text)
+  if (control === undefined) return undefined
   if (typeof control.t !== "string") return undefined
   switch (control.t) {
     case "challenge":
@@ -257,13 +244,10 @@ export const parseRouteControl = (text: string): RouteControl | undefined => {
         doors: ["pipe"] as const,
       }
     case "ping":
-      if (!hasExactKeys(control, ["t", "nonce"])) return undefined
-      if (!isSafeInteger(control.nonce)) return undefined
-      return { t: "ping", nonce: control.nonce }
     case "pong":
       if (!hasExactKeys(control, ["t", "nonce"])) return undefined
       if (!isSafeInteger(control.nonce)) return undefined
-      return { t: "pong", nonce: control.nonce }
+      return { t: control.t, nonce: control.nonce }
     case "pipe-open":
       if (!hasExactKeys(control, ["t", "id"])) return undefined
       if (!isPipeId(control.id)) return undefined
@@ -295,14 +279,8 @@ export const parseRouteControl = (text: string): RouteControl | undefined => {
 export const encodePipeAck = (bytes: number): string => JSON.stringify({ t: "ack", bytes })
 
 export const parsePipeAck = (text: string): number | undefined => {
-  if (text.length > ROUTE_CONTROL_FRAME_BOUND) return undefined
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch {
-    return undefined
-  }
-  if (!isRecord(value) || !hasExactKeys(value, ["t", "bytes"]) || value.t !== "ack" || !isAckBytes(value.bytes)) return undefined
+  const value = parseBoundedRecord(text)
+  if (value === undefined || !hasExactKeys(value, ["t", "bytes"]) || value.t !== "ack" || !isAckBytes(value.bytes)) return undefined
   return value.bytes
 }
 

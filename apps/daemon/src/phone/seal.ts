@@ -1,5 +1,8 @@
 
+import { base32Decode, base32Encode } from "../../../../packages/protocol/src/base32"
 import { REQUEST_FRAME_BOUND } from "../../../../packages/protocol/src/request-limits"
+import { isEcJwk } from "../../../../packages/protocol/src/route-relay-wire"
+import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 
 export const SEAL_VERSION = 1
 export const SEAL_FINGERPRINT_BYTES = 20
@@ -32,41 +35,6 @@ export class SealBroken extends Error {
 
 type Subtle = SubtleCrypto
 
-const BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
-
-export const base32Encode = (bytes: Uint8Array): string => {
-  let bits = 0
-  let value = 0
-  let out = ""
-  for (const byte of bytes) {
-    value = ((value << 8) | byte) >>> 0
-    bits += 8
-    while (bits >= 5) {
-      out += BASE32[(value >>> (bits - 5)) & 31]
-      bits -= 5
-    }
-  }
-  if (bits > 0) out += BASE32[(value << (5 - bits)) & 31]
-  return out
-}
-
-export const base32Decode = (text: string): Uint8Array | undefined => {
-  let bits = 0
-  let value = 0
-  const out: number[] = []
-  for (const letter of text) {
-    const index = BASE32.indexOf(letter)
-    if (index === -1) return undefined
-    value = ((value << 5) | index) >>> 0
-    bits += 5
-    if (bits >= 8) {
-      out.push((value >>> (bits - 8)) & 255)
-      bits -= 8
-    }
-  }
-  return new Uint8Array(out)
-}
-
 const concat = (...parts: Uint8Array[]): Uint8Array => {
   const out = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0))
   let at = 0
@@ -98,17 +66,9 @@ export const mintSealKey = async (subtle: Subtle): Promise<SealKey> => {
 }
 
 export const decodeSealKey = (value: unknown): SealKey | undefined => {
-  if (typeof value !== "object" || value === null) return undefined
-  const { privateJwk, publicJwk } = value as { privateJwk?: unknown; publicJwk?: unknown }
-  const isJwk = (jwk: unknown, withD: boolean): jwk is JsonWebKey =>
-    typeof jwk === "object" &&
-    jwk !== null &&
-    (jwk as JsonWebKey).kty === "EC" &&
-    (jwk as JsonWebKey).crv === "P-256" &&
-    typeof (jwk as JsonWebKey).x === "string" &&
-    typeof (jwk as JsonWebKey).y === "string" &&
-    (withD ? typeof (jwk as JsonWebKey).d === "string" : !("d" in (jwk as object)))
-  if (!isJwk(privateJwk, true) || !isJwk(publicJwk, false)) return undefined
+  if (!isRecord(value)) return undefined
+  const { privateJwk, publicJwk } = value
+  if (!isEcJwk(privateJwk, true) || !isEcJwk(publicJwk, false)) return undefined
   return { privateJwk, publicJwk }
 }
 

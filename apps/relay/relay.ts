@@ -1,34 +1,36 @@
+import type { Clock } from "../../packages/protocol/src/clock"
 import { messageOf } from "../../packages/protocol/src/errors"
-import { REQUEST_FRAME_BOUND } from "../../packages/protocol/src/request-limits"
-import { ROUTE_MALFORMED_CODE, ROUTE_PING_INTERVAL_MS } from "../../packages/protocol/src/route-relay-wire"
-import type { Timers } from "../../packages/protocol/src/timers"
+import { SEALED_FRAME_PAYLOAD_BOUND } from "../../packages/protocol/src/request-limits"
+import { ROUTE_MALFORMED_CODE } from "../../packages/protocol/src/route-relay-wire"
 import {
+  answerRelayHttp,
   createRouteRelayCore,
   hostOfRequest,
-  routeBrowserGuidance,
+  type EndpointAddress,
   type EndpointSession as RouteEndpointSession,
   type PipeSession as RoutePipeSession,
+  type RoutePlace,
   type RouteSocket,
 } from "./route-relay-core"
 
 type SocketData =
-  | { kind: "route-endpoint"; route: string; request: Request; session?: RouteEndpointSession }
+  | { kind: "route-endpoint"; route: string; address: EndpointAddress; session?: RouteEndpointSession }
   | { kind: "route-pipe"; route: string; session?: RoutePipeSession }
 
 export type RelayOptions = {
   readonly hostname: string
   readonly port: number
-  readonly now: () => number
-  readonly timers: Timers
+  readonly clock: Clock
   readonly random: (count: number) => Uint8Array
+  readonly subtle: SubtleCrypto
   readonly build: string
   readonly publicUrl: string | null
   readonly wait: (ms: number) => Promise<void>
   readonly report: (line: string) => void
 }
 
-export const RELAY_STOP_GOODBYE_MS = 20
-export const RELAY_STOP_BOUND_MS = 1_000
+const RELAY_STOP_GOODBYE_MS = 20
+const RELAY_STOP_BOUND_MS = 1_000
 
 export type Relay = {
   readonly url: string
@@ -37,24 +39,26 @@ export type Relay = {
   stop(): Promise<void>
 }
 
-const originOf = (request: Request, publicUrl: string | null): string => {
-  if (publicUrl !== null) return publicUrl.replace(/\/$/, "")
+export const endpointAddressOf = (request: Request, publicUrl: string | null): EndpointAddress => {
+  if (publicUrl !== null) return { origin: publicUrl.replace(/\/$/, ""), host: new URL(publicUrl).host }
   const url = new URL(request.url)
   const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host
-  return `${proto}://${host}`
+  return { origin: `${proto}://${host}`, host: hostOfRequest(request) }
+}
+
+const socketDataOf = (request: Request, place: RoutePlace, publicUrl: string | null): SocketData | undefined => {
+  if (place.kind === "endpoint") return { kind: "route-endpoint", route: place.route, address: endpointAddressOf(request, publicUrl) }
+  if (place.kind === "pipe") return { kind: "route-pipe", route: place.route }
+  return undefined
 }
 
 export const startRelay = (options: RelayOptions): Relay => {
-  const publicHost = options.publicUrl === null ? null : new URL(options.publicUrl).host
   const routes = createRouteRelayCore({
-    now: options.now,
-    timers: options.timers,
+    clock: options.clock,
     random: options.random,
-    subtle: crypto.subtle,
+    subtle: options.subtle,
     build: options.build,
-    origin: (request) => originOf(request, options.publicUrl),
-    claimHost: (request) => publicHost === null ? hostOfRequest(request) : publicHost,
     remember: () => {
     },
     report: options.report,
@@ -77,29 +81,12 @@ export const startRelay = (options: RelayOptions): Relay => {
     development: false,
     idleTimeout: 0,
     fetch(request, bunServer) {
-      const place = routes.classify(request)
-      if (place.kind === "endpoint") {
-        return bunServer.upgrade(request, { data: { kind: "route-endpoint", route: place.route, request } satisfies SocketData })
-          ? undefined
-          : new Response("a route endpoint dials this door with a WebSocket", { status: 426 })
-      }
-      if (place.kind === "pipe") {
-        return bunServer.upgrade(request, { data: { kind: "route-pipe", route: place.route } satisfies SocketData })
-          ? undefined
-          : new Response("a phone opens a route pipe with a WebSocket", { status: 426 })
-      }
-      if (place.kind === "page") return routeBrowserGuidance(request.method)
-      const pathname = new URL(request.url).pathname
-      if (pathname === "/" || pathname === "/health") {
-        return Response.json(
-          { relay: "tend", routes: routes.liveRoutes().length },
-          { headers: { "cache-control": "no-store" } },
-        )
-      }
-      return new Response(null, { status: 404 })
+      const data = socketDataOf(request, routes.classify(request), options.publicUrl)
+      if (data !== undefined && bunServer.upgrade(request, { data })) return undefined
+      return answerRelayHttp(request, () => ({ relay: "tend", routes: routes.liveRoutes().length }))
     },
     websocket: {
-      maxPayloadLength: REQUEST_FRAME_BOUND + 16 + 4,
+      maxPayloadLength: SEALED_FRAME_PAYLOAD_BOUND,
       open(ws) {
         const data = ws.data
         if (data.kind === "route-pipe") {
@@ -111,7 +98,7 @@ export const startRelay = (options: RelayOptions): Relay => {
           data.session = opened
           return
         }
-        data.session = routes.endpointOpened(routeSocket(ws), data.route, data.request)
+        data.session = routes.endpointOpened(routeSocket(ws), data.route, data.address)
       },
       message(ws, message) {
         const data = ws.data
@@ -139,25 +126,12 @@ export const startRelay = (options: RelayOptions): Relay => {
     },
   })
 
-  let pinger: unknown
-  const armPinger = () => {
-    pinger = options.timers.setTimeout(() => {
-      try {
-        routes.sweep()
-      } finally {
-        armPinger()
-      }
-    }, ROUTE_PING_INTERVAL_MS)
-  }
-  armPinger()
-
   const livePort = server.port ?? options.port
   return {
     url: `http://${options.hostname}:${livePort}`,
     port: livePort,
     liveRoutes: () => routes.liveRoutes(),
     stop: async () => {
-      options.timers.clearTimeout(pinger)
       routes.stop()
       await options.wait(RELAY_STOP_GOODBYE_MS)
       await Promise.race([server.stop(true), options.wait(RELAY_STOP_BOUND_MS)])

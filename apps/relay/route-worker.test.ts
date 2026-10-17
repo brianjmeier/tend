@@ -142,6 +142,27 @@ await withLocalWorker("route worker", runtime, () => {
     expect((await closedWith(phone)).code).toBe(4502)
   })
 
+  test("a WebSocket dialled at a route's page gets the page, never a pipe", async () => {
+    const relay = runtime.relay()
+    const key = await mintRelayKey(subtle)
+    const route = await routeIdOf(subtle, key.publicJwk)
+    const endpoint = new WebSocket(`${relay.wsUrl}/r/${route}/endpoint`)
+    const challenge = await nextControl(endpoint, ["challenge"])
+    endpoint.send(encodeRouteControl(await signClaim(subtle, key, new URL(relay.wsUrl).host, challenge.nonce as string, route)))
+    await nextControl(endpoint, ["hello"])
+
+    const pipeOpened = nextControl(endpoint, ["pipe-open"], 1_000).then(() => true, () => false)
+    const page = new WebSocket(`${relay.wsUrl}/r/${route}`)
+    let isOpen = false
+    page.addEventListener("open", () => { isOpen = true })
+    await closedWith(page)
+
+    expect(isOpen).toBe(false)
+    expect(await pipeOpened).toBe(false)
+    expect((await fetch(`${relay.url}/r/${route}`)).headers.get("content-type")).toBe("text/html; charset=utf-8")
+    endpoint.close()
+  })
+
   test("a claim by a foreign key closes 4403", async () => {
     const relay = runtime.relay()
     const owner = await mintRelayKey(subtle)

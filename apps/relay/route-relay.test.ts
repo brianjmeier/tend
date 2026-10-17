@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeChunk, encodeChunk } from "../../packages/protocol/src/frames"
+import { SEALED_FRAME_PAYLOAD_BOUND } from "../../packages/protocol/src/request-limits"
 import { realClock } from "../../packages/protocol/src/timers"
 import { testClock, type TestClock } from "../../packages/protocol/src/test-clock"
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
@@ -18,8 +19,10 @@ import {
   ROUTE_PIPES_FULL_CODE,
   ROUTE_PIPE_BACKLOG_BOUND,
   ROUTE_UNADMITTED_PIPES,
+  ROUTE_UNADMITTED_BYTES_BOUND,
   ROUTE_PIPES_PER_ROUTE,
   encodePipeAck,
+  ROUTE_PING_INTERVAL_MS,
   ROUTE_PONG_GRACE_MS,
   ROUTE_REFUSED_CODE,
   ROUTE_REPLACED_CODE,
@@ -29,7 +32,6 @@ import {
 } from "../../packages/protocol/src/route-relay-wire"
 import {
   createRouteRelayCore,
-  hostOfRequest,
   relayBuildOf,
   stampRelayBuild,
   type EndpointSession,
@@ -37,7 +39,7 @@ import {
   type RouteSocket,
   type RouteSocketFacts,
 } from "./route-relay-core"
-import { startRelay } from "./relay"
+import { endpointAddressOf, startRelay } from "./relay"
 
 const subtle = crypto.subtle
 
@@ -80,13 +82,10 @@ const counterRandom = (): ((count: number) => Uint8Array) => {
 
 const coreWith = (clock: TestClock, remember: RouteRelayCoreOptions["remember"]): Core =>
   createRouteRelayCore({
-    now: clock.now,
-    timers: clock.timers,
+    clock,
     random: counterRandom(),
     subtle,
     build: "0.0.1-test+route-relay",
-    origin: () => "https://relay.test",
-    claimHost: hostOfRequest,
     remember,
     report: () => {},
   })
@@ -137,6 +136,7 @@ const challengeNonce = (socket: FakeSocket): string => {
 }
 
 const RELAY_HOST = "relay.test"
+const RELAY_ORIGIN = "https://relay.test"
 
 const claimTextFor = async (key: RelayKey, host: string, route: string, nonce: string): Promise<string> =>
   encodeRouteControl(await signClaim(subtle, key, host, nonce, route))
@@ -157,7 +157,7 @@ const lastPipeOpenId = (socket: FakeSocket): number => {
 
 const beginEndpointAt = (core: Core, route: string, host: string): { socket: FakeSocket; session: EndpointSession } => {
   const socket = fakeSocket()
-  const session = core.endpointOpened(socket, route, new Request(`https://relay.test/r/${route}/endpoint`, { headers: { host } }))
+  const session = core.endpointOpened(socket, route, { origin: RELAY_ORIGIN, host })
   return { socket, session }
 }
 
@@ -344,7 +344,7 @@ test("nothing the relay receives or keeps names an installation or links two mac
     const url = `https://relay.test/r/${route}/endpoint`
     record(url)
     const socket = fakeSocket()
-    const session = core.endpointOpened(socket, route, new Request(url))
+    const session = core.endpointOpened(socket, route, { origin: RELAY_ORIGIN, host: RELAY_HOST })
     await sendText(session, await claimText(key, route, challengeNonce(socket)))
     return { socket, session }
   }
@@ -488,6 +488,7 @@ test("a pipe's backlog toward the endpoint is counted by the relay, and the endp
   const pipe = core.pipeOpened(phone, route)
   if ("refused" in pipe) throw new Error("the pipe was refused")
   const id = lastPipeOpenId(endpoint.socket)
+  await endpoint.session.text(encodeRouteControl({ t: "pipe-admitted", id }))
 
   for (const piece of piecesOf(ROUTE_PIPE_BACKLOG_BOUND)) pipe.bytes(piece)
   expect(phone.closes).toEqual([])
@@ -528,12 +529,8 @@ test("an endpoint restored after hibernation keeps its pipes and its claim state
 
   const restoredClock = testClock({ startsAt: 0 })
   const restored = coreFor(restoredClock)
-  const session = restored.restoreEndpoint(endpoint.socket, route, {
-    phase: "claimed",
-    nextPipeId: claimed.nextPipeId,
-    heardAt: claimed.heardAt,
-  })
-  const restoredPipe = restored.restorePipe(phone, route, id, true)
+  const session = restored.restoreEndpoint(endpoint.socket, claimed)
+  const restoredPipe = restored.restorePipe(phone, { role: "pipe", route, generation: claimed.generation, id, admitted: true })
   if ("refused" in restoredPipe) throw new Error("the restored pipe was refused")
   expect(restored.liveRoutes()).toEqual([route])
 
@@ -564,12 +561,7 @@ test("an endpoint restored after hibernation keeps its pipes and its claim state
     throw new Error("no challenged endpoint fact was recorded")
   }
   const lateClock = testClock({ startsAt: challenged.deadline + 1 })
-  coreFor(lateClock).restoreEndpoint(pending.socket, otherRoute, {
-    phase: "challenged",
-    nonce: challenged.nonce,
-    deadline: challenged.deadline,
-    host: challenged.host,
-  })
+  coreFor(lateClock).restoreEndpoint(pending.socket, challenged)
   await lateClock.advance(0)
   expect(pending.socket.closes.map((close) => close.code)).toEqual([ROUTE_CLAIM_TIMEOUT_CODE])
 
@@ -584,12 +576,7 @@ test("an endpoint restored after hibernation keeps its pipes and its claim state
   }
   expect(recorded.host).toBe("relay-a.example")
   const restoredCore = coreFor(testClock({ startsAt: 0 }))
-  const restoredSession = restoredCore.restoreEndpoint(dialled.socket, hostRoute, {
-    phase: "challenged",
-    nonce: recorded.nonce,
-    deadline: recorded.deadline,
-    host: recorded.host,
-  })
+  const restoredSession = restoredCore.restoreEndpoint(dialled.socket, recorded)
   await restoredSession.text(await claimTextFor(hostKey, "relay-a.example", hostRoute, recorded.nonce))
   expect(controls(dialled.socket).some((control) => control.t === "hello")).toBe(true)
   expect(restoredCore.liveRoutes()).toEqual([hostRoute])
@@ -639,7 +626,7 @@ test("a socket that dies before hello is let go: the failure is reported, never 
     close: (code, reason) => socket.close(code, reason),
     ping: () => socket.ping?.(),
   }
-  const session = core.endpointOpened(dyingSocket, route, new Request(`https://relay.test/r/${route}/endpoint`))
+  const session = core.endpointOpened(dyingSocket, route, { origin: RELAY_ORIGIN, host: RELAY_HOST })
   const nonce = challengeNonce(socket)
   isGone = true
 
@@ -653,7 +640,7 @@ test("a restored pipe whose endpoint is gone is refused", () => {
   const clock = testClock({ startsAt: 0 })
   const route = "b".repeat(26)
 
-  const refused = coreFor(clock).restorePipe(fakeSocket(), route, 3, true)
+  const refused = coreFor(clock).restorePipe(fakeSocket(), { role: "pipe", route, generation: "first", id: 3, admitted: true })
 
   expect("refused" in refused).toBe(true)
   if ("refused" in refused) {
@@ -667,14 +654,14 @@ test("a restored pipe whose id is taken or not yet issued is refused", () => {
   const core = coreFor(clock)
   const route = "c".repeat(26)
   const endpointSocket = fakeSocket()
-  const session = core.restoreEndpoint(endpointSocket, route, { phase: "claimed", nextPipeId: 3, heardAt: 0 })
+  const session = core.restoreEndpoint(endpointSocket, { role: "endpoint", route, phase: "claimed", generation: "first", nextPipeId: 3, heardAt: 0 })
 
   const socketA = fakeSocket()
-  const free = core.restorePipe(socketA, route, 1, true)
+  const free = core.restorePipe(socketA, { role: "pipe", route, generation: "first", id: 1, admitted: true })
   expect("refused" in free).toBe(false)
   if ("refused" in free) throw new Error("the free pipe was refused")
 
-  const stolen = core.restorePipe(fakeSocket(), route, 1, true)
+  const stolen = core.restorePipe(fakeSocket(), { role: "pipe", route, generation: "first", id: 1, admitted: true })
   expect("refused" in stolen).toBe(true)
   if ("refused" in stolen) {
     expect(stolen.refused).toBe(ROUTE_ENDPOINT_AWAY_CODE)
@@ -686,7 +673,7 @@ test("a restored pipe whose id is taken or not yet issued is refused", () => {
   expect(socketA.sent.at(-1)).toEqual(payload)
 
   for (const id of [3, 7]) {
-    const notYet = core.restorePipe(fakeSocket(), route, id, true)
+    const notYet = core.restorePipe(fakeSocket(), { role: "pipe", route, generation: "first", id, admitted: true })
     expect("refused" in notYet).toBe(true)
     if ("refused" in notYet) {
       expect(notYet.refused).toBe(ROUTE_ENDPOINT_AWAY_CODE)
@@ -814,9 +801,9 @@ test("over the Bun relay, a real endpoint and phone exchange bytes through /r/",
 const routeRelayOptions = () => ({
   hostname: "127.0.0.1",
   port: 0,
-  now: realClock.now,
-  timers: realClock,
+  clock: realClock,
   random: (count: number) => crypto.getRandomValues(new Uint8Array(count)),
+  subtle,
   build: "test",
   publicUrl: null,
   wait: Bun.sleep,
@@ -925,15 +912,177 @@ test("an endpoint restored after a nap keeps the silence it had before it, so a 
 
   const woken = testClock({ startsAt: 10_000 + ROUTE_PONG_GRACE_MS + 1 })
   const restored = coreFor(woken)
-  restored.restoreEndpoint(endpoint.socket, route, { phase: "claimed", nextPipeId: heard.nextPipeId, heardAt: heard.heardAt })
+  restored.restoreEndpoint(endpoint.socket, heard)
   restored.sweep()
   expect(endpoint.socket.closes.map((close) => close.code)).toEqual([4408])
   expect(restored.liveRoutes()).toEqual([])
 
   const fresh = fakeSocket()
   const kept = coreFor(testClock({ startsAt: 10_000 + ROUTE_PONG_GRACE_MS - 1 }))
-  kept.restoreEndpoint(fresh, route, { phase: "claimed", nextPipeId: 1, heardAt: 10_000 })
+  kept.restoreEndpoint(fresh, { ...heard, nextPipeId: 1, heardAt: 10_000 })
   kept.sweep()
   expect(fresh.closes).toEqual([])
   expect(kept.liveRoutes()).toEqual([route])
+})
+
+test("a route's waiting pipes share one budget toward the endpoint: one large first frame passes, a second pipe past the budget is dropped", async () => {
+  const core = coreFor(testClock({ startsAt: 0 }))
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const endpoint = await openEndpoint(core, route, machine)
+
+  const first = fakeSocket()
+  const firstPipe = core.pipeOpened(first, route)
+  if ("refused" in firstPipe) throw new Error("the first pipe was refused")
+  const firstId = lastPipeOpenId(endpoint.socket)
+  firstPipe.bytes(new Uint8Array(SEALED_FRAME_PAYLOAD_BOUND))
+  expect(first.closes).toEqual([])
+
+  const second = fakeSocket()
+  const secondPipe = core.pipeOpened(second, route)
+  if ("refused" in secondPipe) throw new Error("the second pipe was refused")
+  const secondId = lastPipeOpenId(endpoint.socket)
+  secondPipe.bytes(new Uint8Array(ROUTE_UNADMITTED_BYTES_BOUND - SEALED_FRAME_PAYLOAD_BOUND + 1))
+  expect(second.closes.map((close) => close.code)).toEqual([ROUTE_PIPE_BACKLOG_CODE])
+  expect(controls(endpoint.socket).at(-1)).toEqual({
+    t: "pipe-close",
+    id: secondId,
+    code: 1000,
+    reason: "the route's waiting pipes carry too much",
+  })
+  expect(first.closes).toEqual([])
+
+  await endpoint.session.text(encodeRouteControl({ t: "pipe-admitted", id: firstId }))
+  const third = fakeSocket()
+  const thirdPipe = core.pipeOpened(third, route)
+  if ("refused" in thirdPipe) throw new Error("the third pipe was refused")
+  thirdPipe.bytes(new Uint8Array(SEALED_FRAME_PAYLOAD_BOUND))
+  expect(third.closes).toEqual([])
+})
+
+test("an endpoint's pipe-close reaches the phone with a code and reason a WebSocket can carry", async () => {
+  const core = coreFor(testClock({ startsAt: 0 }))
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const endpoint = await openEndpoint(core, route, machine)
+  const phone = fakeSocket()
+  core.pipeOpened(phone, route)
+  const id = lastPipeOpenId(endpoint.socket)
+
+  await endpoint.session.text(encodeRouteControl({ t: "pipe-close", id, code: 1005, reason: "é".repeat(100) }))
+
+  expect(phone.closes).toEqual([{ code: 1000, reason: "é".repeat(61) }])
+})
+
+test("a pipe whose close fails stays held, so the phone leaving still reaches the endpoint", async () => {
+  const core = coreFor(testClock({ startsAt: 0 }))
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const endpoint = await openEndpoint(core, route, machine)
+  const stubborn: RouteSocket = {
+    send: () => {},
+    close: () => {
+      throw new Error("the socket is gone")
+    },
+    ping: () => {},
+  }
+  const pipe = core.pipeOpened(stubborn, route)
+  if ("refused" in pipe) throw new Error("the pipe was refused")
+  const id = lastPipeOpenId(endpoint.socket)
+
+  await endpoint.session.text(encodeRouteControl({ t: "pipe-close", id, code: 4000, reason: "done" }))
+  pipe.closed()
+
+  expect(controls(endpoint.socket).at(-1)).toEqual({ t: "pipe-close", id, code: 1000, reason: "the phone left" })
+})
+
+test("a socket the relay lets go is remembered as retired before it is closed", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const remembered: RememberedFact[] = []
+  const core = factsCore(clock, remembered)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const factsAtClose: Array<RouteSocketFacts | undefined> = []
+  const watched = (): FakeSocket => {
+    const socket = fakeSocket()
+    const close = socket.close
+    socket.close = (code, reason) => {
+      factsAtClose.push(lastFactFor(remembered, socket))
+      close(code, reason)
+    }
+    return socket
+  }
+
+  const replacedSocket = watched()
+  const replaced = core.endpointOpened(replacedSocket, route, { origin: RELAY_ORIGIN, host: RELAY_HOST })
+  await replaced.text(await claimText(machine, route, challengeNonce(replacedSocket)))
+  const phone = watched()
+  core.pipeOpened(phone, route)
+  await openEndpoint(core, route, machine)
+
+  expect(replacedSocket.closes.map((close) => close.code)).toEqual([ROUTE_REPLACED_CODE])
+  expect(phone.closes.map((close) => close.code)).toEqual([ROUTE_ENDPOINT_AWAY_CODE])
+  expect(factsAtClose).toEqual([{ role: "retired" }, { role: "retired" }])
+})
+
+test("a restored pipe from an earlier claim of its route is refused", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const remembered: RememberedFact[] = []
+  const core = factsCore(clock, remembered)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const earlier = await openEndpoint(core, route, machine)
+  const phone = fakeSocket()
+  core.pipeOpened(phone, route)
+  const earlierPipe = lastFactFor(remembered, phone)
+  if (earlierPipe === undefined || earlierPipe.role !== "pipe") throw new Error("no pipe fact was remembered")
+  const later = await openEndpoint(core, route, machine)
+  core.pipeOpened(fakeSocket(), route)
+  const laterFacts = lastFactFor(remembered, later.socket)
+  if (laterFacts === undefined || laterFacts.role !== "endpoint") throw new Error("no endpoint fact was remembered")
+  expect(lastFactFor(remembered, earlier.socket)).toEqual({ role: "retired" })
+
+  const woken = coreFor(testClock({ startsAt: 0 }))
+  woken.restoreEndpoint(later.socket, laterFacts)
+  const refused = woken.restorePipe(fakeSocket(), earlierPipe)
+
+  expect(refused).toEqual({ refused: ROUTE_ENDPOINT_AWAY_CODE, reason: "that pipe is not this route's" })
+})
+
+test("the core sweeps on its own clock: a silent endpoint is let go with no adapter loop", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const endpoint = await openEndpoint(core, route, machine)
+
+  await clock.advance(ROUTE_PONG_GRACE_MS + ROUTE_PING_INTERVAL_MS)
+
+  expect(endpoint.socket.pinged()).toBeGreaterThan(0)
+  expect(endpoint.socket.closes.map((close) => close.code)).toEqual([4408])
+  expect(core.liveRoutes()).toEqual([])
+  expect(clock.armed()).toBe(0)
+})
+
+test("a challenged endpoint the Bun relay restores claims and says hello at the address it was first dialled at", async () => {
+  const facts: RouteSocketFacts[] = []
+  const source = recordingCore(testClock({ startsAt: 0 }), facts)
+  const key = await mintRelayKey(subtle)
+  const route = await routeOfKey(key)
+  const dialled = new Request(`http://10.0.0.5:7430/r/${route}/endpoint`, {
+    headers: { host: "relay-b.example", "x-forwarded-proto": "https", "x-forwarded-host": "relay-b.example" },
+  })
+  const socket = fakeSocket()
+  source.endpointOpened(socket, route, endpointAddressOf(dialled, null))
+  const challenged = facts[0]
+  if (challenged === undefined || challenged.role !== "endpoint" || challenged.phase !== "challenged") {
+    throw new Error("no challenged endpoint fact was recorded")
+  }
+
+  const restored = coreFor(testClock({ startsAt: 0 }))
+  const session = restored.restoreEndpoint(socket, challenged)
+  await session.text(await claimTextFor(key, "relay-b.example", route, challenged.nonce))
+
+  expect(controls(socket).at(-1)).toMatchObject({ t: "hello", origin: "https://relay-b.example", base: `/r/${route}` })
+  expect(restored.liveRoutes()).toEqual([route])
 })

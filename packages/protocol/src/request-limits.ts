@@ -16,6 +16,7 @@ export const requestBodyBound = (method: string, path: string): number => {
 }
 
 export const REQUEST_FRAME_BOUND = Math.ceil(MACHINE_UPLOAD_REQUEST_BODY_BOUND / 3) * 4 + REQUEST_BODY_BOUND + 1
+export const SEALED_FRAME_PAYLOAD_BOUND = REQUEST_FRAME_BOUND + 16 + 4
 
 export const UPLOAD_DEADLINE_FLOOR_MS = 60_000
 export const UPLOAD_DEADLINE_MS_PER_MIB = 2_000

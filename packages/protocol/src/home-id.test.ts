@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
-import { HOME_ID_PATTERN } from "./frames"
-import { isHomeId, mintInstallationId } from "./home-id"
+import { HOME_ID_PATTERN, isHomeId, mintInstallationId } from "./home-id"
 
 const filled = (byte: number) => (count: number) => new Uint8Array(count).fill(byte)
 

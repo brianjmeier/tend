@@ -11,9 +11,9 @@ export const startRelayProgram = (environment: RelayProgramEnvironment): Relay =
   return startRelay({
     hostname: environment.TEND_RELAY_BIND ?? "0.0.0.0",
     port: Number.isInteger(port) ? port : 7430,
-    now: realClock.now,
-    timers: realClock,
+    clock: realClock,
     random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+    subtle: crypto.subtle,
     build: relayBuildOf(environment.TEND_RELAY_BUILD),
     publicUrl: environment.TEND_RELAY_PUBLIC_URL ?? null,
     wait: Bun.sleep,

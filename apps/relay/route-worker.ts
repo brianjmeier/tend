@@ -1,16 +1,14 @@
 import { DurableObject } from "cloudflare:workers"
 
-import {
-  parseRoutePath,
-  ROUTE_PING_INTERVAL_MS,
-} from "../../packages/protocol/src/route-relay-wire"
-import { AlarmTimers } from "./route-alarm"
 import { messageOf } from "../../packages/protocol/src/errors"
+import { parseRoutePath } from "../../packages/protocol/src/route-relay-wire"
+import { realClock } from "../../packages/protocol/src/timers"
+import { AlarmTimers } from "./route-alarm"
 import {
+  answerRelayHttp,
   createRouteRelayCore,
   hostOfRequest,
   relayBuildOf,
-  routeBrowserGuidance,
   type EndpointSession,
   type PipeSession,
   type RouteEndpointFacts,
@@ -26,14 +24,20 @@ type Env = {
   TEND_RELAY_BUILD?: string
 }
 
+const report = (line: string): void => {
+  console.error(`[tend relay] ${line}`)
+}
+
+const WORKER_HEALTH = { relay: "tend" }
+
 export class TendRouteDoor extends DurableObject<Env> {
   private readonly core: RouteRelayCore
   private readonly timers: AlarmTimers
+  private readonly publicUrl: string
   private readonly sessions = new Map<WebSocket, EndpointSession>()
   private readonly pipes = new Map<WebSocket, PipeSession>()
   private readonly raws = new Map<RouteSocket, WebSocket>()
   private readonly routeSockets = new Map<WebSocket, RouteSocket>()
-  private pingScheduled = false
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -41,38 +45,31 @@ export class TendRouteDoor extends DurableObject<Env> {
     if (publicUrl === undefined) {
       throw new Error("TEND_RELAY_PUBLIC_URL must name this relay's public origin")
     }
-    const now = (): number => Date.now()
-    this.timers = new AlarmTimers(ctx.storage, now, () => { this.core.sweep() }, (error) => {
-      console.error(`[tend relay] the route's alarm could not be scheduled: ${messageOf(error)}`)
+    this.publicUrl = publicUrl
+    this.timers = new AlarmTimers(ctx.storage, realClock.now, () => { this.core.sweep() }, (error) => {
+      report(`the route's alarm could not be scheduled: ${messageOf(error)}`)
     })
     this.core = createRouteRelayCore({
-      now,
-      timers: this.timers,
+      clock: this.timers,
       random: (count) => crypto.getRandomValues(new Uint8Array(count)),
       subtle: crypto.subtle,
       build: relayBuildOf(env.TEND_RELAY_BUILD),
-      origin: () => publicUrl,
-      claimHost: hostOfRequest,
       remember: (socket, facts) => {
         this.remembered(socket, facts)
       },
-      report: (line) => {
-        console.error(`[tend relay] ${line}`)
-      },
+      report,
     })
     this.restore(ctx)
-    this.schedulePing()
   }
 
   private remembered(socket: RouteSocket, facts: RouteSocketFacts): void {
     const ws = this.raws.get(socket)
-    if (ws !== undefined) {
-      try {
-        ws.serializeAttachment(facts)
-      } catch {
-      }
+    if (ws === undefined) return
+    try {
+      ws.serializeAttachment(facts)
+    } catch (error) {
+      report(`a route socket's ${facts.role} facts could not be kept: ${messageOf(error)}`)
     }
-    if (facts.role === "endpoint") this.schedulePing()
   }
 
   private routeSocket(ws: WebSocket): RouteSocket {
@@ -82,6 +79,8 @@ export class TendRouteDoor extends DurableObject<Env> {
       },
       close: (code, reason) => {
         ws.close(code, reason)
+      },
+      ping: () => {
       },
     }
     this.raws.set(socket, ws)
@@ -101,13 +100,10 @@ export class TendRouteDoor extends DurableObject<Env> {
       }
     }
     for (const held of endpoints) {
-      const state = held.facts.phase === "challenged"
-        ? { phase: "challenged" as const, nonce: held.facts.nonce, deadline: held.facts.deadline, host: held.facts.host }
-        : { phase: "claimed" as const, nextPipeId: held.facts.nextPipeId, heardAt: held.facts.heardAt }
-      this.sessions.set(held.ws, this.core.restoreEndpoint(this.routeSocket(held.ws), held.facts.route, state))
+      this.sessions.set(held.ws, this.core.restoreEndpoint(this.routeSocket(held.ws), held.facts))
     }
     for (const held of pipes) {
-      const session = this.core.restorePipe(this.routeSocket(held.ws), held.facts.route, held.facts.id, held.facts.admitted)
+      const session = this.core.restorePipe(this.routeSocket(held.ws), held.facts)
       if ("refused" in session) {
         held.ws.close(session.refused, session.reason)
       } else {
@@ -116,30 +112,20 @@ export class TendRouteDoor extends DurableObject<Env> {
     }
   }
 
-  private schedulePing(): void {
-    if (this.pingScheduled) return
-    if (this.sessions.size === 0) return
-    this.pingScheduled = true
-    this.timers.setTimeout(() => {
-      this.pingScheduled = false
-      this.schedulePing()
-    }, ROUTE_PING_INTERVAL_MS)
-  }
-
   override async fetch(request: Request): Promise<Response> {
     const place = parseRoutePath(new URL(request.url).pathname)
-    if (place === undefined) return new Response(null, { status: 404 })
-    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
-      if (place.door === "page") return routeBrowserGuidance(request.method)
-      return new Response(null, { status: 426 })
+    if (place === undefined || place.door === "page" || request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+      return answerRelayHttp(request, () => WORKER_HEALTH)
     }
     const pair = new WebSocketPair()
     const server = pair[1]
     this.ctx.acceptWebSocket(server)
     if (place.door === "endpoint") {
-      const session = this.core.endpointOpened(this.routeSocket(server), place.route, request)
+      const session = this.core.endpointOpened(this.routeSocket(server), place.route, {
+        origin: this.publicUrl,
+        host: hostOfRequest(request),
+      })
       this.sessions.set(server, session)
-      this.schedulePing()
     } else {
       const opened = this.core.pipeOpened(this.routeSocket(server), place.route)
       if ("refused" in opened) {
@@ -180,26 +166,22 @@ export class TendRouteDoor extends DurableObject<Env> {
   }
 
   private forget(ws: WebSocket): void {
+    const socket = this.routeSockets.get(ws)
+    if (socket !== undefined) this.raws.delete(socket)
+    this.routeSockets.delete(ws)
     this.pipes.get(ws)?.closed()
     this.pipes.delete(ws)
     this.sessions.get(ws)?.closed()
     this.sessions.delete(ws)
-    const socket = this.routeSockets.get(ws)
-    if (socket !== undefined) this.raws.delete(socket)
-    this.routeSockets.delete(ws)
   }
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url)
-    const place = parseRoutePath(url.pathname)
+    const place = parseRoutePath(new URL(request.url).pathname)
     if (place !== undefined) {
       return env.ROUTES.get(env.ROUTES.idFromName(place.route)).fetch(request)
     }
-    if (url.pathname === "/" || url.pathname === "/health") {
-      return Response.json({ relay: "tend" }, { headers: { "cache-control": "no-store" } })
-    }
-    return new Response(null, { status: 404 })
+    return answerRelayHttp(request, () => WORKER_HEALTH)
   },
 }

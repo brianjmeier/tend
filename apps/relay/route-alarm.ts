@@ -1,4 +1,4 @@
-import type { Timers } from "../../packages/protocol/src/timers"
+import type { Clock } from "../../packages/protocol/src/clock"
 
 export type AlarmStorage = {
   setAlarm(scheduledTime: number): Promise<void>
@@ -7,7 +7,7 @@ export type AlarmStorage = {
 
 type Scheduled = { readonly at: number; run: () => void }
 
-export class AlarmTimers implements Timers {
+export class AlarmTimers implements Clock {
   private nextId = 1
   private readonly scheduled = new Map<number, Scheduled>()
   private arming: Promise<void> = Promise.resolve()
@@ -15,7 +15,7 @@ export class AlarmTimers implements Timers {
 
   constructor(
     private readonly storage: AlarmStorage,
-    private readonly now: () => number,
+    readonly now: () => number,
     private readonly sweep: () => void,
     private readonly report: (error: unknown) => void,
   ) {}
