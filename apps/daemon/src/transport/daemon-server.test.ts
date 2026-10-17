@@ -23,6 +23,7 @@ afterRuntime(() => runtime.dispose())
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { MachineUnavailable } from "../machines/machine-failures"
+import { CapabilitiesUnsettled } from "../../../../packages/protocol/src/station-refusals"
 import { createMachineGrantOwner, MACHINE_GRANT_PATH } from "../machines/machine-device-grants"
 import { mkdir, mkdtemp as createTemporaryDirectory, realpath, writeFile } from "node:fs/promises"
 import { createConnection } from "node:net"
@@ -1887,6 +1888,26 @@ describe("invocation ids", () => {
     expect(second.status).toBe(400)
     expect((await second.json()).error.message).toBe("The PR does not exist.")
     expect(runs).toBe(1)
+  })
+
+  test("a refusal that asks for a retry keeps nothing under its invocation id: the same id runs again and keeps the answer it then gets", async () => {
+    let runs = 0
+    const { socketPath, writer } = await startTestDaemon({
+      "actions.prs.report": async () => {
+        runs += 1
+        if (runs === 1) throw new CapabilitiesUnsettled()
+        return { accepted: true }
+      },
+    })
+    const first = await rpc(socketPath, "actions.prs.report", { invocationId: "inv-unsettled" })
+    expect(first.status).toBe(400)
+    expect((await first.json()).error).toEqual({ code: "capabilities-unsettled", message: new CapabilitiesUnsettled().message })
+    expect(writer.current().invocations[userInvocationKey("inv-unsettled")]).toBeUndefined()
+    const second = await rpc(socketPath, "actions.prs.report", { invocationId: "inv-unsettled" })
+    expect(await second.json()).toEqual({ accepted: true })
+    const third = await rpc(socketPath, "actions.prs.report", { invocationId: "inv-unsettled" })
+    expect(await third.json()).toEqual({ accepted: true })
+    expect(runs).toBe(2)
   })
 
   test("a duplicate arriving mid-run waits for the first answer", async () => {

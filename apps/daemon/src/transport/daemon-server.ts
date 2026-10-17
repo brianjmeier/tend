@@ -9,7 +9,7 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { refusalSentenceOf } from "../../../../packages/protocol/src/refusal-sentence"
-import { CREDENTIAL_CANNOT_REACH, CREDENTIAL_INVALID, isStationRefusal } from "../../../../packages/protocol/src/station-refusals"
+import { type CapabilitiesUnsettled, CREDENTIAL_CANNOT_REACH, CREDENTIAL_INVALID, isStationRefusal } from "../../../../packages/protocol/src/station-refusals"
 import { sessionRefusalCodeOf } from "../../../../packages/protocol/src/session-refusals"
 import { isIdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { wireOfIdentityRevisionMoved } from "../../../../packages/protocol/src/identity-revision-wire"
@@ -133,6 +133,8 @@ export type Procedure = ((
 ) => Promise<unknown>) & { readonly encoding?: "objects" }
 
 export const objectProcedure = (run: Procedure): Procedure => Object.assign(run, { encoding: "objects" as const })
+
+const CAPABILITIES_UNSETTLED: CapabilitiesUnsettled["code"] = "capabilities-unsettled"
 
 export class ProcedureInfrastructureFailure extends Error {}
 
@@ -849,6 +851,9 @@ export const startDaemonServer = async (options: {
     }
   }
 
+  const asksForRetry = (answer: StoredInvocationAnswer): boolean =>
+    answer.outcome === "error" && answer.code === CAPABILITIES_UNSETTLED
+
   const failureNotes = new Map<string, StateReport>()
   const failureNoteOf = (key: string): StateReport => {
     const standing = failureNotes.get(key)
@@ -1096,6 +1101,7 @@ export const startDaemonServer = async (options: {
           admitDiagnostics(),
         ),
       )
+      if (asksForRetry(answer)) return answer
       if (hasRetainAnswer) {
         const current = writer.current()
         if (
