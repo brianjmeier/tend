@@ -768,7 +768,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (session === undefined || pending?.id !== key || claim.sessionId !== session.id || claim.assignmentId === null || pending.report.kind !== "reviewed" || pending.report.assignmentId !== claim.assignmentId || reportRefusalOf(pr, "review", pending.report) !== null)
       throw new Error(`#${n}'s interrupted report does not match a public review assignment.`)
     const assignment = core.read().engine.assignments.find((entry) => entry.id === claim.assignmentId)
-    const admission = admitReport(memory, core.read().engine, "review", session, reportIdentityOf(pending.report))
+    const admission = admitReport(memory, core.read().engine, "review", session, reportIdentityOf(pending.report), pr.gh.head)
     if (assignment?.route !== policyRouteOf(n, "review") || assignment.generation !== generationOf(core.read().engine, assignment.route) || (admission.kind !== "accepted" && admission.kind !== "duplicate"))
       throw new Error(`#${n}'s interrupted report no longer has a current review assignment.`)
     if (pending.report.land) {

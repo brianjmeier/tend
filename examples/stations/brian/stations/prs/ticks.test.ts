@@ -194,7 +194,7 @@ describe("a pressed Fix", () => {
 		expect(started(tend)).toHaveLength(1);
 	});
 
-	test("PR #3580 replayed: a report filed after the station gave up on its quiet turns hears that its assignment was closed and what to do next, not 'stale'", async () => {
+	test("a fixer's report filed after the station gave up on its quiet turns still settles the fix when the head has not moved", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
 		await tend.tick();
@@ -203,7 +203,22 @@ describe("a pressed Fix", () => {
 			await tend.tick();
 		}
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix" });
+		await tend.reports.fix("sess-1", { pr: 3260, assignmentId: briefedAssignment(tend), verdict: "already-fixed" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 3260).plate).not.toBe("needsYou");
+		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("a report naming an assignment the station closed after its program crashed hears that it was closed and what to do next, not 'stale'", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260);
+		await tend.tick();
 		const assignmentId = briefedAssignment(tend);
+		for (let crashes = 1; crashes <= 4; crashes += 1) {
+			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
+			await tend.tick();
+		}
 		const refused = tend.reports.fix("sess-1", { pr: 3260, assignmentId, verdict: "already-fixed" });
 		await expect(refused).rejects.toThrow(`names assignment ${assignmentId}, which the station closed before this report came`);
 		await expect(refused).rejects.toThrow("actions.prs.explain");
@@ -2333,6 +2348,50 @@ describe("self review runs to completion on its own", () => {
 		expect(started(tend)).toHaveLength(1);
 		expect(commented(tend)).toEqual([]);
 		expect(posted(tend)).toEqual([]);
+	});
+
+	const givenUpSelfReview = async (): Promise<{ tend: Tend; assignmentId: string }> => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		const assignmentId = briefedAssignment(tend);
+		for (let ends = 1; ends <= 4; ends += 1) {
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+		}
+		expect((await tend.remembered(9)).failedAt).toBe(headOf(9));
+		return { tend, assignmentId };
+	};
+
+	test("PR #3580 replayed: a self-review the station gave up on after its turns ended without a report lands when its own session files the verdict at the same head", async () => {
+		const { tend, assignmentId } = await givenUpSelfReview();
+		await tend.reports.review("sess-1", { pr: 9, assignmentId, event: "APPROVE", why: "clean and small", simplification: "Kept the smaller parser." });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect((await tend.remembered(9)).kept).toEqual({ head: headOf(9), event: "APPROVE" });
+		expect(toldTo(tend, "author-9").map((event) => event.words.startsWith(`Self-review of PR #9 at head ${headOf(9).slice(0, 7)} landed`))).toEqual([true]);
+		expect(row(tend, 9).plate).not.toBe("needsYou");
+		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("a verdict filed after the station gave up does not bring the review back once the head moved", async () => {
+		const { tend, assignmentId } = await givenUpSelfReview();
+		tend.github(9, { head: PUSHED });
+		await tend.refresh();
+		await expect(tend.reports.review("sess-1", { pr: 9, assignmentId, head: headOf(9), event: "APPROVE", why: "clean and small" })).rejects.toThrow();
+		await tend.tick();
+		expect((await tend.remembered(9)).kept).toBeNull();
+	});
+
+	test("a verdict filed after a person stopped the self-review stays closed", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		const assignmentId = briefedAssignment(tend);
+		await tend.press.stop(9);
+		tend.worker("sess-1", "stopped");
+		await tend.tick();
+		await expect(tend.reports.review("sess-1", { pr: 9, assignmentId, event: "APPROVE", why: "clean and small" })).rejects.toThrow();
+		await tend.tick();
+		expect((await tend.remembered(9)).kept).toBeNull();
 	});
 
 	test("Review on a draft of mine whose self-review gave up starts a new reviewer at the same head", async () => {

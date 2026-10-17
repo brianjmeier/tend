@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import {
-  abandon, begin, complete, continueCredit, decodeLedger, emptyLedger, evaluateObligations, evaluateSnapshot, reopen, rule, wait,
+  abandon, begin, complete, continueCredit, decodeLedger, emptyLedger, evaluateObligations, evaluateSnapshot, reopen, revive, rule, wait,
   type ObligationPolicy,
 } from "./index"
 
@@ -58,7 +58,7 @@ describe("obligation history", () => {
     expect(assigned(first.state, { route: "review", scope: "head-1" }, "b").assignment.route).toBe("review")
     const completed = complete(first.state, { route: where.route, assignmentId: first.assignment.id, scope: where.scope })
     expect(assigned(completed, where, "b").assignment.status).toBe("assigned")
-    const abandoned = abandon(first.state, { route: where.route, assignmentId: first.assignment.id })
+    const abandoned = abandon(first.state, { route: where.route, assignmentId: first.assignment.id, abandonedFor: "closed" })
     expect(assigned(abandoned, where, "a").assignment.status).toBe("assigned")
   })
 
@@ -134,12 +134,12 @@ describe("obligation history", () => {
 
   test("abandon releases frozen IDs without credit and rejects a late completion", () => {
     const first = assigned(emptyLedger(), where, "a")
-    const abandoned = abandon(first.state, { route: "repair", assignmentId: first.assignment.id })
+    const abandoned = abandon(first.state, { route: "repair", assignmentId: first.assignment.id, abandonedFor: "closed" })
     expect(abandoned.assignments[0]!.status).toBe("abandoned")
     expect(abandoned.assignments[0]!.ids).toEqual(["a"])
     expect(abandoned.receipts).toEqual([])
     expect(read(abandoned, where, "a").outstanding.map((entry) => entry.id)).toEqual(["a"])
-    expect(abandon(abandoned, { route: "repair", assignmentId: first.assignment.id })).toBe(abandoned)
+    expect(abandon(abandoned, { route: "repair", assignmentId: first.assignment.id, abandonedFor: "closed" })).toBe(abandoned)
     expect(complete(abandoned, { route: "repair", assignmentId: first.assignment.id, scope: where.scope })).toBe(abandoned)
     const next = assigned(abandoned, where, "a")
     expect(next.assignment.id).not.toBe(first.assignment.id)
@@ -152,12 +152,35 @@ describe("obligation history", () => {
     expect(() => decodeLedger({ ...abandoned, receipts: [{ route: "repair", generation: 0, scope: where.scope, id: "a", assignmentId: first.assignment.id }] })).toThrow()
   })
 
+  test("only an assignment the station gave up on comes back, and only while nothing stands in its place", () => {
+    const first = assigned(emptyLedger(), where, "a")
+    const givenUp = abandon(first.state, { route: "repair", assignmentId: first.assignment.id, abandonedFor: "given-up" })
+    const revived = revive(givenUp, { route: "repair", assignmentId: first.assignment.id })
+    expect(revived.assignments[0]).toMatchObject({ status: "assigned", abandonedFor: null })
+    const closed = abandon(first.state, { route: "repair", assignmentId: first.assignment.id, abandonedFor: "closed" })
+    expect(revive(closed, { route: "repair", assignmentId: first.assignment.id })).toBe(closed)
+    const replaced = assigned(givenUp, where, "a").state
+    expect(revive(replaced, { route: "repair", assignmentId: first.assignment.id })).toBe(replaced)
+    const reopened = reopen(givenUp, "repair")
+    expect(revive(reopened, { route: "repair", assignmentId: first.assignment.id })).toBe(reopened)
+  })
+
+  test("a ledger written before abandonments carried their cause reads each abandonment as closed", () => {
+    const first = assigned(emptyLedger(), where, "a")
+    const givenUp = abandon(first.state, { route: "repair", assignmentId: first.assignment.id, abandonedFor: "given-up" })
+    expect(decodeLedger(JSON.parse(JSON.stringify(givenUp))).assignments[0]!.abandonedFor).toBe("given-up")
+    const { abandonedFor: _, ...older } = givenUp.assignments[0]!
+    expect(decodeLedger({ ...givenUp, assignments: [older] }).assignments[0]!.abandonedFor).toBe("closed")
+    expect(() => decodeLedger({ ...givenUp, assignments: [{ ...older, abandonedFor: "maybe" }] })).toThrow()
+    expect(() => decodeLedger({ ...first.state, assignments: [{ ...first.state.assignments[0], abandonedFor: "given-up" }] })).toThrow()
+  })
+
   test("a completed or wrong-route assignment cannot be abandoned", () => {
     const first = assigned(emptyLedger(), where, "a")
-    expect(abandon(first.state, { route: "review", assignmentId: first.assignment.id })).toBe(first.state)
-    expect(abandon(first.state, { route: "repair", assignmentId: "unknown" })).toBe(first.state)
+    expect(abandon(first.state, { route: "review", assignmentId: first.assignment.id, abandonedFor: "closed" })).toBe(first.state)
+    expect(abandon(first.state, { route: "repair", assignmentId: "unknown", abandonedFor: "closed" })).toBe(first.state)
     const completed = complete(first.state, { route: "repair", assignmentId: first.assignment.id, scope: where.scope })
-    expect(abandon(completed, { route: "repair", assignmentId: first.assignment.id })).toBe(completed)
+    expect(abandon(completed, { route: "repair", assignmentId: first.assignment.id, abandonedFor: "closed" })).toBe(completed)
     expect(read(completed, where, "a").satisfied.map((entry) => entry.id)).toEqual(["a"])
   })
 

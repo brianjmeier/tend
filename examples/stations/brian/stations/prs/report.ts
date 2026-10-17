@@ -52,7 +52,7 @@ const staleWhy = (pr: number, id: string, staleness: Staleness): string => {
 	if (staleness.why === "replaced") return `names assignment ${id}, and this session now works on assignment ${staleness.by}: file under ${staleness.by} only the work its brief asks for`;
 	if (staleness.why === "reopened") return `names assignment ${id}, and its lane has reopened since: that work is owed again under a new assignment a new brief names; ${explainOf(pr)}`;
 	if (staleness.why === "not-held") return `names assignment ${id} as a continuation, and nothing is held for one: file it without \`phase: "continuation"\`; ${explainOf(pr)}`;
-	return `names assignment ${id}, which the station closed before this report came: a person stopped it, the pull request moved on, or its turns ended without a report until the station gave up. Nothing filed under it reaches the board; ${explainOf(pr)}, and a person's press on that row starts a fresh assignment that a new brief names`;
+	return `names assignment ${id}, which the station closed before this report came: a person stopped it, the pull request moved on, or its program kept failing until the station gave up. Nothing filed under it reaches the board; ${explainOf(pr)}, and a person's press on that row starts a fresh assignment that a new brief names`;
 };
 export const admissionRefusal = (pr: number, admission: RefusedAdmission): { why: string; marksPr: boolean } => {
 	if (admission.kind === "stale") return { why: staleWhy(pr, admission.assignmentId, admission.staleness), marksPr: false };

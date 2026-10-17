@@ -1,4 +1,4 @@
-import { abandon, begin, complete, continueCredit, generationOf, mintedIds, type Assignment, type Ledger, type Location, type ObligationId } from "../rules-engine"
+import { abandon, begin, complete, continueCredit, generationOf, mintedIds, revive, type Abandonment, type Assignment, type Ledger, type Location, type ObligationId } from "../rules-engine"
 import type { ExecutionBinding, Memory, Outcome, Session } from "./memory"
 
 export type Execution = { kind: "identity" } | { kind: "assignment"; assignment: Assignment }
@@ -31,7 +31,10 @@ export type Admission =
   | { kind: "unknown" }
   | { kind: "stale"; assignmentId: string; staleness: Staleness }
 
-export const admitReport = <D, L extends string, C extends string>(memory: Memory<D, L, C>, engine: Ledger, lane: L, session: Session, identity: ReportIdentity): Admission => {
+const isRevivable = (assignment: Assignment, engine: Ledger, phase: ExecutionBinding["phase"] | null, scopeNow: string): boolean =>
+  assignment.abandonedFor === "given-up" && phase === "running" && assignment.scope === scopeNow && assignment.generation === generationOf(engine, assignment.route)
+
+export const admitReport = <D, L extends string, C extends string>(memory: Memory<D, L, C>, engine: Ledger, lane: L, session: Session, identity: ReportIdentity, scopeNow: string): Admission => {
   const binding = memory.bindings[lane]
   const held = memory.heldBindings[lane]
   if (identity.kind === "assigned") {
@@ -42,6 +45,7 @@ export const admitReport = <D, L extends string, C extends string>(memory: Memor
     const phase = current ? binding.phase : continuation ? held.phase : null
     const replacement = binding !== undefined && binding.sessionId === session.id && binding.assignmentId !== assignment.id ? binding.assignmentId : null
     const stale = (staleness: Staleness): Admission => ({ kind: "stale", assignmentId: assignment.id, staleness: replacement === null ? staleness : { why: "replaced", by: replacement } })
+    if (assignment.status === "abandoned" && current && isRevivable(assignment, engine, phase, scopeNow)) return { kind: "accepted", assignment }
     if (assignment.status === "abandoned") return stale(phase === "completed" ? { why: "settled" } : { why: "closed" })
     if (assignment.status === "completed" && (phase === null || phase === "completed")) return { kind: "duplicate" }
     if (assignment.generation !== generationOf(engine, assignment.route)) return stale({ why: "reopened" })
@@ -62,7 +66,8 @@ export const captureAssignment = (engine: Ledger, location: Location & { ids: re
 export const bindExecution = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, assignment: Assignment, session: Session, phase: ExecutionBinding["phase"] = "running"): Memory<D, L, C> =>
   ({ ...memory, bindings: { ...memory.bindings, [lane]: { sessionId: session.id, assignmentId: assignment.id, phase } } })
 
-export const abandonAssignment = (engine: Ledger, assignment: Assignment): Ledger => abandon(engine, { route: assignment.route, assignmentId: assignment.id })
+export const abandonAssignment = (engine: Ledger, assignment: Assignment, abandonedFor: Abandonment): Ledger => abandon(engine, { route: assignment.route, assignmentId: assignment.id, abandonedFor })
+export const reviveAssignment = (engine: Ledger, assignment: Assignment): Ledger => revive(engine, { route: assignment.route, assignmentId: assignment.id })
 export const creditAssignment = (engine: Ledger, assignment: Assignment, scope: string): Ledger => complete(engine, { route: assignment.route, assignmentId: assignment.id, scope })
 export const creditOrContinue = (engine: Ledger, assignment: Assignment, scope: string): Ledger =>
   assignment.status === "completed" ? continueCredit(engine, { route: assignment.route, assignmentId: assignment.id, scope }) : creditAssignment(engine, assignment, scope)

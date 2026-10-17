@@ -30,7 +30,9 @@ export type Assignment = {
   readonly ids: readonly string[]
   readonly status: "assigned" | "completed" | "abandoned"
   readonly completionScope: string | null
+  readonly abandonedFor: Abandonment | null
 }
+export type Abandonment = "given-up" | "closed"
 export type Receipt = { readonly route: string; readonly generation: number; readonly scope: string; readonly id: string; readonly assignmentId: string }
 export type Ledger = {
   readonly version: 1
@@ -107,7 +109,7 @@ export const begin = (state: Ledger, input: Location & { ids: readonly string[] 
   if (standing !== undefined) throw new Error(`Assignment ${standing.id} already stands at ${input.route} for ${input.scope}`)
   const assignment: Assignment = {
     id: String(state.nextAssignment), route: input.route, generation, scope: input.scope,
-    ids: [...input.ids], status: "assigned", completionScope: null,
+    ids: [...input.ids], status: "assigned", completionScope: null, abandonedFor: null,
   }
   return { assignment, state: { ...state, nextAssignment: state.nextAssignment + 1, assignments: [...state.assignments, assignment] } }
 }
@@ -124,11 +126,19 @@ export const complete = (state: Ledger, input: { route: string; assignmentId: st
   }
 }
 
-export const abandon = (state: Ledger, input: { route: string; assignmentId: string }): Ledger => {
+export const abandon = (state: Ledger, input: { route: string; assignmentId: string; abandonedFor: Abandonment }): Ledger => {
   const assignment = state.assignments.find((entry) => entry.id === input.assignmentId)
   if (assignment === undefined || assignment.route !== input.route || assignment.status !== "assigned") return state
-  const abandoned: Assignment = { ...assignment, status: "abandoned" }
+  const abandoned: Assignment = { ...assignment, status: "abandoned", abandonedFor: input.abandonedFor }
   return { ...state, assignments: state.assignments.map((entry) => entry.id === assignment.id ? abandoned : entry) }
+}
+
+export const revive = (state: Ledger, input: { route: string; assignmentId: string }): Ledger => {
+  const assignment = state.assignments.find((entry) => entry.id === input.assignmentId)
+  if (assignment === undefined || assignment.route !== input.route || assignment.abandonedFor !== "given-up" || assignment.generation !== generationOf(state, input.route)) return state
+  if (state.assignments.some((entry) => entry.route === assignment.route && entry.scope === assignment.scope && entry.generation === assignment.generation && entry.status === "assigned")) return state
+  const revived: Assignment = { ...assignment, status: "assigned", abandonedFor: null }
+  return { ...state, assignments: state.assignments.map((entry) => entry.id === assignment.id ? revived : entry) }
 }
 
 export const continueCredit = (state: Ledger, input: { route: string; assignmentId: string; scope: string }): Ledger => {
@@ -153,6 +163,12 @@ const record = (value: unknown): value is Record<string, unknown> => typeof valu
 const id = (value: unknown): value is string => typeof value === "string" && value.length > 0
 const count = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const invalid = (): never => { throw new Error("Invalid rules engine ledger") }
+const abandonmentOf = (status: Assignment["status"], recorded: unknown): Abandonment | null => {
+  if (status !== "abandoned") return recorded === undefined || recorded === null ? null : invalid()
+  if (recorded === undefined || recorded === "closed") return "closed"
+  if (recorded === "given-up") return "given-up"
+  return invalid()
+}
 
 export const decodeLedger = (value: unknown): Ledger => {
   if (!record(value)) throw new Error("Invalid rules engine ledger")
@@ -167,7 +183,8 @@ export const decodeLedger = (value: unknown): Ledger => {
   const known = new Map<string, Assignment>()
   for (const item of value.assignments) {
     if (!record(item) || !id(item.id) || !/^[1-9]\d*$/.test(item.id) || !Number.isSafeInteger(Number(item.id)) || Number(item.id) >= value.nextAssignment || known.has(item.id) || !id(item.route) || !count(item.generation) || !id(item.scope) || !Array.isArray(item.ids) || item.ids.length === 0 || !item.ids.every(id) || new Set(item.ids).size !== item.ids.length || (item.status !== "assigned" && item.status !== "completed" && item.status !== "abandoned") || (item.status === "completed" ? !id(item.completionScope) : item.completionScope !== null) || item.generation > (Object.hasOwn(generations, item.route) ? generations[item.route]! : 0)) invalid()
-    const assignment: Assignment = { id: item.id, route: item.route, generation: item.generation, scope: item.scope, ids: [...item.ids], status: item.status, completionScope: item.completionScope }
+    const abandonedFor = abandonmentOf(item.status, item.abandonedFor)
+    const assignment: Assignment = { id: item.id, route: item.route, generation: item.generation, scope: item.scope, ids: [...item.ids], status: item.status, completionScope: item.completionScope, abandonedFor }
     assignments.push(assignment)
     known.set(assignment.id, assignment)
   }

@@ -1,6 +1,6 @@
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
-import { abandonAssignment, admitReport, bindExecution, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
+import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
 import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, heardBy, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
@@ -121,8 +121,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
   const reportOfSession = (sessionId: string, report: R) => {
     const owner = sessionOwnerOf(sessionId)
-    if (owner === null) return { kind: "unknown" as const }
-    const admission: Admission = spec.accounting.kind === "obligations" ? admitReport(memoryOf(owner.key), state.engine, owner.lane, owner.session, spec.accounting.reportIdentity(report)) : { kind: "accepted", assignment: null }
+    const subject = owner === null ? undefined : subjectOf(owner.key)
+    if (owner === null || subject === undefined) return { kind: "unknown" as const }
+    const admission: Admission = spec.accounting.kind === "obligations" ? admitReport(memoryOf(owner.key), state.engine, owner.lane, owner.session, spec.accounting.reportIdentity(report), source.stampOf(subject)) : { kind: "accepted", assignment: null }
     return { kind: "owner" as const, ...owner, admission }
   }
   const withMemory = (subject: S, memory: Memory<D, L, C>): S => ({ ...subject, memory })
@@ -137,7 +138,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     for (const [lane, held] of Object.entries(memory.heldBindings) as [L, HeldBinding][]) {
       const assignment = nextEngine.assignments.find((entry) => entry.id === held.assignmentId && entry.route === route)
       if (assignment === undefined) continue
-      if (assignment.status === "assigned") nextEngine = abandonAssignment(nextEngine, assignment)
+      if (assignment.status === "assigned") nextEngine = abandonAssignment(nextEngine, assignment, "closed")
       const landing = nextMemory.landing?.by === lane && nextMemory.landing.land === false ? null : nextMemory.landing
       nextMemory = { ...nextMemory, heldBindings: without(nextMemory.heldBindings, lane), landing }
     }
@@ -202,7 +203,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         for (const held of Object.values(previous.heldBindings) as HeldBinding[]) {
           if (held === undefined) continue
           const standing = engine.assignments.find((entry) => entry.id === held.assignmentId && entry.status === "assigned")
-          if (standing !== undefined) engine = abandonAssignment(engine, standing)
+          if (standing !== undefined) engine = abandonAssignment(engine, standing, "closed")
         }
       }
       if (outcome.kind === "failed") {
@@ -211,7 +212,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         const failed = engine.assignments.find((entry) => entry.id === assignmentId && entry.status === "assigned")
         const held = previous.heldBindings[lane]?.assignmentId === assignmentId || (binding !== undefined && binding.assignmentId === assignmentId && (binding.phase === "ready" || binding.phase === "drafted"))
         if (failed !== undefined && !held && (hasGivenUp(memory, outcome.stamp) || outcome.session === null)) {
-          engine = abandonAssignment(engine, failed)
+          const isQuietGiveUp = outcome.session !== null && outcome.why === NOTHING_CHANGED && hasGivenUp(memory, outcome.stamp)
+          engine = abandonAssignment(engine, failed, isQuietGiveUp ? "given-up" : "closed")
           if (memory.reserved[lane] === assignmentId) memory = { ...memory, reserved: without(memory.reserved, lane) }
         } else if (failed !== undefined && !held) {
           memory = { ...memory, reserved: { ...memory.reserved, [lane]: failed.id } }
@@ -226,7 +228,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         const landedOther = decision.kind === "complete" && outcome.kind === "handled" && outcome.landing !== undefined
         if (previousHeld !== undefined && previousHeld.assignmentId !== assignment.id && (newHold || landedOther)) {
           const superseded = engine.assignments.find((entry) => entry.id === previousHeld.assignmentId && entry.status === "assigned")
-          if (superseded !== undefined) engine = abandonAssignment(engine, superseded)
+          if (superseded !== undefined) engine = abandonAssignment(engine, superseded, "closed")
           memory = { ...memory, heldBindings: without(memory.heldBindings, lane) }
         }
         if (decision.kind === "reopen") {
@@ -373,6 +375,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     return pace.restingUntil(io.now())
   }
 
+  const revivedIfGivenUp = async (assignment: Assignment): Promise<Assignment> => {
+    if (assignment.status !== "abandoned") return assignment
+    await commit((current) => ({ next: { ...current, engine: reviveAssignment(current.engine, assignment) }, result: undefined }))
+    return standingAssignment(state.engine, assignment.id) ?? assignment
+  }
+
   const settleReport = async (key: K, lane: L, session: Session, report: R, envelopeId: string | null): Promise<boolean> => {
     const ackOnly = Symbol("report-ack-only")
     const outcome = await exclusive(key, async () => {
@@ -391,9 +399,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       if (spec.accounting.kind === "obligations") {
         const selection = spec.accounting.assignment(standing, lane, state.engine, "work")
         if (selection === null || !("kind" in selection) || selection.kind !== "identity") {
-          const admission = admitReport(memoryOf(key), state.engine, lane, session, spec.accounting.reportIdentity(report))
+          const admission = admitReport(memoryOf(key), state.engine, lane, session, spec.accounting.reportIdentity(report), source.stampOf(standing))
           if (admission.kind !== "accepted") return null
-          assignment = admission.assignment
+          assignment = admission.assignment === null ? null : await revivedIfGivenUp(admission.assignment)
           if (assignment !== null) execution = { kind: "assignment", assignment }
         }
       }
@@ -534,7 +542,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const standing = current.engine.assignments.find((entry) => entry.id === assignmentId && entry.status === "assigned")
     const rested = endedTurn(memory, lane, session)
     if (standing === undefined || isHeld) return { next: withSubjectMemory(current, key, rested), result: undefined }
-    return { next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, standing) }, key, { ...rested, reserved: without(rested.reserved, lane) }), result: undefined }
+    return { next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, standing, "closed") }, key, { ...rested, reserved: without(rested.reserved, lane) }), result: undefined }
   })
   const settleQuits = async () => {
     const quit = stoppedNow
@@ -570,7 +578,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const memory = memoryIn(current, key)
       const reserved = current.engine.assignments.find((entry) => entry.id === memory.reserved[lane] && entry.status === "assigned")
       if (reserved === undefined) return { next: current, result: undefined }
-      return { next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, reserved) }, key, { ...memory, reserved: without(memory.reserved, lane) }), result: undefined }
+      return { next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, reserved, "closed") }, key, { ...memory, reserved: without(memory.reserved, lane) }), result: undefined }
     })
   })
   const reapStalled = async () => {
@@ -599,7 +607,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const assignmentId = standing.reserved[lane.name]
       const pending = engine.assignments.find((entry) => entry.id === assignmentId && entry.status === "assigned")
       if (pending !== undefined) {
-        engine = abandonAssignment(engine, pending)
+        engine = abandonAssignment(engine, pending, "closed")
         memory = { ...memory, reserved: without(memory.reserved, lane.name) }
       }
       return { next: withSubjectMemory({ ...current, engine }, key, memory), result: undefined }
@@ -740,7 +748,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     let next = memory
     if (claim.created) {
       const assignment = currentAssignment(engine, claim.assignmentId)
-      if (assignment !== undefined) engine = abandonAssignment(engine, assignment)
+      if (assignment !== undefined) engine = abandonAssignment(engine, assignment, "closed")
       if (next.reserved[lane] === claim.assignmentId) next = { ...next, reserved: without(next.reserved, lane) }
     }
     const { [effectKey]: _dropped, ...uncertainEffects } = next.uncertainEffects
@@ -983,7 +991,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         }
         for (const id of abandoned) {
           const assignment = engine.assignments.find((entry) => entry.id === id && entry.status === "assigned")
-          if (assignment !== undefined) engine = abandonAssignment(engine, assignment)
+          if (assignment !== undefined) engine = abandonAssignment(engine, assignment, "closed")
         }
         const stopped = presses.stopped(memory, ownedLanes, keeps)
         const reserved = Object.fromEntries(Object.entries(stopped.reserved).filter(([, id]) => typeof id === "string" && !abandoned.has(id))) as Memory<D, L, C>["reserved"]
