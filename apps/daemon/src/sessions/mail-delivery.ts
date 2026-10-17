@@ -102,7 +102,7 @@ const undelivered = (
 type Batch = { readonly through: number; isSpoken: boolean }
 
 const restsOnFailedStart = (session: SessionRecord): boolean =>
-  !session.alive && session.run?.kind === "conversation" && session.run.rest.kind === "failed-start"
+  session.run?.kind === "conversation" && session.run.rest.kind === "failed-start"
 
 const heldIn = (document: StateDocument, id: string): { readonly stationId: string; readonly session: SessionRecord } | undefined => {
   for (const station of document.stations) {
@@ -150,11 +150,17 @@ export const createMailDelivery = (options: {
   const mine = (session: SessionRecord): boolean =>
     session.machine === machineId
 
+  const mayWake = (session: SessionRecord): boolean => {
+    const failures = failedWakes.get(session.id)
+    if (session.alive || failures === undefined || wakeDue.has(session.id)) return true
+    return failures < MAIL_WAKE_TRIES && !restsOnFailedStart(session)
+  }
+
   const isReadyFor = (stationId: string, session: SessionRecord): boolean => {
     const readiness = port.readinessOf(stationId, session)
     if (readiness.kind === "ready") {
       waitsSaid.delete(session.id)
-      return !restsOnFailedStart(session) || wakeDue.has(session.id)
+      return mayWake(session)
     }
     if (readiness.kind === "booting") return false
     if (waitsSaid.get(session.id) !== readiness.reason) {
@@ -180,6 +186,8 @@ export const createMailDelivery = (options: {
       return
     }
     if (!scope.accepting) return
+    const pending = wakeTimers.get(id)
+    if (pending !== undefined) timers.clearTimeout(pending)
     wakeTimers.set(id, timers.setTimeout(() => {
       wakeTimers.delete(id)
       wakeDue.add(id)
@@ -261,6 +269,7 @@ export const createMailDelivery = (options: {
       wakeDue.delete(id)
       try {
         await port.revive(id)
+        forgetWakes(id)
       } catch (error) {
         refused.set(id, session)
         wakeFailed(id, error)
@@ -313,12 +322,12 @@ export const createMailDelivery = (options: {
         if (isOwed(station.id, session)) schedule(session.id)
       }
     }
-    let departed: string[] | undefined
-    for (const id of handed.keys()) {
-      if (onTheBoard.has(id) || running.has(id)) continue
-      ;(departed ??= []).push(id)
-    }
-    if (departed === undefined) return
+    const known = new Set([
+      ...handed.keys(), ...refused.keys(), ...spokenThrough.keys(), ...unspoken.keys(),
+      ...waitsSaid.keys(), ...failedWakes.keys(), ...wakeTimers.keys(), ...wakeDue,
+    ])
+    const departed = [...known].filter((id) => !onTheBoard.has(id) && !running.has(id))
+    if (departed.length === 0) return
     const shelved = new Set(document.archived.map((entry) => entry.session.id))
     for (const id of departed) {
       if (shelved.has(id)) continue

@@ -324,7 +324,9 @@ switched to another program from its resting history.
   `failed-start` and the reason, and the board row's line reads *Did not
   start: …*. Mail tries the start again after 1, 2, 4, 8 and 15 seconds, then
   stops and waits until someone revives the conversation; a revive that
-  stands clears the reason and the count.
+  stands clears the reason and the count. A failed start mail has not tried
+  yet (after a restart, or after somebody else's revive failed) gets the
+  whole ladder again, from one try.
 - **Hooks and SDK MCP servers registered by a host** (`mcp_message`) are not something Tend
   does; the control requests they would raise are refused and printed, as
   above. Settings-file hooks run inside the program as they do in a terminal.
