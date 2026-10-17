@@ -55,8 +55,13 @@ bin/tend rollback [--yes]                    return this Mac and its remotes to 
   `sessions` read with a token: the daemon serves a credentialed stream
   without drafts.
 - **Replay and patience:** `--invocation-id <id>` supplies the replay key
-  (a wrapper passes its tool-call id); `--deadline <ms>` lets a parked read
-  (`sessions.await`) outlive the flat request bound.
+  (a wrapper passes its tool-call id); `--deadline <ms>` is how long the
+  shell waits for an answer (60 s by default), so a parked read
+  (`sessions.await`) or a slow action can outlive it. Past that patience the
+  daemon keeps working, and the same command with the printed
+  `--invocation-id` waits for the same answer instead of running it again.
+  A refusal that asks for a retry (the session's capabilities did not
+  settle) keeps nothing under its id, so that retry runs afresh.
 - **Diagnostics:** `diagnose` is the one command that does not need a
   daemon. It prints the last lines (default 100) of `daemon.log` beside the
   socket — the file the shell hands the daemon as stderr and the daemon's

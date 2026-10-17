@@ -489,6 +489,38 @@ describe("patience (ledger 189)", () => {
     expect(err.join("")).toContain("inv-slow")
     expect(err.join("")).not.toContain("no daemon")
   })
+
+  test("past its patience a call says how to wait for the same answer: the same command with its invocation id, never 'read the board'", async () => {
+    const err: string[] = []
+    const timers = manualTimers()
+    const asked: unknown[] = []
+    const io: CliIo = {
+      stdout: () => {},
+      stderr: (text) => err.push(text),
+      env: { TEND_SOCKET: "/tmp/test-tend.sock" },
+      startTimer: timers.startTimer,
+      invocationId: () => "inv-slow",
+      now: () => CLI_NOW,
+      fetch: async (input, init) => {
+        const url = new URL(String(input))
+        if (url.pathname === "/v1/health") return Response.json({ status: "ready", buildId: TEND_BUILD_ID })
+        if (url.pathname.endsWith("/tools")) return Response.json(CATALOGUE)
+        asked.push(JSON.parse(String(init?.body ?? "{}")))
+        return new Promise<Response>(() => {})
+      },
+    }
+    const first = runTendCli(["call", "sessions.archive", "id=sess-1"], io)
+    await timers.armed()
+    timers.runOut()
+    expect(await first).toBe(EXIT_STILL_RUNNING)
+    expect(err.join("")).toBe("tend: still running — the daemon is working on sessions.archive after 60s and keeps going; run the same command with --invocation-id inv-slow to wait for its answer (add --deadline <ms> to wait longer)\n")
+
+    const again = runTendCli(["call", "sessions.archive", "id=sess-1", "--invocation-id", "inv-slow"], { ...io, invocationId: () => "inv-other" })
+    await timers.armed()
+    timers.runOut()
+    expect(await again).toBe(EXIT_STILL_RUNNING)
+    expect(asked.map((body) => (body as { invocationId?: unknown }).invocationId)).toEqual(["inv-slow", "inv-slow"])
+  })
 })
 
 describe("the board snapshot off a live stream", () => {

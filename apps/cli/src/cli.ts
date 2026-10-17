@@ -45,8 +45,10 @@ export const STILL_RUNNING_OPENING = "still running — the daemon is working on
 class StillRunning extends Error {
   constructor(name: string, patienceMs: number, invocationId: string | undefined) {
     super(
-      `${STILL_RUNNING_OPENING}${name} after ${Math.round(patienceMs / 1000)}s; ${
-        invocationId === undefined ? "call it again" : `read the board for its answer (invocation ${invocationId})`
+      `${STILL_RUNNING_OPENING}${name} after ${Math.round(patienceMs / 1000)}s${
+        invocationId === undefined
+          ? "; call it again"
+          : ` and keeps going; run the same command with --invocation-id ${invocationId} to wait for its answer (add --deadline <ms> to wait longer)`
       }`,
     )
   }
@@ -84,7 +86,7 @@ export const USAGE = `tend — Tend's daemon from a shell
   --socket <path>        the daemon socket (default: this machine's; TEND_SOCKET overrides)
   --token <token>        speak as a Tend session (default: TEND_SESSION_TOKEN; none = the user)
   --invocation-id <id>   the replay key for a verb or action (default: minted per call)
-  --deadline <ms>        how long a parked read (sessions.await) may wait
+  --deadline <ms>        how long the shell waits for the answer (default 60000)
   k=v pairs are JSON when they parse, strings otherwise.
   Answers are JSON on stdout. Exit 1 = the daemon refused, 2 = no daemon.
 `
