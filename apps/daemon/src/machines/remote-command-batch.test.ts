@@ -128,6 +128,11 @@ describe("a remote command batch", () => {
     expect(records).toEqual([{ verdict: "passed", exitCode: 0, stdout: `${words.join("|")}|` }])
   })
 
+  test("a step whose output is not UTF-8 still answers", async () => {
+    const { records } = await both([step(shell("printf '\\377\\n'"))])
+    expect(records).toEqual([{ verdict: "passed", exitCode: 0, stdout: "�\n" }])
+  })
+
   test("an answer cut short, out of order or claiming another verdict is no answer", () => {
     const steps = [step(["true"]), step(["true"])]
     const answer = (stdout: string): SshCommandResult => ({ exitCode: 0, stdout, stderr: "" })

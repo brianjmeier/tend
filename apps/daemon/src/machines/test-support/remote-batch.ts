@@ -12,13 +12,25 @@ const regexOfGlob = (glob: string): RegExp =>
   new RegExp(`^${glob.replace(/\[[^\]]+\]|[^[]/gu, (part) =>
     part.startsWith("[") ? part : part.replace(/[.*+?^${}()|\\/]/gu, "\\$&"))}$`, "u")
 
-export const isRemoteBatch = (argv: readonly string[]): boolean => argv[3] === REMOTE_BATCH_TAG
+const batchOf = (argv: readonly string[]): readonly string[] | undefined => {
+  const at = argv.indexOf(REMOTE_BATCH_TAG)
+  return at >= 3 && argv[at - 2] === "-c" ? argv.slice(at - 3) : undefined
+}
+
+export const isRemoteBatch = (argv: readonly string[]): boolean => batchOf(argv) !== undefined
+
+export const batchBound = (argv: readonly string[]): readonly string[] => argv.slice(0, argv.indexOf(REMOTE_BATCH_TAG) - 3)
 
 export const answerRemoteBatch = async (
   argv: readonly string[],
   runStep: BatchStepRunner,
 ): Promise<SshCommandResult> => {
-  if (!isRemoteBatch(argv)) throw new Error("not a remote batch")
+  const batch = batchOf(argv)
+  if (batch === undefined) throw new Error("not a remote batch")
+  return answerBatch(batch, runStep)
+}
+
+const answerBatch = async (argv: readonly string[], runStep: BatchStepRunner): Promise<SshCommandResult> => {
   const count = Number(argv[4])
   let cursor = 5
   let previous: "passed" | "refused" | "skipped" = "passed"
@@ -45,7 +57,9 @@ export const answerRemoteBatch = async (
   return { exitCode: 0, stdout: `${stdout}tend-batch-end\n`, stderr: "" }
 }
 
-export const batchSteps = (argv: readonly string[]): readonly (readonly string[])[] => {
+export const batchSteps = (wrapped: readonly string[]): readonly (readonly string[])[] => {
+  const argv = batchOf(wrapped)
+  if (argv === undefined) throw new Error("not a remote batch")
   const count = Number(argv[4])
   const steps: string[][] = []
   let cursor = 5

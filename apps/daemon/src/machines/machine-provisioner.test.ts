@@ -47,7 +47,7 @@ import {
 
 
 import { encodeMachineGrantAuthority } from "./machine-grant-authority"
-import { answerRemoteBatch, batchSteps, isRemoteBatch } from "./test-support/remote-batch"
+import { answerRemoteBatch, batchBound, batchSteps, isRemoteBatch } from "./test-support/remote-batch"
 import { emptyStateDocument } from "../state/state-document"
 import { encodeStateDocumentFile } from "../state/state-document-version"
 import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
@@ -83,6 +83,7 @@ const transactionCommandArgv = (argv: readonly string[]): readonly string[] =>
   argv[3] === "tend-transaction-command" ? argv.slice(10) : argv
 
 const tripOf = (argv: readonly string[]): string => {
+  if (argv[0] === "flock") return "flock"
   if (argv[3] === "tend-user-service-install") return argv[3]
   if (argv.includes("systemctl")) return `systemctl ${argv.find((word) => ["start", "stop", "restart", "show", "daemon-reload", "enable"].includes(word)) ?? "other"}`
   if (argv[1] === "--managed-phone-maintenance-v1") return argv[2]!
@@ -4591,7 +4592,7 @@ test("pending recovery rejects a foreign verifier before returning a preparation
 
 type CutoverStep = "move" | "promote" | "intent" | "unit" | "phone-files" | "phone-route" | "authority" | "start"
 
-const cutoverFixture = (phone: "inert" | "existing", failure?: Readonly<{ at: CutoverStep; as: "refused" | "lost" }>) => {
+const cutoverFixture = (phone: "inert" | "existing" | "foreign", failure?: Readonly<{ at: CutoverStep; as: "refused" | "lost" }>) => {
   const oldDaemonBundle = new TextEncoder().encode("older daemon bundle")
   const phoneProbeBundle = new TextEncoder().encode("export const probe = 1\n")
   const oldDescriptor = describeLinuxArtifact({ runtime: defaultRuntime, runtimeArchive: defaultRuntimeArchive, daemonBundle: oldDaemonBundle })
@@ -4788,7 +4789,11 @@ const cutoverFixture = (phone: "inert" | "existing", failure?: Readonly<{ at: Cu
     readDaemonBundle: async () => defaultDaemonBundle,
     readPhoneProbeBundle: async () => phoneProbeBundle,
     readHomeGrantAuthority: async () => grant,
-    readManagedPhoneEndpoint: async () => (phone === "existing" ? endpoint : undefined),
+    readManagedPhoneEndpoint: async () => ({
+      inert: undefined,
+      existing: endpoint,
+      foreign: { ...endpoint, intent: { ...endpoint.intent, installationId: "z".repeat(26) } },
+    })[phone],
   })
   return {
     fake,
@@ -4809,9 +4814,11 @@ describe("the persistent cut-over between the stop and the candidate's start", (
     const fixture = cutoverFixture(phone)
     const run = fixture.fake.connection.runRemote
     const sentBytes: number[] = []
+    const bounds: (readonly string[])[] = []
     fixture.fake.connection.runRemote = (argv, options) => {
       if (isRemoteBatch(transactionCommandArgv(argv))) {
         sentBytes.push(argv.reduce((bytes, word) => bytes + Buffer.byteLength(word) + 3 + 4 * word.split("'").length, 0))
+        bounds.push(batchBound(transactionCommandArgv(argv)))
       }
       return run(argv, options)
     }
@@ -4827,6 +4834,8 @@ describe("the persistent cut-over between the stop and the candidate's start", (
       "tend-active-move-previous", "tend-active-promote", "tend-active-start-intent-mark", "tend-user-service-install",
       "phone-files", ...(phone === "existing" ? ["existing-phone-route"] : []), "grant-authority", "systemctl start",
     ]])
+    const intentRoot = fixture.fake.batches[0]![2]![4]
+    expect(bounds).toEqual([["flock", "-n", "-o", intentRoot, "timeout", "-k", "10", "240"]])
     expect(fixture.events.filter((event) => event === "probe")).toHaveLength(1)
     expect(fixture.candidateStartedWithProbe()).toBe(true)
     expect(fixture.state()).toEqual(settledCutover)
@@ -4868,12 +4877,51 @@ describe("the persistent cut-over between the stop and the candidate's start", (
     }
     await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
     expect(fixture.events.filter((event) => event !== "probe")).toEqual([...events])
+    const trips = fixture.fake.trips
+    const wait = trips.indexOf("flock")
+    expect(wait).toBeGreaterThan(trips.indexOf("systemctl stop"))
+    expect(trips[wait + 1]).toBe("tend-persistent-active-custody")
     expect(fixture.state()).toMatchObject(runs
       ? { active: "candidate", startIntent: true, service: "candidate", unit: "current", grant: true }
       : { active: "old", startIntent: false, service: "old", unit: "before-station-rename-v1", grant: false })
 
     await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
     expect(fixture.state()).toEqual(settledCutover)
+  })
+
+  test("a lost answer whose batch cannot be proved to have exited rolls nothing back, and the next deploy settles", async () => {
+    const fixture = cutoverFixture("existing")
+    const run = fixture.fake.connection.runRemote
+    let lose = true
+    fixture.fake.connection.runRemote = async (argv, options) => {
+      const command = transactionCommandArgv(argv)
+      if (!lose) return run(argv, options)
+      if (isRemoteBatch(command)) throw new Error("the answer was lost")
+      if (command[0] === "flock") return result(1)
+      return run(argv, options)
+    }
+    await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+    lose = false
+    expect(fixture.events.filter((event) => event !== "probe")).toEqual(["stop"])
+    expect(fixture.state()).toMatchObject({ active: "old", startIntent: false, service: "stopped" })
+
+    await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+    expect(fixture.state()).toEqual(settledCutover)
+  })
+
+  test("a refused step names itself and its exit in the refusal", async () => {
+    const fixture = cutoverFixture("existing", { at: "intent", as: "refused" })
+    const failure = await fixture.createProvisioner().deploy().then(() => undefined, (error: unknown) => error)
+    expect(failure).toBeInstanceOf(MachineUnavailable)
+    expect(String((failure as Error).cause)).toContain('The cut-over step "intent" exited 1.')
+  })
+
+  test("a phone enrollment naming another installation refuses before the stop", async () => {
+    const fixture = cutoverFixture("foreign")
+    await expect(fixture.createProvisioner().deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+    expect(fixture.events.filter((event) => event !== "probe")).toEqual([])
+    expect(fixture.fake.trips).not.toContain("batch")
+    expect(fixture.state()).toMatchObject({ active: "old", service: "old", startIntent: false })
   })
 
   test.each(cases)("a link lost after $at (phone $phone) rolls nothing back over the lost link, and the next deploy settles", async ({ phone, at }) => {

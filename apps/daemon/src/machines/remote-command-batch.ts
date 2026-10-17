@@ -55,12 +55,12 @@ export const printsShape = (stdout: string, shape: StdoutShape): boolean => {
   return at === stdout.length
 }
 
-export const stepPasses = (step: RemoteBatchStep, answer: Readonly<{ exitCode: number; stdout: string }>): boolean =>
+const stepPasses = (step: RemoteBatchStep, answer: Readonly<{ exitCode: number; stdout: string }>): boolean =>
   answer.exitCode === 0 && (step.passes === "exit-zero" || printsShape(answer.stdout, step.passes.prints))
 
 const base64 = (text: string): string => Buffer.from(text, "utf8").toString("base64")
 
-export const RUN_REMOTE_BATCH = `
+const RUN_REMOTE_BATCH = `
 set -eu
 case "$1" in (''|*[!0-9]*) exit 2 ;; esac
 count=$1
@@ -166,8 +166,9 @@ export const decodeRemoteBatch = (
       if (step.runs !== "after-a-refusal" || records.at(-1)?.verdict === "refused") return undefined
       records.push({ verdict: "skipped" })
     } else {
-      const stdout = Buffer.from(match[5]!, "base64").toString("utf8")
-      if (base64(stdout) !== match[5]) return undefined
+      const bytes = Buffer.from(match[5]!, "base64")
+      if (bytes.toString("base64") !== match[5]) return undefined
+      const stdout = bytes.toString("utf8")
       const record = { exitCode: Number(match[4]), stdout }
       const verdict = stepPasses(step, record) ? "passed" : "refused"
       if (verdict !== match[3]) return undefined

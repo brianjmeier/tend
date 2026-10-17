@@ -265,7 +265,7 @@ const PREFLIGHT_TARGET = `
 set -eu
 command -v sh uname stat sha256sum gzip head mv find nohup sed awk cmp readlink curl \
   chmod mkdir rmdir rm cat ln wc kill sleep sort sync grep basename dirname >/dev/null
-command -v flock >/dev/null
+command -v flock timeout >/dev/null
 stat -c %u / >/dev/null
 printf '' | sha256sum >/dev/null
 gzip --help >/dev/null
@@ -1019,6 +1019,11 @@ const unavailable = (machineId: string, reason?: ConnectionFailureReason, cause?
 const uploadTimeoutMs = uploadDeadlineMs
 const REMOTE_HASH_TIMEOUT_MS = 120_000
 const REMOTE_INSTALL_TIMEOUT_MS = 300_000
+const CUTOVER_REMOTE_LIMIT_S = 240
+const CUTOVER_KILL_GRACE_S = 10
+const CUTOVER_EXIT_WAIT_S = CUTOVER_REMOTE_LIMIT_S + CUTOVER_KILL_GRACE_S + 10
+const CUTOVER_TIMEOUT_MS = (CUTOVER_REMOTE_LIMIT_S + CUTOVER_KILL_GRACE_S + 20) * 1000
+const CUTOVER_EXIT_WAIT_TIMEOUT_MS = (CUTOVER_EXIT_WAIT_S + 20) * 1000
 
 const INERT_PHONE: StdoutShape = [{ literal: "managed-phone-inert-v1\n" }]
 const EXISTING_PHONE_ROUTE: StdoutShape = [
@@ -1034,11 +1039,11 @@ type ManagedPhoneProof = Readonly<{
   route: () => RemoteInvocation
 }>
 
-type Attempted<T> = Readonly<{ kind: "value"; value: T }> | Readonly<{ kind: "refused"; error: unknown }>
+type PlannedRoute = Readonly<{ kind: "planned"; invocation: RemoteInvocation }> | Readonly<{ kind: "refused"; error: unknown }>
 
-const outcomeOf = async <T>(work: () => Promise<T>): Promise<Attempted<T>> => {
+const plannedRoute = (proof: ManagedPhoneProof): PlannedRoute => {
   try {
-    return { kind: "value", value: await work() }
+    return { kind: "planned", invocation: proof.route() }
   } catch (error) {
     return { kind: "refused", error }
   }
@@ -1052,11 +1057,9 @@ const memoize = <T>(work: () => Promise<T>): (() => Promise<T>) => {
 type CutoverStepName = "move" | "promote" | "intent" | "unit" | "phone-files" | "phone-route" | "authority" | "start"
 type NamedCutoverStep = Readonly<{ name: CutoverStepName; step: RemoteBatchStep }>
 type PersistentCutover = Readonly<{
+  root: string
   steps: readonly NamedCutoverStep[]
-  phone:
-    | Readonly<{ kind: "none" }>
-    | Readonly<{ kind: "refused"; error: unknown }>
-    | Readonly<{ kind: "proof"; route: Readonly<{ kind: "planned" }> | Readonly<{ kind: "refused"; error: unknown }> }>
+  phone: Readonly<{ kind: "none" }> | Readonly<{ kind: "proof"; route: PlannedRoute }>
 }>
 type CutoverRecords = ReadonlyMap<CutoverStepName, RemoteBatchRecord>
 type CutoverAnswer =
@@ -1940,6 +1943,7 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   const planPersistentCutover = async (input: Readonly<{
+    root: string
     launch: RemoteUserServicePlan
     moveActiveToPrevious: readonly string[]
     promoteGeneration: readonly string[]
@@ -1957,38 +1961,43 @@ export const createRemoteDaemonProvisioner = (options: {
     ]
     const start = required("start", input.launch.lifecycle.start, undefined)
     const authority = input.requiredAuthority
-    if (authority === undefined) return { steps: [...activation, start], phone: { kind: "none" } }
-    const proof = await outcomeOf(async () =>
-      managedPhoneProof(input.launch, await options.readManagedPhoneEndpoint?.(), authority.installationId))
-    if (proof.kind === "refused") return { steps: activation, phone: proof }
-    const route = await outcomeOf(async () => proof.value.route())
+    if (authority === undefined) return { root: input.root, steps: [...activation, start], phone: { kind: "none" } }
+    const proof = managedPhoneProof(input.launch, await options.readManagedPhoneEndpoint?.(), authority.installationId)
+    const route = plannedRoute(proof)
     const publication = grantAuthorityPublication(input.launch, authority)
     return {
+      root: input.root,
       steps: [
         ...activation,
-        { name: "phone-files", step: { argv: proof.value.files.argv, stdin: proof.value.files.stdin,
-          passes: { prints: INERT_PHONE }, whenRefused: route.kind === "value" ? "continue" : "stop", runs: "always" } },
-        ...(route.kind === "value"
-          ? [{ name: "phone-route" as const, step: { argv: route.value.argv, stdin: route.value.stdin,
+        { name: "phone-files", step: { argv: proof.files.argv, stdin: proof.files.stdin,
+          passes: { prints: INERT_PHONE }, whenRefused: route.kind === "planned" ? "continue" : "stop", runs: "always" } },
+        ...(route.kind === "planned"
+          ? [{ name: "phone-route" as const, step: { argv: route.invocation.argv, stdin: route.invocation.stdin,
               passes: { prints: EXISTING_PHONE_ROUTE }, whenRefused: "stop" as const, runs: "after-a-refusal" as const } }]
           : []),
         required("authority", publication.argv, publication.stdin),
         start,
       ],
-      phone: { kind: "proof", route: route.kind === "value" ? { kind: "planned" } : route },
+      phone: { kind: "proof", route },
     }
+  }
+  const awaitCutoverExit = async (root: string): Promise<void> => {
+    const waited = await runRemote(["flock", "-w", String(CUTOVER_EXIT_WAIT_S), root, "true"], { timeoutMs: CUTOVER_EXIT_WAIT_TIMEOUT_MS })
+    if (waited.exitCode !== 0) throw unavailable(options.connection.id, undefined, new Error("The cut-over batch could not be proved to have exited."))
   }
   const answerPersistentCutover = async (
     cutover: PersistentCutover,
     intentProvedAbsent: () => Promise<boolean>,
   ): Promise<CutoverAnswer> => {
     try {
-      const records = await runRemoteBatch((argv, runOptions) => runRemote(argv, runOptions),
-        cutover.steps.map(({ step }) => step), REMOTE_INSTALL_TIMEOUT_MS)
+      const records = await runRemoteBatch((argv, runOptions) => runRemote([
+        "flock", "-n", "-o", cutover.root, "timeout", "-k", String(CUTOVER_KILL_GRACE_S), String(CUTOVER_REMOTE_LIMIT_S), ...argv,
+      ], runOptions), cutover.steps.map(({ step }) => step), CUTOVER_TIMEOUT_MS)
       return { kind: "answered", records: new Map(records.map((record, index) => [cutover.steps[index]!.name, record])) }
     } catch (failure) {
       if (isStoppedCancellation(failure)) return { kind: "lost", failure, intentAbsent: false }
       try {
+        await awaitCutoverExit(cutover.root)
         return { kind: "lost", failure, intentAbsent: await intentProvedAbsent() }
       } catch (custodyFailure) {
         if (isStoppedCancellation(custodyFailure)) return { kind: "lost", failure: custodyFailure, intentAbsent: false }
@@ -1998,7 +2007,10 @@ export const createRemoteDaemonProvisioner = (options: {
     }
   }
   const requireCutoverStep = (records: CutoverRecords, name: CutoverStepName): void => {
-    if (records.get(name)?.verdict !== "passed") throw unavailable(options.connection.id)
+    const record = records.get(name)
+    if (record?.verdict === "passed") return
+    const answered = record === undefined || record.verdict === "skipped" ? "did not run" : `exited ${record.exitCode}`
+    throw unavailable(options.connection.id, undefined, new Error(`The cut-over step "${name}" ${answered}.`))
   }
   const requireCutoverActivation = (answer: CutoverAnswer, name: "move" | "promote"): void => {
     if (answer.kind === "answered") requireCutoverStep(answer.records, name)
@@ -3081,23 +3093,6 @@ export const createRemoteDaemonProvisioner = (options: {
           if (requiredAuthority !== undefined) await inspectGrantAuthority(installed, requiredAuthority, runRemote)
           await stageActivePairCandidate(activePair)
           await publishPhoneProbe(activeStage, remoteUid, (await readDesiredArtifact()).descriptor, runRemote)
-          const restoreStateBeforeSlot = await downgrade.prepareDocument(daemonPlan.stateDirectory)
-          await retireHeldDaemon(
-            async () => {
-              await requireSuccess(installed.lifecycle.stop)
-              await proveRemoteUserServiceQuiescent(installed, runRemote)
-            },
-            async () => {
-              const standing = await observePersistentRemoteDaemon(installed, runRemote)
-              if (
-                standing.mainPid !== persistentPredecessor.mainPid ||
-                !sameActiveGenerationIdentity(standing.activeIdentity, persistentPredecessor.activeIdentity) ||
-                standing.health.buildId !== persistentPredecessor.health.buildId ||
-                standing.health.generation !== persistentPredecessor.health.generation
-              ) throw unavailable(options.connection.id)
-            },
-          )
-          await restoreStateBeforeSlot()
           const desiredAdoption = {
             activeIdentity: {
               runtimeDigest,
@@ -3130,6 +3125,7 @@ export const createRemoteDaemonProvisioner = (options: {
             unit: unitMove,
           })
           const cutover = await planPersistentCutover({
+            root,
             launch,
             moveActiveToPrevious: moveActiveToPreviousCommand,
             promoteGeneration: promoteGenerationCommand,
@@ -3146,6 +3142,23 @@ export const createRemoteDaemonProvisioner = (options: {
             unitInstallation: intentUnitInstallation(unitMove, installed).installation,
             requiredAuthority,
           })
+          const restoreStateBeforeSlot = await downgrade.prepareDocument(daemonPlan.stateDirectory)
+          await retireHeldDaemon(
+            async () => {
+              await requireSuccess(installed.lifecycle.stop)
+              await proveRemoteUserServiceQuiescent(installed, runRemote)
+            },
+            async () => {
+              const standing = await observePersistentRemoteDaemon(installed, runRemote)
+              if (
+                standing.mainPid !== persistentPredecessor.mainPid ||
+                !sameActiveGenerationIdentity(standing.activeIdentity, persistentPredecessor.activeIdentity) ||
+                standing.health.buildId !== persistentPredecessor.health.buildId ||
+                standing.health.generation !== persistentPredecessor.health.generation
+              ) throw unavailable(options.connection.id)
+            },
+          )
+          await restoreStateBeforeSlot()
           const answerOnce = memoize(() => answerPersistentCutover(cutover, async () =>
             (await observePersistentActiveCustody(daemonPlan, remoteUid, runRemote)).startIntent === undefined))
           const activation = await runHealthCheckedActivePairActivation({
@@ -3158,7 +3171,6 @@ export const createRemoteDaemonProvisioner = (options: {
             },
             startCandidate: async () => {
               const answer = requireCutoverAnswer(await answerOnce())
-              if (cutover.phone.kind === "refused") throw cutover.phone.error
               if (cutover.phone.kind === "proof") {
                 if (answer.get("phone-files")?.verdict !== "passed") {
                   if (cutover.phone.route.kind === "refused") throw cutover.phone.route.error
