@@ -193,7 +193,7 @@ test("a real child ignoring TERM is killed with its session leader after five se
     const stopping = process.stop()
     expect(process.stop()).toBe(stopping)
     void stopping.then(() => { stopped = true })
-    while (!(await Bun.file(marker).exists())) await new Promise(resolve => setImmediate(resolve))
+    while (await readFile(marker, "utf8").catch(() => "") !== "TERM") await new Promise(resolve => setImmediate(resolve))
     expect(clock.pending()).toEqual([5_000])
     await clock.advance(4_999)
     expect(stopped).toBe(false)

@@ -1581,6 +1581,8 @@ test("normal bootstrap reclaims its killed private socket through the dead-owner
     running = launch()
     const second = await ready(running)
     expect(second.daemonInstanceId).not.toBe(first.daemonInstanceId)
+    const publishedBy = Date.now() + 5_000
+    while ((await lstat(socketPath)).nlink !== 1 && Date.now() < publishedBy) await Bun.sleep(10)
     const replacement = await lstat(socketPath)
     expect(replacement.mode & 0o777).toBe(0o600)
     expect(replacement.nlink).toBe(1)
