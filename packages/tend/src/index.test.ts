@@ -526,7 +526,8 @@ test("coordination messages are served to agents with nothing implied away", () 
     "the daemon delivers the message itself",
   )
   expect(messageEntries[0]!.description).toContain("to any session on this daemon")
-  expect(messageEntries[0]!.description).toContain("delivery is required")
+  expect(messageEntries[0]!.description).toContain("when, delivery and requestId are required")
+  expect(messageEntries[0]!.description).toMatch(/^Send a durable coordination message[^.]*\. Pick one of three pairs\. when "now" \+ delivery "queue"/)
   expect(messageEntries[0]!.description).toContain("never write headers or labels into the body")
   expect(messageEntries[0]!.description).not.toContain("grant")
   expect("required" in messageEntries[0]!.input && messageEntries[0]!.input.required).toEqual(["id", "body", "delivery", "when", "requestId"])
@@ -541,6 +542,7 @@ test("coordination messages are served to agents with nothing implied away", () 
   )
   expect(JSON.stringify(messageEntries[0]!.input)).toContain('"delivery":{"type":"string","enum":["queue","steer"]}')
   expect(messageEntries[0]!.description).toContain('"queue" when a steer was asked of a program that cannot be steered')
+  expect(messageEntries[0]!.description).toContain('when "running" + delivery "steer"')
   expect(messageEntries[1]!.description).toContain(
     "coordination messages in revision order",
   )
