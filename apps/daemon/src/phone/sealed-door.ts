@@ -7,7 +7,8 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 
-import { createFrameAnswerer, type FrameOut } from "../transport/answer-frames"
+import { answerJson, createFrameAnswerer, type FrameOut } from "../transport/answer-frames"
+import { armDeadline, type ArmedDeadline } from "../runtime/deadline"
 import type { Timers } from "../runtime/timers"
 import { encodePlainChunk, encodePlainControl, homeSeal, PLAIN_CHUNK_HEADER_BYTES, readSealed, SEAL_FRAME_BOUND, type Seal, type SealKey } from "./seal"
 import { reporterOf } from "../runtime/report"
@@ -18,8 +19,7 @@ export const SEAL_OVERLOADED_CODE = 1013
 export const SEAL_SILENT_CODE = 4408
 export const SEAL_OPEN_DEADLINE_MS = 10_000
 export const SEAL_ADMISSION_DEADLINE_MS = 30_000
-const CARRIER_HEADERS = ["x-forwarded-proto", "x-forwarded-host", "x-forwarded-for"] as const
-const BUSY_HEADERS = { "cache-control": "no-store", "content-type": "application/json" } as const
+const CARRIER_HEADERS: ReadonlySet<string> = new Set(["x-forwarded-proto", "x-forwarded-host", "x-forwarded-for"])
 const BUSY_BODY = new TextEncoder().encode(gatewayBusyBody())
 
 export type SealedDoor = {
@@ -44,11 +44,11 @@ export const SEALED_DOOR_LIMITS: SealedDoorLimits = {
   frameBytes: SEAL_FRAME_BOUND,
 }
 
-export const openSealedDoor = (options: {
+export type SealedDoorOptions = {
   scope: DaemonScope
   key: SealKey
   limits: SealedDoorLimits
-  subtle?: SubtleCrypto
+  subtle: SubtleCrypto
   answer: (request: Request, admit: () => void) => Promise<Response>
   send: (bytes: Uint8Array) => boolean
   close: (code: number, reason: string) => void
@@ -58,13 +58,25 @@ export const openSealedDoor = (options: {
   timers: Timers
   now: () => number
   report?: (message: string) => void
-}): SealedDoor => {
+}
+
+type DoorCarrier = Pick<SealedDoorOptions, "send" | "close" | "admitted" | "headers" | "buffered">
+
+export type PipeCarrier = DoorCarrier & { readonly buffered: () => number }
+
+export type SealedPipeFactory = (carrier: PipeCarrier) => SealedDoor
+
+export const sealedPipeFactory = (
+  options: Pick<SealedDoorOptions, "scope" | "key" | "subtle" | "answer" | "timers" | "now">,
+): (carrier: DoorCarrier) => SealedDoor => (carrier) => openSealedDoor({ ...options, limits: SEALED_DOOR_LIMITS, ...carrier })
+
+export const openSealedDoor = (options: SealedDoorOptions): SealedDoor => {
   const limits = options.limits
   if (limits.requestsInFlight < 1 || limits.presealFrames < 1 || limits.stagedFrames < 1 || limits.stagedBytes < 1 ||
       limits.frameBytes <= PLAIN_CHUNK_HEADER_BYTES) {
     throw new Error("Every sealed door limit must be at least one, and the frame bound must be larger than a frame's header.")
   }
-  const subtle = options.subtle ?? crypto.subtle
+  const subtle = options.subtle
   const report = reporterOf(options.report)
   let gone = false
   const scope = options.scope.child(() => { gone = true })
@@ -95,19 +107,23 @@ export const openSealedDoor = (options: {
   let holdsOverBudgetFrame = false
   let preseal = 0
   let isAdmitted = false
-  let admission: unknown
+  let admission: ArmedDeadline | undefined
   function admit(): void {
     if (isAdmitted || gone) return
     isAdmitted = true
-    options.timers.clearTimeout(admission)
+    admission?.release()
     options.admitted()
   }
-  const opening = options.timers.setTimeout(() => {
+  const awaitAdmission = (): void => {
+    if (isAdmitted || gone) return
+    admission = armDeadline({ ms: SEAL_ADMISSION_DEADLINE_MS, timers: options.timers }, () => finish(SEAL_SILENT_CODE, "the pipe opened no device session in time"))
+  }
+  const opening = armDeadline({ ms: SEAL_OPEN_DEADLINE_MS, timers: options.timers }, () => {
     if (seal === undefined) finish(SEAL_SILENT_CODE, "the pipe did not seal in time")
-  }, SEAL_OPEN_DEADLINE_MS)
+  })
   scope.own(async () => {
-    options.timers.clearTimeout(opening)
-    options.timers.clearTimeout(admission)
+    opening.release()
+    admission?.release()
   })
 
   const give = (plain: Uint8Array): boolean => {
@@ -169,12 +185,6 @@ export const openSealedDoor = (options: {
         }),
   }
 
-  const refuseBusy = (id: number): void => {
-    if (!out.control({ t: "res", id, status: GATEWAY_BUSY_STATUS, headers: BUSY_HEADERS })) return
-    if (!out.chunk(id, BUSY_BODY)) return
-    out.control({ t: "end", id })
-  }
-
   const hear = (control: RelayControl, isOverBudget: boolean) => {
     switch (control.t) {
       case "req": {
@@ -189,19 +199,22 @@ export const openSealedDoor = (options: {
           return
         }
         if (isOverBudget || answerer.inFlight >= limits.requestsInFlight) {
-          refuseBusy(control.id)
+          answerJson(out, control.id, GATEWAY_BUSY_STATUS, BUSY_BODY)
           return
         }
         const headers: Record<string, string> = {}
         for (const [key, value] of Object.entries(control.headers)) {
           if (typeof value !== "string") continue
           const lower = key.toLowerCase()
-          if ((CARRIER_HEADERS as readonly string[]).includes(lower)) continue
+          if (CARRIER_HEADERS.has(lower)) continue
           headers[lower] = value
         }
         Object.assign(headers, options.headers ?? {})
-        void answerer.serve({ ...control, headers }, out).catch((error: unknown) =>
-          report(`[tend] the sealed door could not answer request ${String(control.id)}: ${messageOf(error)}`))
+        admission?.release()
+        admission = undefined
+        void answerer.serve({ ...control, headers }, out)
+          .catch((error: unknown) => report(`[tend] the sealed door could not answer request ${String(control.id)}: ${messageOf(error)}`))
+          .finally(() => { if (answerer.inFlight === 0) awaitAdmission() })
         return
       }
       case "abort":
@@ -225,12 +238,12 @@ export const openSealedDoor = (options: {
         return
       }
       seal = outcome.seal
-      options.timers.clearTimeout(opening)
+      opening.release()
       if (!options.send(outcome.welcome)) {
         finish(1011, "the carrier stopped accepting frames")
         return
       }
-      admission = options.timers.setTimeout(() => finish(SEAL_SILENT_CODE, "the pipe opened no device session in time"), SEAL_ADMISSION_DEADLINE_MS)
+      awaitAdmission()
       return
     }
     const read = await readSealed(seal, bytes)

@@ -93,14 +93,14 @@ const codeOf = async (answer: Response): Promise<string | undefined> =>
 beforeAll(async () => {
   runtime = createDaemonRuntime()
   const enrolment = await credential.enrol()
-  device = await enrolment.remember(PHONE, undefined)
+  device = await enrolment.remember(PHONE, { fingerprint: "a".repeat(32) })
   const grant = {
     id: PHONE,
     name: "The phone",
     credential: { kind: "publicKey" as const, jwk: enrolment.publicKey! },
     pairedAt: new Date(clock.now()).toISOString(),
   }
-  relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
+  relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), subtle: crypto.subtle, build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
 
   const start = async (name: Route["name"]): Promise<Route> => {
@@ -121,7 +121,7 @@ beforeAll(async () => {
       scope,
       placement: "relay-only",
       document: { load: async () => document, save: async (next) => { document = next } },
-      ...(isHome ? { relay: { timers: clock.timers, log: { info: () => {} }, url: relayUrl, dial: dialWebSocket } } : { machineRoute: route }),
+      ...(isHome ? { relay: { onRelayConnected: () => {}, timers: clock.timers, log: { info: () => {} }, url: relayUrl, dial: dialWebSocket } } : { machineRoute: route }),
     })
     await gateway.open(routesNamed(name))
     if (isHome) {
@@ -133,7 +133,7 @@ beforeAll(async () => {
         key: machineKey!,
         route,
         endpointKind: "machine",
-        answer: gateway.answerFromAway,
+        onRelayConnected: () => {},
         openSealedPipe: gateway.openSealedPipe,
       })
       link.connect()

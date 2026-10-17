@@ -10,7 +10,8 @@ import {
   routeOfMachineEndpointKey,
   type MachineEndpointKey,
 } from "./machine-endpoint-key"
-import { createRouteLink, type LinkSocket, type RelayLink, type RelayLinkLog, type SealedPipeFactory } from "../phone/relay-link"
+import { createRouteLink, type LinkSocket, type RelayLink, type RelayLinkLog } from "../phone/relay-link"
+import type { SealedPipeFactory } from "../phone/sealed-door"
 
 export type MachineEndpoint = Pick<RelayLink, "status" | "stop">
 
@@ -20,11 +21,10 @@ export const openMachineEndpoint = async (options: {
   readonly relayUrl: string
   readonly dial: (url: string) => LinkSocket
   readonly log: RelayLinkLog
-  readonly answer: (request: Request, admit: () => void) => Promise<Response>
   readonly openSealedPipe: SealedPipeFactory
   readonly key: MachineEndpointKey
   readonly subtle: SubtleCrypto
-}): Promise<MachineEndpoint | undefined> => {
+}): Promise<MachineEndpoint> => {
   const key = options.key
 
   const link = createRouteLink({
@@ -36,7 +36,7 @@ export const openMachineEndpoint = async (options: {
     route: await routeOfMachineEndpointKey(options.subtle, key),
     subtle: options.subtle,
     endpointKind: "machine",
-    answer: options.answer,
+    onRelayConnected: () => {},
     openSealedPipe: options.openSealedPipe,
     dial: options.dial,
     log: options.log,

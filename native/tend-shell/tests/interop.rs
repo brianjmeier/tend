@@ -11,7 +11,7 @@ use std::time::Duration;
 use tend_native::connection::line::{head_deadline_for, LineDeadlines, LineError, LineKeeper, SealedLine};
 use tend_native::connection::proxy;
 use tend_native::connection::state::{ConnectionState, FailureReason, HeartbeatPolicy};
-use tend_native::connection::HOME_ROUTE;
+use tend_native::connection::Audience;
 
 struct Home {
     child: Child,
@@ -87,7 +87,7 @@ fn http_within(address: &str, request: &str, wait: Duration) -> (u16, String, St
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_shell_reaches_the_daemons_door_through_the_seal() {
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
 
@@ -141,9 +141,9 @@ async fn simultaneous_native_peers_keep_their_own_audiences_sessions_and_lifetim
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let home = Home::start();
     let machine = Home::start();
-    let home_keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let home_keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let route = "bcdefghijklmnopqrstuvwxyza";
-    let machine_keeper = Arc::new(LineKeeper::new(vec![format!("ws://127.0.0.1:{}/r/{route}/pipe", machine.port)], machine.fingerprint.clone(), route.into()));
+    let machine_keeper = Arc::new(LineKeeper::new(vec![format!("ws://127.0.0.1:{}/r/{route}/pipe", machine.port)], machine.fingerprint.clone(), Audience::Machine(route.into())));
     let door = proxy::open(home_keeper.clone()).await.unwrap();
     door.mount_keepers(vec![home_keeper.clone(), machine_keeper.clone()]).await.unwrap();
     let address = door.address.to_string();
@@ -226,7 +226,7 @@ async fn simultaneous_native_peers_keep_their_own_audiences_sessions_and_lifetim
     assert_eq!(get(&format!("{machine_path}/assets/app-0123abcd.js"), "").0, 403);
     assert_eq!(get(&format!("/_tend/peers/{}/v1/health", "f".repeat(64)), "").0, 403);
     // Repeated catalog reads retain the already admitted peer's session.
-    let same_machine = Arc::new(LineKeeper::new(vec![format!("ws://127.0.0.1:{}/r/{route}/pipe", machine.port)], machine.fingerprint.clone(), route.into()));
+    let same_machine = Arc::new(LineKeeper::new(vec![format!("ws://127.0.0.1:{}/r/{route}/pipe", machine.port)], machine.fingerprint.clone(), Audience::Machine(route.into())));
     door.mount_keepers(vec![home_keeper.clone(), same_machine]).await.unwrap();
     let (_, _, retained) = get(&format!("{machine_path}/v1/health"), &machine_gate);
     assert_eq!(serde_json::from_str::<serde_json::Value>(&retained).unwrap()["seen"]["cookie"], format!("tend_session={}", "a".repeat(64)));
@@ -256,7 +256,7 @@ async fn adding_apis_preserves_the_existing_mixed_home_stream_jar_and_listener()
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let home = Home::start();
     let mixed = vec![home.pipe_url(), format!("ws://127.0.0.1:{}/r/{}/pipe", home.port, "a".repeat(26))];
-    let keeper = Arc::new(LineKeeper::new(mixed, home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(mixed, home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let root = door.url().trim_end_matches('/').to_owned();
     let mut original = tokio::net::TcpStream::connect(door.address).await.unwrap();
@@ -275,7 +275,7 @@ async fn adding_apis_preserves_the_existing_mixed_home_stream_jar_and_listener()
     api_stream.write_all(format!("GET {}v1/forever HTTP/1.1\r\nHost: {address}\r\nOrigin: {root}\r\nCookie: {gate}\r\n\r\n", url.path()).as_bytes()).await.unwrap();
     let mut bytes = Vec::new();
     while !bytes.ends_with(b"first\n\r\n") { bytes.push(api_stream.read_u8().await.unwrap()); }
-    let peer = Arc::new(LineKeeper::new(vec![format!("ws://127.0.0.1:{}/r/{}/pipe", home.port, "b".repeat(26))], home.fingerprint.clone(), "b".repeat(26)));
+    let peer = Arc::new(LineKeeper::new(vec![format!("ws://127.0.0.1:{}/r/{}/pipe", home.port, "b".repeat(26))], home.fingerprint.clone(), Audience::Machine("b".repeat(26))));
     door.mount_keepers(vec![keeper.clone(), peer]).await.unwrap();
     assert_eq!(door.peer_base(&keeper), Some(base));
     assert!(tokio::time::timeout(Duration::from_millis(100), api_stream.read_u8()).await.is_err(), "an additive peer mount must retain the authenticated home API stream");
@@ -289,7 +289,7 @@ async fn adding_apis_preserves_the_existing_mixed_home_stream_jar_and_listener()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_door_names_the_audience_on_the_nonce_alone_and_caches_nothing_a_machine_serves() {
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
     let get = |path: &str| http(&address, &format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
@@ -314,7 +314,7 @@ async fn the_door_names_the_audience_on_the_nonce_alone_and_caches_nothing_a_mac
 
     let machine = "cdefghijklmnopqrstuvwxyzab";
     let machine_line = format!("ws://127.0.0.1:{}/r/{machine}/pipe", home.port);
-    let replacement = Arc::new(LineKeeper::new(vec![machine_line], home.fingerprint.clone(), machine.into()));
+    let replacement = Arc::new(LineKeeper::new(vec![machine_line], home.fingerprint.clone(), Audience::Machine(machine.into())));
     replacement.line().await.unwrap();
     door.replace_keeper(replacement).await.unwrap();
     assert_eq!(door.address.to_string(), address);
@@ -343,7 +343,7 @@ async fn the_door_names_the_audience_on_the_nonce_alone_and_caches_nothing_a_mac
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn telemetry_context_crosses_the_native_seal() {
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
     let traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
@@ -383,7 +383,7 @@ async fn a_wrong_fingerprint_is_refused_with_the_seals_code() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_door_redials_a_dropped_line_on_the_next_request() {
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
     let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
@@ -405,7 +405,7 @@ async fn closing_the_door_retires_an_already_accepted_keep_alive_socket() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let mut client = tokio::net::TcpStream::connect(door.address).await.unwrap();
     client.write_all(format!("GET /v1/nothing HTTP/1.1\r\nHost: {}\r\n\r\n", door.address).as_bytes()).await.unwrap();
@@ -430,7 +430,7 @@ async fn closing_the_door_retires_an_already_accepted_keep_alive_socket() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_retired_keeper_cannot_redial_its_previous_home() {
     let home = Home::start();
-    let keeper = LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into());
+    let keeper = LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home);
     keeper.line().await.unwrap();
     keeper.close().await;
     assert!(!keeper.alive().await);
@@ -441,7 +441,7 @@ async fn a_retired_keeper_cannot_redial_its_previous_home() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_webview_that_stops_reading_stops_the_home() {
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
 
@@ -474,7 +474,7 @@ async fn a_webview_that_stops_reading_stops_the_home() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_answer_nobody_reads_is_dropped_and_the_line_carries_on() {
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
 
@@ -502,7 +502,7 @@ async fn an_answer_nobody_reads_is_dropped_and_the_line_carries_on() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_large_answer_crosses_the_seal_whole() {
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
 
@@ -531,7 +531,7 @@ async fn a_large_answer_crosses_the_seal_whole() {
 async fn the_native_proxy_carries_uploads_and_bounds_ordinary_bodies() {
     use base64::Engine;
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper).await.unwrap();
     let address = door.address.to_string();
     let body = serde_json::json!({
@@ -558,7 +558,7 @@ async fn the_native_proxy_carries_uploads_and_bounds_ordinary_bodies() {
 async fn a_head_that_never_comes_is_answered_504_and_the_line_carries_on() {
     let home = Home::start();
     let deadlines = LineDeadlines { head: Duration::from_millis(300), ..LineDeadlines::DEFAULT };
-    let keeper = Arc::new(LineKeeper::with_policy(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into(), HeartbeatPolicy::DEFAULT, deadlines));
+    let keeper = Arc::new(LineKeeper::with_policy(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home, HeartbeatPolicy::DEFAULT, deadlines));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
 
@@ -580,7 +580,7 @@ async fn a_head_that_never_comes_is_answered_504_and_the_line_carries_on() {
 async fn a_body_silent_past_the_idle_bound_ends_and_the_home_is_told_to_stop() {
     let home = Home::start();
     let deadlines = LineDeadlines { body_idle: Duration::from_millis(300), ..LineDeadlines::DEFAULT };
-    let keeper = Arc::new(LineKeeper::with_policy(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into(), HeartbeatPolicy::DEFAULT, deadlines));
+    let keeper = Arc::new(LineKeeper::with_policy(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home, HeartbeatPolicy::DEFAULT, deadlines));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
 
@@ -615,7 +615,7 @@ async fn a_body_silent_past_the_idle_bound_ends_and_the_home_is_told_to_stop() {
 async fn a_home_that_stops_answering_pings_is_found_dead_at_the_policys_misses() {
     let mut home = Home::start();
     let policy = HeartbeatPolicy { interval: Duration::from_millis(100), misses_before_dead: 3 };
-    let keeper = Arc::new(LineKeeper::with_policy(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into(), policy, LineDeadlines::DEFAULT));
+    let keeper = Arc::new(LineKeeper::with_policy(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home, policy, LineDeadlines::DEFAULT));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let address = door.address.to_string();
     let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
@@ -654,7 +654,7 @@ async fn a_home_that_stops_answering_pings_is_found_dead_at_the_policys_misses()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn requests_that_find_the_line_dead_share_one_dial() {
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let first = keeper.line().await.unwrap();
     first.close();
     assert!(!keeper.alive().await);
@@ -679,7 +679,7 @@ async fn native_origin_browser_fixture() {
         if value["close"] == true { held.close().await; println!("TEND_ORIGIN_REPLY {{\"closed\":true}}"); continue; }
         let lines: Vec<String> = serde_json::from_value(value["lines"].clone()).unwrap();
         let fingerprint = value["fingerprint"].as_str().unwrap().to_owned();
-        let audience = value["audience"].as_str().unwrap().to_owned();
+        let audience = Audience::parse(value["audience"].as_str().unwrap()).unwrap();
         let reply = match held.open(&root, lines, fingerprint, audience).await {
             Ok(url) => serde_json::json!({ "url": url }),
             Err(error) => serde_json::json!({ "error": error }),
@@ -692,7 +692,7 @@ async fn native_origin_browser_fixture() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_sessions_require_the_endpoint_browser_gate_and_switch_drains_it() {
     let home = Home::start();
-    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     let door = proxy::open(keeper).await.unwrap();
     let address = door.address.to_string();
     let (status, head, _) = http(&address, &format!("POST /v1/session HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
@@ -716,7 +716,7 @@ async fn native_sessions_require_the_endpoint_browser_gate_and_switch_drains_it(
     old_stream.write_all(format!("GET /v1/forever HTTP/1.1\r\nHost: {address}\r\n\r\n").as_bytes()).await.unwrap();
     let mut received = Vec::new();
     while !String::from_utf8_lossy(&received).contains("first") { received.push(old_stream.read_u8().await.unwrap()); }
-    let replacement = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), HOME_ROUTE.into()));
+    let replacement = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone(), Audience::Home));
     replacement.line().await.unwrap();
     door.replace_keeper(replacement).await.unwrap();
     for mut retired in [old_keepalive, old_stream] {
@@ -737,21 +737,21 @@ async fn saved_native_origin_refuses_occupied_ports_and_changed_evidence_without
     let root = std::env::temp_dir().join(format!("tend-origin-refusal-{}-{}", std::process::id(), home.port));
     let held = tend_native::connection::Held::default();
     let lines = vec![home.pipe_url()];
-    let url = held.open(&root, lines.clone(), home.fingerprint.clone(), HOME_ROUTE.into()).await.unwrap();
+    let url = held.open(&root, lines.clone(), home.fingerprint.clone(), Audience::Home).await.unwrap();
     let address = url.trim_start_matches("http://").trim_end_matches('/');
     let before = std::fs::read(root.join("sealed-origins/origins-v1.json")).unwrap();
     let wrong = if home.fingerprint == "a".repeat(32) { "b".repeat(32) } else { "a".repeat(32) };
-    assert!(held.open(&root, lines.clone(), wrong, HOME_ROUTE.into()).await.is_err());
+    assert!(held.open(&root, lines.clone(), wrong, Audience::Home).await.is_err());
     assert_eq!(http(address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n")).0, 200);
     held.close().await;
     let occupied = tokio::net::TcpListener::bind(address).await.unwrap();
-    let error = held.open(&root, lines.clone(), home.fingerprint.clone(), HOME_ROUTE.into()).await.unwrap_err();
+    let error = held.open(&root, lines.clone(), home.fingerprint.clone(), Audience::Home).await.unwrap_err();
     assert!(error.contains("occupied"));
     assert_eq!(std::fs::read(root.join("sealed-origins/origins-v1.json")).unwrap(), before);
     drop(occupied);
-    assert_eq!(held.open(&root, lines.clone(), home.fingerprint.clone(), HOME_ROUTE.into()).await.unwrap(), url);
+    assert_eq!(held.open(&root, lines.clone(), home.fingerprint.clone(), Audience::Home).await.unwrap(), url);
     std::fs::remove_file(root.join("sealed-origins/origins-v1.json")).unwrap();
-    assert!(held.open(&root, lines, home.fingerprint.clone(), HOME_ROUTE.into()).await.is_err());
+    assert!(held.open(&root, lines, home.fingerprint.clone(), Audience::Home).await.is_err());
     held.close().await;
     std::fs::remove_dir_all(root).unwrap();
 }

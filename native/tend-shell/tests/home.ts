@@ -157,7 +157,7 @@ const server = Bun.serve<Data>({
     open(ws) {
       if (!scope.accepting) return ws.close(1001, "the home is stopping")
       ws.data.door = openSealedDoor({
-        now: realClock.now, timers: realClock, scope, limits: SEALED_DOOR_LIMITS, admitted: () => {},
+        subtle: crypto.subtle, now: realClock.now, timers: realClock, scope, limits: SEALED_DOOR_LIMITS, admitted: () => {},
         key,
         answer,
         send: (bytes) => {

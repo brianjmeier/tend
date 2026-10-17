@@ -13,13 +13,11 @@ import {
 } from "../../../../packages/protocol/src/route-relay-wire"
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import type { SealKey } from "./seal"
 import type { Timers } from "../runtime/timers"
 import { bytesOf } from "./seal-client"
-import { openSealedDoor, SEALED_DOOR_LIMITS, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
+import type { PipeCarrier, SealedDoor, SealedPipeFactory } from "./sealed-door"
+import { relayOriginOf } from "./relay-url"
 
-export const DEFAULT_RELAY_URL = "wss://tend-door.tend-relay.workers.dev"
-export const RETIRED_RELAY_ORIGIN = "wss://tend-relay.tend-relay.workers.dev"
 export const RELAY_LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 export const RELAY_LINK_HEARTBEAT_INTERVAL_MS = 30_000
 export const RELAY_LINK_HEARTBEAT_TIMEOUT_MS = 10_000
@@ -29,7 +27,7 @@ import {
   type HomeLinkState,
   type HomeLinkStatus,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
-import { RELAY_DOORS, type RelayDoor } from "../../../../packages/protocol/src/relay-routes"
+import type { RelayDoor } from "../../../../packages/protocol/src/relay-routes"
 import { isBuildIdentity } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   HEARTBEAT_MISSES_BEFORE_DEAD,
@@ -41,50 +39,19 @@ import { armDeadline, type ArmedDeadline } from "../runtime/deadline"
 import type { DaemonLog } from "../runtime/daemon-log"
 import { reporterOf } from "../runtime/report"
 
-const RELAY_ORIGIN_PATHS: readonly string[] = ["/", "/hosts"]
-const LOOPBACK_RELAY_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]"]
-
-export const isRetiredRelayOrigin = (origin: string): boolean =>
-  origin === RETIRED_RELAY_ORIGIN
-
-export const relayOriginOf = (text: string): string => {
-  const refusal = "A relay is a WebSocket origin — wss://host, or ws:// on this computer."
-  let url: URL
-  try {
-    url = new URL(text.trim())
-  } catch {
-    throw new Error(refusal)
-  }
-  const isWebSocket = url.protocol === "ws:" || url.protocol === "wss:"
-  const carriesCredentials = url.username.length > 0 || url.password.length > 0
-  const carriesQueryOrFragment = url.search.length > 0 || url.hash.length > 0
-  const isOriginPath = RELAY_ORIGIN_PATHS.includes(url.pathname)
-  const isPlainWebSocket = url.protocol === "ws:"
-  const isLoopbackHost = LOOPBACK_RELAY_HOSTS.includes(url.hostname)
-  if (!isWebSocket || carriesCredentials || carriesQueryOrFragment || !isOriginPath ||
-      (isPlainWebSocket && !isLoopbackHost)) {
-    throw new Error(refusal)
-  }
-  return `${url.protocol}//${url.host}`
-}
-
 export type RelayLinkLog = Pick<DaemonLog, "info">
 
-export type RelayFacts = { readonly build?: string; readonly doors?: readonly RelayDoor[] }
+export type RelayFacts = { readonly build?: string; readonly doors: readonly RelayDoor[] }
 
 export const relayFactsOf = (
   control: Extract<RouteControl, { t: "hello" }>,
-): RelayFacts => {
-  const named: readonly unknown[] = Array.isArray(control.doors) ? control.doors : []
-  const doors = RELAY_DOORS.filter((door) => named.includes(door))
-  return {
-    ...(isBuildIdentity(control.version) ? { build: control.version } : {}),
-    ...(doors.length === 0 ? {} : { doors }),
-  }
-}
+): RelayFacts => ({
+  ...(isBuildIdentity(control.version) ? { build: control.version } : {}),
+  doors: control.doors,
+})
 
 export const relayLinkUpLine = (relayUrl: string, facts: RelayFacts): string =>
-  `The relay link is up: ${relayUrl} (build ${facts.build ?? "unknown"}, doors ${facts.doors?.join(", ") ?? "unknown"}).`
+  `The relay link is up: ${relayUrl} (build ${facts.build ?? "unknown"}, doors ${facts.doors.join(", ")}).`
 
 export type LinkSocket = {
   binaryType: string
@@ -108,37 +75,28 @@ export type RelayLink = {
   stop(): Promise<void>
 }
 
-export type RelayLinkGreeting =
-  { readonly kind: "claim"; readonly key: RelayKey; readonly route: string; readonly subtle: SubtleCrypto }
-
-export type PipeCarrier = Pick<Parameters<typeof openSealedDoor>[0], "send" | "close" | "admitted" | "headers"> & { readonly buffered: () => number }
-
-export type SealedPipeFactory = (carrier: PipeCarrier) => SealedDoor
-
 type PipeFlow = { toPhone: number; readonly read: (bytes: number) => void }
 
 export const dialWebSocket = (url: string): LinkSocket => new WebSocket(url) as unknown as LinkSocket
 
-const createRelayLink = (options: {
+export type RouteLinkOptions = {
   scope: DaemonScope
   relayUrl: string
-  greeting: RelayLinkGreeting
-  answer: (request: Request, admit: () => void) => Promise<Response>
+  key: RelayKey
+  route: string
+  subtle: SubtleCrypto
+  openSealedPipe: SealedPipeFactory
   dial: (url: string) => LinkSocket
   timers: Timers
   now: () => number
   report?: (message: string) => void
   log: RelayLinkLog
-  sealKey?: SealKey
-  openSealedPipe?: SealedPipeFactory
-  subtle?: SubtleCrypto
-  afterHello?: () => void
-  onDisconnected?: () => void
+  onRelayConnected: () => void
   endpointKind: "home" | "machine"
-  disconnectReason: string
-  missesBeforeDead?: number
-}): RelayLink => {
-  const missesBeforeDead = options.missesBeforeDead ?? HEARTBEAT_MISSES_BEFORE_DEAD
+}
+
+export const createRouteLink = (options: RouteLinkOptions): RelayLink => {
+  const disconnectReason = options.endpointKind === "home" ? "the phone gateway is off" : "the machine link is off"
   const relayUrl = options.relayUrl
   const now = options.now
   const report = reporterOf(options.report)
@@ -150,8 +108,9 @@ const createRelayLink = (options: {
   let state: HomeLinkState = "off"
   let socket: LinkSocket | undefined
   let origin: string | undefined
+  let forwardedHost: string | undefined
   let since: number | undefined
-  let relayFacts: RelayFacts = {}
+  let relayFacts: RelayFacts | undefined
   let detail: string | undefined
   let failures = 0
   let redial: unknown
@@ -205,20 +164,20 @@ const createRelayLink = (options: {
     if (retiring !== undefined) void retiring.owner.close().catch(reportCleanup("generation"))
   }
 
-  const asFrame = (frame: RouteControl | Uint8Array | string): string | Uint8Array => {
-    if (typeof frame === "string") return frame
-    if (frame instanceof Uint8Array) return frame
-    return JSON.stringify(frame)
-  }
-
-  const send = (live: LinkSocket, frame: RouteControl | Uint8Array | string): boolean => {
+  const send = (live: LinkSocket, frame: RouteControl | Uint8Array): boolean => {
     if (!scope.accepting || socket !== live) return false
     try {
-      live.send(asFrame(frame))
+      live.send(frame instanceof Uint8Array ? frame : encodeRouteControl(frame))
       return true
     } catch {
       return false
     }
+  }
+
+  const failAttempt = (failureDetail: string) => {
+    failures += 1
+    state = "failed"
+    detail = failureDetail
   }
 
   const lose = (live: LinkSocket, failureDetail: string, close: boolean, reason: ConnectionFailureReason = "transport") => {
@@ -229,15 +188,13 @@ const createRelayLink = (options: {
     if (close) generation?.requestClose(4408, "relay liveness timed out")
     retire()
     origin = undefined
+    forwardedHost = undefined
     since = undefined
-    options.onDisconnected?.()
     if (!wanted) {
       state = "off"
       return
     }
-    failures += 1
-    state = "failed"
-    detail = failureDetail
+    failAttempt(failureDetail)
     disconnectedSince ??= now()
     lastReason = terminal === undefined ? reason : "refused"
     scheduleRedial()
@@ -256,7 +213,7 @@ const createRelayLink = (options: {
       heartbeatDeadline = undefined
       if (socket !== live || state !== "connected" || heartbeatNonce !== nonce) return
       missed += 1
-      if (missed >= missesBeforeDead) {
+      if (missed >= HEARTBEAT_MISSES_BEFORE_DEAD) {
         lose(live, "the relay stopped acknowledging liveness", true, "deadline")
         return
       }
@@ -278,7 +235,7 @@ const createRelayLink = (options: {
       case "off":
         return undefined
       case "connected":
-        return missed === 0 ? { kind: "connected" } : { kind: "heartbeat-missed", missed, of: missesBeforeDead }
+        return missed === 0 ? { kind: "connected" } : { kind: "heartbeat-missed", missed, of: HEARTBEAT_MISSES_BEFORE_DEAD }
       case "connecting":
         return { kind: "reconnecting", attempt: failures + 1, ...(lastReason === undefined ? {} : { reason: lastReason }) }
       case "failed":
@@ -290,10 +247,6 @@ const createRelayLink = (options: {
   }
 
   const openPipe = (live: LinkSocket, id: number) => {
-    if (options.sealKey === undefined && options.openSealedPipe === undefined) {
-      send(live, { t: "pipe-close", id, code: SEAL_REFUSED_CODE, reason: "this door has no key" })
-      return
-    }
     const current = generation
     if (current === undefined) return
     const pipes = current.pipes
@@ -321,18 +274,10 @@ const createRelayLink = (options: {
       buffered: () => (live.bufferedAmount ?? 0) + flow.toPhone,
       headers: {
         "x-forwarded-proto": "https",
-        ...(origin === undefined ? {} : { "x-forwarded-host": new URL(origin).host }),
+        ...(forwardedHost === undefined ? {} : { "x-forwarded-host": forwardedHost }),
       },
     }
-    const door = options.openSealedPipe === undefined ? openSealedDoor({
-      limits: SEALED_DOOR_LIMITS,
-      scope: current.owner,
-      key: options.sealKey!,
-      ...(options.subtle === undefined ? {} : { subtle: options.subtle }),
-      answer: options.answer,
-      ...carrier,
-      timers, now, report,
-    }) : options.openSealedPipe(carrier)
+    const door = options.openSealedPipe(carrier)
     if (pipeClosed) return
     mine.set(id, door)
     pipes.set(id, door)
@@ -342,15 +287,13 @@ const createRelayLink = (options: {
     if (isStopped || !scope.accepting || !wanted || socket !== undefined) return
     state = "connecting"
     const dialOrigin = relayOriginOf(relayUrl)
-    const dialUrl = `${dialOrigin}${routePath(options.greeting.route, "endpoint")}`
+    const dialUrl = `${dialOrigin}${routePath(options.route, "endpoint")}`
     const relayHost = new URL(dialOrigin).host
     let live: LinkSocket
     try {
       live = dial(dialUrl)
     } catch (error) {
-      failures += 1
-      state = "failed"
-      detail = messageOf(error)
+      failAttempt(messageOf(error))
       scheduleRedial()
       return
     }
@@ -404,9 +347,8 @@ const createRelayLink = (options: {
         }
         switch (control.t) {
           case "challenge": {
-            const greeting = options.greeting
-            void signClaim(greeting.subtle, greeting.key, relayHost, control.nonce, greeting.route)
-              .then((claim) => { send(live, encodeRouteControl(claim)) })
+            void signClaim(options.subtle, options.key, relayHost, control.nonce, options.route)
+              .then((claim) => { send(live, claim) })
               .catch((error: unknown) => report(
                 `[tend ${options.endpointKind}] the route claim was not signed: ${messageOf(error)}`,
               ))
@@ -415,6 +357,7 @@ const createRelayLink = (options: {
           case "hello":
             greeting.release()
             origin = `${control.origin}${control.base}`
+            forwardedHost = new URL(origin).host
             relayFacts = relayFactsOf(control)
             log.info(relayLinkUpLine(relayUrl, relayFacts))
             state = "connected"
@@ -424,15 +367,11 @@ const createRelayLink = (options: {
             detail = undefined
             lastReason = undefined
             disconnectedSince = undefined
-            options.afterHello?.()
+            options.onRelayConnected()
             scheduleHeartbeat(live)
             return
           case "pong":
-            if (
-              heartbeatDeadline === undefined ||
-              !Number.isSafeInteger(control.nonce) ||
-              control.nonce !== heartbeatNonce
-            ) return
+            if (heartbeatDeadline === undefined || control.nonce !== heartbeatNonce) return
             heartbeatDeadline.release()
             heartbeatDeadline = undefined
             missed = 0
@@ -498,13 +437,13 @@ const createRelayLink = (options: {
     clearHeartbeat()
     socket = undefined
     origin = undefined
+    forwardedHost = undefined
     since = undefined
     missed = 0
     terminal = undefined
     lastReason = undefined
     disconnectedSince = undefined
     state = "off"
-    options.onDisconnected?.()
     generation?.requestClose(code, reason)
     retire()
   }
@@ -519,8 +458,8 @@ const createRelayLink = (options: {
       ...(since === undefined || state !== "connected" ? {} : { since: new Date(since).toISOString() }),
       url: state === "connected" ? (origin ?? null) : null,
       relay: relayUrl,
-      ...(state !== "connected" || relayFacts.build === undefined ? {} : { relayBuild: relayFacts.build }),
-      ...(state !== "connected" || relayFacts.doors === undefined ? {} : { relayDoors: relayFacts.doors }),
+      ...(state !== "connected" || relayFacts?.build === undefined ? {} : { relayBuild: relayFacts.build }),
+      ...(state !== "connected" || relayFacts === undefined ? {} : { relayDoors: relayFacts.doors }),
       ...(detail === undefined || state === "connected" ? {} : { detail }),
     }),
     connect: () => {
@@ -533,7 +472,7 @@ const createRelayLink = (options: {
       disconnectedSince = undefined
       open()
     },
-    disconnect: () => disconnect(1000, options.disconnectReason),
+    disconnect: () => disconnect(1000, disconnectReason),
     rearm: () => {
       if (isStopped || !scope.accepting || !wanted || terminal !== undefined) return
       if (socket === undefined) {
@@ -551,39 +490,3 @@ const createRelayLink = (options: {
     stop: () => scope.close(),
   }
 }
-
-export type RouteLinkOptions = {
-  scope: DaemonScope
-  relayUrl: string
-  key: RelayKey
-  route: string
-  subtle: SubtleCrypto
-  answer: (request: Request, admit: () => void) => Promise<Response>
-  sealKey?: SealKey
-  openSealedPipe?: SealedPipeFactory
-  dial: (url: string) => LinkSocket
-  timers: Timers
-  now: () => number
-  report?: (message: string) => void
-  log: RelayLinkLog
-  onRelayConnected?: () => void
-  endpointKind: "home" | "machine"
-}
-
-export const createRouteLink = (options: RouteLinkOptions): RelayLink =>
-  createRelayLink({
-    scope: options.scope,
-    relayUrl: options.relayUrl,
-    greeting: { kind: "claim", key: options.key, route: options.route, subtle: options.subtle },
-    endpointKind: options.endpointKind,
-    disconnectReason: options.endpointKind === "home" ? "the phone gateway is off" : "the machine link is off",
-    answer: options.answer,
-    ...(options.sealKey === undefined ? {} : { sealKey: options.sealKey }),
-    ...(options.openSealedPipe === undefined ? {} : { openSealedPipe: options.openSealedPipe }),
-    dial: options.dial,
-    timers: options.timers,
-    now: options.now,
-    ...(options.report === undefined ? {} : { report: options.report }),
-    log: options.log,
-    afterHello: () => options.onRelayConnected?.(),
-  })

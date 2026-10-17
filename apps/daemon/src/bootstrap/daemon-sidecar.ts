@@ -63,6 +63,7 @@ import {
   createPhoneGateway,
   gatewayDocumentAt,
   explicitBindAddress,
+  GatewayDocumentRefused,
 } from "../phone/phone-gateway"
 import { phoneHomePlacement } from "../phone/phone-home-placement"
 import { captureRemoteArtifactGeneration } from "../machines/artifact-generation-capture"
@@ -99,7 +100,7 @@ import {
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
 import { migratePreRenameLayout, stationsRootAfterRename } from "../state/station-layout-migration"
-import { relayUrlForStateDirectory } from "../phone/relay-url"
+import { relayUrlForStateDirectory, usableRelayOrigin } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { openReports, reportSessionOf } from "../reports/reports"
@@ -652,6 +653,10 @@ const boot = bootDaemonWithRollback({
       machineKey === undefined
         ? undefined
         : await routeOfMachineEndpointKey(crypto.subtle, machineKey)
+    const relayEnvironment = process.env.TEND_RELAY_URL?.trim() ?? ""
+    if (relayEnvironment.length > 0 && usableRelayOrigin(relayEnvironment) === undefined) {
+      daemonLog.warn(`TEND_RELAY_URL ${JSON.stringify(relayEnvironment)} is not a relay Tend can use; Tend uses the saved or default relay.`)
+    }
     const gatewayBind =
       admittedPhoneHome === "local-and-relay"
         ? explicitBindAddress(process.env.TEND_GATEWAY_BIND)
@@ -695,6 +700,10 @@ const boot = bootDaemonWithRollback({
               })
             } }),
             ...(machineId !== "local" || machineGateway === undefined ? {} : { grantConvergence: machineGateway }),
+          }).catch((error: unknown) => {
+            if (!(error instanceof GatewayDocumentRefused)) throw error
+            daemonLog.error(error.message)
+            return undefined
           })
         : undefined
     if (machineGateway !== undefined && gateway !== undefined) {
@@ -919,7 +928,6 @@ const boot = bootDaemonWithRollback({
             relayUrl: await relayUrlForStateDirectory(stateDirectory, process.env),
             dial: dialWebSocket,
             log: daemonLog,
-            answer: gateway.answerFromAway,
             openSealedPipe: gateway.openSealedPipe,
             key: machineKey,
             subtle: crypto.subtle,

@@ -9,7 +9,8 @@ import { RELAY_LINK_HELLO_DEADLINE_MS, RELAY_LINK_LADDER_MS, createRouteLink, ty
 import { mintRelayKey, routeIdOf, ROUTE_ENDPOINT_AWAY_CODE } from "../../../../packages/protocol/src/route-relay-wire"
 import { openSealedLine, type SealSocket } from "../phone/seal-client"
 import { mintSealKey, sealFingerprint } from "../phone/seal"
-import { SEAL_REFUSED_CODE } from "../phone/sealed-door"
+import { sealedPipeFactory, type SealedPipeFactory } from "../phone/sealed-door"
+import { keylessPipe } from "../test-support/route-links"
 import { dialWebSocket } from "../phone/relay-link"
 
 const running: Array<Relay | RelayLink> = []
@@ -106,23 +107,27 @@ const machineLink = (options: {
   route?: string
   answer: (request: Request) => Promise<Response>
   sealKey?: Awaited<ReturnType<typeof mintSealKey>>
-  openSealedPipe?: Parameters<typeof createRouteLink>[0]["openSealedPipe"]
+  openSealedPipe?: SealedPipeFactory
   dial?: (url: string) => LinkSocket
-}): RelayLink =>
-  createRouteLink({ subtle: crypto.subtle,
-    scope: fixtureScope(),
+}): RelayLink => {
+  const scope = fixtureScope()
+  const sealed = options.sealKey === undefined
+    ? keylessPipe
+    : sealedPipeFactory({ scope, key: options.sealKey, subtle: crypto.subtle, answer: options.answer, timers: options.timers, now: options.now })
+  return createRouteLink({ subtle: crypto.subtle,
+    scope,
     relayUrl: options.relayUrl ?? "wss://relay.test",
     key: options.key ?? machineKey,
     route: options.route ?? machineRoute,
     endpointKind: "machine",
     timers: options.timers,
     now: options.now,
-    answer: options.answer,
-    ...(options.sealKey === undefined ? {} : { sealKey: options.sealKey }),
-    ...(options.openSealedPipe === undefined ? {} : { openSealedPipe: options.openSealedPipe }),
+    onRelayConnected: () => {},
+    openSealedPipe: options.openSealedPipe ?? sealed,
     dial: options.dial ?? dialWebSocket,
     log: { info: () => {} },
   })
+}
 
 const routePipeClose = async (relay: Relay, route: string): Promise<number> => {
   const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`)
@@ -134,7 +139,7 @@ const routePipeClose = async (relay: Relay, route: string): Promise<number> => {
 }
 
 test("a machine claims its route with its own key and serves a sealed pipe with HOME absent", async () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "0.0.1-test+machine-link", publicUrl: null, wait: Bun.sleep, report: () => {} })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), subtle: crypto.subtle, build: "0.0.1-test+machine-link", publicUrl: null, wait: Bun.sleep, report: () => {} })
   running.push(relay)
   const sealKey = await mintSealKey(crypto.subtle)
   const seen: string[] = []
@@ -186,7 +191,7 @@ test("a machine claims its route with its own key and serves a sealed pipe with 
 })
 
 test("a machine's key cannot claim another machine's route", async () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), subtle: crypto.subtle, build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
   running.push(relay)
   const link = machineLink({
     timers: testClock({ startsAt: 0 }).timers,
@@ -352,29 +357,6 @@ test("a machine keeps its relay route when liveness is acknowledged", async () =
   expect(JSON.parse(String(relay.sent.at(-1)))).toMatchObject({ t: "ping" })
   expect(dialed).toBe(1)
   void link.stop()
-})
-
-test("a pipe opened on a machine's route is refused: this door has no key", async () => {
-  const relay = routeRelaySocket({ base: `/r/${machineRoute}` })
-  const link = machineLink({
-    timers: testClock({ startsAt: 0 }).timers,
-    now: testClock({ startsAt: 0 }).now,
-    answer: async () => new Response(null, { status: 404 }),
-    dial: () => relay.socket,
-  })
-  running.push(link)
-  link.connect()
-  relay.emit("open")
-  relay.challenge()
-  await until(() => link.status().state === "connected")
-  relay.emit("message", { data: JSON.stringify({ t: "pipe-open", id: 3 }) })
-  expect(relay.sent.map(String).map((text) => JSON.parse(text)).at(-1)).toEqual({
-    t: "pipe-close",
-    id: 3,
-    code: SEAL_REFUSED_CODE,
-    reason: "this door has no key",
-  })
-  expect(link.pipes).toBe(0)
 })
 
 test("a machine delegates sealed pipe creation to the gateway and joins it on disconnect", async () => {

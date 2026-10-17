@@ -59,14 +59,14 @@ describe("device sessions", () => {
     const again = ledger.nonce()
     const opened = await ledger.open(device, await key.sign(again, "d2", clock.now()), HOME)
     expect(opened.kind).toBe("opened")
-    expect(await ledger.open(device, await key.sign(again, "d2", clock.now()), HOME)).toEqual({ kind: "refused" })
-    const stale = ledger.nonce()
+    expect(await ledger.open(device, await key.sign(again, "d2", clock.now()), HOME)).toEqual({ kind: "stale" })
+    const skewed = ledger.nonce()
     expect(
-      await ledger.open(device, await key.sign(stale, "d2", clock.now() - PROOF_SKEW_MS - 1), HOME),
-    ).toEqual({ kind: "refused" })
+      await ledger.open(device, await key.sign(skewed, "d2", clock.now() - PROOF_SKEW_MS - 1), HOME),
+    ).toEqual({ kind: "stale" })
     const old = ledger.nonce()
     await clock.advance(NONCE_TTL_MS + 1)
-    expect(await ledger.open(device, await key.sign(old, "d2", clock.now()), HOME)).toEqual({ kind: "refused" })
+    expect(await ledger.open(device, await key.sign(old, "d2", clock.now()), HOME)).toEqual({ kind: "stale" })
     const other = await deviceKey()
     const fresh = ledger.nonce()
     expect(await ledger.open(device, await other.sign(fresh, "d2", clock.now()), HOME)).toEqual({ kind: "refused" })
@@ -118,7 +118,7 @@ describe("device sessions", () => {
     const oldest = ledger.nonce()
     let newest = oldest
     for (let minted = 0; minted < NONCE_MAX; minted += 1) newest = ledger.nonce()
-    expect(await ledger.open(device, await key.sign(oldest, device.id, clock.now()), HOME)).toEqual({ kind: "refused" })
+    expect(await ledger.open(device, await key.sign(oldest, device.id, clock.now()), HOME)).toEqual({ kind: "stale" })
     expect((await ledger.open(device, await key.sign(newest, device.id, clock.now()), HOME)).kind).toBe("opened")
   })
 
@@ -202,10 +202,10 @@ for (const retirement of ["revoke", "stop"] as const) {
     else await ledger.stop()
     const joinedAtStop = settled
     const result = await opening
-    expect(result).toEqual({ kind: "refused" })
+    expect(result).toEqual({ kind: "stale" })
     if (retirement === "stop") {
       expect(joinedAtStop).toBe(true)
-      expect(await ledger.open(device, proof, HOME)).toEqual({ kind: "refused" })
+      expect(await ledger.open(device, proof, HOME)).toEqual({ kind: "stale" })
     }
   })
 }
@@ -223,8 +223,8 @@ test("ancestor shutdown refuses a signed proof before the ledger's own drain beg
   const stopping = runtime.dispose()
   try {
     expect(parent.accepting).toBe(false)
-    expect(await opening).toEqual({ kind: "refused" })
-    expect(await ledger.open(device, proof, HOME)).toEqual({ kind: "refused" })
+    expect(await opening).toEqual({ kind: "stale" })
+    expect(await ledger.open(device, proof, HOME)).toEqual({ kind: "stale" })
   } finally {
     gate.resolve()
     await stopping

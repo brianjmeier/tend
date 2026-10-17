@@ -179,6 +179,7 @@ export type ManagedPhoneActivationSshInput = Readonly<{
   readonly restoreManagedClient: (fence: ManagedClientFence) => Promise<void>
   readonly sleep?: (milliseconds: number) => Promise<void>
   readonly relayUrl?: string
+  readonly environment: Readonly<Record<string, string | undefined>>
   readonly transientMaximumSeconds?: number
   /** Injectable transport operations let the adapter be exercised against a
    * local fake SSH endpoint without opening a relay or daemon socket. */
@@ -254,7 +255,7 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
       throw new Error("The installation phone grants changed during machine activation.")
     }
   }
-  const configuredRelayUrl = input.relayUrl ?? await relayUrlForStateDirectory(input.stateDirectory, process.env)
+  const configuredRelayUrl = input.relayUrl ?? await relayUrlForStateDirectory(input.stateDirectory, input.environment)
   const relayUrl = relayOriginOf(configuredRelayUrl)
   const ledger = await (input.endpointLedgers?.forInstallation(home.id) ?? openMachineEndpointLedger({ stateDirectory: input.stateDirectory, installationId: home.id }))
   const prior = ledger.entries().find(entry => entry.machineId === connection.id)

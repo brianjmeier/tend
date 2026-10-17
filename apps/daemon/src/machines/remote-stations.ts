@@ -627,7 +627,7 @@ export const createSshMachineGateway = (options: {
         const synchronize = await makeGrantSync(privateClient)
         if (synchronize === undefined) throw new Error("Pending phone recovery has no managed grant capability.")
         if (intent.route.fingerprint === undefined) {
-          await activateManagedPhoneOverSsh({ connection, ...prepared, stateDirectory, endpointLedgers, localSocketPath,
+          await activateManagedPhoneOverSsh({ connection, ...prepared, stateDirectory, endpointLedgers, localSocketPath, environment: options.environment,
             transitionGate: phoneTransitions, withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work),
             synchronizeGrants: async () => { if ((await synchronize.synchronize()).state !== "converged") throw new Error("Recovery grants remain pending.") },
             fenceManagedClient: async () => held, restoreManagedClient: async token => admission.release(token),
@@ -678,7 +678,7 @@ export const createSshMachineGateway = (options: {
         synchronize: async () => { if (grantSync === undefined) throw new Error("The managed machine grant channel is unavailable."); return grantSync.synchronize() },
         activate: async (prepared, synchronizeHeld) => {
           signal.throwIfAborted()
-          await activateManagedPhoneOverSsh({ connection, ...prepared, stateDirectory, endpointLedgers, localSocketPath,
+          await activateManagedPhoneOverSsh({ connection, ...prepared, stateDirectory, endpointLedgers, localSocketPath, environment: options.environment,
             transitionGate: phoneTransitions, withHomeGrantLease: (expected, work) => homeGrantLease!(expected, leased => work(AbortSignal.any([leased, signal]))),
             synchronizeGrants: async () => synchronizeHeld(),
             fenceManagedClient: async () => {

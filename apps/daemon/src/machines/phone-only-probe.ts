@@ -1,6 +1,7 @@
 import { daemonLog } from "../runtime/daemon-log"
 import { dialWebSocket } from "../phone/relay-link"
 import { realClock } from "../runtime/timers"
+import { secureRandom } from "../runtime/random"
 /** One bounded, phone-only machine-route probe. This module never imports
  * station hosting, state writers, session hosts, or boot revival. Its paired
  * wire answers no daemon procedure: the transient proves the sealed carrier
@@ -166,7 +167,7 @@ export const openPhoneOnlyProbe = async (
   try {
     const scope = runtime.scope("services")
     const gateway = await createPhoneGateway({
-      now: realClock.now, timers: realClock, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),
+      now: realClock.now, timers: realClock, random: secureRandom, randomId: () => crypto.randomUUID(),
       subtle: input.subtle,
       scope, lan: "off", placement: "relay-only", document: gatewayDocumentAt(input.stateDirectory),
       machineRoute: authorization.route,
@@ -183,10 +184,9 @@ export const openPhoneOnlyProbe = async (
     const endpoint = await (dependencies.openEndpoint ?? openMachineEndpoint)({
       clock: realClock,
       scope,
-      relayUrl: authorization.intent.relay.trimEnd(), dial: dialWebSocket, log: daemonLog, answer: gateway.answerFromAway,
+      relayUrl: authorization.intent.relay.trimEnd(), dial: dialWebSocket, log: daemonLog,
       openSealedPipe: gateway.openSealedPipe, key: authorization.key, subtle: input.subtle,
     })
-    if (endpoint === undefined) throw refused()
     runtime.own(() => endpoint.stop())
     const binding = { version: 1 as const, machineId: input.machineId,
       installationId: authorization.intent.installationId,

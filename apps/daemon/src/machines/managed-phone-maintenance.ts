@@ -517,8 +517,7 @@ const bindingRequest = (source: string): Record<"version" | "machineId" | "insta
   try { parsed = JSON.parse(source) } catch { refused() }
   if (!exact(parsed, ["version", "machineId", "installationId", "machineRouteId"]) || parsed.version !== 1 ||
       !isRemoteMachineId(parsed.machineId) || typeof parsed.installationId !== "string" ||
-      !isHomeId(parsed.installationId) || typeof parsed.machineRouteId !== "string" ||
-      !/^[a-z2-7]{26}$/.test(parsed.machineRouteId)) refused()
+      !isHomeId(parsed.installationId) || !isRouteId(parsed.machineRouteId)) refused()
   return parsed as Record<"version" | "machineId" | "installationId" | "machineRouteId", string | number>
 }
 

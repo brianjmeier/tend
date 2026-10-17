@@ -1146,8 +1146,8 @@ identity. Until activation has enrolled that exact tuple, the relay refuses it
 and the daemon remains unreachable on the machine route.
 
 **Why:** The legacy and machine wires differ at the security boundary, while
-their reconnect and byte-carry behavior is identical. Copying `home-link.ts`
-would create two implementations of cancellation, limits, backpressure, and
+their reconnect and byte-carry behavior is identical. Copying the home link (now the one
+`createRouteLink` in `relay-link.ts`) would create two implementations of cancellation, limits, backpressure, and
 redial behavior. Teaching the legacy gateway about machine authority would
 instead risk exposing pairing and installation-wide device governance from a
 devbox. A shared carrier with narrow adapters reuses mechanics without merging

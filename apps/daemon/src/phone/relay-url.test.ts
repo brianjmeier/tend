@@ -2,8 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { DEFAULT_RELAY_URL } from "./home-link"
-import { relayOriginOf, relayUrlForStateDirectory } from "./relay-url"
+import { DEFAULT_RELAY_URL, relayOriginOf, relayUrlForStateDirectory } from "./relay-url"
 
 const directories: string[] = []
 const world = async () => {
@@ -64,4 +63,11 @@ test("a relay with another path, a query, credentials or a non-WebSocket scheme 
   for (const refused of ["wss://h/other", "wss://h/?x=1", "wss://u:p@h", "https://h"]) {
     expect(() => relayOriginOf(refused)).toThrow("A relay is a WebSocket origin — wss://host, or ws:// on this computer.")
   }
+})
+
+test("a malformed relay environment is passed over like a malformed stored choice", async () => {
+  const directory = await world()
+  expect(await relayUrlForStateDirectory(directory, { TEND_RELAY_URL: "not a relay" })).toBe(DEFAULT_RELAY_URL)
+  await writeFile(join(directory, "relay.url"), "wss://stored.example\n")
+  expect(await relayUrlForStateDirectory(directory, { TEND_RELAY_URL: "https://relay.example/x?y" })).toBe("wss://stored.example")
 })

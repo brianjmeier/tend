@@ -8,12 +8,21 @@ import { requestBodyBound } from "../../../../packages/protocol/src/request-limi
 
 export const ANSWER_SEND_CEILING_BYTES = 4 * 1024 * 1024
 export const ANSWER_SEND_STALL_MS = 30_000
+export const ANSWER_SEND_SLICE_BYTES = 256 * 1024
 const ANSWER_SEND_POLL_MS = 25
 
 export type FrameOut = {
   control(frame: RelayControl): boolean
   chunk(id: number, bytes: Uint8Array): boolean
   buffered?(): number | undefined
+}
+
+const JSON_ANSWER_HEADERS = { "cache-control": "no-store", "content-type": "application/json" } as const
+
+export const answerJson = (out: FrameOut, id: number, status: number, body: Uint8Array): void => {
+  if (!out.control({ t: "res", id, status, headers: JSON_ANSWER_HEADERS })) return
+  if (!out.chunk(id, body)) return
+  out.control({ t: "end", id })
 }
 
 export type FrameAnswerer = {
@@ -104,18 +113,7 @@ export const createFrameAnswerer = (options: {
         const message = new TextEncoder().encode(
           JSON.stringify({ error: { message: "The request is larger than the phone gateway carries." } }),
         )
-        if (
-          !out.control({
-            t: "res",
-            id: control.id,
-            status: 413,
-            headers: { "cache-control": "no-store", "content-type": "application/json" },
-          })
-        ) {
-          return
-        }
-        if (!out.chunk(control.id, message)) return
-        out.control({ t: "end", id: control.id })
+        answerJson(out, control.id, 413, message)
         return
       }
       const request = new Request(`http://home${control.path}`, {
@@ -139,14 +137,16 @@ export const createFrameAnswerer = (options: {
           const { value, done } = await reader.read()
           if (done) break
           if (abort.signal.aborted) break
-          const capacity = await waitForSendCapacity()
-          if (capacity === "aborted") return
-          if (capacity === "stalled") {
-            options.report(`[tend] an answer to ${control.method} ${control.path} stalled for ${Math.round(stall / 1000)} s and was cut.`)
-            out.control({ t: "abort", id: control.id })
-            return
+          for (let at = 0; at < value.byteLength; at += ANSWER_SEND_SLICE_BYTES) {
+            const capacity = await waitForSendCapacity()
+            if (capacity === "aborted") return
+            if (capacity === "stalled") {
+              options.report(`[tend] an answer to ${control.method} ${control.path} stalled for ${Math.round(stall / 1000)} s and was cut.`)
+              out.control({ t: "abort", id: control.id })
+              return
+            }
+            if (!out.chunk(control.id, value.subarray(at, at + ANSWER_SEND_SLICE_BYTES))) return
           }
-          if (!out.chunk(control.id, value)) return
         }
       }
       if (!abort.signal.aborted) completed = out.control({ t: "end", id: control.id })

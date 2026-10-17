@@ -104,7 +104,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
   const input = { connection, service, stateDirectory, localSocketPath: "/tmp/tend-normal-phone.sock",
     activeIdentity: { runtimeDigest, runtimeBytes: 100, bundleDigest, bundleBytes: 100 },
     artifactDescriptor: descriptor, withHomeGrantLease: home.withHomeGrantLease,
-    transitionGate, relayUrl: "wss://relay.example",
+    transitionGate, relayUrl: "wss://relay.example", environment: {},
     fenceManagedClient: async (): Promise<ManagedClientFence> => {
       calls.push("fence clients")
       fenced = true
@@ -204,6 +204,15 @@ test("the marker's relay and the published relay.url carry the same bytes", asyn
     const marker = world.publishedFor("managed-phone-activation-v1.intent")
     const relay = world.publishedFor("relay.url")
     expect(JSON.parse(marker).relay).toBe(relay)
+  } finally { await world.cleanup() }
+})
+
+test("without a chosen relay, activation takes the relay from the environment it was handed", async () => {
+  const world = await harness()
+  try {
+    const { relayUrl: _chosen, ...unchosen } = world.input
+    await activateManagedPhoneOverSsh({ ...unchosen, environment: { TEND_RELAY_URL: "wss://handed.example" } })
+    expect(world.publishedFor("relay.url")).toBe("wss://handed.example\n")
   } finally { await world.cleanup() }
 })
 

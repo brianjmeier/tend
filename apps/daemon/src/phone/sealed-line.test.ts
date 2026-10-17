@@ -8,14 +8,14 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { startRelay, type Relay } from "../../../relay/relay"
 import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 import { GATEWAY_BUSY_CODE, GATEWAY_BUSY_SENTENCE, GATEWAY_BUSY_STATUS, gatewayBusyBody } from "../../../../packages/protocol/src/phone-gateway-wire"
-import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
 import { LineClosed, openSealedLine, type SealSocket } from "./seal-client"
 import { mintSealKey, phoneHello, PLAIN_CHUNK_HEADER_BYTES, sealFingerprint } from "./seal"
 import { openSealedDoor, SEAL_BROKEN_CODE, SEALED_DOOR_LIMITS, SEAL_ADMISSION_DEADLINE_MS, SEAL_OPEN_DEADLINE_MS, SEAL_OVERLOADED_CODE, SEAL_REFUSED_CODE, SEAL_SILENT_CODE, type SealedDoorLimits } from "./sealed-door"
 import { sealedSocketPair } from "../test-support/sealed-sockets"
 import { BUSY_RETRY_MS, createPageTendClient } from "../../../../packages/renderer/src/client/page-client"
 import { sameBuild } from "../../../../packages/protocol/src/build-version"
-import { dialWebSocket } from "./relay-link"
+import { dialWebSocket, type LinkSocket, type RelayLink } from "./relay-link"
+import { homeLink } from "../test-support/route-links"
 
 const running: Array<{ stop(): Promise<void> | void }> = []
 afterEach(async () => {
@@ -38,7 +38,7 @@ const mintedRoute = async () => {
   return { key, route: await routeIdOf(subtle, key.publicJwk) }
 }
 
-const connected = async (link: HomeLink) => {
+const connected = async (link: RelayLink) => {
   while (link.status().state !== "connected") await Bun.sleep(10)
 }
 
@@ -80,7 +80,7 @@ let cancelled = 0
 let onCancel: (() => void) | undefined
 
 const homeDoor = (pair: ReturnType<typeof sealedSocketPair>, key: Awaited<ReturnType<typeof mintSealKey>>) => {
-  const door = openSealedDoor({ admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
+  const door = openSealedDoor({ subtle: crypto.subtle, admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
     key,
     answer: answerLikeTheArm,
     send: (bytes) => {
@@ -291,7 +291,7 @@ describe("the door's ceiling sees its own seal chain", () => {
 
 describe("a sealed line through the relay", () => {
   const relayOn = () => {
-    const relay: Relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
+    const relay: Relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), subtle: crypto.subtle, build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
     running.push(relay)
     return relay
   }
@@ -302,7 +302,7 @@ describe("a sealed line through the relay", () => {
     const { key, route } = await mintedRoute()
     const crossed: string[] = []
     const seenByArm: Array<Record<string, string>> = []
-    const link: HomeLink = createHomeLink({ log: { info: () => {} },  subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    const link: RelayLink = homeLink({ log: { info: () => {} },  subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}`,
       key,
@@ -371,27 +371,6 @@ describe("a sealed line through the relay", () => {
     expect(link.pipes).toBe(0)
   })
 
-  test("a link without a seal key closes a phone's pipe unopened", async () => {
-    const relay = relayOn()
-    const { key, route } = await mintedRoute()
-    const link = createHomeLink({ dial: dialWebSocket, log: { info: () => {} },  subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
-    scope: fixtureScope(),
-      relayUrl: `ws://127.0.0.1:${relay.port}`,
-      key,
-      route,
-      answer: answerLikeTheArm,
-    })
-    running.push(link)
-    link.connect()
-    await connected(link)
-    const sealKey = await mintSealKey(subtle)
-    const refused = await phonePipe(relay.port, route, await sealFingerprint(subtle, sealKey.publicJwk))
-      .catch((error: unknown) => error)
-    expect(refused).toBeInstanceOf(LineClosed)
-    expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
-    expect((refused as LineClosed).message).toContain("this door has no key")
-  })
-
   test("a carried door answers busy over its slots and the phone's line carries on", async () => {
     const relay = relayOn()
     const sealKey = await mintSealKey(subtle)
@@ -406,7 +385,7 @@ describe("a sealed line through the relay", () => {
         })
       },
     })
-    const link: HomeLink = createHomeLink({ dial: dialWebSocket, log: { info: () => {} },  subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    const link: RelayLink = homeLink({ dial: dialWebSocket, log: { info: () => {} },  subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}`,
       key,
@@ -436,7 +415,7 @@ describe("a sealed line through the relay", () => {
     const relay = relayOn()
     const sealKey = await mintSealKey(subtle)
     const { key, route } = await mintedRoute()
-    const link = createHomeLink({ dial: dialWebSocket, log: { info: () => {} },  subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    const link = homeLink({ dial: dialWebSocket, log: { info: () => {} },  subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}`,
       key,
@@ -469,7 +448,7 @@ test("a sealed upload carries one whole piece of a file", async () => {
   const key = await mintSealKey(subtle)
   const pair = sealedSocketPair()
   let received = 0
-  const door = openSealedDoor({ admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
+  const door = openSealedDoor({ subtle: crypto.subtle, admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
     key,
     answer: async request => {
       received = (await request.arrayBuffer()).byteLength
@@ -497,7 +476,7 @@ test("a failed sealed response head cancels an idle upstream stream", async () =
   let cancellations = 0
   let sends = 0
   const upstream = new ReadableStream<Uint8Array>({ cancel() { cancellations++ } })
-  const door = openSealedDoor({ admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
+  const door = openSealedDoor({ subtle: crypto.subtle, admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
     key, answer: async () => new Response(upstream),
     send: bytes => {
       if (++sends > 1) return false
@@ -523,12 +502,12 @@ test("a failed sealed response head cancels an idle upstream stream", async () =
 })
 
 test("a whole upload piece crosses a real relay's sealed WebSocket", async () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), subtle: crypto.subtle, build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
   running.push(relay)
   const sealKey = await mintSealKey(subtle)
   const { key, route } = await mintedRoute()
   let received = 0
-  const link = createHomeLink({ dial: dialWebSocket, log: { info: () => {} },  subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+  const link = homeLink({ dial: dialWebSocket, log: { info: () => {} },  subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}`, key, route, sealKey,
     answer: async request => { received = (await request.arrayBuffer()).byteLength; return new Response(null, { status: 204 }) },
@@ -553,7 +532,7 @@ test('sealed door close joins late answer headers and body cancellation', async 
   const cancelled = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   const body = new ReadableStream<Uint8Array>({ cancel() { cancelled.resolve(); return release.promise } })
-  const door = openSealedDoor({ admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
+  const door = openSealedDoor({ subtle: crypto.subtle, admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
     key, answer: () => { requested.resolve(); return headers.promise },
     send: bytes => { pair.home.socket.send(bytes); return true },
     close: (code,reason) => pair.home.socket.close(code,reason),
@@ -963,7 +942,7 @@ describe("a pipe that never seals", () => {
     const key = await mintSealKey(subtle)
     const clock = testClock({ startsAt: 0 })
     const closes: Array<{ code: number; reason: string }> = []
-    openSealedDoor({ admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: clock.timers, now: clock.now, scope: fixtureScope(), key,
+    openSealedDoor({ subtle: crypto.subtle, admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: clock.timers, now: clock.now, scope: fixtureScope(), key,
       answer: answerLikeTheArm, send: () => true, close: (code, reason) => { closes.push({ code, reason }) } })
     await clock.advance(SEAL_OPEN_DEADLINE_MS - 1)
     expect(closes).toEqual([])
@@ -973,7 +952,7 @@ describe("a pipe that never seals", () => {
     const pair = sealedSocketPair()
     const sealedClock = testClock({ startsAt: 0 })
     const sealedCloses: number[] = []
-    const door = openSealedDoor({ admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: sealedClock.timers, now: sealedClock.now, scope: fixtureScope(), key,
+    const door = openSealedDoor({ subtle: crypto.subtle, admitted: () => {}, limits: SEALED_DOOR_LIMITS, timers: sealedClock.timers, now: sealedClock.now, scope: fixtureScope(), key,
       answer: answerLikeTheArm,
       send: (bytes) => { pair.home.socket.send(bytes); return true },
       close: (code) => { sealedCloses.push(code) } })
@@ -993,7 +972,7 @@ describe("a sealed pipe that never opens a device session", () => {
       const clock = testClock({ startsAt: 0 })
       const closes: number[] = []
       let admitted = 0
-      const door = openSealedDoor({ limits: SEALED_DOOR_LIMITS, timers: clock.timers, now: clock.now, scope: fixtureScope(), key,
+      const door = openSealedDoor({ subtle: crypto.subtle, limits: SEALED_DOOR_LIMITS, timers: clock.timers, now: clock.now, scope: fixtureScope(), key,
         answer: async (request, admit) => { if (admits) admit(); return answerLikeTheArm(request) },
         send: (bytes) => { pair.home.socket.send(bytes); return true },
         close: (code) => { closes.push(code) },
@@ -1008,5 +987,35 @@ describe("a sealed pipe that never opens a device session", () => {
     }
     expect(await run(false)).toEqual({ closes: [SEAL_SILENT_CODE], admitted: 0 })
     expect(await run(true)).toEqual({ closes: [], admitted: 1 })
+  })
+
+  test("counts only idle time against SEAL_ADMISSION_DEADLINE_MS: a slow pairing request is never cut, and the wait starts again once it is answered", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = sealedSocketPair()
+    const clock = testClock({ startsAt: 0 })
+    const closes: number[] = []
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    let started!: () => void
+    const reached = new Promise<void>((resolve) => { started = resolve })
+    const door = openSealedDoor({ subtle: crypto.subtle, limits: SEALED_DOOR_LIMITS, timers: clock.timers, now: clock.now, scope: fixtureScope(), key,
+      answer: async (request) => { started(); await held; return answerLikeTheArm(request) },
+      send: (bytes) => { pair.home.socket.send(bytes); return true },
+      close: (code) => { closes.push(code) },
+      admitted: () => {} })
+    pair.home.socket.addEventListener("message", (event) => door.receive(new Uint8Array(event.data as ArrayBuffer)))
+    const line = await openSealedLine({ timers: clock.timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
+    await clock.advance(SEAL_ADMISSION_DEADLINE_MS - 5_000)
+    const answered = line.fetch("/v1/pair", { method: "POST" })
+    await reached
+    await clock.advance(SEAL_ADMISSION_DEADLINE_MS * 2)
+    expect(closes).toEqual([])
+    release()
+    await answered
+    await clock.advance(SEAL_ADMISSION_DEADLINE_MS - 1)
+    expect(closes).toEqual([])
+    await clock.advance(1)
+    expect(closes).toEqual([SEAL_SILENT_CODE])
+    line.close()
   })
 })

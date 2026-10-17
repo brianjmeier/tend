@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mock_door::{Behaviour, MockDoor};
-use tend_native::connection::HOME_ROUTE;
+use tend_native::connection::Audience;
 use tend_native::connection::line::{LineDeadlines, LineError, LineKeeper};
 use tend_native::connection::state::{ConnectionState, FailureReason, HeartbeatPolicy};
 
@@ -22,7 +22,7 @@ fn short() -> LineDeadlines {
 }
 
 fn keeper(door: &MockDoor, lines: Vec<String>) -> Arc<LineKeeper> {
-    Arc::new(LineKeeper::with_policy(lines, door.fingerprint(), HOME_ROUTE.into(), HeartbeatPolicy::DEFAULT, short()))
+    Arc::new(LineKeeper::with_policy(lines, door.fingerprint(), Audience::Home, HeartbeatPolicy::DEFAULT, short()))
 }
 
 async fn request(keeper: &LineKeeper, path: &str) -> Result<(u16, Vec<u8>), LineError> {
@@ -171,7 +171,7 @@ async fn a_door_that_moved_is_found_at_its_next_address_on_the_next_request() {
 async fn a_home_that_stops_answering_pings_reads_missed_heartbeats_then_dead_at_the_policys_count() {
     let door = MockDoor::start().await;
     let policy = HeartbeatPolicy { interval: Duration::from_millis(100), misses_before_dead: 3 };
-    let keeper = Arc::new(LineKeeper::with_policy(vec![door.url()], door.fingerprint(), HOME_ROUTE.into(), policy, short()));
+    let keeper = Arc::new(LineKeeper::with_policy(vec![door.url()], door.fingerprint(), Audience::Home, policy, short()));
     assert_eq!(request(&keeper, "/v1/health").await.unwrap().0, 200);
     tokio::time::sleep(policy.dead_after() * 2).await;
     assert!(keeper.alive().await, "a pinged door that answers is alive despite a transient tolerated miss");

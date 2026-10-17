@@ -104,6 +104,7 @@ export const verifySignedProof = async (
 export type SessionOutcome =
   | { readonly kind: "opened"; readonly sessionId: string; readonly expiresAt: number }
   | { readonly kind: "refused" }
+  | { readonly kind: "stale" }
 
 export type SessionLedger = {
   nonce(): string
@@ -166,7 +167,7 @@ export const createSessionLedger = (options: {
       return nonce
     },
     open: (device, proof, audience) => {
-      if (stopped || !scope.accepting) return Promise.resolve({ kind: "refused" })
+      if (stopped || !scope.accepting) return Promise.resolve({ kind: "stale" })
       const attempt = attempts.get(device.id) ?? { epoch: 0, pending: 0 }
       attempts.set(device.id, attempt)
       attempt.pending++
@@ -183,18 +184,17 @@ export const createSessionLedger = (options: {
       sweep()
       const born = nonces.get(proof.nonce)
       nonces.delete(proof.nonce)
-      const proven =
-        born !== undefined &&
-        audience !== undefined &&
-        proof.route === audience.route &&
-        proof.fingerprint === audience.fingerprint &&
-        Math.abs(now() - proof.ts) <= PROOF_SKEW_MS &&
-        (await verifySignedProof(
-          device.credential.jwk,
-          sessionProofMessage(proof.nonce, device.id, proof.ts, audience),
-          proof.signature,
-        ))
-      if (!proven || stopped || !scope.accepting || attempt.epoch !== epoch) return { kind: "refused" }
+      if (audience === undefined || proof.route !== audience.route || proof.fingerprint !== audience.fingerprint) {
+        return { kind: "refused" }
+      }
+      if (born === undefined || Math.abs(now() - proof.ts) > PROOF_SKEW_MS) return { kind: "stale" }
+      const signed = await verifySignedProof(
+        device.credential.jwk,
+        sessionProofMessage(proof.nonce, device.id, proof.ts, audience),
+        proof.signature,
+      )
+      if (!signed) return { kind: "refused" }
+      if (stopped || !scope.accepting || attempt.epoch !== epoch) return { kind: "stale" }
       const sessionId = Buffer.from(random(32)).toString("hex")
       const expiresAt = now() + SESSION_TTL_MS
       sessions.set(sessionId, { deviceId: device.id, expiresAt })

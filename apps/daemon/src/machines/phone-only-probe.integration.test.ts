@@ -123,7 +123,7 @@ test("the phone-only entry opens an exact pinned machine pipe through a local re
   const relayKey = await mintRelayKey(crypto.subtle)
   const key = { version: 2 as const, machineId, installationId, relayKey }
   const route = await routeOfMachineEndpointKey(crypto.subtle, key)
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), subtle: crypto.subtle, build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
   const relayUrl = `ws://127.0.0.1:${relay.port}`
   const runtimeDigest = "c".repeat(64), daemonDigest = "d".repeat(64)
   const generation = deriveArtifactGeneration(runtimeDigest, daemonDigest)

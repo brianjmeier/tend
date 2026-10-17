@@ -1,7 +1,7 @@
 import { MACHINE_UPLOAD_CHUNK_BYTES } from "../../../../packages/protocol/src/request-limits"
 import { afterEach, expect, test } from "bun:test"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { createFrameAnswerer, type FrameOut } from "./answer-frames"
+import { ANSWER_SEND_CEILING_BYTES, ANSWER_SEND_SLICE_BYTES, createFrameAnswerer, type FrameOut } from "./answer-frames"
 import { realTimers } from "../runtime/timers"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { RelayControl } from "../../../../packages/protocol/src/frames"
@@ -178,4 +178,17 @@ test("an answer that cannot drain within the stall window is cut and the cut is 
   expect(controls.at(-1)).toEqual({ t: "abort", id: 1 })
   expect(reported).toEqual(["[tend] an answer to GET /v1/board/stream stalled for 1 s and was cut."])
   await answerer.close()
+})
+
+test("one large read is handed out a slice at a time, so the bytes in flight stay near the ceiling", async () => {
+  const size = 4 * ANSWER_SEND_CEILING_BYTES
+  let sent = 0, drained = 0, peak = 0
+  const answerer = answererFor(async () => new Response(new Uint8Array(size)))
+  await answerer.serve(req, {
+    control: () => true,
+    chunk: (_id, bytes) => { sent += bytes.byteLength; peak = Math.max(peak, sent - drained); return true },
+    buffered: () => { drained = Math.min(sent, drained + 1024 * 1024); return sent - drained },
+  })
+  expect(sent).toBe(size)
+  expect(peak).toBeLessThanOrEqual(ANSWER_SEND_CEILING_BYTES + ANSWER_SEND_SLICE_BYTES)
 })

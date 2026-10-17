@@ -8,7 +8,7 @@ import { networkInterfaces } from "node:os"
 import { join } from "node:path"
 
 import type { BoundedBody } from "../../../../packages/protocol/src/bounded-body"
-import { MACHINE_UPLOAD_REQUEST_BODY_BOUND, REQUEST_FRAME_BOUND, requestBodyBound } from "../../../../packages/protocol/src/request-limits"
+import { MACHINE_UPLOAD_REQUEST_BODY_BOUND, SEALED_FRAME_PAYLOAD_BOUND, requestBodyBound } from "../../../../packages/protocol/src/request-limits"
 
 import type { PairedPhone } from "../transport/caller"
 import { createDurableDocument } from "../state/durable-document"
@@ -24,9 +24,8 @@ import {
   sessionCookieOf,
   verifySignedProof,
 } from "./device-sessions"
-import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
-import type { RelayLinkLog } from "./relay-link"
-import { isRetiredRelayOrigin, relayOriginOf } from "./relay-url"
+import { createRouteLink, type LinkSocket, type RelayLink, type RelayLinkLog } from "./relay-link"
+import { usableRelayOrigin } from "./relay-url"
 import type { Timers } from "../runtime/timers"
 import { writeOwnerFile } from "../state/owner-file"
 import type { PhoneHomePlacement } from "./phone-home-placement"
@@ -40,7 +39,7 @@ import {
   type RelayKey,
 } from "../../../../packages/protocol/src/route-relay-wire"
 import { isHomeId, mintInstallationId } from "../../../../packages/protocol/src/home-id"
-import { openSealedDoor, SEALED_DOOR_LIMITS, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
+import { sealedPipeFactory, type SealedDoor, type SealedPipeFactory } from "./sealed-door"
 import {
   DEVICE_UNPAIRED_CODE,
   HOME_ROUTE,
@@ -51,6 +50,8 @@ import {
   SESSION_EXPIRED_CODE,
   SESSION_PROOF_OUTDATED_CODE,
   SESSION_PROOF_OUTDATED_SENTENCE,
+  SESSION_PROOF_STALE_CODE,
+  SESSION_PROOF_STALE_STATUS,
   SESSION_REFUSED_CODE,
   type GatewayAddress,
   type GatewayDoor,
@@ -108,15 +109,8 @@ export type PhoneGrantConvergence = {
 }
 
 /** A relay URL a person may set: its WebSocket origin, nothing else. */
-export const decodeRelayUrl = (value: unknown): string | undefined => {
-  if (typeof value !== "string") return undefined
-  try {
-    const origin = relayOriginOf(value.trim())
-    return isRetiredRelayOrigin(origin) ? undefined : origin
-  } catch {
-    return undefined
-  }
-}
+export const decodeRelayUrl = (value: unknown): string | undefined =>
+  typeof value === "string" ? usableRelayOrigin(value) : undefined
 
 export const DEFAULT_GATEWAY_DOCUMENT: GatewayDocument = {
   enabled: false,
@@ -235,11 +229,13 @@ const decodeDevice = (value: unknown): GatewayDevice | undefined => {
   }
 }
 
-class InvalidGrantRevision extends Error {
+export class GatewayDocumentRefused extends Error {}
+
+class InvalidGrantRevision extends GatewayDocumentRefused {
   constructor() { super("The phone grant revision is invalid; the saved grants were left in place.") }
 }
 
-class UnreadableGatewayDocument extends Error {
+class UnreadableGatewayDocument extends GatewayDocumentRefused {
   constructor() { super("gateway.json is not a gateway document; Tend left it in place and will not start the phone gateway over it.") }
 }
 
@@ -423,7 +419,7 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
       return fetch(request)
     },
     websocket: {
-      maxPayloadLength: REQUEST_FRAME_BOUND + 16 + 4,
+      maxPayloadLength: SEALED_FRAME_PAYLOAD_BOUND,
       open(ws) {
         sockets.add(ws)
         ws.data.door = pipe?.({
@@ -493,7 +489,7 @@ export type PhoneGateway = {
    * Every home document write waits for this callback to settle. */
   withHomeGrantLease: HomeGrantLease
   /** The gateway keeps the key and owns sealed answers; a carrier supplies bytes only. */
-  openSealedPipe: import("./relay-link").SealedPipeFactory
+  openSealedPipe: SealedPipeFactory
   status(): GatewayStatus
   setEnabled(enabled: boolean): Promise<GatewayStatus>
   mintCode(): GatewayStatus
@@ -517,7 +513,7 @@ export const createPhoneGateway = async (options: {
   document: GatewayDocumentFile
   addresses?: () => readonly GatewayAddress[]
   bind?: string
-  relay?: { url: string; dial: (url: string) => LinkSocket; log: RelayLinkLog; timers: Timers; onRelayConnected?: () => void }
+  relay?: { url: string; dial: (url: string) => LinkSocket; log: RelayLinkLog; timers: Timers; onRelayConnected: () => void }
   machineRoute?: string
   /** The home-authored routes and seals of enrolled machines. A machine door
    *  receives none of this catalog. */
@@ -586,8 +582,9 @@ export const createPhoneGateway = async (options: {
     document = { ...document, home: await bootAwait(mintHomeIdentity(options.random)) }
     await bootAwait(options.document.save(document))
   }
+  let sealKey: SealKey = document.seal ?? await bootAwait(mintSealKey(options.subtle))
   if (document.seal === undefined) {
-    document = { ...document, seal: await bootAwait(mintSealKey(options.subtle)) }
+    document = { ...document, seal: sealKey }
     await bootAwait(options.document.save(document))
   }
   if (document.relayKey === undefined && options.machineRoute === undefined) {
@@ -599,26 +596,35 @@ export const createPhoneGateway = async (options: {
   if (document.home !== undefined && options.grantConvergence !== undefined) {
     await bootAwait(options.grantConvergence.prepare(document.home.id))
   }
-  let sealKey = document.seal
-  let fingerprint =
-    sealKey === undefined ? null : await bootAwait(sealFingerprint(options.subtle, sealKey.publicJwk))
   const relayKey = document.relayKey
-  const relayRoute = relayKey === undefined ? undefined : await bootAwait(routeIdOf(options.subtle, relayKey.publicJwk))
+  const [sealPrint, relayRoute] = await bootAwait(Promise.all([
+    sealFingerprint(options.subtle, sealKey.publicJwk),
+    relayKey === undefined ? undefined : routeIdOf(options.subtle, relayKey.publicJwk),
+  ]))
+  let fingerprint = sealPrint
   let routes: ArmRoutes | undefined
-  let link: HomeLink | undefined
-  const buildLink = (): HomeLink | undefined => {
+  let link: RelayLink | undefined
+  const sealedPipeTo = (via: DoorLabel, timers: Timers) => sealedPipeFactory({
+    scope: sealedDoors,
+    key: sealKey,
+    subtle: options.subtle,
+    answer: (request, admit) => answer(request, via, admit),
+    timers,
+    now,
+  })
+  const buildLink = (): RelayLink | undefined => {
     const relay = options.relay
     const url = document.relayUrl ?? relay?.url
     if (relay === undefined || url === undefined || relayKey === undefined || relayRoute === undefined) return undefined
-    return createHomeLink({
+    return createRouteLink({
       scope,
       relayUrl: url,
       key: relayKey,
       route: relayRoute,
       subtle: options.subtle,
-      ...(relay.onRelayConnected === undefined ? {} : { onRelayConnected: relay.onRelayConnected }),
-      ...(sealKey === undefined ? {} : { sealKey }),
-      answer: (request, admit) => answer(request, homeDoor, admit),
+      endpointKind: "home",
+      onRelayConnected: relay.onRelayConnected,
+      openSealedPipe: sealedPipeTo(homeDoor, relay.timers),
       dial: relay.dial,
       log: relay.log,
       timers: relay.timers,
@@ -766,21 +772,11 @@ export const createPhoneGateway = async (options: {
       socket.close(1001, "the daemon is stopping")
       return { receive() {}, close() {} }
     }
-    if (sealKey === undefined) {
-      socket.close(SEAL_REFUSED_CODE, "this door has no key")
-      return { receive: () => {}, close: () => {}, sealed: false }
-    }
-    return openSealedDoor({
-      limits: SEALED_DOOR_LIMITS,
-      scope: sealedDoors,
-      key: sealKey,
-      answer: (request, admit) => answer(request, homeDoor, admit),
+    return sealedPipeTo(homeDoor, options.timers)({
       send: socket.send,
       close: socket.close,
       admitted: () => {},
       buffered: socket.buffered,
-      timers: options.timers,
-      now,
     })
   }
 
@@ -851,7 +847,7 @@ export const createPhoneGateway = async (options: {
     if (publicKey === undefined) {
       return errorResponse("A secure phone connection requires a P-256 public key.", { status: 403, code: PAIR_REFUSED_CODE })
     }
-    if (typeof body.proof !== "string" || fingerprint === null ||
+    if (typeof body.proof !== "string" ||
         !(await verifySignedProof(publicKey, pairingProofMessage(body.code, fingerprint), body.proof))) {
       return errorResponse("The phone did not prove it holds that key.", { status: 403, code: PAIR_REFUSED_CODE })
     }
@@ -870,7 +866,7 @@ export const createPhoneGateway = async (options: {
   }
 
   const audienceAt = (via: DoorLabel): LineAudience | undefined =>
-    via.route === undefined || fingerprint === null ? undefined : { route: via.route, fingerprint }
+    via.route === undefined ? undefined : { route: via.route, fingerprint }
 
   const unpairedResponse = (): Response =>
     errorResponse("This phone is not paired with Tend.", { status: 401, code: DEVICE_UNPAIRED_CODE })
@@ -894,6 +890,9 @@ export const createPhoneGateway = async (options: {
     }
     const outcome = await sessions.open(device, proof, audienceAt(via))
     if (outcome.kind === "refused") return refusedResponse()
+    if (outcome.kind === "stale") {
+      return errorResponse("That proof is no longer current; ask for a new nonce.", { status: SESSION_PROOF_STALE_STATUS, code: SESSION_PROOF_STALE_CODE })
+    }
     const previous = sessionCookieOf(request.headers.get("cookie"))
     if (previous !== undefined) sessions.end(previous)
     return new Response(
@@ -975,7 +974,11 @@ export const createPhoneGateway = async (options: {
     if (document.home === undefined && pathname === "/v1/pair") {
       return new Response(null, { status: 404 })
     }
-    if (request.method === "POST" && pathname === "/v1/pair") return servePair(request)
+    if (request.method === "POST" && pathname === "/v1/pair") {
+      const paired = await servePair(request)
+      if (paired.ok) admit()
+      return paired
+    }
     if (request.method === "GET" && pathname === "/v1/session/nonce") {
       return Response.json({ nonce: sessions.nonce() }, { headers: { "cache-control": "no-store" } })
     }
@@ -1002,7 +1005,6 @@ export const createPhoneGateway = async (options: {
       return new Response(null, { status: 204 })
     }
     if (request.method === "GET" && pathname === "/v1/lines") {
-      /* Today's doors, for the phone to try nearest first next time. */
       const machines = via.route === HOME_ROUTE
         ? await options.machineLines?.().catch(() => undefined)
         : undefined
@@ -1388,12 +1390,12 @@ export const createPhoneGateway = async (options: {
     touch,
     pair,
     openSealedPipe: (carrier) => {
-      if (!document.enabled || routes === undefined || !acceptingPipes || !acceptingAnswers || !sealedDoors.accepting || sealKey === undefined) {
+      if (!document.enabled || routes === undefined || !acceptingPipes || !acceptingAnswers || !sealedDoors.accepting) {
         carrier.close(1001, "the daemon is stopping")
         return { receive() {}, close: async () => {}, sealed: false }
       }
       let door: SealedDoor
-      door = openSealedDoor({ limits: SEALED_DOOR_LIMITS, scope: sealedDoors, key: sealKey, answer: (request, admit) => answer(request, machineDoor, admit), ...carrier, timers: options.timers, now,
+      door = sealedPipeTo(machineDoor, options.timers)({ ...carrier,
         close: (code, reason) => { carriedDoors.delete(door); carrier.close(code, reason) },
       })
       carriedDoors.set(door, carrier.close)

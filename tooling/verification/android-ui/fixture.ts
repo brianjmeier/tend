@@ -391,7 +391,7 @@ export async function runFixture(inputs: Inputs) {
   inputs.signal?.throwIfAborted()
   await mkdir(run, { mode: 0o700 })
   const env = androidEnv(run), packageName = qaPackage(randomUUID().replaceAll("-", "").slice(0, 16))
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), subtle: crypto.subtle, build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
   let lookupDoor: ReturnType<typeof startLookupDoor>
   try { lookupDoor = startLookupDoor(relay.url) }
   catch (error) { await relay.stop(); throw error }

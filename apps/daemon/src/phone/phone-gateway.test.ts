@@ -20,13 +20,13 @@ import { mkdtemp as createTemporaryDirectory, readFile, rm, stat, writeFile } fr
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import type { LinkSocket } from "./home-link"
+import type { LinkSocket } from "./relay-link"
 import { mintSealKey, sealFingerprint } from "./seal"
 import { openSealedLine } from "./seal-client"
 import { SEAL_ADMISSION_DEADLINE_MS, SEAL_SILENT_CODE, SEALED_DOOR_LIMITS } from "./sealed-door"
 import { sealedSocketPair } from "../test-support/sealed-sockets"
 import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
-import { gatewayBusyBody, GATEWAY_BUSY_STATUS, sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
+import { gatewayBusyBody, GATEWAY_BUSY_STATUS, pairingProofMessage, SESSION_PROOF_STALE_CODE, SESSION_REFUSED_CODE, sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
 
 import {
   createPhoneGateway,
@@ -642,7 +642,7 @@ describe("the host", () => {
         }
         return sockets.listen(binding)
       },
-      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
+      relay: { onRelayConnected: () => {}, timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
       report: () => {},
     })
     await gateway.open(fakeRoutes())
@@ -885,7 +885,7 @@ describe("the home link on the host", () => {
     const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: fixtureScope(),
       placement: "relay-only",
-      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: dialWebSocket },
+      relay: { onRelayConnected: () => {}, timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: dialWebSocket },
       document: store,
     })
     const identity = gateway.home()
@@ -974,7 +974,7 @@ describe("the home link on the host", () => {
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       random: fixedRandom(3),
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
+      relay: { onRelayConnected: () => {}, timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
     })
     expect(again.home()).toEqual(identity)
     await again.open(fakeRoutes())
@@ -1027,7 +1027,7 @@ describe("the home link on the host", () => {
         listenerCalls += 1
         throw new Error("relay-only tried to listen")
       },
-      relay: { timers: testClock({ startsAt: 0 }).timers,
+      relay: { onRelayConnected: () => {}, timers: testClock({ startsAt: 0 }).timers,
         log: { info: () => {} },
         url: "wss://relay.test",
         dial: relay.dial,
@@ -1084,7 +1084,7 @@ describe("the home link on the host", () => {
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: relay.dial },
+      relay: { onRelayConnected: () => {}, timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: relay.dial },
     })
     await gateway.open(fakeRoutes())
     await gateway.setEnabled(true)
@@ -1105,7 +1105,7 @@ describe("the home link on the host", () => {
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
+      relay: { onRelayConnected: () => {}, timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
     })
     await again.open(fakeRoutes())
     await settled()
@@ -1144,7 +1144,7 @@ describe("the home link on the host", () => {
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: relay.dial },
+      relay: { onRelayConnected: () => {}, timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: relay.dial },
     })
     await gateway.open(fakeRoutes())
     const on = await gateway.setEnabled(true)
@@ -1183,7 +1183,7 @@ describe("the home link on the host", () => {
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
+      relay: { onRelayConnected: () => {}, timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
     })
     await first.open(fakeRoutes())
     await first.setEnabled(true)
@@ -1201,7 +1201,7 @@ describe("the home link on the host", () => {
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
+      relay: { onRelayConnected: () => {}, timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
     })
     await second.open(fakeRoutes())
     await second.setEnabled(true)
@@ -1716,4 +1716,75 @@ test("only an enabled home can lease grants, and shutdown joins an admitted publ
 
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
+})
+
+test("a nonce minted before a restart answers stale, not refused, so the phone keeps its trust and asks again", async () => {
+  const clock = testClock({ startsAt: Date.UTC(2026, 9, 15) })
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
+  const exported = await crypto.subtle.exportKey("jwk", pair.publicKey)
+  const jwk = { kty: "EC" as const, crv: "P-256" as const, x: exported.x!, y: exported.y! }
+  let saved: GatewayDocument = {
+    enabled: true, port: 0, seal: await mintSealKey(crypto.subtle), relayKey: await mintRelayKey(crypto.subtle),
+    home: { id: await mintInstallationId(testRandom(1)) },
+    devices: [{ id: "device-a", name: "phone", pairedAt: "2026-10-05T00:00:00.000Z", credential: { kind: "publicKey", jwk } }],
+  }
+  const open = async () => {
+    const runtime = createDaemonRuntime()
+    const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on",
+      scope: runtime.scope("services"), timers: clock.timers, now: clock.now,
+      random: testRandom(2), randomId: testIds(0), placement: "relay-only",
+      document: { load: async () => saved, save: async next => { saved = next } },
+    })
+    await gateway.open({ wire: async () => Response.json({ ok: true }), health: () => Response.json({ status: "ready" }) })
+    return { gateway, runtime }
+  }
+  const headers = { "sec-fetch-site": "same-origin", "content-type": "application/json", "x-forwarded-host": "relay.test", "x-forwarded-proto": "https" }
+  const nonceOf = async (gateway: Awaited<ReturnType<typeof open>>["gateway"]) =>
+    (await (await gateway.answerFromAway(new Request("http://home/v1/session/nonce", { headers }))).json() as { nonce: string }).nonce
+  const prove = async (gateway: Awaited<ReturnType<typeof open>>["gateway"], nonce: string, key: CryptoKey) => {
+    const ts = clock.now(), fingerprint = gateway.status().fingerprint!
+    const signature = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(sessionProofMessage(nonce, "device-a", ts, { route: "home", fingerprint })))).toString("base64url")
+    return gateway.answerFromAway(new Request("http://home/v1/session", { method: "POST", headers, body: JSON.stringify({ deviceId: "device-a", proof: { kind: "signature", version: 2, nonce, ts, route: "home", fingerprint, signature } }) }))
+  }
+  const codeOf = async (response: Response) => (await response.json() as { error: { code: string } }).error.code
+  let held = await open()
+  try {
+    const before = await nonceOf(held.gateway)
+    await held.gateway.stop(); await held.runtime.dispose()
+    held = await open()
+    const stale = await prove(held.gateway, before, pair.privateKey)
+    expect(stale.status).toBe(409)
+    expect(await codeOf(stale)).toBe(SESSION_PROOF_STALE_CODE)
+    expect((await prove(held.gateway, await nonceOf(held.gateway), pair.privateKey)).status).toBe(200)
+    const stranger = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
+    const forged = await prove(held.gateway, await nonceOf(held.gateway), stranger.privateKey)
+    expect(forged.status).toBe(403)
+    expect(await codeOf(forged)).toBe(SESSION_REFUSED_CODE)
+  } finally { await held.gateway.stop(); await held.runtime.dispose() }
+})
+
+test("a sealed pipe that pairs a phone is admitted, so a slow first session is not cut by the admission deadline", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers, scope: fixtureScope(), listen: fakeSockets().listen,
+    document: { load: async () => ({ enabled: true, port: 0, devices: [], home: { id: "abcdefghijklmnopqrstuvwxyz" }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }), save: async () => {} } })
+  await gateway.open(fakeRoutes())
+  const minted = gateway.mintCode()
+  const code = minted.code!.code
+  const fingerprint = await sealFingerprint(crypto.subtle, TEST_SEAL.publicJwk)
+  const phone = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
+  const exported = await crypto.subtle.exportKey("jwk", phone.publicKey)
+  const proof = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, phone.privateKey, new TextEncoder().encode(pairingProofMessage(code, fingerprint)))).toString("base64url")
+  const pair = sealedSocketPair()
+  const seen = { admitted: 0, closes: [] as number[] }
+  const door = gateway.openSealedPipe({ send: (bytes) => { pair.home.socket.send(bytes); return true }, close: (closed) => { seen.closes.push(closed) }, admitted: () => { seen.admitted += 1 }, buffered: () => 0 })
+  pair.home.socket.addEventListener("message", (event) => door.receive(new Uint8Array(event.data as ArrayBuffer)))
+  const line = await openSealedLine({ timers: clock.timers, socket: pair.phone.socket, fingerprint })
+  const paired = await line.fetch("/v1/pair", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code, name: "phone", publicKey: { kty: "EC", crv: "P-256", x: exported.x, y: exported.y }, proof }) })
+  expect(paired.status).toBe(200)
+  expect(seen.admitted).toBe(1)
+  await clock.advance(SEAL_ADMISSION_DEADLINE_MS)
+  expect(seen.closes).toEqual([])
+  line.close()
+  await gateway.stop()
 })

@@ -1,6 +1,3 @@
-
-export { HOME_ID_PATTERN } from "./home-id"
-
 export type RelayControl =
   | {
       t: "req"

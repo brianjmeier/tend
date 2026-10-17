@@ -270,9 +270,9 @@ const relayOn = (): Relay => {
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
-    now: realClock.now,
-    timers: realClock,
+    clock: realClock,
     random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+    subtle: crypto.subtle,
     build: "test",
     publicUrl: "https://relay.test",
     wait: Bun.sleep,

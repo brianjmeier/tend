@@ -264,7 +264,7 @@ async function streamCycle(modules: Modules, directory: string, observe: Observe
     websocket: {
       open(socket) {
         observe.add("sockets", 1)
-        door = modules.door.openSealedDoor({ scope, key, timers: observe.timers, admitted: () => {}, limits: modules.door.SEALED_DOOR_LIMITS,
+        door = modules.door.openSealedDoor({ scope, key, subtle: crypto.subtle, now: () => performance.now(), timers: observe.timers, admitted: () => {}, limits: modules.door.SEALED_DOOR_LIMITS,
           answer: async (request: Request) => {
             const endless = new URL(request.url).pathname === "/abandon"
             let chunks = 0

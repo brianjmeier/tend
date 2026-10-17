@@ -15,6 +15,7 @@ import { encodeMachineEndpointKey, machineEndpointKeyPath, type MachineEndpointK
 import { encodeMachineGrantAuthority, machineGrantAuthorityPath } from "../machines/machine-grant-authority"
 import { machineGrantProjectionOf } from "../machines/machine-device-grants"
 import type { GatewayDocument } from "./phone-gateway"
+import { daemonLogPathFor } from "../runtime/daemon-log"
 
 const MAC_HOME = "abcdefghijklmnopqrstuvwxyz"
 const REMOTE_HOME = "bcdefghijklmnopqrstuvwxyza"
@@ -87,6 +88,7 @@ const spawnSidecar = async (options: {
   readonly phoneHomeMachineId?: string
   readonly gatewayBind?: string
   readonly gatewayDocument?: GatewayDocument
+  readonly gatewayText?: string
   readonly machineEndpointKey?: MachineEndpointKey
 }): Promise<Sidecar> => {
   const stateDirectory = join(options.root, "state")
@@ -103,6 +105,9 @@ const spawnSidecar = async (options: {
       `${JSON.stringify(options.gatewayDocument)}\n`,
       { mode: 0o600 },
     )
+  }
+  if (options.gatewayText !== undefined) {
+    await writeFile(join(stateDirectory, "gateway.json"), options.gatewayText, { mode: 0o600 })
   }
   if (options.machineEndpointKey !== undefined) {
     await writeFile(
@@ -340,9 +345,9 @@ test("without an explicit remote selection, the Mac remains the only phone home"
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
-    now: realClock.now,
-    timers: realClock,
+    clock: realClock,
     random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+    subtle: crypto.subtle,
     build: "test",
     publicUrl: null,
     wait: Bun.sleep,
@@ -410,9 +415,9 @@ test("an explicitly selected devbox is reachable straight through the relay with
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
-    now: realClock.now,
-    timers: realClock,
+    clock: realClock,
     random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+    subtle: crypto.subtle,
     build: "test",
     publicUrl: null,
     wait: Bun.sleep,
@@ -551,9 +556,9 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
-    now: realClock.now,
-    timers: realClock,
+    clock: realClock,
     random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+    subtle: crypto.subtle,
     build: "test",
     publicUrl: null,
     wait: Bun.sleep,
@@ -751,7 +756,7 @@ test("two installations on one relay keep phone grants, cookies, nonces and stat
   )))
   const machineKeys = await Promise.all(tenants.map(() => mintRelayKey(crypto.subtle)))
   const routes = await Promise.all(machineKeys.map(key => routeIdOf(crypto.subtle, key.publicJwk)))
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), subtle: crypto.subtle, build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
   const sidecars: Sidecar[] = []
   const lines: SealedLine[] = []
   try {
@@ -825,7 +830,7 @@ test("two installations on one relay keep phone grants, cookies, nonces and stat
     /* Even with the other tenant's route and seal named honestly, a foreign
        phone key and a nonce issued by the peer cannot create this session. */
     expect((await sessionOn(lines[1]!, await proof(0, await nonceOn(lines[1]!), audience[1]!))).status).toBe(403)
-    expect((await sessionOn(lines[1]!, await proof(1, await nonceOn(lines[0]!), audience[1]!))).status).toBe(403)
+    expect((await sessionOn(lines[1]!, await proof(1, await nonceOn(lines[0]!), audience[1]!))).status).toBe(409)
 
     const cookies: string[] = []
     for (const index of [0, 1]) {
@@ -850,3 +855,20 @@ test("two installations on one relay keep phone grants, cookies, nonces and stat
     await rm(root, { recursive: true, force: true })
   }
 }, 30_000)
+
+test("a gateway.json that is not a gateway document and a malformed relay environment leave the daemon serving without a phone gateway", async () => {
+  const root = await mkdtemp("/tmp/tph-")
+  let local: Sidecar | undefined
+  try {
+    local = await spawnSidecar({ root: join(root, "local"), relayUrl: "not a relay", gatewayText: "{ not json\n" })
+    expect((await fetch("http://tend.local/v1/health", { unix: local.socketPath })).ok).toBe(true)
+    expect((await rpc(local, "gateway.status", {})).status).toBe(400)
+    expect(await readFile(join(root, "local", "state", "gateway.json"), "utf8")).toBe("{ not json\n")
+    const log = await readFile(daemonLogPathFor(join(root, "local", "state")), "utf8")
+    expect(log).toContain("gateway.json is not a gateway document; Tend left it in place and will not start the phone gateway over it.")
+    expect(log).toContain('TEND_RELAY_URL "not a relay" is not a relay Tend can use')
+  } finally {
+    await stopSidecar(local)
+    await rm(root, { recursive: true, force: true })
+  }
+}, 20_000)
