@@ -104,6 +104,12 @@ describe("resolveLaunchPreview", () => {
     expect(preview({ program: "codex", account: "work" }, { id: "codex", label: "Codex", effort: { kind: "live", levels: ["low", "medium", "high", "xhigh"] } satisfies ProgramEffort }, catalog, { kind: "known", cwd: "/station", account: "work" }).model).toEqual({ kind: "unknown" })
   })
 
+  test("an exact id an alias resolves to reads by the alias's name", () => {
+    const claude = { id: "claude-code", label: "Claude Code", effort: { kind: "relaunch", levels: ["low", "high"] } satisfies ProgramEffort }
+    const offered = { rows: [{ value: "opus", name: "Opus 5.5", resolves: "claude-opus-5-5" }], updatedAt: "2026-10-17T00:00:00.000Z", stale: false }
+    expect(preview({ program: "claude-code", model: { modelId: "claude-opus-5-5" } }, claude, offered).model).toEqual({ kind: "named", value: "claude-opus-5-5", name: "Opus 5.5" })
+  })
+
   test("an unresolved program alias never appears as a raw default model", () => {
     const program = { id: "claude-code", label: "Claude Code", opaqueModelAliases: ["default"], effort: { kind: "relaunch", levels: ["low", "medium", "high", "xhigh", "max"] } satisfies ProgramEffort }
     expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, undefined).model).toEqual({ kind: "unknown" })

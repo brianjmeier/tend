@@ -120,7 +120,7 @@ export const resolveLaunchPreview = (
   const nativeHere = native !== undefined && observedHere(native.scope, catalog ?? {}, launchScope) ? native : undefined
   const nativeModel = nativeHere?.model
   const model = choice.model === undefined ? program.launchWear?.model ?? nativeModel?.value : modelValueOf(choice.model)
-  const row = catalog?.rows.find(candidate => candidate.value === model || candidate.value === undefined && `${candidate.provider}/${candidate.id}` === model)
+  const row = catalog?.rows.find(candidate => candidate.value === model || candidate.resolves === model || candidate.value === undefined && `${candidate.provider}/${candidate.id}` === model)
   const opaque = model !== undefined && program.opaqueModelAliases?.includes(model) === true
   const alias = catalog?.aliases
   const aliasHere = alias !== undefined && observedHere(alias.scope, catalog ?? {}, launchScope) ? alias.rows.find(candidate => candidate.value === model) : undefined
