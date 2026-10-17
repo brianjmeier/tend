@@ -2,11 +2,13 @@ import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { testClock } from "../packages/protocol/src/test-clock"
 import {
   assign,
   bunSpawn,
   bunVersionRefusal,
   discoverTestFiles,
+  fileNamedBy,
   formatResults,
   gateFiles,
   isTestFile,
@@ -19,6 +21,8 @@ import {
   SHARD_TARGETS,
   shards,
   shardsTouchedBy,
+  SHARD_SILENCE_MS,
+  silenceSentence,
   type ShardProcess,
   type Spawn,
   type TargetName,
@@ -178,6 +182,7 @@ const scripted = (script: { stdout?: string[]; stderr?: string[]; exitCode: numb
     stdout: stream(script.stdout ?? []),
     stderr: stream(script.stderr ?? []),
     exited: Promise.resolve().then(() => { clock.at += script.ticks.shift() ?? 0; return script.exitCode }),
+    kill: () => { throw new Error("a scripted shard that finishes is never killed") },
   }
 }
 
@@ -217,6 +222,7 @@ test("every target is spawned at once with its own files as ./paths from its own
     },
     spawn,
     now: () => clock.at,
+    timers: testClock({ startsAt: 0 }).timers,
     stdout: (line) => out.push(line),
     stderr: (line) => err.push(line),
   })
@@ -254,6 +260,7 @@ test("a requested target with no files refuses the run before anything is spawne
     files: { core: ["apps/daemon/a.test.ts"], gate: [] },
     spawn: (options) => { spawned.push(options); return scripted({ exitCode: 0, ticks: [] }, { at: 0 }) },
     now: () => 0,
+    timers: testClock({ startsAt: 0 }).timers,
     stdout: () => {},
     stderr: () => {},
   })
@@ -271,6 +278,7 @@ test("a requested new shard with no files refuses the run before anything is spa
     files: { core: ["apps/daemon/a.test.ts"], machines: [] },
     spawn: (options) => { spawned.push(options); return scripted({ exitCode: 0, ticks: [] }, { at: 0 }) },
     now: () => 0,
+    timers: testClock({ startsAt: 0 }).timers,
     stdout: () => {},
     stderr: () => {},
   })
@@ -291,6 +299,7 @@ test("ordinary shards receive a 30-second default test stall cap and gate keeps 
       return scripted({ exitCode: 0, ticks: [] }, { at: 0 })
     },
     now: () => 0,
+    timers: testClock({ startsAt: 0 }).timers,
     stdout: () => {},
     stderr: () => {},
   })
@@ -301,7 +310,7 @@ test("ordinary shards receive a 30-second default test stall cap and gate keeps 
   ])
 })
 
-test("a real bun test collects every file it is handed, a .gate.ts included, from the root and from the examples directory", async () => {
+test("a real bun test collects every file it is handed, a .gate.ts included, from the root and from the examples directory, and names each file even when started by an agent", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-shards-run-"))
   try {
     await mkdir(join(root, "apps/x"), { recursive: true })
@@ -310,16 +319,20 @@ test("a real bun test collects every file it is handed, a .gate.ts included, fro
     await writeFile(join(root, "apps/x/d.gate.ts"), suite("gate"))
     await writeFile(join(root, "apps/x/a.test.ts"), suite("core"))
     await writeFile(join(root, "examples/stations/c.test.ts"), suite("example"))
+    const lines: string[] = []
     const { results, exitCode } = await runShards({
       root,
       targets: ["gate", "examples"],
       files: { gate: ["apps/x/d.gate.ts", "apps/x/a.test.ts"], examples: ["examples/stations/c.test.ts"] },
-      spawn: bunSpawn,
+      spawn: bunSpawn({ ...process.env, CLAUDECODE: "1", AGENT: "1" }),
       now: () => 0,
-      stdout: () => {},
-      stderr: () => {},
+      timers: testClock({ startsAt: 0 }).timers,
+      stdout: (line) => lines.push(line),
+      stderr: (line) => lines.push(line),
     })
     expect(exitCode).toBe(0)
+    expect(lines).toEqual(expect.arrayContaining(["[gate] apps/x/d.gate.ts:", "[gate] apps/x/a.test.ts:", "[examples] stations/c.test.ts:"]))
+    expect(lines.filter((line) => line.includes("(pass)"))).toEqual([])
     expect(results.map((result) => [result.name, result.exitCode, result.summary.tests, result.summary.files])).toEqual([
       ["gate", 0, 2, 2],
       ["examples", 0, 1, 1],
@@ -327,6 +340,79 @@ test("a real bun test collects every file it is handed, a .gate.ts included, fro
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+const silentShard = () => {
+  const writers: ReadableStreamDefaultController<Uint8Array>[] = []
+  const exit = Promise.withResolvers<number>()
+  const kills: string[] = []
+  const stream = () => new ReadableStream<Uint8Array>({ start(controller) { writers.push(controller) } })
+  const process: ShardProcess = { stdout: stream(), stderr: stream(), exited: exit.promise, kill: () => { kills.push("SIGKILL"); exit.resolve(137) } }
+  return { process, kills, say: (text: string) => writers[1]!.enqueue(new TextEncoder().encode(text)) }
+}
+
+test("a shard that prints nothing for ten minutes is stopped and fails, naming the file Bun named last", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const shard = silentShard()
+  const err: string[] = []
+  const named = Promise.withResolvers<void>()
+  const running = runShards({
+    root: "/repo",
+    targets: ["core"],
+    files: { core: ["apps/daemon/a.test.ts", "apps/daemon/b.pty.test.ts"] },
+    spawn: () => shard.process,
+    now: () => 0,
+    timers: clock.timers,
+    stdout: () => {},
+    stderr: (line) => { err.push(line); if (line.endsWith("b.pty.test.ts:")) named.resolve() },
+  })
+  shard.say("apps/daemon/a.test.ts:\n(pass) one\n\napps/daemon/b.pty.test.ts:\n")
+  await named.promise
+  await clock.advance(SHARD_SILENCE_MS - 1)
+  expect(shard.kills).toEqual([])
+  await clock.advance(1)
+  const { results, exitCode } = await running
+  expect(shard.kills).toEqual(["SIGKILL"])
+  expect(err.at(-1)).toBe(`[core] ${silenceSentence("apps/daemon/b.pty.test.ts")}`)
+  expect(exitCode).toBe(1)
+  expect(results.map((result) => [result.name, result.silent, result.exitCode])).toEqual([["core", true, 137]])
+  expect(formatResults(results).split("\n")[1]).toMatch(/^core\s.*\shung$/)
+  expect(clock.armed()).toBe(0)
+})
+
+test("every printed line restarts a shard's ten quiet minutes, and a shard Bun has not yet named says so", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const shard = silentShard()
+  const err: string[] = []
+  const running = runShards({
+    root: "/repo",
+    targets: ["core"],
+    files: { core: ["apps/daemon/a.test.ts"] },
+    spawn: () => shard.process,
+    now: () => 0,
+    timers: clock.timers,
+    stdout: () => {},
+    stderr: (line) => err.push(line),
+  })
+  await clock.whenPending((pending) => pending.length === 1)
+  await clock.advance(SHARD_SILENCE_MS - 1)
+  shard.say("bun test v1.4.2\n")
+  await clock.whenPending((pending) => pending[0] === SHARD_SILENCE_MS)
+  await clock.advance(SHARD_SILENCE_MS - 1)
+  expect(shard.kills).toEqual([])
+  await clock.advance(1)
+  await running
+  expect(shard.kills).toEqual(["SIGKILL"])
+  expect(err.at(-1)).toBe(`[core] ${silenceSentence(undefined)}`)
+})
+
+test("a file is named only by a bare test path closing in a colon", () => {
+  expect(fileNamedBy("apps/daemon/src/sessions/terminal-attachments.pty.test.ts:")).toBe("apps/daemon/src/sessions/terminal-attachments.pty.test.ts")
+  expect(fileNamedBy("stations/c.test.ts:")).toBe("stations/c.test.ts")
+  expect(fileNamedBy("tooling/visual/mermaid-types.gate.ts:")).toBe("tooling/visual/mermaid-types.gate.ts")
+  expect(fileNamedBy("apps/daemon/src/sessions/terminal-attachments.ts:")).toBeUndefined()
+  expect(fileNamedBy("error at apps/a.test.ts:")).toBeUndefined()
+  expect(fileNamedBy("apps/a.test.ts")).toBeUndefined()
 })
 
 test("the wall clock a shard reports comes from the injected clock", async () => {
@@ -337,6 +423,7 @@ test("the wall clock a shard reports comes from the injected clock", async () =>
     files: { core: ["apps/daemon/a.test.ts"] },
     spawn: () => scripted({ stderr: [" 1 pass\nRan 1 test across 1 file. [1.00ms]\n"], exitCode: 0, ticks: [42_500] }, clock),
     now: () => clock.at,
+    timers: testClock({ startsAt: 0 }).timers,
     stdout: () => {},
     stderr: () => {},
   })
@@ -391,6 +478,7 @@ const receiptRun = (exitCodes: Partial<Record<TargetName, number>>) => {
       files: { core: ["tooling/t.test.ts"], ui: ["packages/kit/k.test.ts"], gate: ["tooling/verification/x.gate.ts"] },
       spawn,
       now: () => 0,
+      timers: testClock({ startsAt: 0 }).timers,
       clock: () => new Date("2026-10-09T12:00:00.000Z"),
       write: async (path: string, text: string) => { written.push({ path, text }) },
       stdout: () => {},
