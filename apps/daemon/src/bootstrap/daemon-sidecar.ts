@@ -87,7 +87,7 @@ import { loadMachineGrantAuthority } from "../machines/machine-grant-authority"
 import { createMachineGrantOwner } from "../machines/machine-device-grants"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
-import { openGrantJournal } from "../sessions/grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { CARRY_RUN_DEADLINE_MS, carryStepRunner, nodeCarryFilesystem, startRemoteHostingController } from "../machines/remote-hosting"
 import { launchEnvironmentOf } from "../runtime/launch-environment"
 import { createAttachmentPty } from "../sessions/terminal-attachments"
@@ -398,7 +398,7 @@ const boot = bootDaemonWithRollback({
     const conversationPager = createConversationPager({ incarnation: crypto.randomUUID() })
     runtime.own(() => conversationPager.close(), "services")
     const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })
-    const grantJournal = await openGrantJournal({ id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
+    const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
     const stationVersionOf = (stationId: string): string | null => hosting.publicationGeneration(stationId)?.fingerprint ?? null
     const reports = await openReports({
       directory: join(stateDirectory, "reports"),

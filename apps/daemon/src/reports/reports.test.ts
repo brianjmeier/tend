@@ -3,7 +3,7 @@ import { lstat, mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ReportInput, ReportSession } from "../../../../packages/tend/src/index"
-import { openGrantJournal } from "../sessions/grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { openReports, reportSessionOf } from "./reports"
 
 const directories: string[] = []
@@ -19,7 +19,7 @@ const world = async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-reports-"))
   directories.push(root)
   let n = 0
-  const journal = await openGrantJournal({ path: join(root, "grant-calls.json"), id: () => `call-${++n}` })
+  const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path: join(root, "grant-calls.json"), id: () => `call-${++n}` })
   let now = Date.parse("2026-10-09T12:00:00.000Z")
   const open = () => openReports({
     directory: join(root, "reports"),

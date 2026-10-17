@@ -13,7 +13,7 @@ import { TEND_PRESENCE, TEND_SKILL } from "../../../packages/tend/src/agent-guid
 import { createDaemonRuntime } from "../../daemon/src/runtime/daemon-runtime"
 import { createSessionHost } from "../../daemon/src/sessions/session-host"
 import { openSessionGrantStore } from "../../daemon/src/sessions/grant-store"
-import { openGrantJournal } from "../../daemon/src/sessions/grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../../daemon/src/sessions/grant-journal"
 import { openStateWriter } from "../../daemon/src/state/state-writer"
 import type { StateDocument } from "../../daemon/src/state/state-document"
 import { startDaemonServer } from "../../daemon/src/transport/daemon-server"
@@ -130,7 +130,7 @@ describe("tend mcp", () => {
       stations: [station("workers", [planSession(TOKEN)]), station("prs", [])],
     }))
     const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(directory, "session-grants.json") })
-    const grantJournal = await openGrantJournal({ id: () => crypto.randomUUID(), path: join(directory, "grant-calls.json") })
+    const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: () => crypto.randomUUID(), path: join(directory, "grant-calls.json") })
     const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, clock: realClock, randomId: () => crypto.randomUUID(), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     open.push(() => sessions.stop())
     const initialGrants = options.grants ?? [

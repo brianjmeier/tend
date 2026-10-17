@@ -29,7 +29,7 @@ import { openSourcePublicationAuthority } from "../../apps/daemon/src/machines/r
 import { createStateSnapshotSource } from "../../apps/daemon/src/state/daemon-snapshot-projections"
 import { createSessionHost, type SessionHost } from "../../apps/daemon/src/sessions/session-host"
 import { openSessionGrantStore } from "../../apps/daemon/src/sessions/grant-store"
-import { openGrantJournal } from "../../apps/daemon/src/sessions/grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../../apps/daemon/src/sessions/grant-journal"
 import type { SessionRecord } from "../../apps/daemon/src/state/state-document"
 import { openStateWriter, type StateWriter } from "../../apps/daemon/src/state/state-writer"
 import { readEvents, type AcceptanceEvent } from "./fixtures/events"
@@ -98,7 +98,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
 
     const grantStore = await openSessionGrantStore({ id: world.dependencies.id, path: join(world.stateDirectory, "session-grants.json") })
-    const grantJournal = await openGrantJournal({ id: world.dependencies.id, path: join(world.stateDirectory, "grant-calls.json") })
+    const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: world.dependencies.id, path: join(world.stateDirectory, "grant-calls.json") })
     const sessions = createSessionHost({ launchEnvironment: launchEnvironmentOf(process.env), randomId: () => crypto.randomUUID(),  clock: { now: world.dependencies.clock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
       grantStore, grantJournal })
     const machineFiles = createMachineFileStore({ randomId: world.dependencies.id, timers: realClock, now: realClock.now,

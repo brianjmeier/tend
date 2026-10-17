@@ -18,7 +18,7 @@ import { REARM_REQUESTS, type RearmRequest } from "../../../../packages/protocol
 import { createSessionHost, type HostingPort } from "../sessions/session-host"
 import { PreCommitSnapshotStaleError } from "../sessions/session-mail"
 import { openSessionGrantStore } from "../sessions/grant-store"
-import { openGrantJournal } from "../sessions/grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import type { StationRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
 import { temporaryDirectories } from "../test-support/temporary-directories"
@@ -63,7 +63,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
     stations: [bareStation("workers")],
   }))
   const grantStore = grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") }) : undefined
-  const grantJournal = grants ? await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") }) : undefined
+  const grantJournal = grants ? await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json") }) : undefined
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock",
     ...(grantStore === undefined ? {} : { grantStore }), ...(grantJournal === undefined ? {} : { grantJournal }) })
   sessions.registerAdapter("workers", quietTerminal)

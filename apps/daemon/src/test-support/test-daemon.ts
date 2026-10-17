@@ -20,7 +20,7 @@ import { openStationSourceJournal } from "../stations/station-source-journal"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost, type SessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
-import { openGrantJournal } from "../sessions/grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
@@ -99,7 +99,7 @@ export const bootTestHosting = async (options: {
   let grantIds = testIds(0)
   let callIds = testIds(0)
   const grantStore = await openSessionGrantStore({ id: () => grantIds(), path: join(stateDirectory, "session-grants.json") })
-  const grantJournal = await openGrantJournal({ id: () => callIds(), path: join(stateDirectory, "grant-calls.json") })
+  const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: () => callIds(), path: join(stateDirectory, "grant-calls.json") })
   grantIds = testIds((await grantStore.list()).length)
   callIds = testIds((await grantJournal.list()).length)
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,

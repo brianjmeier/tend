@@ -28,7 +28,7 @@ import {
 import { createDaemonRuntime } from "../../daemon/src/runtime/daemon-runtime"
 import { createSessionHost } from "../../daemon/src/sessions/session-host"
 import { openSessionGrantStore } from "../../daemon/src/sessions/grant-store"
-import { openGrantJournal } from "../../daemon/src/sessions/grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../../daemon/src/sessions/grant-journal"
 import { openStateWriter } from "../../daemon/src/state/state-writer"
 import { startDaemonServer } from "../../daemon/src/transport/daemon-server"
 import { buildProcedures } from "../../daemon/src/transport/procedures"
@@ -679,7 +679,7 @@ describe("the person's drafts, from a session's shell", () => {
       }],
     }))
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "session-grants.json") })
-    const grantJournal = await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") })
+    const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json") })
     const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     open.push(() => sessions.stop())
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session",

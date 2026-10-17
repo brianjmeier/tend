@@ -8,7 +8,7 @@ import { NO_MODEL_DISCOVERY } from "./test-daemon"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
-import { openGrantJournal } from "../sessions/grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { openStateWriter } from "../state/state-writer"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
@@ -25,7 +25,7 @@ try {
   const socketPath = join(root, "tend.sock")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
   const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })
-  const grantJournal = await openGrantJournal({ id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
+  const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
   const host = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS, runtime, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, stationsRoot, carryRoots: [], stateDirectory, writer, sessions, pollIntervalMs: 50 })
   sessions.wireHosting(host)

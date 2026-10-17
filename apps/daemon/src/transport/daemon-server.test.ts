@@ -41,7 +41,7 @@ import type { StationHost } from "../stations/station-hosting"
 import { buildProcedures } from "./procedures"
 import { createSessionHost, type SessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
-import { openGrantJournal } from "../sessions/grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import {
   emptyStateDocument,
   type StateDocument,
@@ -3830,7 +3830,7 @@ describe("board comments over the wire", () => {
       }],
     }))
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") })
-    const grantJournal = await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json") })
+    const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json") })
     const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
     await sessions.verbsFor("workers").mintGrant!({
       sessionId: "sess-plan",

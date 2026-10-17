@@ -69,7 +69,7 @@ import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { createSessionHost } from "../sessions/session-host"
 import { createStateSnapshotSource } from "../state/daemon-snapshot-projections"
 import { openSessionGrantStore } from "../sessions/grant-store"
-import { openGrantJournal } from "../sessions/grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
 import { projectSnapshot, type StationRecord, type SessionRecord } from "../state/state-document"
@@ -147,7 +147,7 @@ const openWorld = async (
   await mkdir(stationsRoot, { recursive: true })
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
   const grantStore = grants === true ? await openSessionGrantStore({ id: testIds(0), path: join(stateDirectory, "session-grants.json") }) : undefined
-  const grantJournal = grants === true ? await openGrantJournal({ id: testIds(0), path: join(stateDirectory, "grant-calls.json") }) : undefined
+  const grantJournal = grants === true ? await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(stateDirectory, "grant-calls.json") }) : undefined
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"),
     writer,
     socketPath: join(root, "tend.sock"),

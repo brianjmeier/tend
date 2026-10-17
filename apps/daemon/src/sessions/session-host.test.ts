@@ -44,7 +44,7 @@ import { CHECK_DEADLINE_MS } from "../permissions/call-gate"
 import { makeTendHandle } from "./tend-handle"
 import { openSessionGrantStore } from "./grant-store"
 import { writeOwnerFile } from "../state/owner-file"
-import { openGrantJournal } from "./grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "./grant-journal"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "../test-support/test-terminal"
 import type { Report } from "../runtime/report"
 import type { Launch, RetirableTerminalSpawn, SessionRef, Terminal } from "../../../../packages/tend/src/index"
@@ -161,7 +161,7 @@ const openWorld = async (
   }))
   const fake = fakeTerminal()
   const grantStore = options.grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json"), ...(options.grantWrite === undefined ? {} : { write: options.grantWrite(writer) }) }) : undefined
-  const grantJournal = options.grants ? await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json"), observeRead: options.grantReadWork }) : undefined
+  const grantJournal = options.grants ? await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json"), observeRead: options.grantReadWork }) : undefined
   const { grants: _grants, grantReadWork: _grantReadWork, grantWrite: _grantWrite, launchPath, ...hostOptions } = options
   const host = sessionHost({
     writer,
@@ -1209,7 +1209,7 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
   expect(work).toEqual({ visited: 1, cloned: 1 })
 
   const grantStoreAfterRestart = await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") })
-  const grantJournalAfterRestart = await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json"), observeRead })
+  const grantJournalAfterRestart = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json"), observeRead })
   const restartedHost = sessionHost({ writer, grantStore: grantStoreAfterRestart, grantJournal: grantJournalAfterRestart })
   const restartedWorkers = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer, sessionVerbs: restartedHost.verbsFor("workers") })
   work.visited = 0

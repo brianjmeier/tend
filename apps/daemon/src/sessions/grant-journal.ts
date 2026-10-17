@@ -17,8 +17,7 @@ const MAX_LEGACY_ENTRIES = 2_000
 const MAX_CALL_BYTES = 32 * 1024
 const MAX_INPUT_BYTES = 16 * 1024
 const MAX_LABEL_LENGTH = 256
-const KEPT_CALLS = 2_000
-const COMPACT_AT = 256
+export const GRANT_JOURNAL_BOUNDS = { keptCalls: 2_000, compactAt: 256 } as const
 const MAX_HISTORY_BYTES = 8 * 1024 * 1024
 export const MAX_REVIEW_REASON_LENGTH = 2_000
 export const MAX_ANSWER_LENGTH = 2_000
@@ -57,8 +56,8 @@ type JournalOptions = {
   write?: typeof writeOwnerFile
   id: () => string
   observeRead?: (kind: "visited" | "cloned") => void
-  keptCalls?: number
-  compactAt?: number
+  keptCalls: number
+  compactAt: number
   report?: Report
 }
 type Admission = Omit<GrantCall, "id" | "outcome" | "answer">
@@ -256,7 +255,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
     historyPath: `${options.path}.history`, answersDirectory: `${options.path}.answers` }
   const { directory, compacting, historyPath, answersDirectory } = paths
   const write = options.write ?? writeOwnerFile
-  const keptCalls = options.keptCalls ?? KEPT_CALLS
+  const keptCalls = options.keptCalls
   await recoverCompaction(paths, write, keptCalls)
   await recoverDirectorySwap(directory, privateDirectory)
   const legacy = await loadLegacy(options.path)
@@ -364,7 +363,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
     } catch (error) { fenceIfUncertain(error); throw error }
     await save(join(answersDirectory, answerName(id)), JSON.stringify({ answer }))
   }
-  const compactAt = options.compactAt ?? COMPACT_AT
+  const compactAt = options.compactAt
   const report = reporterOf(options.report)
   const notCompacted = (error: unknown): void => {
     report("[tend] the grant-call journal could not be compacted; it keeps every call and tries again:", error)

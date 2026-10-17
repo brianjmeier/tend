@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { openSessionGrantStore } from "./grant-store"
-import { openGrantJournal } from "./grant-journal"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "./grant-journal"
 
 const directories: string[] = []
 const setup = async () => {
@@ -397,7 +397,7 @@ test("a call admitted while a compaction writes never leaves the journal naming 
     }
     await writeOwnerFile(target, text, mode)
   } })
-  const journal = await openGrantJournal({ path: journalPath, id: () => `call-${++calls}` })
+  const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path: journalPath, id: () => `call-${++calls}` })
   journal.indexIssuers(store.identity)
   await store.mint({ issuer: "workers", sessionId: "live", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: "declared:live" })
   const ending = await store.mint({ issuer: "workers", sessionId: "ending", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: "declared:ending" })
@@ -409,7 +409,7 @@ test("a call admitted while a compaction writes never leaves the journal naming 
   resume.resolve()
   await compaction
   const reopenedStore = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
-  const reopenedJournal = await openGrantJournal({ path: journalPath, id: () => `call-${++calls}` })
+  const reopenedJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path: journalPath, id: () => `call-${++calls}` })
   expect(() => reopenedJournal.indexIssuers(reopenedStore.identity)).not.toThrow()
 })
 
@@ -421,7 +421,7 @@ test("a compaction that runs while a call is being written keeps the grant that 
   const writing = Promise.withResolvers<void>()
   const resume = Promise.withResolvers<void>()
   const store = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
-  const journal = await openGrantJournal({ path: journalPath, id: () => `call-${++calls}`, write: async (target, text, mode) => {
+  const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path: journalPath, id: () => `call-${++calls}`, write: async (target, text, mode) => {
     writing.resolve()
     await resume.promise
     await writeOwnerFile(target, text, mode)
@@ -434,6 +434,6 @@ test("a compaction that runs while a call is being written keeps the grant that 
   resume.resolve()
   await admitted
   const reopenedStore = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
-  const reopenedJournal = await openGrantJournal({ path: journalPath, id: () => `call-${++calls}` })
+  const reopenedJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path: journalPath, id: () => `call-${++calls}` })
   expect(() => reopenedJournal.indexIssuers(reopenedStore.identity)).not.toThrow()
 })
