@@ -209,3 +209,32 @@ test("a real child ignoring TERM is killed with its session leader after five se
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test("when the daemon dies, its attachment's command gets the terminal's hangup and dies with it", async () => {
+  if (typeof Bun.Terminal !== "function") return
+  const daemon = Bun.spawn([process.execPath, "-e", `
+    import { createAttachmentPty } from ${JSON.stringify(join(import.meta.dir, "terminal-attachments"))};
+    import { launchEnvironmentOf } from ${JSON.stringify(join(import.meta.dir, "../runtime/launch-environment"))};
+    createAttachmentPty({ sleep: () => new Promise(() => {}), randomId: () => "nonce", launchEnvironment: launchEnvironmentOf({ PATH: "/usr/bin:/bin" }) })({
+      command: { argv: ["/bin/sh", "-c", "echo READY:$$; exec sleep 60"] },
+      rows: 24, cols: 80, data: bytes => process.stdout.write(bytes), end() {},
+    });
+    setInterval(() => {}, 1000);
+  `], { stdout: "pipe", stderr: "inherit" })
+  let pid = 0
+  try {
+    let output = ""
+    for await (const chunk of daemon.stdout) {
+      output += new TextDecoder().decode(chunk)
+      const match = /READY:(\d+)/.exec(output)
+      if (match !== null) { pid = Number(match[1]); break }
+    }
+    expect(alive(pid)).toBe(true)
+    daemon.kill("SIGKILL")
+    await daemon.exited
+    while (alive(pid)) await new Promise(resolve => setImmediate(resolve))
+  } finally {
+    daemon.kill("SIGKILL")
+    if (pid > 0 && alive(pid)) globalThis.process.kill(pid, "SIGKILL")
+  }
+})

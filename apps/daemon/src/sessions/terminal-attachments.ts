@@ -26,7 +26,7 @@ export type AttachmentBackend = (options: {
 }) => AttachmentProcess
 
 const SESSION_LEADER = [
-  "trap : HUP INT QUIT TERM TSTP",
+  "trap : INT QUIT TERM TSTP",
   "ended=$1",
   "shift",
   "\"$@\"",
@@ -111,12 +111,13 @@ export const createAttachmentPty = (options: {
       terminal.resize(nextCols, nextRows)
     },
     stop: () => stopping ??= (async () => {
+      if (process.exitCode === null) {
+        await stopByLadder(signalGroup, process.exited, {
+          ladder: [{ signal: "SIGTERM", graceMs: DEADLINE_MS }, { signal: "SIGKILL", graceMs: Infinity }],
+          sleep: options.sleep,
+        })
+      }
       terminal.close()
-      if (process.exitCode !== null) return
-      await stopByLadder(signalGroup, process.exited, {
-        ladder: [{ signal: "SIGTERM", graceMs: DEADLINE_MS }, { signal: "SIGKILL", graceMs: Infinity }],
-        sleep: options.sleep,
-      })
     })(),
   }
 }
