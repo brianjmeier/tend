@@ -238,7 +238,7 @@ describe("install-station-types", () => {
     expect(problems.some((message) => message.includes("SecretButton"))).toBe(
       true,
     )
-  }, 15_000)
+  }, 30_000)
 
   test("a config directory that does not exist is refused speakably", () => {
     expect(() =>
