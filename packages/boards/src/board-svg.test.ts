@@ -406,4 +406,10 @@ describe("a page in the image", () => {
     expect(image.svg).toContain(`>doc · ${PAGE_FACE_STAMP.captured}</text>`)
     expect(image.svg).not.toContain("<ellipse")
   })
+
+  test("a drawing pinned to a captured page that reaches past the page's box is drawn, since the capture holds only what is inside it", () => {
+    const overhang = { ...ring, id: "overhang", placement: { x: 24, y: 190, scale: 1 } }
+    const image = boardToSvg(board([page, ring, overhang]), () => ({ kind: "captured", png: "iVBORw0KGgo=", width: 800, height: 400 }))
+    expect([...image.svg.matchAll(/<ellipse cx="200" cy="([^"]+)"/g)].map((match) => Number(match[1]))).toEqual([201])
+  })
 })

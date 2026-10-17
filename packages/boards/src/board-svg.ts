@@ -220,9 +220,19 @@ const reservesOf = (board: BoardRecord, shown: readonly BoardShape[]): ReadonlyM
   return reserves
 }
 
+const capturedHeight = (box: Box, face: Extract<PageFace, { kind: "captured" }>): number => (box.w * face.height) / face.width
+
+const reachesPast = (shape: BoardShape, page: BoardShape | undefined, face: PageFace | undefined): boolean => {
+  if (face?.kind !== "captured" || page === undefined || !isBoundedShape(page)) return true
+  const bounds = boardShapeBounds(shape)
+  if (bounds === undefined) return false
+  const box = boxOf(page)
+  return bounds.x0 < box.x || bounds.y0 < box.y || bounds.x1 > box.x + box.w || bounds.y1 > box.y + capturedHeight(box, face)
+}
+
 const pageBody = (page: BoardPage, box: Box, face: PageFace, reserves: ReadonlyMap<string, PageReserve>): { svg: string; height: number } => {
   if (face.kind === "captured") {
-    const height = face.width > 0 ? (box.w * face.height) / face.width : box.h
+    const height = capturedHeight(box, face)
     return { svg: `<image x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(height)}" preserveAspectRatio="none" href="data:image/png;base64,${face.png}"/>`, height }
   }
   const layout = layoutPageText(box.w, face.blocks, reserves)
@@ -241,9 +251,10 @@ export const boardToSvg = (board: BoardRecord, facesOf: PageFaces): BoardSvg => 
   const faces = new Map(board.shapes.flatMap((shape) => (shape.kind === "html" ? [[shape.id, facesOf(shape)] as const] : [])))
   const projected = board.shapes.map((shape) => projectedAnchorShape(shape, board))
   const reserves = reservesOf(board, projected)
-  const shown = projected.filter((_, index) => {
+  const pages = new Map(projected.map((shape) => [shape.id, shape]))
+  const shown = projected.filter((shape, index) => {
     const page = anchorPageOf(board.shapes[index]!)
-    return page === undefined || faces.get(page)?.kind !== "captured"
+    return page === undefined || reachesPast(shape, pages.get(page), faces.get(page))
   })
   const byId = new Map(shown.map((shape) => [shape.id, shape]))
   let minX = Number.POSITIVE_INFINITY
