@@ -132,6 +132,7 @@ export const createManagedClientAdmission = (input: {
     return fence()
   }
   return { issue, runForward, fence, tryFenceWhenIdle, release,
+    holds: (held: ManagedClientFence) => fenced && held === token,
     isOpen: () => !fenced && input.scope.accepting,
   }
 }

@@ -574,6 +574,7 @@ export const createSshMachineGateway = (options: {
     let phoneReconciliation: Promise<ManagedPhoneOutcome> | undefined
     let phoneRequests = 0
     let pendingRecovery: Promise<void> | undefined
+    let unreadPendingFence: ManagedClientFence | undefined
     const makeGrantSync = async (connectedClient: DaemonChannelClient) => {
       const grant = await grantAuthorityFor(connection.id)
       if (grant === undefined || options.stateDirectory === undefined) return undefined
@@ -745,6 +746,13 @@ export const createSshMachineGateway = (options: {
       },
       wrapAttach: (command) => connection.wrapAttach(command),
     }
+    const releaseUnreadPendingFence = (): Promise<void> => phoneTransitions.run(connection.id, async () => {
+      const held = unreadPendingFence
+      if (held === undefined) return
+      const owned = admission.holds(held) && !await phoneActivationPending(connection.id)
+      unreadPendingFence = undefined
+      if (owned) admission.release(held)
+    })
     const deploy = async (): Promise<DaemonChannelClient> => {
       if (!scope.accepting) throw unavailable(connection.id)
       let pending: boolean
@@ -752,9 +760,11 @@ export const createSshMachineGateway = (options: {
       catch (error) {
         client = undefined
         grantSync = undefined
-        await admission.fence()
+        unreadPendingFence = await admission.fence()
         throw error
       }
+      if (pending) unreadPendingFence = undefined
+      else if (unreadPendingFence !== undefined) await releaseUnreadPendingFence()
       if (pending) {
         await recoverPendingPhone()
         if (await phoneActivationPending(connection.id)) throw new Error("The managed machine still has a pending phone activation.")

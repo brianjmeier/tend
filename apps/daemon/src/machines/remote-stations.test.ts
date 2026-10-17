@@ -1427,6 +1427,30 @@ test("a home restart refuses managed client deployment while a durable phone act
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
+test("a pending read that fails fences the client only until a later deploy reads no pending activation", async () => {
+  const directory = await mkdtemp("/tmp/tend-unread-pending-")
+  const stateDirectory = join(directory, "state")
+  await mkdir(stateDirectory, { mode: 0o700 })
+  const calls: string[] = []
+  const runner: SshProcessRunner = { run: async argv => {
+    if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
+    calls.push(argv.join(" "))
+    throw new Error("the machine is unreachable")
+  }, spawn: () => { throw new Error("the machine is unreachable") } }
+  await writeFile(join(stateDirectory, "gateway.json"), "{", { mode: 0o600 })
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, environment: {}, timers: realClock, now: realClock.now, runtime, stateDirectory,
+    linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, "ssh") })
+  try {
+    const machine = await gateway.resolve("dev")
+    await expect(machine.deployDaemon(() => {})).rejects.toThrow(/not a gateway document/)
+    expect(calls).toEqual([])
+    await gatewayDocumentAt(stateDirectory).save({ enabled: false, port: 7420, devices: [], home: { id: "a".repeat(26) } })
+    const refused = await machine.deployDaemon(() => {}).then(() => undefined, (error: Error) => error)
+    expect(refused?.message).toBe("the machine is unreachable")
+  } finally { await gateway.stop(); await rm(directory, { recursive: true, force: true }) }
+})
+
 const transferredFiles = [
   { path: "tend.station.ts", contents: "Ynl0ZXM=" },
 ] as const
