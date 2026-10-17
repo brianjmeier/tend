@@ -2904,10 +2904,11 @@ test("a session's changes feed says changed when its own tool list changes, and 
 
 test("a session's bridge hanging up its changes feed is heard as that bridge's close, naming the session and the credential it spoke with", async () => {
   const closed: { sessionId: string; token: string }[] = []
-  const world = await agentToolFeedWorld((child) => { closed.push(child) })
+  const { promise: heardClose, resolve: hearClose } = Promise.withResolvers<void>()
+  const world = await agentToolFeedWorld((child) => { closed.push(child); hearClose() })
   expect(closed).toEqual([])
   await world.changes.cancel()
-  await world.settle()
+  await heardClose
   expect(closed).toEqual([{ sessionId: "sess-own", token: "0123456789abcdef0123456789abcdef" }])
 })
 
