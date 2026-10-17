@@ -46,6 +46,11 @@ type Launch = Parameters<Terminal["spawn"]>[0]
 export type PrivateProcessMode = { kind: "ordinary" } | { kind: "controlled-fixture"; programs: readonly ControlledProgram[] }
 type Session = { id: string; receipt: string; pid: number; guardian: Bun.Subprocess<"pipe", "pipe", "pipe"> | null; lease: ReturnType<typeof createFixtureLeaseOwner> | null; guardianExited: boolean; targetExited: boolean; ready: boolean; stopped: boolean; failure: string | null; failureSignal: { promise: Promise<never>; reject(reason: unknown): void }; joined: Promise<void>; stopFlight: Promise<void> | null }
 const OWNER = "process-owner.json"
+const STARTER_CHECK_MS = 1_000
+export const processAlive = (pid: number): boolean => {
+  try { process.kill(pid, 0); return true }
+  catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM" }
+}
 const refusal = (reason: string): Error => new Error(`Private terminal ${reason}.`)
 const privateDirectory = (path: string): void => {
   const info = lstatSync(path)
@@ -117,7 +122,7 @@ export const startPrivateProcessOwner = async (home: string, bun: string, timers
   catch (error) { rmdirSync(directory); throw error }
   const startupIdentity = fstatSync(output)
   let child: ReturnType<typeof Bun.spawn>
-  try { child = Bun.spawn([bun, "run", import.meta.path, "serve"], { cwd: home, env: { PATH: `${dirname(bun)}:/usr/bin:/bin`, HOME: home, TEND_PRIVATE_TERMINAL_HOME: home, TEND_PRIVATE_TERMINAL_SOCKET: socket, TEND_PRIVATE_TERMINAL_SECRET: secret, TEND_PRIVATE_TERMINAL_MODE: JSON.stringify(mode), TEND_PRIVATE_TERMINAL_BUN: bun, TEND_PRIVATE_TERMINAL_GUARDIAN: join(import.meta.dir, "private-process-guardian.ts") }, detached: true, stdin: "ignore", stdout: output, stderr: output }) }
+  try { child = Bun.spawn([bun, "run", import.meta.path, "serve"], { cwd: home, env: { PATH: `${dirname(bun)}:/usr/bin:/bin`, HOME: home, TEND_PRIVATE_TERMINAL_HOME: home, TEND_PRIVATE_TERMINAL_SOCKET: socket, TEND_PRIVATE_TERMINAL_SECRET: secret, TEND_PRIVATE_TERMINAL_MODE: JSON.stringify(mode), TEND_PRIVATE_TERMINAL_BUN: bun, TEND_PRIVATE_TERMINAL_STARTER: String(process.pid), TEND_PRIVATE_TERMINAL_GUARDIAN: join(import.meta.dir, "private-process-guardian.ts") }, detached: true, stdin: "ignore", stdout: output, stderr: output }) }
   catch (error) { rmdirSync(directory); throw error }
   finally { closeSync(output) }
   child.unref()
@@ -191,6 +196,8 @@ const serve = (): void => {
   const secret = process.env.TEND_PRIVATE_TERMINAL_SECRET!
   const guardianSource = process.env.TEND_PRIVATE_TERMINAL_GUARDIAN!
   const mode = JSON.parse(process.env.TEND_PRIVATE_TERMINAL_MODE!) as PrivateProcessMode
+  const starter = Number(process.env.TEND_PRIVATE_TERMINAL_STARTER)
+  if (!Number.isSafeInteger(starter) || starter <= 1) throw refusal("starter pid is invalid")
   if (mode.kind !== "ordinary" && mode.kind !== "controlled-fixture") throw refusal("process mode is invalid")
   const sessions = new Map<string, Session>()
   let accepting = true
@@ -417,31 +424,38 @@ const serve = (): void => {
       if (action === "/alive") { const session = owned(input.id ?? "", input.receipt ?? ""); if (session.failure !== null) throw refusal(session.failure); return Response.json({ alive: session.ready }) }
       if (action === "/kill") { await stop(owned(input.id ?? "", input.receipt ?? "")); return Response.json({ stopped: true }) }
       if (action === "/shutdown") {
-        accepting = false
-        for (const session of sessions.values()) session.lease?.revoke()
-        shutdownFlight ??= (async () => {
-          const admitted = await Promise.allSettled([...launches])
-          const terminated = await Promise.allSettled([...sessions.values()].map(stop))
-          const failure = [...admitted, ...terminated].find((result) => result.status === "rejected")
-          if (failure?.status === "rejected") throw refusal(`shutdown retained unresolved custody: ${String(failure.reason)}`)
-        })()
-        await shutdownFlight
-        if (!finalizing) {
-          finalizing = true
-          setImmediate(() => {
-            try {
-              server.stop(true)
-              if (existsSync(socket)) unlinkSync(socket)
-              unlinkSync(join(home, OWNER))
-              rmdirSync(dirname(socket))
-              process.exit(0)
-            } catch (error) { process.stderr.write(`Private terminal shutdown failed: ${String(error)}\n`); process.exitCode = 1 }
-          })
-        }
+        await shutDown()
         return Response.json({ stopped: true })
       }
       return Response.json({ error: "Unknown process-control operation." }, { status: 404 })
     } catch (error) { return Response.json({ error: String(error) }, { status: 500 }) }
   } })
+  const shutDown = async (): Promise<void> => {
+    accepting = false
+    for (const session of sessions.values()) session.lease?.revoke()
+    shutdownFlight ??= (async () => {
+      const admitted = await Promise.allSettled([...launches])
+      const terminated = await Promise.allSettled([...sessions.values()].map(stop))
+      const failure = [...admitted, ...terminated].find((result) => result.status === "rejected")
+      if (failure?.status === "rejected") throw refusal(`shutdown retained unresolved custody: ${String(failure.reason)}`)
+    })()
+    await shutdownFlight
+    if (finalizing) return
+    finalizing = true
+    setImmediate(() => {
+      try {
+        server.stop(true)
+        if (existsSync(socket)) unlinkSync(socket)
+        unlinkSync(join(home, OWNER))
+        rmdirSync(dirname(socket))
+        process.exit(0)
+      } catch (error) { process.stderr.write(`Private terminal shutdown failed: ${String(error)}\n`); process.exitCode = 1 }
+    })
+  }
+  const watchStarter = (): void => {
+    if (processAlive(starter)) { hostProcessTimers.setTimeout(watchStarter, STARTER_CHECK_MS); return }
+    void shutDown().catch((error: unknown) => { process.stderr.write(`Private terminal could not stop after its starter left: ${String(error)}\n`); process.exit(1) })
+  }
+  watchStarter()
 }
 if (import.meta.main && process.argv[2] === "serve") serve()
