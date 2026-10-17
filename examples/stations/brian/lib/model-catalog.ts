@@ -87,7 +87,7 @@ export const createModelCatalog =({ isAdmittedRoute }: Pick<WorkerAdmission, "is
 		if (!model || (!tend.sessions.agentInfo && !tend.stations?.models)) return;
 		const catalog = await models(tend, ctx, { program });
 		if (catalog.status !== "ok" || !catalog.hasModelCatalog) return;
-		const selected = catalog.models.find((m) => m.id === model);
+		const selected = catalog.models.find((m) => m.id === model || m.resolves === model);
 		if (!selected) throw new Error(refusalOf(model, catalog.sourceProgram!, catalog.models.map((m) => m.id), isAdmittedRoute(model, catalog.sourceProgram)));
 		if (selected.reasoning === false && level !== undefined && level !== "off")
 			throw new Error(

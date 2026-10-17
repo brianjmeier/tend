@@ -36,6 +36,7 @@ export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata =
     const legacyRoute = row.provider !== undefined && row.id !== undefined ? `${row.provider}/${row.id}` : undefined
     const value = row.value ?? legacyRoute
     if (!clean(value, 4096)) throw catalogUnavailable(`${ordinal} has no usable value`)
+    if (row.resolves !== undefined && !clean(row.resolves, 4096)) throw catalogUnavailable(`${ordinal} resolves to an unusable id`)
     if (seen.has(value)) throw catalogUnavailable(`the catalog lists ${value} twice`)
     seen.add(value)
     const cost = row.cost
@@ -44,6 +45,7 @@ export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata =
       ...(includeMetadata || row.value !== undefined ? { value, label: row.name } : {}),
       ...(row.provider === undefined ? {} : { provider: row.provider }),
       ...(row.id === undefined ? {} : { id: row.id }), name: row.name,
+      ...(row.resolves === undefined ? {} : { resolves: row.resolves }),
       ...(cost === undefined ? {} : { cost: { input: cost.input, output: cost.output } }),
       ...(includeMetadata && typeof row.reasoning === "boolean" ? { reasoning: row.reasoning } : {}),
       ...(includeMetadata && row.legacy === true ? { legacy: true } : {}),

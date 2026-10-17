@@ -163,6 +163,7 @@ export type WorkerModel = {
 	input?: ("text" | "image")[];
 	image?: boolean;
 	legacy?: boolean;
+	resolves?: string;
 };
 export function modelsFromInfo(info: { models: unknown }): WorkerModel[] {
 	const raw = Array.isArray(info.models) ? info.models : recordOf(info.models).models;
@@ -192,6 +193,7 @@ export function modelsFromInfo(info: { models: unknown }): WorkerModel[] {
 				...(tokens(m.maxTokens) ? { maxTokens: m.maxTokens } : {}),
 				...(input === undefined ? {} : { input, image: input.includes("image") }),
 				...(input === undefined && typeof m.image === "boolean" ? { image: m.image } : {}),
+				...(typeof m.resolves === "string" && m.resolves.length > 0 && m.resolves.length <= 4096 && !/[\x00-\x1f\x7f]/.test(m.resolves) ? { resolves: m.resolves } : {}),
 			},
 		];
 	});

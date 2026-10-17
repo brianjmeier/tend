@@ -7,7 +7,7 @@ import { RESERVED_SETTINGS, settingOf } from "./conversation-state"
 export { splitModelValue }
 
 export const publicModelChoices = (
-  options: readonly { readonly value: string; readonly label: string }[],
+  options: readonly { readonly value: string; readonly label: string; readonly resolves?: string }[],
   sourceModels: unknown,
 ) => {
   const raw = Array.isArray(sourceModels) ? sourceModels : isRecord(sourceModels) ? sourceModels.models : undefined
@@ -38,6 +38,7 @@ export const publicModelChoices = (
       ? [...new Set(row.input)] as ("text" | "image")[] : undefined
     return [{
       value: option.value, label: option.label, name: option.label,
+      ...(text(option.resolves, 4096) ? { resolves: option.resolves } : {}),
       ...(routed ? { provider: option.value.slice(0, slash), id: option.value.slice(slash + 1) } : {}),
       ...(row.legacy === true ? { legacy: true } : {}),
       ...(cost === undefined ? {} : { cost }),

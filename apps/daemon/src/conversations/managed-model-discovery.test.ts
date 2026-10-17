@@ -35,8 +35,8 @@ test("Claude inventory keeps exact selectable values and display names, names Cl
     { value: "provider/model:latest", displayName: "Custom route" },
     { value: "provider alias", displayName: "Spaced alias" },
   ])).toEqual([
-    { value: "default", name: "Opus 5.5 (Claude Code's default)" },
-    { value: "sonnet[1m]", name: "Sonnet · 1M" },
+    { value: "default", name: "Opus 5.5 (Claude Code's default)", resolves: "claude-opus-5-5" },
+    { value: "sonnet[1m]", name: "Sonnet · 1M", resolves: "claude-sonnet-5" },
     { value: "provider/model:latest", name: "Custom route" },
     { value: "provider alias", name: "Spaced alias" },
   ])
@@ -178,6 +178,9 @@ test("the resting catalog carries effective configuration and opaque alias names
   }, true)
   expect(answer.models).toMatchObject({ catalog: { nativeDefault: { scope: "workspace", model: { value: "gpt-configured", name: "Configured" }, effort: "high" }, aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] } } })
   expect(JSON.stringify(answer)).not.toContain("observationCwd")
+  expect(publicModelCatalog({ rows: [{ value: "opus", name: "Opus 5.5", resolves: "claude-opus-5-5" }], updatedAt: "2026-10-02T00:00:00.000Z", stale: false }).models)
+    .toMatchObject({ models: [{ value: "opus", name: "Opus 5.5", resolves: "claude-opus-5-5" }] })
+  expect(() => publicModelCatalog({ rows: [{ value: "opus", name: "Opus", resolves: "secret\nmodel" }], updatedAt: "2026-10-02T00:00:00.000Z", stale: false })).toThrow(/unavailable/)
   expect(() => publicModelCatalog({ rows: [{ value: "opus", name: "Opus" }], nativeDefault: { scope: "workspace", model: { value: "secret\nmodel" } },
     updatedAt: "2026-10-02T00:00:00.000Z", stale: false }, true)).toThrow(/unavailable/)
   expect(() => publicModelCatalog({ rows: [{ value: "opus", name: "Opus" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "secret\nlabel" }] },

@@ -870,12 +870,19 @@ describe("the model menu names every model in words", () => {
     expect(model.options.find(option => option.value === "claude-opus-5")).not.toHaveProperty("resolves")
   })
 
+  test("a no-session catalog row says the model its alias resolves to, and an exact id says nothing more", () => {
+    const frame = { type: "control_response", response: { subtype: "success", request_id: "tend-model-catalog", response: { models: OFFERED } } }
+    const rows = claudeCatalogInventoryFromFrame(frame).rows
+    expect(rows.find(row => row.value === "opus")).toEqual({ value: "opus", name: "Opus 5.5", resolves: "claude-opus-5-5" })
+    expect(rows.find(row => row.value === "claude-opus-5")).not.toHaveProperty("resolves")
+  })
+
   test("a no-session initialize names the default alias without claiming it is the selected native model", () => {
     const frame = { type: "control_response", response: { subtype: "success", request_id: "tend-model-catalog", response: { models: OFFERED } } }
     const inventory = claudeCatalogInventoryFromFrame(frame)
     expect(inventory.aliases).toEqual({ scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] })
     expect(inventory.nativeDefault).toBeUndefined()
-    expect(inventory.rows[0]).toEqual({ value: "opus", name: "Opus 5.5" })
+    expect(inventory.rows[0]).toEqual({ value: "opus", name: "Opus 5.5", resolves: "claude-opus-5-5" })
   })
 
   test("Claude Code's own pick leaves the menu when an alias offers the model it resolves to; a pinned id reads in words", () => {
@@ -887,8 +894,9 @@ describe("the model menu names every model in words", () => {
     const detail = of(events, "described").at(-1)!.program.detail as { models: readonly { value: string }[] }
     expect(detail.models.map(model => model.value)).toEqual(["opus", "fable", "sonnet", "haiku", "claude-opus-5", "claude-opus-4-8"])
     expect(claudeModelRows(OFFERED)).toEqual([
-      { value: "opus", name: "Opus 5.5" }, { value: "fable", name: "Fable 5.1" }, { value: "sonnet", name: "Sonnet 5.5" },
-      { value: "haiku", name: "Haiku 4.5" }, { value: "claude-opus-5", name: "Opus 5" }, { value: "claude-opus-4-8", name: "Opus 4.8" },
+      { value: "opus", name: "Opus 5.5", resolves: "claude-opus-5-5" }, { value: "fable", name: "Fable 5.1", resolves: "claude-fable-5-1" },
+      { value: "sonnet", name: "Sonnet 5.5", resolves: "claude-sonnet-5-5" }, { value: "haiku", name: "Haiku 4.5", resolves: "claude-haiku-4-5-20251001" },
+      { value: "claude-opus-5", name: "Opus 5" }, { value: "claude-opus-4-8", name: "Opus 4.8" },
     ])
   })
 
@@ -907,7 +915,7 @@ describe("the model menu names every model in words", () => {
     expect(menuOf(events).options[0]).toEqual(["default", "Opus 4.6 (Claude Code's default)"])
     expect(menuOf(events).value).toBe("default")
     expect(chosenLabelOf(foldWith(launched, [describing(alone), init("claude-opus-4-6")]))).toBe("Opus 4.6 (Claude Code's default)")
-    expect(claudeModelRows(alone)[0]).toEqual({ value: "default", name: "Opus 4.6 (Claude Code's default)" })
+    expect(claudeModelRows(alone)[0]).toEqual({ value: "default", name: "Opus 4.6 (Claude Code's default)", resolves: "claude-opus-4-6" })
   })
 
   test("a Claude model the list does not carry is named in words, never by its id alone; any other spelling is its own name", () => {

@@ -47,6 +47,11 @@ const claudeModelOf = (raw: Record<string, unknown> & { readonly value: string }
   }
 }
 
+const resolvesOf = (model: ClaudeModel): { readonly resolves?: string } =>
+  catalogText(model.resolved, 4096) && model.resolved !== model.value ? { resolves: model.resolved } : {}
+
+const catalogRowOf = (model: ClaudeModel): AgentModelCatalogRow => ({ value: model.value, name: model.label, ...resolvesOf(model) })
+
 const pickedLabelOf = (model: ClaudeModel): string =>
   model.resolved === undefined ? "Claude Code's default" : `${modelNameOf(model.resolved)} (Claude Code's default)`
 
@@ -75,7 +80,7 @@ const catalogModelsOf = (models: unknown): ClaudeModel[] => {
 }
 
 export const claudeModelRows = (models: unknown): AgentModelCatalogRow[] =>
-  modelMenuOf(catalogModelsOf(models)).map(model => ({ value: model.value, name: model.label }))
+  modelMenuOf(catalogModelsOf(models)).map(catalogRowOf)
 
 export const claudeCatalogInventoryFromFrame = (frame: unknown): AgentModelInventory => {
   if (!isRecord(frame) || frame.type !== "control_response" || !isRecord(frame.response)) throw catalogUnavailable("Claude Code's first line was not the answer to Tend's model request")
@@ -83,7 +88,7 @@ export const claudeCatalogInventoryFromFrame = (frame: unknown): AgentModelInven
   if (envelope.request_id !== CATALOG_REQUEST_ID) throw catalogUnavailable("Claude Code answered a different request than Tend's model request")
   if (envelope.subtype !== "success" || !isRecord(envelope.response)) throw catalogUnavailable("Claude Code refused Tend's model request")
   const offered = catalogModelsOf(envelope.response.models)
-  const rows = modelMenuOf(offered).map(model => ({ value: model.value, name: model.label }))
+  const rows = modelMenuOf(offered).map(catalogRowOf)
   const own = offered.find(model => model.value === CLAUDE_CODE_PICKS)
   const resolved = own?.resolved
   const alias = offered.find(model => model.value !== CLAUDE_CODE_PICKS && model.resolved === resolved)
@@ -484,7 +489,7 @@ const descriptionOf = (memo: ClaudeMemo): Partial<ProgramDescription> => {
   const menu = modelMenuOf(facts.models ?? [])
   const modelValue = modelValueOf(facts)
   if (modelValue !== undefined || menu.length > 0) {
-    const options = menu.map(model => ({ value: model.value, label: model.label, ...(model.description === undefined ? {} : { description: model.description }), ...(model.resolved === undefined || model.resolved === model.value ? {} : { resolves: model.resolved }) }))
+    const options = menu.map(model => ({ value: model.value, label: model.label, ...(model.description === undefined ? {} : { description: model.description }), ...resolvesOf(model) }))
     const current = modelValue !== undefined && !options.some(option => option.value === modelValue) ? [{ value: modelValue, label: modelNameOf(modelValue) }] : []
     settings.push({ id: RESERVED.model, label: "Model", kind: "choice", ...(modelValue === undefined ? {} : { value: modelValue }), worn: true, options: [...current, ...options] })
   }

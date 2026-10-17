@@ -109,6 +109,10 @@ type AgentModelCatalogRowFacts = {
   readonly reasoning?: boolean
   readonly legacy?: boolean
   readonly input?: readonly ("text" | "image")[]
+  /** `resolves` names the full id an alias stands for (a catalog's `opus`
+   *  resolving to a dated model id), so a setup naming that id finds the
+   *  alias. */
+  readonly resolves?: string
 }
 
 /** The exact program setting value is preferred. Older Pi catalogs may use

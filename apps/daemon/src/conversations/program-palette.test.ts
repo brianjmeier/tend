@@ -18,6 +18,11 @@ test("qualified choices keep Claude and Codex aliases exactly, using only the pr
   expect(JSON.stringify(choices)).not.toContain("private")
 })
 
+test("a qualified choice keeps the model its alias resolves to, so a station names it by its exact id", () => {
+  expect(publicModelChoices([{ value: "opus", label: "Opus 5.5", resolves: "claude-opus-5-5" }, { value: "claude-opus-5", label: "Opus 5" }], { models: [] }))
+    .toEqual([{ value: "opus", label: "Opus 5.5", name: "Opus 5.5", resolves: "claude-opus-5-5" }, { value: "claude-opus-5", label: "Opus 5", name: "Opus 5" }])
+})
+
 test("qualified choices keep an explicit legacy marker from an offered program model", () => {
   expect(publicModelChoices([{ value: "gpt-5.6-sol", label: "GPT-5.6 Sol" }], {
     models: [{ value: "gpt-5.6-sol", legacy: true, apiKey: "private" }],
