@@ -18,9 +18,18 @@ export type Accounting<S, D, L extends string, C extends string, R> =
         | { kind: "none" }
     }
 
+export type Staleness =
+  | { why: "settled" }
+  | { why: "replaced"; by: string }
+  | { why: "closed" }
+  | { why: "reopened" }
+  | { why: "not-held" }
+
 export type Admission =
   | { kind: "accepted"; assignment: Assignment | null }
-  | { kind: "duplicate" | "stale" | "unknown" }
+  | { kind: "duplicate" }
+  | { kind: "unknown" }
+  | { kind: "stale"; assignmentId: string; staleness: Staleness }
 
 export const admitReport = <D, L extends string, C extends string>(memory: Memory<D, L, C>, engine: Ledger, lane: L, session: Session, identity: ReportIdentity): Admission => {
   const binding = memory.bindings[lane]
@@ -28,15 +37,18 @@ export const admitReport = <D, L extends string, C extends string>(memory: Memor
   if (identity.kind === "assigned") {
     const assignment = engine.assignments.find((one) => one.id === identity.assignmentId)
     if (assignment === undefined) return { kind: "unknown" }
-    if (assignment.status === "abandoned") return { kind: "stale" }
     const current = binding !== undefined && binding.assignmentId === assignment.id && binding.sessionId === session.id
     const continuation = held?.assignmentId === assignment.id && held.sessionId === session.id
     const phase = current ? binding.phase : continuation ? held.phase : null
+    const replacement = binding !== undefined && binding.sessionId === session.id && binding.assignmentId !== assignment.id ? binding.assignmentId : null
+    const stale = (staleness: Staleness): Admission => ({ kind: "stale", assignmentId: assignment.id, staleness: replacement === null ? staleness : { why: "replaced", by: replacement } })
+    if (assignment.status === "abandoned") return stale(phase === "completed" ? { why: "settled" } : { why: "closed" })
     if (assignment.status === "completed" && (phase === null || phase === "completed")) return { kind: "duplicate" }
-    if (assignment.generation !== generationOf(engine, assignment.route)) return { kind: "stale" }
-    if (phase === null || phase === "completed") return { kind: "stale" }
+    if (assignment.generation !== generationOf(engine, assignment.route)) return stale({ why: "reopened" })
+    if (phase === null) return stale({ why: "closed" })
+    if (phase === "completed") return stale({ why: "settled" })
     if (identity.phase === "initial" && phase !== "running") return { kind: "duplicate" }
-    if (identity.phase === "continuation" && phase !== "ready" && phase !== "drafted") return { kind: "stale" }
+    if (identity.phase === "continuation" && phase !== "ready" && phase !== "drafted") return stale({ why: "not-held" })
     return { kind: "accepted", assignment }
   }
   return { kind: "unknown" }

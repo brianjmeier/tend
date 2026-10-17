@@ -36,7 +36,7 @@ export const reportAction = <T extends ReportTend, C extends ReportCalled>({ sto
 		});
 		const admission = standing.reportAdmission(caller.sessionId, report);
 		if (admission.kind === "unknown" || admission.kind === "stale" || admission.kind === "refused") {
-			const refusal = admissionRefusal(admission.kind === "refused" ? admission : { kind: admission.kind });
+			const refusal = admissionRefusal(pr, admission);
 			if (refusal.marksPr) {
 				await standing.actions.refuse(pr, refusal.why);
 				await tend.draw(drawOf(standing));

@@ -209,8 +209,22 @@ removeTemporaryDirectoriesAfterAll(async () => {
 
 describe("a report the station refuses", () => {
 	test("a stale or unknown-assignment report goes back to its worker alone; only a malformed one marks the pull request", () => {
-		expect(admissionRefusal({ kind: "stale" })).toEqual({ why: "names a stale assignment", marksPr: false });
-		expect(admissionRefusal({ kind: "refused", why: "needs `land`" })).toEqual({ why: "needs `land`", marksPr: true });
-		expect(admissionRefusal({ kind: "unknown" })).toEqual({ why: "needs a known assignment", marksPr: false });
+		expect(admissionRefusal(3580, { kind: "stale", assignmentId: "588", staleness: { why: "closed" } })).toMatchObject({ marksPr: false });
+		expect(admissionRefusal(3580, { kind: "refused", why: "needs `land`" })).toEqual({ why: "needs `land`", marksPr: true });
+		expect(admissionRefusal(3580, { kind: "unknown" })).toEqual({ why: "needs a known assignment", marksPr: false });
+	});
+
+	test.each([
+		[{ why: "settled" } as const, "already settled"],
+		[{ why: "replaced", by: "612" } as const, "this session now works on assignment 612"],
+		[{ why: "closed" } as const, "the station closed before this report came"],
+		[{ why: "reopened" } as const, "its lane has reopened since"],
+		[{ why: "not-held" } as const, "nothing is held for one"],
+	])("a stale report names its assignment, why it no longer counts and where to look next (%o)", (staleness, says) => {
+		const { why } = admissionRefusal(3580, { kind: "stale", assignmentId: "588", staleness });
+		expect(why).toContain("names assignment 588");
+		expect(why).toContain(says);
+		expect(why).not.toContain("stale");
+		if (staleness.why !== "replaced") expect(why).toContain("actions.prs.explain shows what #3580 owes now");
 	});
 });

@@ -30,6 +30,7 @@ const hearsAfterBrief = (tend: Tend, words: string) => {
 	expect(brief.goal).not.toContain(words);
 	expect(next).toEqual({ kind: "spoken", session: brief.session, words, from: "user" });
 };
+const briefedAssignment = (tend: Tend): string => /assignmentId: "(\d+)"/.exec(started(tend)[0]!.goal)![1]!;
 const stopped = (tend: Tend) => tend.happened.filter((event) => event.kind === "stopped").map((event) => event.session);
 const aborted = (tend: Tend) => tend.happened.filter((event) => event.kind === "aborted").map((event) => event.session);
 const compacted = (tend: Tend) => tend.happened.filter((event) => event.kind === "compacted").map((event) => event.session);
@@ -191,6 +192,36 @@ describe("a pressed Fix", () => {
 		expect(spoken(tend)).toHaveLength(3);
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · its turn ended with nothing changed", tone: "bad" });
 		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("PR #3580 replayed: a report filed after the station gave up on its quiet turns hears that its assignment was closed and what to do next, not 'stale'", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		for (let ends = 1; ends <= 4; ends += 1) {
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+		}
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix" });
+		const assignmentId = briefedAssignment(tend);
+		const refused = tend.reports.fix("sess-1", { pr: 3260, assignmentId, verdict: "already-fixed" });
+		await expect(refused).rejects.toThrow(`names assignment ${assignmentId}, which the station closed before this report came`);
+		await expect(refused).rejects.toThrow("actions.prs.explain");
+		await expect(refused).rejects.not.toThrow("stale");
+	});
+
+	test("a report filed again after the first one landed late is taken as already recorded: no refusal, nothing settled twice", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		const assignmentId = briefedAssignment(tend);
+		await tend.reports.fix("sess-1", { pr: 3260, assignmentId, verdict: "already-fixed" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		const settled = { row: row(tend, 3260), spoken: spoken(tend).length, started: started(tend).length };
+		await tend.reports.fix("sess-1", { pr: 3260, assignmentId, verdict: "already-fixed" });
+		await tend.tick();
+		expect({ row: row(tend, 3260), spoken: spoken(tend).length, started: started(tend).length }).toEqual(settled);
 	});
 
 	test("a turn that ends by itself having moved something is no strike, and strikes before it are not wiped: progress keeps the PR in the loop until the fourth quiet end", async () => {
@@ -710,7 +741,7 @@ test("a fixer reaped at the ceiling releases the self-review suspension", async 
 	const reassigned = /assignmentId: "(\d+)"/.exec(spoken(tend).at(-1)!.words)![1];
 	expect(reassigned).not.toBe("1");
 	expect(waits()).toBe(`self-review waits: fix owed (assignment ${reassigned})`);
-	await expect(tend.reports.fix("sess-1", { pr: 3670, assignmentId: "1", verdict: "already-fixed" })).rejects.toThrow("names a stale assignment");
+	await expect(tend.reports.fix("sess-1", { pr: 3670, assignmentId: "1", verdict: "already-fixed" })).rejects.toThrow(`names assignment 1, and this session now works on assignment ${reassigned}`);
 	await tend.tick();
 	expect(waits()).toBe(`self-review waits: fix owed (assignment ${reassigned})`);
 });

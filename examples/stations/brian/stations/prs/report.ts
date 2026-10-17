@@ -4,7 +4,7 @@ import type { InferActionInput } from "tend";
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { clip } from "./lib/text";
 import { HELD_FOR_NAMES, type HeldFor } from "./lib/landing-judgment";
-import type { ReportIdentity } from "./lib/lanes/bridge";
+import type { ReportIdentity, Staleness } from "./lib/lanes/bridge";
 import { HELD_SECTION, OPTION_PRESSES, type LaneName, type OptionPress, type Armed, type PullRequest, type QuestionOption, type Report, type Verdict } from "./memory";
 import type { Store } from "./store";
 
@@ -45,9 +45,17 @@ export class ReportRefused extends Error {
 	constructor(readonly why: string) { super(`The report ${why}.`); }
 }
 
-export type RefusedAdmission = { kind: "unknown" | "stale" } | { kind: "refused"; why: string };
-export const admissionRefusal = (admission: RefusedAdmission): { why: string; marksPr: boolean } => {
-	if (admission.kind === "stale") return { why: "names a stale assignment", marksPr: false };
+export type RefusedAdmission = { kind: "unknown" } | { kind: "stale"; assignmentId: string; staleness: Staleness } | { kind: "refused"; why: string };
+const explainOf = (pr: number): string => `actions.prs.explain shows what #${pr} owes now`;
+const staleWhy = (pr: number, id: string, staleness: Staleness): string => {
+	if (staleness.why === "settled") return `names assignment ${id}, which an earlier report from this session already settled: it was recorded, even if the call that filed it timed out. Nothing more is owed under it; ${explainOf(pr)}`;
+	if (staleness.why === "replaced") return `names assignment ${id}, and this session now works on assignment ${staleness.by}: file under ${staleness.by} only the work its brief asks for`;
+	if (staleness.why === "reopened") return `names assignment ${id}, and its lane has reopened since: that work is owed again under a new assignment a new brief names; ${explainOf(pr)}`;
+	if (staleness.why === "not-held") return `names assignment ${id} as a continuation, and nothing is held for one: file it without \`phase: "continuation"\`; ${explainOf(pr)}`;
+	return `names assignment ${id}, which the station closed before this report came: a person stopped it, the pull request moved on, or its turns ended without a report until the station gave up. Nothing filed under it reaches the board; ${explainOf(pr)}, and a person's press on that row starts a fresh assignment that a new brief names`;
+};
+export const admissionRefusal = (pr: number, admission: RefusedAdmission): { why: string; marksPr: boolean } => {
+	if (admission.kind === "stale") return { why: staleWhy(pr, admission.assignmentId, admission.staleness), marksPr: false };
 	if (admission.kind === "refused") return { why: admission.why, marksPr: true };
 	return { why: "needs a known assignment", marksPr: false };
 };
