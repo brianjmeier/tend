@@ -11,7 +11,6 @@
 
 import { createHash } from "node:crypto"
 import { lstat } from "node:fs/promises"
-import { isDeepStrictEqual } from "node:util"
 
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { isRouteId } from "../../../../packages/protocol/src/route-relay-wire"
@@ -27,6 +26,7 @@ import {
 import type { RemoteUserServicePlan } from "./remote-user-service"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { decodeSealKey, sealFingerprint } from "../phone/seal"
+import { publishedMachineGateway } from "../phone/gateway-document-format"
 
 const DIGEST = /^[0-9a-f]{64}$/
 const TOKEN = /^[0-9a-f]{32}$/
@@ -127,19 +127,11 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
     privateBytes(`${input.stateDirectory}/gateway.json`, 1_048_576),
     privateBytes(`${input.stateDirectory}/relay.url`, 4_096),
   ])
-  let gatewayValue: unknown
-  try { gatewayValue = JSON.parse(utf8(gateway)) } catch { throw refused() }
-  if (!isRecord(gatewayValue) ||
-      !(hasExactKeys(gatewayValue, ["enabled", "port", "devices", "grantRevision"]) ||
-        hasExactKeys(gatewayValue, ["enabled", "port", "devices", "grantRevision", "seal"]))) throw refused()
-  const { seal, ...publicFields } = gatewayValue
-  let projection: unknown
-  try { projection = JSON.parse(intent.projection) } catch { throw refused() }
-  if (!isDeepStrictEqual(publicFields, projection)) throw refused()
+  const standing = publishedMachineGateway(utf8(gateway), intent.projection)
+  if (standing.kind === "refused") throw refused()
   let existingSealFingerprint: string | undefined
-  if (seal === undefined) {
-    if (utf8(gateway) !== intent.projection) throw refused()
-  } else {
+  if (standing.kind === "sealed") {
+    const seal = standing.seal
     if (!isRecord(seal) || !hasExactKeys(seal, ["privateJwk", "publicJwk"])) throw refused()
     const decoded = decodeSealKey(seal)
     if (decoded === undefined ||

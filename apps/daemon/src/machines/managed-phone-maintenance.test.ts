@@ -9,6 +9,8 @@ import { routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 const MACHINE = "brian@dev.internal"
 const INSTALLATION = "abcdefghijklmnopqrstuvwxyz"
 const OTHER_MACHINE = "brian@another.internal"
+const MARKER_PROJECTION = '{\n  "enabled": true,\n  "port": 7420,\n  "devices": [],\n  "grantRevision": 1\n}\n'
+const COMPACT_PUBLICATION = '{"enabled":true,"port":7420,"devices":[],"grantRevision":1}\n'
 
 const launcher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
 const command = async (operation: string, args: readonly string[], stdin?: string) => {
@@ -118,7 +120,7 @@ test("restore removes our own key and its incoming file, never another machine's
     const state = join(root, "state")
     await mkdir(state, { mode: 0o700 })
     await writeMarker(root)
-    await writeFile(join(state, "gateway.json"), "gateway-bytes\n", { mode: 0o600 })
+    await writeFile(join(state, "gateway.json"), MARKER_PROJECTION, { mode: 0o600 })
     await writeFile(join(state, "relay.url"), relay, { mode: 0o600 })
     const minted = await command("endpoint-key", [state, uid, machineId, INSTALLATION, "mint"])
     if (minted.code !== 0) throw new Error(`endpoint-key mint failed: ${minted.stderr}`)
@@ -128,7 +130,7 @@ test("restore removes our own key and its incoming file, never another machine's
     return { state, key, incoming }
   }
   const restore = (state: string) => command("phone-files", [state, uid, "restore"],
-    JSON.stringify({ gateway: "gateway-bytes\n", relay, route: "" }))
+    JSON.stringify({ gateway: MARKER_PROJECTION, relay, route: "" }))
   try {
     const own = await prepare(ours, MACHINE)
     expect((await restore(own.state)).stdout).toBe("managed-phone-inert-v1\n")
@@ -142,6 +144,51 @@ test("restore removes our own key and its incoming file, never another machine's
     await rm(ours, { recursive: true, force: true })
     await rm(foreign, { recursive: true, force: true })
   }
+})
+
+const restoreWorld = async (gateway: string) => {
+  const root = await mkdtemp("/tmp/tend-maintenance-restore-format-")
+  const state = join(root, "state")
+  await mkdir(state, { mode: 0o700 })
+  await writeMarker(root)
+  await writeFile(join(state, "gateway.json"), gateway, { mode: 0o600 })
+  await writeFile(join(state, "relay.url"), "wss://relay.example/hosts\n", { mode: 0o600 })
+  const restore = () => command("phone-files", [state, String(process.getuid!()), "restore"],
+    JSON.stringify({ gateway: MARKER_PROJECTION, relay: "wss://relay.example/hosts\n", route: "" }))
+  return { root, state, restore }
+}
+
+test("restore retires a seal-less compact gateway whose values are the marker's projection", async () => {
+  const it = await restoreWorld(COMPACT_PUBLICATION)
+  try {
+    expect(await it.restore()).toMatchObject({ code: 0, stdout: "managed-phone-inert-v1\n" })
+    await expect(lstat(join(it.state, "gateway.json"))).rejects.toThrow()
+    await expect(lstat(join(it.state, "relay.url"))).rejects.toThrow()
+  } finally { await rm(it.root, { recursive: true, force: true }) }
+})
+
+test("restore refuses a seal-less gateway whose values differ from the marker's projection", async () => {
+  const it = await restoreWorld('{"enabled":true,"port":7420,"devices":[],"grantRevision":2}\n')
+  try {
+    expect((await it.restore()).code).not.toBe(0)
+    expect(await readFile(join(it.state, "gateway.json"), "utf8")).toBe('{"enabled":true,"port":7420,"devices":[],"grantRevision":2}\n')
+  } finally { await rm(it.root, { recursive: true, force: true }) }
+})
+
+test("gateway-publish writes the marker's projection bytes, so restore and the probe read back what was published", async () => {
+  const root = await mkdtemp("/tmp/tend-maintenance-publish-format-")
+  const state = join(root, "state")
+  await mkdir(state, { mode: 0o700 })
+  try {
+    const published = await command("gateway-publish", [join(state, "gateway.json"), String(process.getuid!())], MARKER_PROJECTION)
+    expect(published).toMatchObject({ code: 0, stdout: "tend-machine-gateway-published\n" })
+    expect(await readFile(join(state, "gateway.json"), "utf8")).toBe(MARKER_PROJECTION)
+    await writeMarker(root)
+    await writeFile(join(state, "relay.url"), "wss://relay.example/hosts\n", { mode: 0o600 })
+    const restored = await command("phone-files", [state, String(process.getuid!()), "restore"],
+      JSON.stringify({ gateway: MARKER_PROJECTION, relay: "wss://relay.example/hosts\n", route: "" }))
+    expect(restored).toMatchObject({ code: 0, stdout: "managed-phone-inert-v1\n" })
+  } finally { await rm(root, { recursive: true, force: true }) }
 })
 
 test("the devbox mints its own endpoint key only inside an activation and reports only its route", async () => {
@@ -204,7 +251,7 @@ const preCutoverState = async (): Promise<{ root: string; state: string }> => {
   await chmod(root, 0o700)
   const state = join(root, "state")
   await mkdir(state, { mode: 0o700 })
-  await writeFile(join(state, "gateway.json"), "gateway-bytes\n", { mode: 0o600 })
+  await writeFile(join(state, "gateway.json"), MARKER_PROJECTION, { mode: 0o600 })
   await writeFile(join(state, "relay.url"), "wss://relay.example/hosts\n", { mode: 0o600 })
   await writeFile(join(state, "machine-endpoint-v1.json"), "v1-key\n", { mode: 0o600 })
   return { root, state }

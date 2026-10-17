@@ -28,6 +28,7 @@ import { createRouteLink, type LinkSocket, type RelayLink, type RelayLinkLog } f
 import { usableRelayOrigin } from "./relay-url"
 import type { Timers } from "../runtime/timers"
 import { writeOwnerFile } from "../state/owner-file"
+import { encodeGatewayDocument } from "./gateway-document-format"
 import type { PhoneHomePlacement } from "./phone-home-placement"
 import type { RandomSource } from "../runtime/random"
 import { decodeSealKey, mintSealKey, sealFingerprint, type SealKey } from "./seal"
@@ -290,8 +291,7 @@ export const parseGatewayDocument = (text: string): GatewayDocument => {
   return decodeGatewayDocument(value)
 }
 
-export const encodeGatewayDocument = (document: GatewayDocument): string =>
-  `${JSON.stringify(document, null, 2)}\n`
+export { encodeGatewayDocument } from "./gateway-document-format"
 
 export type GatewayDocumentFile = {
   load(): Promise<GatewayDocument>

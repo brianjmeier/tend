@@ -8,6 +8,7 @@ import { lstat, open, unlink, rename } from "node:fs/promises"
 import { basename, dirname, resolve } from "node:path"
 import { isRemoteMachineId } from "./machine-id"
 import { sealFingerprint } from "../phone/seal"
+import { encodeGatewayDocument, publishedMachineGateway } from "../phone/gateway-document-format"
 import { isDaemonInstanceId } from "../../../../packages/protocol/src/daemon-identity"
 import { isRouteId, mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -156,7 +157,7 @@ const gatewayPublish = async (args: readonly string[], subtle: SubtleCrypto): Pr
       } catch { refused() }
     }
   }
-  const next = `${JSON.stringify({ ...desired, ...(seal === undefined ? {} : { seal }) })}\n`
+  const next = encodeGatewayDocument({ ...desired, ...(seal === undefined ? {} : { seal }) })
   if (Buffer.byteLength(next) > 1_048_576) refused()
   const stage = `${path}.incoming-${crypto.randomUUID()}`
   const handle = await open(stage, "wx", 0o600)
@@ -238,19 +239,10 @@ const phoneFiles = async (args: readonly string[], subtle: SubtleCrypto): Promis
   let provedFingerprint: string | undefined
   const gatewayEntry = observed[0]
   if (gatewayEntry !== undefined) {
-    const gatewayText = new TextDecoder("utf-8", { fatal: true }).decode(gatewayEntry.source)
-    if (gatewayText === values.gateway) {
-      if (pinned) refused()
-    } else {
-      let published: unknown, projection: unknown
-      try { published = JSON.parse(gatewayText); projection = JSON.parse(values.gateway) } catch { refused() }
-      if (!exact(published, ["enabled", "port", "devices", "grantRevision", "seal"]) ||
-          !exact(projection, ["enabled", "port", "devices", "grantRevision"])) refused()
-      const publishedRecord = published as Record<string, unknown>, projectionRecord = projection as Record<string, unknown>
-      const comparable = (value: Record<string, unknown>) => JSON.stringify({ enabled: value.enabled, port: value.port,
-        devices: value.devices, grantRevision: value.grantRevision })
-      if (comparable(publishedRecord) !== comparable(projectionRecord)) refused()
-      const seal = publishedRecord.seal
+    const standing = publishedMachineGateway(new TextDecoder("utf-8", { fatal: true }).decode(gatewayEntry.source), values.gateway)
+    if (standing.kind === "refused" || (pinned && standing.kind === "unsealed")) refused()
+    if (standing.kind === "sealed") {
+      const seal = standing.seal
       if (!exact(seal, ["privateJwk", "publicJwk"]) || typeof seal.privateJwk !== "object" || seal.privateJwk === null ||
           typeof seal.publicJwk !== "object" || seal.publicJwk === null || "d" in seal.publicJwk ||
           Reflect.get(seal.privateJwk, "x") !== Reflect.get(seal.publicJwk, "x") ||

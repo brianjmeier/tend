@@ -58,6 +58,16 @@ test("a dedicated transient probe may read one exact candidate while ordinary/sy
   } finally { await it.cleanup() }
 })
 
+test("a seal-less compact gateway with the marker's projection values authorizes the probe", async () => {
+  const it = await world()
+  try {
+    await it.write("gateway.json", `${JSON.stringify(JSON.parse(it.intent.document.projection))}\n`)
+    const authorized = await authorizeManagedPhoneTransientProbe(it.input)
+    expect(authorized.route).toBe(it.route)
+    expect(authorized.sealFingerprint).toBeUndefined()
+  } finally { await it.cleanup() }
+})
+
 test("an existing valid private seal is preserved beside exact public grants; a foreign or malformed seal is refused", async () => {
   const it = await world()
   try {
