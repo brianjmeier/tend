@@ -86,6 +86,7 @@ export const createLaneNaming = ({
 					stamp.policy = NAMING.policy;
 					stamp.ticket = named.ticket;
 					stamp.settled = named.settled;
+					if (named.trouble !== null) failure = `Worker naming kept a provisional name for ${candidate.slot}: ${named.trouble}`;
 				}
 			}
 		} catch (error) {

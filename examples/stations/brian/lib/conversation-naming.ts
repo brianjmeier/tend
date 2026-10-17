@@ -1,10 +1,13 @@
 import type { ManagedCommandRunner } from "./managed-command";
+import { messageOf } from "./errors";
 import { clip } from "./text";
 
 
 export type NamingInput = { goal: string; items: readonly unknown[]; branch?: string };
 
-export type Naming = { title: string; ticket?: string; settled: boolean };
+/** A name, and what kept it provisional when the namer could not answer:
+ *  `trouble` is null for a name the namer gave. */
+export type Naming = { title: string; ticket?: string; settled: boolean; trouble: string | null };
 
 export interface ConversationNamer {
 	name(input: NamingInput): Promise<Naming | undefined>;
@@ -162,6 +165,7 @@ const openingAsk = (excerpt: NamingExcerpt): string =>
 	excerpt.head
 		.split("\n")
 		.filter((line) => line.startsWith("user: "))
+		.map((line) => line.slice("user: ".length))
 		.join("\n");
 
 export const ticketOf = (
@@ -227,26 +231,26 @@ export const createPiNamer = ({
 	tickets: TicketFinder;
 	timeoutMs?: number;
 }): ConversationNamer => ({
-	name: async ({ goal, items, branch }) => {
+	name: async (input) => {
+		const { goal, items, branch } = input;
 		const excerpt = excerptOf(items);
 		if (excerpt.head.length === 0) return undefined;
 		const known = ticketOf(tickets, { goal, branch, excerpt });
 		const prompt = namingPrompt({ goal, excerpt, ticket: known });
-		const result = await runner.run(
-			["/bin/sh", "-c", PI_ONE_SHOT_SCRIPT, "tend-namer", model, NAMING_SYSTEM_PROMPT, prompt],
-			{ timeoutMs },
-		);
-		if (result.exitCode !== 0) {
-			throw new Error(
-				`The namer's pi call exited ${result.exitCode}: ${clip(collapse(result.stderr), 300)}`,
-			);
-		}
+		const provisional = async (trouble: string): Promise<Naming | undefined> => {
+			const fallback = await createExcerptNamer({ tickets }).name(input);
+			return fallback === undefined ? undefined : { ...fallback, settled: false, trouble };
+		};
+		const result = await runner
+			.run(["/bin/sh", "-c", PI_ONE_SHOT_SCRIPT, "tend-namer", model, NAMING_SYSTEM_PROMPT, prompt], { timeoutMs })
+			.catch((error: unknown) => ({ failed: messageOf(error) }));
+		if ("failed" in result) return provisional(`The namer's pi call failed: ${clip(collapse(result.failed), 300)}`);
+		if (result.exitCode !== 0) return provisional(`The namer's pi call exited ${result.exitCode}: ${clip(collapse(result.stderr), 300)}`);
 		const reply = replyOf(result.stdout);
-		if (reply === undefined) return undefined;
-		const ticket = known ?? (reply.ticket === undefined ? undefined : tickets.inText(reply.ticket));
-		const title = titleOf(ticket, reply.action);
-		if (title === undefined) return undefined;
-		return { title, ...(ticket === undefined ? {} : { ticket }), settled: ticket !== undefined || reply.clear };
+		const ticket = known ?? (reply?.ticket === undefined ? undefined : tickets.inText(reply.ticket));
+		const title = reply === undefined ? undefined : titleOf(ticket, reply.action);
+		if (reply === undefined || title === undefined) return provisional("The namer's pi call answered without a name.");
+		return { title, ...(ticket === undefined ? {} : { ticket }), settled: ticket !== undefined || reply.clear, trouble: null };
 	},
 });
 
@@ -254,7 +258,7 @@ export const createExcerptNamer = ({ tickets }: { tickets: TicketFinder }): Conv
 	name: async ({ goal, items, branch }) => {
 		const excerpt = excerptOf(items);
 		const ticket = ticketOf(tickets, { goal, branch, excerpt });
-		const title = titleOf(ticket, excerpt.head);
-		return title === undefined ? undefined : { title, ...(ticket === undefined ? {} : { ticket }), settled: true };
+		const title = titleOf(ticket, openingAsk(excerpt) || excerpt.head);
+		return title === undefined ? undefined : { title, ...(ticket === undefined ? {} : { ticket }), settled: true, trouble: null };
 	},
 });

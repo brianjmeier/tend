@@ -416,7 +416,7 @@ describe("the naming controller", () => {
 			workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
 			workspacesAt: () => new Proxy({ list: async () => [] }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
 			settleHandovers: async () => {},
-			namerFor: () => ({ name: async () => { named.push("called"); return { title: "Never used", settled: true } } }),
+			namerFor: () => ({ name: async () => { named.push("called"); return { title: "Never used", settled: true, trouble: null } } }),
 			now: () => new Date(fixture.clock.now()).toISOString(),
 			policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 		})

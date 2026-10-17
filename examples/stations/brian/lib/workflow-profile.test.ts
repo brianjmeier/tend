@@ -17,7 +17,7 @@ test.each(["", " \t\n "])("a blank naming model (%j) names from the conversation
 	};
 	const namer = createWorkflowProfile({ ...settings, namingModel }, stationIoFixture().io).models.naming(runner);
 
-	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "user: Plan the data import preview", settled: true });
+	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Plan the data import preview", settled: true, trouble: null });
 	expect(commands).toBe(0);
 	expect(createWorkflowProfile({ ...settings, namingModel }, stationIoFixture().io).models.naming()).toBeDefined();
 });
@@ -33,7 +33,7 @@ test("an explicit naming model uses pi through the configured command runner", a
 	const model = "litellm/fireworks/global/deepseek-v4-1-flash";
 	const namer = createWorkflowProfile({ ...settings, namingModel: model }, stationIoFixture().io).models.naming(runner);
 
-	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Preview the data import", settled: true });
+	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Preview the data import", settled: true, trouble: null });
 	expect(commands).toHaveLength(1);
 	expect(commands[0]?.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
 	expect(commands[0]?.[4]).toBe(model);
@@ -43,7 +43,7 @@ test("a naming model that answers with a bare title instead of JSON still names,
 	const runner: ManagedCommandRunner = { run: async () => ({ exitCode: 0, stdout: "Title: Data Import Preview.\n", stderr: "" }) };
 	const namer = createWorkflowProfile({ ...settings, namingModel: "litellm/fireworks/global/deepseek-v4-1-flash" }, stationIoFixture().io).models.naming(runner);
 
-	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Data Import Preview", settled: false });
+	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Data Import Preview", settled: false, trouble: null });
 });
 
 test("a guided model in the workflow settings reaches the profile, its effort with it; none set leaves guided picks off", () => {

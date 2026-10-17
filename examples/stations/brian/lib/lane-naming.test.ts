@@ -28,8 +28,9 @@ const world = async ({
 	branch,
 	teams = ["THE"],
 	opening = "Help me with the notifications work",
+	runnerFailure,
 	over = {},
-}: { goal?: string; branch?: string; teams?: string[]; opening?: string; over?: Partial<RosterEntry> } = {}) => {
+}: { goal?: string; branch?: string; teams?: string[]; opening?: string; runnerFailure?: Error; over?: Partial<RosterEntry> } = {}) => {
 	const fixture = stationIoFixture();
 	const root = mkdtempSync(join(tmpdir(), "tend-lane-naming-"));
 	garbage.push(root);
@@ -53,9 +54,15 @@ const world = async ({
 
 	const replies: Reply[] = [];
 	const prompts: string[] = [];
+	let nextRunnerFailure = runnerFailure;
 	const runner: ManagedCommandRunner = {
 		run: async (argv) => {
 			prompts.push(argv[6] ?? "");
+			if (nextRunnerFailure !== undefined) {
+				const failure = nextRunnerFailure;
+				nextRunnerFailure = undefined;
+				throw failure;
+			}
 			const reply = replies.shift();
 			if (reply === undefined) throw new Error("The namer was asked with no reply queued.");
 			return { exitCode: 0, stdout: `${JSON.stringify(reply)}\n`, stderr: "" };
@@ -83,12 +90,13 @@ const world = async ({
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		namerFor: () => namer,
 	});
+	const named = async () => nameOneLane(tend, new Map(sessions().map((session: any) => [session.id, session])), await roster.entries());
 	const tick = async () => {
-		const failure = await nameOneLane(tend, new Map(sessions().map((session: any) => [session.id, session])), await roster.entries());
+		const failure = await named();
 		if (failure !== undefined) throw new Error(failure);
 	};
 	const worker = async () => projectWorkers(await roster.entries(), sessions()).workers[0]!;
-	return { clock: fixture.clock, roster, replies, prompts, renamed, say, tick, worker };
+	return { clock: fixture.clock, roster, replies, prompts, renamed, say, named, tick, worker };
 };
 
 describe("a Worker's name", () => {
@@ -105,6 +113,24 @@ describe("a Worker's name", () => {
 		await lane.tick();
 		expect(lane.prompts).toHaveLength(1);
 		expect(lane.renamed).toEqual(["Add unread index to notifications"]);
+	});
+
+	test("a Pi timeout names the Worker from its opening ask for now, says why, then asks again after new speech and the cooldown", async () => {
+		const lane = await world({ runnerFailure: new Error("/bin/sh timed out after 45000ms.") });
+		lane.replies.push({ action: "Add unread index to notifications", ticket: null, clear: true });
+
+		expect(await lane.named()).toBe("Worker naming kept a provisional name for slot-1: The namer's pi call failed: /bin/sh timed out after 45000ms.");
+		expect(lane.renamed).toEqual(["Help me with the notifications work"]);
+		const named = (await lane.roster.entries())[0]!.named!;
+		expect(named).toMatchObject({ title: "Help me with the notifications work", items: 2, policy: 3 });
+		expect((await lane.roster.entries())[0]!.named?.settled).toBeUndefined();
+
+		await lane.clock.advance(HOUR + 1_000);
+		expect(lane.clock.now()).toBe(Date.parse(named.at) + HOUR + 1_000);
+		lane.say("user", "Also cover the retry edge");
+		await lane.tick();
+		expect(lane.prompts).toHaveLength(2);
+		expect(lane.renamed).toEqual(["Help me with the notifications work", "Add unread index to notifications"]);
 	});
 
 	test("an unclear goal is asked again each hour while the Worker grows, and the asking stops once the goal is clear", async () => {

@@ -2,6 +2,7 @@ import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test"
 
 import { admissionPolicyOf } from "./profile-workers"
+import type { Naming } from "./conversation-naming"
 import { createWorkerDelegation, projectWorkers, type WorkerTend } from "./worker-delegation"
 import { createWorkflowProfile } from "./workflow-profile"
 import type { WorkflowSettings } from "./workflow-settings"
@@ -40,7 +41,7 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
-		namerFor: () => ({ name: async () => ({ title: "A literal name", settled: true }) }),
+		namerFor: () => ({ name: async () => ({ title: "A literal name", settled: true, trouble: null }) }),
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
@@ -73,7 +74,7 @@ test("an arrival's or a verb's settle never names a lane: a lane gone between th
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
-		namerFor: () => ({ name: async () => ({ title: "Never asked", settled: true }) }),
+		namerFor: () => ({ name: async () => ({ title: "Never asked", settled: true, trouble: null }) }),
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
@@ -92,7 +93,7 @@ test("a reconcile, and a settle behind it, answer while a lane's naming is still
 		supervisor: null, root: "slot-1", depth: 1, goal: "Fix the PR", state: "running",
 	}])
 	const asked: string[] = []
-	let answer = (_name: { title: string; settled: boolean }) => {}
+	let answer = (_name: Naming | undefined) => {}
 	const tend = { sessions: new Proxy({
 		messages: async () => ({ messages: [], nextRevision: 0 }),
 		transcript: async () => ({ items: [{ item: { role: "user", parts: [{ kind: "text", text: "Fix the PR" }] } }] }),
@@ -112,7 +113,7 @@ test("a reconcile, and a settle behind it, answer while a lane's naming is still
 	await delegation.reconcile(tend, ctx)
 	expect(asked).toEqual(["Fix the PR"])
 	expect(entries()[0].named).toBeUndefined()
-	answer({ title: "Fix the PR", settled: true })
+	answer({ title: "Fix the PR", settled: true, trouble: null })
 	await delegation.reconcile(tend, ctx)
 	expect(entries()[0].named).toMatchObject({ title: "Fix the PR", settled: true })
 })
