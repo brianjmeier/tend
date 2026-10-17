@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, heardBy, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -189,7 +189,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     catch (error) { await update(key, (memory) => ({ ...memory, actionError: `Could not write ${source.label(key)}'s ${landing.land ? "landing" : "hold"} to the ledger: ${messageOf(error)}.` })) }
   }
   const remembered = async (key: K, outcome: Outcome<D, L, C>, lane: L, andThen: (memory: Memory<D, L, C>) => Memory<D, L, C> = (memory) => memory, assignment: Assignment | null = null) => {
-    const wasGivenUp = outcome.kind === "failed" && hasGivenUp(memoryOf(key), outcome.stamp)
+    const wasGivenUp = outcome.kind === "failed" && hasLaneGivenUp(memoryOf(key), outcome.stamp, lane)
     await commit((current) => {
       const previous = memoryIn(current, key)
       const subject = subjectIn(current, key)
@@ -211,8 +211,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         const assignmentId = assignment?.id ?? binding?.assignmentId ?? previous.reserved[lane]
         const failed = engine.assignments.find((entry) => entry.id === assignmentId && entry.status === "assigned")
         const held = previous.heldBindings[lane]?.assignmentId === assignmentId || (binding !== undefined && binding.assignmentId === assignmentId && (binding.phase === "ready" || binding.phase === "drafted"))
-        if (failed !== undefined && !held && (hasGivenUp(memory, outcome.stamp) || outcome.session === null)) {
-          const isQuietGiveUp = outcome.session !== null && outcome.why === NOTHING_CHANGED && hasGivenUp(memory, outcome.stamp)
+        if (failed !== undefined && !held && (hasLaneGivenUp(memory, outcome.stamp, lane) || outcome.session === null)) {
+          const isQuietGiveUp = outcome.session !== null && outcome.why === NOTHING_CHANGED && hasLaneGivenUp(memory, outcome.stamp, lane)
           engine = abandonAssignment(engine, failed, isQuietGiveUp ? "given-up" : "closed")
           if (memory.reserved[lane] === assignmentId) memory = { ...memory, reserved: without(memory.reserved, lane) }
         } else if (failed !== undefined && !held) {
@@ -268,7 +268,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     })
     if (didAct(outcome) && pace.afterAct === "read") quicken()
     await recordLanding(key, outcome, lane)
-    if (outcome.kind === "failed" && !wasGivenUp && hasGivenUp(memoryOf(key), outcome.stamp) && spec.onGiveUp !== undefined) {
+    if (outcome.kind === "failed" && !wasGivenUp && hasLaneGivenUp(memoryOf(key), outcome.stamp, lane) && spec.onGiveUp !== undefined) {
       const subject = subjectOf(key)
       if (subject !== undefined) await spec.onGiveUp(subject, lane, outcome, io)
     }
@@ -567,7 +567,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const currentBinding = memoryOf(key).bindings[lane]
     if (currentSession?.id !== session.id || !currentSession.running || (beforeBinding !== undefined && (currentBinding === undefined || currentBinding.assignmentId !== beforeBinding.assignmentId))) return
     const stamp = source.stampOf(subject)
-    if (keeps && hasGivenUp(memoryOf(key), stamp)) {
+    if (keeps && hasLaneGivenUp(memoryOf(key), stamp, lane)) {
       await io.workers.stop(session)
       await update(key, (memory) => ({ ...memory, sessions: { ...memory.sessions, [lane]: { ...session, running: false } } }))
       return

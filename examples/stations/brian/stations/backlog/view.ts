@@ -8,6 +8,7 @@ import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Facts, 
 import { PLATE_OF_STATUS } from "./page"
 import type { Ledger } from "./lib/rules-engine"
 import { evaluateWork, factsOf } from "./policy"
+import { givenUpAt } from "./lib/lanes/memory"
 import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccing, ME, postedSpecOf, stampOf, waits, type Holds, type PostedSpec } from "./rules"
 import type { Priority, Status } from "./sources/contract"
 import type { Stacked } from "./stacks"
@@ -47,7 +48,7 @@ export type Row = {
 const asksYou: Holds     = (s) => s.memory.question !== null
 const isPending: Holds   = (s) => s.memory.pending !== null
 const isUnspecced = (f: Facts) => !f.isSpecced
-const gaveUpHeadline = (s: Subject): string => `Failed ${s.memory.failedCount} times`
+const gaveUpHeadline = (s: Subject): string => `Failed ${givenUpAt(s.memory, stampOf(s))[0]?.[1].count ?? 0} times`
 const NOTHING_STACKED: readonly Stacked[] = []
 const stackedOf = (s: Subject): readonly Stacked[] => s.stacked ?? NOTHING_STACKED
 const waitingOf = (s: Subject): Proposal[] => [...(s.memory.draft === null ? [] : [s.memory.draft]), ...stackedOf(s)]

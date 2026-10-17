@@ -64,12 +64,8 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   landing: Landed<L, C> | null
   released: Released<L> | null
   refusal: Refusal | null
-  failedAt: Stamp | null
-  /** The lane whose worker failed: null before a failure, and for one an older build recorded. */
-  failedLane: L | null
-  failedCount: number
-  failedWhy: string | null
-  failedRetryable: boolean
+  /** Each lane's worker failures at the stamp they happened at, until the subject settles. */
+  failures: Partial<Record<L, Failure>>
   mutedAt: Stamp | "*" | null
   pending: L | null
   actionError: string | null
@@ -79,7 +75,8 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   mode: Mode
 }
 
-const NO_FAILURE = { failedAt: null, failedLane: null, failedCount: 0, failedWhy: null, failedRetryable: true } as const
+export type Failure = { at: Stamp; count: number; why: string; retryable: boolean }
+const NO_FAILURE = { failures: {} } as const
 
 export const emptyMemory = <D, L extends string = string, C extends string = string>(): Memory<D, L, C> =>
   ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
@@ -142,7 +139,6 @@ const turnEndWordOf = (session: Session | null): string | null =>
   session?.turnEnd === undefined ? null : turnEndFailureOf(session.turnEnd)
 const failedWhyOfOutcome = (outcome: Extract<Outcome<unknown, string>, { kind: "failed" }>): string =>
   (outcome.why ?? outcome.error?.message ?? turnEndWordOf(outcome.session) ?? (outcome.session === null ? STALLED_WITHOUT_A_WORD : QUIT_WITHOUT_REPORTING)).slice(0, 160)
-export const failedWhyOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): string => memory.failedWhy ?? QUIT_WITHOUT_REPORTING
 
 export const remember = <D, L extends string, C extends string>(memory: Memory<D, L, C>, outcome: Outcome<D, L, C>, lane: L): Memory<D, L, C> => {
   if (outcome.kind === "acted") return { ...memory, mode: "off", acted: outcome.stamp === undefined ? memory.acted : { ...memory.acted, [lane]: outcome.stamp } }
@@ -153,11 +149,12 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
   switch (outcome.kind) {
     case "started":  return { ...heardBy(memory, outcome.session.id, outcome.relayed), mode: "off", pending: null, actionError: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from) }
     case "failed": {
-      const count = memory.failedAt === outcome.stamp && memory.failedLane === lane ? memory.failedCount + 1 : 1
+      const standing = memory.failures[lane]
+      const count = standing?.at === outcome.stamp ? standing.count + 1 : 1
       const retryable = outcome.error?.retryable !== false
-      const why = failedWhyOfOutcome(outcome)
+      const failure: Failure = { at: outcome.stamp, count, why: failedWhyOfOutcome(outcome), retryable }
       const session = outcome.session === null ? null : { ...outcome.session, running: false }
-      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, asked: memory.asked, failedAt: outcome.stamp, failedLane: lane, failedCount: count, failedWhy: why, failedRetryable: retryable, draft: memory.draft, question: memory.question, instruction: memory.instruction, heardWords: memory.heardWords }
+      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, asked: memory.asked, failures: { ...memory.failures, [lane]: failure }, draft: memory.draft, question: memory.question, instruction: memory.instruction, heardWords: memory.heardWords }
     }
     case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction, heardWords: memory.heardWords }
     case "drafted":  return { ...settled, draft: outcome.draft, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
@@ -225,7 +222,12 @@ export const isWaitingForMemory = <D, L extends string, C extends string>(memory
 export const isStopping = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => isBusy(memory) && sessionsOf(memory).filter(([, session]) => isRunning(session)).every(([, session]) => session.reported === true)
 export const asReadBy = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L): Memory<D, L, C> =>
   memory.pressedFor === null || memory.pressedFor === lane ? memory : { ...memory, pressed: false }
-export const hasGivenUp = <D>(memory: Memory<D>, stamp: Stamp) => memory.failedAt === stamp && (memory.failedRetryable === false || memory.failedCount >= MAX_ATTEMPTS)
+const isGivenUp = (failure: Failure | undefined, stamp: Stamp): failure is Failure => failure !== undefined && failure.at === stamp && (!failure.retryable || failure.count >= MAX_ATTEMPTS)
+/** The lanes whose workers gave up at this stamp, each with its failure. */
+export const givenUpAt = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp): [L, Failure][] =>
+  (Object.entries(memory.failures) as [L, Failure | undefined][]).filter((entry): entry is [L, Failure] => isGivenUp(entry[1], stamp))
+export const hasGivenUp = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp): boolean => givenUpAt(memory, stamp).length > 0
+export const hasLaneGivenUp = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp, lane: L): boolean => isGivenUp(memory.failures[lane], stamp)
 export const isMutedAt = <D>(memory: Memory<D>, stamp: Stamp) => memory.mutedAt === "*" || memory.mutedAt === stamp
 export const isHandledBy = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp, lane: L) => memory.handled[lane] === stamp
 export const isHandledFor = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L) => memory.handled[lane] !== undefined

@@ -2,7 +2,7 @@
 import { CLAIM_TTL_MS } from "./facts"
 import { isAskedToFix, isRebaseRefused, owesFix, owesSelfReviewFix } from "./obligations"
 import { memoryRules, skipOnPress } from "./lib/lanes/lane"
-import { hasGivenUp as hasGivenUpAt, isMutedAt } from "./lib/lanes/memory"
+import { givenUpAt, hasGivenUp as hasGivenUpAt, isMutedAt, type Failure } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
 import type { LaneName, PullRequest } from "./memory"
 
@@ -18,9 +18,13 @@ const headOf = (pr: PullRequest) => pr.gh.head
 export const isMuted = (pr: PullRequest) => isMutedAt(pr.memory, headOf(pr))
 /** Lanes that only read the PR: their worker giving up holds that lane alone, never the PR's own work. */
 const READS_ONLY: readonly LaneName[] = ["followups"]
-const isReadingFailure = (pr: PullRequest) => pr.memory.failedLane !== null && READS_ONLY.includes(pr.memory.failedLane)
-export const hasGivenUp = (pr: PullRequest) => hasGivenUpAt(pr.memory, headOf(pr)) && !isReadingFailure(pr)
-export const hasGivenUpReading = (pr: PullRequest) => hasGivenUpAt(pr.memory, headOf(pr)) && isReadingFailure(pr)
+const givenUpOf = (pr: PullRequest, isReading: boolean): Failure | null =>
+  givenUpAt(pr.memory, headOf(pr)).find(([lane]) => READS_ONLY.includes(lane) === isReading)?.[1] ?? null
+/** The failure of a worker on the PR's own work that gave up at this head. */
+export const givenUpWorkOf = (pr: PullRequest) => givenUpOf(pr, false)
+export const givenUpReadingOf = (pr: PullRequest) => givenUpOf(pr, true)
+export const hasGivenUp = (pr: PullRequest) => givenUpWorkOf(pr) !== null
+export const hasGivenUpReading = (pr: PullRequest) => givenUpReadingOf(pr) !== null
 export const isAsked = (pr: PullRequest, me: string) => pr.gh.requestedReviewers.includes(me) || pr.gh.reviewAsks.length > 0
 const isOurHeadCommit = (pr: PullRequest, me: string) => pr.gh.lastCommitBy === me
 export const isHandledAtHead = (pr: PullRequest) => Object.values(pr.memory.handled).includes(pr.gh.head)
@@ -35,7 +39,7 @@ export const hasMyChangeRequest = (pr: PullRequest) => pr.gh.myLastVerdict !== n
 
 export const { isCaughtUp, isNotMuted, isNotStopping, isNotWaitingOnSubWorker, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
 export const isNotGivenUp = skipOnPress(rule("isNotGivenUp", "gave up at this head", (pr) => !hasGivenUp(pr)))
-export const isNotGivenUpReading = skipOnPress(rule("isNotGivenUpReading", "gave up reading at this head", (pr) => !hasGivenUpReading(pr)))
+export const isNothingGivenUp = skipOnPress(rule("isNothingGivenUp", "gave up at this head", (pr) => !hasGivenUpAt(pr.memory, headOf(pr))))
 
 export const isAuthor: Holds = (pr, me) => pr.gh.author === me
 export { owesFix }

@@ -50,8 +50,11 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   stamps kept under their own names (`legacyStamps: { nudgedAt: "nudge" }`).
   `LedgerRecord` is the line the ledger keeps per landing or hold. A failure
   that carries no reason is filed as `quit without reporting` or `stalled
-  without a word`; `failedWhyOf(memory)` is the row's word for it, and reads
-  a memory from before reasons were kept as a quit. A retirement keeps only
+  without a word`. Each lane keeps its own failure (`failures[lane]`: the
+  stamp, how many times, why, whether retrying can help), so a lane gives up
+  on its own (`hasLaneGivenUp`) and `givenUpAt` names which lanes gave up at a
+  stamp; `hasGivenUp` is any of them. Any settled outcome clears them all. A
+  memory from before failures were kept per lane reads with none. A retirement keeps only
   the stamps, the moments and the mute.
 - **A turn's end, not its report, decides failure.** A worker that stops
   running is settled by the session's `turnEnd` (Tend's glance). A turn that

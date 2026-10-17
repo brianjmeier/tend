@@ -247,11 +247,11 @@ describe("a pressed Fix", () => {
 			tend.worker("sess-1", "resting");
 			await tend.tick();
 		}
-		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(2);
+		expect(tend.store().read().memories.get(3260)?.failures.fix?.count ?? 0).toBe(2);
 		tend.github(3260, { threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-2", lastBy: ME }] });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(2);
+		expect(tend.store().read().memories.get(3260)?.failures.fix?.count ?? 0).toBe(2);
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
@@ -273,7 +273,7 @@ describe("a pressed Fix", () => {
 		tend.github(3260, moved);
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(0);
+		expect(tend.store().read().memories.get(3260)?.failures.fix?.count ?? 0).toBe(0);
 	});
 
 	test("a turn he started himself with words in the chat that ends with nothing moved is a strike too, measured from where the last turn left the facts", async () => {
@@ -283,12 +283,12 @@ describe("a pressed Fix", () => {
 		tend.github(3260, { threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-2", lastBy: ME }] });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(0);
+		expect(tend.store().read().memories.get(3260)?.failures.fix?.count ?? 0).toBe(0);
 		tend.worker("sess-1", "running");
 		await tend.tick();
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(1);
+		expect(tend.store().read().memories.get(3260)?.failures.fix?.count ?? 0).toBe(1);
 	});
 
 	test("his own stop from the chat is no failure: the worker he interrupted is never counted for it, however often", async () => {
@@ -299,7 +299,7 @@ describe("a pressed Fix", () => {
 			tend.worker("sess-1", "stopped");
 			await tend.tick();
 		}
-		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(0);
+		expect(tend.store().read().memories.get(3260)?.failures.fix?.count ?? 0).toBe(0);
 		expect(row(tend, 3260).plate).not.toBe("needsYou");
 	});
 
@@ -333,7 +333,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tick();
-		expect(tend.store().read().memories.get(3938)?.failedCount).toBe(1);
+		expect(tend.store().read().memories.get(3938)?.failures.fix?.count ?? 0).toBe(1);
 	});
 
 	test("words he sends while the worker runs re-stamp its progress: a turn that moved the PR before he steered, and nothing after, is a strike", async () => {
@@ -349,7 +349,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tick();
-		expect(tend.store().read().memories.get(3938)?.failedCount).toBe(1);
+		expect(tend.store().read().memories.get(3938)?.failures.fix?.count ?? 0).toBe(1);
 	});
 
 	test("words the person did not type, a station's brief or another agent's mail, reaching a running worker keep its progress stamp: a turn that moved the PR before them is no strike", async () => {
@@ -365,7 +365,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tick();
-		expect(tend.store().read().memories.get(3938)?.failedCount ?? 0).toBe(0);
+		expect(tend.store().read().memories.get(3938)?.failures.fix?.count ?? 0).toBe(0);
 	});
 
 	test("a worker whose program crashes is woken again, up to three times at a head; the fourth crash leaves the PR to him, and Fix re-arms one more try", async () => {
@@ -855,7 +855,7 @@ describe("a fix worker's report", () => {
 		const answered = spoken(tend).length;
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(1);
+		expect(tend.store().read().memories.get(3260)?.failures.fix?.count ?? 0).toBe(1);
 		expect(spoken(tend).slice(answered)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3260") }]);
 	});
 
@@ -3158,6 +3158,7 @@ describe("a PR of mine an outside reviewer approved", () => {
 	const APPROVAL = { id: "PRR_alpha", head: headOf(3900), by: "reviewer-alpha", state: "APPROVED" as const, body: "LGTM. Later, cover the retry edge in the client." };
 	const approved = (over: Partial<WorldPull> = {}) => reviewed(mine(3900, { isApproved: true, recordedReviews: [APPROVAL], ...over }));
 	const ticketsFiled = (tend: Tend) => tend.happened.filter((event) => event.kind === "ticketFiled");
+	const lastAsked = (tend: Tend) => [...started(tend), ...spoken(tend)].map((event) => (event.kind === "started" ? event.goal : event.words)).at(-1)!;
 	const quickWin = { title: "Cover the retry edge in the client", notes: "reviewer-alpha: cover the retry edge; client/retry.ts; a test that retries once and stops.", isQuickWin: true };
 	const redesign = { title: "Rethink the retry policy", notes: "reviewer-alpha wants a broader retry redesign; scope unclear.", isQuickWin: false };
 	const triaged = async (followups: (typeof quickWin)[]) => {
@@ -3210,7 +3211,7 @@ describe("a PR of mine an outside reviewer approved", () => {
 		const later = { id: "PRR_beta", head: headOf(3900), by: "reviewer-beta", state: "APPROVED" as const, body: "Also add a metric for rejected retries." };
 		tend.github(3900, { recordedReviews: [APPROVAL, later] });
 		await tend.tick();
-		const asked = [...started(tend), ...spoken(tend)].map((event) => (event.kind === "started" ? event.goal : event.words)).at(-1)!;
+		const asked = lastAsked(tend);
 		expect(asked).toContain(later.body);
 		expect(asked).not.toContain(APPROVAL.body);
 	});
@@ -3252,11 +3253,25 @@ describe("a PR of mine an outside reviewer approved", () => {
 		expect(started(tend).at(-1)!.goal).toContain("Fix PR #3900");
 	});
 
+	test("a fixer that gave up holds the reader too: nothing more starts at that head, and the row offers Fix", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [approved({ ci: "failing", failingChecks: ["unit"] })] });
+		await tend.tick();
+		const fixer = started(tend)[0]!;
+		expect(fixer.goal).toContain("Fix PR #3900");
+		for (let attempt = 1; attempt <= 4; attempt += 1) {
+			tend.worker(fixer.session, "failed", { category: "crash", message: "the program exited", retryable: true });
+			await tend.tick();
+		}
+		await tend.tick();
+		expect(started(tend).filter((event) => event.goal.includes("was approved"))).toEqual([]);
+		expect(row(tend, 3900)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · the program exited" });
+	});
+
 	test("Retry after the reader gave up reads the approvals again", async () => {
 		const tend = await gaveUpReading();
 		await tend.press.followups(3900);
 		await tend.tick();
-		const asked = [...started(tend), ...spoken(tend)].map((event) => (event.kind === "started" ? event.goal : event.words)).at(-1)!;
+		const asked = lastAsked(tend);
 		expect(asked).toContain(APPROVAL.body);
 	});
 
@@ -3264,7 +3279,7 @@ describe("a PR of mine an outside reviewer approved", () => {
 		const tend = await triaged([]);
 		await tend.press.followups(3900);
 		await tend.tick();
-		const asked = [...started(tend), ...spoken(tend)].map((event) => (event.kind === "started" ? event.goal : event.words)).at(-1)!;
+		const asked = lastAsked(tend);
 		expect(asked).toContain("was approved");
 		expect(asked).toContain(APPROVAL.body);
 		expect(row(tend, 3900).headline).not.toContain("Pending");

@@ -52,6 +52,7 @@ const owedKey = (gh: GitHubFacts) => JSON.stringify([
   gh.changeRequestsAtHead.map((review) => review.id),
   gh.standaloneReviewCommentsAtHead.map((comment) => comment.id),
   gh.commentedReviewsAtHead.map((review) => review.id),
+  gh.approvals.map((approval) => approval.id),
   gh.threads.map((thread) => [thread.id, thread.lastId, thread.isResolved, thread.lastBy]),
   gh.reviewAsks.map((ask) => ask.id), gh.heldReplyAsks.map((ask) => ask.id),
   gh.dequeued?.id ?? null, gh.isDraft, gh.baseRef, gh.promoteFrom, gh.promoteOccurrence,
@@ -318,7 +319,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       all.set(n, next)
       opened = next.filter((filing) => filing.state === "pending" && !standing.includes(filing))
     })
-    for (const filing of opened) await openFiling(n, filing)
+    await Promise.all(opened.map((filing) => openFiling(n, filing)))
   }
   const fileFlake = (n: number, event: string, request: FileAndSpec) => pend(n, (standing) => withFlakeFiled(standing, event, request))
   const fileFollowups = (n: number, asked: readonly { event: string; request: FileAndSpec }[]) => pend(n, (standing) => withFollowupsFiled(standing, asked))
@@ -337,8 +338,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const answerOf = new Map(standing.map((request) => [request.id, request.outcome]))
     const answered = [...filings].map(([n, each]) => [n, each.map((filing) => answeredFiling(filing, answerOf.get(filingRequestIdOf(n, filing)))).filter(isStanding)] as const)
     if (answered.some(([n, each]) => !isSame(each, filings.get(n) ?? []))) await changeFilings((next) => { for (const [n, each] of answered) next.set(n, each) })
-    for (const [n, each] of filings) for (const filing of each) if (filing.state === "pending" && !answerOf.has(filingRequestIdOf(n, filing))) await openFiling(n, filing)
-    for (const request of standing.filter((each) => isFilingRequest(each.id) && each.outcome.state !== "pending")) await quietly(io.tickets.forget(request.id))
+    await Promise.all([...filings].flatMap(([n, each]) => each.filter((filing) => filing.state === "pending" && !answerOf.has(filingRequestIdOf(n, filing))).map((filing) => openFiling(n, filing))))
+    await Promise.all(standing.filter((each) => isFilingRequest(each.id) && each.outcome.state !== "pending").map((request) => quietly(io.tickets.forget(request.id))))
   }
   const changeApproval = (edit: (approvals: Map<number, PushApproval>) => void): Promise<void> => {
     const task = approvalTail.then(async () => {
@@ -565,7 +566,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         wallUntil = io.now() + PROVIDER_WALL_MS
         for (const subject of core.read().subjects) core.amend(subject.gh.number, (current) => ({ ...current, providerWallUntil: wallUntil }))
       }
-      if (lane === "review" && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, outcome)))
+      const failure = pr.memory.failures[lane]
+      if (lane === "review" && failure !== undefined && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, failure)))
     },
     handoff: wokenOnItsSide,
     keepsConversations: true,

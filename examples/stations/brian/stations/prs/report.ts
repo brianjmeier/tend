@@ -86,7 +86,7 @@ const requiredHeldFor = (value: readonly HeldFor[] | undefined): HeldFor[] => {
 };
 const heldForOf = (land: boolean, value: readonly HeldFor[] | undefined): HeldFor[] => (land ? [] : requiredHeldFor(value));
 
-const followupsOf = (value: readonly { title: string; notes: string; isQuickWin: boolean }[] | undefined): Followup[] => {
+const followupsOf = (value: readonly Followup[] | undefined): Followup[] => {
 	if (value === undefined) throw new ReportRefused("needs `followups`");
 	return value.map((followup) => ({ title: required(followup.title.trim(), "followups[].title"), notes: required(followup.notes.trim(), "followups[].notes"), isQuickWin: followup.isQuickWin }));
 };

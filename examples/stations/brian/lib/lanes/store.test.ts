@@ -723,7 +723,7 @@ describe("lane runtime commits and assignments", () => {
     quiet.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "ended" } }])
     await store.refresh()
     await store.tick()
-    expect(store.memoryOf("one")).toMatchObject({ failedAt: "head-a", failedCount: 1, failedWhy: "its turn ended with nothing changed" })
+    expect(store.memoryOf("one")).toMatchObject({ failures: { fix: { at: "head-a", count: 1, why: "its turn ended with nothing changed" } } })
   })
 
   test("a turn that ends while the facts are being read waits for a read begun after it: what that read missed is no strike", async () => {
@@ -736,11 +736,11 @@ describe("lane runtime commits and assignments", () => {
     })
     await store.refresh()
     await store.tick()
-    expect(store.memoryOf("one")).toMatchObject({ failedAt: null, failedCount: 0 })
+    expect(store.memoryOf("one").failures).toEqual({})
     moved.now(400)
     await store.refresh()
     await store.tick()
-    expect(store.memoryOf("one")).toMatchObject({ failedAt: null, failedCount: 0 })
+    expect(store.memoryOf("one").failures).toEqual({})
   })
 
   test("a worker whose turn ends by itself having moved the facts is no failure: its assignment is let go and the facts decide whether it is woken", async () => {
@@ -750,7 +750,7 @@ describe("lane runtime commits and assignments", () => {
     owed.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "ended" } }])
     await store.refresh()
     await store.tick()
-    expect(store.memoryOf("one")).toMatchObject({ failedAt: null, failedCount: 0 })
+    expect(store.memoryOf("one").failures).toEqual({})
     expect(store.read().engine.assignments.map(({ id, status }) => [id, status])).toEqual([[assignment.id, "abandoned"], [expect.any(String), "assigned"]])
     expect(store.memoryOf("one").sessions.fix?.running).toBe(true)
 
@@ -760,7 +760,7 @@ describe("lane runtime commits and assignments", () => {
     done.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "exited", code: 0 } }])
     await finished.store.refresh()
     await finished.store.tick()
-    expect(finished.store.memoryOf("one")).toMatchObject({ failedAt: null, failedCount: 0 })
+    expect(finished.store.memoryOf("one").failures).toEqual({})
     expect(finished.store.read().engine.assignments.map(({ status }) => status)).toEqual(["abandoned"])
     expect(done.starts()).toBe(1)
   })
@@ -774,7 +774,7 @@ describe("lane runtime commits and assignments", () => {
     setup.setRoster([{ ...session("worker"), running: false, turnEnd }])
     await store.refresh()
     await store.tick()
-    expect(store.memoryOf("one")).toMatchObject({ failedAt: "head-a", failedCount: 1, failedWhy: why })
+    expect(store.memoryOf("one")).toMatchObject({ failures: { fix: { at: "head-a", count: 1, why: why } } })
   })
 
   test("a turn the person interrupted is no failure", async () => {
@@ -783,7 +783,7 @@ describe("lane runtime commits and assignments", () => {
     setup.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "interrupted", by: "person" } }])
     await store.refresh()
     await store.tick()
-    expect(store.memoryOf("one")).toMatchObject({ failedAt: null, failedCount: 0 })
+    expect(store.memoryOf("one").failures).toEqual({})
   })
 
   test("a worker that leaves the roster without a word still counts as a failure", async () => {
@@ -793,7 +793,7 @@ describe("lane runtime commits and assignments", () => {
     setup.setRoster([])
     await store.refresh()
     await store.tick()
-    expect(store.memoryOf("one")).toMatchObject({ failedAt: "head-a", failedCount: 1, failedWhy: "quit without reporting" })
+    expect(store.memoryOf("one")).toMatchObject({ failures: { fix: { at: "head-a", count: 1, why: "quit without reporting" } } })
   })
 
   test("four reports of failure remain bound to one worker assignment until it gives up", async () => {
@@ -802,7 +802,7 @@ describe("lane runtime commits and assignments", () => {
     for (let failures = 1; failures <= 4; failures += 1) {
       setup.report({ kind: "failed", assignmentId: assignment.id }, `failure-${failures}`)
       await store.tick()
-      expect(store.memoryOf("one").failedCount).toBe(failures)
+      expect(store.memoryOf("one").failures.fix?.count ?? 0).toBe(failures)
       expect(store.read().engine.receipts).toEqual([])
       if (failures < 4) expect(store.read().engine.assignments[0]?.status).toBe("assigned")
     }
@@ -1222,7 +1222,7 @@ describe("lane runtime commits and assignments", () => {
     expect(b.id).not.toBe(a.id)
     await store.tick()
     expect(store.memoryOf("one").sessions.fix?.running).toBe(true)
-    expect(store.memoryOf("one").failedCount).toBe(0)
+    expect(store.memoryOf("one").failures.fix?.count ?? 0).toBe(0)
     expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: b.id })
   })
 

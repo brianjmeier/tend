@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { begin, emptyLedger } from "../rules-engine"
-import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isHeldAt, isReleasedAt, isUnresolvedEffect, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
+import { asReported, decodeState, emptyMemory, encodeState, givenUpAt, hasGivenUp, hasLaneGivenUp, heard, isHeldAt, isReleasedAt, isUnresolvedEffect, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
 
 type Lane = "fix" | "review" | "cleanup"
 const SPEC = { name: "prs.json", version: 5, keyOf: Number, switches: ["fixing", "reviewing"] as const }
@@ -109,6 +109,16 @@ describe("today's file", () => {
 })
 
 describe("how a memory moves", () => {
+  test("each lane counts its own failures at a stamp, and gives up on its own", () => {
+    let memory: Memory<null, Lane> = emptyMemory()
+    for (let failures = 1; failures <= 4; failures += 1) memory = remember(memory, { kind: "failed", session: session("f"), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "failed", session: session("r"), stamp: "h1" }, "review")
+    expect(hasLaneGivenUp(memory, "h1", "fix")).toBe(true)
+    expect(hasLaneGivenUp(memory, "h1", "review")).toBe(false)
+    expect(givenUpAt(memory, "h1").map(([lane, failure]) => [lane, failure.count])).toEqual([["fix", 4]])
+    expect(memory.failures.review).toMatchObject({ at: "h1", count: 1 })
+  })
+
   test("a session handed over from another lane moves there: one session stands in one lane", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "started", relayed: null, session: session("s", true), stamp: "h1" }, "fix")
@@ -128,10 +138,10 @@ describe("how a memory moves", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "failed", session: null, stamp: "h1" }, "fix")
     memory = unstarted({ ...memory, pending: "fix" }, "Could not start fix for #1: No space left on device. Try again.")
-    expect(memory).toMatchObject({ pending: null, actionError: "Could not start fix for #1: No space left on device. Try again.", failedAt: "h1", failedCount: 1 })
+    expect(memory).toMatchObject({ pending: null, actionError: "Could not start fix for #1: No space left on device. Try again.", failures: { fix: { at: "h1", count: 1 } } })
     expect(hasGivenUp(unstarted(unstarted(memory, "again"), "and again"), "h1")).toBe(false)
     const woken = remember(memory, { kind: "started", relayed: null, session: session("s", true), stamp: "h1" }, "fix")
-    expect(woken).toMatchObject({ actionError: null, failedAt: "h1", failedCount: 1 })
+    expect(woken).toMatchObject({ actionError: null, failures: { fix: { at: "h1", count: 1 } } })
     expect(hasGivenUp(remember(woken, { kind: "failed", session: null, stamp: "h1" }, "fix"), "h1")).toBe(false)
   })
 
@@ -139,7 +149,7 @@ describe("how a memory moves", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     for (let failures = 1; failures <= 3; failures += 1) {
       memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
-      expect(memory).toMatchObject({ failedAt: "h1", failedCount: failures, failedWhy: "quit without reporting" })
+      expect(memory).toMatchObject({ failures: { fix: { at: "h1", count: failures, why: "quit without reporting" } } })
       expect(hasGivenUp(memory, "h1")).toBe(false)
     }
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
@@ -148,19 +158,19 @@ describe("how a memory moves", () => {
 
     let walled: Memory<null, Lane> = emptyMemory()
     walled = remember(walled, { kind: "failed", session: session("s"), stamp: "h1", error: { category: "budget", message: "429: Budget has been exceeded!", retryable: false, httpStatus: 429 } }, "review")
-    expect(walled).toMatchObject({ failedAt: "h1", failedCount: 1, failedWhy: "429: Budget has been exceeded!", failedRetryable: false })
+    expect(walled).toMatchObject({ failures: { review: { at: "h1", count: 1, why: "429: Budget has been exceeded!", retryable: false } } })
     expect(hasGivenUp(walled, "h1")).toBe(true)
 
     let recovered: Memory<null, Lane> = emptyMemory()
     recovered = remember(recovered, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
-    expect(recovered).toMatchObject({ failedCount: 1, failedRetryable: true })
+    expect(recovered).toMatchObject({ failures: { fix: { count: 1, retryable: true } } })
   })
 
   test("a quit keeps the worker's open question the way it keeps the draft and the person's words: the failure is noted, the question still waits", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "question", session: session("s"), question: { text: "keep both columns?", options: [] }, draft: null }, "fix")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
-    expect(memory).toMatchObject({ question: { text: "keep both columns?" }, failedAt: "h1", sessions: { fix: { id: "s", running: false } } })
+    expect(memory).toMatchObject({ question: { text: "keep both columns?" }, failures: { fix: { at: "h1" } }, sessions: { fix: { id: "s", running: false } } })
   })
 
   test("a question's choices stand with it through a quit and go with it when it is answered", () => {
@@ -246,7 +256,7 @@ describe("how a memory moves", () => {
     let memory: Memory<null, Lane> = refused(emptyMemory(), "needs `land`")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     memory = remember(memory, { kind: "started", relayed: null, session: session("s", true), stamp: "h1" }, "fix")
-    expect(memory).toMatchObject({ refusal: { why: "needs `land`" }, failedAt: "h1", failedCount: 1 })
+    expect(memory).toMatchObject({ refusal: { why: "needs `land`" }, failures: { fix: { at: "h1", count: 1 } } })
     expect(refusalOf(memory)).toEqual({ why: "needs `land`" })
     expect(heard(memory)).toMatchObject({ refusal: null })
     expect(refusalOf(heard(memory))).toBe(NO_REFUSAL)

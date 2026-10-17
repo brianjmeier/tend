@@ -87,7 +87,7 @@ const owedOnce = (f: OwedFacts, lane: LaneName, owed: readonly Obligation[]) => 
 const hasRebaseMovedOn = (f: OwedFacts, judged: Judged) => receiptsOn(f, "rebase").some((receipt) => receipt.id === `rebase:${judged.event}` && receipt.scope !== f.pr.gh.head)
 const isFlakeFiled = (f: OwedFacts, judged: Judged) => {
   const flake = flakeFilingOf(f.pr.filings)
-  return flake !== null && flake.event === judged.event && flake.state === "accepted"
+  return flake?.event === judged.event && flake.state === "accepted"
 }
 const isRequeueDue = (f: OwedFacts) => (judged: Judged) => (judged.isFlaky && isFlakeFiled(f, judged)) || (!judged.isFlaky && hasRebaseMovedOn(f, judged))
 

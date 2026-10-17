@@ -2,7 +2,7 @@
 import { agentCaller } from "tend/testing"
 import type { HistoryReview, PullNode } from "../facts"
 import type { Io } from "../lanes"
-import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session } from "../memory"
+import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session, type Followup } from "../memory"
 import { reportInput, type OptionInput } from "../report"
 import { reportAction, type ReportCalled, type ReportTend } from "../report-action"
 import { begin, complete, emptyLedger } from "../lib/rules-engine"
@@ -127,7 +127,7 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
 }
 
 type LatestReview = PullNode["latestReviews"]["nodes"][number]
-const historyOf = (bots: ReadonlySet<string>, outsiders: ReadonlySet<string> = new Set()) => (review: LatestReview): HistoryReview => ({
+const historyOf = (bots: ReadonlySet<string>, outsiders: ReadonlySet<string>) => (review: LatestReview): HistoryReview => ({
   id: review.id,
   author: review.author === null ? null : { __typename: bots.has(review.author.login) ? "Bot" : "User", login: review.author.login },
   authorAssociation: review.author !== null && outsiders.has(review.author.login) ? "CONTRIBUTOR" : "MEMBER",
@@ -391,7 +391,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         ...node.latestReviews,
         nodes: selectsFullHistory ? fixture.reviews : fixture.latestReviews,
       },
-      reviewHistory: { ...node.reviewHistory, nodes: fixture.reviews.map(historyOf(new Set())) },
+      reviewHistory: { ...node.reviewHistory, nodes: fixture.reviews.map(historyOf(new Set(), new Set())) },
     }
   }
   const ticketRequests = new Map<string, TicketRequestOutcome>()
@@ -862,7 +862,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         return await filed({ kind: "failed", reason: report.summary ?? verdict })
       },
       ejection: async (session: string, report: { pr: number; isFlaky: boolean; check: string; why: string; assignmentId?: string | null }) => { await file(session, { kind: "ejection", isFlaky: report.isFlaky, check: report.check, why: report.why }, report.assignmentId) },
-      followups: async (session: string, report: { pr: number; followups: { title: string; notes: string; isQuickWin: boolean }[]; assignmentId?: string | null }) => { await file(session, { kind: "followups", followups: report.followups }, report.assignmentId) },
+      followups: async (session: string, report: { pr: number; followups: Followup[]; assignmentId?: string | null }) => { await file(session, { kind: "followups", followups: report.followups }, report.assignmentId) },
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },
     },
     seen: (): Seen[] => seenRows(store.rows()),
@@ -891,7 +891,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         instructions: memory?.instruction == null ? [] : [memory.instruction.text],
         isMuted: memory?.mutedAt != null,
         landing: memory?.landing == null ? null : { land: memory.landing.land, why: memory.landing.why, verdict: memory.landing.verdict ?? null },
-        failedAt: memory?.failedAt ?? null,
+        failedAt: Object.values(memory?.failures ?? {})[0]?.at ?? null,
       }
     },
     dispose: () => {},

@@ -4,7 +4,7 @@ import type { IconName, LifeState } from "tend/kit"
 
 import { commentedBy, isReadyToLand, isStacked, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
 import { fixLane, followupsLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./lanes"
-import { refusedFilingsOf, type Purpose, type Refused } from "./filings"
+import { PURPOSE, refusedFilingsOf, type Refused } from "./filings"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { listOf } from "./lib/text"
@@ -12,14 +12,14 @@ import { listOf } from "./lib/text"
 import type { SessionPeerRef } from "tend"
 import { NO_PROJECTS, projectFiled, type Project, type ProjectIndex, type TicketKey } from "./lib/projects"
 import { pick, pickAll } from "./lib/rules-engine/rules"
-import { isUnresolvedEffect, isWaitingForMemory } from "./lib/lanes/memory"
+import { isUnresolvedEffect, isWaitingForMemory, type Failure } from "./lib/lanes/memory"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
 import { heldSelfReviewOf, openSelfReviewOf, SELF_REVIEW_FIX } from "./obligations"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
-import { hasGivenUp, hasGivenUpReading, hasMyChangeRequest, isNotAdr, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
+import { givenUpReadingOf, givenUpWorkOf, hasGivenUp, hasGivenUpReading, hasMyChangeRequest, isNotAdr, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
 
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
 export type Tone = "bad" | "warn" | "ok" | "none"
@@ -164,10 +164,9 @@ const wasRefused: Holds     = (pr) => pr.memory.refusal !== null
 const refusedHeadline = (pr: PullRequest) => `report refused · ${refusalOf(pr.memory).why}`
 const refusedFilingOf = (pr: PullRequest): Refused | null => refusedFilingsOf(pr.filings, pr.gh.dequeued)[0] ?? null
 const isTicketRefused: Holds = (pr, me) => isAuthor(pr, me) && refusedFilingOf(pr) !== null
-const TICKET_WORD: Readonly<Record<Purpose, string>> = { flake: "flake ticket", followup: "follow-up ticket" }
 const ticketRefusedHeadline = (pr: PullRequest) => {
   const refused = refusedFilingOf(pr)
-  return refused === null ? "" : `${TICKET_WORD[refused.purpose]} refused · ${refused.refusal}`
+  return refused === null ? "" : `${PURPOSE[refused.purpose].ticket} refused · ${refused.refusal}`
 }
 const isDraftReleased: Holds = (pr, me) => pr.memory.draft !== null && isReleasedAt(pr.memory, pr.memory.draft.head, routeOf(pr, me).lane)
 const hasDraft: Holds       = (pr, me) => pr.memory.draft !== null && !isDraftReleased(pr, me)
@@ -182,11 +181,13 @@ const gaveUpOnTheirs: Holds = (pr, me) => !isAuthor(pr, me) && hasGivenUp(pr)
 const gaveUpReadingMine: Holds = (pr, me) => isAuthor(pr, me) && hasGivenUpReading(pr)
 const pressed = (pr: PullRequest, lane: LaneName): PullRequest => ({ ...pr, memory: presses.press(pr.memory, lane, null) })
 const refusalsOf = (lane: Lane, pr: PullRequest, me: string): string[] => stops(lane.rules, pressed(pr, lane.name), me).map((rule) => rule.reason)
-const gaveUpReason = (pr: PullRequest): string => {
-  const { failedCount, failedWhy, failedRetryable } = pr.memory
-  const times = failedCount === 1 ? "once" : `${failedCount} times`
-  return [`failed ${times} at this head`, failedRetryable === false ? "retrying cannot fix it" : null, failedWhy].filter((part) => part !== null && part !== "").join(" · ")
+const failureReason = (failure: Failure | null): string => {
+  if (failure === null) return ""
+  const times = failure.count === 1 ? "once" : `${failure.count} times`
+  return [`failed ${times} at this head`, failure.retryable ? null : "retrying cannot fix it", failure.why].filter((part) => part !== null && part !== "").join(" · ")
 }
+const gaveUpReason = (pr: PullRequest): string => failureReason(givenUpWorkOf(pr))
+const gaveUpReadingReason = (pr: PullRequest): string => failureReason(givenUpReadingOf(pr))
 const gaveUpHeadline = (lane: Lane) => (pr: PullRequest, me: string) => [gaveUpReason(pr), ...refusalsOf(lane, pr, me)].join(" · ")
 const gaveUpOnMineRefused: Holds   = (pr, me) => gaveUpOnMine(pr, me) && refusalsOf(fixLane, pr, me).length > 0
 const gaveUpOnTheirsRefused: Holds = (pr, me) => gaveUpOnTheirs(pr, me) && refusalsOf(reviewLane, pr, me).length > 0
@@ -276,6 +277,7 @@ const openFindingsHeadline = (pr: PullRequest) => {
 const ruled = (rule: Rule<PullRequest>): Check<Facts> => on(rule.name, rule.reason, rule.holds)
 const notHeld = ruled(isNotWaitingOnSubWorker)
 const working = on("isWorking", "no worker running", isWorking)
+const readingApprovals = on("isReadingApprovals", "no follow-ups worker running", isReadingApprovals)
 const cannotLand = on("cannotLand", "ready to land", (pr, me) => !canLand(pr, me))
 const isReviewedHere = (f: Facts) => f.pr.gh.myLastReviewAt === f.pr.gh.head && f.review.outstanding.length === 0
 const isBroken = (f: Facts) => isAuthor(f.pr, f.me) && gatesOf(f.pr.gh, f.me).some((gate) => gate.tone === "bad")
@@ -307,8 +309,8 @@ export const SITUATIONS = prs.table<Situation>([
   row("Pushing", [on("isFixReleased", "no fix released to push", isFixReleased)], "working", null, "working", says(() => "Pushing · the fixer was told", "ok", null)),
   row("Waiting for memory", [on("isWaitingForMemory", "no worker waiting for memory", waitsForMemory)], "working", "stop", "queued", says(() => "waiting for memory", "none", null)),
   row("Judging the ejection", [on("isJudgingEjection", "no verdict worker running", isJudgingEjection), notHeld], "working", "stop", "working", says(() => "asking whether the queue's failure is flaky", "ok", null)),
-  row("Reading the approvals", [on("isReadingApprovals", "no follow-ups worker running", isReadingApprovals), notHeld, cannotLand], "working", "stop", "working", says(() => "reading the approvals for follow-ups", "ok", null)),
-  row("Ready to land while its approvals are read", [on("isReadingApprovals", "no follow-ups worker running", isReadingApprovals), on("canLand", "not ready to land", canLand)], "ready", "autoMerge", "needs", saysNext),
+  row("Reading the approvals", [readingApprovals, notHeld, cannotLand], "working", "stop", "working", says(() => "reading the approvals for follow-ups", "ok", null)),
+  row("Ready to land while its approvals are read", [readingApprovals, on("canLand", "not ready to land", canLand)], "ready", "autoMerge", "needs", saysNext),
   row("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", says(() => "self-review", "ok", null)),
   row("Fixing", [on("isFixing", "no fixer running", isFixing), notHeld], "working", "stop", "working", says(() => "fixing", "ok", null)),
   row("Reviewing", [working, notHeld], "working", "stop", "working", says(() => "reviewing", "ok", null)),
@@ -319,7 +321,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
   row("Self-review findings open", [openFindings], "needsYou", "review", "needs", says(openFindingsHeadline, "warn", "review")),
   row("Gave up on the verdict", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesVerdict], "needsYou", "retryVerdict", "needs", says(gaveUpReason, "bad", null)),
-  row("Gave up on the follow-ups", [on("gaveUpReadingMine", "not given up reading yours", gaveUpReadingMine), owesFollowups], "needsYou", "retryFollowups", "needs", says(gaveUpReason, "bad", null)),
+  row("Gave up on the follow-ups", [on("gaveUpReadingMine", "not given up reading yours", gaveUpReadingMine), owesFollowups], "needsYou", "retryFollowups", "needs", says(gaveUpReadingReason, "bad", null)),
   row("Gave up, fix refused",[on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused), cannotLand], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
   row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix, cannotLand], "needsYou", "fix", "needs", says(gaveUpReason, "bad", null)),
   row("Gave up, review refused", [on("gaveUpOnTheirsRefused", "a review press would start", gaveUpOnTheirsRefused)], "later", null, "resting", says(gaveUpHeadline(reviewLane), "bad", null)),

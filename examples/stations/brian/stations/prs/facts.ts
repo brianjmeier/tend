@@ -197,12 +197,13 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const isMyNudge = (comment: { author: { login: string }; body: string }) => comment.author.login === who.me && comment.body.includes(`@${reviewBotLoginOf(who.reviewBot)}`)
   const myLastNudge = node.comments.nodes.filter(isMyNudge).at(-1)
   const rollup = commit?.statusCheckRollup?.state
-  const changeRequests = latestOpinionsOf(node.reviewHistory.nodes).filter((review) => review.state === "CHANGES_REQUESTED")
+  const opinions = latestOpinionsOf(node.reviewHistory.nodes)
+  const changeRequests = opinions.filter((review) => review.state === "CHANGES_REQUESTED")
   const isAtHead = (review: HistoryReview) => review.commit?.oid === node.headRefOid
   const changeRequestsAtHead = changeRequests.filter(isAtHead)
   const commentedReviewsAtHead = node.reviewHistory.nodes.filter((review, index) =>
     owesCommentedReview(seenReviewOf(review), node.headRefOid, node.author.login, who.me) && !hasLaterVerdictAtHead(node.reviewHistory.nodes.slice(index + 1), review))
-  const approvals = latestOpinionsOf(node.reviewHistory.nodes).filter((review) => review.state === "APPROVED" && review.author !== null && review.author.login !== node.author.login && review.author.__typename !== "Bot" && INSIDERS.has(review.authorAssociation))
+  const approvals = opinions.filter((review) => review.state === "APPROVED" && review.author !== null && review.author.login !== node.author.login && review.author.__typename !== "Bot" && INSIDERS.has(review.authorAssociation))
   if ([...changeRequestsAtHead, ...commentedReviewsAtHead, ...approvals].some((review) => !review.id)) throw new Error(`PR #${node.number} has a missing review identity`)
   const queue = queueOf(node, commit?.committedDate)
   const changesRequestedAtOlderHeadBy = changeRequests.filter((review) => !isAtHead(review)).flatMap((review) => loginOf(review.author))
