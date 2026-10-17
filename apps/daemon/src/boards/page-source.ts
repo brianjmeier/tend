@@ -2,7 +2,7 @@ import { decodedAttribute } from "../../../../packages/boards/src/board-anchors"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"])
-const SILENT = new Set(["script", "style", "template", "noscript", "title"])
+export const SILENT_PAGE_TAGS: ReadonlySet<string> = new Set(["script", "style", "template", "noscript", "title"])
 const CLOSED_BY: Record<string, ReadonlySet<string>> = {
   p: new Set(["address", "article", "aside", "blockquote", "details", "div", "dl", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "menu", "nav", "ol", "p", "pre", "section", "table", "ul"]),
   li: new Set(["li"]),
@@ -28,7 +28,7 @@ export const replacePageLabel = (html: string, id: string, before: string, after
         if (closedBy(active.tag, element.tagName)) active = null
         else active.leaf = false
       }
-      if (SILENT.has(element.tagName)) {
+      if (SILENT_PAGE_TAGS.has(element.tagName)) {
         silent += 1
         element.onEndTag(() => { silent -= 1 })
       }
@@ -55,7 +55,7 @@ export const replacePageLabel = (html: string, id: string, before: string, after
   return new HTMLRewriter().on("*", {
     element(element) {
       if (rewriting !== null && closedBy(rewriting, element.tagName)) rewriting = null
-      if (SILENT.has(element.tagName)) {
+      if (SILENT_PAGE_TAGS.has(element.tagName)) {
         silent += 1
         element.onEndTag(() => { silent -= 1 })
       }
