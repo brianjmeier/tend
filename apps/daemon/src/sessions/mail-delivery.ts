@@ -101,9 +101,6 @@ const undelivered = (
 
 type Batch = { readonly through: number; isSpoken: boolean }
 
-const restsOnFailedStart = (session: SessionRecord): boolean =>
-  session.run?.kind === "conversation" && session.run.rest.kind === "failed-start"
-
 const heldIn = (document: StateDocument, id: string): { readonly stationId: string; readonly session: SessionRecord } | undefined => {
   for (const station of document.stations) {
     const session = station.sessions.find((candidate) => candidate.id === id)
@@ -153,7 +150,7 @@ export const createMailDelivery = (options: {
   const mayWake = (session: SessionRecord): boolean => {
     const failures = failedWakes.get(session.id)
     if (session.alive || failures === undefined || wakeDue.has(session.id)) return true
-    return failures < MAIL_WAKE_TRIES && !restsOnFailedStart(session)
+    return failures < MAIL_WAKE_TRIES && session.run?.kind !== "conversation"
   }
 
   const isReadyFor = (stationId: string, session: SessionRecord): boolean => {
@@ -220,12 +217,13 @@ export const createMailDelivery = (options: {
     persistSpoken(id, spoken[spoken.length - 1]!.through)
   }
 
-  const handOver = (id: string, through: number, spoken: Promise<void>): void => {
+  const handOver = (id: string, through: number, spoken: Promise<void>, revived: boolean): void => {
     const batch: Batch = { through, isSpoken: false }
     unspoken.set(id, [...(unspoken.get(id) ?? []), batch])
     spoken.then(
       () => {
         batch.isSpoken = true
+        forgetWakes(id)
         settleSpoken(id)
       },
       (error: unknown) => {
@@ -235,7 +233,8 @@ export const createMailDelivery = (options: {
         refused.delete(id)
         const mailbox = findLive(writer.current(), id)?.mail
         handed.set(id, mailbox === undefined ? 0 : spokenOf(id, mailbox))
-        schedule(id)
+        if (revived) wakeFailed(id, error)
+        else schedule(id)
       },
     )
   }
@@ -257,7 +256,7 @@ export const createMailDelivery = (options: {
     const through = waiting[waiting.length - 1]?.revision ?? mailbox.revision
     if (waiting.length === 0) {
       handed.set(id, through)
-      handOver(id, through, Promise.resolve())
+      handOver(id, through, Promise.resolve(), false)
       return true
     }
     const when = whenOf(waiting)
@@ -265,11 +264,11 @@ export const createMailDelivery = (options: {
       refused.set(id, session)
       return false
     }
-    if (!session.alive) {
+    const revived = !session.alive
+    if (revived) {
       wakeDue.delete(id)
       try {
         await port.revive(id)
-        forgetWakes(id)
       } catch (error) {
         refused.set(id, session)
         wakeFailed(id, error)
@@ -282,10 +281,11 @@ export const createMailDelivery = (options: {
         : { spoken: Promise.resolve() }
       refused.delete(id)
       handed.set(id, through)
-      handOver(id, through, spoken)
+      handOver(id, through, spoken, revived)
     } catch (error) {
       refused.set(id, session)
       if (when === "running" && isTurnNotRunning(error)) return false
+      if (revived) wakeFailed(id, error)
       throw error
     }
     return true
@@ -318,7 +318,7 @@ export const createMailDelivery = (options: {
     for (const station of document.stations) {
       for (const session of station.sessions.filter(mine)) {
         onTheBoard.add(session.id)
-        if (session.alive && !running.has(session.id)) forgetWakes(session.id)
+        if (session.alive && !running.has(session.id) && (unspoken.get(session.id) ?? []).length === 0) forgetWakes(session.id)
         if (isOwed(station.id, session)) schedule(session.id)
       }
     }

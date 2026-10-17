@@ -324,7 +324,9 @@ switched to another program from its resting history.
   `failed-start` and the reason, and the board row's line reads *Did not
   start: …*. Mail tries the start again after 1, 2, 4, 8 and 15 seconds, then
   stops and waits until someone revives the conversation; a revive that
-  stands clears the reason and the count. A failed start mail has not tried
+  stands clears the reason, and the count clears once the mail is spoken. A
+  program that stands but exits before the mail is spoken counts as a failed
+  try. A failed start mail has not tried
   yet (after a restart, or after somebody else's revive failed) gets the
   whole ladder again, from one try.
 - **Hooks and SDK MCP servers registered by a host** (`mcp_message`) are not something Tend

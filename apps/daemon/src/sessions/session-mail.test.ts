@@ -908,7 +908,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(sessionRecord(world, id)!.alive).toBe(true)
   })
 
-  type StartPlan = { readonly stands: (wake: number) => boolean; readonly failsBeforeWriting: boolean; readonly exitsOnHearing: boolean }
+  type StartPlan = { readonly stands: (wake: number) => boolean; readonly failsBeforeWriting: boolean; readonly onHearing: "stays" | "exits" | "exits-unspoken" }
   const failingStarts = async (world: World, id: string, plan: StartPlan) => {
     world.living.clear()
     await world.host.pollOnce()
@@ -936,8 +936,10 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       },
       deliverMail: async (_recipientId: string, message: string) => {
         spoken.push(message)
-        if (plan.exitsOnHearing) await mapRun((run) => ({ ...run, rest: { kind: "released" }, summary: { ...run.summary, status: "exited" } }), false)
-        return { spoken: Promise.resolve() }
+        if (plan.onHearing === "stays") return { spoken: Promise.resolve() }
+        await mapRun((run) => ({ ...run, rest: { kind: "released" }, summary: { ...run.summary, status: "exited" } }), false)
+        if (plan.onHearing === "exits") return { spoken: Promise.resolve() }
+        return { spoken: Promise.reject(new Error("The program exited before the mail was spoken.")) }
       },
     } as never)
     const fired = new Set<unknown>()
@@ -972,8 +974,8 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     }
     return { wakes, spoken, stand, fireNextWake, wakeTimers, touch, failOutside, remove, reason }
   }
-  const standsAt = (wake: number): StartPlan => ({ stands: (at) => at === wake, failsBeforeWriting: false, exitsOnHearing: false })
-  const neverStands: StartPlan = { stands: () => false, failsBeforeWriting: false, exitsOnHearing: false }
+  const standsAt = (wake: number): StartPlan => ({ stands: (at) => at === wake, failsBeforeWriting: false, onHearing: "stays" })
+  const neverStands: StartPlan = { stands: () => false, failsBeforeWriting: false, onHearing: "stays" }
 
   test("a start that fails once is tried again after a second, and the mail is spoken when it stands; record changes in between wake nothing (fern-lynx, 2026-10-17)", async () => {
     const world = await openWorld()
@@ -1082,7 +1084,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
   test("a revive mail made that stood starts the next failed start's ladder from its first rung", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    const starts = await failingStarts(world, id, { stands: (wake) => wake === 2, failsBeforeWriting: false, exitsOnHearing: true })
+    const starts = await failingStarts(world, id, { stands: (wake) => wake === 2, failsBeforeWriting: false, onHearing: "exits" })
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "first" }, asUser)
     await world.host.mailDelivery.settled()
     expect(await starts.fireNextWake()).toBe(RIDE_OUT_LADDER_MS[0]!)
@@ -1097,7 +1099,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
   test("a revive that fails before it writes anything climbs the same ladder, and after its last try record changes wake nothing", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    const starts = await failingStarts(world, id, { stands: () => false, failsBeforeWriting: true, exitsOnHearing: false })
+    const starts = await failingStarts(world, id, { stands: () => false, failsBeforeWriting: true, onHearing: "stays" })
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "read this" }, asUser)
     await world.host.mailDelivery.settled()
     const delays: number[] = []
@@ -1106,6 +1108,35 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     await starts.touch()
     expect(starts.wakes).toHaveLength(MAIL_WAKE_TRIES)
     expect(starts.wakeTimers()).toEqual([])
+  })
+
+  const climbsTheLadderOnly = async (plan: StartPlan) => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const starts = await failingStarts(world, id, plan)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "read this" }, asUser)
+    await world.host.mailDelivery.settled()
+    await starts.touch()
+    expect(starts.wakes).toEqual([id])
+    const delays: number[] = []
+    for (let delay = await starts.fireNextWake(); delay > 0; delay = await starts.fireNextWake()) {
+      delays.push(delay)
+      await starts.touch()
+      expect(starts.wakes).toHaveLength(delays.length + 1)
+    }
+    expect(delays).toEqual([...RIDE_OUT_LADDER_MS])
+    expect(starts.wakes).toHaveLength(MAIL_WAKE_TRIES)
+    await starts.touch()
+    expect(starts.wakes).toHaveLength(MAIL_WAKE_TRIES)
+    expect(starts.wakeTimers()).toEqual([])
+  }
+
+  test("revives that alternate between failing and standing only to exit before the mail is spoken climb the ladder and stop at its last try", async () => {
+    await climbsTheLadderOnly({ stands: (wake) => wake % 2 === 0, failsBeforeWriting: false, onHearing: "exits-unspoken" })
+  })
+
+  test("a revive that always stands but exits on hearing the mail, unspoken, climbs the ladder instead of looping", async () => {
+    await climbsTheLadderOnly({ stands: () => true, failsBeforeWriting: false, onHearing: "exits-unspoken" })
   })
 
   test("a session deleted while mail waits to wake it leaves no wake behind", async () => {
