@@ -20,16 +20,30 @@ import type { RemoteUserServicePlan } from "./remote-user-service"
 const refused = (): Error => new Error("The managed machine phone-only transient was refused.")
 const PROBE_SAID_LIMIT_BYTES = 4_096
 
-const probeSaid = async (stderr: ReadableStream<Uint8Array> | undefined): Promise<string> => {
-  if (stderr === undefined) return ""
-  const chunks: Uint8Array[] = []
-  let kept = 0
-  for await (const chunk of stderr) {
-    const piece = chunk.subarray(0, Math.max(0, PROBE_SAID_LIMIT_BYTES - kept))
-    chunks.push(piece)
-    kept += piece.byteLength
+class ProbeExited extends Error {
+  constructor() {
+    super("The managed machine phone-only transient was refused.")
+    this.name = "ProbeExited"
   }
-  return new TextDecoder().decode(Buffer.concat(chunks, kept)).trim()
+}
+
+const probeSaid = (stderr: ReadableStream<Uint8Array> | undefined) => {
+  let tail = new Uint8Array(0)
+  const reader = stderr?.getReader()
+  const ended = (async () => {
+    if (reader === undefined) return
+    for (;;) {
+      const next = await reader.read()
+      if (next.done) return
+      const joined = Buffer.concat([tail, next.value])
+      tail = Uint8Array.from(joined.subarray(Math.max(0, joined.byteLength - PROBE_SAID_LIMIT_BYTES)))
+    }
+  })().catch(() => undefined)
+  return {
+    ended,
+    text: () => new TextDecoder().decode(tail).trim(),
+    release: async () => { await reader?.cancel().catch(() => undefined) },
+  }
 }
 const cancelled = (): Error => new Error("The managed machine phone-only transient was cancelled.")
 const active = (signal: AbortSignal | undefined) => { if (signal?.aborted) throw cancelled() }
@@ -70,7 +84,8 @@ export const runManagedPhoneTransientOverSsh = async (input: {
   let held: SshCustodyProcess | undefined
   let stopping = false
   const heldExit = new AbortController()
-  const checkHeld = () => { if (heldExit.signal.aborted) throw refused() }
+  const checkHeld = () => { if (heldExit.signal.aborted) throw new ProbeExited() }
+  const joined = Promise.withResolvers<void>()
   const retire = createSshProcessRetirer()
   const run = async (argv: readonly string[], signalForCommand: AbortSignal | undefined, timeoutMs = 5_000) => {
     active(signalForCommand)
@@ -86,9 +101,11 @@ export const runManagedPhoneTransientOverSsh = async (input: {
   const unitState = async (signalForCommand: AbortSignal | undefined) =>
     run(["systemctl", "--user", "is-active", plan.unit], signalForCommand, 2_000)
   let launchAt = 0
-  let said: Promise<string> | undefined
+  let said: ReturnType<typeof probeSaid> | undefined
   const quoteProbe = async (error: unknown): Promise<never> => {
-    const text = heldExit.signal.aborted && said !== undefined ? await said : ""
+    if (!(error instanceof ProbeExited) || said === undefined) throw error
+    await Promise.race([said.ended, joined.promise])
+    const text = said.text()
     if (text === "") throw error
     throw new Error(`The managed machine phone-only transient was refused; the probe said: ${text}`, { cause: error })
   }
@@ -106,10 +123,10 @@ export const runManagedPhoneTransientOverSsh = async (input: {
       active(signal)
       launchAt = Date.now()
       held = await connection.spawnRemote(plan.argv, { signal, captureStderr: true })
-      said = probeSaid(held.stderr).catch(() => "")
+      said = probeSaid(held.stderr)
       void held.exited.then(
-        () => { if (!stopping) heldExit.abort() },
-        () => { if (!stopping) heldExit.abort() },
+        () => { if (!stopping) heldExit.abort(new ProbeExited()) },
+        () => { if (!stopping) heldExit.abort(new ProbeExited()) },
       )
       active(signal)
       checkHeld()
@@ -178,6 +195,7 @@ export const runManagedPhoneTransientOverSsh = async (input: {
         try { await retire(held) } catch (error) { joinFailure = error }
         held = undefined
       }
+      joined.resolve()
       if (stopFailure !== undefined && joinFailure !== undefined) throw new AggregateError([stopFailure, joinFailure], "Transient stop and SSH join both failed.")
       if (stopFailure !== undefined) throw stopFailure
       if (joinFailure !== undefined) throw joinFailure
@@ -187,5 +205,5 @@ export const runManagedPhoneTransientOverSsh = async (input: {
       if (!((state.exitCode === 3 && state.stdout === "inactive\n") ||
             (state.exitCode === 4 && state.stdout === "unknown\n"))) throw refused()
     },
-  } }).catch(quoteProbe)
+  } }).catch(quoteProbe).finally(() => said?.release())
 }

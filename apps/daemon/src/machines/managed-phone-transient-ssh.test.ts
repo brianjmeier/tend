@@ -6,6 +6,7 @@ import { planManagedPhoneTransientProbe } from "./managed-phone-transient-probe"
 import { runManagedPhoneTransientOverSsh } from "./managed-phone-transient-ssh"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { routePath } from "../../../../packages/protocol/src/route-relay-wire"
+import { MachineUnavailable } from "./machine-failures"
 import type { SshConnection, SshCustodyProcess } from "./machine-ssh"
 
 const machineId = "brian@dev.internal"
@@ -26,13 +27,15 @@ const plan = planManagedPhoneTransientProbe({ service, machineId, machineRouteId
 const binding = { version: 1 as const, machineId, installationId: intent.document.installationId,
   machineRouteId: plan.machineRouteId, fingerprint: "f".repeat(32), daemonInstanceId: "inert-daemon" }
 
-const fixture = (options: { lostLaunch?: boolean; collectedOnExit?: boolean; signal?: AbortSignal; probeSays?: string } = {}) => {
+const fixture = (options: { lostLaunch?: boolean; collectedOnExit?: boolean; signal?: AbortSignal; probeSays?: string; stderrStaysOpen?: true } = {}) => {
   const calls: string[] = []
   const exited = Promise.withResolvers<number>()
   let active = false, joined = false
   const child: SshCustodyProcess = { exited: exited.promise.then(code => { calls.push("held SSH joined"); joined = true; return code }), releaseStdin: () => { calls.push("release stdin") },
     kill: () => { calls.push("kill held SSH"); exited.resolve(0) },
-    stderr: new Response(options.probeSays ?? "").body! }
+    stderr: options.stderrStaysOpen === true
+      ? new ReadableStream<Uint8Array>({ start: controller => { controller.enqueue(new TextEncoder().encode(options.probeSays ?? "")) } })
+      : new Response(options.probeSays ?? "").body! }
   const connection = { id: machineId,
     spawnRemote: async (argv: readonly string[], input?: { signal?: AbortSignal; captureStderr?: true }) => {
       calls.push("spawn transient")
@@ -159,4 +162,36 @@ test("a probe that exits on its own has its words quoted in the refusal", async 
       probeEndpoint: async () => { world.calls.push("sealed route should not run") } },
   })).rejects.toThrow("the probe said: error: The managed machine phone-only probe was refused.\n      at D2 (phone-probe.mjs:1311:2688)")
   expect(world.state()).toEqual({ active: false, joined: true })
+})
+
+const exitsOnItsOwn = (world: ReturnType<typeof fixture>, signal: AbortSignal, readBinding: () => Promise<unknown>) =>
+  runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
+    relayUrl: "wss://relay.example", expectedGeneration: intent.document.artifactGeneration,
+    signal, provePersistentInert: async () => {},
+    operations: { readBinding, probeEndpoint: async () => { world.calls.push("sealed route should not run") } },
+  })
+
+test("a probe whose stderr is still held open by another process is quoted once its carrier is joined", async () => {
+  const lease = new AbortController()
+  const world = fixture({ collectedOnExit: true, signal: lease.signal, stderrStaysOpen: true, probeSays: "error: relay refused\n" })
+  await expect(exitsOnItsOwn(world, lease.signal, async () => { world.finishHeld(); return binding }))
+    .rejects.toThrow("the probe said: error: relay refused")
+})
+
+test("a probe that wrote more than the quote holds is quoted by its last words", async () => {
+  const lease = new AbortController()
+  const world = fixture({ collectedOnExit: true, signal: lease.signal,
+    probeSays: "    at frame (phone-probe.mjs:1:1)\n".repeat(400) + "error: the relay refused the route\n" })
+  const refused = await exitsOnItsOwn(world, lease.signal, async () => { world.finishHeld(); return binding })
+    .then(() => undefined, (error: Error) => error)
+  expect(refused?.message).toEndWith("error: the relay refused the route")
+  expect(refused!.message.length).toBeLessThan(4_096 + 100)
+})
+
+test("a transport failure while the probe exits is thrown as itself, not as the probe's words", async () => {
+  const lease = new AbortController()
+  const world = fixture({ collectedOnExit: true, signal: lease.signal, probeSays: "error: relay refused\n" })
+  const dropped = new MachineUnavailable({ machineId })
+  await expect(exitsOnItsOwn(world, lease.signal, async () => { world.finishHeld(); throw dropped }))
+    .rejects.toBe(dropped)
 })
