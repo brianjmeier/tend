@@ -23,9 +23,16 @@ fn checked(rect: CaptureRect) -> Result<CaptureRect, String> {
     if [rect.x, rect.y].iter().chain(sides.iter()).any(|value| !value.is_finite())
         || sides.iter().any(|side| *side < 1.0 || *side > CAPTURE_MAX_SIDE)
     {
-        return Err("A page capture needs a finite rectangle at least one pixel wide and tall.".to_string());
+        return Err(format!("A page capture needs a finite rectangle at least one pixel and at most {CAPTURE_MAX_SIDE} pixels wide and tall."));
     }
     Ok(rect)
+}
+
+fn unshot(reason: Option<String>) -> String {
+    match reason {
+        Some(reason) => format!("WebKit took no snapshot of the page: {reason}"),
+        None => "WebKit took no snapshot of the page.".to_string(),
+    }
 }
 
 fn shot_of(png: Vec<u8>, width: i64, height: i64) -> Result<PageShot, String> {
@@ -63,7 +70,7 @@ fn snapshot(webview: tauri::webview::PlatformWebview, rect: CaptureRect, answer:
         configuration.setRect(CGRect::new(CGPoint::new(rect.x * zoom, rect.y * zoom), CGSize::new(rect.width * zoom, rect.height * zoom)));
         configuration.setSnapshotWidth(Some(&NSNumber::new_f64(rect.width * zoom / backing)));
     }
-    let done = RcBlock::new(move |image: *mut NSImage, _error: *mut NSError| {
+    let done = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
         let encoded = unsafe { image.as_ref() }
             .and_then(|image| image.TIFFRepresentation())
             .and_then(|tiff| NSBitmapImageRep::imageRepWithData(&tiff))
@@ -73,7 +80,7 @@ fn snapshot(webview: tauri::webview::PlatformWebview, rect: CaptureRect, answer:
             });
         reply(match encoded {
             Some((png, width, height)) => shot_of(png, width, height),
-            None => Err("WebKit took no snapshot of the page.".to_string()),
+            None => Err(unshot(unsafe { error.as_ref() }.map(|error| error.localizedDescription().to_string()))),
         });
     });
     unsafe { view.takeSnapshotWithConfiguration_completionHandler(Some(&configuration), &done) };
@@ -112,5 +119,11 @@ mod tests {
         let shot = shot_of(vec![137, 80, 78, 71], 744, 900).expect("a shot");
         assert_eq!((shot.png.as_str(), shot.width, shot.height), ("iVBORw==", 744, 900));
         assert!(shot_of(vec![1], 0, 900).is_err());
+    }
+
+    #[test]
+    fn a_missing_snapshot_names_what_webkit_said() {
+        assert_eq!(unshot(Some("The view is hidden.".to_string())), "WebKit took no snapshot of the page: The view is hidden.");
+        assert_eq!(unshot(None), "WebKit took no snapshot of the page.");
     }
 }
