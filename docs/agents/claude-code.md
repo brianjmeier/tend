@@ -315,9 +315,9 @@ switched to another program from its resting history.
   400 KiB, and a long-lived one's `api-request` dumps alone passed 57 MiB);
   the 64 MiB read budget bounds what Tend will load. Past it, a resting read
   is a speakable error, while a live conversation's start and every settle
-  re-read take the most recent 64 MiB and say once on the card, in Tend's
-  voice, how many of the oldest lines were left unread and which file holds
-  them all. A conversation that reaches the budget is best compacted into a
+  re-read read only the most recent 64 MiB, from its first whole line, and
+  say once on the card, in Tend's voice, how many bytes of the oldest part
+  were left unread and which file holds them all. A conversation that reaches the budget is best compacted into a
   new one.
 - **A start that fails rests the conversation and says why.** A revive that
   fails after it stood the child up leaves the record resting with its rest

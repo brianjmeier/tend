@@ -158,7 +158,7 @@ test("a carry's tail read past the row bound keeps the most recent rows and coun
   expect(read.rows).toHaveLength(TRANSCRIPT_MAX_ROWS)
   expect(read.rows[0]!.cursor).toBe("7")
   expect(read.rows.at(-1)!.cursor).toBe(String(TRANSCRIPT_MAX_ROWS + 6))
-  expect(read.unread).toEqual({ lines: 0, rows: 7, source: sessionFile(stateDir) })
+  expect(read.unread).toEqual({ bytes: 0, rows: 7, source: sessionFile(stateDir) })
 })
 
 test("a carry's tail read of a source past the byte bound keeps its most recent lines and counts the rest; within both bounds it says nothing was let go", async () => {
@@ -169,10 +169,34 @@ test("a carry's tail read of a source past the byte bound keeps its most recent 
     .rejects.toMatchObject({ code: "resource-limit" })
   const tail = await readRestingTail({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: 4 })
   expect(tail.rows).toHaveLength(2)
-  expect(tail.unread).toEqual({ lines: 2, rows: 0, source: sessionFile(stateDir) })
+  expect(tail.unread).toEqual({ bytes: 4, rows: 0, source: sessionFile(stateDir) })
   const whole = await readRestingTail({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: Buffer.byteLength(content) })
   expect(whole.rows).toHaveLength(4)
   expect(whole.unread).toBeUndefined()
+})
+
+test("a tail read of a source past the byte budget reads only its last budget's worth from the first whole line, and counts the head it never read in bytes", async () => {
+  const stateDir = store()
+  const head = `{"broken": ${"x".repeat(4_000)}\n0\n`
+  const kept = "1\n2\n3\n"
+  const content = Buffer.from(head + kept)
+  const maxBytes = Buffer.byteLength(kept) + 1
+  const served: number[] = []
+  const ops = opsOf({
+    lstat: async () => standingOf({ size: content.length }),
+    openNoFollow: async () => handleOf({
+      stat: standingOf({ size: content.length }),
+      stream: (start) => {
+        served.push(content.length - start)
+        return Readable.from([content.subarray(start)])
+      },
+    }),
+  })
+  const tail = await readRestingTail({ stateDir }, transportWith(sessionFile, indexSelect), { ops, maxBytes })
+  expect(tail.rows).toHaveLength(3)
+  expect(tail.unread).toEqual({ bytes: Buffer.byteLength(head), rows: 0, source: sessionFile(stateDir) })
+  expect(served).toHaveLength(1)
+  expect(served[0]!).toBeLessThanOrEqual(maxBytes + 1)
 })
 
 test("a carry's tail read still refuses what is not a bound: a malformed page and a path outside its roots", async () => {

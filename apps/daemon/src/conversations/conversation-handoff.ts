@@ -254,7 +254,7 @@ export const withinCarryBounds = (
 }
 
 export type UnreadHistory = {
-  readonly lines: number
+  readonly bytes: number
   readonly rows: number
   readonly source: string
 }
@@ -268,22 +268,23 @@ const unreadText = (unread: HandoffUnread): string => {
     return `The earlier history on ${unread.from} could not be loaded (${unread.reason.replace(/\.+$/, "")}), so only what Tend itself carried is here; ` +
       `all of it is still in ${unread.where}.`
   }
-  return `The source's history ${pastBoundsOf(unread)} could not be read and ${plural(unread.lines + unread.rows, "is", "are")} not carried; ` +
+  return `The source's history ${pastBoundsOf(unread)} could not be read and ${plural(unreadCount(unread), "is", "are")} not carried; ` +
     `all of it is still in ${unread.source}.`
 }
 
 const pastBoundsOf = (unread: UnreadHistory): string => {
   const counted = [
-    ...(unread.lines > 0 ? [`${unread.lines.toLocaleString("en-US")} ${plural(unread.lines, "line", "lines")} of its file`] : []),
+    ...(unread.bytes > 0 ? [`part (${unread.bytes.toLocaleString("en-US")} ${plural(unread.bytes, "byte", "bytes")}) of its file`] : []),
     ...(unread.rows > 0 ? [`${unread.rows.toLocaleString("en-US")} ${plural(unread.rows, "entry", "entries")}`] : []),
   ].join(" and ")
   return `is longer than one read admits (${TRANSCRIPT_MAX_ROWS.toLocaleString("en-US")} entries or ` +
     `${String(TRANSCRIPT_MAX_BYTES / (1024 * 1024))} MiB): its oldest ${counted}`
 }
 
-/** What a card read from the latest part of its transcript says it left out. */
+const unreadCount = (unread: UnreadHistory): number => (unread.bytes > 0 ? 1 : 0) + unread.rows
+
 export const unreadOnCardText = (unread: UnreadHistory): string =>
-  `This conversation's transcript ${pastBoundsOf(unread)} ${plural(unread.lines + unread.rows, "is", "are")} not shown; all of it is still in ${unread.source}.`
+  `This conversation's transcript ${pastBoundsOf(unread)} ${plural(unreadCount(unread), "is", "are")} not shown; all of it is still in ${unread.source}.`
 
 export type HandoffNoteFacts = {
   readonly rewound?: true

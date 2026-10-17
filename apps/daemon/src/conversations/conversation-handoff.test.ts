@@ -17,6 +17,7 @@ import {
   noFallbackNoteOf,
   prefixRowsOf,
   stripHandoffEnvelope,
+  unreadOnCardText,
   withinCarryBounds,
   type HandoffEnvelope,
 } from "./conversation-handoff"
@@ -279,4 +280,13 @@ describe("a model menu offers a model by its value or by the full id an alias re
     expect(namesAnotherModel(undefined, "opus")).toBe(false)
     expect(namesAnotherModel({ ...menu, value: "claude-opus-5" }, "claude-opus-5-5")).toBe(true)
   })
+})
+
+test("a card read from the latest part of its transcript names the part it never read in bytes, and the entries past the row bound", () => {
+  expect(unreadOnCardText({ bytes: 6_815_744, rows: 0, source: "/state/session.jsonl" })).toBe(
+    "This conversation's transcript is longer than one read admits (50,000 entries or 64 MiB): its oldest part (6,815,744 bytes) of its file is not shown; all of it is still in /state/session.jsonl.",
+  )
+  expect(unreadOnCardText({ bytes: 1, rows: 3, source: "/state/session.jsonl" })).toBe(
+    "This conversation's transcript is longer than one read admits (50,000 entries or 64 MiB): its oldest part (1 byte) of its file and 3 entries are not shown; all of it is still in /state/session.jsonl.",
+  )
 })

@@ -398,7 +398,7 @@ export type TranscriptFileStat = {
 
 export type TranscriptFileHandle = {
   stat(): Promise<TranscriptFileStat>
-  stream(): Readable
+  stream(start: number): Readable
   close(): Promise<void>
 }
 
@@ -421,7 +421,7 @@ const nodeTranscriptOps = (): TranscriptFileOps => ({
         const opened = await handle.stat()
         return { dev: opened.dev, ino: opened.ino, size: opened.size, isFile: opened.isFile() }
       },
-      stream: () => handle.createReadStream({ autoClose: false }),
+      stream: (start) => handle.createReadStream({ autoClose: false, start }),
       close: () => handle.close(),
     }
   },
@@ -492,12 +492,16 @@ const terminalClose = (stream: Readable | Transform, onFailure: (error: unknown)
     stream.on("close", onClose)
   })
 
-const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[], signal?: AbortSignal, tail = false): Promise<number> => {
+type LineRead = "whole" | "tail" | "tail-mid-line"
+
+const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[], signal: AbortSignal | undefined, read: LineRead): Promise<number> => {
+  const tail = read !== "whole"
   let consumed = 0
   const sizes: number[] = []
   let windowBytes = 0
   let start = 0
   let dropped = 0
+  let isMidLine = read === "tail-mid-line"
   const counted = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       consumed += chunk.length
@@ -505,7 +509,19 @@ const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[]
         callback(refusedHistory(`Conversation history grew beyond its ${String(maxBytes)}-byte source-file budget`))
         return
       }
-      callback(null, chunk)
+      if (!isMidLine) {
+        callback(null, chunk)
+        return
+      }
+      const lineEnd = chunk.indexOf(0x0a)
+      if (lineEnd === -1) {
+        dropped += chunk.length
+        callback()
+        return
+      }
+      isMidLine = false
+      dropped += lineEnd + 1
+      callback(null, chunk.subarray(lineEnd + 1))
     },
   })
   const failures: unknown[] = []
@@ -549,8 +565,8 @@ const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[]
       windowBytes += size
       while (windowBytes > maxBytes && start < lines.length) {
         windowBytes -= sizes[start]!
+        dropped += sizes[start]!
         start += 1
-        dropped += 1
       }
       if (start > 4_096 && start * 2 > lines.length) {
         lines.splice(0, start)
@@ -583,6 +599,11 @@ const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[]
     primary === undefined ? teardown : [primary, ...teardown],
     "Conversation history could not be read and its streams did not close.",
   )
+}
+
+const lineReadOf = (tail: boolean, from: number): LineRead => {
+  if (!tail) return "whole"
+  return from === 0 ? "tail" : "tail-mid-line"
 }
 
 export type RestingTranscriptReadOptions = {
@@ -663,7 +684,8 @@ const readRestingHistory = async (
   }
   const handle = await openVerified(ops, chosen.path, chosen.kind === "granted" ? undefined : chosen.root, standing)
   const lines: unknown[] = []
-  let droppedLines = 0
+  const from = tail && standing.size > maxBytes ? standing.size - maxBytes - 1 : 0
+  let droppedBytes = 0
   let primary: unknown
   try {
     assertLive()
@@ -675,7 +697,7 @@ const readRestingHistory = async (
       }
     }
     if (primary === undefined) {
-      droppedLines = await boundedLines(handle.stream(), maxBytes, lines, signal, tail)
+      droppedBytes = from + await boundedLines(handle.stream(from), maxBytes, lines, signal, lineReadOf(tail, from))
       assertLive()
     }
   } catch (error) {
@@ -709,9 +731,9 @@ const readRestingHistory = async (
     if (decision.kind === "refused") throw new ConversationReadFailure(decision.code, decision.message)
     droppedRows += decision.dropped ?? 0
     if (decision.kind === "complete") {
-      return droppedLines === 0 && droppedRows === 0
+      return droppedBytes === 0 && droppedRows === 0
         ? { kind: "rows", rows: decision.rows }
-        : { kind: "rows", rows: decision.rows, unread: { lines: droppedLines, rows: droppedRows, source: chosen.path } }
+        : { kind: "rows", rows: decision.rows, unread: { bytes: droppedBytes, rows: droppedRows, source: chosen.path } }
     }
     seen.add(decision.cursor)
     cursor = decision.cursor
@@ -1686,7 +1708,7 @@ export const createConversationHost = (options: {
         if (decision.kind === "complete") {
           return droppedRows === 0
             ? { kind: "complete", rows: decision.rows }
-            : { kind: "complete", rows: decision.rows, unread: { lines: 0, rows: droppedRows, source: historySourceOf(entry) } }
+            : { kind: "complete", rows: decision.rows, unread: { bytes: 0, rows: droppedRows, source: historySourceOf(entry) } }
         }
         seen.add(decision.cursor)
         cursor = decision.cursor
