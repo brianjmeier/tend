@@ -270,6 +270,7 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
   let stopAttempted = false
   let fenceToken: ManagedClientFence | undefined
   let earlyPendingFence = false
+  let pendingOwnsFence = prior !== undefined && prior.route.kind === "recorded" && prior.route.phoneActivationPending === true
   if (prior !== undefined && prior.route.kind === "recorded" && prior.route.phoneActivationPending === true &&
       (recoveredAtEntry || prior.route.fingerprint === undefined)) {
     /* A crashed pending row can have partial files even without a marker or
@@ -462,13 +463,13 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     },
     markPending: async signal => {
       assertActive(signal)
+      pendingOwnsFence = true
       const marked = await ledger.markPhoneActivationPending(connection.id)
       if (marked.route.phoneActivationPending !== true) throw new Error("The machine phone route did not enter pending admission.")
       assertActive(signal)
     },
     releaseFenceUnlessPending: async () => {
-      const row = ledger.entries().find(entry => entry.machineId === connection.id)
-      if (fenceToken === undefined || (row?.route.kind === "recorded" && row.route.phoneActivationPending === true)) return
+      if (fenceToken === undefined || pendingOwnsFence) return
       const token = fenceToken
       fenceToken = undefined
       await input.restoreManagedClient(token)

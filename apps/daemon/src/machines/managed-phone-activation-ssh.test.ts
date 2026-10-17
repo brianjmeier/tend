@@ -241,6 +241,21 @@ test("a grant lease lost just after the client fence releases that fence, since 
   } finally { await world.cleanup() }
 })
 
+test("a pending write that may have landed before it failed keeps the client fence for recovery", async () => {
+  const world = await harness()
+  try {
+    const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
+    await expect(activateManagedPhoneOverSsh({ ...world.input, endpointLedgers: { forInstallation: async () => ({ ...ledger,
+      markPhoneActivationPending: async id => {
+        const durable = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
+        await durable.markPhoneActivationPending(id)
+        throw new Error("the pending write answer was lost")
+      } }) } })).rejects.toThrow("the pending write answer was lost")
+    expect(world.calls).not.toContain("release clients")
+    expect(world.state()).toEqual({ marker: false, phoneFiles: false, fenced: true, stopped: false })
+  } finally { await world.cleanup() }
+})
+
 test("a lost marker write answer runs exact same-turn recovery before any phone file is published", async () => {
   const world = await harness("marker answer lost")
   try {

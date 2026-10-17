@@ -120,7 +120,7 @@ test("a disabled or changed home refuses before any marker or machine cutover", 
   }
 })
 
-test("a lease lost just after the fence and before the pending bit releases the fence it took", async () => {
+test("a fence step that fails before any pending write asks for its fence to be released", async () => {
   const { port, calls, state } = harness("fence clients")
   await expect(runManagedPhoneActivation(port)).rejects.toThrow("fence clients refused")
   expect(calls).not.toContain("pending fsynced")
