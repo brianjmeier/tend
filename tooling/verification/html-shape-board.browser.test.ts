@@ -127,7 +127,7 @@ const pageCentre = async (page: Page): Promise<Point> => {
   const right = Math.min(box.right, view.width)
   const top = Math.max(box.top, 0)
   const bottom = Math.min(box.bottom, view.height)
-  return { x: (left + right) / 2, y: (top + bottom) / 2 }
+  return { x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) }
 }
 
 const zoomTo = async (page: Page, scale: number, at?: Point) => {
@@ -234,7 +234,7 @@ const proveOn = async (base: string, engine: BrowserType) => {
   try {
     await proveAppPolicy(browser)
     await provePins(browser, base)
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, ...(engine === chromium ? { permissions: ["clipboard-read", "clipboard-write"] } : {}) })
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1000 }, deviceScaleFactor: 1, ...(engine === chromium ? { permissions: ["clipboard-read", "clipboard-write"] } : {}) })
     await page.goto(new URL("visual.html?state=html-comments-fresh&layout=s2boardwide", base).href, { waitUntil: "networkidle" })
     let frame = await pageFrame(page)
     await frame.waitForSelector("#headline")
@@ -294,7 +294,7 @@ const proveOn = async (base: string, engine: BrowserType) => {
     for (const scale of [0.5, 1, 2]) {
       await zoomTo(page, scale, await elementOnScreen(page, frame, "#headline", { x: 0.1, y: 0.5 }))
       const zoomed = await cameraOf(page)
-      const panned = await wheelMovesBy(page, await elementOnScreen(page, frame, "#lede", { x: 0.5, y: 0.5 }), 30)
+      const panned = await wheelMovesBy(page, await elementOnScreen(page, frame, "#lede", { x: 0.1, y: 0.5 }), 30)
       expect(panned).toBeCloseTo(30 / zoomed.scale, 3)
       const steady = await cameraOf(page)
       const written = await patches(page)
@@ -338,7 +338,7 @@ const proveOn = async (base: string, engine: BrowserType) => {
     await page.mouse.down()
     await page.mouse.move(band.x + 40, band.y + 30, { steps: 6 })
     await page.mouse.up()
-    await page.waitForFunction(([shape, x]) => Number.parseFloat(document.querySelector<HTMLElement>(`[data-page-frame="${shape}"]`)!.style.left) !== x, [PAGE_ID, placed.x] as const, { timeout: 3_000 })
+    await page.waitForFunction(([shape, x]) => Number.parseFloat(document.querySelector<HTMLElement>(`[data-page-frame="${shape}"]`)!.style.left) !== x, [PAGE_ID, placed.x] as const, { timeout: 3_000, polling: 50 })
     const moved = await shapeAt(page)
     expect(moved.x - placed.x).toBeCloseTo(40, 0)
     expect(moved.y - placed.y).toBeCloseTo(30, 0)
