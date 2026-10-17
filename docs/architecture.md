@@ -1253,11 +1253,14 @@ and the candidate's start: the move, the promote, the start intent, the unit
 move, the phone proof, the grant verifier and the start run as one batch
 ([`remote-command-batch.ts`](../apps/daemon/src/machines/remote-command-batch.ts))
 that stops at the first refused step and answers each step's exit and output.
-The phone probe is published into the staged generation before the hold. Each
+The batch runs under a lock on the root and a remote time limit shorter than
+the local deadline. The phone probe is published into the staged generation
+before the hold, and the phone proof is planned before the stop, so an
+enrollment naming another installation refuses with no downtime. Each
 refusal keeps its own consequence: a refused move or promote restores the
 predecessor, and a refusal after the start intent leaves the machine to the
-next deploy's recovery. When the batch's answer is lost, the start intent
-decides: proved absent, the predecessor is restored; present or unreadable,
+next deploy's recovery. When the batch's answer is lost, the daemon first waits on that lock until
+the batch has exited, then the start intent decides: proved absent, the predecessor is restored; present or unreadable,
 nothing is rolled back.
 Readiness is a deadline, not a try count: a started generation has 120 s and
 an adoption 60 s (`REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS`,
