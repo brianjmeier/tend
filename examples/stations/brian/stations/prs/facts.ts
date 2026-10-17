@@ -96,7 +96,7 @@ export const PULLS_QUERY = `
           myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } state } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
           latestReviews(first: 100) { pageInfo { hasNextPage endCursor } nodes { id author { login } state body commit { oid } submittedAt } }
-          reviewHistory: reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } state body commit { oid } } }
+          reviewHistory: reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
           comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } body createdAt } }
           reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes {
             id isResolved
@@ -134,7 +134,7 @@ export const NESTED_QUERY = `
         }
         reviewHistory: reviews(last: 100, before: $historyBefore) @include(if: $withHistory) {
           pageInfo { hasPreviousPage startCursor }
-          nodes { id author { __typename login } state body commit { oid } }
+          nodes { id author { __typename login } authorAssociation state body commit { oid } }
         }
         reviewThreads(first: 100, after: $threadsAfter) @include(if: $withThreads) {
           pageInfo { hasNextPage endCursor }
@@ -172,7 +172,9 @@ export type PullNode = {
   comments: { pageInfo: BackwardPage; nodes: { id: string; author: { __typename: string; login: string }; body: string; createdAt: string }[] }
   reviewThreads: { pageInfo: ForwardPage; nodes: ThreadNode[] }
 }
-export type HistoryReview = { id: string; author: { __typename: string; login: string } | null; state: ReviewState; body: string; commit: { oid: string } | null }
+export type HistoryReview = { id: string; author: { __typename: string; login: string } | null; authorAssociation: string; state: ReviewState; body: string; commit: { oid: string } | null }
+/** Who may ask for work through an approval: someone with a hand in the repository. */
+const INSIDERS: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
 type ThreadNode = {
   id: string
   isResolved: boolean
@@ -200,7 +202,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const changeRequestsAtHead = changeRequests.filter(isAtHead)
   const commentedReviewsAtHead = node.reviewHistory.nodes.filter((review, index) =>
     owesCommentedReview(seenReviewOf(review), node.headRefOid, node.author.login, who.me) && !hasLaterVerdictAtHead(node.reviewHistory.nodes.slice(index + 1), review))
-  const approvals = latestOpinionsOf(node.reviewHistory.nodes).filter((review) => review.state === "APPROVED" && review.author !== null && review.author.login !== node.author.login && review.author.__typename !== "Bot")
+  const approvals = latestOpinionsOf(node.reviewHistory.nodes).filter((review) => review.state === "APPROVED" && review.author !== null && review.author.login !== node.author.login && review.author.__typename !== "Bot" && INSIDERS.has(review.authorAssociation))
   if ([...changeRequestsAtHead, ...commentedReviewsAtHead, ...approvals].some((review) => !review.id)) throw new Error(`PR #${node.number} has a missing review identity`)
   const queue = queueOf(node, commit?.committedDate)
   const changesRequestedAtOlderHeadBy = changeRequests.filter((review) => !isAtHead(review)).flatMap((review) => loginOf(review.author))

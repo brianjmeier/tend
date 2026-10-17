@@ -4,7 +4,7 @@ import type { IconName, LifeState } from "tend/kit"
 
 import { commentedBy, isReadyToLand, isStacked, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
 import { fixLane, followupsLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./lanes"
-import type { Filing, Purpose } from "./filings"
+import { refusedFilingsOf, type Purpose, type Refused } from "./filings"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { listOf } from "./lib/text"
@@ -19,7 +19,7 @@ import { heldSelfReviewOf, openSelfReviewOf, SELF_REVIEW_FIX } from "./obligatio
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
-import { hasGivenUp, hasMyChangeRequest, isNotAdr, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
+import { hasGivenUp, hasGivenUpReading, hasMyChangeRequest, isNotAdr, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
 
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
 export type Tone = "bad" | "warn" | "ok" | "none"
@@ -162,9 +162,7 @@ const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
 const asksYou: Holds        = (pr) => pr.memory.question !== null
 const wasRefused: Holds     = (pr) => pr.memory.refusal !== null
 const refusedHeadline = (pr: PullRequest) => `report refused · ${refusalOf(pr.memory).why}`
-const isStillAsked = (pr: PullRequest, filing: Filing): boolean => filing.purpose === "followup" || filing.event === pr.gh.dequeued?.id
-const refusedFilingOf = (pr: PullRequest): Extract<Filing, { state: "refused" }> | null =>
-  pr.filings.find((filing): filing is Extract<Filing, { state: "refused" }> => filing.state === "refused" && isStillAsked(pr, filing)) ?? null
+const refusedFilingOf = (pr: PullRequest): Refused | null => refusedFilingsOf(pr.filings, pr.gh.dequeued)[0] ?? null
 const isTicketRefused: Holds = (pr, me) => isAuthor(pr, me) && refusedFilingOf(pr) !== null
 const TICKET_WORD: Readonly<Record<Purpose, string>> = { flake: "flake ticket", followup: "follow-up ticket" }
 const ticketRefusedHeadline = (pr: PullRequest) => {
@@ -181,6 +179,7 @@ const isMutedForMe: Holds   = (pr, me) => !isAuthor(pr, me) && isMuted(pr)
 const isMyDraft: Holds      = (pr, me) => isAuthor(pr, me) && pr.gh.isDraft
 const gaveUpOnMine: Holds   = (pr, me) => isAuthor(pr, me) && hasGivenUp(pr)
 const gaveUpOnTheirs: Holds = (pr, me) => !isAuthor(pr, me) && hasGivenUp(pr)
+const gaveUpReadingMine: Holds = (pr, me) => isAuthor(pr, me) && hasGivenUpReading(pr)
 const pressed = (pr: PullRequest, lane: LaneName): PullRequest => ({ ...pr, memory: presses.press(pr.memory, lane, null) })
 const refusalsOf = (lane: Lane, pr: PullRequest, me: string): string[] => stops(lane.rules, pressed(pr, lane.name), me).map((rule) => rule.reason)
 const gaveUpReason = (pr: PullRequest): string => {
@@ -320,7 +319,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
   row("Self-review findings open", [openFindings], "needsYou", "review", "needs", says(openFindingsHeadline, "warn", "review")),
   row("Gave up on the verdict", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesVerdict], "needsYou", "retryVerdict", "needs", says(gaveUpReason, "bad", null)),
-  row("Gave up on the follow-ups", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFollowups], "needsYou", "retryFollowups", "needs", says(gaveUpReason, "bad", null)),
+  row("Gave up on the follow-ups", [on("gaveUpReadingMine", "not given up reading yours", gaveUpReadingMine), owesFollowups], "needsYou", "retryFollowups", "needs", says(gaveUpReason, "bad", null)),
   row("Gave up, fix refused",[on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused), cannotLand], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
   row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix, cannotLand], "needsYou", "fix", "needs", says(gaveUpReason, "bad", null)),
   row("Gave up, review refused", [on("gaveUpOnTheirsRefused", "a review press would start", gaveUpOnTheirsRefused)], "later", null, "resting", says(gaveUpHeadline(reviewLane), "bad", null)),

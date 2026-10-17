@@ -23,7 +23,10 @@ export const EJECTION = "drop:"
 export const ejectionIdOf = (event: string) => `${EJECTION}${event}`
 export const ejectionEventOf = (id: string) => id.slice(EJECTION.length)
 export const APPROVAL = "approval:"
-export const approvalIdOf = (approval: Pick<Approval, "id">) => `${APPROVAL}${approval.id}`
+/** An approval to read, named with its reviewer so a ticket still names who asked once the approval is gone. */
+export const approvalIdOf = (approval: Pick<Approval, "id" | "by">) => `${APPROVAL}${approval.id}:${approval.by}`
+export const approverOf = (id: string): string => id.slice(id.lastIndexOf(":") + 1)
+export const MANUAL_FOLLOWUPS = "manual-followups:"
 export const FLAKY = "flaky"
 export const REAL = "real"
 export const refusedRebaseAt = (head: string) => `refused:${head}`

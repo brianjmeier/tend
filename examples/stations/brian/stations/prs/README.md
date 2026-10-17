@@ -220,9 +220,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     - **requeue**: flaky once Backlog accepted the filing; real once the rebase moved the head and CI is
       green there → auto merge on (`io.github.autoMerge`), which puts it back
       in the queue.
-  - **A PR of mine an outside reviewer approved** (`approval:<review>`: each
-    person's standing approval, at any head; a bot's, the author's or one
-    the reviewer later overruled with a change request is not one). The only
+  - **A PR of mine an outside reviewer approved** (`approval:<review>:<login>`:
+    each repository owner's, member's or collaborator's standing approval, at
+    any head; a bot's, an outsider's, the author's or one the reviewer later
+    overruled with a change request is not one; the login rides the id so a
+    ticket names who asked even once the approval is gone). The only
     model judgment is what follow-up work the approval asks for; the filing is
     the station's, as for a flake, Fixing on or off.
     - **followups**: caught up · mine · open · unclaimed · approved by
@@ -231,7 +233,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
       `{title, notes, isQuickWin}` per follow-up, `[]` when there is none. It
       never commits, pushes, comments or files tickets. Each approval is
       credited once in the work ledger, so a head move does not ask again; a
-      later approval by someone else is its own assignment.
+      later approval by someone else is its own assignment. Asking again
+      (`actions.prs.followups`, Retry on the row) reads every standing
+      approval. A reader that gives up holds only its own lane: the PR's fix,
+      verdict and self-review go on at that head.
     - The station sends Backlog one `file-and-spec` request per follow-up
       (`prs-followup-<pr>-a<assignment>-<n>-<attempt>`) in the Backlog's
       default placement, its notes naming the approvers, the PR and its head:

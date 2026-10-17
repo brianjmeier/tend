@@ -16,7 +16,11 @@ export { isBusy, isRunning, isStopping } from "./lib/lanes/memory"
 
 const headOf = (pr: PullRequest) => pr.gh.head
 export const isMuted = (pr: PullRequest) => isMutedAt(pr.memory, headOf(pr))
-export const hasGivenUp = (pr: PullRequest) => hasGivenUpAt(pr.memory, headOf(pr))
+/** Lanes that only read the PR: their worker giving up holds that lane alone, never the PR's own work. */
+const READS_ONLY: readonly LaneName[] = ["followups"]
+const isReadingFailure = (pr: PullRequest) => pr.memory.failedLane !== null && READS_ONLY.includes(pr.memory.failedLane)
+export const hasGivenUp = (pr: PullRequest) => hasGivenUpAt(pr.memory, headOf(pr)) && !isReadingFailure(pr)
+export const hasGivenUpReading = (pr: PullRequest) => hasGivenUpAt(pr.memory, headOf(pr)) && isReadingFailure(pr)
 export const isAsked = (pr: PullRequest, me: string) => pr.gh.requestedReviewers.includes(me) || pr.gh.reviewAsks.length > 0
 const isOurHeadCommit = (pr: PullRequest, me: string) => pr.gh.lastCommitBy === me
 export const isHandledAtHead = (pr: PullRequest) => Object.values(pr.memory.handled).includes(pr.gh.head)
@@ -29,7 +33,9 @@ export const isClaimedByUs = (pr: PullRequest, me: string) => liveClaimerOf(pr) 
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 export const hasMyChangeRequest = (pr: PullRequest) => pr.gh.myLastVerdict !== null && pr.gh.myLastVerdict.state === "CHANGES_REQUESTED"
 
-export const { isCaughtUp, isNotMuted, isNotStopping, isNotWaitingOnSubWorker, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
+export const { isCaughtUp, isNotMuted, isNotStopping, isNotWaitingOnSubWorker, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
+export const isNotGivenUp = skipOnPress(rule("isNotGivenUp", "gave up at this head", (pr) => !hasGivenUp(pr)))
+export const isNotGivenUpReading = skipOnPress(rule("isNotGivenUpReading", "gave up reading at this head", (pr) => !hasGivenUpReading(pr)))
 
 export const isAuthor: Holds = (pr, me) => pr.gh.author === me
 export { owesFix }

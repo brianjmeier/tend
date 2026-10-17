@@ -5,7 +5,7 @@ import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicke
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
-import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
+import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
@@ -308,20 +308,27 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return task
   }
   const openFiling = (n: number, filing: Filing) => quietly(io.tickets.fileAndSpec(filingRequestIdOf(n, filing), filing.request))
-  const pend = async (n: number, next: readonly Filing[]) => {
-    const before = filings.get(n) ?? []
-    await changeFilings((all) => { all.set(n, next) })
-    for (const filing of next.filter((each) => each.state === "pending" && !before.includes(each))) await openFiling(n, filing)
+  /** Changes one PR's filings in the write queue, then asks Backlog for every filing the change made pending. */
+  const pend = async (n: number, change: (standing: readonly Filing[]) => readonly Filing[] | null) => {
+    let opened: Filing[] = []
+    await changeFilings((all) => {
+      const standing = all.get(n) ?? []
+      const next = change(standing)
+      if (next === null) return
+      all.set(n, next)
+      opened = next.filter((filing) => filing.state === "pending" && !standing.includes(filing))
+    })
+    for (const filing of opened) await openFiling(n, filing)
   }
-  const fileFlake = async (n: number, event: string, request: FileAndSpec) => {
-    const next = withFlakeFiled(filings.get(n) ?? [], event, request)
-    if (next !== null) await pend(n, next)
-  }
-  const fileFollowups = (n: number, asked: readonly { event: string; request: FileAndSpec }[]) => pend(n, withFollowupsFiled(filings.get(n) ?? [], asked))
+  const fileFlake = (n: number, event: string, request: FileAndSpec) => pend(n, (standing) => withFlakeFiled(standing, event, request))
+  const fileFollowups = (n: number, asked: readonly { event: string; request: FileAndSpec }[]) => pend(n, (standing) => withFollowupsFiled(standing, asked))
   const refile = async (n: number) => {
-    const standing = filings.get(n) ?? []
-    if (!standing.some((filing) => filing.state === "refused")) throw new Error(`#${n} has no refused ticket to file again.`)
-    await pend(n, standing.map((filing) => (filing.state === "refused" ? refiled(filing) : filing)))
+    const dequeued = core.subjectOf(n)?.gh.dequeued ?? null
+    if (refusedFilingsOf(filings.get(n) ?? [], dequeued).length === 0) throw new Error(`#${n} has no refused ticket to file again.`)
+    await pend(n, (standing) => {
+      const again = new Set<Filing>(refusedFilingsOf(standing, dequeued))
+      return standing.map((filing) => (again.has(filing) ? refiled(filing) : filing))
+    })
     core.quicken()
   }
   const isSame = (left: readonly Filing[], right: readonly Filing[]) => left.length === right.length && left.every((filing, index) => filing === right[index])
@@ -457,7 +464,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     build: (facts, memories) => withParents(facts, memories, wallUntil, filings),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
-    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: [] }),
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [] }),
     fingerprint: fingerprintOf,
     progressOf,
     label: (number) => `#${number}`,

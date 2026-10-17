@@ -3233,6 +3233,53 @@ describe("a PR of mine an outside reviewer approved", () => {
 		expect(tend.ticketRequests()).toEqual([]);
 	});
 
+	const gaveUpReading = async (over: Partial<WorldPull> = {}) => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [approved({ ci: "running", ...over })] });
+		await tend.tick();
+		for (let attempt = 1; attempt <= 4; attempt += 1) {
+			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
+			await tend.tick();
+		}
+		await tend.tick();
+		return tend;
+	};
+
+	test("a follow-ups reader that gives up offers Retry for itself, and holds none of the PR's own work", async () => {
+		const tend = await gaveUpReading();
+		expect(row(tend, 3900)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "failed 4 times at this head · the program exited" });
+		tend.github(3900, { threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-1" }] });
+		await tend.tick();
+		expect(started(tend).at(-1)!.goal).toContain("Fix PR #3900");
+	});
+
+	test("Retry after the reader gave up reads the approvals again", async () => {
+		const tend = await gaveUpReading();
+		await tend.press.followups(3900);
+		await tend.tick();
+		const asked = [...started(tend), ...spoken(tend)].map((event) => (event.kind === "started" ? event.goal : event.words)).at(-1)!;
+		expect(asked).toContain(APPROVAL.body);
+	});
+
+	test("asking again once the approvals were read starts a reader for every standing approval", async () => {
+		const tend = await triaged([]);
+		await tend.press.followups(3900);
+		await tend.tick();
+		const asked = [...started(tend), ...spoken(tend)].map((event) => (event.kind === "started" ? event.goal : event.words)).at(-1)!;
+		expect(asked).toContain("was approved");
+		expect(asked).toContain(APPROVAL.body);
+		expect(row(tend, 3900).headline).not.toContain("Pending");
+	});
+
+	test("a ticket still names who approved when the approval was overruled while it was read", async () => {
+		const tend = await standing({ prs: [approved()] });
+		await tend.tick();
+		tend.github(3900, { recordedReviews: [APPROVAL, { id: "PRR_change", head: headOf(3900), by: "reviewer-alpha", state: "CHANGES_REQUESTED" as const, body: "On second look, no." }] });
+		await tend.reports.followups("sess-1", { pr: 3900, followups: [quickWin] });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(ticketsFiled(tend)[0]!.input).toMatchObject({ notes: expect.stringContaining("@reviewer-alpha approved") });
+	});
+
 	test("a bot's approval, or one the reviewer has since overruled with a change request, asks no one to read it", async () => {
 		const bot = { ...APPROVAL, id: "PRR_bot", by: "coderabbitai", isBot: true };
 		const overruled = { id: "PRR_change", head: headOf(3900), by: "reviewer-alpha", state: "CHANGES_REQUESTED" as const, body: "On second look, no." };

@@ -1,8 +1,8 @@
-import { differingLeaves, evaluateObligations, generationOf, obligations, traceRule, wouldOpen, type Move, type Ledger, type Obligation, type ObligationEvaluation, type Owed, type Rule } from "./lib/rules-engine"
+import { differingLeaves, evaluateObligations, generationOf, minted, obligations, traceRule, wouldOpen, type Move, type Ledger, type Obligation, type ObligationEvaluation, type Owed, type Rule } from "./lib/rules-engine"
 import { doesPass } from "./lib/rules-engine/rules"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
-import { approvalIdOf, EJECTION, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, REAL, reviewObligations } from "./obligations"
+import { approvalIdOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, REAL, reviewObligations } from "./obligations"
 import { isFixable, isFixSwitchedOn } from "./rules"
 import { flakeFilingOf } from "./filings"
 import type { Lane } from "./lanes"
@@ -103,6 +103,7 @@ const VERDICT_OWED = obligations<VerdictFacts>([
 }], waitedOnIds)
 const FOLLOWUPS_OWED = obligations<OwedFacts>([
   { name: "approved", when: () => true, owed: (f) => owedOnce(f, "followups", f.pr.gh.approvals.map((approval) => ({ id: approvalIdOf(approval), reason: `@${approval.by} approved it` }))) },
+  { name: "pressed", when: (f) => f.pr.memory.pressed && f.pr.memory.pressedFor === "followups", owed: () => [{ id: minted(MANUAL_FOLLOWUPS), reason: "you asked to read the approvals again" }] },
 ], [], () => [])
 const REBASE_OWED = obligations<OwedFacts>([
   { name: "real", when: () => true, owed: (f) => owedOnce(f, "rebase", judgedOf(f).filter((judged) => !judged.isFlaky).map((judged) => ({ id: `rebase:${judged.event}`, reason: "a real failure: rebase it on GitHub" }))) },

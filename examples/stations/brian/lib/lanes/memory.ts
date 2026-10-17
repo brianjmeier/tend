@@ -65,6 +65,8 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   released: Released<L> | null
   refusal: Refusal | null
   failedAt: Stamp | null
+  /** The lane whose worker failed: null before a failure, and for one an older build recorded. */
+  failedLane: L | null
   failedCount: number
   failedWhy: string | null
   failedRetryable: boolean
@@ -77,7 +79,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   mode: Mode
 }
 
-const NO_FAILURE = { failedAt: null, failedCount: 0, failedWhy: null, failedRetryable: true } as const
+const NO_FAILURE = { failedAt: null, failedLane: null, failedCount: 0, failedWhy: null, failedRetryable: true } as const
 
 export const emptyMemory = <D, L extends string = string, C extends string = string>(): Memory<D, L, C> =>
   ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
@@ -151,11 +153,11 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
   switch (outcome.kind) {
     case "started":  return { ...heardBy(memory, outcome.session.id, outcome.relayed), mode: "off", pending: null, actionError: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from) }
     case "failed": {
-      const count = memory.failedAt === outcome.stamp ? memory.failedCount + 1 : 1
+      const count = memory.failedAt === outcome.stamp && memory.failedLane === lane ? memory.failedCount + 1 : 1
       const retryable = outcome.error?.retryable !== false
       const why = failedWhyOfOutcome(outcome)
       const session = outcome.session === null ? null : { ...outcome.session, running: false }
-      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, asked: memory.asked, failedAt: outcome.stamp, failedCount: count, failedWhy: why, failedRetryable: retryable, draft: memory.draft, question: memory.question, instruction: memory.instruction, heardWords: memory.heardWords }
+      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, asked: memory.asked, failedAt: outcome.stamp, failedLane: lane, failedCount: count, failedWhy: why, failedRetryable: retryable, draft: memory.draft, question: memory.question, instruction: memory.instruction, heardWords: memory.heardWords }
     }
     case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction, heardWords: memory.heardWords }
     case "drafted":  return { ...settled, draft: outcome.draft, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }

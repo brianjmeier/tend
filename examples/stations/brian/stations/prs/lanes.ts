@@ -13,13 +13,13 @@ import { failedWhyOf, type Ref } from "./lib/lanes/memory"
 import { quietly } from "./lib/errors"
 import type { ProjectIndex, TicketKey } from "./lib/projects"
 import { withProjectPeers } from "./lib/projects/peer-guidance"
-import { approvalIdOf, EJECTION, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
+import { APPROVAL, approvalIdOf, approverOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
-import { isApprovedByOthers, isCiGreenToQueue, isEjected, isNotOnItsWay, hasNoHeldFix, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
+import { isApprovedByOthers, isNotGivenUpReading, isCiGreenToQueue, isEjected, isNotOnItsWay, hasNoHeldFix, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
 
@@ -277,16 +277,28 @@ export const verdictLane: Lane = {
   work: (pr, io, handoff, execution) => startWorker(pr, "verdict", io, onProject(verdictBrief(pr, ejectedOf(pr)), pr, io), null, handoff, execution),
 }
 
-/** The approvals an assignment asked about: every one when the work was not assigned. */
-const approvalsOf = (pr: PullRequest, execution: Execution): Approval[] =>
-  execution.kind === "assignment" ? pr.gh.approvals.filter((approval) => execution.assignment.ids.includes(approvalIdOf(approval))) : pr.gh.approvals
+const assignedIdsOf = (execution: Execution): readonly string[] => {
+  if (execution.kind !== "assignment") throw new Error("Follow-ups are read for the assignment that asked for them")
+  return execution.assignment.ids
+}
+const isPressedAgain = (ids: readonly string[]) => ids.some((id) => id.startsWith(MANUAL_FOLLOWUPS))
+/** The approvals an assignment asked about: every standing one when the person asked again. */
+const approvalsOf = (pr: PullRequest, execution: Execution): Approval[] => {
+  const ids = assignedIdsOf(execution)
+  return isPressedAgain(ids) ? pr.gh.approvals : pr.gh.approvals.filter((approval) => ids.includes(approvalIdOf(approval)))
+}
+/** Who asked, as the assignment named them when it was made. */
+const approversOf = (pr: PullRequest, execution: Execution): string[] => {
+  const ids = assignedIdsOf(execution)
+  return isPressedAgain(ids) ? pr.gh.approvals.map((approval) => approval.by) : ids.filter((id) => id.startsWith(APPROVAL)).map(approverOf)
+}
 
 export const followupsLane: Lane = {
   name: "followups",
   switch: "fixing",
   needsWorker: true,
   rebrief: null,
-  rules: [isCaughtUp, isMine, isNotMerged, ...unclaimed, isApprovedByOthers, isNotGivenUp],
+  rules: [isCaughtUp, isMine, isNotMerged, ...unclaimed, isApprovedByOthers, isNotGivenUpReading],
   work: (pr, io, handoff, execution) => startWorker(pr, "followups", io, onProject(followupsBrief(pr, approvalsOf(pr, execution)), pr, io), null, handoff, execution),
 }
 
@@ -450,14 +462,14 @@ export const flakeTicketOf = (pr: PullRequest, report: Ejection, settings: Setti
 })
 
 const assignmentIdOfRun = (filed: FiledRun): string => {
-  if (filed.execution.kind !== "assignment") throw new Error("Follow-ups need the assignment that asked for them")
+  if (filed.execution.kind !== "assignment") throw new Error("Follow-ups are read for the assignment that asked for them")
   return filed.execution.assignment.id
 }
 
 /** What Backlog is asked to file for each follow-up: a quick win is specced
  *  and built at once; anything else opens Brian's spec conversation. */
 export const followupTicketsOf = (pr: PullRequest, report: Followups, filed: FiledRun, settings: Settings): { event: string; request: FileAndSpec }[] => {
-  const approvers = approvalsOf(pr, filed.execution).map((approval) => `@${approval.by}`).join(", ")
+  const approvers = approversOf(pr, filed.execution).map((login) => `@${login}`).join(", ")
   return report.followups.map((followup, index) => ({
     event: `a${assignmentIdOfRun(filed)}-${index + 1}`,
     request: {

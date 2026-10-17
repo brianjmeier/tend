@@ -81,4 +81,10 @@ export const withFollowupsFiled = (standing: readonly Filing[], asked: readonly 
     .map(({ event, request }): Filing => ({ purpose: "followup", event, attempt: 1, request, state: "pending" })),
 ]
 
+export type Refused = Extract<Filing, { state: "refused" }>
+const isStillAsked = (filing: Filing, dequeued: { id: string } | null): boolean => filing.purpose === "followup" || filing.event === dequeued?.id
+/** The refusals a PR still waits on: every follow-up's, and a flake's for the ejection it is still out at. */
+export const refusedFilingsOf = (filings: readonly Filing[], dequeued: { id: string } | null): Refused[] =>
+  filings.filter((filing): filing is Refused => filing.state === "refused" && isStillAsked(filing, dequeued))
+
 export const refiled = (filing: Filing): Filing => ({ purpose: filing.purpose, event: filing.event, attempt: filing.attempt + 1, request: filing.request, state: "pending" })

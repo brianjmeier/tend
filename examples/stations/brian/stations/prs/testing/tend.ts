@@ -79,6 +79,7 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
     ...claimReviewsOf(pull, head, dev, fixtureNow),
   ]
   const bots = new Set([bot, ...(pull.recordedReviews ?? []).filter((review) => review.isBot === true).map((review) => review.by)])
+  const outsiders = new Set((pull.recordedReviews ?? []).filter((review) => review.isOutsider === true).map((review) => loginOf(review.by, dev)))
   return {
     number: pull.number,
     title: pull.title ?? `PR ${pull.number}`,
@@ -105,7 +106,7 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
     myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt }, state: myVerdictStateOf(pull) }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
     latestReviews: { pageInfo: { hasNextPage: false }, nodes: [...headChanges, ...olderChanges, ...laterReviews] },
-    reviewHistory: { pageInfo: { hasPreviousPage: false }, nodes: [...olderChanges, ...headChanges, ...laterReviews].map(historyOf(bots)) },
+    reviewHistory: { pageInfo: { hasPreviousPage: false }, nodes: [...olderChanges, ...headChanges, ...laterReviews].map(historyOf(bots, outsiders)) },
     comments: { pageInfo: { hasPreviousPage: false }, nodes: [
       ...(pull.hasNudgedThisHead ? [{ id: `${pull.number}-nudge-${head}`, author: { __typename: "User", login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
       ...claimCommentsOf(pull, head, dev, fixtureNow),
@@ -126,9 +127,10 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
 }
 
 type LatestReview = PullNode["latestReviews"]["nodes"][number]
-const historyOf = (bots: ReadonlySet<string>) => (review: LatestReview): HistoryReview => ({
+const historyOf = (bots: ReadonlySet<string>, outsiders: ReadonlySet<string> = new Set()) => (review: LatestReview): HistoryReview => ({
   id: review.id,
   author: review.author === null ? null : { __typename: bots.has(review.author.login) ? "Bot" : "User", login: review.author.login },
+  authorAssociation: review.author !== null && outsiders.has(review.author.login) ? "CONTRIBUTOR" : "MEMBER",
   state: review.state,
   body: review.body ?? "",
   commit: review.commit,
@@ -825,6 +827,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       review: (pr: number, words?: string, caller: Presser = "user") => store.actions.review(pr, words ?? null, speakerOf(caller)),
       fix: (pr: number, words?: string, caller: Presser = "user") => store.actions.fix(pr, words ?? null, speakerOf(caller), AUTHORITY[caller]),
       verdict: (pr: number) => store.actions.verdict(pr),
+      followups: (pr: number) => store.actions.followups(pr),
       refile: (pr: number) => store.actions.refile(pr),
       stop: (pr: number) => store.actions.stop(pr),
       toWorkers: (pr: number, sender: Sender = { kind: "person" }) => store.actions.toWorkers(pr, sender),

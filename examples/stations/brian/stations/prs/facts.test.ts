@@ -34,13 +34,14 @@ test("native identities distinguish changes, thread replies and queue removals o
 	expect(first.head).toBe(headOf(3662));
 });
 
-test("an approval to read for follow-ups is an outside person's standing approval, at any head, with what it said", () => {
+test("an approval to read for follow-ups is another member's standing approval, at any head, with what it said: not a bot's, not an outsider's, not one overruled", () => {
 	const number = 3668;
 	const world = { prs: [{ number, author: "brian", recordedReviews: [
 		{ id: "approval-older", head: "b".repeat(40), by: "reviewer-alpha", state: "APPROVED" as const, body: "Later, cover the retry edge." },
 		{ id: "approval-bot", head: headOf(number), by: "coderabbitai", state: "APPROVED" as const, body: "LGTM", isBot: true },
 		{ id: "approval-overruled", head: headOf(number), by: "reviewer-beta", state: "APPROVED" as const, body: "Fine." },
 		{ id: "change-beta", head: headOf(number), by: "reviewer-beta", state: "CHANGES_REQUESTED" as const, body: "On second look, no." },
+		{ id: "approval-outsider", head: headOf(number), by: "drive-by", state: "APPROVED" as const, body: "Also rewrite it in Rust.", isOutsider: true },
 	] }] };
 	const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
 	const facts = factsOf(node, { me: "brian", reviewBot: "coderabbitai[bot]", now: Date.parse("2026-09-25T12:00:00Z") });
@@ -81,7 +82,7 @@ test("an unidentifiable current review or unresolved thread fails the source rea
   const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
   const who = { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") };
   expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, nodes: node.reviewHistory.nodes.map((review) => ({ ...review, id: "" })) } }, who)).toThrow(/review identity/i);
-  const commented = { id: "", author: { __typename: "User", login: "reviewer-beta" }, state: "COMMENTED" as const, body: "Why this?", commit: { oid: node.headRefOid } };
+  const commented = { id: "", author: { __typename: "User", login: "reviewer-beta" }, authorAssociation: "MEMBER", state: "COMMENTED" as const, body: "Why this?", commit: { oid: node.headRefOid } };
   expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, nodes: [commented] } }, who)).toThrow(/review identity/i);
   expect(() => factsOf({ ...node, reviewThreads: { ...node.reviewThreads, nodes: node.reviewThreads.nodes.map((thread) => ({ ...thread, latest: { nodes: [] } })) } }, who)).toThrow(/thread identity/i);
 });

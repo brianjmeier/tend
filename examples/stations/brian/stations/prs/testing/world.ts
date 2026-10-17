@@ -48,7 +48,7 @@ export type Pull = {
 	myReviewSubmittedAt?: number;
 	myVerdictAt?: string;
 	myVerdict?: "APPROVED" | "CHANGES_REQUESTED";
-	recordedReviews?: { id: string; head: string; by: string; state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED"; body: string; isBot?: boolean }[];
+	recordedReviews?: { id: string; head: string; by: string; state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED"; body: string; isBot?: boolean; isOutsider?: boolean }[];
 	reviewClaim?: { by: string; agent?: string; hoursAgo?: number; isClosed?: boolean; closedBy?: string; atOlderHead?: boolean; isReviewed?: boolean; wasReviewedBeforeClaim?: boolean };
 	rereviewAsk?: { by?: string; words?: string; beforeMyReview?: boolean; at?: number };
 	myApprovalIsStale?: boolean;
