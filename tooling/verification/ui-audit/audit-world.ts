@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto"
 import { buildProcedures } from "../../../apps/daemon/src/transport/procedures"
 import { startDaemonServer } from "../../../apps/daemon/src/transport/daemon-server"
 import { openWorld, type World } from "../../../tests/acceptance/world"
+import { hostProcessTimers, privateProcesses } from "../../../tests/acceptance/private-process"
 import { createOwnedAgentSettings } from "./agent-settings-fixture"
 import { createOwnedGateway } from "./gateway-fixture"
 
@@ -48,6 +49,7 @@ export async function openAuditWorld(adoptRoot?: string, prepared: { agentSettin
     const fresh = world.root
     await world.runtime.dispose()
     await rm(fresh, { recursive: true })
+    await privateProcesses(join(adoptRoot, "home"), hostProcessTimers).adopt(process.pid)
     Object.assign(world, { root: adoptRoot, stationsRoot: join(adoptRoot, "stations"), stateDirectory: join(adoptRoot, "state"), stateHome: join(adoptRoot, "state-home"), home: join(adoptRoot, "home"), socketPath: join(adoptRoot, "tend.sock"), repository: join(adoptRoot, "monorepo.git") })
     await world.restart()
   }

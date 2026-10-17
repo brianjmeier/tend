@@ -13,7 +13,7 @@ const gone = (pid: number, boundMs: number): Promise<boolean> => new Promise((re
   probe()
 })
 
-test("a private process supervisor whose starter exits without stopping it shuts itself down and releases its authority", async () => {
+test("a private process supervisor whose starter exits without stopping it, and that no process adopts, shuts itself down and releases its authority", async () => {
   const root = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), "tend-private-starter-")))
   try {
     const home = join(root, "home")
@@ -30,11 +30,11 @@ test("a private process supervisor whose starter exits without stopping it shuts
     expect(code).toBe(0)
     const supervisor = Number(out)
     expect(Number.isSafeInteger(supervisor) && supervisor > 1).toBe(true)
-    const left = await gone(supervisor, 10_000)
+    const left = await gone(supervisor, 45_000)
     if (!left) process.kill(supervisor, "SIGKILL")
     expect(left).toBe(true)
     expect(existsSync(join(home, "process-owner.json"))).toBe(false)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
-}, 30_000)
+}, 70_000)

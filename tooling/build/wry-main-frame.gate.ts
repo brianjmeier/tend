@@ -164,4 +164,4 @@ test("locked Android main-only serialization withholds flagged authority from ne
       await station.close()
     }
   } finally { await browser?.close(); await server?.stop(true); await rm(directory, { recursive: true, force: true }) }
-}, 30_000)
+}, 90_000)

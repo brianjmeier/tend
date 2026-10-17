@@ -47,6 +47,7 @@ export type PrivateProcessMode = { kind: "ordinary" } | { kind: "controlled-fixt
 type Session = { id: string; receipt: string; pid: number; guardian: Bun.Subprocess<"pipe", "pipe", "pipe"> | null; lease: ReturnType<typeof createFixtureLeaseOwner> | null; guardianExited: boolean; targetExited: boolean; ready: boolean; stopped: boolean; failure: string | null; failureSignal: { promise: Promise<never>; reject(reason: unknown): void }; joined: Promise<void>; stopFlight: Promise<void> | null }
 const OWNER = "process-owner.json"
 const STARTER_CHECK_MS = 1_000
+const STARTER_ADOPTION_GRACE_MS = 30_000
 export const processAlive = (pid: number): boolean => {
   try { process.kill(pid, 0); return true }
   catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM" }
@@ -104,6 +105,7 @@ export const privateProcesses = (home: string, timers: ProcessTimers) => ({
   alive: (id: string, receipt: string): Promise<boolean> => request(home, "alive", { id, receipt }, timers).then((result) => result.alive === true),
   kill: (id: string, receipt: string): Promise<void> => request(home, "kill", { id, receipt }, timers).then(() => undefined),
   shutdown: (): Promise<void> => request(home, "shutdown", {}, timers).then(() => undefined),
+  adopt: (pid: number): Promise<void> => request(home, "adopt", { pid }, timers).then(() => undefined),
   leaseState: (id: string, receipt: string): Promise<{ admitted: boolean; released: boolean; guardianExited: boolean; stopped: boolean }> => request(home, "lease-state", { id, receipt }, timers),
   crashGuardian: (id: string, receipt: string): Promise<void> => request(home, "guardian-crash", { id, receipt }, timers).then(() => undefined),
 })
@@ -196,7 +198,7 @@ const serve = (): void => {
   const secret = process.env.TEND_PRIVATE_TERMINAL_SECRET!
   const guardianSource = process.env.TEND_PRIVATE_TERMINAL_GUARDIAN!
   const mode = JSON.parse(process.env.TEND_PRIVATE_TERMINAL_MODE!) as PrivateProcessMode
-  const starter = Number(process.env.TEND_PRIVATE_TERMINAL_STARTER)
+  let starter = Number(process.env.TEND_PRIVATE_TERMINAL_STARTER)
   if (!Number.isSafeInteger(starter) || starter <= 1) throw refusal("starter pid is invalid")
   if (mode.kind !== "ordinary" && mode.kind !== "controlled-fixture") throw refusal("process mode is invalid")
   const sessions = new Map<string, Session>()
@@ -401,7 +403,7 @@ const serve = (): void => {
     }
     if (incoming.headers.get("authorization") !== `Bearer ${secret}`) return Response.json({ error: "Control authority was refused." }, { status: 403 })
     try {
-      const input = await incoming.json() as { id?: string; receipt?: string; launch?: Launch }
+      const input = await incoming.json() as { id?: string; receipt?: string; launch?: Launch; pid?: unknown }
       if (action === "/health") return Response.json({ ready: accepting })
       if (action === "/lease-state") {
         const session = owned(input.id ?? "", input.receipt ?? "")
@@ -423,6 +425,12 @@ const serve = (): void => {
       }
       if (action === "/alive") { const session = owned(input.id ?? "", input.receipt ?? ""); if (session.failure !== null) throw refusal(session.failure); return Response.json({ alive: session.ready }) }
       if (action === "/kill") { await stop(owned(input.id ?? "", input.receipt ?? "")); return Response.json({ stopped: true }) }
+      if (action === "/adopt") {
+        const pid = input.pid
+        if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 1 || !processAlive(pid)) throw refusal("adopting process is not alive")
+        starter = pid
+        return Response.json({ adopted: true })
+      }
       if (action === "/shutdown") {
         await shutDown()
         return Response.json({ stopped: true })
@@ -452,8 +460,10 @@ const serve = (): void => {
       } catch (error) { process.stderr.write(`Private terminal shutdown failed: ${String(error)}\n`); process.exitCode = 1 }
     })
   }
+  let unownedChecks = 0
   const watchStarter = (): void => {
-    if (processAlive(starter)) { hostProcessTimers.setTimeout(watchStarter, STARTER_CHECK_MS); return }
+    unownedChecks = processAlive(starter) ? 0 : unownedChecks + 1
+    if (unownedChecks * STARTER_CHECK_MS < STARTER_ADOPTION_GRACE_MS) { hostProcessTimers.setTimeout(watchStarter, STARTER_CHECK_MS); return }
     void shutDown().catch((error: unknown) => { process.stderr.write(`Private terminal could not stop after its starter left: ${String(error)}\n`); process.exit(1) })
   }
   watchStarter()

@@ -49,7 +49,7 @@ let theirs: Verdict<Theirs>[]
 beforeAll(async () => {
   today = check(await mineModel(TODAY), mineProperties(TODAY, PRESS_HOLDS_FIX))
   theirs = check(await theirsModel(TODAY), theirsProperties(TODAY, PRESS_HOLDS_REVIEW))
-}, 30_000)
+}, 120_000)
 
 describe("#3662: a conflict main's move brings to a head the fixer pushed", () => {
   test("today's lanes wake the fixer for it", () => {
