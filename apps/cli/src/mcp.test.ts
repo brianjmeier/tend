@@ -142,13 +142,14 @@ describe("tend mcp", () => {
     }
     sessions.wireConversations({ deliverMail: async () => {} } as never)
     const offered: Record<string, string[]> = { workers: ["delegate", "triage"], prs: ["review"] }
+    const inputs: Record<string, ActionTool["input"]> = {
+      triage: { type: "object", additionalProperties: false, required: ["workerId"], properties: { workerId: { type: "string" } } },
+    }
     const actionOf = (stationId: string, action: string): ActionTool => ({
       name: `actions.${stationId}.${action}`,
       description: `The ${stationId} station's ${action} action.`,
       ...(action === "triage" ? { grantResource: "workerId" } : {}),
-      input: (action === "triage"
-        ? { type: "object" as const, additionalProperties: false, required: ["workerId"], properties: { workerId: { type: "string" as const } } }
-        : { type: "object" as const, additionalProperties: false, properties: {} }) as ActionTool["input"],
+      input: inputs[action] ?? { type: "object", additionalProperties: false, properties: {} },
     })
     const actionsOf = (stationId: string): ActionTool[] => offered[stationId]!.map((action) => actionOf(stationId, action))
     const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
@@ -186,14 +187,19 @@ describe("tend mcp", () => {
         sessions: candidate.sessions.map((session) => ({ ...session, token: ROTATED })),
       })),
     }))
+    const reloadWorkers = () => writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((candidate) => ({ ...candidate, updatedRevision: candidate.updatedRevision + 1 })),
+    }))
     const reloadWorkersOffering = async (action: string) => {
       offered.workers = [action]
-      await writer.write((document) => ({
-        ...document,
-        stations: document.stations.map((candidate) => ({ ...candidate, updatedRevision: candidate.updatedRevision + 1 })),
-      }))
+      await reloadWorkers()
     }
-    return { socketPath, moveTo, rotate, reloadWorkersOffering, grantStore, writer, sessions }
+    const reloadWorkersInput = async (action: string, input: ActionTool["input"]) => {
+      inputs[action] = input
+      await reloadWorkers()
+    }
+    return { socketPath, moveTo, rotate, reloadWorkersOffering, reloadWorkersInput, grantStore, writer, sessions }
   }
 
 
@@ -540,6 +546,21 @@ describe("tend mcp", () => {
     const names = ((await client.request("tools/list", {})).result?.tools as { name: string }[]).map(({ name }) => name)
     expect(names).toContain("actions.workers.triage")
     expect(names).not.toContain("actions.workers.delegate")
+  })
+
+  test("an action that keeps its name and changes its input is announced and listed with the new input", async () => {
+    const { socketPath, reloadWorkersInput } = await daemon({ grants: [{ resources: ["@action"], operations: ["actions.workers.delegate"] }] })
+    const { client } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
+    await client.notify("notifications/initialized", {})
+    const delegateOf = async () => ((await client.request("tools/list", {})).result?.tools as { name: string; inputSchema: Record<string, unknown> }[])
+      .find(({ name }) => name === "actions.workers.delegate")!
+    expect((await delegateOf()).inputSchema).not.toHaveProperty("required")
+
+    await reloadWorkersInput("delegate", { type: "object", additionalProperties: false, required: ["by"], properties: { by: { type: "string" } } })
+    await client.notice("notifications/tools/list_changed")
+
+    expect(await delegateOf()).toMatchObject({ inputSchema: { required: ["by"], properties: { by: { type: "string" } } } })
   })
 
   test("a grant-only mint and revoke refreshes the callable MCP tools without a board revision", async () => {
