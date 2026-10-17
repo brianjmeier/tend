@@ -55,7 +55,7 @@ test("changing every unrecorded PR fact leaves each sampled rule result unchange
   for (const lane of lanes) {
     if (lane.name === "review") verify(theirs, lane.name, 7)
     else {
-      verify(mine, lane.name, 37)
+      verify(mine, lane.name, 53)
       if (lane.name !== "fix" && lane.name !== "self-review") verify(theirs, lane.name, 7)
     }
   }
