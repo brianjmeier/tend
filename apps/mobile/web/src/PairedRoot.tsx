@@ -2,7 +2,7 @@
 import { useEffect } from "react"
 
 import { TendApp } from "../../../../packages/renderer/src/app/App"
-import { createPageTendClient, DEVICE_UNPAIRED_CODE, OUTDATED_SENTENCE, type PageTendClientOptions } from "../../../../packages/renderer/src/client/page-client"
+import { createPageTendClient, DEVICE_UNPAIRED_CODE, type PageTendClientOptions } from "../../../../packages/renderer/src/client/page-client"
 import { createInstallationTendClient, type InstallationMachineClient, type InstallationTendClient } from "../../../../packages/renderer/src/client/installation-client"
 import { postIsolatedViewPort } from "../../../../packages/renderer/src/stations/isolated-view-bridge"
 import { randomLeaseId } from "../../../../packages/renderer/src/client/page-attachments"
@@ -185,18 +185,18 @@ export function PairedRoot(ports: PairedRootPorts) {
     case "paired":
       return <PairedPhoneApp client={pairing.state.client as InstallationTendClient} refusal={pairing.state.refusal} page={ports.page} browser={ports.browser} timers={ports.timers} />
     case "outdated":
-      return <AppOutdated />
+      return <AppOutdated sentence={pairing.state.sentence} />
   }
 }
 
-function AppOutdated() {
+function AppOutdated({ sentence }: { readonly sentence: string }) {
   return (
     <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-7 bg-paper px-7 py-6 text-ink" data-app-outdated="">
       <div className="flex items-center gap-2 text-ink" aria-label="Tend">
         <Icon name="leaf" size={26} stroke={1.6} />
         <span className="font-hand text-[34px] font-semibold leading-none">Tend</span>
       </div>
-      <p className="m-0 max-w-[420px] text-center text-row-title" role="alert">{OUTDATED_SENTENCE}</p>
+      <p className="m-0 max-w-[420px] text-center text-row-title" role="alert">{sentence}</p>
     </main>
   )
 }

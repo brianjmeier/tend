@@ -297,6 +297,17 @@ test("only a pinned home refusal unpairs the installation and joins every other 
   expect(peer.stops()).toBe(1)
 })
 
+test("a home build skew reaches the installation with its sentence, while a peer skew leaves home usable", async () => {
+  const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+  peer.publish({ status: "unavailable", settings, issue: { code: "daemon-build-skew", message: "peer skew" } })
+  expect(client.getState().status).toBe("ready")
+  home.publish({ status: "unavailable", settings, issue: { code: "daemon-build-skew", message: "This app runs Tend 1; the Tend it reached runs 2." } })
+  expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: "daemon-build-skew", message: "This app runs Tend 1; the Tend it reached runs 2." } })
+  await client.stop()
+})
+
 test("duplicate station or session ownership refuses writes and a removed peer never falls back to home", async () => {
   const home = source(snapshot("tunnels", "duplicate-session")), peer = source(snapshot("workers", "duplicate-session"))
   const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })

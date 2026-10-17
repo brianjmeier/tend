@@ -11,6 +11,7 @@ import { isTransientFailure } from "../../../protocol/src/connection-state"
 import type { TendGatewayStatus } from "../../../protocol/src/client"
 import {
   BUSY_RETRY_MS,
+  buildSkewSentence,
   REOPEN_HEAL_MS,
   REOPEN_LADDER_MS,
   createPageTendClient,
@@ -1197,6 +1198,13 @@ test("transcript reads negotiate the object codec and retain typed stale-cursor 
   await expect(client.chat.transcript("s", { read: "older", cursor: "stale" })).rejects.toMatchObject({ code: "stale-cursor", message: "Timeline changed." })
 })
 
+test("a skew names both builds and which side to update", () => {
+  expect(buildSkewSentence("0.0.1-alpha.111+aaaaaaaaaaaa", "0.0.1-alpha.112+bbbbbbbbbbbb")).toBe(
+    "This app runs Tend 0.0.1-alpha.111+aaaaaaaaaaaa; the Tend it reached runs 0.0.1-alpha.112+bbbbbbbbbbbb. Update this app, then open it again.")
+  expect(buildSkewSentence("0.0.1-alpha.112+aaaaaaaaaaaa", "0.0.1-alpha.111+bbbbbbbbbbbb")).toBe(
+    "This app runs Tend 0.0.1-alpha.112+aaaaaaaaaaaa; the Tend it reached runs 0.0.1-alpha.111+bbbbbbbbbbbb. Update Tend there, then open this app again.")
+})
+
 describe("a daemon built from other sources of this version", () => {
   const rebuilt = `${TEND_BUILD_VERSION}+ffffffffffff`
   const rebuiltLines = () => [{ ...envelope(0), type: "hello", buildId: rebuilt }, ...boardLines().slice(1)]
@@ -1207,7 +1215,7 @@ describe("a daemon built from other sources of this version", () => {
     try {
       await client.start()
       await until(() => client.getState().status === "unavailable")
-      expect(client.getState()).toMatchObject({ issue: { code: "daemon-build-skew", message: `the daemon was built from ${rebuilt}` } })
+      expect(client.getState()).toMatchObject({ issue: { code: "daemon-build-skew", message: `This app runs Tend ${TEND_BUILD_ID}; the Tend it reached runs ${rebuilt}.` } })
     } finally { await client.stop() }
   })
 

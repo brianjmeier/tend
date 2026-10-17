@@ -5,7 +5,7 @@ import { MACHINE_UNAVAILABLE_CODE, TransientFailure } from "../../../protocol/sr
 import { STREAM_OBJECT_ACCEPT, isStreamObjectContentType } from "../../../protocol/src/stream-objects"
 import { decodeStreamObjectBytes, STREAM_INPUT_MAX_BYTES } from "../../../protocol/src/stream-objects"
 import { readBoundedResponseBytes } from "../../../protocol/src/bounded-response"
-import { isRecord } from "../../../protocol/src/wire-vocabulary"
+import { isRecord, TEND_BUILD_ID } from "../../../protocol/src/wire-vocabulary"
 
 import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/station-view-surface"
 import {
@@ -36,7 +36,7 @@ import { wirePath } from "../shell/wire-path"
 import { createPageAttachments } from "./page-attachments"
 import { REOPEN_LADDER_MS } from "../../../protocol/src/backoff"
 import type { Timers } from "../../../protocol/src/timers"
-import type { BuildRule } from "../../../protocol/src/build-version"
+import { relateBuilds, type BuildRule } from "../../../protocol/src/build-version"
 
 const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
@@ -71,6 +71,17 @@ export type PageConnectionEvent = {
 
 export { DEVICE_UNPAIRED_CODE, SESSION_EXPIRED_CODE, SESSION_PROOF_OUTDATED_CODE }
 export const OUTDATED_SENTENCE = SESSION_PROOF_OUTDATED_SENTENCE
+
+const SKEW_REMEDY = {
+  "remote-newer": " Update this app, then open it again.",
+  "remote-older": " Update Tend there, then open this app again.",
+  same: "",
+  incomparable: "",
+} as const
+
+export const buildSkewSentence = (localBuildId: string, remoteBuildId: string): string =>
+  `This app runs Tend ${localBuildId}; the Tend it reached runs ${remoteBuildId}.${SKEW_REMEDY[relateBuilds(localBuildId, remoteBuildId)]}`
+
 export const SESSION_RENEW_AHEAD_MS = 10 * 60_000
 
 export { REOPEN_LADDER_MS }
@@ -581,7 +592,7 @@ export const createPageTendClient = (
           status: "unavailable",
           issue: {
             code: "daemon-build-skew",
-            message: `the daemon was built from ${buildId}`,
+            message: buildSkewSentence(TEND_BUILD_ID, buildId),
           },
           settings,
           ...(state.snapshot === undefined ? {} : { snapshot: state.snapshot }),

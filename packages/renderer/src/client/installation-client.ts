@@ -92,7 +92,7 @@ export const createInstallationTendClient = (options: {
     if (stopped) return
     const home = sources.get(OWN_MACHINE)?.client.getState()
     settings = home?.settings ?? settings
-    if (home?.status === "unavailable" && [DEVICE_UNPAIRED_CODE, SESSION_PROOF_OUTDATED_CODE].includes(home.issue.code)) {
+    if (home?.status === "unavailable" && [DEVICE_UNPAIRED_CODE, SESSION_PROOF_OUTDATED_CODE, "daemon-build-skew"].includes(home.issue.code)) {
       state = { ...home, settings }
       for (const listener of listeners) listener()
       void client.stop()

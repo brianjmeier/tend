@@ -64,7 +64,7 @@ import {
 } from "../shell/device-credential"
 import { UNREACHABLE_SENTENCE, type FetchLike } from "../shell/pairing"
 import { manualTimers } from "../shell/manual-timers.test-support"
-import { createPageTendClient } from "./page-client"
+import { createPageTendClient, OUTDATED_SENTENCE } from "./page-client"
 import { UNPAIRED_SENTENCE, usePhoneCredential } from "./use-phone-credential"
 
 const store = (initial: StoredDevice | null = null): DeviceStore & { held: () => StoredDevice | null } => {
@@ -404,13 +404,48 @@ describe("the phone's credential at boot", () => {
       rerender()
     })
     await waitFor(() => expect(result.current.state.phase).toBe("outdated"))
-    expect(result.current.state).toEqual({ phase: "outdated", device: remembered })
+    expect(result.current.state).toEqual({ phase: "outdated", device: remembered, sentence: OUTDATED_SENTENCE })
     expect(held.held()).toEqual(remembered)
     act(() => {
       client.publish({ status: "unavailable", issue: { code: "device-unpaired", message: "gone" } })
       rerender()
     })
     expect(result.current.state.phase).toBe("outdated")
+    expect(held.held()).toEqual(remembered)
+  })
+
+  test("a build skew the reload did not heal stands on the outdated screen with its sentence", async () => {
+    const held = store(remembered)
+    const reloads: string[] = []
+    const skewStore = new Map<string, string>([[SKEW_RELOAD_KEY, "This app runs Tend 0.1.59; the Tend it reached runs 0.1.60. Update this app, then open it again."]])
+    const credential = credentialOn(held)
+    const client = createFakeTendClient({ status: "connecting" })
+    const { result, rerender } = renderHook(() =>
+      usePhoneCredential({
+        credential,
+        forgetTrust: forgetTrustOf(credential),
+        fetch: async () => Response.json({}, { status: 500 }),
+        hash: "",
+        replaceHash: () => {},
+        userAgent: "Android",
+        openClient: () => client,
+        reload: () => reloads.push("reload"),
+        skewStore: {
+          getItem: (key) => skewStore.get(key) ?? null,
+          setItem: (key, value) => { skewStore.set(key, value) },
+        },
+      }),
+    )
+    await waitFor(() => expect(result.current.state.phase).toBe("paired"))
+    act(() => {
+      client.publish({ status: "unavailable", issue: { code: "daemon-build-skew",
+        message: "This app runs Tend 0.1.59; the Tend it reached runs 0.1.60. Update this app, then open it again." } })
+      rerender()
+    })
+    await waitFor(() => expect(result.current.state.phase).toBe("outdated"))
+    expect(result.current.state).toEqual({ phase: "outdated", device: remembered,
+      sentence: "This app runs Tend 0.1.59; the Tend it reached runs 0.1.60. Update this app, then open it again." })
+    expect(reloads).toEqual([])
     expect(held.held()).toEqual(remembered)
   })
 
@@ -450,17 +485,6 @@ describe("the phone's credential at boot", () => {
       rerender()
     })
     await waitFor(() => expect(reloads).toEqual(["reload"]))
-    act(() => {
-      client.publish({
-        status: "unavailable",
-        issue: {
-          code: "daemon-build-skew",
-          message: "the daemon was built from 0.1.60",
-        },
-      })
-      rerender()
-    })
-    expect(reloads).toEqual(["reload"])
     act(() => {
       client.publish({ status: "unavailable", issue: { code: "device-unpaired", message: "gone" } })
       rerender()

@@ -5,8 +5,9 @@
  * the session that credential opens. And the ways the daemon can stop
  * knowing this page: a 401 `device-unpaired` forgets the device and lands on the
  * pairing screen (no retry could help), a build skew reloads the page once
- * — this page IS the daemon's build, so a reinstalled Mac serves the
- * matching one on the next load — and a proof older than the daemon
+ * — a page the daemon served picks up its build on the next load — and,
+ * when the reload changed nothing (an installed app carries its own build),
+ * stands on the outdated screen naming both builds; and a proof older than the daemon
  * accepts (`session-proof-outdated`, LD-10a) stands on the outdated screen
  * with the device and its key kept: only updating the app helps. What the
  * world contains is never a verdict on the credential: a ready snapshot
@@ -23,7 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import type { TendClientPort } from "../../../protocol/src/client"
 import type { DeviceCredentialPort, StoredDevice } from "../shell/device-credential"
-import { DEVICE_UNPAIRED_CODE, SESSION_PROOF_OUTDATED_CODE } from "./page-client"
+import { DEVICE_UNPAIRED_CODE, OUTDATED_SENTENCE, SESSION_PROOF_OUTDATED_CODE } from "./page-client"
 import { pairingProofMessage } from "../../../protocol/src/phone-gateway-wire"
 import { messageOf } from "../../../protocol/src/errors"
 import { type FetchLike, deviceNameGuess, pairingCodeFromHash, pairWithCode } from "../shell/pairing"
@@ -45,7 +46,7 @@ export type PairingState =
     }
   /** This phone's Tend app signs a proof older than the daemon accepts. The
    *  device stays remembered; the screen asks for an update, never a code. */
-  | { readonly phase: "outdated"; readonly device: StoredDevice }
+  | { readonly phase: "outdated"; readonly device: StoredDevice; readonly sentence: string }
 
 export const SKEW_RELOAD_KEY = "tend.skew-reload"
 
@@ -162,7 +163,8 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
   }, [exchange])
 
   /* Is this page still the daemon's? Only the client's refusals say:
-     device-unpaired forgets the device; a build skew reloads the page once;
+     device-unpaired forgets the device; a build skew reloads the page once,
+     then stands on the outdated screen;
      an outdated proof keeps the device and stops on the outdated screen.
      A connecting or otherwise unavailable client keeps its credential so
      the ordinary retry ladder can heal it. */
@@ -178,14 +180,14 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
   useEffect(() => {
     if (clientState === undefined || clientState.status !== "unavailable") return
     if (clientState.issue.code === SESSION_PROOF_OUTDATED_CODE) {
-      setState((current) => current.phase === "paired" ? { phase: "outdated", device: current.device } : current)
+      setState((current) => current.phase === "paired" ? { phase: "outdated", device: current.device, sentence: OUTDATED_SENTENCE } : current)
     } else if (clientState.issue.code === DEVICE_UNPAIRED_CODE) {
       unpair(exchangeRefusal.current ?? UNPAIRED_SENTENCE)
     } else if (clientState.issue.code === "daemon-build-skew") {
       const { reload, skewStore } = portsRef.current
-      if (reload !== undefined && skewStore !== undefined && shouldReloadForSkew(skewStore, clientState.issue.message)) {
-        reload()
-      }
+      const sentence = clientState.issue.message
+      if (reload !== undefined && skewStore !== undefined && shouldReloadForSkew(skewStore, sentence)) reload()
+      else setState((current) => current.phase === "paired" ? { phase: "outdated", device: current.device, sentence } : current)
     }
   }, [clientState, unpair])
 
