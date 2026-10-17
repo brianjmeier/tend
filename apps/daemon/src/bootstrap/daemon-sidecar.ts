@@ -814,7 +814,7 @@ const boot = bootDaemonWithRollback({
     const server = await startDaemonServer({
       randomId: () => crypto.randomUUID(),
       clock: { now: () => performance.now(), ...realTimers },
-      attachmentBackend: createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds), launchEnvironment }),
+      attachmentBackend: createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds), randomId: () => crypto.randomUUID(), launchEnvironment }),
       ...(machineGrants === undefined ? {} : { machineGrants }),
       ...(machineId !== "local" || gateway === undefined ? {} : { relayOwnerProof: () => gateway.relayOwnerProof() }),
       machineSealBinding: () => {

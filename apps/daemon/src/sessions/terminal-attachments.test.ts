@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { createTerminalAttachments, type AttachmentBackend } from "./terminal-attachments"
+import { createTerminalAttachments, endMarkerOf, outputBeforeMarker, type AttachmentBackend } from "./terminal-attachments"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { Timers } from "../runtime/timers"
@@ -302,3 +302,19 @@ for (const trigger of ["abort", "backpressure", "end", "abort with throwing diag
     }
   })
 }
+
+test("a session leader's end marker is cut from the output wherever chunks split it, and nothing after it is passed on", () => {
+  const marker = endMarkerOf("nonce-1")
+  const bytes = (text: string) => new TextEncoder().encode(text)
+  const text = (data: Uint8Array) => new TextDecoder().decode(data)
+  const whole = `last words\r\n${marker}typed after`
+  for (let split = 0; split <= whole.length; split++) {
+    const scan = outputBeforeMarker(marker)
+    const first = scan(bytes(whole.slice(0, split)))
+    const second = first.ended ? { data: new Uint8Array(0), ended: true } : scan(bytes(whole.slice(split)))
+    expect([text(first.data) + text(second.data), second.ended]).toEqual(["last words\r\n", true])
+  }
+  const scan = outputBeforeMarker(marker)
+  expect(text(scan(bytes("\x1b]tend-attachment-ended;nonce-2\x07")).data)).toBe("\x1b]tend-attachment-ended;nonce-2\x07")
+  expect([text(scan(bytes("\x1b]tend")).data), text(scan(bytes(" not a marker")).data)]).toEqual(["", "\x1b]tend not a marker"])
+})

@@ -6,34 +6,36 @@ import { launchEnvironmentOf } from "../runtime/launch-environment"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { testIds } from "../test-support/ids"
 
 const TEST_LAUNCH_ENVIRONMENT = launchEnvironmentOf({ PATH: "/usr/bin:/bin" })
-const realPty = createAttachmentPty({ sleep: testClock({ startsAt: 0 }).wait, launchEnvironment: TEST_LAUNCH_ENVIRONMENT })
+const realPty = createAttachmentPty({ sleep: testClock({ startsAt: 0 }).wait, randomId: testIds(0), launchEnvironment: TEST_LAUNCH_ENVIRONMENT })
+const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
 
-test("an attachment runs on the launch environment, beneath its own TERM and its command's environment", async () => {
+test("a command that prints and exits at once ends its attachment with all its output, while the terminal's session leader still holds the terminal", async () => {
   if (typeof Bun.Terminal !== "function") return
-  const ended = Promise.withResolvers<void>()
-  const printed = Promise.withResolvers<void>()
+  const ended = Promise.withResolvers<boolean>()
   let output = ""
   const launchEnvironment = launchEnvironmentOf({ PATH: "/launch/bin:/usr/bin:/bin", TERM: "dumb", LAUNCH_ONLY: "kept", AUTHORED: "launch" })
-  const attachment = createAttachmentPty({ sleep: testClock({ startsAt: 0 }).wait, launchEnvironment })({
-    command: { argv: ["/bin/sh", "-c", `printf '%s|%s|%s|%s\\n' "$PATH" "$TERM" "$LAUNCH_ONLY" "$AUTHORED"; read held`], env: { AUTHORED: "command" } },
+  const attachment = createAttachmentPty({ sleep: testClock({ startsAt: 0 }).wait, randomId: testIds(0), launchEnvironment })({
+    command: { argv: ["/bin/sh", "-c", `printf '%s|%s|%s|%s|%s|%s\\n' "$PATH" "$TERM" "$LAUNCH_ONLY" "$AUTHORED" "$$" "$PPID"`], env: { AUTHORED: "command" } },
     rows: 24, cols: 80,
-    data: bytes => {
-      output += new TextDecoder().decode(bytes)
-      if (output.includes("\n")) printed.resolve()
-    },
-    end: () => ended.resolve(),
+    data: bytes => { output += new TextDecoder().decode(bytes) },
+    end: () => ended.resolve(alive(Number(output.trim().split("|").at(-1)))),
   })
   try {
-    await printed.promise
-    expect(output).toContain("/launch/bin:/usr/bin:/bin|xterm-256color|kept|command")
+    const leaderHeld = await ended.promise
+    const [path, term, launchOnly, authored, pid, leader] = output.trim().split("|")
+    expect([path, term, launchOnly, authored]).toEqual(["/launch/bin:/usr/bin:/bin", "xterm-256color", "kept", "command"])
+    expect(output).not.toContain("tend-attachment-ended")
+    expect(leader).not.toBe(pid)
+    expect(leaderHeld).toBe(true)
     await attachment.stop()
-    await ended.promise
+    expect(alive(Number(leader))).toBe(false)
   } finally { await attachment.stop() }
 })
 
-test("a real attachment owns its foreground terminal and receives SIGWINCH with the resized dimensions", async () => {
+test("a real attachment's command runs in its terminal's foreground group beneath a separate session leader and receives SIGWINCH with the resized dimensions", async () => {
   if (typeof Bun.Terminal !== "function") return
   type Observation = { kind: string; pid: number; group: number; session: number; foreground: number; rows: number; cols: number; value?: string }
   const events = {
@@ -105,8 +107,10 @@ test("a real attachment owns its foreground terminal and receives SIGWINCH with 
     const resized = await events.winch.promise
     expect([resized.rows, resized.cols]).toEqual([30, 100])
     expect(ready.pid).toBeGreaterThan(0)
-    expect([ready.group, ready.session, ready.foreground]).toEqual([ready.pid, ready.pid, ready.pid])
-    expect([resized.pid, resized.group, resized.session, resized.foreground]).toEqual([ready.pid, ready.pid, ready.pid, ready.pid])
+    expect(ready.foreground).toBe(ready.group)
+    expect(ready.session).toBe(ready.group)
+    expect(ready.session).not.toBe(ready.pid)
+    expect([resized.pid, resized.group, resized.session, resized.foreground]).toEqual([ready.pid, ready.group, ready.session, ready.foreground])
     const nonce = crypto.randomUUID()
     attachment.write(new TextEncoder().encode(`${nonce}\n`))
     const echoed = await events.echo.promise
@@ -160,14 +164,14 @@ test("the shipped runtime carries real PTY input, output and resize; older Bun r
   } finally { await host.stop(); await runtime.dispose() }
 })
 
-test("a real child ignoring TERM is killed after five seconds and reaped before stop resolves", async () => {
+test("a real child ignoring TERM is killed with its session leader after five seconds, and stop waits for the leader to be reaped", async () => {
   if (typeof Bun.Terminal !== "function") return
   const directory = await mkdtemp(join(tmpdir(), "tend-attachment-term-"))
   const marker = join(directory, "term-observed")
   const ready = Promise.withResolvers<number>()
   let output = ""
   const clock = testClock({ startsAt: 0 })
-  const process = createAttachmentPty({ sleep: clock.wait, launchEnvironment: TEST_LAUNCH_ENVIRONMENT })({
+  const process = createAttachmentPty({ sleep: clock.wait, randomId: testIds(0), launchEnvironment: TEST_LAUNCH_ENVIRONMENT })({
     command: { argv: [globalThis.process.execPath, "-e", `
       import { writeFileSync } from "node:fs";
       process.on("SIGTERM", () => writeFileSync(process.env.TEND_TERM_MARKER, "TERM"));
@@ -197,7 +201,7 @@ test("a real child ignoring TERM is killed after five seconds and reaped before 
     await clock.advance(1)
     await stopping
     expect(await readFile(marker, "utf8")).toBe("TERM")
-    expect(() => globalThis.process.kill(pid, 0)).toThrow()
+    while (alive(pid)) await new Promise(resolve => setImmediate(resolve))
   } finally {
     const cleanup = process.stop()
     await clock.advance(5_000)

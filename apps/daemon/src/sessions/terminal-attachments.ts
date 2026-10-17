@@ -25,18 +25,82 @@ export type AttachmentBackend = (options: {
   end(): void
 }) => AttachmentProcess
 
+const SESSION_LEADER = [
+  "trap : HUP INT QUIT TERM TSTP",
+  "ended=$1",
+  "shift",
+  "\"$@\"",
+  "status=$?",
+  "trap '' HUP INT QUIT TERM TSTP",
+  "printf '%s' \"$ended\"",
+  "while read -r _; do :; done",
+  "exit \"$status\"",
+].join("\n")
+
+export const endMarkerOf = (nonce: string): string => `\x1b]tend-attachment-ended;${nonce}\x07`
+
+export const outputBeforeMarker = (text: string) => {
+  const marker = new TextEncoder().encode(text)
+  let held = new Uint8Array(0)
+  const startsAt = (bytes: Uint8Array, at: number) => {
+    for (let index = 0; index < marker.length && at + index < bytes.length; index++) {
+      if (bytes[at + index] !== marker[index]) return false
+    }
+    return true
+  }
+  return (chunk: Uint8Array): { data: Uint8Array; ended: boolean } => {
+    const bytes = new Uint8Array(held.length + chunk.length)
+    bytes.set(held)
+    bytes.set(chunk, held.length)
+    for (let at = 0; at < bytes.length; at++) {
+      if (!startsAt(bytes, at)) continue
+      if (at + marker.length <= bytes.length) {
+        held = new Uint8Array(0)
+        return { data: bytes.subarray(0, at), ended: true }
+      }
+      held = bytes.slice(at)
+      return { data: bytes.subarray(0, at), ended: false }
+    }
+    held = new Uint8Array(0)
+    return { data: bytes, ended: false }
+  }
+}
+
 export const createAttachmentPty = (options: {
   readonly sleep: (milliseconds: number) => Promise<void>
+  readonly randomId: () => string
   readonly launchEnvironment: LaunchEnvironment
 }): AttachmentBackend => ({ command, rows, cols, data, end }) => {
   if (typeof Bun.Terminal !== "function") {
     throw new Error("Remote terminal attachment requires Bun 1.3.5 or newer on the daemon.")
   }
-  const process = Bun.spawn(command.argv, {
-    terminal: { rows, cols, data: (_terminal, bytes) => data(bytes), exit: end },
+  const marker = endMarkerOf(options.randomId())
+  const scan = outputBeforeMarker(marker)
+  let ended = false
+  const finish = () => {
+    if (ended) return
+    ended = true
+    end()
+  }
+  const process = Bun.spawn(["/bin/sh", "-c", SESSION_LEADER, "tend-attachment", marker, ...command.argv], {
+    terminal: {
+      rows, cols,
+      data: (terminal, bytes) => {
+        if (ended) return
+        const scanned = scan(bytes)
+        if (scanned.data.length > 0) data(scanned.data)
+        if (!scanned.ended) return
+        terminal.close()
+        finish()
+      },
+      exit: finish,
+    },
     env: { ...options.launchEnvironment.variables(), TERM: "xterm-256color", ...command.env },
   })
   const terminal = process.terminal!
+  const signalGroup = (signal: "SIGTERM" | "SIGKILL") => {
+    try { globalThis.process.kill(-process.pid, signal) } catch { process.kill(signal) }
+  }
   let stopping: Promise<void> | undefined
   return {
     write: bytes => {
@@ -49,7 +113,7 @@ export const createAttachmentPty = (options: {
     stop: () => stopping ??= (async () => {
       terminal.close()
       if (process.exitCode !== null) return
-      await stopByLadder((signal) => process.kill(signal), process.exited, {
+      await stopByLadder(signalGroup, process.exited, {
         ladder: [{ signal: "SIGTERM", graceMs: DEADLINE_MS }, { signal: "SIGKILL", graceMs: Infinity }],
         sleep: options.sleep,
       })
