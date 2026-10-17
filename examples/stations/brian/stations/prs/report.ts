@@ -17,7 +17,7 @@ export const reportInput = {
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
 	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"], optional: true, description: "Required for reviewed, and for a question with an `approve` or `request-changes` option: the verdict you lean to." },
 	findings: { type: "array", items: "string", optional: true, description: "One line per finding; [] when none. Reviewed only." },
-	simplification: { type: "string", optional: true, description: "Required for a self-review: what Claude Code simplified, what the reviewer kept or discarded, or that usage ran out and the pass was skipped. Delivered to the author." },
+	simplification: { type: "string", optional: true, description: "Required for a self-review: what the simplify sub-Worker changed, what the reviewer kept or discarded, the leanness candidates it took or left and why, or why the pass did not run. Delivered to the author." },
 	land: { type: "boolean", optional: true, description: "Reviewed only: true lands it — a review of someone else's PR is posted as filed; a self-review of a draft marks it ready and posts nothing. False holds it as a draft on the desk. Required for reviewed." },
 	why: { type: "string", optional: true, description: "One specific sentence on why the work landed or held — the fact, not the category. Required for pushed, ready and reviewed." },
 	heldFor: { type: "array", items: { type: "string", enum: HELD_FOR_NAMES }, optional: true, description: "The landing criteria the hold is for, one or more. Required for ready, and for reviewed with land false." },

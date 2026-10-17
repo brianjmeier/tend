@@ -277,17 +277,19 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     babysitter's, never the last round's (archived as the next one starts; a
     retry within a round wakes the same one); the route is the `selfReview`
     setting, the brief `selfReviewBrief` with the last round's findings. The reviewer commits its
-    work and checks that its clone is clean — the PRs action refuses a dirty
-    checkout and serves only PRs-owned isolated reviewers, not an authoring
-    Worker handed over from Workers — then invokes `actions.prs.claudeCode`
-    for one `/simplify` pass over the PR's changed files. The action currently
-    returns `skipped` before starting Claude because Team usage has not been
-    explicitly enabled for this station. When enabled after the active billing
-    route is verified, Claude Code receives file editing tools only, with
-    `.git` writes denied; the reviewer inspects the diff, keeps or discards
-    changes, tests, commits what remains and pushes without force. A Team
-    usage-limit refusal also skips simplification. The review summary tells
-    the author which simplifications stayed, were discarded, or were skipped.
+    work, checks that its clone is clean and pushes without force, then
+    delegates the simplification to a background sub-Worker with
+    `actions.prs.delegate`: Claude Code on the Claude Opus model
+    `actions.prs.models` lists, in an isolated clone of the PR's head branch.
+    The sub-Worker runs `/simplify` over the PR's changed files (the remote
+    PR files and the reviewer's local commits), then the `leanness-review`
+    skill over the same files, and commits without pushing; its report names
+    that commit, its checkout and the leanness candidates. The reviewer
+    fetches the commit, keeps or discards each change and takes or leaves
+    each candidate, tests, commits what remains and pushes without force.
+    The review's `simplification` tells the author what stayed, what was
+    discarded, which candidates were taken or left and why, or why the pass
+    did not run.
     Only its `land: true` at the freshly point-read current head marks a draft
     ready and turns auto-merge on (no review posted); a second read after
     undrafting returns it to draft if the head moved meanwhile, and auto-merge

@@ -5,7 +5,6 @@ import { type ActionProps, type InferActionInput, type Tend } from "tend";
 
 import { callerOf, handOf, speakerOf } from "./lib/caller";
 import type { Speaker } from "./lib/lanes/lane";
-import { createClaudeCodeAction } from "./lib/claude-code-action";
 import { messageOf, quietly } from "./lib/errors";
 import { subWorkerActions } from "./lib/sub-worker-actions";
 import { boardActions } from "tend/kit";
@@ -95,7 +94,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, runnerFor: profile.execution.commands });
 	const { delegation, roster, stateRoot, cloneNamespace, cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, now, ...seams });
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
-	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true, runnerFor: profile.execution.commands, environment });
 	const stationId = profile.state.stationId("prs");
 	const backlogStationId = profile.state.stationId("backlog");
 	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
@@ -266,18 +264,15 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		},
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {
-				await claudeCode.stop(event.session.id, ctx.sessions.find((session) => session.id === event.session.id));
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
 				await quietly(putClonesBack(databaseWrites, event.session.id));
 				return delegation.remove(tend, event, ctx);
 			},
 			restore: async (tend, session) => {
 				await delegation.restore(tend, session);
-				claudeCode.resume(session.id);
 			},
 		},
 		actions: titled(PRS_TITLES, PRS_EFFECTS, lead.policed({
-			claudeCode: claudeCode.action,
 			...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation),
 			fix: {
 				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",
