@@ -149,7 +149,10 @@ long gone. Both now keep a bounded history.
   it, and the record format is unchanged, so an older build still reads it.
   The journal moves its call files aside, writes the history, then removes the
   moved files; opening over an interrupted compaction finishes it when the
-  history names the newest moved call and moves the files back otherwise. An
+  history names the newest moved call and moves the files back otherwise,
+  unless an older build has since made calls of its own: then it folds the
+  moved files into the history. A running call reserves its longest finished
+  size in the history, so finishing it never grows the history past 8 MiB. An
   older build ignores the history file and reads the calls made since; its
   grant store may then drop a grant only a folded call names, so a folded call
   whose grant is gone stays in the history but leaves its issuer's page.

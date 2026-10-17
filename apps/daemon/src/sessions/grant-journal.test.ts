@@ -1,6 +1,7 @@
 import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
-import { lstat, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
+import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -432,4 +433,50 @@ test("a folded call whose grant is gone opens and leaves only its issuer's page,
   const strict = await openGrantJournal({ path, id: () => `strict-${++n}`, compactAt: Number.MAX_SAFE_INTEGER })
   expect(() => strict.indexIssuers((grantId) => (grantId === "w-recent" ? undefined : issuerOf(grantId))))
     .toThrow("references a missing grant: w-recent")
+})
+
+test("a running call folded into a full history still finishes with the longest answer, and the journal reopens", async () => {
+  const path = await setup()
+  let n = 0
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, compactAt: 921 })
+  const running = await journal.admit(admission({ running: true }))
+  for (let index = 0; index < 400; index += 1) await journal.admit(admission({ index, pad: "y".repeat(2_000) }), "refused")
+  for (let index = 0; index < 520; index += 1) await journal.admit(admission({ index, pad: "x".repeat(15_000) }), "refused")
+  expect(existsSync(`${path}.calls`)).toBe(false)
+  const answer = "\u0000".repeat(2_000)
+
+  await journal.finish(running.id, "succeeded", answer)
+
+  expect((await lstat(`${path}.history`)).size).toBeLessThanOrEqual(8 * 1024 * 1024)
+  const reopened = await openGrantJournal({ path, id: () => `later-${++n}`, compactAt: 921 })
+  expect((await reopened.list())[0]).toMatchObject({ id: running.id, outcome: "succeeded", answer })
+})
+
+test("a compaction cut off before its history, then calls made by an older build, opens to every call", async () => {
+  const path = await setup()
+  let n = 0
+  let isCrashing = true
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, compactAt: 10, write: async (target, text, mode) => {
+    if (isCrashing && target.endsWith(".history")) {
+      isCrashing = false
+      throw new OwnerFileCommitUncertainError(target, new Error("power lost"))
+    }
+    await writeOwnerFile(target, text, mode)
+  } })
+  for (let index = 0; index < 9; index += 1) {
+    const call = await journal.admit(admission({ index }))
+    await journal.finish(call.id, "succeeded", `answer ${index}`)
+  }
+  const before = await journal.list()
+  await expect(journal.admit(admission({ index: 9 }))).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
+  const older = { ...admission({ index: "older" }), id: "older-1", outcome: "succeeded" as const }
+  await mkdir(`${path}.calls`, { mode: 0o700 })
+  await writeOwnerFile(join(`${path}.calls`, `${"0".repeat(16)}-${createHash("sha256").update(older.id).digest("hex")}.json`), JSON.stringify(older), 0o600)
+
+  const reopened = await openGrantJournal({ path, id: () => `call-${++n}`, compactAt: Number.MAX_SAFE_INTEGER })
+
+  const expected = [...before, { ...admission({ index: 9 }), id: "call-10", outcome: "unknown" as const, answer: null }, { ...older, answer: null }]
+  expect(await reopened.list()).toEqual(expected)
+  expect(existsSync(`${path}.calls.compacting`)).toBe(false)
+  expect(await (await openGrantJournal({ path, id: () => `again-${++n}`, compactAt: Number.MAX_SAFE_INTEGER })).list()).toEqual(expected)
 })
