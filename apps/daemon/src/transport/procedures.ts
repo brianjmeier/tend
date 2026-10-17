@@ -4,6 +4,7 @@ import type { Procedure, ProcedureCaller, ProcedureExecutionContext } from "./da
 import { ProcedureInfrastructureFailure, objectProcedure } from "./daemon-server"
 import { StationLoadPendingError } from "../stations/station-load"
 import { decodePageShots } from "../boards/page-captures"
+import { boardHolderIn, type BoardHolder } from "../../../../packages/boards/src/board-holder"
 import { decodeShippedStationHistory } from "../stations/station-change-log"
 import { decodePublicationProvision } from "../machines/remote-source-publication-protocol"
 import { STATION_ACTIONS_PROCEDURE } from "../machines/remote-action-listings"
@@ -295,6 +296,12 @@ const expectOnly = (
 }
 
 const refuseProcedure = (detail: string): never => speakably(`${detail}.`)
+
+const captureHolderOf = (body: Record<string, unknown>, procedure: string): BoardHolder => {
+  const holder = boardHolderIn({ session: body.session, station: body.station })
+  if (holder === undefined) speakably(`${procedure} names the board's holder by exactly one of "session" or "station".`)
+  return holder
+}
 
 const nullOr = <T>(value: unknown, decode: (value: unknown) => T): T | null =>
   value === null ? null : decode(value)
@@ -1101,13 +1108,12 @@ export const buildProcedures = (options: {
     "boards.capture.listen": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "boards.capture.listen", ["session", "station", "board"])
-      const holder = Object.hasOwn(body, "station") ? { station: expectString(body.station, "station") } : { session: expectString(body.session, "session") }
-      return { ask: await options.sessions.captures.listen(holder, expectString(body.board, "board"), execution?.signal) }
+      return { ask: await options.sessions.captures.listen(captureHolderOf(body, "boards.capture.listen"), expectString(body.board, "board"), execution?.signal) }
     },
     "boards.capture.answer": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "boards.capture.answer", ["session", "station", "ask", "pages"])
-      options.sessions.captures.answer(expectString(body.ask, "ask"), decodePageShots(body.pages))
+      options.sessions.captures.answer(captureHolderOf(body, "boards.capture.answer"), expectString(body.ask, "ask"), decodePageShots(body.pages))
       return {}
     },
     "sessions.desk": async (input, execution) => {

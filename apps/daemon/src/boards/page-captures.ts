@@ -1,6 +1,7 @@
 import { holderKey, type BoardHolder } from "../../../../packages/boards/src/board-holder"
-import type { PageCaptureAsk, PageCaptureShot } from "../../../../packages/protocol/src/page-capture-wire"
+import type { PageCaptureAsk, PageCaptureShotAt } from "../../../../packages/protocol/src/page-capture-wire"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { createLivenessLedger } from "../runtime/liveness"
 import type { OwnerClock } from "../runtime/timers"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -9,20 +10,25 @@ export const PAGE_CAPTURE_LISTEN_MS = 20_000
 export const PAGE_CAPTURE_ANSWER_MS = 4_000
 export const PAGE_CAPTURE_GRACE_MS = 2_000
 
-export type PageCapture = PageCaptureShot
-
 export type PageCaptures = {
   readonly listen: (holder: BoardHolder, board: string, signal: AbortSignal | undefined) => Promise<PageCaptureAsk | null>
-  readonly answer: (ask: string, shots: Readonly<Record<string, PageCapture>>) => void
-  readonly capture: (holder: BoardHolder, board: string, pages: readonly string[]) => Promise<ReadonlyMap<string, PageCapture>>
+  readonly answer: (holder: BoardHolder, ask: string, shots: Readonly<Record<string, PageCaptureShotAt>>) => void
+  readonly capture: (holder: BoardHolder, board: string, revision: number, pages: readonly string[]) => Promise<ReadonlyMap<string, PageCaptureShotAt>>
   readonly stop: () => Promise<void>
 }
 
-type Listener = { readonly key: string; readonly settle: (ask: PageCaptureAsk | null) => void }
+type ListenEnd = { readonly kind: "asked"; readonly ask: PageCaptureAsk } | { readonly kind: "timed out" } | { readonly kind: "left" }
 
-type Asked = { readonly ask: string; readonly key: string; readonly pages: readonly string[]; delivered: boolean; readonly settle: (shots: ReadonlyMap<string, PageCapture>) => void }
+type Listener = { readonly key: string; readonly end: (how: ListenEnd) => void }
 
-const NOTHING: ReadonlyMap<string, PageCapture> = new Map()
+type Asked = {
+  readonly ask: PageCaptureAsk
+  readonly key: string
+  readonly holder: string
+  readonly shots: Map<string, PageCaptureShotAt>
+  awaiting: number
+  readonly settle: () => void
+}
 
 export const createPageCaptures = (options: {
   readonly scope: DaemonScope
@@ -35,81 +41,79 @@ export const createPageCaptures = (options: {
   const { clock } = options
   const listeners = new Set<Listener>()
   const asked = new Map<string, Asked>()
-  const lastHeard = new Map<string, number>()
+  const heard = createLivenessLedger<string>({ ttlMs: options.graceMs, reaping: { kind: "caller" } })
   const scope = options.scope.child(() => {
-    for (const listener of [...listeners]) listener.settle(null)
-    for (const entry of [...asked.values()]) entry.settle(NOTHING)
+    for (const listener of [...listeners]) listener.end({ kind: "left" })
+    for (const entry of [...asked.values()]) entry.settle()
+    heard.clear()
   })
   const keyOf = (holder: BoardHolder, board: string) => `${holderKey(holder)}\0${board}`
   const heardLately = (key: string): boolean => {
-    const at = lastHeard.get(key)
-    if (at === undefined) return false
-    if (at + options.graceMs >= clock.now()) return true
-    lastHeard.delete(key)
-    return false
+    heard.expire(clock.now())
+    return heard.has(key)
+  }
+  const deliver = (entry: Asked, listener: Listener) => {
+    entry.awaiting += 1
+    listener.end({ kind: "asked", ask: entry.ask })
   }
 
   const listen: PageCaptures["listen"] = (holder, board, signal) => {
     const key = keyOf(holder, board)
     if (!scope.accepting) return Promise.resolve(null)
-    const queued = [...asked.values()].find((entry) => entry.key === key && !entry.delivered)
-    if (queued !== undefined) {
-      queued.delivered = true
-      lastHeard.set(key, clock.now())
-      return Promise.resolve({ ask: queued.ask, pages: queued.pages })
-    }
-    const heard = Promise.withResolvers<PageCaptureAsk | null>()
-    const onAbort = () => listener.settle(null)
-    const timer = clock.setTimeout(() => listener.settle(null), options.listenMs)
+    const heardOf = Promise.withResolvers<PageCaptureAsk | null>()
+    const onAbort = () => listener.end({ kind: "left" })
+    const timer = clock.setTimeout(() => listener.end({ kind: "timed out" }), options.listenMs)
     const listener: Listener = {
       key,
-      settle: (ask) => {
+      end: (how) => {
         if (!listeners.delete(listener)) return
         clock.clearTimeout(timer)
         signal?.removeEventListener("abort", onAbort)
-        lastHeard.set(key, clock.now())
-        heard.resolve(ask)
+        if (how.kind !== "left") heard.heard(key, undefined, clock.now())
+        heardOf.resolve(how.kind === "asked" ? how.ask : null)
       },
     }
     listeners.add(listener)
     signal?.addEventListener("abort", onAbort, { once: true })
     if (signal?.aborted === true) onAbort()
-    return heard.promise
+    const queued = [...asked.values()].find((entry) => entry.key === key && entry.awaiting === 0)
+    if (queued !== undefined && listeners.has(listener)) deliver(queued, listener)
+    return heardOf.promise
   }
 
-  const capture: PageCaptures["capture"] = (holder, board, pages) => {
+  const capture: PageCaptures["capture"] = (holder, board, revision, pages) => {
     const key = keyOf(holder, board)
-    const listener = [...listeners].find((held) => held.key === key)
-    if (!scope.accepting || pages.length === 0 || (listener === undefined && !heardLately(key))) return Promise.resolve(NOTHING)
-    const answered = Promise.withResolvers<ReadonlyMap<string, PageCapture>>()
-    const ask = options.mintId()
-    const timer = clock.setTimeout(() => entry.settle(NOTHING), options.answerMs)
+    const held = [...listeners].filter((listener) => listener.key === key)
+    if (!scope.accepting || pages.length === 0 || (held.length === 0 && !heardLately(key))) return Promise.resolve(new Map())
+    const answered = Promise.withResolvers<ReadonlyMap<string, PageCaptureShotAt>>()
+    const id = options.mintId()
+    const timer = clock.setTimeout(() => entry.settle(), options.answerMs)
     const entry: Asked = {
-      ask,
+      ask: { ask: id, revision, pages },
       key,
-      pages,
-      delivered: false,
-      settle: (shots) => {
-        if (!asked.delete(ask)) return
+      holder: holderKey(holder),
+      shots: new Map(),
+      awaiting: 0,
+      settle: () => {
+        if (!asked.delete(id)) return
         clock.clearTimeout(timer)
-        answered.resolve(shots)
+        answered.resolve(entry.shots)
       },
     }
-    asked.set(ask, entry)
-    if (listener !== undefined) {
-      entry.delivered = true
-      listener.settle({ ask, pages })
-    }
+    asked.set(id, entry)
+    for (const listener of held) deliver(entry, listener)
     return answered.promise
   }
 
-  const answer: PageCaptures["answer"] = (ask, shots) => {
+  const answer: PageCaptures["answer"] = (holder, ask, shots) => {
     const entry = asked.get(ask)
-    if (entry === undefined) return
-    entry.settle(new Map(entry.pages.flatMap((page) => {
+    if (entry === undefined || entry.holder !== holderKey(holder)) return
+    for (const page of entry.ask.pages) {
       const shot = Object.hasOwn(shots, page) ? shots[page] : undefined
-      return shot === undefined ? [] : [[page, shot] as const]
-    })))
+      if (shot !== undefined && shot.revision === entry.ask.revision && !entry.shots.has(page)) entry.shots.set(page, shot)
+    }
+    entry.awaiting -= 1
+    if (entry.awaiting <= 0 || entry.shots.size === entry.ask.pages.length) entry.settle()
   }
 
   return { listen, answer, capture, stop: () => scope.close() }
@@ -123,12 +127,17 @@ const sideOf = (value: unknown, what: string): number => {
   return value
 }
 
-export const decodePageShots = (value: unknown): Record<string, PageCapture> => {
+const revisionOf = (value: unknown): number => {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) speakably("A page capture's revision is the board revision the app showed, a whole number from 0.")
+  return value
+}
+
+export const decodePageShots = (value: unknown): Record<string, PageCaptureShotAt> => {
   if (!isRecord(value)) speakably("boards.capture.answer takes its pages as an object of page ids.")
-  const shots: Record<string, PageCapture> = {}
+  const shots: Record<string, PageCaptureShotAt> = {}
   for (const [page, shot] of Object.entries(value)) {
     if (!isRecord(shot) || typeof shot.png !== "string" || !BASE64.test(shot.png)) speakably(`The capture of page "${page}" is not a base64 PNG.`)
-    shots[page] = { png: shot.png, width: sideOf(shot.width, "width"), height: sideOf(shot.height, "height") }
+    shots[page] = { png: shot.png, width: sideOf(shot.width, "width"), height: sideOf(shot.height, "height"), revision: revisionOf(shot.revision) }
   }
   return shots
 }

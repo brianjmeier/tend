@@ -1894,6 +1894,7 @@ export function BoardCanvas({
     captures: client.boardCaptures,
     holder: address,
     board: "session" in address && address.session === "" ? undefined : activeId,
+    revision: stored?.revision,
     rectOf: (page) => {
       const layer = cameraLayer.current?.querySelector<HTMLElement>(`[data-page-frame="${CSS.escape(page)}"]`) ?? null
       const room = surface.current?.getBoundingClientRect()

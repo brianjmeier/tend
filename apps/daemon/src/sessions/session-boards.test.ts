@@ -1395,16 +1395,16 @@ describe("board.read", () => {
     const { writer } = await world()
     const asked: unknown[] = []
     const png = (await boardToImage({ revision: 1, shapes: [] }, pageTextFaces)).data
-    const boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting(), capturePages: async (holder, board, pages) => {
-      asked.push({ holder, board, pages })
-      return new Map([["doc", { png, width: 64, height: 64 }]])
+    const boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting(), capturePages: async (holder, board, revision, pages) => {
+      asked.push({ holder, board, revision, pages })
+      return new Map([["doc", { png, width: 64, height: 64, revision }]])
     } })
     await boards.patch({ board: "plan", create: true, ops: [
       { op: "add", shape: { id: "doc", kind: "html", x: 0, y: 0, w: 400, h: 200, html: "<h1>Shown</h1>" } },
       { op: "add", shape: { id: "notes", kind: "html", x: 500, y: 0, w: 400, h: 200, html: "<p>Text</p>" } },
     ] }, own)
     const image = await boards.read({ board: "plan", as: "image" }, own)
-    expect(asked).toEqual([{ holder: { session: "sess-plan" }, board: "plan", pages: ["doc", "notes"] }])
+    expect(asked).toEqual([{ holder: { session: "sess-plan" }, board: "plan", revision: 1, pages: ["doc", "notes"] }])
     expect("pages" in image ? image.pages : undefined).toEqual({ doc: "captured", notes: "text" })
     await writer.close()
   })

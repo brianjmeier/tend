@@ -1192,14 +1192,14 @@ export const createSessionBoards = (options: {
       }
       assertMayLook(boardId)
       if (asImage) {
-        const shots = await options.capturePages(owner, boardId, board.shapes.flatMap((shape) => (shape.kind === "html" ? [shape.id] : [])))
-        const pages: Record<string, PageFace["kind"]> = {}
-        const image = await boardToImage(board, (page) => {
+        const htmlPages = board.shapes.flatMap((shape) => (shape.kind === "html" ? [shape] : []))
+        const shots = await options.capturePages(owner, boardId, board.revision, htmlPages.map((page) => page.id))
+        const faces = new Map(htmlPages.map((page): [string, PageFace] => {
           const shot = shots.get(page.id)
-          const face: PageFace = shot === undefined ? pageTextFaces(page) : { kind: "captured", ...shot }
-          pages[page.id] = face.kind
-          return face
-        })
+          return [page.id, shot === undefined ? pageTextFaces(page) : { kind: "captured", png: shot.png, width: shot.width, height: shot.height }]
+        }))
+        const image = await boardToImage(board, (page) => faces.get(page.id)!)
+        const pages = Object.fromEntries([...faces].map(([id, face]) => [id, face.kind]))
         return { board: boardId, revision: board.revision, ...image, pages }
       }
       return { boards: { [boardId]: pageOf(board, since) }, owner }

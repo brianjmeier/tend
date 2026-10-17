@@ -710,7 +710,7 @@ describe("an HTML page on the board (D4)", () => {
   test("asked by the daemon for its look, the board captures a page shown whole on its sheet at its place on screen, and answers without a page cut by the sheet's edge", async () => {
     const taken: unknown[] = []
     installPageCapturePort({ capture: async (rect) => { taken.push(rect); return { png: "iVBORw0KGgo=", width: 600, height: 400 } } })
-    const asks: ((ask: { ask: string; pages: string[] } | null) => void)[] = []
+    const asks: ((ask: { ask: string; revision: number; pages: string[] } | null) => void)[] = []
     const answers: unknown[] = []
     const boardCaptures: TendBoardCapturesPort = {
       listen: (_input, signal) => new Promise((resolve) => { asks.push(resolve); signal.addEventListener("abort", () => resolve(null), { once: true }) }),
@@ -727,10 +727,10 @@ describe("an HTML page on the board (D4)", () => {
     view.container.querySelector<HTMLElement>('[data-page-frame="page"]')!.getBoundingClientRect = rect(400, 0, 600, 400)
     view.container.querySelector<HTMLElement>('[data-page-frame="wide"]')!.getBoundingClientRect = rect(1100, 0, 600, 400)
     await waitFor(() => expect(asks).toHaveLength(1))
-    await act(async () => { asks[0]!({ ask: "ask-1", pages: ["page", "wide"] }) })
+    await act(async () => { asks[0]!({ ask: "ask-1", revision: 3, pages: ["page", "wide"] }) })
     await waitFor(() => expect(answers).toHaveLength(1))
     expect(taken).toEqual([{ x: 400, y: 0, width: 600, height: 400 }])
-    expect(answers[0]).toEqual({ holder: { session: "sess-plan" }, ask: "ask-1", pages: { page: { png: "iVBORw0KGgo=", width: 600, height: 400 } } })
+    expect(answers[0]).toEqual({ holder: { session: "sess-plan" }, ask: "ask-1", pages: { page: { png: "iVBORw0KGgo=", width: 600, height: 400, revision: 3 } } })
     installPageCapturePort(undefined)
   })
 
