@@ -113,7 +113,8 @@ import { encodeMachineGrantAuthority, machineGrantAuthorityPath, type MachineGra
 import type { MachineEndpointIntent } from "./machine-endpoint-ledger"
 import { managedPhoneRecoveryReadCommand } from "./managed-phone-activation-recovery-ssh"
 import { decodeManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
-import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer, retirePreCutoverPhoneFilesCommand } from "./managed-phone-files"
+import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer, retirePreCutoverPhoneFilesCommand,
+  activationMarkerStandsCommand } from "./managed-phone-files"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
 import { openRemoteForcedUpdateHold, runtimeHoldFetch, type RemoteForcedUpdateHold } from "./remote-update-hold"
@@ -143,6 +144,13 @@ export type ManagedPersistentPhonePreparation = Readonly<{
   phoneState: "inert" | "existing"
 }>
 
+export type ManagedPhoneRecoveryPreparation = Readonly<{
+  service: RemoteUserServicePlan
+  activeIdentity: ActiveGenerationIdentity
+  desiredDescriptor: LinuxArtifactDescriptor
+  marker: "present" | "missing"
+}>
+
 type ManagedPersistentSnapshot = Omit<ManagedPersistentPhonePreparation, "phoneState"> & Readonly<{
   needsRecovery?: true
 }>
@@ -154,7 +162,7 @@ export type RemoteDaemonProvisioner = {
   deploying(): boolean
   /** Read-only fresh proof of the exact persistent service this owner deployed. */
   prepareManagedPhone(): Promise<ManagedPersistentPhonePreparation>
-  prepareManagedPhoneRecovery(): Promise<Omit<ManagedPersistentPhonePreparation, "phoneState">>
+  prepareManagedPhoneRecovery(): Promise<ManagedPhoneRecoveryPreparation>
   stop(): Promise<void>
 }
 
@@ -1036,6 +1044,7 @@ const CUTOVER_TIMEOUT_MS = (CUTOVER_REMOTE_LIMIT_S + CUTOVER_KILL_GRACE_S + 20) 
 const CUTOVER_EXIT_WAIT_TIMEOUT_MS = (CUTOVER_EXIT_WAIT_S + 20) * 1000
 
 const INERT_PHONE: StdoutShape = [{ literal: "managed-phone-inert-v1\n" }]
+const MARKER_STANDING: StdoutShape = [{ literal: "managed-phone-marker-standing-v1\n" }]
 const CURRENT_PHONE: StdoutShape = [{ literal: "managed-phone-current-v1\n" }]
 const retiredPhoneFiles = (stdout: string): boolean => printsShape(stdout, INERT_PHONE) || printsShape(stdout, CURRENT_PHONE)
 const EXISTING_PHONE_ROUTE: StdoutShape = [
@@ -1048,6 +1057,7 @@ type RemoteInvocation = Readonly<{ argv: readonly string[]; stdin: string }>
 
 type ManagedPhoneProof = Readonly<{
   files: RemoteInvocation
+  marker: readonly string[]
   retire: readonly string[]
   route: () => RemoteInvocation
 }>
@@ -1067,7 +1077,7 @@ const memoize = <T>(work: () => Promise<T>): (() => Promise<T>) => {
   return () => (running ??= work())
 }
 
-type CutoverStepName = "previous-build" | "move" | "promote" | "intent" | "unit" | "phone-retire" | "phone-files" | "phone-route" | "authority" | "start"
+type CutoverStepName = "previous-build" | "move" | "promote" | "intent" | "unit" | "phone-retire" | "phone-files" | "phone-marker" | "phone-route" | "authority" | "start"
 type NamedCutoverStep = Readonly<{ name: CutoverStepName; step: RemoteBatchStep }>
 type PersistentCutover = Readonly<{
   root: string
@@ -1969,7 +1979,9 @@ export const createRemoteDaemonProvisioner = (options: {
     }
     const retire = retirePreCutoverPhoneFilesCommand({ runtimePath: service.daemon.active.runtimePath,
       stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid })
-    return { files, retire, route }
+    const marker = activationMarkerStandsCommand({ runtimePath: service.daemon.active.runtimePath,
+      stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid })
+    return { files, marker, retire, route }
   }
   const phoneRetirementRefused = () =>
     unavailable(options.connection.id, "refused", new Error("The pre-cutover phone files could not be retired."))
@@ -2029,7 +2041,9 @@ export const createRemoteDaemonProvisioner = (options: {
         ...activation,
         required("phone-retire", proof.retire, undefined),
         { name: "phone-files", step: { argv: proof.files.argv, stdin: proof.files.stdin,
-          passes: { prints: INERT_PHONE }, whenRefused: route.kind === "planned" ? "continue" : "stop", runs: "always" } },
+          passes: { prints: INERT_PHONE }, whenRefused: "continue", runs: "always" } },
+        { name: "phone-marker", step: { argv: proof.marker, stdin: undefined,
+          passes: { prints: MARKER_STANDING }, whenRefused: route.kind === "planned" ? "continue" : "stop", runs: "after-a-refusal" } },
         ...(route.kind === "planned"
           ? [{ name: "phone-route" as const, step: { argv: route.invocation.argv, stdin: route.invocation.stdin,
               passes: { prints: EXISTING_PHONE_ROUTE }, whenRefused: "stop" as const, runs: "after-a-refusal" as const } }]
@@ -3262,7 +3276,7 @@ export const createRemoteDaemonProvisioner = (options: {
               if (cutover.phone.kind === "proof") {
                 const retired = answer.get("phone-retire")
                 if (retired?.verdict !== "passed" || !retiredPhoneFiles(retired.stdout)) throw phoneRetirementRefused()
-                if (answer.get("phone-files")?.verdict !== "passed") {
+                if (answer.get("phone-files")?.verdict !== "passed" && answer.get("phone-marker")?.verdict !== "passed") {
                   if (cutover.phone.route.kind === "refused") throw cutover.phone.route.error
                   if (answer.get("phone-route")?.verdict !== "passed") throw phoneRouteRefused()
                 }
@@ -3669,7 +3683,7 @@ export const createRemoteDaemonProvisioner = (options: {
     },
     prepareManagedPhoneRecovery: () => {
       if (!scope.accepting || deploying !== undefined || options.remoteRoot !== undefined) return Promise.reject(unavailable(options.connection.id, "refused"))
-      const completion = Promise.withResolvers<Omit<ManagedPersistentPhonePreparation, "phoneState">>()
+      const completion = Promise.withResolvers<ManagedPhoneRecoveryPreparation>()
       scope.runFork(Effect.uninterruptible(foreignPromise(async () => {
         try {
           await options.connection.ensureMaster(lifetimeAbort.signal)
@@ -3697,32 +3711,30 @@ export const createRemoteDaemonProvisioner = (options: {
             lostError: () => unavailable(options.connection.id), isCancellation: isStoppedCancellation,
             failureMessage: "Managed phone recovery proof failed.", operation: async lease => {
               const desired = await readDesiredArtifact()
-              const activeIdentity = { runtimeDigest: desired.descriptor.runtime.sha256, runtimeBytes: desired.descriptor.runtime.bytes,
-                bundleDigest: desired.descriptor.daemonBundle.sha256, bundleBytes: desired.descriptor.daemonBundle.bytes }
               const authority = await homeGrantAuthority()
               if (authority === undefined || await inspectGrantAuthority(service, authority, lease.runRemote) !== "matching") throw unavailable(options.connection.id, "refused")
               await proveRemoteUserServicePrerequisites(service, lease.runRemote)
               const custody = await observePersistentActiveCustody(service.daemon, remoteUid, lease.runRemote)
-              if (custody.startIntent !== undefined || custody.previous !== undefined ||
-                  !sameActiveGenerationIdentity(custody.activeIdentity, activeIdentity)) throw unavailable(options.connection.id, "refused")
-              try {
-                await provePersistentRemoteDaemonAdoption({ service, expectedActiveIdentity: activeIdentity,
-                  expectedHealth: { buildId: options.buildId, generation: desired.generation } }, lease.runRemote)
-              } catch (error) {
+              if (custody.startIntent !== undefined || custody.previous !== undefined) throw unavailable(options.connection.id, "refused")
+              const activeIdentity = custody.activeIdentity
+              let standing: Awaited<ReturnType<typeof observePersistentRemoteDaemon>> | undefined
+              try { standing = await observePersistentRemoteDaemon(service, lease.runRemote) }
+              catch (error) {
                 if (isStoppedCancellation(error)) throw error
                 await proveRemoteUserServiceQuiescent(service, lease.runRemote)
               }
+              if (standing !== undefined && !sameActiveGenerationIdentity(standing.activeIdentity, activeIdentity)) throw unavailable(options.connection.id, "refused")
               const endpoint = await options.readManagedPhoneEndpoint?.()
               if (endpoint === undefined || endpoint.intent.machineId !== options.connection.id ||
                   endpoint.intent.installationId !== authority.installationId) throw unavailable(options.connection.id, "refused")
               const marker = await lease.runRemote(managedPhoneRecoveryReadCommand(service))
               if (marker.exitCode !== 0) throw unavailable(options.connection.id, "refused")
-              if (marker.stdout !== "missing-v1\n") {
+              const markerPresent = marker.stdout !== "missing-v1\n"
+              if (markerPresent) {
                 if (!marker.stdout.startsWith("present-v1\n")) throw unavailable(options.connection.id, "refused")
                 const document = decodeManagedPhoneActivationIntent(marker.stdout.slice("present-v1\n".length))
                 if (document.machineId !== options.connection.id || document.ownerUid !== service.owner.uid ||
-                    document.installationId !== authority.installationId ||
-                    document.artifactGeneration !== desired.generation) throw unavailable(options.connection.id, "refused")
+                    document.installationId !== authority.installationId) throw unavailable(options.connection.id, "refused")
                 if (endpoint.intent.route.kind === "recorded") {
                   if (endpoint.intent.route.fingerprint !== undefined) throw unavailable(options.connection.id, "refused",
                     new Error("A pinned activation marker remains fenced for exact forward recovery."))
@@ -3736,7 +3748,7 @@ export const createRemoteDaemonProvisioner = (options: {
                 }
               }
               lease.checkpoint()
-              return { service, activeIdentity, artifactDescriptor: desired.descriptor }
+              return { service, activeIdentity, desiredDescriptor: desired.descriptor, marker: markerPresent ? "present" as const : "missing" as const }
             },
           })
           completion.resolve(prepared)

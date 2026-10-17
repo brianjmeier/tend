@@ -82,6 +82,16 @@ test("restart recovery fences on a pending marker, retires only its files, and r
   } finally { await cleanup() }
 })
 
+test("a marker written by an older generation is recovered by whichever generation the devbox now has active", async () => {
+  const { input, calls, cleanup } = await world()
+  const newer = { ...activeIdentity, bundleDigest: "f".repeat(64) }
+  try {
+    expect(await recoverManagedPhoneOverSsh({ ...input, operations: { ...input.operations,
+      readActiveIdentity: async () => { calls.push("read active"); return newer } } })).toBe(true)
+    expect(calls.at(-1)).toBe("release")
+  } finally { await cleanup() }
+})
+
 test("a foreign or malformed marker leaves the managed client fenced and the persistent service untouched", async () => {
   for (const kind of ["malformed", "foreign"] as const) {
     const { input, intent, calls, cleanup } = await world()

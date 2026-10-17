@@ -48,6 +48,7 @@ import {
 
 
 import { encodeMachineGrantAuthority } from "./machine-grant-authority"
+import { createManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
 import { answerRemoteBatch, batchBound, batchSteps, isRemoteBatch } from "./test-support/remote-batch"
 import { emptyStateDocument } from "../state/state-document"
 import { encodeStateDocumentFile } from "../state/state-document-version"
@@ -55,6 +56,7 @@ import { routeOfMachineEndpointKey, type MachineEndpointKey } from "./machine-en
 import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
 import { MachineUnavailable, RemoteDaemonNotReady } from "./machine-failures"
 import {
+  createRemoteUserServicePlan,
   createRemoteUserServicePlanAtRung,
   RemoteUserServicePrerequisiteFailure,
   remoteUserServiceUnitIdentity,
@@ -4616,19 +4618,21 @@ const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting",
   let active = true
   let pid = 4242
   let losePublication = false
+  let devbox = { descriptor: defaultDescriptor, marker: "missing-v1\n" }
   const lifecycle: string[] = []
   const fake = fakeConnection((argv, stdin) => {
     if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
     if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
     if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
-    if (argv[3] === "tend-phone-recovery-read") return result(0, "missing-v1\n")
+    if (argv[3] === "tend-phone-recovery-read") return result(0, devbox.marker)
     if (argv[3] === "tend-managed-fresh-intent") return result(0, "missing-v1\n")
     if (argv[0] === "loginctl") return result(0, "yes\n")
     if (argv[3] === "tend-user-service-unit-proof") return result(0, installedUnitAnswer("current"))
     if (argv[3] === "tend-active-generation-proof") return result(0,
-      `active-generation-v1\nruntime ${defaultDescriptor.runtime.sha256} ${defaultDescriptor.runtime.bytes}\ndaemon ${defaultDescriptor.daemonBundle.sha256} ${defaultDescriptor.daemonBundle.bytes}\n`)
+      `active-generation-v1\nruntime ${devbox.descriptor.runtime.sha256} ${devbox.descriptor.runtime.bytes}\ndaemon ${devbox.descriptor.daemonBundle.sha256} ${devbox.descriptor.daemonBundle.bytes}\n`)
     if (argv[3] === "tend-persistent-active-custody") return result(0,
-      `persistent-active-custody-v1\nactive-runtime ${defaultDescriptor.runtime.sha256} ${defaultDescriptor.runtime.bytes}\nactive-daemon ${defaultDescriptor.daemonBundle.sha256} ${defaultDescriptor.daemonBundle.bytes}\nstart-intent none\nprevious none\n`)
+      `persistent-active-custody-v1\nactive-runtime ${devbox.descriptor.runtime.sha256} ${devbox.descriptor.runtime.bytes}\nactive-daemon ${devbox.descriptor.daemonBundle.sha256} ${devbox.descriptor.daemonBundle.bytes}\nstart-intent none\nprevious none\n`)
+    if (argv[2] === "endpoint-key" && argv.at(-1) === "read") return result(0, `endpoint-key-v1 ${phoneEndpointRoute}\n`)
     if (argv.includes("--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID")) return result(0,
       `UnitFileState=enabled\nLoadState=loaded\nFragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service\nDropInPaths=\nNeedDaemonReload=no\nActiveState=${active ? "active" : "inactive"}\nSubState=${active ? "running" : "dead"}\nMainPID=${active ? pid : 0}\n`)
     if (argv[0] === "curl") return active ? result(0, health()) : result(7)
@@ -4672,6 +4676,11 @@ const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting",
     loseNextPublication: () => { losePublication = true },
     changeSavedPin: () => { selectedEndpoint = { ...endpoint, savedFingerprint: "g".repeat(32) } },
     changeInstallation: () => { selectedEndpoint = { ...endpoint, intent: { ...endpoint.intent, installationId: "d".repeat(26) } } },
+    standDevbox: (standing: { descriptor: typeof defaultDescriptor; marker: string; running: boolean; endpoint: ManagedPhoneEndpoint }) => {
+      devbox = { descriptor: standing.descriptor, marker: standing.marker }
+      active = standing.running
+      selectedEndpoint = standing.endpoint
+    },
   }
 }
 
@@ -4828,11 +4837,34 @@ test("phone preparation refuses an enrolled route issued by a different installa
 test("pending recovery acquires canonical exact persistent custody without forwarding or phone mutation", async () => {
   const world = persistentGrantFixture("matching", true)
   const prepared = await world.provisioner.prepareManagedPhoneRecovery()
-  expect(prepared.artifactDescriptor).toEqual(defaultDescriptor)
+  expect(prepared.activeIdentity).toEqual({ runtimeDigest: defaultDescriptor.runtime.sha256, runtimeBytes: defaultDescriptor.runtime.bytes,
+    bundleDigest: defaultDescriptor.daemonBundle.sha256, bundleBytes: defaultDescriptor.daemonBundle.bytes })
+  expect(prepared.marker).toBe("missing")
   expect(prepared.service.owner).toMatchObject({ uid: "1000" })
   expect(world.fake.forwards).toEqual([])
   expect(world.lifecycle).toEqual(["inspect-grant"])
   expect(world.fake.calls.some(call => call.argv[3] === "tend-maintenance-publish-private")).toBe(false)
+})
+
+test("pending recovery runs on the generation the devbox has active, whatever build the Mac now desires", async () => {
+  const world = persistentGrantFixture("matching")
+  const older = describeLinuxArtifact({ runtime: defaultRuntime, runtimeArchive: defaultRuntimeArchive,
+    daemonBundle: new TextEncoder().encode("an older daemon bundle") })
+  const olderIdentity = { runtimeDigest: older.runtime.sha256, runtimeBytes: older.runtime.bytes,
+    bundleDigest: older.daemonBundle.sha256, bundleBytes: older.daemonBundle.bytes }
+  const service = createRemoteUserServicePlan({ remoteUid: "1000", remoteHome: "/home/brian", machineId: world.grant.machineId })
+  const marker = createManagedPhoneActivationIntent({ installationRoot: service.daemon.root, stateDirectory: service.daemon.stateDirectory,
+    ownerUid: "1000", endpoint: { machineId: world.grant.machineId, installationId: world.grant.installationId },
+    artifactGeneration: deriveArtifactGeneration(older.runtime.sha256, older.daemonBundle.sha256),
+    gateway: { enabled: true, port: 7420, devices: [], grantRevision: 1 }, relayUrl: "wss://relay.example" })
+  world.standDevbox({ descriptor: older, marker: `present-v1\n${marker.text}`, running: false, endpoint: {
+    intent: { machineId: world.grant.machineId, installationId: world.grant.installationId,
+      route: { kind: "recorded", machineRouteId: phoneEndpointRoute, phoneActivationPending: true } },
+    relayUrl: "wss://relay.example" } })
+  const prepared = await world.provisioner.prepareManagedPhoneRecovery()
+  expect(prepared.activeIdentity).toEqual(olderIdentity)
+  expect(prepared.marker).toBe("present")
+  expect(world.lifecycle).not.toContain("stop")
 })
 
 test("pending recovery rejects a foreign verifier before returning a preparation capability", async () => {
@@ -4844,7 +4876,7 @@ test("pending recovery rejects a foreign verifier before returning a preparation
 
 type CutoverStep = "move" | "promote" | "intent" | "unit" | "phone-files" | "phone-route" | "authority" | "start"
 
-const cutoverFixture = (phone: "inert" | "existing" | "foreign", failure?: Readonly<{ at: CutoverStep; as: "refused" | "lost" }>) => {
+const cutoverFixture = (phone: "inert" | "existing" | "foreign" | "pending", failure?: Readonly<{ at: CutoverStep; as: "refused" | "lost" }>) => {
   const oldDaemonBundle = new TextEncoder().encode("older daemon bundle")
   const phoneProbeBundle = new TextEncoder().encode("export const probe = 1\n")
   const oldDescriptor = describeLinuxArtifact({ runtime: defaultRuntime, runtimeArchive: defaultRuntimeArchive, daemonBundle: oldDaemonBundle })
@@ -4956,8 +4988,12 @@ const cutoverFixture = (phone: "inert" | "existing" | "foreign", failure?: Reado
       if (argv[2] === "phone-files") {
         return step("phone-files", () => phone === "inert" ? result(0, "managed-phone-inert-v1\n") : result(1))
       }
+      if (argv[2] === "activation-marker-stands") {
+        events.push("phone-marker")
+        return phone === "pending" ? result(0, "managed-phone-marker-standing-v1\n") : result(1)
+      }
       if (argv[2] === "existing-phone-route") {
-        return step("phone-route", () => result(0, `existing-phone-route-proved-v1 ${endpoint.savedFingerprint}\n`))
+        return step("phone-route", () => phone === "pending" ? result(1) : result(0, `existing-phone-route-proved-v1 ${endpoint.savedFingerprint}\n`))
       }
       if (argv[3] === "tend-active-move-previous") {
         return step("move", () => {
@@ -5051,6 +5087,9 @@ const cutoverFixture = (phone: "inert" | "existing" | "foreign", failure?: Reado
       inert: undefined,
       existing: endpoint,
       foreign: { ...endpoint, intent: { ...endpoint.intent, installationId: "z".repeat(26) } },
+      pending: { intent: { machineId: grant.machineId, installationId: grant.installationId,
+        route: { kind: "recorded" as const, machineRouteId: "b".repeat(26), phoneActivationPending: true as const } },
+        relayUrl: "wss://relay.example/hosts" },
     })[phone],
   })
   return {
@@ -5063,9 +5102,23 @@ const cutoverFixture = (phone: "inert" | "existing" | "foreign", failure?: Reado
   }
 }
 
+test("an upgrade under a standing activation marker starts the candidate inert beside the marker's phone files", async () => {
+  const fixture = cutoverFixture("pending")
+  await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+  expect(fixture.events.filter((event) => event !== "probe")).toEqual(
+    ["stop", "move", "promote", "intent", "unit", "phone-files", "phone-marker", "authority", "start", "clean", "clear-intent"])
+  expect(fixture.state()).toMatchObject({ active: "candidate", service: "candidate", previous: false, startIntent: false })
+})
+
+test("an upgrade whose phone files stand without a marker or a provable route still rolls back", async () => {
+  const fixture = cutoverFixture("foreign")
+  await expect(fixture.createProvisioner().deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(fixture.events).not.toContain("start")
+})
+
 const settledCutover = { active: "candidate", previous: false, startIntent: false, service: "candidate", unit: "current", grant: true } as const
 const upgradeEvents = (phone: "inert" | "existing") =>
-  ["stop", "move", "promote", "intent", "unit", "phone-files", ...(phone === "existing" ? ["phone-route"] : []), "authority", "start"]
+  ["stop", "move", "promote", "intent", "unit", "phone-files", ...(phone === "existing" ? ["phone-marker", "phone-route"] : []), "authority", "start"]
 
 describe("the persistent cut-over between the stop and the candidate's start", () => {
   test.each(["inert", "existing"] as const)("an upgrade with a %s phone moves, promotes, marks, moves the unit, proves the phone, stages the verifier and starts", async (phone) => {
@@ -5090,7 +5143,7 @@ describe("the persistent cut-over between the stop and the candidate's start", (
     expect(trips.slice(stop, trips.indexOf("batch") + 1)).toEqual(["systemctl stop", "systemctl show", "batch"])
     expect(fixture.fake.batches.map((steps) => steps.map(tripOf))).toEqual([[
       "tend-previous-build-write", "tend-active-move-previous", "tend-active-promote", "tend-active-start-intent-mark", "tend-user-service-install",
-      "retire-pre-cutover-phone-files", "phone-files", ...(phone === "existing" ? ["existing-phone-route"] : []), "grant-authority", "systemctl start",
+      "retire-pre-cutover-phone-files", "phone-files", "activation-marker-stands", ...(phone === "existing" ? ["existing-phone-route"] : []), "grant-authority", "systemctl start",
     ]])
     const intentRoot = fixture.fake.batches[0]![3]![4]
     expect(bounds).toEqual([["flock", "-n", "-o", intentRoot, "timeout", "-k", "10", "240"]])
@@ -5111,7 +5164,8 @@ describe("the persistent cut-over between the stop and the candidate's start", (
     expect(failure).toBeInstanceOf(MachineUnavailable)
     const before = upgradeEvents(phone).slice(0, upgradeEvents(phone).indexOf(at))
     const rollback = rolledBack.includes(at) ? ["stop", "restore", "start:old"] : []
-    expect(fixture.events.filter((event) => event !== "probe")).toEqual([...before, ...rollback])
+    const markerConsulted = at === "phone-files" ? ["phone-marker"] : []
+    expect(fixture.events.filter((event) => event !== "probe")).toEqual([...before, ...markerConsulted, ...rollback])
     expect(fixture.state()).toMatchObject(rollback.length > 0
       ? { active: "old", previous: false, startIntent: false, service: "old", unit: "before-station-rename-v1", grant: false }
       : { service: "stopped", previous: true, startIntent: before.includes("intent") })

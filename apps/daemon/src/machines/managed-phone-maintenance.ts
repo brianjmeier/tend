@@ -372,6 +372,17 @@ const retirePreCutoverPhoneFiles = async (args: readonly string[]): Promise<void
 }
 
 
+const activationMarkerStands = async (args: readonly string[]): Promise<void> => {
+  if (args.length !== 2) refused()
+  const [state, uidText] = args as [string, string]
+  if (!privatePath(state) || !state.endsWith("/state") || !UID.test(uidText)) refused()
+  await noInput()
+  const root = dirname(state)
+  await privateDirectory(root, Number(uidText))
+  await lstat(`${root}/managed-phone-activation-v1.intent`)
+  process.stdout.write("managed-phone-marker-standing-v1\n")
+}
+
 const ENDPOINT_KEY_BYTES = 8 * 1024
 
 const markerPresent = async (path: string): Promise<boolean> => {
@@ -662,6 +673,7 @@ export const runManagedPhoneMaintenance = async (
     case "gateway-publish": return gatewayPublish(args, io.subtle)
     case "phone-files": return phoneFiles(args, io.subtle)
     case "retire-pre-cutover-phone-files": return retirePreCutoverPhoneFiles(args)
+    case "activation-marker-stands": return activationMarkerStands(args)
     case "phone-files-prove": {
       if (args.length !== 3) refused()
       return phoneFiles([args[0]!, args[1]!, "prove", args[2]!], io.subtle)

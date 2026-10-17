@@ -144,7 +144,8 @@ export const recoverManagedPhoneInsideTransition = async (
     ? decodeActiveGenerationIdentity(await requireRemote(connection, ["/bin/sh", "-c", READ_ACTIVE_GENERATION_IDENTITY,
         "tend-active-generation-proof", service.daemon.active.directory, service.owner.uid]))
     : await input.operations.readActiveIdentity()
-  if (activeIdentity === undefined || deriveArtifactGeneration(activeIdentity.runtimeDigest, activeIdentity.bundleDigest) !== document.artifactGeneration) throw refused()
+  if (activeIdentity === undefined) throw refused()
+  const activeGeneration = deriveArtifactGeneration(activeIdentity.runtimeDigest, activeIdentity.bundleDigest)
   const intent: ManagedPhoneActivationIntent = { path: managedPhoneActivationIntentPath(service.daemon.stateDirectory),
     text: source, document, digest: digest(source), bytes: Buffer.byteLength(source) }
   return recoverPendingManagedPhoneActivation({ expected: {
@@ -179,7 +180,7 @@ export const recoverManagedPhoneInsideTransition = async (
       else {
         const standing = await observePersistentRemoteDaemon(service, argv => connection.runRemote(argv))
         if (!sameActiveGenerationIdentity(standing.activeIdentity, activeIdentity) ||
-            standing.health.generation !== document.artifactGeneration) throw refused()
+            standing.health.generation !== activeGeneration) throw refused()
         if (route !== undefined) await requireRemote(connection, inertBindingCommand(service, intent, route), undefined, "inert-v1\n")
       }
     },

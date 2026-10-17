@@ -191,6 +191,21 @@ test("gateway-publish writes the marker's projection bytes, so restore and the p
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test("a standing activation marker is reported, so a cut-over can start the candidate inert beside its phone files", async () => {
+  const root = await mkdtemp("/tmp/tend-maintenance-marker-stands-")
+  const state = join(root, "state")
+  await chmod(root, 0o700)
+  await mkdir(state, { mode: 0o700 })
+  const uid = String(process.getuid!())
+  try {
+    expect((await command("activation-marker-stands", [state, uid])).code).not.toBe(0)
+    await writeMarker(root)
+    expect(await command("activation-marker-stands", [state, uid])).toMatchObject({ code: 0, stdout: "managed-phone-marker-standing-v1\n" })
+    await chmod(root, 0o755)
+    expect((await command("activation-marker-stands", [state, uid])).code).not.toBe(0)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test("the devbox mints its own endpoint key only inside an activation and reports only its route", async () => {
   const root = await mkdtemp("/tmp/tend-maintenance-endpoint-key-")
   const state = join(root, "state")

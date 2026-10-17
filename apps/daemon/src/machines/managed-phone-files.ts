@@ -40,6 +40,19 @@ export const retirePreCutoverPhoneFilesCommand = (input: {
     input.stateDirectory, input.ownerUid]
 }
 
+export const activationMarkerStandsCommand = (input: {
+  readonly runtimePath: string
+  readonly stateDirectory: string
+  readonly ownerUid: string
+}): readonly string[] => {
+  if (!/^\/[A-Za-z0-9_./-]{1,1023}$/.test(input.stateDirectory) ||
+      !/^(0|[1-9][0-9]{0,9})$/.test(input.ownerUid)) {
+    throw new Error("The managed phone file custody was refused.")
+  }
+  return [input.runtimePath, "--managed-phone-maintenance-v1", "activation-marker-stands",
+    input.stateDirectory, input.ownerUid]
+}
+
 export const endpointKeyCommand = (input: {
   readonly runtimePath: string
   readonly stateDirectory: string
