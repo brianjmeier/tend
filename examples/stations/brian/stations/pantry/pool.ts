@@ -1,5 +1,5 @@
 
-import type { StationRequest, Tend } from "tend";
+import { progressOf, type StationRequest, type Tend } from "tend";
 
 import { messageOf } from "./lib/errors";
 import {
@@ -34,6 +34,8 @@ export type { PantryDraw } from "./view";
 
 /** What a pass is handed: Pantry also writes what a pending ask waits on as its progress. */
 export type PantryPass = RequestPass & { tend: { requests: Pick<Tend["requests"], "progress"> } };
+
+const RETIRED_LEASE_WAITING = "lease-waiting";
 
 export type InstanceState = "preparing" | "starting" | "ready" | "stopped" | "failed" | "removing";
 
@@ -759,14 +761,14 @@ export const createPantry = (deps: PoolDeps) => {
 		for (const request of stillPending.filter((candidate) => candidate.kind === PANTRY_LEASE && isFromWorkers(candidate))) {
 			const waitingFor = waits.get(request.id);
 			const note = waitingFor === undefined ? null : WAITING_WORDS[waitingFor];
-			const standing = request.outcome.state === "pending" ? request.outcome.progress ?? null : null;
-			if (standing !== note) await requestPass.tend.requests.progress({ id: request.id, note });
+			if (progressOf(request.outcome) !== note) await requestPass.tend.requests.progress({ id: request.id, note });
 		}
 	};
 
-	const answeredForgotten = async (requestPass: RequestPass, listed: readonly StationRequest[]): Promise<void> => {
-		const isUnread = (request: StationRequest): boolean => request.from.kind === "station" && request.from.stationId === requestPass.ctx.id && request.kind !== DATABASE_CONFIGURE && request.outcome.state !== "pending";
-		for (const request of listed.filter(isUnread)) await requestPass.tend.requests.forget({ id: request.id });
+	/** Pantry no longer opens `lease-waiting`: an answer to one an older build opened is let go. */
+	const retiredForgotten = async (requestPass: RequestPass, listed: readonly StationRequest[]): Promise<void> => {
+		const isRetired = (request: StationRequest): boolean => request.kind === RETIRED_LEASE_WAITING && request.from.kind === "station" && request.from.stationId === requestPass.ctx.id && request.outcome.state !== "pending";
+		for (const request of listed.filter(isRetired)) await requestPass.tend.requests.forget({ id: request.id });
 	};
 
 	const isFromWorkers = (request: StationRequest): boolean => request.from.kind === "station" && request.from.stationId === deps.workers;
@@ -812,7 +814,7 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 		await refuseUnread({ ...requestPass, ctx: { ...requestPass.ctx, requests: pending } }, [PANTRY_LEASE, PANTRY_RELEASE, PANTRY_RENEW], "Pantry");
 		const listed = (await requestPass.tend.requests.list()).requests;
-		await answeredForgotten(requestPass, listed);
+		await retiredForgotten(requestPass, listed);
 		const stillPending = listed.filter((request) => request.to === requestPass.ctx.id && request.outcome.state === "pending");
 		await waitsNoted(requestPass, stillPending, state);
 		for (const id of [...diskWaits.keys()].filter((held) => !stillPending.some((request) => request.id === held))) diskWaits.delete(id);

@@ -220,6 +220,8 @@ fi
 exec "$pi_bin" -p --no-session --no-prompt-templates --model "$model" --system-prompt "$system" "$prompt"
 `;
 
+const NO_NAME = "The namer's pi call answered without a name.";
+
 export const createPiNamer = ({
 	runner,
 	model,
@@ -247,9 +249,10 @@ export const createPiNamer = ({
 		if ("failed" in result) return provisional(`The namer's pi call failed: ${clip(collapse(result.failed), 300)}`);
 		if (result.exitCode !== 0) return provisional(`The namer's pi call exited ${result.exitCode}: ${clip(collapse(result.stderr), 300)}`);
 		const reply = replyOf(result.stdout);
-		const ticket = known ?? (reply?.ticket === undefined ? undefined : tickets.inText(reply.ticket));
-		const title = reply === undefined ? undefined : titleOf(ticket, reply.action);
-		if (reply === undefined || title === undefined) return provisional("The namer's pi call answered without a name.");
+		if (reply === undefined) return provisional(NO_NAME);
+		const ticket = known ?? (reply.ticket === undefined ? undefined : tickets.inText(reply.ticket));
+		const title = titleOf(ticket, reply.action);
+		if (title === undefined) return provisional(NO_NAME);
 		return { title, ...(ticket === undefined ? {} : { ticket }), settled: ticket !== undefined || reply.clear, trouble: null };
 	},
 });

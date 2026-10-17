@@ -1,6 +1,6 @@
 
 import { join } from "node:path";
-import type { StationRequest, Tend } from "tend";
+import { progressOf, type StationRequest, type Tend } from "tend";
 
 import { adapterFor, type DatabaseAdapter } from "./lib/database-adapters";
 import { cloneStateOf, databaseConfigDrift, restoreDatabaseConfig } from "./lib/database-config";
@@ -303,7 +303,7 @@ export const createDatabases = (deps: {
 		const worn = new Map<string, string>();
 		ctx.asked.filter(isPendingLease).forEach((request, index) => {
 			const holder = holderSessionOf(request);
-			const word = (request.outcome.state === "pending" ? request.outcome.progress : undefined) ?? "waiting for a database";
+			const word = progressOf(request.outcome) ?? "waiting for a database";
 			if (holder !== undefined) worn.set(holder, index === 0 ? word : `${word} (${ordinal(index + 1)})`);
 		});
 		for (const [holder, chip] of databaseRestoreChips(await deps.writes.list())) worn.set(holder, chip);

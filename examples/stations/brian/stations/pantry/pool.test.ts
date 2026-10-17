@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { requestTestKit } from "tend/testing";
+import { progressOf } from "tend";
 
 import { leaseRequestId, leasedOf, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import type { DatabaseConnect } from "./lib/pantry-protocol";
@@ -406,7 +407,7 @@ describe("the golden volume", () => {
 		const passNoting = async () => {
 			await w.pass();
 			const outcome = w.outcomeOf("a");
-			const note = outcome?.state === "pending" ? outcome.progress ?? null : null;
+			const note = outcome === undefined ? null : progressOf(outcome);
 			if (notes.at(-1) !== note) notes.push(note);
 		};
 		w.memoryRuns(false);
@@ -425,7 +426,7 @@ describe("the golden volume", () => {
 		expect(w.kit.props("workers").requests).toEqual([]);
 	});
 
-	test("an answer to a request Pantry opened and does not read is let go", async () => {
+	test("an answer to a lease-waiting request an older Pantry opened is let go", async () => {
 		const w = world();
 		await w.kit.handle("pantry").open({ id: "stray-1", to: "workers", kind: "lease-waiting", input: {} });
 		await w.kit.handle("workers").settle({ id: "stray-1", refusal: "Workers does not read lease-waiting." });

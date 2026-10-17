@@ -1,6 +1,6 @@
 import { posix } from "node:path"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
-import { REQUEST_ID_PATTERN, type CarriedLoadReceipt, type StationCarriedPath, type StationLoadReceipt } from "../../../../packages/tend/src/index"
+import { isRequestId, type CarriedLoadReceipt, type StationCarriedPath, type StationLoadReceipt } from "../../../../packages/tend/src/index"
 import { decodeCapturedCarriedSource, decodeCarriedSourceManifest, decodeStationSourceManifest, decodeCapturedStationSource, type CapturedCarriedSource, type CarriedSourceManifest, type StationSourceManifest, type CapturedStationSource } from "../stations/station-source-snapshot"
 import { preRenameDigest } from "../state/pre-rename-spelling"
 import { CARRY_SLOT } from "../../../../packages/tend/src/refusals"
@@ -107,8 +107,7 @@ export const decodePublicationInput = (value: unknown, grant: PublicationGrant):
   if (kind === "create" && carriesChange) return invalid()
   const change = carriesChange ? decodeStampedStationChange(record.change) : undefined
   if (change !== undefined && change.author.kind === "session" && change.author.machine !== grant.peerMachineId) return invalid()
-  const requestId = text(record.requestId, 128)
-  if (!REQUEST_ID_PATTERN.test(requestId)) return invalid()
+  const requestId = isRequestId(record.requestId) ? record.requestId : invalid()
   if (carried) {
     if (change === undefined) return invalid()
     const target = exact(operation.carried, ["slot", "path"])

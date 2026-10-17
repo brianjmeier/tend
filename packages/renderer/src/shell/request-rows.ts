@@ -1,3 +1,4 @@
+import { progressOf } from "../../../tend/src/catalogue"
 
 import { ageOf, type RequestListRow } from "../../../kit/src/index"
 import type { TendStationRequest, TendMessageAuthor } from "../../../protocol/src/client"
@@ -11,6 +12,11 @@ export const authorName = (author: TendMessageAuthor, names: RequestNames): stri
   if (author.kind === "user") return "you"
   if (author.kind === "agent") return names.session(author.sessionId) ?? author.sessionId
   return names.station(author.stationId) ?? author.stationId
+}
+
+const progressFieldOf = (outcome: TendStationRequest["outcome"]): { progress?: string } => {
+  const progress = progressOf(outcome)
+  return progress === null ? {} : { progress }
 }
 
 export const requestRowsFor = (
@@ -27,9 +33,7 @@ export const requestRowsFor = (
     kind: request.kind,
     age: ageOf(request.openedAt, now),
     state: request.outcome.state,
-    ...(request.outcome.state === "pending" && request.outcome.progress !== undefined
-      ? { progress: request.outcome.progress }
-      : {}),
+    ...progressFieldOf(request.outcome),
     ...(request.outcome.state !== "pending" && request.outcome.by !== undefined
       ? { answeredBy: authorName(request.outcome.by, names) }
       : {}),

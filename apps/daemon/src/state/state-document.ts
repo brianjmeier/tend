@@ -30,7 +30,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
@@ -506,6 +506,10 @@ export const projectStation = (station: StationRecord): WireStation => ({
   })),
   frame: frameOf(station.conditions),
 })
+
+/** The station that holds a session, or undefined when none does. */
+export const holdingStationOf = (document: Pick<StateDocument, "stations">, sessionId: string): string | undefined =>
+  document.stations.find((station) => station.sessions.some((session) => session.id === sessionId))?.id
 
 export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<string, WireRequestCounts> => {
   const counts = new Map<string, { waiting: number; asked: number }>()
@@ -1442,7 +1446,6 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
   }
 }
 
-const LINE_BREAK = /[\r\n\u0085\u2028\u2029]/
 
 const decodeRequestOutcome = (value: unknown, where: string): StationRequestOutcome => {
   if (!isRecord(value)) refuse(`${where} must be an object`)

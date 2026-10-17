@@ -2,7 +2,7 @@
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
 import { report } from "../runtime/report"
-import type { RequestRecord, StateDocument } from "../state/state-document"
+import { holdingStationOf, type RequestRecord, type StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { Caller } from "../transport/caller"
 import { speakably } from "../../../../packages/protocol/src/errors"
@@ -63,9 +63,6 @@ export const requestAuthorOf = (caller: Caller): MessageAuthor => {
 
 const holdsStation = (document: StateDocument, stationId: string): boolean =>
   document.stations.some((station) => station.id === stationId)
-
-const holdingStationOf = (document: StateDocument, sessionId: string): string | undefined =>
-  document.stations.find((station) => station.sessions.some((session) => session.id === sessionId))?.id
 
 const worldOf = (document: StateDocument): RequestWorld => ({
   holdsStation: (stationId) => holdsStation(document, stationId),

@@ -28,9 +28,8 @@ const world = async ({
 	branch,
 	teams = ["THE"],
 	opening = "Help me with the notifications work",
-	runnerFailure,
 	over = {},
-}: { goal?: string; branch?: string; teams?: string[]; opening?: string; runnerFailure?: Error; over?: Partial<RosterEntry> } = {}) => {
+}: { goal?: string; branch?: string; teams?: string[]; opening?: string; over?: Partial<RosterEntry> } = {}) => {
 	const fixture = stationIoFixture();
 	const root = mkdtempSync(join(tmpdir(), "tend-lane-naming-"));
 	garbage.push(root);
@@ -54,7 +53,7 @@ const world = async ({
 
 	const replies: Reply[] = [];
 	const prompts: string[] = [];
-	let nextRunnerFailure = runnerFailure;
+	let nextRunnerFailure: Error | undefined;
 	const runner: ManagedCommandRunner = {
 		run: async (argv) => {
 			prompts.push(argv[6] ?? "");
@@ -117,8 +116,9 @@ describe("a Worker's name", () => {
 	});
 
 	test("a Pi timeout names the Worker from its opening ask for now, says why, then asks again after new speech and the cooldown", async () => {
-		const lane = await world({ runnerFailure: new Error("/bin/sh timed out after 45000ms.") });
+		const lane = await world();
 		lane.replies.push({ action: "Add unread index to notifications", ticket: null, clear: true });
+		lane.failNext(new Error("/bin/sh timed out after 45000ms."));
 
 		expect(await lane.named()).toBe("Worker naming is provisional for slot-1: The namer's pi call failed: /bin/sh timed out after 45000ms.");
 		expect(lane.renamed).toEqual(["Help me with the notifications work"]);

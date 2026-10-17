@@ -284,13 +284,18 @@ const sessionIdInputSchema = {
 
 /** A request's id: the caller's own key, or the one the daemon mints. */
 export const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
+export const isRequestId = (value: unknown): value is string => typeof value === "string" && REQUEST_ID_PATTERN.test(value)
 /** A request's kind: a label the sender and receiver agree on, never read. */
 export const REQUEST_KIND_PATTERN = /^[a-z][a-z0-9-]{0,63}$/
 /** A refusal is one line of at most this many characters. */
 export const REQUEST_REFUSAL_MAX_LENGTH = 1000
 /** A pending request's progress note is one line of at most this many characters. */
 export const REQUEST_PROGRESS_MAX_LENGTH = 1000
-const LINE_BREAK = /[\r\n\u0085\u2028\u2029]/
+/** What breaks a one-line text: a refusal or a progress note holds none. */
+export const LINE_BREAK = /[\r\n\u0085\u2028\u2029]/
+/** A request's progress note: the line its receiver set while it is pending, or null. */
+export const progressOf = (outcome: { readonly state: string; readonly progress?: string }): string | null =>
+  outcome.state === "pending" ? outcome.progress ?? null : null
 export const isRequestProgressNote = (note: unknown): note is string =>
   typeof note === "string" && note.trim().length > 0 && [...note].length <= REQUEST_PROGRESS_MAX_LENGTH && !LINE_BREAK.test(note)
 

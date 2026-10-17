@@ -1,6 +1,6 @@
 import { preRenameDigest } from "../state/pre-rename-spelling"
 import { isAbsolute, normalize, relative } from "node:path"
-import { REQUEST_ID_PATTERN, type StationConfig } from "../../../../packages/tend/src/index"
+import { isRequestId, type StationConfig } from "../../../../packages/tend/src/index"
 import { decodeStampedStationChange, type StampedStationChange } from "./station-change-log"
 import { isStationId, isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeCapturedStationSource, decodeStationSourceManifest, type CapturedStationSource, type StationSourceManifest } from "./station-source-snapshot"
@@ -67,7 +67,7 @@ const string = (v: unknown, maximum = 4096): string => { if (typeof v !== "strin
 const decimal = (v: unknown): string => { const s = string(v, 20); if (!/^(0|[1-9][0-9]*)$/.test(s)) return invalid(); return s }
 const adapterId = (v: unknown): string => { if (typeof v !== "string" || !v || Buffer.byteLength(v) > journalLimits.progressBytes) return invalid(); return v }
 export const digest = (v: unknown): string => { const s = string(v, 64); if (!/^[0-9a-f]{64}$/.test(s)) return invalid(); return s }
-export const requestId = (v: unknown): string => { const s = string(v, 128); if (!REQUEST_ID_PATTERN.test(s)) return invalid(); return s }
+export const requestId = (v: unknown): string => (isRequestId(v) ? v : invalid())
 export const identifier = (v: unknown): string => { const s = string(v, 128); if (!/^[A-Za-z0-9_-]+$/.test(s)) return invalid(); return s }
 export const canonicalPath = (v: unknown): string => { const s = string(v); if (!isAbsolute(s) || normalize(s) !== s) return invalid(); return s }
 export const filename = (v: unknown): string => { const s = string(v, 255); if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(s) || s.toLowerCase().endsWith(".bak")) return invalid(); return s }

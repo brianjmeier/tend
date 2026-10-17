@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { KitTimers } from "tend/kit";
 import { createGitHubCommandService, type GitHubCommandEvent } from "./github-service";
 import { createGitHubTelemetry } from "./github-telemetry";
-import { createManagedCommandRunner, type CommandDefaults, type CommandIo, type ManagedCommandHost, type ManagedCommandRunner } from "./managed-command";
+import { createManagedCommandRunner, type CommandDefaults, type CommandIo, type ManagedCommandHost, type ManagedCommandRunner, type ManagedRequests } from "./managed-command";
 import type { Tend } from "tend";
 import { createWorkspaceStorage, type WorkspaceStorage } from "./workspace-storage";
 
@@ -14,7 +14,7 @@ export type StationIo = {
 	readonly newId: () => string;
 	readonly workspaceStorage: WorkspaceStorage;
 	wait(ms: number, signal?: AbortSignal): Promise<void>;
-	commands(tend: ManagedCommandHost & { requests?: Pick<Tend["requests"], "open" | "list" | "forget" | "settle"> }, defaults?: CommandDefaults): ManagedCommandRunner;
+	commands(tend: ManagedCommandHost & ManagedRequests, defaults?: CommandDefaults): ManagedCommandRunner;
 };
 
 export const createStationIo = (ports: {

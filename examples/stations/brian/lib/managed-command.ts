@@ -27,6 +27,8 @@ export interface ManagedCommandRunner {
 	): Promise<ManagedCommandResult>;
 }
 
+/** The request verbs a managed command routes GitHub calls through, when the host offers them. */
+export type ManagedRequests = { requests?: Pick<Tend["requests"], "open" | "list" | "forget" | "settle"> };
 export interface ManagedCommandHost {
 	manage<T>(start: () => {
 		result: Promise<T>;
@@ -136,7 +138,7 @@ const waitsFor = async (
 };
 
 export const createManagedCommandRunner = (
-	tend: ManagedCommandHost & { requests?: Pick<Tend["requests"], "open" | "list" | "forget" | "settle"> },
+	tend: ManagedCommandHost & ManagedRequests,
 	io: CommandIo,
 	defaults: CommandDefaults = {},
 ): ManagedCommandRunner => {
