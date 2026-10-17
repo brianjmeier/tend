@@ -115,7 +115,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await expectOk(
         world,
         "sessions.send",
-        { id: supervisor.sessionId, delivery: "queue", when: "now", body: report },
+        { requestId: "returning-report", id: supervisor.sessionId, delivery: "queue", when: "now", body: report },
         sessionById(world, lane.sessionId).token,
       )
       await expectOk(world, "sessions.send", {
