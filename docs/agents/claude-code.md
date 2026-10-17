@@ -312,12 +312,18 @@ switched to another program from its resting history.
   keychain and no OAuth token.
 - **The session file grows fast.** 2.1.273 records a system-prompt snapshot
   and per-turn attachments on the transcript (a three-turn session weighed
-  400 KiB); the resting read's 64 MiB budget bounds what Tend will load.
-  Past it, a resting read is a speakable error, and a settle re-read says so
-  once on the card, in Tend's voice — *Tend can no longer re-read this
-  conversation's transcript …* — until a read succeeds again; the card keeps
-  what was read last. A conversation that reaches the budget is best
-  compacted into a new one.
+  400 KiB, and a long-lived one's `api-request` dumps alone passed 57 MiB);
+  the 64 MiB read budget bounds what Tend will load. Past it, a resting read
+  is a speakable error, while a live conversation's start and every settle
+  re-read take the most recent 64 MiB and say once on the card, in Tend's
+  voice, how many of the oldest lines were left unread and which file holds
+  them all. A conversation that reaches the budget is best compacted into a
+  new one.
+- **A start that fails rests the conversation and says why.** A revive that
+  fails after it stood the child up leaves the record resting with
+  `startFailure`, and the board row's line reads *Did not start: …*. Mail
+  does not wake such a conversation again; it waits until someone revives
+  it, and a revive that stands clears the reason.
 - **Hooks and SDK MCP servers registered by a host** (`mcp_message`) are not something Tend
   does; the control requests they would raise are refused and printed, as
   above. Settings-file hooks run inside the program as they do in a terminal.

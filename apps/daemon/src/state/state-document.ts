@@ -182,6 +182,7 @@ export type ConversationRunRecord = {
   boardViewers?: BoardViewersRecord
   restedByDaemon?: true
   interruptedTurn?: ConversationInterruption
+  startFailure?: string
 }
 
 export type RunRecord = TerminalRunRecord | ConversationRunRecord
@@ -1031,6 +1032,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "boardViewers",
         "restedByDaemon",
         "interruptedTurn",
+        "startFailure",
         "transcriptAccess",
         "handoff",
         "retired",
@@ -1115,6 +1117,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
       ...(sent === undefined ? {} : { sent }),
       ...(record.restedByDaemon === true ? { restedByDaemon: true as const } : {}),
       ...(interruptedTurn === undefined ? {} : { interruptedTurn }),
+      ...(Object.hasOwn(record, "startFailure") ? { startFailure: expectString(record.startFailure, `${where}.startFailure`) } : {}),
       ...(Object.hasOwn(record, "transcriptAccess")
         ? { transcriptAccess: decodeTranscriptAccess(record.transcriptAccess, `${where}.transcriptAccess`) }
         : {}),

@@ -34,7 +34,7 @@ import {
   STATION_CLOSURE,
   type StationMailRun,
 } from "./session-mail"
-import { mapConversationRun, projectSnapshot, withConversationRun, type StationRecord } from "../state/state-document"
+import { mapConversationRun, projectSnapshot, withConversationRun, type ConversationRunRecord, type StationRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { MAIL_TAIL } from "../state/mail-tail"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
@@ -871,6 +871,55 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "and this" }, asUser)
     await world.host.mailDelivery.settled()
     expect(sessionRecord(world, id)!.alive).toBe(true)
+  })
+
+  test("a conversation whose start failed is not woken again by mail each time its record changes; the mail waits until the session stands (fern-lynx, 2026-10-17)", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    world.living.clear()
+    await world.host.pollOnce()
+    await becomeConversation(world, id, { status: "exited", revision: 0 }, false)
+    const mapRun = (map: (run: ConversationRunRecord) => ConversationRunRecord, alive: boolean) => world.writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === id ? mapConversationRun({ ...session, alive }, map) : session),
+      })),
+    }))
+    const wakes: string[] = []
+    const spoken: string[] = []
+    world.host.wireConversations({
+      revive: async (recipientId: string) => {
+        wakes.push(recipientId)
+        await mapRun((run) => ({ ...run, startFailure: "The conversation's transcript could not be read; the session did not start.", summary: { ...run.summary, epoch: run.summary.epoch + 1 } }), false)
+        throw new Error("The conversation's transcript could not be read; the session did not start.")
+      },
+      deliverMail: async (_recipientId: string, message: string) => {
+        spoken.push(message)
+        return { spoken: Promise.resolve() }
+      },
+    } as never)
+
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "read this" }, asUser)
+    await world.host.mailDelivery.settled()
+    for (const subtitle of ["one", "two", "three"]) {
+      await world.writer.write((document) => ({
+        ...document,
+        stations: document.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((session) => session.id === id ? { ...session, subtitle } : session),
+        })),
+      }))
+      await world.host.mailDelivery.settled()
+    }
+    expect(wakes).toEqual([id])
+    expect(spoken).toEqual([])
+
+    await mapRun(({ startFailure: _failed, ...run }) => ({ ...run, summary: { ...run.summary, status: "idle" } }), true)
+    await world.host.mailDelivery.settled()
+    expect(wakes).toEqual([id])
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0]).toContain("read this")
   })
 
   test("a body over 16 KiB is refused, in bytes", async () => {

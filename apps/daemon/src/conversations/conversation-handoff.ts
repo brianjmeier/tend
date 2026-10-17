@@ -268,14 +268,22 @@ const unreadText = (unread: HandoffUnread): string => {
     return `The earlier history on ${unread.from} could not be loaded (${unread.reason.replace(/\.+$/, "")}), so only what Tend itself carried is here; ` +
       `all of it is still in ${unread.where}.`
   }
+  return `The source's history ${pastBoundsOf(unread)} could not be read and ${plural(unread.lines + unread.rows, "is", "are")} not carried; ` +
+    `all of it is still in ${unread.source}.`
+}
+
+const pastBoundsOf = (unread: UnreadHistory): string => {
   const counted = [
     ...(unread.lines > 0 ? [`${unread.lines.toLocaleString("en-US")} ${plural(unread.lines, "line", "lines")} of its file`] : []),
     ...(unread.rows > 0 ? [`${unread.rows.toLocaleString("en-US")} ${plural(unread.rows, "entry", "entries")}`] : []),
   ].join(" and ")
-  return `The source's history is longer than one read admits (${TRANSCRIPT_MAX_ROWS.toLocaleString("en-US")} entries or ` +
-    `${String(TRANSCRIPT_MAX_BYTES / (1024 * 1024))} MiB): its oldest ${counted} could not be read and ${plural(unread.lines + unread.rows, "is", "are")} not carried; ` +
-    `all of it is still in ${unread.source}.`
+  return `is longer than one read admits (${TRANSCRIPT_MAX_ROWS.toLocaleString("en-US")} entries or ` +
+    `${String(TRANSCRIPT_MAX_BYTES / (1024 * 1024))} MiB): its oldest ${counted}`
 }
+
+/** What a card read from the latest part of its transcript says it left out. */
+export const unreadOnCardText = (unread: UnreadHistory): string =>
+  `This conversation's transcript ${pastBoundsOf(unread)} ${plural(unread.lines + unread.rows, "is", "are")} not shown; all of it is still in ${unread.source}.`
 
 export type HandoffNoteFacts = {
   readonly rewound?: true

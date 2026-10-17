@@ -89,6 +89,11 @@ const undelivered = (
 
 type Batch = { readonly through: number; isSpoken: boolean }
 
+/** A conversation whose last start failed rests until someone revives it;
+ *  mail waits for it rather than retrying a start that already failed. */
+const restsOnFailedStart = (session: SessionRecord): boolean =>
+  !session.alive && session.run?.kind === "conversation" && session.run.startFailure !== undefined
+
 const withSpoken = (document: StateDocument, id: string, spoken: number): StateDocument => ({
   ...document,
   stations: document.stations.map((station) => ({
@@ -117,6 +122,9 @@ export const createMailDelivery = (options: {
 
   const mine = (session: SessionRecord): boolean =>
     session.machine === machineId
+
+  const isReadyFor = (session: SessionRecord): boolean =>
+    port.isReadyFor(session) && !restsOnFailedStart(session)
 
   const spokenOf = (id: string, mailbox: MailboxRecord): number =>
     Math.max(spokenThrough.get(id) ?? 0, mailbox.spoken)
@@ -170,7 +178,7 @@ export const createMailDelivery = (options: {
 
   const deliver = async (id: string): Promise<boolean> => {
     const session = findLive(writer.current(), id)
-    if (session === undefined || !mine(session) || !port.isReadyFor(session)) return false
+    if (session === undefined || !mine(session) || !isReadyFor(session)) return false
     const mailbox = session.mail
     if (mailbox === undefined) return false
     const watermark = handed.get(id) ?? mailbox.spoken
@@ -224,7 +232,7 @@ export const createMailDelivery = (options: {
   const isOwed = (session: SessionRecord): boolean =>
     (session.mail?.revision ?? 0) > (handed.get(session.id) ?? 0) &&
     refused.get(session.id) !== session &&
-    port.isReadyFor(session)
+    isReadyFor(session)
   const look = (document: StateDocument): void => {
     const onTheBoard = new Set<string>()
     for (const session of document.stations.flatMap((station) => station.sessions).filter(mine)) {

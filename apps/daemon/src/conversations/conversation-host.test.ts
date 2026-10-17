@@ -22,7 +22,7 @@ import { Readable } from "node:stream"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { createDurableDocument } from "../state/durable-document"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
-import { CONVERSATION_RETIRED_MAX, isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
+import { CONVERSATION_RETIRED_MAX, isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationRunRecord, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
 import { MAIL_DELIVERY_HEADER, spokenTurnKey } from "../../../../packages/protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, HANDOFF_FROM_SOURCE, HANDOFF_REQUEST, compactOnTarget, type AgentChoice, type FallbackRules, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
@@ -4473,24 +4473,18 @@ describe("a live history read under one overall deadline", () => {
     await runtime.dispose().catch(() => {})
   })
 
-  test("a live read that lands exactly on the row bound and still claims more refuses whole", async () => {
+  test("a live read past the row bound keeps its most recent rows, and the card says how many of the oldest it left unread", async () => {
     const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
-    const seen: string[] = []
-    const report: Report = (message) => { seen.push(message) }
-    const { host, runtime, id } = await lane(child, clock, report)
-    let request = (await liveRead(host, child, id))!
-    for (let page = 0; page < TRANSCRIPT_MAX_ROWS / 1_000; page += 1) {
-      child.ack(request.id)
-      const items = Array.from({ length: 1_000 }, (_, index) => transcriptRow(`r${String(page)}-${String(index)}`, `c${String(page)}-${String(index)}`))
-      child.page(request.id, { items, next: `next-${String(page)}` })
-      if (page + 1 < TRANSCRIPT_MAX_ROWS / 1_000) {
-        request = (await until(() => child.history.length >= page + 3 ? child.history[page + 2] : undefined, "the next page request"))!
-      }
-    }
-    await until(() => seen.some((message) => message.includes("incomplete transcript")) ? true : undefined, "the refused reconcile")
-    expect(said(host, id)).toContain("seeded")
-    expect(rows(host, id)).toBe(1)
+    const { host, runtime, id } = await lane(child, clock)
+    const first = await liveRead(host, child, id)
+    await pastTheBound(child, first!, 10)
+    await until(() => rows(host, id) === TRANSCRIPT_MAX_ROWS + 1 ? true : undefined, "the reconcile that keeps the latest rows")
+    expect(notesOf(host.transcript(id)?.items)).toEqual([
+      "This conversation's transcript is longer than one read admits (50,000 entries or 64 MiB): its oldest 10 entries are not shown; all of it is still in the program's own store.",
+    ])
+    expect(said(host, id)).not.toContain("row-00009")
+    expect(said(host, id)).toContain("row-00010")
     expect(clock.pending()).toEqual([])
     await runtime.dispose().catch(() => {})
   })
@@ -5644,6 +5638,34 @@ describe("transcript access", () => {
     expect(String(failures[1])).toContain("the authority write failed")
   })
 
+  test("a revive whose start fails rests the session with why on its record and its board row, and the next revive that stands clears it (fern-lynx, 2026-10-17)", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Unstartable", program: fakeProgram, prompt: { message: "remember me", voice: PERSON } })
+    await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
+    await host.rest(id, "person")
+    const configuredAs = (configured: ConversationRunRecord["configured"]) => writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === id ? mapConversationRun(session, (run) => ({ ...run, configured })) : session),
+      })),
+    }))
+    const rowOf = () => projectSnapshot(writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!
+
+    await configuredAs({ model: { provider: "fake", modelId: "refused" } })
+    await expect(host.revive(id, { by: "person", then: "continue", program: fakeProgram })).rejects.toThrow(/refused its configuration/)
+    expect(recordOf(writer, id)!.alive).toBe(false)
+    expect(runOf(writer, id).startFailure).toBe("The revived conversation refused its configuration: no such model: refused.")
+    expect(rowOf().conversation!.statusLine).toBe("Did not start: The revived conversation refused its configuration: no such model: refused.")
+
+    await configuredAs({})
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
+    expect(recordOf(writer, id)!.alive).toBe(true)
+    expect(Object.hasOwn(runOf(writer, id), "startFailure")).toBe(false)
+    expect(rowOf().conversation!.statusLine).toBeUndefined()
+    await host.rest(id, "person")
+  })
+
   test("a fork spawns a new session on its own roots, leaving the source grant and epoch unchanged", async () => {
     const { host, writer } = await world()
     const external = fixtureDirectory("tend-external-")
@@ -6547,18 +6569,40 @@ describe("the third program through the same host: Claude Code", () => {
     expect(await host.readRestingTranscript(rest, program.transport)).toEqual([])
   })
 
-  test("a transcript that outgrows the settle re-read's budget is said on the card once, in Tend's voice, until a read succeeds again", async () => {
+  const requestDumps = (count: number): string => `${JSON.stringify({ type: "api-request", body: "x".repeat(1024 * 1024) })}\n`.repeat(count)
+  const unreadNotes = (host: ConversationHost, id: string) => (host.transcript(id)?.items ?? []).filter(row =>
+    row.item.role === "note" && row.item.parts.some(part => part.kind === "note" && part.text.includes("is longer than one read admits")))
+
+  test("a conversation whose transcript outgrew one read's budget with lines the card never shows still revives, on its latest part, saying how much it left unread (fern-lynx, 2026-10-17)", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
+    await settledOnRecord(host, writer, id, "You said: hello claude")
+    await until(() => runOf(writer, id).resume, "the program's resume on the record")
+    await host.rest(id, "person")
+    const file = transcriptFileOf(writer, id)
+    appendFileSync(file, requestDumps(65))
+    expect(statSync(file).size).toBeGreaterThan(64 * 1024 * 1024)
+
+    await host.revive(id, { by: "person", then: "continue", program })
+    expect(recordOf(writer, id)!.alive).toBe(true)
+    expect(unreadNotes(host, id)).toHaveLength(1)
+    await host.prompt(id, { delivery: "queue", recall: null, message: "after the dumps" }, PERSON)
+    await settledOnRecord(host, writer, id, "You said: after the dumps")
+    expect(unreadNotes(host, id)).toHaveLength(1)
+    await host.rest(id, "person")
+  })
+
+  test("a transcript that outgrows the settle re-read's budget is read from its latest part, said on the card once, in Tend's voice, until a read takes it whole again", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     await until(() => runOf(writer, id).resume, "the program's resume on the record")
     const file = transcriptFileOf(writer, id)
     const before = statSync(file).size
-    appendFileSync(file, Buffer.alloc(64 * 1024 * 1024 + 1 - before, "\n"))
-    const budgetNote = "Tend can no longer re-read this conversation's transcript: Conversation history exceeds its 67108864-byte source-file budget The card shows what was read last."
-    const notes = () => (host.transcript(id)?.items ?? []).filter(row => row.item.role === "note" && row.item.parts.some(part => part.kind === "note" && part.text === budgetNote))
+    appendFileSync(file, requestDumps(65))
+    const notes = () => unreadNotes(host, id)
     await host.prompt(id, { delivery: "queue", recall: null, message: "past the budget" }, PERSON)
-    await until(() => said(host, id).includes("You said: past the budget") && notes().length === 1 ? true : undefined, "the budget note")
+    await until(() => said(host, id).includes("You said: past the budget") && notes().length === 1 ? true : undefined, "the unread note")
     await host.prompt(id, { delivery: "queue", recall: null, message: "still past it" }, PERSON)
     await until(() => said(host, id).includes("You said: still past it") && runOf(writer, id).summary.status === "idle" ? true : undefined, "the second settle")
     expect(notes()).toHaveLength(1)
