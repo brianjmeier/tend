@@ -616,7 +616,7 @@ describe("decodeStateDocument", () => {
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify(conversation({ settings: ["careful"] }))))).toThrow(/settings must be an object/)
   })
 
-  test("a run records why it rests, a record written before the reason reads as the daemon's release or none, and the reason never reaches the wire", () => {
+  test("a run records why it rests, a run that names none is refused, and the reason never reaches the wire", () => {
     const document = populatedDocument()
     const restingAs = (rest: ConversationRunRecord["rest"]): StateDocument => ({
       ...document,
@@ -636,7 +636,6 @@ describe("decodeStateDocument", () => {
         })),
       })),
     })
-    const runAt = (raw: unknown) => decodeStateDocument(raw).stations[0]!.sessions[0]!.run
     for (const rest of [{ kind: "none" }, { kind: "released" }, { kind: "failed-start", reason: "The transcript could not be read." }] as const) {
       const marked = restingAs(rest)
       expect(decodeStateDocument(JSON.parse(JSON.stringify(marked)))).toEqual(marked)
@@ -644,17 +643,9 @@ describe("decodeStateDocument", () => {
     expect(JSON.stringify(projectSnapshot(restingAs({ kind: "failed-start", reason: "The transcript could not be read." })).stations[0]!.sessions[0])).not.toContain("failed-start")
     expect(projectSnapshot(restingAs({ kind: "released" })).stations[0]!.sessions[0]!.conversation).toMatchObject({ released: true })
 
-    const legacy = JSON.parse(JSON.stringify(restingAs({ kind: "none" })))
-    delete legacy.stations[0].sessions[0].run.rest
-    expect(runAt(legacy)).toMatchObject({ rest: { kind: "none" } })
-    legacy.stations[0].sessions[0].run.restedByDaemon = true
-    expect(runAt(legacy)).toMatchObject({ rest: { kind: "released" } })
-    expect(Object.hasOwn(runAt(legacy)!, "restedByDaemon")).toBe(false)
-    legacy.stations[0].sessions[0].run.restedByDaemon = false
-    expect(() => decodeStateDocument(legacy)).toThrow(/restedByDaemon must be true/)
-    const both = JSON.parse(JSON.stringify(restingAs({ kind: "released" })))
-    both.stations[0].sessions[0].run.restedByDaemon = true
-    expect(() => decodeStateDocument(both)).toThrow(/both rest and restedByDaemon/)
+    const unnamed = JSON.parse(JSON.stringify(restingAs({ kind: "none" })))
+    delete unnamed.stations[0].sessions[0].run.rest
+    expect(() => decodeStateDocument(unnamed)).toThrow(/missing "rest"/)
     const unknown = JSON.parse(JSON.stringify(restingAs({ kind: "none" })))
     unknown.stations[0].sessions[0].run.rest = { kind: "asleep" }
     expect(() => decodeStateDocument(unknown)).toThrow(/rest\.kind is invalid/)
@@ -971,7 +962,7 @@ describe("decodeStateDocument", () => {
           ...station,
           sessions: station.sessions.map((session) => ({
             ...rawSession(session),
-            run: { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/state/conversations/sess-a1.jsonl", summary: { status: "waiting", revision: 4, epoch: 1, pendingRequests: 1, ...summary } },
+            run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/conversations/sess-a1.jsonl", summary: { status: "waiting", revision: 4, epoch: 1, pendingRequests: 1, ...summary } },
           })),
         })),
       }))
@@ -1010,7 +1001,7 @@ describe("decodeStateDocument", () => {
       pendingRequests: 0,
     }
     const conversation = {
-      kind: "conversation", keepAlive: false,
+      kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
       program: "pi",
       sessionFile: "/state/c.jsonl",
       summary,
@@ -1046,7 +1037,7 @@ describe("decodeStateDocument", () => {
     ).toThrow(/contextPercent/)
     expect(() =>
       decodeStateDocument(
-        withRun({ kind: "conversation", keepAlive: false, program: "pi", summary }),
+        withRun({ kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", summary }),
       ),
     ).toThrow(/sessionFile/)
     expect(() =>
@@ -1079,7 +1070,7 @@ describe("decodeStateDocument", () => {
     const configured = (launch: unknown): unknown =>
       withSession((session) => {
         session.launch = launch
-        session.run = { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary }
+        session.run = { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", stateDir, summary }
       })
 
     const decoded = decodeStateDocument(configured({ kind: "configured-agent", cwd: "/work", env: { HOME: "/custom" } }))
@@ -1098,19 +1089,19 @@ describe("decodeStateDocument", () => {
     }
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent", skills: {} }
-      session.run = { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary, skills: ["../outside"] }
+      session.run = { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", stateDir, summary, skills: ["../outside"] }
     }))).toThrow(/skills/)
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent", skills: {} }
-      session.run = { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary, skills: { notes: "wrong" } }
+      session.run = { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", stateDir, summary, skills: { notes: "wrong" } }
     }))).toThrow(/digest/)
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent", skills: { shared: digest } }
-      session.run = { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary, skills: { shared: digest } }
+      session.run = { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", stateDir, summary, skills: { shared: digest } }
     }))).toThrow(/skills/)
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent", skills: { extra: digest } }
-      session.run = { kind: "conversation", keepAlive: false, program: "pi", stateDir, summary,
+      session.run = { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", stateDir, summary,
         skills: Object.fromEntries(Array.from({ length: 32 }, (_, at) => [`skill-${at}`, digest])) }
     }))).toThrow(/at most 32/)
 
@@ -1125,12 +1116,12 @@ describe("decodeStateDocument", () => {
     }))).toThrow(/configured agent launch, which needs a conversation run/)
     expect(() => decodeStateDocument(withSession((session) => {
       session.launch = { kind: "configured-agent" }
-      session.run = { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
+      session.run = { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
     }))).toThrow(/configured agent launch, which needs a state directory/)
 
     expect(decodeStateDocument(withSession((session) => {
       session.launch = { executable: "pi", args: ["--session", "/state/sess-a1.jsonl"] }
-      session.run = { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
+      session.run = { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-a1.jsonl", summary }
     })).stations[0]!.sessions[0]!.launch).toEqual({ executable: "pi", args: ["--session", "/state/sess-a1.jsonl"] })
   })
 
@@ -1687,7 +1678,7 @@ describe("a conversation's captured transcript authority", () => {
               launch: { kind: "configured-agent" },
               card: { station: null, agent: null },
               run: {
-                kind: "conversation", keepAlive: false,
+                kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
                 program: "pi",
                 stateDir: "/state/conversations/sess-a1",
                 summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 },

@@ -1014,12 +1014,6 @@ const decodeFallbackFrom = (value: unknown, where: string): ConversationFallback
 }
 
 const decodeRest = (record: Record<string, unknown>, where: string): ConversationRest => {
-  if (Object.hasOwn(record, "restedByDaemon")) {
-    if (Object.hasOwn(record, "rest")) refuse(`${where} names both rest and restedByDaemon`)
-    if (record.restedByDaemon !== true) refuse(`${where}.restedByDaemon must be true when present`)
-    return { kind: "released" }
-  }
-  if (!Object.hasOwn(record, "rest")) return NOT_RESTING
   const rest = record.rest
   if (!isRecord(rest)) refuse(`${where}.rest must be an object`)
   if (rest.kind === "failed-start") {
@@ -1042,7 +1036,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
   if (record.kind === "conversation") {
     expectKeys(
       record,
-      ["kind", "program", "summary", "keepAlive"],
+      ["kind", "program", "summary", "keepAlive", "rest"],
       [
         "stateDir",
         "sessionFile",
@@ -1055,8 +1049,6 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "boards",
         "archivedBoards",
         "boardViewers",
-        "rest",
-        "restedByDaemon",
         "interruptedTurn",
         "transcriptAccess",
         "handoff",

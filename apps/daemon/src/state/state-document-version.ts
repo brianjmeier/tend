@@ -584,6 +584,20 @@ const mailWhen: StateDocumentRung = {
   },
 }
 
+const conversationRest: StateDocumentRung = {
+  summary: "a conversation names why it rests; one the daemon released said so in a flag, and one that said nothing was not resting",
+  apply: (raw) => everySession(raw, ifRecord((session) => ({
+    ...session,
+    ...mapped(session, "run", ifRecord((run) => {
+      if (run.kind !== "conversation" || Object.hasOwn(run, "rest")) return run
+      if (!Object.hasOwn(run, "restedByDaemon")) return { ...run, rest: { kind: "none" } }
+      if (run.restedByDaemon !== true) return run
+      const { restedByDaemon: _restedByDaemon, ...named } = run
+      return { ...named, rest: { kind: "released" } }
+    })),
+  }))),
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -611,6 +625,7 @@ const LADDER: readonly StateDocumentRung[] = [
   conversationKeepAlive,
   sessionIdentityRevisions,
   mailWhen,
+  conversationRest,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

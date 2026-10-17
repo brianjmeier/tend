@@ -752,7 +752,7 @@ describe("version 8: a switched conversation's handoff round-trips", () => {
   const switched = (handoff: unknown): SessionRecord =>
     configuredSession("s", {
       run: {
-        kind: "conversation", keepAlive: false,
+        kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
         program: "fake-b",
         stateDir: "/state/conversations/s",
         summary: { status: "idle", revision: 0, epoch: 2, pendingRequests: 0 },
@@ -795,7 +795,7 @@ describe("version 8: a switched conversation's handoff round-trips", () => {
 
   const withRetired = (retired: unknown) =>
     restore({ ...stationSpelled(documentOf([configuredSession("s", {
-      run: { kind: "conversation", keepAlive: false, program: "fake-b", stateDir: "/state/conversations/s-0123456789ab", summary: { status: "idle", revision: 0, epoch: 2, pendingRequests: 0 }, retired } as never,
+      run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "fake-b", stateDir: "/state/conversations/s-0123456789ab", summary: { status: "idle", revision: 0, epoch: 2, pendingRequests: 0 }, retired } as never,
     })])), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD })
 
   test("the directories earlier programs kept round-trip in order, bounded; an empty, overlong or non-path list is refused", () => {
@@ -1259,7 +1259,7 @@ describe("the identity revision rung", () => {
   }
 
   test("comes just before the mail-when rung", () => {
-    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
+    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
   })
 
   test("every session written before it, live and archived, starts at identity revision zero", () => {
@@ -1342,7 +1342,7 @@ describe("the mail-spoken rung", () => {
   })
 
   test("comes just before the session-reveals rung", () => {
-    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
+    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
   })
 
   test("mail written before it counts as spoken, live and archived alike, so a restart never repeats it", () => {
@@ -1369,7 +1369,7 @@ describe("the session-reveals rung", () => {
   const revealRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the last thing it revealed"))
 
   test("comes just before the mail-pressed-by rung, and a document from before it climbs unchanged", () => {
-    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
+    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
     const legacy = documentOf([configuredSession("talk")])
     const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
     raw.schemaVersion = revealRung
@@ -1386,7 +1386,7 @@ describe("the mail-pressed-by rung", () => {
   const mailbox = (messages: readonly unknown[]) => ({ revision: messages.length, bytes: messages.length, spoken: messages.length, messages })
 
   test("comes just before the conversation-keepAlive rung", () => {
-    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
+    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
   })
 
   test("an action's mail from before it was signed by whoever pressed, so that hand becomes the press, live and archived alike", () => {
@@ -1425,7 +1425,7 @@ describe("the conversation-keepAlive rung", () => {
   }
 
   test("comes just before the identity revision rung", () => {
-    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
+    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
   })
 
   test("no conversation written before it is kept alive, live and archived alike; a terminal run stays as it was", () => {
@@ -1458,8 +1458,8 @@ describe("the mail-when rung", () => {
     ({ id: `m${revision}`, revision, from: { kind: "user" }, body: "x", createdAt: "2026-10-10T10:00:00Z", meta: { delivery: "queue" }, ...extra })
   const mailbox = (...messages: Record<string, unknown>[]) => ({ revision: messages.length, bytes: messages.length, spoken: 0, messages })
 
-  test("is the newest rung", () => {
-    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  test("comes just before the conversation-rest rung", () => {
+    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
   })
 
   test("mail written before it that names no when is sent now, live and archived alike, and mail sent only into a running turn keeps it", () => {
@@ -1478,5 +1478,61 @@ describe("the mail-when rung", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([session("lane")]), BUILD))
     raw.stations[0].sessions[0].mail = mailbox(letter(1))
     expect(() => restore(raw)).toThrow(/when/)
+  })
+})
+
+describe("the conversation-rest rung", () => {
+  const restRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a conversation names why it rests"))
+  const unnamed = (session: SessionRecord, restedByDaemon: boolean): unknown => {
+    const raw = JSON.parse(JSON.stringify(session)) as { run?: Record<string, unknown> }
+    if (raw.run?.kind !== "conversation") return raw
+    delete raw.run.rest
+    if (restedByDaemon) raw.run.restedByDaemon = true
+    return raw
+  }
+
+  test("is the newest rung", () => {
+    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("a document written before it loads unchanged: the daemon's release flag becomes a released rest and silence becomes none, live and archived alike", () => {
+    const legacy = {
+      ...documentOf([configuredSession("released"), configuredSession("quiet"), session("shell", { run: { kind: "terminal" } })]),
+      archived: [{ stationId: "workers", session: configuredSession("shelved") }],
+    }
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    raw.stations[0].sessions = [
+      unnamed(legacy.stations[0]!.sessions[0]!, true),
+      unnamed(legacy.stations[0]!.sessions[1]!, false),
+      unnamed(legacy.stations[0]!.sessions[2]!, false),
+    ]
+    raw.archived[0].session = unnamed(legacy.archived[0]!.session, true)
+    raw.schemaVersion = restRung
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(restRung))
+    const runs = restored.document.stations[0]!.sessions.map((entry) => entry.run)
+    expect(runs[0]).toEqual({ ...legacy.stations[0]!.sessions[0]!.run!, rest: { kind: "released" } } as never)
+    expect(runs[1]).toEqual(legacy.stations[0]!.sessions[1]!.run!)
+    expect(runs[2]).toEqual({ kind: "terminal" })
+    expect(restored.document.archived[0]!.session.run).toMatchObject({ kind: "conversation", rest: { kind: "released" } })
+    expect(JSON.stringify(restored.document)).not.toContain("restedByDaemon")
+  })
+
+  test("a flag that says anything but true, or beside a named rest, is refused", () => {
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
+    raw.schemaVersion = restRung
+    raw.stations[0].sessions[0].run.restedByDaemon = true
+    expect(() => restore(raw)).toThrow(/restedByDaemon/)
+    delete raw.stations[0].sessions[0].run.rest
+    raw.stations[0].sessions[0].run.restedByDaemon = false
+    expect(() => restore(raw)).toThrow(/restedByDaemon/)
+  })
+
+  test("at the current schema a conversation that does not name its rest, or names it by the old flag, is refused", () => {
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
+    delete raw.stations[0].sessions[0].run.rest
+    expect(() => restore(raw)).toThrow(/rest/)
+    raw.stations[0].sessions[0].run.restedByDaemon = true
+    expect(() => restore(raw)).toThrow(/restedByDaemon/)
   })
 })
