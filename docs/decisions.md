@@ -2314,3 +2314,54 @@ reaches every peer it can reach, an unreachable peer stays pending until it
 acknowledges, and a retry commits nothing twice" and "a peer that removed a
 phone while HOME was off still acknowledges HOME's projection, and the phone
 stays out".
+
+### D052 — An upgrade under an unpinned marker starts the candidate inert; recovery runs on the active generation; restore is proved before the stop
+
+**Status:** Proposed on 2026-10-17 with this change; accepted on merge.
+
+**Decision:** A pending phone activation never ties a devbox to the generation
+that wrote its marker. Recovery reads the generation the devbox has active and
+retires the marker's files with that runtime, whatever build the Mac now
+desires. A persistent upgrade whose phone files stand under an activation marker
+and an unpinned endpoint starts the candidate, and the candidate starts inert
+because startup denies the phone credential while the marker stands. A pinned
+endpoint is never proved by a marker: its upgrade still needs the inert files or
+the exact standing route. Before recovery stops anything it asks the active
+runtime to prove the marker's files retirable, with the same parsed comparisons
+retirement makes; a refusal leaves the daemon up and inert and the managed
+client fenced. A failure after the stop starts the daemon again, inert under the
+marker. When recovery refuses and the devbox is not yet on the Mac's generation,
+the Mac deploys that generation inert under the marker so the next pass recovers
+with the newer runtime; once the devbox runs the Mac's generation, a refusal
+deploys nothing and only reports.
+
+**Why:** The marker held two jobs — keeping the phone inert and naming a
+generation — and the second one deadlocked a devbox whose runtime could not
+retire its own files: recovery needed the newer runtime, and the upgrade that
+would bring it refused while the marker stood (2026-10-17 dev-brian incident).
+The marker alone is what keeps startup inert, so the generation it names adds
+no safety. Proving retirement before the stop turns a recovery that can never
+succeed into a standing refusal instead of a stop and restart on every
+supervisor pass. Keeping pinned endpoints on their route proof keeps the
+transient probe's authority, which still requires the marker's generation,
+unreachable under an upgrade.
+
+**Behavioral proof required:**
+`apps/daemon/src/machines/pending-phone-recovery.test.ts` — "dev-brian as it
+stands recovers without a manual step once the Mac runs the fixed build",
+"files whose values differ for good are never retired, and the devbox is neither
+stopped nor restarted on any pass", and "a retirement refused after the stop
+restarts the daemon inert on its own, without a deploy".
+`apps/daemon/src/machines/machine-provisioner.test.ts` — "pending recovery runs
+on the generation the devbox has active, whatever build the Mac now desires",
+"an upgrade under a standing activation marker starts the candidate inert beside
+the marker's phone files", "an upgrade whose phone files stand without a marker
+or a provable route never starts the candidate and keeps its predecessor", and
+"an upgrade under a pinned route never takes a standing marker as proof, so the
+candidate is not started".
+`apps/daemon/src/machines/managed-phone-activation-recovery.test.ts` — "files
+that can never be retired refuse the recovery before the stop, so nothing is
+stopped or restarted".
+`apps/daemon/src/machines/managed-phone-maintenance.test.ts` — "the restore
+check proves the marker's files retirable without touching them, and refuses
+where restore would".
