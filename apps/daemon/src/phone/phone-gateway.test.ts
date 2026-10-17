@@ -648,7 +648,7 @@ describe("the host", () => {
     await gateway.open(fakeRoutes())
     expect(gateway.status().listening).toBe(false)
     await gateway.setEnabled(true)
-    await settled()
+    await linked(calls)
     expect(calls).toEqual([`dial wss://relay.test/r/${relay.routeOf()}/endpoint`, "claim"])
     await gateway.stop()
   })
@@ -873,6 +873,10 @@ const fakeRelay = (calls: string[]) => {
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+const linked = async (calls: readonly unknown[]) => {
+  await until(() => calls.filter(call => call === "claim").length === calls.filter(call => String(call).startsWith("dial ")).length)
+  await settled()
+}
 const until = async (condition: () => boolean) => {
   while (!condition()) await Bun.sleep(5)
   expect(condition()).toBe(true)
@@ -980,7 +984,7 @@ describe("the home link on the host", () => {
     await again.open(fakeRoutes())
     expect(calls).toEqual([])
     const on = await again.setEnabled(true)
-    await settled()
+    await linked(calls)
     expect(calls).toEqual([`dial wss://relay.test/r/${relay.routeOf()}/endpoint`, "claim"])
     expect(again.status().away?.state).toBe("connected")
     expect(on.code?.code).toBe("DDDD-DDDD")
@@ -1040,9 +1044,9 @@ describe("the home link on the host", () => {
       wire: async () => new Response("wired"),
       health: () => Response.json({ status: "ready", machineId: "brian@dev.internal" }),
     })
-    await settled()
+    await linked(relayCalls)
     const paired = gateway.mintCode()
-    await settled()
+    await linked(relayCalls)
 
     expect(listenerCalls).toBe(0)
     expect(addressDiscoveryCalls).toBe(0)
@@ -1088,13 +1092,13 @@ describe("the home link on the host", () => {
     })
     await gateway.open(fakeRoutes())
     await gateway.setEnabled(true)
-    await settled()
+    await linked(calls)
     expect(calls).toEqual([`dial wss://relay.test/r/${relay.routeOf()}/endpoint`, "claim"])
     expect(gateway.status().relayUrl).toBeNull()
     await expect(gateway.setRelayUrl("https://not-a-socket.example")).rejects.toThrow("A relay is a WebSocket origin — wss://host.")
     await expect(gateway.setRelayUrl("wss://mine.example/other")).rejects.toThrow("A relay is a WebSocket origin — wss://host.")
     const mine = await gateway.setRelayUrl("wss://mine.example/hosts ")
-    await settled()
+    await linked(calls)
     expect(mine.relayUrl).toBe("wss://mine.example")
     expect(mine.away?.relay).toBe("wss://mine.example")
     expect(calls.slice(2)).toEqual(["close 1001", `dial wss://mine.example/r/${relay.routeOf()}/endpoint`, "claim"])
@@ -1108,10 +1112,10 @@ describe("the home link on the host", () => {
       relay: { onRelayConnected: () => {}, timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
     })
     await again.open(fakeRoutes())
-    await settled()
+    await linked(calls)
     expect(calls.at(-2)).toBe(`dial wss://mine.example/r/${relay.routeOf()}/endpoint`)
     const back = await again.setRelayUrl(null)
-    await settled()
+    await linked(calls)
     expect(back.relayUrl).toBeNull()
     expect(back.away?.relay).toBe("wss://relay.test/hosts")
     expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).relayUrl).toBeUndefined()
@@ -1148,7 +1152,7 @@ describe("the home link on the host", () => {
     })
     await gateway.open(fakeRoutes())
     const on = await gateway.setEnabled(true)
-    await settled()
+    await linked(calls)
     const route = relay.routeOf()
     const paired = await gateway.pair(on.code!.code, "Brian's phone", TEST_JWK)
     expect(paired.kind).toBe("paired")
@@ -1156,7 +1160,7 @@ describe("the home link on the host", () => {
     const before = gateway.status()
     const answered = await gateway.rekey()
     expect(answered.devices).toEqual([])
-    await settled()
+    await linked(calls)
     const after = gateway.status()
     expect(after.fingerprint).toMatch(/^[a-z2-7]{32}$/)
     expect(after.fingerprint).not.toBe(before.fingerprint)
