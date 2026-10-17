@@ -3801,6 +3801,7 @@ describe("an answer's acknowledgement", () => {
     const { id: sessionId } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: id, program: controlledProgram(id) })
     child.speak(askFrame(requestId))
     await until(() => host.transcript(sessionId)?.pendingRequests.some(ask => ask.requestId === requestId) ? true : undefined, "the pending ask")
+    await until(() => runOf(writer, sessionId).summary.pendingRequests === 1 ? true : undefined, "the pending ask recorded")
     return { host, writer, sessionId }
   }
 
@@ -3808,7 +3809,7 @@ describe("an answer's acknowledgement", () => {
     const child = controlledPiChild()
     const { host, writer, sessionId } = await spawnAsk("held-ack", child, "ask-1")
     const answer = host.respond(sessionId, "ask-1", { kind: "choice", value: "yes" })
-    await Bun.sleep(20)
+    await until(() => child.written.some(frame => frame.type === "extension_ui_response") ? true : undefined, "the answer handed to the transport")
     expect(host.transcript(sessionId)?.pendingRequests.map(ask => ask.requestId)).toEqual(["ask-1"])
     expect(runOf(writer, sessionId).summary.pendingRequests).toBe(1)
     child.release()
