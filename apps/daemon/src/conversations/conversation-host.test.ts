@@ -10220,6 +10220,7 @@ describe("releasing idle conversations", () => {
       scope: owner,
       writer,
       machineId: recordOf(writer, id)!.machine,
+      timers: clock.timers,
       port: {
         isReadyFor: () => true,
         revive: (recipient) => host.revive(recipient, { by: "automatic", then: "continue", program: target }),

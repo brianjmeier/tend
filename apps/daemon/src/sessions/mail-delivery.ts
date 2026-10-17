@@ -11,11 +11,14 @@ import type {
 import { isTurnRunning } from "./session-mail"
 import { everySession, type MailboxRecord, type SessionRecord, type StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import type { Timers } from "../runtime/timers"
 import { sessionMailKept } from "../state/mail-tail"
 import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
 import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
+import { ladderDelay } from "../../../../packages/protocol/src/backoff"
+import { RIDE_OUT_LADDER_MS } from "../../../../packages/protocol/src/ride-out"
 import { isTurnNotRunning } from "../../../../packages/tend/src/turn-running"
 import { mailDeliveryText, type MailHeader, type HeaderSender, type MailVia, type Presser } from "../../../../packages/protocol/src/conversation-pages"
 
@@ -33,6 +36,8 @@ export type MailDelivery = {
   settled(): Promise<void>
   heard(id: string, through: number): void
 }
+
+export const MAIL_WAKE_TRIES = RIDE_OUT_LADDER_MS.length + 1
 
 export const MAIL_DELIVERY_CLOSED_MESSAGE =
   "The Tend daemon is stopping; this message stays in its mailbox."
@@ -106,9 +111,10 @@ export const createMailDelivery = (options: {
   writer: StateWriter
   port: MailDeliveryPort
   machineId: string
+  timers: Timers
   report?: Report
 }): MailDelivery => {
-  const { writer, port, machineId } = options
+  const { writer, port, machineId, timers } = options
   const report = reporterOf(options.report)
   const scope = options.scope.child()
   const handed = new Map<string, number>()
@@ -117,12 +123,42 @@ export const createMailDelivery = (options: {
   const refused = new Map<string, SessionRecord>()
   const running = new Map<string, Promise<void>>()
   const recording = new Set<Promise<unknown>>()
+  const failedWakes = new Map<string, number>()
+  const wakeTimers = new Map<string, unknown>()
+  const wakeDue = new Set<string>()
+  scope.own(() => {
+    for (const timer of wakeTimers.values()) timers.clearTimeout(timer)
+    wakeTimers.clear()
+  })
 
   const mine = (session: SessionRecord): boolean =>
     session.machine === machineId
 
   const isReadyFor = (session: SessionRecord): boolean =>
-    port.isReadyFor(session) && !restsOnFailedStart(session)
+    port.isReadyFor(session) && (!restsOnFailedStart(session) || wakeDue.has(session.id))
+
+  const forgetWakes = (id: string): void => {
+    const timer = wakeTimers.get(id)
+    if (timer !== undefined) timers.clearTimeout(timer)
+    wakeTimers.delete(id)
+    wakeDue.delete(id)
+    failedWakes.delete(id)
+  }
+
+  const wakeFailed = (id: string, error: unknown): void => {
+    const failures = (failedWakes.get(id) ?? 0) + 1
+    failedWakes.set(id, failures)
+    if (failures >= MAIL_WAKE_TRIES) {
+      report(`[tend] mail stopped waking "${id}" after ${String(failures)} tries; it waits until the conversation is revived:`, messageOf(error))
+      return
+    }
+    if (!scope.accepting) return
+    wakeTimers.set(id, timers.setTimeout(() => {
+      wakeTimers.delete(id)
+      wakeDue.add(id)
+      schedule(id)
+    }, ladderDelay(RIDE_OUT_LADDER_MS, failures - 1)))
+  }
 
   const spokenOf = (id: string, mailbox: MailboxRecord): number =>
     Math.max(spokenThrough.get(id) ?? 0, mailbox.spoken)
@@ -193,8 +229,17 @@ export const createMailDelivery = (options: {
       refused.set(id, session)
       return false
     }
+    if (!session.alive) {
+      wakeDue.delete(id)
+      try {
+        await port.revive(id)
+      } catch (error) {
+        refused.set(id, session)
+        wakeFailed(id, error)
+        throw error
+      }
+    }
     try {
-      if (!session.alive) await port.revive(id)
       const { spoken } = session.run?.kind === "conversation"
         ? await port.deliverMail(id, mailDeliveryMessage(waiting, callsignsIn(writer.current())), deliveryOf(waiting), when)
         : { spoken: Promise.resolve() }
@@ -235,6 +280,7 @@ export const createMailDelivery = (options: {
     const onTheBoard = new Set<string>()
     for (const session of document.stations.flatMap((station) => station.sessions).filter(mine)) {
       onTheBoard.add(session.id)
+      if (session.alive && !running.has(session.id)) forgetWakes(session.id)
       if (isOwed(session)) schedule(session.id)
     }
     let departed: string[] | undefined
@@ -250,6 +296,7 @@ export const createMailDelivery = (options: {
       refused.delete(id)
       spokenThrough.delete(id)
       unspoken.delete(id)
+      forgetWakes(id)
     }
   }
   let isStarted = false

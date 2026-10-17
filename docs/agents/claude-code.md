@@ -320,10 +320,11 @@ switched to another program from its resting history.
   them all. A conversation that reaches the budget is best compacted into a
   new one.
 - **A start that fails rests the conversation and says why.** A revive that
-  fails after it stood the child up leaves the record resting with
-  its rest `failed-start` and the reason, and the board row's line reads *Did not start: …*. Mail
-  does not wake such a conversation again; it waits until someone revives
-  it, and a revive that stands clears the reason.
+  fails after it stood the child up leaves the record resting with its rest
+  `failed-start` and the reason, and the board row's line reads *Did not
+  start: …*. Mail tries the start again after 1, 2, 4, 8 and 15 seconds, then
+  stops and waits until someone revives the conversation; a revive that
+  stands clears the reason and the count.
 - **Hooks and SDK MCP servers registered by a host** (`mcp_message`) are not something Tend
   does; the control requests they would raise are refused and printed, as
   above. Settings-file hooks run inside the program as they do in a terminal.

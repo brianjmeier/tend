@@ -696,6 +696,7 @@ export const createSessionHost = (options: {
     scope,
     writer,
     machineId,
+    timers,
     report,
     port: {
       isReadyFor: (session) => session.run?.kind !== "conversation" || (conversationCustody !== undefined &&
