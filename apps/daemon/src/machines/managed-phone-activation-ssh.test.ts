@@ -227,6 +227,20 @@ test("an uncertain pre-marker client fence publishes no phone files and never re
   } finally { await world.cleanup() }
 })
 
+test("a grant lease lost just after the client fence releases that fence, since no pending bit names an owner", async () => {
+  const world = await harness()
+  const lost = new AbortController()
+  try {
+    await expect(activateManagedPhoneOverSsh({ ...world.input,
+      withHomeGrantLease: (expected, work) => world.input.withHomeGrantLease(expected, leased => work(AbortSignal.any([leased, lost.signal]))),
+      fenceManagedClient: async () => { const token = await world.input.fenceManagedClient(); lost.abort(new Error("the shared SSH connection dropped")); return token },
+    })).rejects.toThrow()
+    expect(world.calls).not.toContain("publish marker")
+    expect(world.calls).toContain("release clients")
+    expect(world.state()).toEqual({ marker: false, phoneFiles: false, fenced: false, stopped: false })
+  } finally { await world.cleanup() }
+})
+
 test("a lost marker write answer runs exact same-turn recovery before any phone file is published", async () => {
   const world = await harness("marker answer lost")
   try {

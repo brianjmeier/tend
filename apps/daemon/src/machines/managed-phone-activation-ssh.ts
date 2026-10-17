@@ -466,6 +466,13 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
       if (marked.route.phoneActivationPending !== true) throw new Error("The machine phone route did not enter pending admission.")
       assertActive(signal)
     },
+    releaseFenceUnlessPending: async () => {
+      const row = ledger.entries().find(entry => entry.machineId === connection.id)
+      if (fenceToken === undefined || (row?.route.kind === "recorded" && row.route.phoneActivationPending === true)) return
+      const token = fenceToken
+      fenceToken = undefined
+      await input.restoreManagedClient(token)
+    },
     prepareMarkedCandidate: signal => prepareManagedPhoneTransientProbe({
       fenceManagedClient: async () => {
         assertActive(signal)

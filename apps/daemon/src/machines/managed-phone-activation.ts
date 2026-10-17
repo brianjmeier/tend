@@ -28,6 +28,8 @@ export type ManagedPhoneActivationPort = Readonly<{
   fenceManagedClient(signal: AbortSignal): Promise<void>
   /** A saved pin must not advertise an unproved normal route. */
   markPending(signal: AbortSignal): Promise<void>
+  /** Before the pending bit is durable, no recovery owns the fence. */
+  releaseFenceUnlessPending(): Promise<void>
   /** Fence clients; stop/prove persistent; fsync and re-observe the marker;
    * publish projection, relay and credential only under that marker. */
   prepareMarkedCandidate(signal: AbortSignal): Promise<void>
@@ -73,8 +75,14 @@ export const runManagedPhoneActivation = async (
     /* Join every issued managed client before the durable pending bit. A
      * concurrent deploy that read the old ledger cannot issue past this
      * fence; an uncertain fence or pending write never reaches the marker. */
-    await port.fenceManagedClient(signal)
-    await port.markPending(signal)
+    try {
+      await port.fenceManagedClient(signal)
+      await port.markPending(signal)
+    } catch (primary) {
+      try { await port.releaseFenceUnlessPending() }
+      catch (cleanup) { throw new AggregateError([primary, cleanup], "Machine phone activation and its fence release both failed.") }
+      throw primary
+    }
     let preparationAttempted = false
     let pinCommitted = false
     try {

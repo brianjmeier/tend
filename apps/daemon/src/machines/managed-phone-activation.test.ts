@@ -30,6 +30,7 @@ const harness = (failure?: string, recoveryFails = false) => {
       if (failure === "fence clients") throw new Error("fence clients refused") },
     markPending: async () => { calls.push("pending fsynced"); pending = true;
       if (failure === "pending fsynced") throw new Error("pending fsynced refused") },
+    releaseFenceUnlessPending: async () => { calls.push("release fence unless pending"); if (!pending) fenced = false },
     prepareMarkedCandidate: async () => {
       calls.push("stop, stopped, marker fsynced and observed, phone files published")
       expect(fenced && pending).toBe(true)
@@ -117,6 +118,14 @@ test("a disabled or changed home refuses before any marker or machine cutover", 
     expect(calls).not.toContain("stop, stopped, marker fsynced and observed, phone files published")
     expect(state().pin).toBe(false)
   }
+})
+
+test("a lease lost just after the fence and before the pending bit releases the fence it took", async () => {
+  const { port, calls, state } = harness("fence clients")
+  await expect(runManagedPhoneActivation(port)).rejects.toThrow("fence clients refused")
+  expect(calls).not.toContain("pending fsynced")
+  expect(calls).toContain("release fence unless pending")
+  expect(state()).toMatchObject({ pending: false, marker: false, pin: false, fenced: false })
 })
 
 test("an uncertain pending-status write refuses before marker publication and cannot claim a phone route", async () => {
