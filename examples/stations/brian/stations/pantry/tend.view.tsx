@@ -1,8 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ageOf, Banner, controlKey, type DotState, EmptyState, Plate, Press, type Projection, type RegionProps, StateDot, Tip, useIntents, useNow } from "tend/kit";
 
-import { gigabytes, NOT_YET_DRAWN, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray } from "./view";
-import { WAITING_WORDS } from "./lib/pantry-protocol";
+import { gigabytes, NOT_YET_DRAWN, WAITING_WORDS, type DrawnInstance, type DrawnLease, type DrawnSchema, type PantryDraw, type Stray } from "./view";
 import { countWord } from "./lib/text";
 
 export { present } from "./presentation";

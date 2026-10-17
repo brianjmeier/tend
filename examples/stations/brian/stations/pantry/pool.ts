@@ -14,9 +14,6 @@ import {
 	renewAskOf,
 	troubleTold,
 	apiOf,
-	LEASE_WAITING,
-	leaseWaitingOf,
-	type WaitingFor,
 	type Configured,
 	type DatabaseConnect,
 	type Holder,
@@ -31,11 +28,14 @@ import { NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
 import { configurationOf, diskOf, freeableOf, isRunning, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
-import { gigabytes, type Figures, type PantryDraw, type PantryEvent, type Stray } from "./view";
+import { gigabytes, WAITING_WORDS, type Figures, type PantryDraw, type PantryEvent, type Stray, type WaitingFor } from "./view";
 
 export type { PantryDraw } from "./view";
 
-export type InstanceState = "preparing" | "starting" | "ready" | "stopped" | "failed" | "removing";
+/** What a pass is handed: Pantry also writes what a pending ask waits on as its progress. */
+export type PantryPass = RequestPass & { tend: { requests: Pick<Tend["requests"], "progress"> } };
+
+export type InstanceState ="preparing" | "starting" | "ready" | "stopped" | "failed" | "removing";
 
 export type Instance = {
 	id: string;
@@ -754,13 +754,19 @@ export const createPantry = (deps: PoolDeps) => {
 		return [[lease.request, waitingForMemory.has(memoryKeyOf(instance.id)) ? "memory" : "starting"]];
 	};
 
-	const waitsTold = async (requestPass: RequestPass, listed: readonly StationRequest[], state: PoolState): Promise<void> => {
-		const told = listed.filter((request) => request.kind === LEASE_WAITING && request.to === deps.workers);
-		for (const request of told.filter((candidate) => candidate.outcome.state !== "pending")) await requestPass.tend.requests.forget({ id: request.id });
-		const standing = new Map(told.filter((request) => request.outcome.state === "pending").map((request) => leaseWaitingOf(request.input)).map((wait) => [wait.request, wait.waitingFor]));
-		for (const [request, waitingFor] of new Map([...waiting, ...state.leases.flatMap((lease) => startingFor(state, lease))])) {
-			if (standing.get(request) !== waitingFor) await requestPass.tend.requests.open({ id: `waiting-${request}-${waitingFor}`, to: deps.workers, kind: LEASE_WAITING, input: { request, waitingFor } });
+	const waitsNoted = async (requestPass: PantryPass, stillPending: readonly StationRequest[], state: PoolState): Promise<void> => {
+		const waits = new Map([...waiting, ...state.leases.flatMap((lease) => startingFor(state, lease))]);
+		for (const request of stillPending.filter((candidate) => candidate.kind === PANTRY_LEASE && isFromWorkers(candidate))) {
+			const waitingFor = waits.get(request.id);
+			const note = waitingFor === undefined ? null : WAITING_WORDS[waitingFor];
+			const standing = request.outcome.state === "pending" ? request.outcome.progress ?? null : null;
+			if (standing !== note) await requestPass.tend.requests.progress({ id: request.id, note });
 		}
+	};
+
+	const answeredForgotten = async (requestPass: RequestPass, listed: readonly StationRequest[]): Promise<void> => {
+		const isUnread = (request: StationRequest): boolean => request.from.kind === "station" && request.from.stationId === requestPass.ctx.id && request.kind !== DATABASE_CONFIGURE && request.outcome.state !== "pending";
+		for (const request of listed.filter(isUnread)) await requestPass.tend.requests.forget({ id: request.id });
 	};
 
 	const isFromWorkers = (request: StationRequest): boolean => request.from.kind === "station" && request.from.stationId === deps.workers;
@@ -775,7 +781,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const ownProjects = (state: PoolState): Set<string> =>
 		new Set([...state.instances.map((instance) => projectOf(instance.id)), ...state.goldens.map((golden) => goldenProjectOf(golden.key))]);
 
-	const pass = (requestPass: RequestPass): Promise<PantryDraw> => exclusive(async () => {
+	const pass = (requestPass: PantryPass): Promise<PantryDraw> => exclusive(async () => {
 		volumesThisPass = null;
 		const strangers = requestPass.ctx.requests.filter((request) => !isFromWorkers(request));
 		for (const request of strangers) await refuse(requestPass, request, "Only the Workers station asks Pantry for databases.");
@@ -806,8 +812,9 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 		await refuseUnread({ ...requestPass, ctx: { ...requestPass.ctx, requests: pending } }, [PANTRY_LEASE, PANTRY_RELEASE, PANTRY_RENEW], "Pantry");
 		const listed = (await requestPass.tend.requests.list()).requests;
-		await waitsTold(requestPass, listed, state);
+		await answeredForgotten(requestPass, listed);
 		const stillPending = listed.filter((request) => request.to === requestPass.ctx.id && request.outcome.state === "pending");
+		await waitsNoted(requestPass, stillPending, state);
 		for (const id of [...diskWaits.keys()].filter((held) => !stillPending.some((request) => request.id === held))) diskWaits.delete(id);
 		const figures = await figuresOf(state);
 		try {

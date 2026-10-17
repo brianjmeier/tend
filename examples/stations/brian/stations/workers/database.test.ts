@@ -265,27 +265,14 @@ describe("asking for a database", () => {
 			await s.tend.requests.open({ id: leaseRequestId("shared", session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/supabase`, mode: "shared", needs: "full", holder: { station: "workers", sessionId: session } } });
 		}
 		const pantry = s.kit.handle("pantry");
-		const tell = (session: string, waitingFor: string) => pantry.open({ id: `waiting-${session}-${waitingFor}`, to: "workers", kind: "lease-waiting", input: { request: leaseRequestId("shared", session), waitingFor } });
-		await tell("worker-a", "schema");
-		await tell("worker-b", "disk");
+		const note = (session: string, words: string | null) => pantry.progress({ id: leaseRequestId("shared", session), note: words });
+		expect([...(await s.databases.chips(s.kit.props("workers")))]).toEqual([["worker-a", "waiting for a database"], ["worker-b", "waiting for a database (2nd)"]]);
+		await note("worker-a", "preparing its schema");
+		await note("worker-b", "waiting for disk");
 		expect([...(await s.databases.chips(s.kit.props("workers")))]).toEqual([["worker-a", "preparing its schema"], ["worker-b", "waiting for disk (2nd)"]]);
-		await tell("worker-a", "memory");
-		await s.tick();
-		expect((await s.databases.chips(s.kit.props("workers"))).get("worker-a")).toBe("waiting for memory");
-		expect(s.kit.props("workers").requests.filter((request) => request.kind === "lease-waiting").map((request) => request.id)).toEqual(["waiting-worker-b-disk", "waiting-worker-a-memory"]);
-	});
-
-	test("a word on a database no longer waited for is let go, and only Pantry's words are read", async () => {
-		const s = await setup();
-		await s.tend.requests.open({ id: leaseRequestId("shared", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: "/clones/worker-a/supabase", mode: "shared", needs: "full", holder: { station: "workers", sessionId: "worker-a" } } });
-		await s.kit.handle("pantry").open({ id: "waiting-a", to: "workers", kind: "lease-waiting", input: { request: leaseRequestId("shared", "worker-a"), waitingFor: "starting" } });
-		await s.kit.handle("backlog").open({ id: "waiting-b", to: "workers", kind: "lease-waiting", input: { request: leaseRequestId("shared", "worker-a"), waitingFor: "disk" } });
-		await s.tick();
-		expect(s.kit.standing.find((request) => request.id === "waiting-b")?.outcome).toMatchObject({ state: "refused" });
-		expect((await s.databases.chips(s.kit.props("workers"))).get("worker-a")).toBe("starting its database");
-		await s.kit.handle("pantry").settle({ id: leaseRequestId("shared", "worker-a"), refusal: "no" });
-		await s.tick();
-		expect(s.kit.standing.find((request) => request.id === "waiting-a")?.outcome).toMatchObject({ state: "settled" });
+		await note("worker-a", "waiting for memory");
+		await note("worker-b", null);
+		expect([...(await s.databases.chips(s.kit.props("workers")))]).toEqual([["worker-a", "waiting for memory"], ["worker-b", "waiting for a database (2nd)"]]);
 	});
 });
 

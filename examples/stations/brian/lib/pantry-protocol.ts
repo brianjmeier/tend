@@ -5,7 +5,6 @@ export const PANTRY_LEASE = "lease";
 export const PANTRY_RELEASE = "release";
 export const PANTRY_RENEW = "renew";
 export const DATABASE_CONFIGURE = "configure";
-export const LEASE_WAITING = "lease-waiting";
 
 export type LeaseMode = "shared" | "isolated";
 
@@ -33,12 +32,6 @@ export type RenewAsk = { holders: string[] };
 export type Renewed = { renewed: string[] };
 
 export type ConfigureAsk = { lease: string; mode: LeaseMode; holder: Holder; connect: DatabaseConnect };
-
-export const WAITING_FOR = ["schema", "disk", "memory", "starting"] as const;
-export type WaitingFor = typeof WAITING_FOR[number];
-export const WAITING_WORDS: Record<WaitingFor, string> = { schema: "preparing its schema", disk: "waiting for disk", memory: "waiting for memory", starting: "starting its database" };
-
-export type LeaseWaiting = { request: string; waitingFor: WaitingFor };
 
 export type Trouble = "source" | "pantry";
 
@@ -117,9 +110,4 @@ export const leasedOf = (value: unknown): Leased => {
 		throw new Error("Pantry answered a lease without its database.");
 	}
 	return { lease: value.lease, instance: value.instance, mode: value.mode, needs: value.needs, connect: value.connect, configured: value.configured };
-};
-
-export const leaseWaitingOf = (value: unknown): LeaseWaiting => {
-	if (!isRecord(value) || !isWord(value.request) || !WAITING_FOR.some((reason) => reason === value.waitingFor)) throw new Error(`Workers reads a lease wait as { request, waitingFor: ${WAITING_FOR.join("|")} }.`);
-	return { request: value.request, waitingFor: value.waitingFor as WaitingFor };
 };

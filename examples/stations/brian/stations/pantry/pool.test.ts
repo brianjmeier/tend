@@ -400,26 +400,37 @@ describe("the golden volume", () => {
 		expect(w.state().goldens).toMatchObject([{ state: "ready", image: "public.ecr.aws/supabase/postgres:17.6.1.132" }]);
 	});
 
-	test("Workers hears what an ask waits on — its schema, memory, its start — once each time that changes", async () => {
+	test("Workers reads what an ask waits on — its schema, memory, its start — on the ask itself, each time that changes", async () => {
 		const w = world();
-		const told = () => w.kit.props("workers").requests.filter((request) => request.kind === "lease-waiting").map((request) => request.input);
+		const notes: (string | null)[] = [];
+		const passNoting = async () => {
+			await w.pass();
+			const outcome = w.outcomeOf("a");
+			const note = outcome?.state === "pending" ? outcome.progress ?? null : null;
+			if (notes.at(-1) !== note) notes.push(note);
+		};
 		w.memoryRuns(false);
 		await w.ask("a", "schema-1");
-		await w.pass();
-		await w.pass();
-		expect(told()).toEqual([{ request: leaseRequestId("shared", "a"), waitingFor: "schema" }]);
+		await passNoting();
+		await passNoting();
+		expect(notes).toEqual(["preparing its schema"]);
 		w.memoryRuns(true);
-		await w.pass();
+		await passNoting();
 		w.memoryRuns(false);
-		await w.pass();
-		await w.pass();
+		await passNoting();
+		await passNoting();
 		w.memoryRuns(true);
+		await passNoting();
+		expect(notes).toEqual(["preparing its schema", "waiting for memory", "starting its database"]);
+		expect(w.kit.props("workers").requests).toEqual([]);
+	});
+
+	test("an answer to a request Pantry opened and does not read is let go", async () => {
+		const w = world();
+		await w.kit.handle("pantry").open({ id: "stray-1", to: "workers", kind: "lease-waiting", input: {} });
+		await w.kit.handle("workers").settle({ id: "stray-1", refusal: "Workers does not read lease-waiting." });
 		await w.pass();
-		expect(told()).toEqual([
-			{ request: leaseRequestId("shared", "a"), waitingFor: "schema" },
-			{ request: leaseRequestId("shared", "a"), waitingFor: "memory" },
-			{ request: leaseRequestId("shared", "a"), waitingFor: "starting" },
-		]);
+		expect(w.kit.props("pantry").asked).toEqual([]);
 	});
 
 	test("a build the source breaks refuses every ask waiting on it with the source's sentence, and an unchanged re-ask is refused again without building", async () => {
@@ -558,7 +569,7 @@ describe("the disk floor", () => {
 		expect(w.calls).toEqual([]);
 		w.later(10 * MINUTE);
 		await w.pass();
-		expect(w.outcomeOf("a", "isolated")).toEqual({ state: "pending" });
+		expect(w.outcomeOf("a", "isolated")).toEqual({ state: "pending", progress: "waiting for disk" });
 		w.later(1);
 		await w.pass();
 		expect(w.outcomeOf("a", "isolated")).toMatchObject({ state: "refused", refusal: "Pantry's machine is low on disk: 14.0 GB free, under the 15.0 GB Pantry keeps free. This is Pantry's trouble, not your source's: ask again, and report it if it repeats." });
@@ -946,7 +957,7 @@ describe("a database waits for its machine's memory", () => {
 		expect(subtitleOf(waiting)).toBe("1 database running · 1 waiting for memory · 99.9 GB free");
 		pantry.later(20 * MINUTE);
 		await pantry.pass();
-		expect(pantry.outcomeOf("sess-a")).toEqual({ state: "pending" });
+		expect(pantry.outcomeOf("sess-a")).toEqual({ state: "pending", progress: "waiting for memory" });
 		pantry.memoryRuns(true);
 		const started = await pantry.pass();
 		expect(pantry.calls.filter((call) => call.startsWith("up "))).toEqual(["up pantry-1"]);

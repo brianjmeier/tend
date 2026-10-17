@@ -11,9 +11,7 @@ import type { WorkerTend } from "./lib/worker-delegation";
 import {
 	configureAskOf,
 	DATABASE_CONFIGURE,
-	LEASE_WAITING,
 	leaseAskOf,
-	leaseWaitingOf,
 	leasedOf,
 	leaseRequestId,
 	PANTRY_LEASE,
@@ -23,12 +21,10 @@ import {
 	covers,
 	isSameConnect,
 	renewedOf,
-	WAITING_WORDS,
 	type Configured,
 	type DatabaseConnect,
 	type LeaseMode,
 	type Need,
-	type LeaseWaiting,
 } from "./lib/pantry-protocol";
 import { settleOnce } from "./lib/request-pass";
 
@@ -277,31 +273,8 @@ export const createDatabases = (deps: {
 
 	const isPendingLease = (request: StationRequest): boolean => request.to === deps.pantry && request.kind === PANTRY_LEASE && request.outcome.state === "pending";
 
-	const isFromPantry = (request: StationRequest): boolean => request.from.kind === "station" && request.from.stationId === deps.pantry;
-
-	const waitsOf = (requests: readonly StationRequest[]): { request: StationRequest; wait: LeaseWaiting | null }[] =>
-		requests.filter((request) => request.kind === LEASE_WAITING && request.to === deps.workers && request.outcome.state === "pending").map((request) => {
-			try {
-				return { request, wait: isFromPantry(request) ? leaseWaitingOf(request.input) : null };
-			} catch {
-				return { request, wait: null };
-			}
-		});
-
-	const waitsSettled = async (requests: Requests, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[] }): Promise<void> => {
-		const waits = waitsOf(ctx.requests);
-		const isStanding = (wait: LeaseWaiting, index: number): boolean =>
-			ctx.asked.some((request) => request.id === wait.request && isPendingLease(request)) &&
-			!waits.slice(index + 1).some((later) => later.wait?.request === wait.request);
-		for (const [index, { request, wait }] of waits.entries()) {
-			if (wait === null) await settleOnce(requests, request.id, { refusal: "Workers reads a lease wait only from the Pantry station, as { request, waitingFor }." });
-			else if (!isStanding(wait, index)) await settleOnce(requests, request.id, { result: { seen: true } });
-		}
-	};
-
 	const tick = async (tend: { requests: Requests; sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[] }): Promise<void> => {
 		await configure(tend.requests, ctx.requests);
-		await waitsSettled(tend.requests, ctx);
 		await sweep(tend.requests).catch((error) => report(`could not go through the clones Pantry configured: ${messageOf(error)}`));
 		if (now() - renewedAt >= RENEW_MS) {
 			await tend.requests.open({ id: `renew-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RENEW, input: { holders: await deps.liveHolders() } });
@@ -327,11 +300,10 @@ export const createDatabases = (deps: {
 	};
 
 	const chips = async (ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[] }): Promise<ReadonlyMap<string, string>> => {
-		const reasons = new Map(waitsOf(ctx.requests).flatMap(({ wait }) => (wait === null ? [] : [[wait.request, WAITING_WORDS[wait.waitingFor]] as const])));
 		const worn = new Map<string, string>();
 		ctx.asked.filter(isPendingLease).forEach((request, index) => {
 			const holder = holderSessionOf(request);
-			const word = reasons.get(request.id) ?? "waiting for a database";
+			const word = (request.outcome.state === "pending" ? request.outcome.progress : undefined) ?? "waiting for a database";
 			if (holder !== undefined) worn.set(holder, index === 0 ? word : `${word} (${ordinal(index + 1)})`);
 		});
 		for (const [holder, chip] of databaseRestoreChips(await deps.writes.list())) worn.set(holder, chip);

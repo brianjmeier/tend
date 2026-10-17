@@ -85,8 +85,8 @@ answers the lease with the connect info.
   used first, never the one being copied). If that is not enough the ask waits
   ("waiting for disk") and is refused after 10 minutes as Pantry's trouble.
   Each pending ask's wait (its schema, disk, memory or its start) reaches the
-  Worker's card: Pantry opens a `lease-waiting` request to Workers when the
-  wait changes, and Workers wears the newest and lets the others go.
+  Worker's card: Pantry writes it on the ask itself with `requests.progress`
+  when the wait changes, and Workers wears that note.
   It never removes anything it did not make. The page shows the memory asked,
   each kind's disk (`docker system df -v`) and the free disk.
 - **Generations** — a shared instance whose holders all left is stopped, its
