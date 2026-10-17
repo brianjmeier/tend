@@ -75,3 +75,22 @@ test("an uncertain marker clear occurs only after an inert proof, never while th
   expect(state.inert).toBe(true)
   expect(state.fenced).toBe(true)
 })
+
+test("a failure after the stop starts the persistent service again under the standing marker, so the machine stays up and inert", async () => {
+  for (const failure of ["stop", "stopped", "retire"] as const) {
+    const { calls, state, port } = harness(failure)
+    await expect(recoverPendingManagedPhoneActivation({ expected, port })).rejects.toThrow("lost")
+    expect(calls.at(-1)).toBe("start inert")
+    expect(state.marker).toBe(intent.text)
+    expect(state.inert).toBe(true)
+    expect(state.fenced).toBe(true)
+  }
+})
+
+test("a restart that also fails after a post-stop failure reports both failures", async () => {
+  const { port } = harness("retire")
+  const failing = { ...port, startPersistentInert: async () => { throw new Error("start lost") } }
+  const outcome = recoverPendingManagedPhoneActivation({ expected, port: failing })
+  await expect(outcome).rejects.toBeInstanceOf(AggregateError)
+  await expect(outcome).rejects.toThrow(/restart/)
+})

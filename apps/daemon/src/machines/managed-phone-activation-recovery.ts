@@ -47,9 +47,17 @@ export const recoverPendingManagedPhoneActivation = async (input: {
   const intent = decodeManagedPhoneActivationIntent(source, input.expected)
   await input.port.observeExact(intent)
   await input.port.fenceManagedClient()
-  await input.port.stopPersistent()
-  await input.port.proveStopped()
-  await input.port.retireExactFiles(intent)
+  try {
+    await input.port.stopPersistent()
+    await input.port.proveStopped()
+    await input.port.retireExactFiles(intent)
+  } catch (primary) {
+    try { await input.port.startPersistentInert() }
+    catch (restart) {
+      throw new AggregateError([primary, restart], "The phone activation recovery and the inert restart that followed it both failed.")
+    }
+    throw primary
+  }
   await input.port.startPersistentInert()
   await input.port.provePersistentInert()
   await input.port.clearExactIntent(intent)
