@@ -920,7 +920,7 @@ loop: {
           token,
         )
         expect(`${name}:${answer.status}`).toBe(`${name}:400`)
-        expect(JSON.stringify(answer.body)).toMatch(/credential|not your peer/)
+        expect(JSON.stringify(answer.body)).toContain(name === "sessions.transcript" ? "is not your peer" : "credential")
       }
     },
     TEST_TIMEOUT_MS,
