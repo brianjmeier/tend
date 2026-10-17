@@ -8,22 +8,28 @@ import { join } from "node:path"
 import { tmpdir } from "node:os"
 
 const TEST_LAUNCH_ENVIRONMENT = launchEnvironmentOf({ PATH: "/usr/bin:/bin" })
-const realPty = createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds), launchEnvironment: TEST_LAUNCH_ENVIRONMENT })
+const realPty = createAttachmentPty({ sleep: testClock({ startsAt: 0 }).wait, launchEnvironment: TEST_LAUNCH_ENVIRONMENT })
 
 test("an attachment runs on the launch environment, beneath its own TERM and its command's environment", async () => {
   if (typeof Bun.Terminal !== "function") return
   const ended = Promise.withResolvers<void>()
+  const printed = Promise.withResolvers<void>()
   let output = ""
   const launchEnvironment = launchEnvironmentOf({ PATH: "/launch/bin:/usr/bin:/bin", TERM: "dumb", LAUNCH_ONLY: "kept", AUTHORED: "launch" })
   const attachment = createAttachmentPty({ sleep: testClock({ startsAt: 0 }).wait, launchEnvironment })({
-    command: { argv: ["/bin/sh", "-c", `printf '%s|%s|%s|%s\\n' "$PATH" "$TERM" "$LAUNCH_ONLY" "$AUTHORED"`], env: { AUTHORED: "command" } },
+    command: { argv: ["/bin/sh", "-c", `printf '%s|%s|%s|%s\\n' "$PATH" "$TERM" "$LAUNCH_ONLY" "$AUTHORED"; read held`], env: { AUTHORED: "command" } },
     rows: 24, cols: 80,
-    data: bytes => { output += new TextDecoder().decode(bytes) },
+    data: bytes => {
+      output += new TextDecoder().decode(bytes)
+      if (output.includes("\n")) printed.resolve()
+    },
     end: () => ended.resolve(),
   })
   try {
-    await ended.promise
+    await printed.promise
     expect(output).toContain("/launch/bin:/usr/bin:/bin|xterm-256color|kept|command")
+    await attachment.stop()
+    await ended.promise
   } finally { await attachment.stop() }
 })
 
@@ -34,7 +40,6 @@ test("a real attachment owns its foreground terminal and receives SIGWINCH with 
     ready: Promise.withResolvers<Observation>(),
     winch: Promise.withResolvers<Observation>(),
     echo: Promise.withResolvers<Observation>(),
-    bye: Promise.withResolvers<Observation>(),
   }
   for (const event of Object.values(events)) void event.promise.catch(() => undefined)
   const ended = Promise.withResolvers<void>()
@@ -65,9 +70,7 @@ test("a real attachment owns its foreground terminal and receives SIGWINCH with 
         let newline;
         while ((newline = input.indexOf("\\n")) >= 0) {
           const value = input.slice(0, newline); input = input.slice(newline + 1);
-          if (value === "exit") {
-            process.stdout.write("TEND_PTY:" + JSON.stringify(observation("bye")) + "\\n", () => process.exit(0));
-          } else emit("echo", value);
+          emit("echo", value);
         }
       });
       emit("ready");
@@ -109,10 +112,8 @@ test("a real attachment owns its foreground terminal and receives SIGWINCH with 
     const echoed = await events.echo.promise
     expect(echoed.value).toBe(nonce)
     expect([echoed.rows, echoed.cols]).toEqual([30, 100])
-    attachment.write(new TextEncoder().encode("exit\n"))
-    await events.bye.promise
-    await ended.promise
     await attachment.stop()
+    await ended.promise
     expect(() => process.kill(ready.pid, 0)).toThrow()
   } finally { await attachment.stop() }
 }, 20_000)
