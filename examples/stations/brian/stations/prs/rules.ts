@@ -65,6 +65,7 @@ export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just no
 export const isRereviewOwed       = rule("isRereviewOwed",       "no one to ask again",    (pr) => pr.gh.rereviewOwedBy.length > 0)
 export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead && pr.memory.acted.nudge !== pr.gh.head)
 export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not asked since held", (pr) => pr.gh.heldReplyAsks.length > 0)
+export const isApprovedByOthers   = rule("isApprovedByOthers",   "no outside approval",   (pr) => pr.gh.approvals.length > 0)
 export const isEjected            = rule("isEjected",            "not ejected from the merge queue", (pr) => pr.gh.dequeued !== null)
 export const isNotOnItsWay        = rule("isNotOnItsWay",        "in the merge queue or set to merge", (pr) => !pr.gh.isQueued && !pr.gh.isAutoMergeOn)
 export const isCiGreenToQueue     = wait("isCiGreenToQueue",     "CI not green",          (pr) => pr.gh.isCiGreen)

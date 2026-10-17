@@ -3,18 +3,18 @@ import { describe, expect, test } from "bun:test";
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { reportInput, reportOf } from "./report";
-import { CLOSER_REVIEW, fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, selfReviewBrief, verdictBrief } from "./briefs";
+import { CLOSER_REVIEW, fixBrief, followupsBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, selfReviewBrief, verdictBrief } from "./briefs";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { saidOf, type Speaker } from "./lib/lanes/lane";
 import { EMPTY_MEMORY, HELD_SECTION, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";
 import { DEV, ME, type Pull } from "./testing/world";
 
-const pull = (given: Pull, instruction: string | null = null, speaker: Speaker = { by: "user" }): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: saidOf(instruction, speaker) }, parent: null, providerWallUntil: 0, flakeFiling: null });
+const pull = (given: Pull, instruction: string | null = null, speaker: Speaker = { by: "user" }): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: saidOf(instruction, speaker) }, parent: null, providerWallUntil: 0, filings: [] });
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind" | "pr">;
-const FILLED: Record<Field, unknown> = { assignmentId: "assignment-12", phase: "initial", head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r", isFlaky: true, check: "c" };
+const FILLED: Record<Field, unknown> = { assignmentId: "assignment-12", phase: "initial", head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r", isFlaky: true, check: "c", followups: [] };
 const FIELDS = Object.keys(FILLED) as Field[];
 const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
 	try { reportOf({ kind, ...FILLED, [field]: undefined } as Parameters<typeof reportOf>[0], "review"); return false; }
@@ -143,16 +143,18 @@ describe("the brief spells the report action's exact shape", () => {
 	const fix = fixBrief(pull({ number: 3260, author: ME }), DEV);
 	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
 	const verdict = verdictBrief(pull({ number: 3813, author: ME }), { id: "drop-1", reason: "failed_checks", at: "2026-09-11T11:00:00Z" });
+	const followups = followupsBrief(pull({ number: 3814, author: ME }), [{ id: "PRR_1", by: "reviewer-alpha", body: "LGTM" }]);
 
-	test("every kind the action accepts is spelled by the fix, review or verdict brief, on a line naming every field the decoder refuses it without", () => {
+	test("every kind the action accepts is spelled by the fix, review, verdict or follow-ups brief, on a line naming every field the decoder refuses it without", () => {
 		const kinds = reportInput.kind.enum as readonly Kind[];
 		for (const kind of kinds) {
-			const line = [fix, review, verdict].map((brief) => lineFor(brief, kind)).find((found) => found.length > 0) ?? `kind \`${kind}\` is spelled by no brief`;
+			const line = [fix, review, verdict, followups].map((brief) => lineFor(brief, kind)).find((found) => found.length > 0) ?? `kind \`${kind}\` is spelled by no brief`;
 			expect(line).toStartWith(`- kind \`${kind}\``);
 			for (const field of requiredOf(kind)) expect(line).toContain(`\`${field}\``);
 		}
 		expect(requiredOf("reviewed")).toEqual(["head", "verdict", "land", "why"]);
 		expect(requiredOf("ready")).toEqual(["head", "why", "heldFor"]);
+		expect(requiredOf("followups")).toEqual(["followups"]);
 	});
 
 	test("a held review's `heldFor` and a question's `options` are spelled where the kind is, with every criterion's name", () => {

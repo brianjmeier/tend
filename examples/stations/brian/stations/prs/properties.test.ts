@@ -151,7 +151,7 @@ describe("fidelity: what the lanes read that the model holds still", () => {
 })
 
 describe("the board's reading of the ledger", () => {
-  test("one tick enumerates the ledger three times per PR: fix, review and verdict", () => {
+  test("one tick enumerates the ledger four times per PR: fix, review, verdict and follow-ups", () => {
     const prs = pullsOf({ now: NOW, prs: [
       { number: 1, author: DEV, ci: "failing" },
       { number: 2, author: DEV, ci: "green", myReviewAt: headOf(2) },
@@ -161,6 +161,6 @@ describe("the board's reading of the ledger", () => {
     ] })
     const { ledger, counted } = countingLedger(begin(emptyLedger(), { route: "pr:1:fix", scope: headOf(1), ids: [`ci:${headOf(1)}`] }).state)
     for (const pr of prs) rowOf(pr, DEV, { fixing: "on", reviewing: "on" }, Date.parse(NOW), ledger, NO_FILING, null)
-    expect(counted.reads).toBe(3 * prs.length)
+    expect(counted.reads).toBe(4 * prs.length)
   })
 })

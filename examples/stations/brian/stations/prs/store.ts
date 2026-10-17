@@ -4,8 +4,8 @@ import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
-import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
-import { answeredFiling, FILING_PREFIX, newFilingFor, filingRequestIdOf, flakeFilingsPath, flakeFilingsText, readFlakeFilings, type FlakeFiling } from "./filings"
+import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
+import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
@@ -82,8 +82,8 @@ const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
   return matches.length === 1 ? matches[0] : undefined
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, FlakeFiling>): PullRequest[] => {
-  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil, flakeFiling: filings.get(gh.number) ?? null }))
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>): PullRequest[] => {
+  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [] }))
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
   const settled = new Set<number>()
@@ -243,7 +243,7 @@ const readStackWatches = (text: string | null): Map<number, StackWatch> => {
 }
 
 type Side = "author" | "reviewer"
-const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", verdict: null, rebase: null, requeue: null, nudge: null, rerequest: null, "held-reply": null, cleanup: null }
+const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", verdict: null, followups: null, rebase: null, requeue: null, nudge: null, rerequest: null, "held-reply": null, cleanup: null }
 const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
   const side = SIDE_OF_LANE[from]
   if (side === null || side !== SIDE_OF_LANE[to]) return null
@@ -261,7 +261,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let preparedPushes = new Map<number, PreparedPush>()
   let guidedRuns = new Map<number, GuidedRun>()
   let departures = new Map<number, Departure>()
-  let flakeFilings = new Map<number, FlakeFiling>()
+  let filings = new Map<number, readonly Filing[]>()
   let approvalTail: Promise<unknown> = Promise.resolve()
   const { prs, budget: _, ...laneInitial } = initial
 
@@ -296,39 +296,42 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     approvalTail = task.catch(() => {})
     return task
   }
-  const changeFilings = (edit: (next: Map<number, FlakeFiling>) => void): Promise<void> => {
+  const changeFilings = (edit: (next: Map<number, readonly Filing[]>) => void): Promise<void> => {
     const task = approvalTail.then(async () => {
-      const next = new Map(flakeFilings)
+      const next = new Map(filings)
       edit(next)
-      await io.file.write(flakeFilingsPath(io.settings.statePath), flakeFilingsText(next))
-      flakeFilings = next
-      for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, flakeFiling: flakeFilings.get(pr.gh.number) ?? null }))
+      await io.file.write(filingsPath(io.settings.statePath), filingsText(next))
+      filings = next
+      for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, filings: filings.get(pr.gh.number) ?? [] }))
     })
     approvalTail = task.catch(() => {})
     return task
   }
-  const openFiling = (n: number, filing: FlakeFiling) => quietly(io.tickets.fileAndSpec(filingRequestIdOf(n, filing), filing.request))
-  const pend = async (n: number, filing: FlakeFiling) => {
-    await changeFilings((next) => { next.set(n, filing) })
-    await openFiling(n, filing)
+  const openFiling = (n: number, filing: Filing) => quietly(io.tickets.fileAndSpec(filingRequestIdOf(n, filing), filing.request))
+  const pend = async (n: number, next: readonly Filing[]) => {
+    const before = filings.get(n) ?? []
+    await changeFilings((all) => { all.set(n, next) })
+    for (const filing of next.filter((each) => each.state === "pending" && !before.includes(each))) await openFiling(n, filing)
   }
   const fileFlake = async (n: number, event: string, request: FileAndSpec) => {
-    const filing = newFilingFor(flakeFilings.get(n), event, request)
-    if (filing !== null) await pend(n, filing)
+    const next = withFlakeFiled(filings.get(n) ?? [], event, request)
+    if (next !== null) await pend(n, next)
   }
+  const fileFollowups = (n: number, asked: readonly { event: string; request: FileAndSpec }[]) => pend(n, withFollowupsFiled(filings.get(n) ?? [], asked))
   const refile = async (n: number) => {
-    const standing = flakeFilings.get(n)
-    if (standing === undefined || standing.state !== "refused") throw new Error(`#${n} has no refused flake ticket to file again.`)
-    await pend(n, { event: standing.event, attempt: standing.attempt + 1, request: standing.request, state: "pending" })
+    const standing = filings.get(n) ?? []
+    if (!standing.some((filing) => filing.state === "refused")) throw new Error(`#${n} has no refused ticket to file again.`)
+    await pend(n, standing.map((filing) => (filing.state === "refused" ? refiled(filing) : filing)))
     core.quicken()
   }
+  const isSame = (left: readonly Filing[], right: readonly Filing[]) => left.length === right.length && left.every((filing, index) => filing === right[index])
   const syncFilings = async () => {
     const standing = await io.tickets.standing()
     const answerOf = new Map(standing.map((request) => [request.id, request.outcome]))
-    const answered = [...flakeFilings].map(([n, filing]) => [n, answeredFiling(filing, answerOf.get(filingRequestIdOf(n, filing)))] as const)
-    if (answered.some(([n, filing]) => filing !== flakeFilings.get(n))) await changeFilings((next) => { for (const [n, filing] of answered) next.set(n, filing) })
-    for (const [n, filing] of flakeFilings) if (filing.state === "pending" && !answerOf.has(filingRequestIdOf(n, filing))) await openFiling(n, filing)
-    for (const request of standing.filter((each) => each.id.startsWith(FILING_PREFIX) && each.outcome.state !== "pending")) await quietly(io.tickets.forget(request.id))
+    const answered = [...filings].map(([n, each]) => [n, each.map((filing) => answeredFiling(filing, answerOf.get(filingRequestIdOf(n, filing)))).filter(isStanding)] as const)
+    if (answered.some(([n, each]) => !isSame(each, filings.get(n) ?? []))) await changeFilings((next) => { for (const [n, each] of answered) next.set(n, each) })
+    for (const [n, each] of filings) for (const filing of each) if (filing.state === "pending" && !answerOf.has(filingRequestIdOf(n, filing))) await openFiling(n, filing)
+    for (const request of standing.filter((each) => isFilingRequest(each.id) && each.outcome.state !== "pending")) await quietly(io.tickets.forget(request.id))
   }
   const changeApproval = (edit: (approvals: Map<number, PushApproval>) => void): Promise<void> => {
     const task = approvalTail.then(async () => {
@@ -451,10 +454,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readAllPages,
-    build: (facts, memories) => withParents(facts, memories, wallUntil, flakeFilings),
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
-    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, flakeFiling: null }),
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: [] }),
     fingerprint: fingerprintOf,
     progressOf,
     label: (number) => `#${number}`,
@@ -497,6 +500,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     else if (filed.lane === "fix" && preparedPushes.has(pr.gh.number)) await changePrepared((prepared) => { prepared.delete(pr.gh.number) })
     const settled = await settle(pr, report, filed, io)
     if (report.kind === "ejection" && report.isFlaky) await fileFlake(pr.gh.number, ejectionEventOfRun(filed), flakeTicketOf(pr, report, io.settings))
+    if (report.kind === "followups") await fileFollowups(pr.gh.number, followupTicketsOf(pr, report, filed, io.settings))
     return settled
   }
 
@@ -1031,6 +1035,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       return core.actions.press(n, "fix", said, { asks })
     },
     verdict:   (n: number) => core.actions.press(n, "verdict"),
+    followups: (n: number) => core.actions.press(n, "followups"),
     refile,
     review:    (n: number, words: string | null, speaker: Speaker) => {
       const pr = core.subjectOf(n)
@@ -1125,7 +1130,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     preparedPushes = readPreparedPushes(await io.file.read(preparedPushPath(io.settings.statePath)))
     guidedRuns = readGuided(await io.file.read(guidedPath(io.settings.statePath)))
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
-    flakeFilings = readFlakeFilings(await io.file.read(flakeFilingsPath(io.settings.statePath)))
+    filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
     await core.load()
   }
   return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, reportAdmission, actions }

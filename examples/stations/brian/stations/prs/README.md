@@ -220,6 +220,30 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     - **requeue**: flaky once Backlog accepted the filing; real once the rebase moved the head and CI is
       green there → auto merge on (`io.github.autoMerge`), which puts it back
       in the queue.
+  - **A PR of mine an outside reviewer approved** (`approval:<review>`: each
+    person's standing approval, at any head; a bot's, the author's or one
+    the reviewer later overruled with a change request is not one). The only
+    model judgment is what follow-up work the approval asks for; the filing is
+    the station's, as for a flake, Fixing on or off.
+    - **followups**: caught up · mine · open · unclaimed · approved by
+      someone else → a worker with `followupsBrief`, which reads the approvals
+      it was assigned and their comments and files `followups`: one
+      `{title, notes, isQuickWin}` per follow-up, `[]` when there is none. It
+      never commits, pushes, comments or files tickets. Each approval is
+      credited once in the work ledger, so a head move does not ask again; a
+      later approval by someone else is its own assignment.
+    - The station sends Backlog one `file-and-spec` request per follow-up
+      (`prs-followup-<pr>-a<assignment>-<n>-<attempt>`) in the Backlog's
+      default placement, its notes naming the approvers, the PR and its head:
+      a quick win takes the `build` flow (specced, put in Now, built by a
+      Worker whose PR comes back here); anything else the `interview` flow,
+      Brian's spec conversation. A refusal puts the PR under Needs you —
+      `follow-up ticket refused · <why>` with Retry, which files every refused
+      ticket of the PR again. An accepted follow-up filing is let go; the
+      flake filing stays, since the requeue waits on it. Both live in
+      `prs.json.flake-filings.json` (version 2: every filing of each PR; the
+      version 1 file an older build wrote, one flake filing per PR, still
+      reads).
   - **self-review** (Self-reviewing): caught up · mine · open, draft or ready —
     every PR of mine as it opens, with no worker on it and no press — opened
     is GitHub's `createdAt` less than a day old (`OPENING_MS`); a PR older than
@@ -524,13 +548,16 @@ posts by itself, the landing rules are unchanged.
 | Situation | Plate | Press | Headline |
 |---|---|---|---|
 | mine, Backlog refused the flake ticket for the queue ejection it is still out at | Needs you | Retry | `flake ticket refused · Backlog files in THE, not OPS.` |
+| mine, Backlog refused a ticket for a follow-up an approval asked for | Needs you | Retry | `follow-up ticket refused · Backlog is not loaded here.` |
 | the worker's report could not be read | Needs you | — (the desk offers Fix / Review / Stop) | `report refused · needs \`land\`` — outranks the quit, the wakes and the give-up that follow; a report that reads or Brian's press takes it off, a moved head does not |
 | the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
 | a worker is on it | Working | Stop | `fixing` / `reviewing` / `self-review` |
 | mine, a worker reading why the merge queue ejected it | Working | Stop | `asking whether the queue's failure is flaky` |
+| mine, a worker reading its approvals for follow-ups | Working | Stop | `reading the approvals for follow-ups` |
+| mine, ready to land while a worker reads its approvals | Ready to land | Auto merge | what landing waits on, as for any PR ready to land |
 | the fixer held its commit | Needs you | Push | `Fix ready · held: touches the deadline migration` |
 | the reviewer held its review | Needs you | Post | `Review ready · Approved · held: first time reviewing this author` / `Review ready · Changes requested · held: it blocks a reviewer` |
-| the worker failed repeatedly at this head | Needs you | Fix / Review, or Retry when it was the merge-queue verdict worker (it asks for the verdict again) | `failed 4 times at this head · the program exited` |
+| the worker failed repeatedly at this head | Needs you | Fix / Review, or Retry when it was the merge-queue verdict worker or the follow-ups worker (it asks again) | `failed 4 times at this head · the program exited` |
 | mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
 | mine, a draft | Your drafts | Ready for review | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |

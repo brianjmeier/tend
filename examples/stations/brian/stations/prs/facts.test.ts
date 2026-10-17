@@ -14,7 +14,7 @@ test("an incomplete label page cannot make an ADR eligible for an ordinary auto-
 	const labels = { nodes: Array.from({ length: 20 }, (_, index) => ({ name: `other-${index}` })), pageInfo: { hasNextPage: true } };
 	const facts = factsOf({ ...node, labels }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") });
 	expect(facts.isAdr).toBe(true);
-	expect(fixBrief({ gh: facts, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, flakeFiling: null }, "brian")).toContain("commit locally, do not push or undraft");
+	expect(fixBrief({ gh: facts, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [] }, "brian")).toContain("commit locally, do not push or undraft");
 	expect(PULLS_QUERY).toContain("labels(first: 20) { pageInfo { hasNextPage endCursor }");
 });
 
@@ -32,6 +32,19 @@ test("native identities distinguish changes, thread replies and queue removals o
 	expect(first.threads[0]?.lastId).not.toBe(later.threads[0]?.lastId);
 	expect(first.dequeued?.id).not.toBe(later.dequeued?.id);
 	expect(first.head).toBe(headOf(3662));
+});
+
+test("an approval to read for follow-ups is an outside person's standing approval, at any head, with what it said", () => {
+	const number = 3668;
+	const world = { prs: [{ number, author: "brian", recordedReviews: [
+		{ id: "approval-older", head: "b".repeat(40), by: "reviewer-alpha", state: "APPROVED" as const, body: "Later, cover the retry edge." },
+		{ id: "approval-bot", head: headOf(number), by: "coderabbitai", state: "APPROVED" as const, body: "LGTM", isBot: true },
+		{ id: "approval-overruled", head: headOf(number), by: "reviewer-beta", state: "APPROVED" as const, body: "Fine." },
+		{ id: "change-beta", head: headOf(number), by: "reviewer-beta", state: "CHANGES_REQUESTED" as const, body: "On second look, no." },
+	] }] };
+	const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
+	const facts = factsOf(node, { me: "brian", reviewBot: "coderabbitai[bot]", now: Date.parse("2026-09-25T12:00:00Z") });
+	expect(facts.approvals).toEqual([{ id: "approval-older", by: "reviewer-alpha", body: "Later, cover the retry edge." }]);
 });
 
 test("a valid ask remains visible after a newer review submission and a second request remains distinct", () => {
@@ -60,7 +73,7 @@ test("source freshness changes when the same head gains a new native ask or repl
     comments: { ...node.comments, nodes: [...node.comments.nodes, { id: "ask-2", author: { __typename: "User", login: first.author }, body: "@brian re-review", createdAt: "2026-09-25T11:57:00Z" }] },
     reviewThreads: { ...node.reviewThreads, nodes: node.reviewThreads.nodes.map((thread) => ({ ...thread, latest: { nodes: [{ id: "comment-2", author: { login: "reviewer-alpha" } }] } })) },
   }, who);
-  expect(fingerprintOf([{ gh: first, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, flakeFiling: null }])).not.toBe(fingerprintOf([{ gh: updated, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, flakeFiling: null }]));
+  expect(fingerprintOf([{ gh: first, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [] }])).not.toBe(fingerprintOf([{ gh: updated, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [] }]));
 });
 
 test("an unidentifiable current review or unresolved thread fails the source read", () => {

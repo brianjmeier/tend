@@ -13,7 +13,7 @@ export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
 
 export const LEAD_ACTIONS = [
 	"overview", "inspectPr", "explain", "refresh",
-	"fix", "review", "verdict", "refile", "send", "answer", "choose", "stop", "to-workers", "mute", "unmute",
+	"fix", "review", "verdict", "followups", "refile", "send", "answer", "choose", "stop", "to-workers", "mute", "unmute",
 	"push", "post", "reconcile", "discard", "set-draft", "auto-merge", "rebase", "squash", "close",
 	"fixing", "reviewing",
 ] as const;
@@ -28,7 +28,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 	presses: [
 		`Create follow-up work in Backlog when Brian asks: \`${BACKLOG_COLLABORATE}\` with \`{title, body?, notes?, priority?, startWhenSpecced?}\`. It files the ticket, starts Backlog's spec worker, and when \`startWhenSpecced\` is not false a green landed spec can delegate a Worker and return to PRs without another person press.`,
-		`Fix, review: \`actions.${station}.fix\`, \`actions.${station}.review\` with \`{pr, instruction?}\`. Ask again whether a merge-queue ejection is flaky: \`actions.${station}.verdict\` with \`{pr}\`; file a refused flake ticket again: \`actions.${station}.refile\` with \`{pr}\`.`,
+		`Fix, review: \`actions.${station}.fix\`, \`actions.${station}.review\` with \`{pr, instruction?}\`. Ask again whether a merge-queue ejection is flaky: \`actions.${station}.verdict\` with \`{pr}\`; read a PR's approvals for follow-ups again: \`actions.${station}.followups\` with \`{pr}\`; file a refused flake or follow-up ticket again: \`actions.${station}.refile\` with \`{pr}\`.`,
 		`Words to a PR's worker: \`actions.${station}.send\` with \`{pr, text}\`; answer the worker's question with \`actions.${station}.answer\` \`{pr, text}\`, or pick one of its options with \`actions.${station}.choose\` \`{pr, option}\` (an option that names a press runs it without waking the worker). These are presses: your words reach the worker as mail in your own name, and a pick that names a press is pressed with Brian's hand.`,
 		`Land held work: \`actions.${station}.push\` (a held fix), \`actions.${station}.post\` (a drafted review), \`actions.${station}.reconcile\` (a review whose Post was interrupted: verify it against GitHub before trying again), \`actions.${station}.discard\` (the review on the desk).`,
 		`The PR itself: \`actions.${station}.set-draft\`, \`actions.${station}.auto-merge\`, \`actions.${station}.rebase\` and \`actions.${station}.squash\` (both rewrite his branch; a conflict starts a fixer), \`actions.${station}.close\` (pass \`confirmed: true\` once he said to close it), \`actions.${station}.mute\`, \`actions.${station}.unmute\`, \`actions.${station}.stop\`.`,

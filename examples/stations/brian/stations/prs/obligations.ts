@@ -1,5 +1,5 @@
 import { minted, obligations, type Obligation, type ObligationRow } from "./lib/rules-engine"
-import { isReadyToLand, threadsAwaitingAuthor, type GitHubFacts } from "./facts"
+import { isReadyToLand, threadsAwaitingAuthor, type Approval, type GitHubFacts } from "./facts"
 import type { LaneName, PullRequest, Review } from "./memory"
 
 type Facts = { pr: PullRequest; me: string }
@@ -22,6 +22,8 @@ export const owesSelfReviewFix = (pr: PullRequest) => heldSelfReviewOf(pr) !== n
 export const EJECTION = "drop:"
 export const ejectionIdOf = (event: string) => `${EJECTION}${event}`
 export const ejectionEventOf = (id: string) => id.slice(EJECTION.length)
+export const APPROVAL = "approval:"
+export const approvalIdOf = (approval: Pick<Approval, "id">) => `${APPROVAL}${approval.id}`
 export const FLAKY = "flaky"
 export const REAL = "real"
 export const refusedRebaseAt = (head: string) => `refused:${head}`

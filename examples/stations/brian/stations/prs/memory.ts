@@ -1,6 +1,6 @@
 
 import type { GitHubFacts, Head } from "./facts"
-import type { FlakeFiling } from "./filings"
+import type { Filing } from "./filings"
 import type { HeldFor } from "./lib/landing-judgment"
 import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, type QuestionOption, type Switches as LaneSwitches } from "./lib/lanes/memory"
 
@@ -29,10 +29,15 @@ export type Report = (
   | { kind: "nothing"; reason: string }
   | { kind: "failed"; reason: string }
   | Ejection
+  | Followups
 ) & { assignmentId?: string; phase?: "initial" | "continuation" }
 export type Ejection = { kind: "ejection"; isFlaky: boolean; check: string; why: string }
+/** One piece of work an approval asks for beyond its PR: a quick win is
+ *  built now, anything else waits for Brian's spec conversation. */
+export type Followup = { title: string; notes: string; isQuickWin: boolean }
+export type Followups = { kind: "followups"; followups: Followup[] }
 
-export type LaneName = "fix" | "review" | "self-review" | "verdict" | "rebase" | "requeue" | "nudge" | "rerequest" | "held-reply" | "cleanup"
+export type LaneName = "fix" | "review" | "self-review" | "verdict" | "followups" | "rebase" | "requeue" | "nudge" | "rerequest" | "held-reply" | "cleanup"
 export type Memory = LaneMemory<Review, LaneName, HeldFor>
 export type Outcome = LaneOutcome<Review, LaneName, HeldFor>
 export const EMPTY_MEMORY: Memory = emptyMemory()
@@ -41,7 +46,7 @@ export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ??
 /** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. `left` marks the move that landed, so the PR says where its Worker is. */
 export type Departure = { sessionId: string; by: "person" | "fixer"; reason: string | null; left?: boolean }
 
-export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; flakeFiling: FlakeFiling | null; readAt?: number }
+export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; readAt?: number }
 
 export { PR_BOARD } from "./view-presentation"
 export const CHECKS_SHAPE = "pr-checks"

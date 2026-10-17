@@ -2,8 +2,9 @@ import { differingLeaves, evaluateObligations, generationOf, obligations, traceR
 import { doesPass } from "./lib/rules-engine/rules"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
-import { EJECTION, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, REAL, reviewObligations } from "./obligations"
+import { approvalIdOf, EJECTION, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, REAL, reviewObligations } from "./obligations"
 import { isFixable, isFixSwitchedOn } from "./rules"
+import { flakeFilingOf } from "./filings"
 import type { Lane } from "./lanes"
 import type { LaneName, PullRequest, Switches } from "./memory"
 
@@ -84,7 +85,10 @@ const owedOnce = (f: OwedFacts, lane: LaneName, owed: readonly Obligation[]) => 
   return owed.filter((obligation) => typeof obligation.id !== "string" || !credited.has(obligation.id))
 }
 const hasRebaseMovedOn = (f: OwedFacts, judged: Judged) => receiptsOn(f, "rebase").some((receipt) => receipt.id === `rebase:${judged.event}` && receipt.scope !== f.pr.gh.head)
-const isFlakeFiled = (f: OwedFacts, judged: Judged) => f.pr.flakeFiling !== null && f.pr.flakeFiling.event === judged.event && f.pr.flakeFiling.state === "accepted"
+const isFlakeFiled = (f: OwedFacts, judged: Judged) => {
+  const flake = flakeFilingOf(f.pr.filings)
+  return flake !== null && flake.event === judged.event && flake.state === "accepted"
+}
 const isRequeueDue = (f: OwedFacts) => (judged: Judged) => (judged.isFlaky && isFlakeFiled(f, judged)) || (!judged.isFlaky && hasRebaseMovedOn(f, judged))
 
 type VerdictFacts = SelfReviewFacts & { selfReview: ObligationEvaluation }
@@ -97,6 +101,9 @@ const VERDICT_OWED = obligations<VerdictFacts>([
   holds: (f) => !isFixWaitedOn(f) && !isSelfReviewWaitedOn(f),
   reason: (f) => waitedOnIds(f).length === 0 ? "the verdict waits: fix or self-review owed" : `the verdict waits: fix or self-review owed (assignment ${waitedOnIds(f).join(", ")})`,
 }], waitedOnIds)
+const FOLLOWUPS_OWED = obligations<OwedFacts>([
+  { name: "approved", when: () => true, owed: (f) => owedOnce(f, "followups", f.pr.gh.approvals.map((approval) => ({ id: approvalIdOf(approval), reason: `@${approval.by} approved it` }))) },
+], [], () => [])
 const REBASE_OWED = obligations<OwedFacts>([
   { name: "real", when: () => true, owed: (f) => owedOnce(f, "rebase", judgedOf(f).filter((judged) => !judged.isFlaky).map((judged) => ({ id: `rebase:${judged.event}`, reason: "a real failure: rebase it on GitHub" }))) },
 ], [], () => [])
@@ -109,6 +116,7 @@ const OWED: Readonly<Record<LaneName, (f: OwedFacts) => Owed>> = {
   review: (f) => reviewObligations({ ...f, cutoff: cutoffOf(f) }),
   "self-review": (f) => SELF_REVIEW_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []) }),
   verdict: (f) => VERDICT_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []), selfReview: evaluate(f.pr, "self-review", f.me, f.ledger, []) }),
+  followups: FOLLOWUPS_OWED,
   rebase: REBASE_OWED,
   requeue: REQUEUE_OWED,
   "held-reply": HELD_REPLY_OWED,
@@ -169,7 +177,7 @@ export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: re
     number: pr.gh.number,
     head: pr.gh.head,
     lanes: {
-      fix: evaluate("fix"), review: evaluate("review"), "self-review": evaluate("self-review"), verdict: evaluate("verdict"), rebase: evaluate("rebase"), requeue: evaluate("requeue"),
+      fix: evaluate("fix"), review: evaluate("review"), "self-review": evaluate("self-review"), verdict: evaluate("verdict"), followups: evaluate("followups"), rebase: evaluate("rebase"), requeue: evaluate("requeue"),
       nudge: evaluate("nudge"), rerequest: evaluate("rerequest"), "held-reply": evaluate("held-reply"), cleanup: evaluate("cleanup"),
     },
     history: { total: history.length, recent: history.slice(-100) },

@@ -1,9 +1,9 @@
 
 import type { Prepared } from "./push"
 import type { Squashed, SquashTarget } from "./squash"
-import { lines, fixBrief, rereviewBrief, reviewBrief, selfReviewBrief, verdictBrief } from "./briefs"
+import { lines, fixBrief, followupsBrief, rereviewBrief, reviewBrief, selfReviewBrief, verdictBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
-import type { Head } from "./facts"
+import type { Approval, Head } from "./facts"
 import type { Items } from "./lib/published-items"
 import type { SessionRef } from "tend"
 import type { Settings } from "./lib/prs-settings"
@@ -13,13 +13,13 @@ import { failedWhyOf, type Ref } from "./lib/lanes/memory"
 import { quietly } from "./lib/errors"
 import type { ProjectIndex, TicketKey } from "./lib/projects"
 import { withProjectPeers } from "./lib/projects/peer-guidance"
-import { EJECTION, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
+import { approvalIdOf, EJECTION, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
-import type { Armed, Ejection, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
+import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
-import { isCiGreenToQueue, isEjected, isNotOnItsWay, hasNoHeldFix, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
+import { isApprovedByOthers, isCiGreenToQueue, isEjected, isNotOnItsWay, hasNoHeldFix, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
 
@@ -277,6 +277,19 @@ export const verdictLane: Lane = {
   work: (pr, io, handoff, execution) => startWorker(pr, "verdict", io, onProject(verdictBrief(pr, ejectedOf(pr)), pr, io), null, handoff, execution),
 }
 
+/** The approvals an assignment asked about: every one when the work was not assigned. */
+const approvalsOf = (pr: PullRequest, execution: Execution): Approval[] =>
+  execution.kind === "assignment" ? pr.gh.approvals.filter((approval) => execution.assignment.ids.includes(approvalIdOf(approval))) : pr.gh.approvals
+
+export const followupsLane: Lane = {
+  name: "followups",
+  switch: "fixing",
+  needsWorker: true,
+  rebrief: null,
+  rules: [isCaughtUp, isMine, isNotMerged, ...unclaimed, isApprovedByOthers, isNotGivenUp],
+  work: (pr, io, handoff, execution) => startWorker(pr, "followups", io, onProject(followupsBrief(pr, approvalsOf(pr, execution)), pr, io), null, handoff, execution),
+}
+
 const STAMP_OF_REBASE: Readonly<Record<Rebased["kind"], (head: Head) => string>> = { rebased: (head) => head, conflict: refusedRebaseAt }
 
 export const rebaseLane: Lane = {
@@ -375,7 +388,7 @@ export const rerequestLane: Lane = {
   },
 }
 
-export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, verdictLane, rebaseLane, requeueLane, nudgeLane, rerequestLane, heldReplyLane, cleanupLane]
+export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, verdictLane, followupsLane, rebaseLane, requeueLane, nudgeLane, rerequestLane, heldReplyLane, cleanupLane]
 
 const NOT_REVIEWED_HEAD = ""
 const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict, heldFor: report.heldFor })
@@ -415,6 +428,7 @@ export const settle = async (pr: PullRequest, report: Report, filed: FiledRun, i
     case "failed":   return { kind: "noted", session: filed.session, why: report.reason }
     case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io, reviewEffectOf(report))
     case "ejection": return settleEjection(report, session)
+    case "followups": return { kind: "handled", session, stamp: pr.gh.head, by: "followups" }
   }
 }
 
@@ -434,6 +448,27 @@ export const flakeTicketOf = (pr: PullRequest, report: Ejection, settings: Setti
   placement: { kind: "project", team: settings.flakyTickets.team, project: settings.flakyTickets.project },
   flow: { kind: "build" },
 })
+
+const assignmentIdOfRun = (filed: FiledRun): string => {
+  if (filed.execution.kind !== "assignment") throw new Error("Follow-ups need the assignment that asked for them")
+  return filed.execution.assignment.id
+}
+
+/** What Backlog is asked to file for each follow-up: a quick win is specced
+ *  and built at once; anything else opens Brian's spec conversation. */
+export const followupTicketsOf = (pr: PullRequest, report: Followups, filed: FiledRun, settings: Settings): { event: string; request: FileAndSpec }[] => {
+  const approvers = approvalsOf(pr, filed.execution).map((approval) => `@${approval.by}`).join(", ")
+  return report.followups.map((followup, index) => ({
+    event: `a${assignmentIdOfRun(filed)}-${index + 1}`,
+    request: {
+      title: followup.title,
+      notes: lines([`${approvers} approved ${pr.gh.url} at head ${short(pr.gh.head)}, and asked for this beyond the PR:`, followup.notes]),
+      repository: settings.workspaceRepo,
+      placement: { kind: "backlog-default" },
+      flow: { kind: followup.isQuickWin ? "build" : "interview" },
+    },
+  }))
+}
 
 const settleEjection = (report: Ejection, session: Session): Outcome => ({ kind: "handled", session, stamp: report.isFlaky ? FLAKY : REAL, by: "verdict" })
 

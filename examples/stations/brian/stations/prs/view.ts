@@ -3,7 +3,8 @@ import { doesPass } from "./lib/rules-engine/rules"
 import type { IconName, LifeState } from "tend/kit"
 
 import { commentedBy, isReadyToLand, isStacked, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
-import { fixLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./lanes"
+import { fixLane, followupsLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./lanes"
+import type { Filing, Purpose } from "./filings"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { listOf } from "./lib/text"
@@ -161,9 +162,15 @@ const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
 const asksYou: Holds        = (pr) => pr.memory.question !== null
 const wasRefused: Holds     = (pr) => pr.memory.refusal !== null
 const refusedHeadline = (pr: PullRequest) => `report refused · ${refusalOf(pr.memory).why}`
-const filingRefusalOf = (pr: PullRequest): string | null => (pr.flakeFiling?.state === "refused" && pr.flakeFiling.event === pr.gh.dequeued?.id ? pr.flakeFiling.refusal : null)
-const isFlakeFilingRefused: Holds = (pr, me) => isAuthor(pr, me) && filingRefusalOf(pr) !== null
-const flakeRefusedHeadline = (pr: PullRequest) => `flake ticket refused · ${filingRefusalOf(pr)}`
+const isStillAsked = (pr: PullRequest, filing: Filing): boolean => filing.purpose === "followup" || filing.event === pr.gh.dequeued?.id
+const refusedFilingOf = (pr: PullRequest): Extract<Filing, { state: "refused" }> | null =>
+  pr.filings.find((filing): filing is Extract<Filing, { state: "refused" }> => filing.state === "refused" && isStillAsked(pr, filing)) ?? null
+const isTicketRefused: Holds = (pr, me) => isAuthor(pr, me) && refusedFilingOf(pr) !== null
+const TICKET_WORD: Readonly<Record<Purpose, string>> = { flake: "flake ticket", followup: "follow-up ticket" }
+const ticketRefusedHeadline = (pr: PullRequest) => {
+  const refused = refusedFilingOf(pr)
+  return refused === null ? "" : `${TICKET_WORD[refused.purpose]} refused · ${refused.refusal}`
+}
 const isDraftReleased: Holds = (pr, me) => pr.memory.draft !== null && isReleasedAt(pr.memory, pr.memory.draft.head, routeOf(pr, me).lane)
 const hasDraft: Holds       = (pr, me) => pr.memory.draft !== null && !isDraftReleased(pr, me)
 const hasDraftToPost: Holds = (pr, me) => hasDraft(pr, me) && routeOf(pr, me).isPublic
@@ -187,6 +194,7 @@ const gaveUpOnTheirsRefused: Holds = (pr, me) => gaveUpOnTheirs(pr, me) && refus
 const isLeftToYou: Holds    = (pr, me) => isAuthor(pr, me) && isFixOwed(pr, me) && !pr.memory.pressed && pr.memory.mode === "off" && heldSelfReviewOf(pr) === null
 const isSelfReviewing: Holds = (pr) => isRunning(pr.memory.sessions["self-review"])
 const isJudgingEjection: Holds = (pr) => isRunning(pr.memory.sessions.verdict)
+const isReadingApprovals: Holds = (pr) => isRunning(pr.memory.sessions.followups)
 const isFixing: Holds       = (pr, me) => isWorking(pr, me) && isAuthor(pr, me)
 const canLand: Holds        = (pr, me) => isAuthor(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
 const isTheirsToReview: Holds = (pr, me) => !isAuthor(pr, me) && isOpenForReview(pr, me) && isUnreviewedAtHead(pr, me)
@@ -251,12 +259,13 @@ const saysNext: Says = (pr, me) => {
   return { headline: nearest.says(pr, me), tone: nearest.tone, gate: nearest.gate }
 }
 
-type Facts = { pr: PullRequest; me: string; fix: ObligationEvaluation; review: ObligationEvaluation; verdict: ObligationEvaluation }
+type Facts = { pr: PullRequest; me: string; fix: ObligationEvaluation; review: ObligationEvaluation; verdict: ObligationEvaluation; followups: ObligationEvaluation }
 const prs = engineFor<Facts>()
 const on = (name: string, reason: string, holds: Holds): Check<Facts> => prs.check(name, reason, (f) => holds(f.pr, f.me))
 const owesFix = prs.check("owesFix", "nothing owed", (f) => f.fix.outstanding.length > 0)
 const owesReview = prs.check("owesReview", "nothing owed", (f) => f.review.outstanding.length > 0)
 const owesVerdict = prs.check("owesVerdict", "no verdict owed", (f) => f.verdict.outstanding.length > 0)
+const owesFollowups = prs.check("owesFollowups", "no approval to read", (f) => f.followups.outstanding.length > 0)
 const isSelfReviewFix = (standing: ObligationEvaluation["outstanding"][number]) => typeof standing.id === "string" && standing.id.startsWith(SELF_REVIEW_FIX)
 const isLoopIdle = (evaluation: ObligationEvaluation) => evaluation.outstanding.length === 0 && evaluation.assigned.length === 0 && evaluation.suspended === null
 const hasOpenSelfReviewFindings = (f: Facts) => isAuthor(f.pr, f.me) && openSelfReviewOf(f.pr) !== null && isLoopIdle(f.review) && f.fix.assigned.length === 0 && !f.fix.outstanding.some(isSelfReviewFix)
@@ -292,13 +301,15 @@ const row = (name: string, checks: readonly Check<Facts>[], plate: Plate, press:
 export const SITUATIONS = prs.table<Situation>([
   row("Muted", [on("isMuted", "not muted", (pr) => isMuted(pr))], "muted", "unmute", "resting", says(() => "muted", "none", null)),
   row("Pending", [on("isPending", "nothing pending", (pr) => Boolean(pr.memory.pending))], "working", "stop", "working", says(pendingHeadline, "warn", null)),
-  row("Flake ticket refused", [on("isFlakeFilingRefused", "no refused flake ticket", isFlakeFilingRefused)], "needsYou", "refile", "needs", says(flakeRefusedHeadline, "bad", null)),
+  row("Ticket refused", [on("isTicketRefused", "no refused ticket", isTicketRefused)], "needsYou", "refile", "needs", says(ticketRefusedHeadline, "bad", null)),
   row("Report refused",[on("wasRefused", "no refused report", wasRefused)], "needsYou", null, "needs", says(refusedHeadline, "bad", null)),
   row("Asks you", [on("asksYou", "no question open", asksYou)], "needsYou", "answer", "needs", says((pr) => `asks you · ${pr.memory.question?.text}`, "warn", null)),
   row("Stopping", [on("isStopping", "not stopping", (pr) => isStopping(pr.memory))], "working", null, "working", says(() => "stopping", "none", null)),
   row("Pushing", [on("isFixReleased", "no fix released to push", isFixReleased)], "working", null, "working", says(() => "Pushing · the fixer was told", "ok", null)),
   row("Waiting for memory", [on("isWaitingForMemory", "no worker waiting for memory", waitsForMemory)], "working", "stop", "queued", says(() => "waiting for memory", "none", null)),
   row("Judging the ejection", [on("isJudgingEjection", "no verdict worker running", isJudgingEjection), notHeld], "working", "stop", "working", says(() => "asking whether the queue's failure is flaky", "ok", null)),
+  row("Reading the approvals", [on("isReadingApprovals", "no follow-ups worker running", isReadingApprovals), notHeld, cannotLand], "working", "stop", "working", says(() => "reading the approvals for follow-ups", "ok", null)),
+  row("Ready to land while its approvals are read", [on("isReadingApprovals", "no follow-ups worker running", isReadingApprovals), on("canLand", "not ready to land", canLand)], "ready", "autoMerge", "needs", saysNext),
   row("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", says(() => "self-review", "ok", null)),
   row("Fixing", [on("isFixing", "no fixer running", isFixing), notHeld], "working", "stop", "working", says(() => "fixing", "ok", null)),
   row("Reviewing", [working, notHeld], "working", "stop", "working", says(() => "reviewing", "ok", null)),
@@ -309,6 +320,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
   row("Self-review findings open", [openFindings], "needsYou", "review", "needs", says(openFindingsHeadline, "warn", "review")),
   row("Gave up on the verdict", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesVerdict], "needsYou", "retryVerdict", "needs", says(gaveUpReason, "bad", null)),
+  row("Gave up on the follow-ups", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFollowups], "needsYou", "retryFollowups", "needs", says(gaveUpReason, "bad", null)),
   row("Gave up, fix refused",[on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused), cannotLand], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
   row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix, cannotLand], "needsYou", "fix", "needs", says(gaveUpReason, "bad", null)),
   row("Gave up, review refused", [on("gaveUpOnTheirsRefused", "a review press would start", gaveUpOnTheirsRefused)], "later", null, "resting", says(gaveUpHeadline(reviewLane), "bad", null)),
@@ -345,7 +357,8 @@ const factsOfRow = (bare: PullRequest, me: string, switches: Switches, ledger: L
   const fix = standingOf(pr, "fix", me, ledger, fixLane.rules)
   const review = standingOf(route.isPublic ? reviewing : pr, route.lane, me, ledger, reviewLaneFor.rules)
   const verdict = standingOf(pr, "verdict", me, ledger, verdictLane.rules)
-  return { pr, me, fix, review, verdict }
+  const followups = standingOf(pr, "followups", me, ledger, followupsLane.rules)
+  return { pr, me, fix, review, verdict, followups }
 }
 
 const evidenceOf = <F extends Facts, R>(table: Table<F, R>, shown: Shown<R>, facts: F) => {

@@ -3153,3 +3153,91 @@ test("explain with only a PR lists opening moves without starting work or changi
 	await tend.tick();
 	expect(started(tend)).toEqual([]);
 });
+
+describe("a PR of mine an outside reviewer approved", () => {
+	const APPROVAL = { id: "PRR_alpha", head: headOf(3900), by: "reviewer-alpha", state: "APPROVED" as const, body: "LGTM. Later, cover the retry edge in the client." };
+	const approved = (over: Partial<WorldPull> = {}) => reviewed(mine(3900, { isApproved: true, recordedReviews: [APPROVAL], ...over }));
+	const ticketsFiled = (tend: Tend) => tend.happened.filter((event) => event.kind === "ticketFiled");
+	const quickWin = { title: "Cover the retry edge in the client", notes: "reviewer-alpha: cover the retry edge; client/retry.ts; a test that retries once and stops.", isQuickWin: true };
+	const redesign = { title: "Rethink the retry policy", notes: "reviewer-alpha wants a broader retry redesign; scope unclear.", isQuickWin: false };
+	const triaged = async (followups: (typeof quickWin)[]) => {
+		const tend = await standing({ prs: [approved()] });
+		await tend.tick();
+		await tend.reports.followups("sess-1", { pr: 3900, followups });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		return tend;
+	};
+
+	test("a worker is asked only what follow-ups the approval asks for: it reads the approval and changes nothing, and the row says so", async () => {
+		const tend = await standing({ prs: [approved({ ci: "running" })] });
+		await tend.tick();
+		const [reader] = started(tend);
+		expect(reader).toMatchObject({ pr: 3900 });
+		expect(reader!.goal).toContain("PR #3900 (brian/the-3900 → main) was approved");
+		expect(reader!.goal).toContain(JSON.stringify(APPROVAL.body));
+		expect(reader!.goal).toContain("kind `followups`");
+		for (const deed of ["actions.backlog.collaborate", "Fix PR #3900", "--force-with-lease"]) expect(reader!.goal).not.toContain(deed);
+		expect(row(tend, 3900)).toMatchObject({ plate: "working", headline: "reading the approvals for follow-ups", press: "Stop" });
+	});
+
+	test("a PR ready to land still stands with Merge while its approvals are read", async () => {
+		const tend = await standing({ prs: [approved()] });
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(row(tend, 3900)).toMatchObject({ plate: "ready" });
+	});
+
+	test("the station files each follow-up in Backlog: a quick win is built at once, anything else waits for Brian's spec conversation; the approval is read once", async () => {
+		const tend = await triaged([quickWin, redesign]);
+		const filed = ticketsFiled(tend);
+		expect(filed.map((event) => event.input)).toEqual([
+			{ title: quickWin.title, notes: expect.stringContaining(quickWin.notes), repository: "monorepo", placement: { kind: "backlog-default" }, flow: { kind: "build" } },
+			{ title: redesign.title, notes: expect.stringContaining(redesign.notes), repository: "monorepo", placement: { kind: "backlog-default" }, flow: { kind: "interview" } },
+		]);
+		expect(filed[0]!.input).toMatchObject({ notes: expect.stringContaining("@reviewer-alpha approved") });
+		for (const event of filed) tend.backlogAnswers(event.id, { state: "settled" });
+		await tend.tick();
+		await tend.tick();
+		expect(tend.ticketRequests()).toEqual([]);
+		expect(started(tend)).toHaveLength(1);
+		expect(ticketsFiled(tend)).toHaveLength(2);
+	});
+
+	test("an approval that asks for nothing more files nothing, and a later approval by someone else is read on its own", async () => {
+		const tend = await triaged([]);
+		expect(ticketsFiled(tend)).toEqual([]);
+		const later = { id: "PRR_beta", head: headOf(3900), by: "reviewer-beta", state: "APPROVED" as const, body: "Also add a metric for rejected retries." };
+		tend.github(3900, { recordedReviews: [APPROVAL, later] });
+		await tend.tick();
+		const asked = [...started(tend), ...spoken(tend)].map((event) => (event.kind === "started" ? event.goal : event.words)).at(-1)!;
+		expect(asked).toContain(later.body);
+		expect(asked).not.toContain(APPROVAL.body);
+	});
+
+	test("Backlog refusing a follow-up puts the PR under Needs you with the refusal and Retry; Retry files it again", async () => {
+		const tend = await triaged([quickWin]);
+		const [first] = ticketsFiled(tend);
+		tend.backlogAnswers(first!.id, { state: "refused", refusal: "Backlog is not loaded here." });
+		await tend.tick();
+		await tend.tick();
+		expect(row(tend, 3900)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "follow-up ticket refused · Backlog is not loaded here.", tone: "bad" });
+		await tend.press.refile(3900);
+		const [, again] = ticketsFiled(tend);
+		expect(again!.id).not.toBe(first!.id);
+		expect(again!.input).toEqual(first!.input);
+		tend.backlogAnswers(again!.id, { state: "settled" });
+		await tend.tick();
+		await tend.tick();
+		expect(row(tend, 3900).headline).not.toContain("refused");
+		expect(tend.ticketRequests()).toEqual([]);
+	});
+
+	test("a bot's approval, or one the reviewer has since overruled with a change request, asks no one to read it", async () => {
+		const bot = { ...APPROVAL, id: "PRR_bot", by: "coderabbitai", isBot: true };
+		const overruled = { id: "PRR_change", head: headOf(3900), by: "reviewer-alpha", state: "CHANGES_REQUESTED" as const, body: "On second look, no." };
+		const tend = await standing({ prs: [approved({ recordedReviews: [bot, APPROVAL, overruled] })] });
+		await tend.tick();
+		expect(started(tend).filter((event) => event.goal.includes("was approved"))).toEqual([]);
+	});
+});

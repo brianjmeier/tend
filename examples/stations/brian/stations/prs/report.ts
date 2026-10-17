@@ -5,11 +5,11 @@ import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { clip } from "./lib/text";
 import { HELD_FOR_NAMES, type HeldFor } from "./lib/landing-judgment";
 import type { ReportIdentity, Staleness } from "./lib/lanes/bridge";
-import { HELD_SECTION, OPTION_PRESSES, type LaneName, type OptionPress, type Armed, type PullRequest, type QuestionOption, type Report, type Verdict } from "./memory";
+import { HELD_SECTION, OPTION_PRESSES, type LaneName, type OptionPress, type Armed, type Followup, type PullRequest, type QuestionOption, type Report, type Verdict } from "./memory";
 import type { Store } from "./store";
 
 export const reportInput = {
-	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed", "ejection"], description: `ejection (why the merge queue ejected the PR: isFlaky, check, why), pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; the line is one glance at the decision and the depth is the board's \`${HELD_SECTION.ask}\` section you drew; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed.` },
+	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed", "ejection", "followups"], description: `ejection (why the merge queue ejected the PR: isFlaky, check, why), followups (the work an approval asks for beyond the PR: followups), pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; the line is one glance at the decision and the depth is the board's \`${HELD_SECTION.ask}\` section you drew; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed.` },
 	pr: { type: "number", optional: true, description: "The pull request this session works on; a report naming another is refused." },
 	assignmentId: { type: "string", optional: true, description: "The assignment ID given in your brief. Required for work started after migration; keep the same ID when filing pushed after ready." },
 	phase: { type: "string", enum: ["initial", "continuation"], optional: true, description: "Use continuation when reporting again after a person pressed Push or when revising a held review at the same head; keep the original assignment ID." },
@@ -39,6 +39,19 @@ export const reportInput = {
 	reason: { type: "string", optional: true, description: "Required for nothing and failed." },
 	isFlaky: { type: "boolean", optional: true, description: "Ejection only, required: true when the merge queue's failure is a flaky test or flaky infrastructure, false when the failure is real." },
 	check: { type: "string", optional: true, description: "Ejection only, required: the failing check, and the test in it where one failed." },
+	followups: {
+		type: "array",
+		items: {
+			type: "object",
+			properties: {
+				title: { type: "string", description: "The work, in a few words: the ticket's title." },
+				notes: { type: "string", description: "What the reviewer said, where in the code, and how to tell it is done." },
+				isQuickWin: { type: "boolean", description: "True for a small, low-risk, clearly scoped change with an obvious acceptance check: Backlog builds it now. False when it needs a design or scope decision: Backlog asks Brian first." },
+			},
+		},
+		optional: true,
+		description: "Followups only, required: one entry per follow-up the approvals ask for, [] when they ask for nothing more.",
+	},
 } as const;
 
 export class ReportRefused extends Error {
@@ -72,6 +85,11 @@ const requiredHeldFor = (value: readonly HeldFor[] | undefined): HeldFor[] => {
 	return [...new Set(value)];
 };
 const heldForOf = (land: boolean, value: readonly HeldFor[] | undefined): HeldFor[] => (land ? [] : requiredHeldFor(value));
+
+const followupsOf = (value: readonly { title: string; notes: string; isQuickWin: boolean }[] | undefined): Followup[] => {
+	if (value === undefined) throw new ReportRefused("needs `followups`");
+	return value.map((followup) => ({ title: required(followup.title.trim(), "followups[].title"), notes: required(followup.notes.trim(), "followups[].notes"), isQuickWin: followup.isQuickWin }));
+};
 
 const QUESTION_OPTIONS_AT_MOST = 3;
 export type OptionInput = { label: string; consequence: string; press: "say" | OptionPress; guidance?: string };
@@ -134,10 +152,11 @@ export const reportOf = (input: InferActionInput<typeof reportInput>, lane: Lane
 		case "nothing": return { ...identity, kind: "nothing", reason: input.reason ?? "" };
 		case "failed": return { ...identity, kind: "failed", reason: input.reason ?? "" };
 		case "ejection": return { ...identity, kind: "ejection", isFlaky: requiredFlag(input.isFlaky, "isFlaky"), check: required(input.check, "check"), why: required(input.why, "why") };
+		case "followups": return { ...identity, kind: "followups", followups: followupsOf(input.followups) };
 	}
 };
 
-const ONLY_FROM: Readonly<Record<Report["kind"], LaneName | null>> = { pushed: "fix", ready: "fix", ejection: "verdict", reviewed: null, question: null, nothing: null, failed: null };
+const ONLY_FROM: Readonly<Record<Report["kind"], LaneName | null>> = { pushed: "fix", ready: "fix", ejection: "verdict", followups: "followups", reviewed: null, question: null, nothing: null, failed: null };
 
 export const reportRefusalOf = (pr: PullRequest, lane: LaneName, report: Report): string | null => {
 	const only = ONLY_FROM[report.kind];
