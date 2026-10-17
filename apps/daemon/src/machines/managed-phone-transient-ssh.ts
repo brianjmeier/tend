@@ -18,6 +18,19 @@ import { PHONE_PROBE_ARTIFACT_PROVED, phoneProbeArtifactProofCommand,
 import type { RemoteUserServicePlan } from "./remote-user-service"
 
 const refused = (): Error => new Error("The managed machine phone-only transient was refused.")
+const PROBE_SAID_LIMIT_BYTES = 4_096
+
+const probeSaid = async (stderr: ReadableStream<Uint8Array> | undefined): Promise<string> => {
+  if (stderr === undefined) return ""
+  const chunks: Uint8Array[] = []
+  let kept = 0
+  for await (const chunk of stderr) {
+    const piece = chunk.subarray(0, Math.max(0, PROBE_SAID_LIMIT_BYTES - kept))
+    chunks.push(piece)
+    kept += piece.byteLength
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks, kept)).trim()
+}
 const cancelled = (): Error => new Error("The managed machine phone-only transient was cancelled.")
 const active = (signal: AbortSignal | undefined) => { if (signal?.aborted) throw cancelled() }
 
@@ -73,6 +86,12 @@ export const runManagedPhoneTransientOverSsh = async (input: {
   const unitState = async (signalForCommand: AbortSignal | undefined) =>
     run(["systemctl", "--user", "is-active", plan.unit], signalForCommand, 2_000)
   let launchAt = 0
+  let said: Promise<string> | undefined
+  const quoteProbe = async (error: unknown): Promise<never> => {
+    const text = heldExit.signal.aborted && said !== undefined ? await said : ""
+    if (text === "") throw error
+    throw new Error(`The managed machine phone-only transient was refused; the probe said: ${text}`, { cause: error })
+  }
   return runManagedPhoneTransientProbe({ plan, port: {
     provePersistentInert: () => input.provePersistentInert(signal),
     proveProbeArtifact: () => requireAnswer(phoneProbeArtifactProofCommand({
@@ -86,7 +105,8 @@ export const runManagedPhoneTransientOverSsh = async (input: {
     launchTransient: async () => {
       active(signal)
       launchAt = Date.now()
-      held = await connection.spawnRemote(plan.argv, { signal })
+      held = await connection.spawnRemote(plan.argv, { signal, captureStderr: true })
+      said = probeSaid(held.stderr).catch(() => "")
       void held.exited.then(
         () => { if (!stopping) heldExit.abort() },
         () => { if (!stopping) heldExit.abort() },
@@ -167,5 +187,5 @@ export const runManagedPhoneTransientOverSsh = async (input: {
       if (!((state.exitCode === 3 && state.stdout === "inactive\n") ||
             (state.exitCode === 4 && state.stdout === "unknown\n"))) throw refused()
     },
-  } })
+  } }).catch(quoteProbe)
 }

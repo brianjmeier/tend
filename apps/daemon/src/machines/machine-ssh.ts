@@ -336,7 +336,7 @@ export type SshConnection = {
   /** A dedicated non-multiplexed channel whose held-open stdin is an EOF
    *  tether to local custody. Callers explicitly release the remote owner;
    *  exact remote retirement remains the partition fallback. */
-  spawnRemote(argv: readonly string[], options?: { readonly signal?: AbortSignal }): Promise<SshCustodyProcess>
+  spawnRemote(argv: readonly string[], options?: { readonly signal?: AbortSignal; readonly captureStderr?: true }): Promise<SshCustodyProcess>
   forward(localSocketPath: string, remoteSocketPath: string, options?: { readonly signal?: AbortSignal }): Promise<void>
   readonly bulk?: SshBulkLane
   wrapAttach(
@@ -1151,7 +1151,7 @@ export const createSshConnectionPool = (options: {
             "--",
             host,
             remoteCommand(argv),
-          ], { holdStdinOpen: true })
+          ], { holdStdinOpen: true, ...(spawnOptions?.captureStderr === true ? { captureStderr: true as const } : {}) })
         })
         if (signal?.aborted) {
           /* A synchronous runner may abort reentrantly after creating the

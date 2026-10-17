@@ -26,17 +26,19 @@ const plan = planManagedPhoneTransientProbe({ service, machineId, machineRouteId
 const binding = { version: 1 as const, machineId, installationId: intent.document.installationId,
   machineRouteId: plan.machineRouteId, fingerprint: "f".repeat(32), daemonInstanceId: "inert-daemon" }
 
-const fixture = (options: { lostLaunch?: boolean; collectedOnExit?: boolean; signal?: AbortSignal } = {}) => {
+const fixture = (options: { lostLaunch?: boolean; collectedOnExit?: boolean; signal?: AbortSignal; probeSays?: string } = {}) => {
   const calls: string[] = []
   const exited = Promise.withResolvers<number>()
   let active = false, joined = false
   const child: SshCustodyProcess = { exited: exited.promise.then(code => { calls.push("held SSH joined"); joined = true; return code }), releaseStdin: () => { calls.push("release stdin") },
-    kill: () => { calls.push("kill held SSH"); exited.resolve(0) } }
+    kill: () => { calls.push("kill held SSH"); exited.resolve(0) },
+    stderr: new Response(options.probeSays ?? "").body! }
   const connection = { id: machineId,
-    spawnRemote: async (argv: readonly string[], input?: { signal?: AbortSignal }) => {
+    spawnRemote: async (argv: readonly string[], input?: { signal?: AbortSignal; captureStderr?: true }) => {
       calls.push("spawn transient")
       expect(argv).toEqual(plan.argv)
       expect(input?.signal).toBe(options.signal)
+      expect(input?.captureStderr).toBe(true)
       active = true
       if (options.lostLaunch) throw new Error("launch answer lost")
       return child
@@ -143,5 +145,18 @@ test("a collected transient that exits before stop is proved absent and its held
   })).rejects.toThrow("The managed machine phone-only transient was refused.")
   expect(world.calls).toContain("stop exact transient")
   expect(world.calls).toContain("transient inactive")
+  expect(world.state()).toEqual({ active: false, joined: true })
+})
+
+test("a probe that exits on its own has its words quoted in the refusal", async () => {
+  const lease = new AbortController()
+  const world = fixture({ collectedOnExit: true, signal: lease.signal,
+    probeSays: "error: The managed machine phone-only probe was refused.\n      at D2 (phone-probe.mjs:1311:2688)\n" })
+  await expect(runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
+    relayUrl: "wss://relay.example", expectedGeneration: intent.document.artifactGeneration,
+    signal: lease.signal, provePersistentInert: async () => {},
+    operations: { readBinding: async () => { world.finishHeld(); return binding },
+      probeEndpoint: async () => { world.calls.push("sealed route should not run") } },
+  })).rejects.toThrow("the probe said: error: The managed machine phone-only probe was refused.\n      at D2 (phone-probe.mjs:1311:2688)")
   expect(world.state()).toEqual({ active: false, joined: true })
 })
