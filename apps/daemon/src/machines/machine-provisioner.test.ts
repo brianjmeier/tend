@@ -4852,11 +4852,12 @@ const cutoverFixture = (phone: "inert" | "existing" | "foreign", failure?: Reado
   const generationOf = (descriptor: typeof oldDescriptor) =>
     deriveArtifactGeneration(descriptor.runtime.sha256, descriptor.daemonBundle.sha256)
   const grant = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), capabilityDigest: "f".repeat(64) }
-  const endpoint = { intent: { machineId: grant.machineId, installationId: grant.installationId,
-    machineRouteId: "b".repeat(26), generation: 0 as const, secret: "c".repeat(64), enrolled: true,
-    fingerprint: "e".repeat(32) }, relayUrl: "wss://relay.example/hosts", savedFingerprint: "e".repeat(32) }
+  const endpoint: ManagedPhoneEndpoint = { intent: { machineId: grant.machineId, installationId: grant.installationId,
+    route: { kind: "recorded", machineRouteId: "b".repeat(26), fingerprint: "e".repeat(32) } },
+    relayUrl: "wss://relay.example/hosts", savedFingerprint: "e".repeat(32) }
   let pending = failure
   let offline = false
+  let previousBuild: string | undefined
   let active: "old" | "candidate" | "missing" = "old"
   let previous = false
   let previousPath = ""
@@ -4948,6 +4949,10 @@ const cutoverFixture = (phone: "inert" | "existing" | "foreign", failure?: Reado
           return result(0)
         })
       }
+      if (argv[2] === "retire-pre-cutover-phone-files") return result(0, "managed-phone-current-v1\n")
+      if (argv[3] === "tend-previous-build-write") { previousBuild = argv[7]; return result(0, "previous-build-written-v1\n") }
+      if (argv[3] === "tend-previous-build-read") return result(0, `previous-build ${previousBuild ?? "none"}\n`)
+      if (argv[3] === "tend-previous-build-clear") { previousBuild = undefined; return result(0, "previous-build-cleared-v1\n") }
       if (argv[2] === "phone-files") {
         return step("phone-files", () => phone === "inert" ? result(0, "managed-phone-inert-v1\n") : result(1))
       }
@@ -5036,6 +5041,7 @@ const cutoverFixture = (phone: "inert" | "existing" | "foreign", failure?: Reado
   const createProvisioner = () => createRemoteDaemonProvisioner({
     ...options(fake.connection, async () => defaultRuntime),
     buildId: "0.0.1-alpha.60",
+    cutoverFloor: "0.0.1-alpha.59",
     readArtifactDescriptor: async () => candidateDescriptor,
     readRuntimeArchive: async () => defaultRuntimeArchive,
     readDaemonBundle: async () => defaultDaemonBundle,
@@ -5083,10 +5089,10 @@ describe("the persistent cut-over between the stop and the candidate's start", (
     expect(trips.indexOf("probe")).toBeLessThan(stop)
     expect(trips.slice(stop, trips.indexOf("batch") + 1)).toEqual(["systemctl stop", "systemctl show", "batch"])
     expect(fixture.fake.batches.map((steps) => steps.map(tripOf))).toEqual([[
-      "tend-active-move-previous", "tend-active-promote", "tend-active-start-intent-mark", "tend-user-service-install",
-      "phone-files", ...(phone === "existing" ? ["existing-phone-route"] : []), "grant-authority", "systemctl start",
+      "tend-previous-build-write", "tend-active-move-previous", "tend-active-promote", "tend-active-start-intent-mark", "tend-user-service-install",
+      "retire-pre-cutover-phone-files", "phone-files", ...(phone === "existing" ? ["existing-phone-route"] : []), "grant-authority", "systemctl start",
     ]])
-    const intentRoot = fixture.fake.batches[0]![2]![4]
+    const intentRoot = fixture.fake.batches[0]![3]![4]
     expect(bounds).toEqual([["flock", "-n", "-o", intentRoot, "timeout", "-k", "10", "240"]])
     expect(fixture.events.filter((event) => event === "probe")).toHaveLength(1)
     expect(fixture.candidateStartedWithProbe()).toBe(true)
