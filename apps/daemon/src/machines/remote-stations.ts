@@ -85,6 +85,7 @@ import { machineEndpointLedgerPath, createMachineEndpointLedgerOwner, recordedRo
 import { createManagedPhoneTransitionGate, type ManagedPhoneTransitionGate } from "./managed-phone-transition-gate"
 import { createPhoneReconcileRetry, type PhoneReconcileRetry } from "./phone-reconcile-retry"
 import { activateManagedPhoneOverSsh, retreatPendingManagedPhoneOverSsh } from "./managed-phone-activation-ssh"
+import { recoverPendingPhoneOrDeployInert } from "./pending-phone-recovery"
 import { recoverManagedPhoneInsideTransition } from "./managed-phone-activation-recovery-ssh"
 import { existingMachinePhoneRouteProofCommand } from "./remote-maintenance-commands"
 import { probePhoneEndpoint } from "./remote-maintenance-bootstrap-ssh"
@@ -591,10 +592,9 @@ export const createSshMachineGateway = (options: {
         const held = await admission.fence()
         if (options.stateDirectory === undefined || endpointLedgers === undefined || homeGrantLease === undefined) throw new Error("The managed machine has a pending phone activation; installation recovery authority is unavailable.")
         const stateDirectory = options.stateDirectory
-        let recovered = false
-        const prepared = await phoneTransitions.run(connection.id, async turn => {
-          const facts = await provisioner.prepareManagedPhoneRecovery()
-          recovered = await recoverManagedPhoneInsideTransition({ connection, service: facts.service, stateDirectory, endpointLedgers,
+        const { facts: prepared, recovered } = await phoneTransitions.run(connection.id, turn => recoverPendingPhoneOrDeployInert({
+          prepare: () => provisioner.prepareManagedPhoneRecovery(),
+          recover: facts => recoverManagedPhoneInsideTransition({ connection, service: facts.service, stateDirectory, endpointLedgers,
             transitionGate: phoneTransitions, fenceManagedClient: async () => held,
             restoreManagedClient: async token => {
               const home = await gatewayDocumentAt(stateDirectory).load()
@@ -605,9 +605,9 @@ export const createSshMachineGateway = (options: {
               await ledger.clearPhoneActivationPendingWithoutPin(connection.id)
               admission.release(token)
             },
-          }, turn)
-          return facts
-        })
+          }, turn),
+          deployInert: async () => { await provisioner.deploy() },
+        }))
         if (recovered) return
         const home = await gatewayDocumentAt(stateDirectory).load()
         if (home.home === undefined) throw new Error("The recovery home identity is unavailable.")
@@ -623,11 +623,13 @@ export const createSshMachineGateway = (options: {
         // This raw private channel is owned only by recovery while ordinary
         // clients remain fenced; no SDK/client handle is handed out.
         const channel = await provisioner.deploy()
+        const current = await phoneTransitions.run(connection.id, () => provisioner.prepareManagedPhoneRecovery())
+        const deployed = { service: current.service, activeIdentity: current.activeIdentity, artifactDescriptor: current.desiredDescriptor }
         const privateClient = createDaemonChannelClient({ timers: options.timers, now: options.now, socketPath: channel.socketPath, machineId: connection.id })
         const synchronize = await makeGrantSync(privateClient)
         if (synchronize === undefined) throw new Error("Pending phone recovery has no managed grant capability.")
         if (intent.route.fingerprint === undefined) {
-          await activateManagedPhoneOverSsh({ connection, ...prepared, stateDirectory, endpointLedgers, localSocketPath, environment: options.environment,
+          await activateManagedPhoneOverSsh({ connection, ...deployed, stateDirectory, endpointLedgers, localSocketPath, environment: options.environment,
             transitionGate: phoneTransitions, withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work),
             synchronizeGrants: async () => { if ((await synchronize.synchronize()).state !== "converged") throw new Error("Recovery grants remain pending.") },
             fenceManagedClient: async () => held, restoreManagedClient: async token => admission.release(token),
@@ -636,15 +638,15 @@ export const createSshMachineGateway = (options: {
         }
         const route = intent.route
         await phoneTransitions.run(connection.id, () => homeGrantLease!(home, async signal => {
-          const proof = existingMachinePhoneRouteProofCommand({ runtimePath: prepared.service.daemon.active.runtimePath,
-            stateDirectory: prepared.service.daemon.stateDirectory, ownerUid: prepared.service.owner.uid,
+          const proof = existingMachinePhoneRouteProofCommand({ runtimePath: deployed.service.daemon.active.runtimePath,
+            stateDirectory: deployed.service.daemon.stateDirectory, ownerUid: deployed.service.owner.uid,
             machineRouteId: route.machineRouteId,
             relayUrl: home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, options.environment), savedFingerprint: route.fingerprint })
           const answer = await connection.runRemote(proof.argv, { stdin: proof.stdin, signal })
           if (answer.exitCode !== 0 || answer.stdout !== `existing-phone-route-proved-v1 ${route.fingerprint}\n`) throw new Error("The pending pinned route files were refused.")
           await proveManagedMachinePhoneRoute({ machineId: connection.id, endpointLedgers, transitionGate: phoneTransitions,
             readHome: async () => home, readRelay: async () => home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, options.environment),
-            withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work), prepare: async () => ({ ...prepared, phoneState: "existing" }),
+            withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work), prepare: async () => ({ ...deployed, phoneState: "existing" }),
             synchronize: synchronize.synchronize, activate: async () => { throw new Error("A pinned route cannot run first activation.") },
             refreshClient: async () => {}, readBinding: (request, signal) => privateClient.readMachineSealBinding!(request, { signal }),
             probe: async (facts, binding, relayUrl, signal) => {
@@ -652,7 +654,7 @@ export const createSshMachineGateway = (options: {
               await (options.probePhoneEndpoint ?? probePhoneEndpoint)({ clock: { now: options.now, ...options.timers }, baseUrl: base.toString(), binding, signal,
                 expectedGeneration: deriveArtifactGeneration(facts.activeIdentity.runtimeDigest, facts.activeIdentity.bundleDigest) })
             },
-          }, { ...prepared, phoneState: "existing" }, home, signal, true)
+          }, { ...deployed, phoneState: "existing" }, home, signal, true)
           admission.release(held)
         }))
       }
