@@ -85,6 +85,7 @@ Object.defineProperty(testWindow.Node.prototype, Symbol.for("nodejs.util.inspect
 
 Object.assign(globalThis, {
   CSSStyleSheet: cssStyleSheet,
+  CSS: testWindow.CSS,
   document: testWindow.document,
   window: testWindow,
   navigator: testWindow.navigator,

@@ -950,6 +950,32 @@ describe("the Board", () => {
     expect(heading("one")).toBe(one)
   })
 
+  test("a drawing clipped to a page region finds its clip already drawn, in a layer before its own", async () => {
+    const it = world()
+    const bridged = bridgedPages({
+      height: 800,
+      elementAt: doc => doc.querySelector("figure"),
+      bounds: element => ({ x: 32, y: 180, w: 296, h: Number.parseFloat(element.getAttribute("style")?.match(/height:\s*([\d.]+)px/)?.[1] ?? "120") }),
+    })
+    const record: BoardRecord = { name: "clipped", revision: 1, shapes: [
+      { id: "under", kind: "rect", x: -200, y: 0, w: 100, h: 40 },
+      { id: "doc", kind: "html", x: 0, y: 0, w: 744, h: 900, html: '<figure class="tend-board" id="flow"></figure>' },
+      { id: "box", kind: "rect", x: 24, y: 32, w: 100, h: 40, anchor: { page: "doc", element: "flow" } },
+    ] }
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: record })} initialCamera={{ x: 0, y: 0, scale: 1 }} pageFrames={bridged.frames} />)
+    const canvas = view.getByRole("img", { name: "clipped" })
+    const user = await waitFor(() => {
+      const clipped = canvas.querySelector<SVGGElement>("g[clip-path]")
+      expect(clipped).not.toBeNull()
+      return clipped!
+    })
+    const id = /^url\(#(.+)\)$/.exec(user.getAttribute("clip-path") ?? "")?.[1]
+    const clip = [...canvas.querySelectorAll("clipPath")].find((held) => held.id === id)
+    expect(clip).toBeDefined()
+    const layers = [...canvas.querySelectorAll(":scope > svg")]
+    expect([...canvas.querySelectorAll("[clip-path]")].every((held) => layers.indexOf(clip!.closest("svg")!) < layers.indexOf(held.closest("svg")!))).toBe(true)
+  })
+
   test("a page the board reorders reloads its frame and hands the bridge over again: the page stays, and nothing says it tried to leave", async () => {
     const it = world()
     const bridged = bridgedPages({ elementAt: () => null, height: 200 })

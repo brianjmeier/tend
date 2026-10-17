@@ -111,7 +111,9 @@ now sits on an HTML element, not on an `<svg>`: one `div` carries the same
 `translate(x, y) scale(s)` and holds the board's layers in paint order. Each run
 of drawings between pages is its own `<svg>` with the identity `viewBox`; each
 page is a plain `div` at its board box holding its frame, after an `<svg>` with
-its background, edge band and ring. Handles and previews are the last `<svg>`.
+its background, edge band and ring. The region clip paths are the first `<svg>`,
+so every drawing that references one finds it earlier in the document. Handles
+and previews are the last `<svg>`.
 Drawings before a page stay under it and drawings after it paint over it,
 without any `foreignObject`. Everything else in this record holds: the camera
 is one transform, input maps through it, and pages settle with the resting

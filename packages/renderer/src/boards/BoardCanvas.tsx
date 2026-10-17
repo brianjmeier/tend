@@ -1293,10 +1293,10 @@ export const hitDrawingShape = (shapes: readonly BoardShape[], at: BoardPoint, e
 const InkLayer = ({ children }: { readonly children: ReactNode }) =>
   <svg viewBox="0 0 1 1" className="absolute left-0 top-0 block size-px overflow-visible">{children}</svg>
 
-const PageLayer = ({ shape, showing, hooks }: { readonly shape: Extract<BoardShape, { kind: "html" }>; readonly showing: PageShowing; readonly hooks: HtmlShapeHooks }) =>
+const PageLayer = memo(({ shape, showing, hooks }: { readonly shape: Extract<BoardShape, { kind: "html" }>; readonly showing: PageShowing; readonly hooks: HtmlShapeHooks }) =>
   <div data-page-frame={shape.id} className={`pointer-events-none absolute${showing === "live" ? "" : " invisible"}`} style={{ left: shape.x, top: shape.y, width: shape.w, height: shape.h }}>
     <HtmlShape html={shape.html} title={shape.id} {...hooks} />
-  </div>
+  </div>)
 
 const Shape = memo(({
   html,
@@ -1883,7 +1883,7 @@ export function BoardCanvas({
       const active = document.activeElement
       if (active === null || active === document.body) {
         const pin = composerOpener.current === undefined ? null : sheet.current?.querySelector<HTMLElement>(`[data-comment-pin="${composerOpener.current}"]`) ?? null
-        ;(pin ?? svg.current)?.focus()
+        ;(pin ?? cameraLayer.current)?.focus()
       }
       composerOpener.current = undefined
     }
@@ -1895,9 +1895,9 @@ export function BoardCanvas({
     holder: address,
     board: "session" in address && address.session === "" ? undefined : activeId,
     rectOf: (page) => {
-      const layer = [...svg.current?.querySelectorAll<HTMLElement>("[data-page-frame]") ?? []].find((held) => held.dataset.pageFrame === page)
+      const layer = cameraLayer.current?.querySelector<HTMLElement>(`[data-page-frame="${CSS.escape(page)}"]`) ?? null
       const room = surface.current?.getBoundingClientRect()
-      if (layer === undefined || room === undefined || layer.classList.contains("invisible") || document.visibilityState !== "visible") return undefined
+      if (layer === null || room === undefined || layer.classList.contains("invisible") || document.visibilityState !== "visible") return undefined
       const box = layer.getBoundingClientRect()
       const whole = box.width >= 1 && box.height >= 1 && box.left >= room.left && box.top >= room.top && box.right <= room.right && box.bottom <= room.bottom
       return whole ? { x: box.left, y: box.top, width: box.width, height: box.height } : undefined
@@ -2012,7 +2012,7 @@ export function BoardCanvas({
     editorRef.current = next
     setEditorState(next)
   }
-  const svg = useRef<HTMLDivElement>(null)
+  const cameraLayer = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const [canvasViewport, setCanvasViewport] = useState(BOARD_FALLBACK_VIEWPORT)
   const sheet = useRef<HTMLDivElement>(null)
@@ -3696,7 +3696,7 @@ export function BoardCanvas({
             onDrop={onDrop}
           >
           <div
-            ref={svg}
+            ref={cameraLayer}
             className="absolute left-0 top-0 block size-px overflow-visible outline-none"
             role="img"
             tabIndex={-1}
@@ -3708,6 +3708,9 @@ export function BoardCanvas({
               willChange: "transform",
             }}
           >
+            <InkLayer>
+              <defs>{[...regionClips.values()].map(({ id, box }) => <clipPath key={id} id={id} clipPathUnits="userSpaceOnUse"><rect x={box.x} y={box.y} width={box.w} height={box.h} /></clipPath>)}</defs>
+            </InkLayer>
             {inkLayers.map(layer => layer.kind === "page"
               ? <Fragment key={`page:${activeId}:${layer.shape.id}`}>
                   <InkLayer>{paintShape(layer.shape)}</InkLayer>
@@ -3715,7 +3718,6 @@ export function BoardCanvas({
                 </Fragment>
               : <InkLayer key={`ink:${layer.shapes[0]!.id}`}>{layer.shapes.map(paintShape)}</InkLayer>)}
             <InkLayer>
-            <defs>{[...regionClips.values()].map(({ id, box }) => <clipPath key={id} id={id} clipPathUnits="userSpaceOnUse"><rect x={box.x} y={box.y} width={box.w} height={box.h} /></clipPath>)}</defs>
             {carried === null ? null : (
               <rect
                 data-board-drop-footprint={carried.kind}
