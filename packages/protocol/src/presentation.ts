@@ -13,6 +13,10 @@ export type LifeState =
   | "broken"
   | "lost"
 
+const LIFE_STATE: Readonly<Record<LifeState, true>> = { working: true, stopping: true, settled: true, queued: true, needs: true, returned: true, resting: true, gone: true, broken: true, lost: true }
+
+export const isLifeState = (value: unknown): value is LifeState => typeof value === "string" && Object.hasOwn(LIFE_STATE, value)
+
 
 /** Optional `present` export of a station view. Only the author reads draw. */
 export type StationPresenter<Draw = unknown> = (props: {

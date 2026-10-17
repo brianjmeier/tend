@@ -1,4 +1,5 @@
 import {
+  isLifeState,
   MENU_REASON_MAX,
   NOTICE_HEADLINE_MAX,
   NOTICE_ID_MAX,
@@ -10,12 +11,10 @@ import { isIconName } from "../../../protocol/src/wire-vocabulary"
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 const optionalString = (value: unknown): boolean => value === undefined || typeof value === "string"
-const state = (value: unknown): boolean => typeof value === "string" &&
-  ["working", "settled", "queued", "needs", "returned", "resting", "gone", "broken", "lost"].includes(value)
 
 const navigationRow = (row: unknown): row is Record<string, unknown> => record(row) && typeof row.id === "string" &&
   typeof row.title === "string" && optionalString(row.subtitle) && optionalString(row.sessionId) && optionalString(row.stationId) && optionalString(row.parent) &&
-  (row.state === undefined || state(row.state)) && record(row.target) &&
+  (row.state === undefined || isLifeState(row.state)) && record(row.target) &&
   ((typeof row.target.session === "string" && row.target.desk === undefined && row.target.station === undefined) ||
     (typeof row.target.desk === "string" && row.target.session === undefined && optionalString(row.target.station)))
 
@@ -83,7 +82,7 @@ export const validPresentation = (value: unknown): value is StationPresentation 
     if (!Array.isArray(value.relatedSessions) || !value.relatedSessions.every((row: unknown) => record(row) &&
       typeof row.id === "string" && typeof row.parent === "string" &&
       (row.sessionId === null || typeof row.sessionId === "string") && typeof row.title === "string" &&
-      state(row.state) && typeof row.live === "boolean" && optionalString(row.at) &&
+      isLifeState(row.state) && typeof row.live === "boolean" && optionalString(row.at) &&
       optionalString(row.summary) && optionalString(row.model))) return false
   }
   if (value.icon !== undefined && !isIconName(value.icon)) return false

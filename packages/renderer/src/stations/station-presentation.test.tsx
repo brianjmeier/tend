@@ -98,6 +98,12 @@ test.each([
   expect(rows(result).map((row) => row.name)).toEqual(["A session"])
 })
 
+test("a navigation row may stand in every life state, stopping included", () => {
+  const value = station()
+  const navigation = { label: "Items", rows: [{ id: "x", title: "X", target: { desk: "x" }, state: "stopping" as const }] }
+  expect(presentStation(value, 0, () => ({ navigation })).presentation?.navigation).toEqual(navigation)
+})
+
 test("a nonempty configuration key remains an opaque presentation fact", () => {
   const value = station()
   const presented = presentStation(value, 0, () => ({ configurationKey: "opaque-key" }))
