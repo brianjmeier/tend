@@ -8,7 +8,7 @@ import { deriveArtifactGeneration } from "./artifact-generation"
 import { managedPhoneActivationIntentCommand, decodeManagedPhoneActivationIntent,
   managedPhoneActivationIntentPath, type ManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
 import { recoverPendingManagedPhoneActivation } from "./managed-phone-activation-recovery"
-import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer } from "./managed-phone-files"
+import { managedPhoneFilesCommand, recoveryEndpointKeyCommand, recoveryEndpointKeyAgrees } from "./managed-phone-files"
 import { openMachineEndpointLedger, recordedRouteOf, type MachineEndpointLedgerOwner } from "./machine-endpoint-ledger"
 import type { SshConnection, SshCommandResult } from "./machine-ssh"
 import { observePersistentRemoteDaemon } from "./persistent-remote-daemon-adoption"
@@ -132,12 +132,13 @@ export const recoverManagedPhoneInsideTransition = async (
     throw new Error("A pinned activation marker remains fenced for exact forward recovery.")
   }
   if (endpoint.route.kind === "recorded") {
-    const read = await requireRemote(connection, endpointKeyCommand({
+    const read = await connection.runRemote(recoveryEndpointKeyCommand({
       runtimePath: service.daemon.active.runtimePath, stateDirectory: service.daemon.stateDirectory,
-      ownerUid: service.owner.uid, machineId: connection.id,
-      installationId: endpoint.installationId, action: "read",
+      ownerUid: service.owner.uid, machineId: connection.id, installationId: endpoint.installationId,
     }))
-    if (routeFromEndpointKeyAnswer(read.stdout) !== endpoint.route.machineRouteId) throw refused()
+    if (!recoveryEndpointKeyAgrees(read, endpoint.route.machineRouteId)) {
+      throw new Error("The managed machine phone activation recovery was refused: the machine's endpoint key does not name the pending route.")
+    }
   }
   const route = recordedRouteOf(endpoint)
   const activeIdentity = input.operations?.readActiveIdentity === undefined

@@ -2,7 +2,8 @@ import { expect, test } from "bun:test"
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer, retirePreCutoverPhoneFilesCommand } from "./managed-phone-files"
+import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer, retirePreCutoverPhoneFilesCommand,
+  recoveryEndpointKeyCommand, recoveryEndpointKeyAgrees } from "./managed-phone-files"
 import { encodeMachineEndpointKey, routeOfMachineEndpointKey } from "./machine-endpoint-key"
 import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
 import { mintSealKey } from "../phone/seal"
@@ -135,4 +136,38 @@ test("an endpoint key answer parses only the exact reported line", () => {
   expect(routeFromEndpointKeyAnswer(`endpoint-key-v1 ${route.slice(0, 25)}\n`)).toBeUndefined()
   expect(routeFromEndpointKeyAnswer(`endpoint-key-v1 ${route.toUpperCase()}\n`)).toBeUndefined()
   expect(routeFromEndpointKeyAnswer("endpoint-key-v1\n")).toBeUndefined()
+})
+
+test("recovery reads a pending route's key as retired when it is gone, and through the active runtime when it stands", async () => {
+  const home = await mkdtemp("/tmp/tend-recovery-endpoint-key-")
+  const state = join(home, "state")
+  const runtime = join(home, "runtime")
+  await mkdir(state, { recursive: true, mode: 0o700 })
+  await chmod(home, 0o700)
+  await writeFile(runtime, `#!/bin/sh\nexec '${process.execPath}' '${sourceLauncher}' "$@"\n`, { mode: 0o700 })
+  const machineId = "brian@dev.internal"
+  const installationId = "a".repeat(26)
+  const key = { version: 2 as const, machineId, installationId, relayKey: await mintRelayKey(crypto.subtle) }
+  const route = await routeOfMachineEndpointKey(crypto.subtle, key)
+  const read = async () => {
+    const child = Bun.spawn([...recoveryEndpointKeyCommand({ runtimePath: runtime, stateDirectory: state, ownerUid: String(process.getuid!()), machineId, installationId })],
+      { stdout: "pipe", stderr: "pipe" })
+    const [exitCode, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()])
+    return { exitCode, stdout }
+  }
+  try {
+    const retired = await read()
+    expect(retired).toEqual({ exitCode: 0, stdout: "endpoint-key-absent-v1\n" })
+    expect(recoveryEndpointKeyAgrees(retired, route)).toBe(true)
+    await writeFile(join(state, "machine-endpoint-v2.json"), encodeMachineEndpointKey(key), { mode: 0o600 })
+    const standing = await read()
+    expect(standing).toEqual({ exitCode: 0, stdout: `endpoint-key-v1 ${route}\n` })
+    expect(recoveryEndpointKeyAgrees(standing, route)).toBe(true)
+    expect(recoveryEndpointKeyAgrees(standing, "b".repeat(26))).toBe(false)
+    await writeFile(join(state, "machine-endpoint-v2.json"), encodeMachineEndpointKey({ ...key, installationId: "c".repeat(26) }), { mode: 0o600 })
+    expect(recoveryEndpointKeyAgrees(await read(), route)).toBe(false)
+    await rm(join(state, "machine-endpoint-v2.json"))
+    await chmod(state, 0o755)
+    expect(recoveryEndpointKeyAgrees(await read(), route)).toBe(false)
+  } finally { await rm(home, { recursive: true, force: true }) }
 })

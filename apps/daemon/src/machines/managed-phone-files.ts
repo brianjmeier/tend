@@ -77,3 +77,28 @@ export const routeFromEndpointKeyAnswer = (stdout: string): string | undefined =
   const route = ENDPOINT_KEY_ANSWER.exec(stdout)?.[1]
   return route !== undefined && isRouteId(route) ? route : undefined
 }
+
+const RETIRED_ENDPOINT_KEY = "endpoint-key-absent-v1\n"
+
+export const recoveryEndpointKeyCommand = (input: {
+  readonly runtimePath: string
+  readonly stateDirectory: string
+  readonly ownerUid: string
+  readonly machineId: string
+  readonly installationId: string
+}): readonly string[] => ["/bin/sh", "-c", String.raw`
+set -eu
+set -f
+[ "$#" -ge 3 ]
+state=$1; uid=$2; shift 2
+file_uid() { stat -c %u "$1" 2>/dev/null || stat -f %u "$1"; }
+file_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+[ -d "$state" ]; [ ! -L "$state" ]
+[ "$(file_uid "$state")" = "$uid" ]; [ "$(file_mode "$state")" = 700 ]
+key="$state/machine-endpoint-v2.json"
+if [ ! -e "$key" ] && [ ! -L "$key" ]; then printf 'endpoint-key-absent-v1\n'; exit 0; fi
+exec "$@"
+`, "tend-recovery-endpoint-key", input.stateDirectory, input.ownerUid, ...endpointKeyCommand({ ...input, action: "read" })]
+
+export const recoveryEndpointKeyAgrees = (answer: Readonly<{ exitCode: number; stdout: string }>, machineRouteId: string): boolean =>
+  answer.exitCode === 0 && (answer.stdout === RETIRED_ENDPOINT_KEY || routeFromEndpointKeyAnswer(answer.stdout) === machineRouteId)

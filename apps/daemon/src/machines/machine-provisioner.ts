@@ -129,7 +129,8 @@ import { encodeMachineGrantAuthority, machineGrantAuthorityPath, type MachineGra
 import type { MachineEndpointIntent } from "./machine-endpoint-ledger"
 import { managedPhoneRecoveryReadCommand } from "./managed-phone-activation-recovery-ssh"
 import { decodeManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
-import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer, retirePreCutoverPhoneFilesCommand,
+import { managedPhoneFilesCommand, retirePreCutoverPhoneFilesCommand,
+  recoveryEndpointKeyCommand, recoveryEndpointKeyAgrees,
   activationMarkerStandsCommand } from "./managed-phone-files"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
@@ -3878,7 +3879,7 @@ export const createRemoteDaemonProvisioner = (options: {
       return running
     },
     prepareManagedPhoneRecovery: () => {
-      if (!scope.accepting || deploying !== undefined || options.remoteRoot !== undefined) return Promise.reject(unavailable(options.connection.id, "refused"))
+      if (!scope.accepting || deploying !== undefined || options.remoteRoot !== undefined) return Promise.reject(unavailable(options.connection.id, "refused", new Error("Pending phone recovery waits while a deploy to this machine runs.")))
       const completion = Promise.withResolvers<ManagedPhoneRecoveryPreparation>()
       scope.runFork(Effect.uninterruptible(foreignPromise(async () => {
         try {
@@ -3886,15 +3887,15 @@ export const createRemoteDaemonProvisioner = (options: {
           const system = await directRunRemote(["uname", "-s"])
           const uid = await directRunRemote(["id", "-u"])
           const remoteUid = uid.exitCode === 0 ? exactLine(uid.stdout, /^(0|[1-9][0-9]{0,9})$/) : undefined
-          if (system.exitCode !== 0 || system.stdout !== "Linux\n" || remoteUid === undefined) throw unavailable(options.connection.id, "refused")
+          if (system.exitCode !== 0 || system.stdout !== "Linux\n" || remoteUid === undefined) throw unavailable(options.connection.id, "refused", new Error("The machine is not a Linux account Tend can read."))
           const home = await directRunRemote(["/bin/sh", "-c",
             'set -eu; [ "$#" = 1 ]; command -v getent >/dev/null; exec getent passwd "$1"',
             "tend-user-home-probe", remoteUid])
           const remoteHome = homeFromPasswdRecord(home, remoteUid)
-          if (remoteHome === undefined) throw unavailable(options.connection.id, "refused")
+          if (remoteHome === undefined) throw unavailable(options.connection.id, "refused", new Error("The machine account's home directory could not be read."))
           const fence = await prepareCurrentClientProvisionFence({ remoteUid, remoteHome, machineId: options.connection.id, runRemote: directRunRemote,
             sealStandingLegacyGate: service => sealStandingLegacyGate(service, remoteUid) })
-          if (fence.authority !== "persistent") throw unavailable(options.connection.id, "refused")
+          if (fence.authority !== "persistent") throw unavailable(options.connection.id, "refused", new Error("The machine does not run Tend's persistent service."))
           const service = await identifyInstalledUnit(fence.service, directRunRemote)
           const token = mintToken()
           const prepared = await withProvisionLockLease({ targets: [{
@@ -3909,10 +3910,10 @@ export const createRemoteDaemonProvisioner = (options: {
             failureMessage: "Managed phone recovery proof failed.", operation: async lease => {
               const desired = await readDesiredArtifact()
               const authority = await homeGrantAuthority()
-              if (authority === undefined || await inspectGrantAuthority(service, authority, lease.runRemote) !== "matching") throw unavailable(options.connection.id, "refused")
+              if (authority === undefined || await inspectGrantAuthority(service, authority, lease.runRemote) !== "matching") throw unavailable(options.connection.id, "refused", new Error("The machine's grant verifier is not this home's."))
               await proveRemoteUserServicePrerequisites(service, lease.runRemote)
               const custody = await observePersistentActiveCustody(service.daemon, remoteUid, lease.runRemote)
-              if (custody.startIntent !== undefined || custody.previous !== undefined) throw unavailable(options.connection.id, "refused")
+              if (custody.startIntent !== undefined || custody.previous !== undefined) throw unavailable(options.connection.id, "refused", new Error("The machine's active generation is mid-change."))
               const activeIdentity = custody.activeIdentity
               let standing: Awaited<ReturnType<typeof observePersistentRemoteDaemon>> | undefined
               try { standing = await observePersistentRemoteDaemon(service, lease.runRemote) }
@@ -3920,28 +3921,27 @@ export const createRemoteDaemonProvisioner = (options: {
                 if (isStoppedCancellation(error)) throw error
                 await proveRemoteUserServiceQuiescent(service, lease.runRemote)
               }
-              if (standing !== undefined && !sameActiveGenerationIdentity(standing.activeIdentity, activeIdentity)) throw unavailable(options.connection.id, "refused")
+              if (standing !== undefined && !sameActiveGenerationIdentity(standing.activeIdentity, activeIdentity)) throw unavailable(options.connection.id, "refused", new Error("The running daemon is not the machine's active generation."))
               const endpoint = await options.readManagedPhoneEndpoint?.()
               if (endpoint === undefined || endpoint.intent.machineId !== options.connection.id ||
-                  endpoint.intent.installationId !== authority.installationId) throw unavailable(options.connection.id, "refused")
+                  endpoint.intent.installationId !== authority.installationId) throw unavailable(options.connection.id, "refused", new Error("This home has no phone route recorded for the machine."))
               const marker = await lease.runRemote(managedPhoneRecoveryReadCommand(service))
-              if (marker.exitCode !== 0) throw unavailable(options.connection.id, "refused")
+              if (marker.exitCode !== 0) throw unavailable(options.connection.id, "refused", new Error("The machine's phone activation marker could not be read."))
               const markerPresent = marker.stdout !== "missing-v1\n"
               if (markerPresent) {
-                if (!marker.stdout.startsWith("present-v1\n")) throw unavailable(options.connection.id, "refused")
+                if (!marker.stdout.startsWith("present-v1\n")) throw unavailable(options.connection.id, "refused", new Error("The machine's phone activation marker could not be read."))
                 const document = decodeManagedPhoneActivationIntent(marker.stdout.slice("present-v1\n".length))
                 if (document.machineId !== options.connection.id || document.ownerUid !== service.owner.uid ||
-                    document.installationId !== authority.installationId) throw unavailable(options.connection.id, "refused")
+                    document.installationId !== authority.installationId) throw unavailable(options.connection.id, "refused", new Error("The machine's phone activation marker belongs to another machine or home."))
                 if (endpoint.intent.route.kind === "recorded") {
                   if (endpoint.intent.route.fingerprint !== undefined) throw unavailable(options.connection.id, "refused",
                     new Error("A pinned activation marker remains fenced for exact forward recovery."))
-                  const read = await lease.runRemote(endpointKeyCommand({
+                  const read = await lease.runRemote(recoveryEndpointKeyCommand({
                     runtimePath: service.daemon.active.runtimePath, stateDirectory: service.daemon.stateDirectory,
-                    ownerUid: service.owner.uid, machineId: options.connection.id,
-                    installationId: authority.installationId, action: "read",
+                    ownerUid: service.owner.uid, machineId: options.connection.id, installationId: authority.installationId,
                   }))
-                  const route = read.exitCode === 0 ? routeFromEndpointKeyAnswer(read.stdout) : undefined
-                  if (route !== endpoint.intent.route.machineRouteId) throw unavailable(options.connection.id, "refused")
+                  if (!recoveryEndpointKeyAgrees(read, endpoint.intent.route.machineRouteId)) throw unavailable(options.connection.id, "refused",
+                    new Error("The machine's endpoint key does not name the pending phone route."))
                 }
               }
               lease.checkpoint()

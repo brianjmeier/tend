@@ -4989,7 +4989,8 @@ const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting",
   let active = true
   let pid = 4242
   let losePublication = false
-  let devbox = { descriptor: defaultDescriptor, marker: "missing-v1\n" }
+  let devbox: { descriptor: typeof defaultDescriptor; marker: string; endpointKey: "standing" | "retired" } =
+    { descriptor: defaultDescriptor, marker: "missing-v1\n", endpointKey: "standing" }
   const lifecycle: string[] = []
   const fake = fakeConnection((argv, stdin) => {
     if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
@@ -5003,7 +5004,8 @@ const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting",
       `active-generation-v1\nruntime ${devbox.descriptor.runtime.sha256} ${devbox.descriptor.runtime.bytes}\ndaemon ${devbox.descriptor.daemonBundle.sha256} ${devbox.descriptor.daemonBundle.bytes}\n`)
     if (argv[3] === "tend-persistent-active-custody") return result(0,
       `persistent-active-custody-v1\nactive-runtime ${devbox.descriptor.runtime.sha256} ${devbox.descriptor.runtime.bytes}\nactive-daemon ${devbox.descriptor.daemonBundle.sha256} ${devbox.descriptor.daemonBundle.bytes}\nstart-intent none\nprevious none\n`)
-    if (argv[2] === "endpoint-key" && argv.at(-1) === "read") return result(0, `endpoint-key-v1 ${phoneEndpointRoute}\n`)
+    if (argv[2] === "endpoint-key" && argv.at(-1) === "read") return devbox.endpointKey === "standing" ? result(0, `endpoint-key-v1 ${phoneEndpointRoute}\n`) : result(1)
+    if (argv[3] === "tend-recovery-endpoint-key") return result(0, devbox.endpointKey === "standing" ? `endpoint-key-v1 ${phoneEndpointRoute}\n` : "endpoint-key-absent-v1\n")
     if (argv.includes("--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID")) return result(0,
       `UnitFileState=enabled\nLoadState=loaded\nFragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service\nDropInPaths=\nNeedDaemonReload=no\nActiveState=${active ? "active" : "inactive"}\nSubState=${active ? "running" : "dead"}\nMainPID=${active ? pid : 0}\n`)
     if (argv[0] === "curl") return active ? result(0, health()) : result(7)
@@ -5047,8 +5049,8 @@ const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting",
     loseNextPublication: () => { losePublication = true },
     changeSavedPin: () => { selectedEndpoint = { ...endpoint, savedFingerprint: "g".repeat(32) } },
     changeInstallation: () => { selectedEndpoint = { ...endpoint, intent: { ...endpoint.intent, installationId: "d".repeat(26) } } },
-    standDevbox: (standing: { descriptor: typeof defaultDescriptor; marker: string; running: boolean; endpoint: ManagedPhoneEndpoint }) => {
-      devbox = { descriptor: standing.descriptor, marker: standing.marker }
+    standDevbox: (standing: { descriptor: typeof defaultDescriptor; marker: string; endpointKey: "standing" | "retired"; running: boolean; endpoint: ManagedPhoneEndpoint }) => {
+      devbox = { descriptor: standing.descriptor, marker: standing.marker, endpointKey: standing.endpointKey }
       active = standing.running
       selectedEndpoint = standing.endpoint
     },
@@ -5228,13 +5230,28 @@ test("pending recovery runs on the generation the devbox has active, whatever bu
     ownerUid: "1000", endpoint: { machineId: world.grant.machineId, installationId: world.grant.installationId },
     artifactGeneration: deriveArtifactGeneration(older.runtime.sha256, older.daemonBundle.sha256),
     gateway: { enabled: true, port: 7420, devices: [], grantRevision: 1 }, relayUrl: "wss://relay.example" })
-  world.standDevbox({ descriptor: older, marker: `present-v1\n${marker.text}`, running: false, endpoint: {
+  world.standDevbox({ descriptor: older, marker: `present-v1\n${marker.text}`, endpointKey: "standing", running: false, endpoint: {
     intent: { machineId: world.grant.machineId, installationId: world.grant.installationId,
       route: { kind: "recorded", machineRouteId: phoneEndpointRoute, phoneActivationPending: true } },
     relayUrl: "wss://relay.example" } })
   const prepared = await world.provisioner.prepareManagedPhoneRecovery()
   expect(prepared.activeIdentity).toEqual(olderIdentity)
   expect(prepared.marker).toBe("present")
+  expect(world.lifecycle).not.toContain("stop")
+})
+
+test("pending recovery prepares a marker whose failed activation already retired the endpoint key", async () => {
+  const world = persistentGrantFixture("matching")
+  const service = createRemoteUserServicePlan({ remoteUid: "1000", remoteHome: "/home/brian", machineId: world.grant.machineId })
+  const marker = createManagedPhoneActivationIntent({ installationRoot: service.daemon.root, stateDirectory: service.daemon.stateDirectory,
+    ownerUid: "1000", endpoint: { machineId: world.grant.machineId, installationId: world.grant.installationId },
+    artifactGeneration: deriveArtifactGeneration(defaultDescriptor.runtime.sha256, defaultDescriptor.daemonBundle.sha256),
+    gateway: { enabled: true, port: 7420, devices: [], grantRevision: 1 }, relayUrl: "wss://relay.example" })
+  world.standDevbox({ descriptor: defaultDescriptor, marker: `present-v1\n${marker.text}`, endpointKey: "retired", running: true, endpoint: {
+    intent: { machineId: world.grant.machineId, installationId: world.grant.installationId,
+      route: { kind: "recorded", machineRouteId: phoneEndpointRoute, phoneActivationPending: true } },
+    relayUrl: "wss://relay.example" } })
+  expect(await world.provisioner.prepareManagedPhoneRecovery()).toMatchObject({ marker: "present" })
   expect(world.lifecycle).not.toContain("stop")
 })
 

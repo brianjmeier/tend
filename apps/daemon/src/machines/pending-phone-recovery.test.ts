@@ -83,6 +83,11 @@ const devbox = async (standing: Readonly<{ build: Build; unit: "failed" | "runni
       box.unit = "running"
       return ok
     }
+    if (argv[3] === "tend-recovery-endpoint-key" && argv[6] === service.daemon.active.runtimePath) {
+      const child = Bun.spawn([...argv.slice(0, 6), process.execPath, launcher, ...argv.slice(7)], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+      const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+      return { exitCode, stdout, stderr }
+    }
     if (argv[0] !== service.daemon.active.runtimePath || argv[1] !== "--managed-phone-maintenance-v1") throw new Error(`Unexpected SSH command: ${argv.join(" ")}`)
     if (argv[2] === "phone-files" && argv.at(-1) === "restore" && box.changeBeforeRestore !== undefined) {
       await writeFile(join(state, "gateway.json"), box.changeBeforeRestore, { mode: 0o600 })
@@ -139,6 +144,17 @@ test("dev-brian as it stands recovers without a manual step once the Mac runs th
     expect((await it.pass()).recovered).toBe(true)
     expect(it.box).toMatchObject({ build: "fixed", unit: "running", stops: 1, starts: 1, deploys: 1 })
     for (const name of ["gateway.json", "relay.url", "machine-endpoint-v2.json"]) expect(await present(join(it.state, name))).toBe(false)
+    expect(await present(it.intent.path)).toBe(false)
+    expect(it.pending()).toBe(false)
+  } finally { await it.cleanup() }
+})
+
+test("dev-brian after alpha.116: a recovery that retired the phone files and restarted inert, cut off before it cleared the marker, finishes", async () => {
+  const it = await devbox({ build: "fixed", unit: "running", gateway: COMPACT_PUBLICATION })
+  try {
+    for (const name of ["gateway.json", "relay.url", "machine-endpoint-v2.json"]) await rm(join(it.state, name))
+    expect((await it.pass()).recovered).toBe(true)
+    expect(it.box).toMatchObject({ build: "fixed", unit: "running", stops: 1, starts: 1, deploys: 0 })
     expect(await present(it.intent.path)).toBe(false)
     expect(it.pending()).toBe(false)
   } finally { await it.cleanup() }

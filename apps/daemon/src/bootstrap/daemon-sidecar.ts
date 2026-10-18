@@ -712,6 +712,7 @@ const boot = bootDaemonWithRollback({
         return status.enabled && status.away?.state === "connected"
       }
       machineGateway.setHomeGrantLease(gateway.withHomeGrantLease)
+      remoteStations?.rearm("phone door")
       rearmMachinePhoneAccess()
     }
 

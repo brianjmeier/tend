@@ -81,6 +81,8 @@ import { createMachineEndpointLedgerOwner, openMachineEndpointLedger } from "./m
 import { createRemoteUserServicePlanAtRung, remoteUserServiceUnitIdentity } from "./remote-user-service"
 import { MACHINE_GRANT_PATH, machineGrantDigest, type MachineGrantReceipt } from "./machine-device-grants"
 import { MACHINE_SEAL_BINDING_PATH } from "./machine-endpoint"
+import { createManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
+import { PHONE_PENDING_REMINDER_MS } from "./phone-reconcile-retry"
 
 const savedPinOf = (entry: { route: { kind: string; fingerprint?: string } } | undefined): string | undefined =>
   entry?.route.kind === "recorded" ? entry.route.fingerprint : undefined
@@ -362,6 +364,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
   const finishers = new Set<() => void>()
   let receipt: MachineGrantReceipt | undefined, active = true, pid = 4242, lockHeld = false
   let allowActivation = true, leaseTurns = 0, failStop = false
+  let marker: string | undefined, endpointKey: "standing" | "retired" = "standing"
   let stoppedReply: ReturnType<typeof Promise.withResolvers<void>> | undefined
   let stoppedStarted: ReturnType<typeof Promise.withResolvers<void>> | undefined
   let rpcReply: ReturnType<typeof Promise.withResolvers<Response>> | undefined
@@ -434,7 +437,14 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
       if (label === "tend-user-home-probe") return sshAnswer(0, "brian:x:1000:1000:Brian:/home/brian:/bin/bash\n")
       if (label === "tend-user-environment-probe") return sshAnswer(0, "tend-user-environment-ready\n")
       if (label === "tend-remote-state-authority") return sshAnswer(0, "persistent-v1\n")
-      if (label === "tend-managed-fresh-intent" || label === "tend-phone-recovery-read") return sshAnswer(0, "missing-v1\n")
+      if (label === "tend-phone-recovery-read") return sshAnswer(0, marker === undefined ? "missing-v1\n" : `present-v1\n${marker}`)
+      if (label === "tend-managed-fresh-intent") return sshAnswer(0, "missing-v1\n")
+      if (label === "tend-recovery-endpoint-key") return sshAnswer(0, endpointKey === "standing" ? `endpoint-key-v1 ${"b".repeat(26)}\n` : "endpoint-key-absent-v1\n")
+      if (command[2] === "endpoint-key") return endpointKey === "standing" ? sshAnswer(0, `endpoint-key-v1 ${"b".repeat(26)}\n`) : sshAnswer(1)
+      if (command[2] === "activation-intent" && command[3] === "observe") return marker === undefined ? sshAnswer(1) : sshAnswer(0, "present-v1\n")
+      if (command[2] === "activation-intent" && command[3] === "clear") { marker = undefined; return sshAnswer(0, "cleared-v1\n") }
+      if (command[2] === "recovery-drain") return sshAnswer(0, "transient-inert-v1\n")
+      if (command[2] === "phone-files" && command[5] === "check") return sshAnswer(0, "managed-phone-restorable-v1\n")
       if (label === "tend-lock-inspect") return sshAnswer(0, lockHeld ? "mine\n" : "missing\n")
       if (label === "tend-lock-holder-inspect") return sshAnswer(0, lockHeld ? "present\n" : "missing\n")
       if (label === "tend-previous-build-orphans") return sshAnswer(0, "previous-build-orphans-cleared-v1\n")
@@ -483,6 +493,13 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
     publicCalls: () => publicCalls, grantCalls: () => grantCalls, finishPublic: publicReply.resolve, refusePublic: publicReply.reject, answerPublicFromNow: () => { publicAnswers = true },
     leaseTurns: () => leaseTurns, preventActivation: () => { allowActivation = false }, failFirstStop: () => { failStop = true },
     allowActivation: () => { allowActivation = true },
+    standRecoveryCutOffAfterKeyRetired: async () => {
+      marker = createManagedPhoneActivationIntent({ installationRoot: service.daemon.root, stateDirectory: service.daemon.stateDirectory,
+        ownerUid: service.owner.uid, endpoint: { machineId, installationId }, artifactGeneration: generation, gateway: home, relayUrl: home.relayUrl }).text
+      endpointKey = "retired"
+      await ledger.markPhoneActivationPending(machineId)
+    },
+    markerStands: () => marker !== undefined,
     holdFirstStop: () => { stoppedReply = Promise.withResolvers<void>(); stoppedStarted = Promise.withResolvers<void>(); return { started: stoppedStarted.promise, finish: stoppedReply.resolve } },
     holdRpc: () => { rpcReply = Promise.withResolvers<Response>(); rpcStarted = Promise.withResolvers<void>(); return {
       started: rpcStarted.promise, signal: () => rpcSignal, finish: () => { const reply = rpcReply!; rpcReply = undefined; reply.resolve(Response.json({ owned: true })) },
@@ -670,6 +687,21 @@ test("the home relay link coming up while phone activation is held off retries i
     daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
     await rm(logDirectory, { recursive: true, force: true })
   }
+})
+
+test("a recovery cut off after it retired the endpoint key, before it cleared the marker, finishes on the next deploy and connects", async () => {
+  const world = await privatePhoneGatewayFixture("inert", testClock({ startsAt: 0 }))
+  try {
+    world.preventActivation()
+    await world.standRecoveryCutOffAfterKeyRetired()
+    const machine = await world.gateway.resolve("dev")
+    const client = await machine.deployDaemon(() => {})
+    expect(await client.rpc("stations.list", {})).toEqual({ owned: true })
+    expect(world.markerStands()).toBe(false)
+    expect(world.calls).toContain("service-stop")
+    expect(world.calls).toContain("phone-files:restore")
+    expect(activationPendingOf(world.ledger.entries()[0])).toBeUndefined()
+  } finally { await world.close() }
 })
 
 test("a home without its own machine greeting capability keeps optional activation inert and SSH usable", async () => {
@@ -1585,6 +1617,45 @@ test("a home restart refuses managed client deployment while a durable phone act
       expect(calls).toEqual([])
     } finally { await withoutHome.stop() }
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test("a redial its pending phone activation refuses says why in the log once, then again only after the reminder interval", async () => {
+  const directory = await mkdtemp("/tmp/tend-pending-phone-reason-")
+  const stateDirectory = join(directory, "state")
+  await mkdir(stateDirectory, { mode: 0o700 })
+  const logPath = join(directory, "daemon.log")
+  daemonLog.bind(createDaemonLog({ path: logPath, stderrFd: null, now: () => new Date(0) }))
+  const clock = testClock({ startsAt: 0 })
+  const home = { id: "a".repeat(26), secret: "e".repeat(64) }
+  const machineId = "brian@dev.internal"
+  const runner: SshProcessRunner = { run: async argv => {
+    if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
+    throw new Error("A pending machine must not run a remote command")
+  }, spawn: () => { throw new Error("A pending machine must not spawn SSH") } }
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, environment: {}, timers: clock, now: clock.now, runtime, stateDirectory,
+    linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, "ssh") })
+  const reasons = () => readFileSync(logPath, "utf8").split("\n").filter(line => line.includes(`the pending phone activation on "${machineId}" could not be recovered`)).length
+  try {
+    await gatewayDocumentAt(stateDirectory).save({ enabled: true, port: 7420, devices: [], home })
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: home.id })
+    await ledger.ensure(machineId)
+    await ledger.recordRoute(machineId, "b".repeat(26))
+    await ledger.markPhoneActivationPending(machineId)
+    const machine = await gateway.resolve("dev")
+    await expect(machine.deployDaemon(() => {})).rejects.toThrow(/pending phone activation/)
+    expect(reasons()).toBe(1)
+    expect(readFileSync(logPath, "utf8")).toContain("waits for this home's phone door to open")
+    await expect(machine.deployDaemon(() => {})).rejects.toThrow(/pending phone activation/)
+    expect(reasons()).toBe(1)
+    await clock.advance(PHONE_PENDING_REMINDER_MS)
+    await expect(machine.deployDaemon(() => {})).rejects.toThrow(/pending phone activation/)
+    expect(reasons()).toBe(2)
+  } finally {
+    await gateway.stop()
+    daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 test("a pending read that fails fences the client only until a later deploy reads no pending activation", async () => {

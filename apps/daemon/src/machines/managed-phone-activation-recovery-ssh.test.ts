@@ -22,7 +22,7 @@ const activeIdentity = { runtimeDigest: "c".repeat(64), runtimeBytes: 100,
   bundleDigest: "d".repeat(64), bundleBytes: 200 }
 const sourceLauncher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
 
-const world = async (failure?: "drain" | "inert" | "check") => {
+const world = async (failure?: "drain" | "inert" | "check", endpointKey: "standing" | "retired" = "standing") => {
   const localStateDirectory = await mkdtemp("/tmp/tend-phone-recovery-home-")
   const gateway = { enabled: true, port: 7420, devices: [], grantRevision: 0,
     home: { id: installationId, secret: "e".repeat(64) } }
@@ -43,7 +43,7 @@ const world = async (failure?: "drain" | "inert" | "check") => {
   const connection = { id: machineId, runRemote: async (argv: readonly string[], options?: { stdin?: string }) => {
     if (argv === service.lifecycle.stop) calls.push("stop persistent")
     else if (argv === service.lifecycle.start) calls.push("start inert")
-    else if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "endpoint-key" && argv.at(-1) === "read") calls.push("read endpoint key")
+    else if (argv[3] === "tend-recovery-endpoint-key" && argv.at(-1) === "read") calls.push("read endpoint key")
     else if (argv[3] === "observe") calls.push("observe exact marker")
     else if (argv.at(-1) === "check") {
       calls.push("check retirable")
@@ -58,7 +58,7 @@ const world = async (failure?: "drain" | "inert" | "check") => {
     else if (argv[3] === "clear") calls.push("clear exact marker")
     else throw new Error(`Unexpected SSH command: ${argv.join(" ")}`)
     if (argv === service.lifecycle.stop || argv === service.lifecycle.start) return { exitCode: 0, stdout: "", stderr: "" }
-    if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "endpoint-key") return { exitCode: 0, stdout: `endpoint-key-v1 ${machineRouteId}\n`, stderr: "" }
+    if (argv[3] === "tend-recovery-endpoint-key") return { exitCode: 0, stdout: endpointKey === "standing" ? `endpoint-key-v1 ${machineRouteId}\n` : "endpoint-key-absent-v1\n", stderr: "" }
     if (argv[3] === "observe") return { exitCode: 0, stdout: "present-v1\n", stderr: "" }
     if (argv[3] === "clear") return { exitCode: 0, stdout: "cleared-v1\n", stderr: "" }
     if (argv.at(-1) === "check") return failure === "check" ? { exitCode: 1, stdout: "", stderr: "" } : { exitCode: 0, stdout: "managed-phone-restorable-v1\n", stderr: "" }
@@ -81,6 +81,15 @@ const world = async (failure?: "drain" | "inert" | "check") => {
 
 test("restart recovery fences on a pending marker, retires only its files, and releases after inert proof and exact clear", async () => {
   const { input, calls, cleanup } = await world()
+  try {
+    expect(await recoverManagedPhoneOverSsh(input)).toBe(true)
+    expect(calls).toEqual(["read marker", "fence", "read endpoint key", "read active", "observe exact marker", "check retirable", "drain transient",
+      "stop persistent", "prove stopped", "retire exact files", "start inert", "prove inert", "clear exact marker", "release"])
+  } finally { await cleanup() }
+})
+
+test("a recovery cut off after it retired the endpoint key, before it cleared the marker, finishes on the next attempt", async () => {
+  const { input, calls, cleanup } = await world(undefined, "retired")
   try {
     expect(await recoverManagedPhoneOverSsh(input)).toBe(true)
     expect(calls).toEqual(["read marker", "fence", "read endpoint key", "read active", "observe exact marker", "check retirable", "drain transient",

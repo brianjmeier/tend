@@ -69,7 +69,7 @@ export type {
   RemoteMachineGateway,
   RemoteMachineHandle,
 } from "./remote-station-types"
-import { report as defaultReport, reportOnChangeOrEvery, type Report } from "../runtime/report"
+import { report as defaultReport, reportOnChangeOrEvery, stateKeyOf, type Report } from "../runtime/report"
 import type { HeartbeatPolicy, RearmRequest } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
@@ -306,6 +306,9 @@ const describeDeployFailure = (error: unknown): string => {
   describe(error, 0)
   return lines.join("\n")
 }
+
+const plainFailure = (error: unknown): unknown =>
+  error instanceof MachineUnavailable ? failureDetail(error) : stateKeyOf(error)
 
 type TransportRecovery = NonNullable<SshConnection["transportRecovery"]>
 
@@ -602,7 +605,7 @@ export const createSshMachineGateway = (options: {
       const run = async () => {
         client = undefined; grantSync = undefined
         const held = await admission.fence()
-        if (options.stateDirectory === undefined || endpointLedgers === undefined || homeGrantLease === undefined) throw new Error("The managed machine has a pending phone activation; installation recovery authority is unavailable.")
+        if (options.stateDirectory === undefined || endpointLedgers === undefined || homeGrantLease === undefined) throw new Error("The managed machine has a pending phone activation; its recovery waits for this home's phone door to open.")
         const stateDirectory = options.stateDirectory
         const { facts: prepared, recovered } = await phoneTransitions.run(connection.id, turn => recoverPendingPhoneOrDeployInert({
           prepare: () => provisioner.prepareManagedPhoneRecovery(),
@@ -775,13 +778,19 @@ export const createSshMachineGateway = (options: {
         client = undefined
         grantSync = undefined
         unreadPendingFence = await admission.fence()
+        deployState.note(`[tend] whether "${connection.id}" has a pending phone activation could not be read:`, plainFailure(error))
         throw error
       }
       if (pending) unreadPendingFence = undefined
       else if (unreadPendingFence !== undefined) await releaseUnreadPendingFence()
       if (pending) {
-        await recoverPendingPhone()
-        if (await phoneActivationPending(connection.id)) throw new Error("The managed machine still has a pending phone activation.")
+        try {
+          await recoverPendingPhone()
+          if (await phoneActivationPending(connection.id)) throw new Error("The managed machine still has a pending phone activation.")
+        } catch (error) {
+          deployState.note(`[tend] the pending phone activation on "${connection.id}" could not be recovered:`, plainFailure(error))
+          throw error
+        }
       }
       if (!scope.accepting) throw unavailable(connection.id)
       let channel: Awaited<ReturnType<typeof provisioner.deploy>>
@@ -907,7 +916,7 @@ export const createSshMachineGateway = (options: {
 }
 
 
-export type RearmReason = RearmRequest | "sign-in"
+export type RearmReason = RearmRequest | "sign-in" | "phone door"
 
 export type RemoteStationCoordinator = {
   ready(): Promise<void>
