@@ -22,7 +22,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createSessionHost, type HostingPort, type SessionHost } from "./session-host"
-import { createMailDelivery, MAIL_READY, MAIL_WAKE_TRIES, MailPutToRest } from "./mail-delivery"
+import { createMailDelivery, MAIL_READY, MAIL_WAKE_SLOW_MS, MailPutToRest } from "./mail-delivery"
 import {
   createSessionMail,
   MAIL_SHUTDOWN_MESSAGE,
@@ -55,6 +55,8 @@ type Scheduled = {
 }
 
 const MAIL_CLOCK_AT = 1_000_000_000_000
+
+const FAST_TRIES = RIDE_OUT_LADDER_MS.length + 1
 
 const fakeTimers = () => {
   const scheduled: Scheduled[] = []
@@ -944,6 +946,15 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     } as never)
     const fired = new Set<unknown>()
     const wakeTimers = () => world.scheduled.filter((entry) => !entry.cleared && !fired.has(entry) && RIDE_OUT_LADDER_MS.includes(entry.delayMs))
+    const slowWakes = () => world.scheduled.filter((entry) => !entry.cleared && !fired.has(entry) && entry.delayMs === MAIL_WAKE_SLOW_MS)
+    const fireNextSlow = async (): Promise<boolean> => {
+      const [entry] = slowWakes()
+      if (entry === undefined) return false
+      fired.add(entry)
+      entry.callback()
+      await world.host.mailDelivery.settled()
+      return true
+    }
     const fireNextWake = async (): Promise<number> => {
       const [entry] = wakeTimers()
       if (entry === undefined) return 0
@@ -972,7 +983,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       }))
       await world.host.mailDelivery.settled()
     }
-    return { wakes, spoken, stand, fireNextWake, wakeTimers, touch, failOutside, remove, reason }
+    return { wakes, spoken, stand, fireNextWake, wakeTimers, slowWakes, fireNextSlow, touch, failOutside, remove, reason }
   }
   const standsAt = (wake: number): StartPlan => ({ stands: (at) => at === wake, failsBeforeWriting: false, onHearing: "stays" })
   const neverStands: StartPlan = { stands: () => false, failsBeforeWriting: false, onHearing: "stays" }
@@ -994,7 +1005,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(starts.spoken[0]).toContain("read this")
   })
 
-  test("a start that keeps failing is tried on the 1·2·4·8·15 s ladder and no more; the mail then waits, and a revive that stands takes it", async () => {
+  test("a start that keeps failing is tried on the 1·2·4·8·15 s ladder, then every five minutes, and a revive that stands from outside takes the mail", async () => {
     const reported: string[] = []
     const world = await openWorld(reported)
     const id = await spawn(world)
@@ -1005,17 +1016,19 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const delays: number[] = []
     for (let delay = await starts.fireNextWake(); delay > 0; delay = await starts.fireNextWake()) delays.push(delay)
     expect(delays).toEqual([...RIDE_OUT_LADDER_MS])
-    expect(starts.wakes).toHaveLength(MAIL_WAKE_TRIES)
+    expect(starts.wakes).toHaveLength(FAST_TRIES)
     await starts.touch()
-    expect(starts.wakes).toHaveLength(MAIL_WAKE_TRIES)
+    expect(starts.wakes).toHaveLength(FAST_TRIES)
     expect(starts.wakeTimers()).toEqual([])
+    expect(starts.slowWakes()).toHaveLength(1)
     expect(starts.spoken).toEqual([])
-    expect(reported.filter((line) => line.includes(`mail stopped waking "${id}"`))).toHaveLength(1)
+    expect(reported.filter((line) => line.includes(`mail could not wake "${id}"`) && line.includes("every 5 minutes"))).toHaveLength(1)
 
     await starts.stand()
     await world.host.mailDelivery.settled()
-    expect(starts.wakes).toHaveLength(MAIL_WAKE_TRIES)
+    expect(starts.wakes).toHaveLength(FAST_TRIES)
     expect(starts.spoken).toHaveLength(1)
+    expect(starts.slowWakes()).toEqual([])
   })
 
   test("a failed start owed mail across a restart is tried again by the new daemon and spoken when it stands", async () => {
@@ -1025,7 +1038,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "owed across the install" }, asUser)
     await world.host.mailDelivery.settled()
     for (let delay = await starts.fireNextWake(); delay > 0; delay = await starts.fireNextWake()) continue
-    expect(starts.wakes).toHaveLength(MAIL_WAKE_TRIES)
+    expect(starts.wakes).toHaveLength(FAST_TRIES)
 
     const revived: string[] = []
     const delivered: string[] = []
@@ -1096,7 +1109,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(starts.wakeTimers().map((entry) => entry.delayMs)).toEqual([RIDE_OUT_LADDER_MS[0]!])
   })
 
-  test("a revive that fails before it writes anything climbs the same ladder, and after its last try record changes wake nothing", async () => {
+  test("a revive that fails before it writes anything climbs the same ladder, and after its fast rungs record changes wake nothing", async () => {
     const world = await openWorld()
     const id = await spawn(world)
     const starts = await failingStarts(world, id, { stands: () => false, failsBeforeWriting: true, onHearing: "stays" })
@@ -1106,8 +1119,9 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     for (let delay = await starts.fireNextWake(); delay > 0; delay = await starts.fireNextWake()) delays.push(delay)
     expect(delays).toEqual([...RIDE_OUT_LADDER_MS])
     await starts.touch()
-    expect(starts.wakes).toHaveLength(MAIL_WAKE_TRIES)
+    expect(starts.wakes).toHaveLength(FAST_TRIES)
     expect(starts.wakeTimers()).toEqual([])
+    expect(starts.slowWakes()).toHaveLength(1)
   })
 
   const climbsTheLadderOnly = async (plan: StartPlan) => {
@@ -1125,13 +1139,14 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       expect(starts.wakes).toHaveLength(delays.length + 1)
     }
     expect(delays).toEqual([...RIDE_OUT_LADDER_MS])
-    expect(starts.wakes).toHaveLength(MAIL_WAKE_TRIES)
+    expect(starts.wakes).toHaveLength(FAST_TRIES)
     await starts.touch()
-    expect(starts.wakes).toHaveLength(MAIL_WAKE_TRIES)
+    expect(starts.wakes).toHaveLength(FAST_TRIES)
     expect(starts.wakeTimers()).toEqual([])
+    expect(starts.slowWakes()).toHaveLength(1)
   }
 
-  test("revives that alternate between failing and standing only to exit before the mail is spoken climb the ladder and stop at its last try", async () => {
+  test("revives that alternate between failing and standing only to exit before the mail is spoken climb the ladder, then slow down", async () => {
     await climbsTheLadderOnly({ stands: (wake) => wake % 2 === 0, failsBeforeWriting: false, onHearing: "exits-unspoken" })
   })
 
@@ -1193,11 +1208,11 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
   }
 
   test("a program that exits before its mail is spoken, its exit recorded after the drop, is woken no more than the ladder allows", async () => {
-    expect(await exitsAfterTheDrop(false)).toBeLessThanOrEqual(MAIL_WAKE_TRIES)
+    expect(await exitsAfterTheDrop(false)).toBeLessThanOrEqual(FAST_TRIES)
   })
 
   test("an unrelated write that lands while a dropped delivery's record still says alive does not reset the ladder", async () => {
-    expect(await exitsAfterTheDrop(true)).toBeLessThanOrEqual(MAIL_WAKE_TRIES)
+    expect(await exitsAfterTheDrop(true)).toBeLessThanOrEqual(FAST_TRIES)
   })
 
   const aliveConversation = async () => {
@@ -1214,7 +1229,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     return { world, id, ladder, fire }
   }
 
-  test("a live conversation whose held mail keeps being dropped is handed it again only on the ladder, and no more", async () => {
+  test("a live conversation whose held mail keeps being dropped is handed it again only on the ladder, then slowly", async () => {
     const { world, id, ladder, fire } = await aliveConversation()
     const handed: string[] = []
     world.host.wireConversations({
@@ -1233,7 +1248,8 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       await fire(wake)
     }
     expect(delays).toEqual([...RIDE_OUT_LADDER_MS])
-    expect(handed).toHaveLength(MAIL_WAKE_TRIES)
+    expect(handed).toHaveLength(FAST_TRIES)
+    expect(world.scheduled.filter((entry) => !entry.cleared && entry.delayMs === MAIL_WAKE_SLOW_MS)).toHaveLength(1)
   })
 
   test("mail held when its conversation is put to rest is no failed wake: it goes again at once and wakes the conversation", async () => {
@@ -1258,6 +1274,149 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(handed).toHaveLength(2)
     expect(ladder()).toEqual([])
     expect(sessionRecord(world, id)!.mail!.spoken).toBe(1)
+  })
+
+  test("after the ladder a failing start is tried every five minutes for as long as mail is owed, and the mail is spoken once it stands", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const starts = await failingStarts(world, id, { stands: (wake) => wake === FAST_TRIES + 3, failsBeforeWriting: false, onHearing: "stays" })
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "read this" }, asUser)
+    await world.host.mailDelivery.settled()
+    for (let delay = await starts.fireNextWake(); delay > 0; delay = await starts.fireNextWake()) continue
+    expect(starts.wakes).toHaveLength(FAST_TRIES)
+    for (let slow = 1; slow <= 3; slow += 1) {
+      expect(starts.slowWakes()).toHaveLength(1)
+      await starts.touch()
+      expect(starts.wakes).toHaveLength(FAST_TRIES + slow - 1)
+      expect(await starts.fireNextSlow()).toBe(true)
+      expect(starts.wakes).toHaveLength(FAST_TRIES + slow)
+    }
+    expect(starts.spoken).toHaveLength(1)
+    expect(starts.slowWakes()).toEqual([])
+    expect(starts.wakeTimers()).toEqual([])
+  })
+
+  test("mail held when its conversation is put to rest after an earlier failed try goes again and wakes it", async () => {
+    const { world, id, ladder, fire } = await aliveConversation()
+    const revives: string[] = []
+    const handed: string[] = []
+    let putToRest: (() => void) | undefined
+    world.host.wireConversations({
+      revive: async (recipientId: string) => {
+        revives.push(recipientId)
+        await becomeConversation(world, id, { status: "idle", revision: 9 })
+      },
+      deliverMail: async (_recipientId: string, message: string) => {
+        handed.push(message)
+        if (handed.length === 1) return { spoken: Promise.reject(new Error("The mail was not spoken because the turn carrying it did not start.")) }
+        if (handed.length === 2) return { spoken: new Promise<void>((_resolve, reject) => { putToRest = () => reject(new MailPutToRest()) }) }
+        return { spoken: Promise.resolve() }
+      },
+    } as never)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "read this" }, asUser)
+    await world.host.mailDelivery.settled()
+    await fire(ladder()[0]!)
+    expect(handed).toHaveLength(2)
+    await becomeConversation(world, id, { status: "exited", revision: 5 }, false)
+    putToRest!()
+    await Promise.resolve()
+    await world.host.mailDelivery.settled()
+    expect(revives).toEqual([id])
+    expect(handed).toHaveLength(3)
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(1)
+  })
+
+  test("a live conversation that dropped its mail through the whole ladder takes it, and new mail, on the slow rung once it can speak again", async () => {
+    const { world, id, ladder, fire } = await aliveConversation()
+    const handed: string[] = []
+    let canSpeak = false
+    world.host.wireConversations({
+      revive: async () => { throw new Error("a live conversation is never revived") },
+      deliverMail: async (_recipientId: string, message: string) => {
+        handed.push(message)
+        if (canSpeak) return { spoken: Promise.resolve() }
+        return { spoken: Promise.reject(new Error("The mail was not spoken because the turn carrying it did not start.")) }
+      },
+    } as never)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "read this" }, asUser)
+    await world.host.mailDelivery.settled()
+    for (let [wake] = ladder(); wake !== undefined; [wake] = ladder()) await fire(wake)
+    expect(handed).toHaveLength(FAST_TRIES)
+    canSpeak = true
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "and this" }, asUser)
+    await world.host.mailDelivery.settled()
+    const [slow] = world.scheduled.filter((entry) => !entry.cleared && entry.delayMs === MAIL_WAKE_SLOW_MS)
+    await fire(slow!)
+    expect(handed).toHaveLength(FAST_TRIES + 1)
+    expect(handed[FAST_TRIES]).toContain("read this")
+    expect(handed[FAST_TRIES]).toContain("and this")
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(2)
+  })
+
+  test("a resting conversation is not woken while the batch its last program held is still being let go, so nothing is spoken twice", async () => {
+    const { world, id, ladder, fire } = await aliveConversation()
+    const handed: string[] = []
+    let letGo: (() => void) | undefined
+    world.host.wireConversations({
+      revive: async () => { await becomeConversation(world, id, { status: "idle", revision: 9 }) },
+      deliverMail: async (_recipientId: string, message: string) => {
+        handed.push(message)
+        if (handed.length === 1) return { spoken: new Promise<void>((_resolve, reject) => { letGo = () => reject(new Error("The mail was not spoken because its agent program exited.")) }) }
+        return { spoken: Promise.resolve() }
+      },
+    } as never)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "first words" }, asUser)
+    await world.host.mailDelivery.settled()
+    await becomeConversation(world, id, { status: "exited", revision: 5 }, false)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "second words" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(handed).toHaveLength(1)
+    letGo!()
+    await Promise.resolve()
+    await world.host.mailDelivery.settled()
+    for (let [wake] = ladder(); wake !== undefined && handed.length < 2; [wake] = ladder()) await fire(wake)
+    expect(handed).toHaveLength(2)
+    expect(handed[1]).toContain("first words")
+    expect(handed[1]).toContain("second words")
+    expect(handed.join("\n").split("second words")).toHaveLength(2)
+  })
+
+  test("a held batch let go while its session is archived keeps what was already spoken, so unarchiving does not say it again", async () => {
+    const { world, id } = await aliveConversation()
+    const handed: string[] = []
+    let letGo: (() => void) | undefined
+    world.host.wireConversations({
+      revive: async () => { await becomeConversation(world, id, { status: "idle", revision: 9 }) },
+      deliverMail: async (_recipientId: string, message: string) => {
+        handed.push(message)
+        if (handed.length === 2) return { spoken: new Promise<void>((_resolve, reject) => { letGo = () => reject(new MailPutToRest()) }) }
+        return { spoken: Promise.resolve() }
+      },
+    } as never)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "already heard" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(1)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "not yet heard" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(handed).toHaveLength(2)
+    const record = sessionRecord(world, id)!
+    await world.writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((session) => session.id !== id) })),
+      archived: [...document.archived, { stationId: "workers", session: { ...record, alive: false } }],
+    }))
+    letGo!()
+    await Promise.resolve()
+    await world.host.mailDelivery.settled()
+    await world.writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [...station.sessions, document.archived.find((entry) => entry.session.id === id)!.session] } : station),
+      archived: document.archived.filter((entry) => entry.session.id !== id),
+    }))
+    await world.host.mailDelivery.settled()
+    expect(handed).toHaveLength(3)
+    expect(handed[2]).toContain("not yet heard")
+    expect(handed[2]).not.toContain("already heard")
   })
 
   test("a session deleted while mail waits to wake it leaves no wake behind", async () => {

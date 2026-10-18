@@ -44,7 +44,10 @@ export type MailDelivery = {
   heard(id: string, through: number): void
 }
 
-export const MAIL_WAKE_TRIES = RIDE_OUT_LADDER_MS.length + 1
+export const MAIL_WAKE_SLOW_MS = 5 * 60_000
+
+const wakeDelayAfter = (tries: number): number =>
+  tries <= RIDE_OUT_LADDER_MS.length ? ladderDelay(RIDE_OUT_LADDER_MS, tries - 1) : MAIL_WAKE_SLOW_MS
 
 export class MailPutToRest extends Error {
   constructor() {
@@ -162,7 +165,7 @@ export const createMailDelivery = (options: {
   const mayWake = (session: SessionRecord): boolean => {
     const failures = failedWakes.get(session.id)
     if (failures === undefined || wakeDue.has(session.id)) return true
-    return failures.tries < MAIL_WAKE_TRIES && session.run?.kind !== "conversation"
+    return failures.tries <= RIDE_OUT_LADDER_MS.length && session.run?.kind !== "conversation"
   }
 
   const stoodSinceFailing = (session: SessionRecord): boolean => {
@@ -197,9 +200,8 @@ export const createMailDelivery = (options: {
   const wakeFailed = (id: string, error: unknown): void => {
     const failures = (failedWakes.get(id)?.tries ?? 0) + 1
     failedWakes.set(id, { tries: failures, epoch: standEpochOf(findLive(writer.current(), id)) })
-    if (failures >= MAIL_WAKE_TRIES) {
-      report(`[tend] mail stopped waking "${id}" after ${String(failures)} tries; it waits until the conversation is revived:`, messageOf(error))
-      return
+    if (failures === RIDE_OUT_LADDER_MS.length + 1) {
+      report(`[tend] mail could not wake "${id}" after ${String(failures)} tries; it tries again every 5 minutes while mail is owed:`, messageOf(error))
     }
     if (!scope.accepting) return
     const pending = wakeTimers.get(id)
@@ -208,7 +210,7 @@ export const createMailDelivery = (options: {
       wakeTimers.delete(id)
       wakeDue.add(id)
       schedule(id)
-    }, ladderDelay(RIDE_OUT_LADDER_MS, failures - 1)))
+    }, wakeDelayAfter(failures)))
   }
 
   const spokenOf = (id: string, mailbox: MailboxRecord): number =>
@@ -250,11 +252,15 @@ export const createMailDelivery = (options: {
         report(`[tend] mail held for "${id}" was not spoken; it goes again:`, messageOf(error))
         unspoken.delete(id)
         refused.delete(id)
-        const mailbox = findLive(writer.current(), id)?.mail
-        const watermark = mailbox === undefined ? 0 : spokenOf(id, mailbox)
+        const document = writer.current()
+        const mailbox = findLive(document, id)?.mail
+        const kept = everySession(document).find((session) => session.id === id)?.mail
+        const watermark = kept === undefined ? spokenThrough.get(id) ?? 0 : spokenOf(id, kept)
         handed.set(id, watermark)
-        if (error instanceof MailPutToRest) schedule(id)
-        else if (mailbox !== undefined && mailbox.revision > watermark) wakeFailed(id, error)
+        if (error instanceof MailPutToRest) {
+          forgetWakes(id)
+          schedule(id)
+        } else if (mailbox !== undefined && mailbox.revision > watermark) wakeFailed(id, error)
       },
     )
   }
@@ -284,6 +290,7 @@ export const createMailDelivery = (options: {
       refused.set(id, session)
       return false
     }
+    if (!session.alive && (unspoken.get(id) ?? []).length > 0) return false
     wakeDue.delete(id)
     if (!session.alive) {
       try {

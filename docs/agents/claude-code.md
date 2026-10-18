@@ -325,13 +325,16 @@ switched to another program from its resting history.
   start: …*. Every delivery of mail that fails counts as a try: a revive
   that fails, a hand-over the program refuses, and held mail let go because
   its program exited or its turn did not start. Mail tries again after 1, 2,
-  4, 8 and 15 seconds, six tries in all, then stops and waits. The count
-  clears only when mail is spoken, or when the conversation is seen standing
-  with no mail in flight at a newer epoch than its last failed try (a revive
-  from outside mail). A conversation put to rest while it held mail is not a
-  failed try: the mail goes again at once and wakes it. A failed start mail
-  has not tried yet (after a restart, or after somebody else's revive
-  failed) gets the whole ladder again, from one try.
+  4, 8 and 15 seconds, then every 5 minutes for as long as mail is owed; it
+  never stops for good, and says once when it slows down. The count clears
+  when mail is spoken, when the conversation is seen standing with no mail in
+  flight at a newer epoch than its last failed try (a revive from outside
+  mail), or when the conversation is put to rest while it held mail: being
+  put to rest is not a failed try, and the mail goes again at once and wakes
+  it. Mail never wakes a conversation while the batch its last program held
+  is still being let go. A failed start mail has not tried yet (after a
+  restart, or after somebody else's revive failed) gets the whole ladder
+  again, from one try.
 - **Hooks and SDK MCP servers registered by a host** (`mcp_message`) are not something Tend
   does; the control requests they would raise are refused and printed, as
   above. Settings-file hooks run inside the program as they do in a terminal.

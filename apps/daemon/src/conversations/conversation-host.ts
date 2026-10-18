@@ -1831,6 +1831,7 @@ export const createConversationHost = (options: {
   ): Promise<void> => {
     if (running.get(entry.sessionId) !== entry) return
     running.delete(entry.sessionId)
+    const dropped = takeHeld(entry.sessionId)
     const endsTurn = entry.state.status === "running"
     entry.state = withExit(entry.state, exit)
     if (endsTurn) entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop, { kind: "exited", code: exit.code }) }
@@ -1838,7 +1839,7 @@ export const createConversationHost = (options: {
     try {
       await writeSummary(entry, NOT_RESTING)
     } finally {
-      dropHeld(entry.sessionId, { kind: "failed", why: "its agent program exited" })
+      letGo(entry.sessionId, dropped, { kind: "failed", why: "its agent program exited" })
     }
   }
 
@@ -2433,6 +2434,7 @@ export const createConversationHost = (options: {
   const stopResting = async (id: string, entry: Running, cause: TurnStopper | "idle"): Promise<void> => {
     const isTurnCut = entry.state.status === "running"
     running.delete(id)
+    const dropped = takeHeld(id)
     try {
       entry.stop = { kind: "child", by: cause === "person" ? "person" : "tend" }
       await writeSummary(entry, AS_RECORDED)
@@ -2441,7 +2443,7 @@ export const createConversationHost = (options: {
       broadcast(id, { type: "snapshot", state: entry.state })
       await writeSummary(entry, cause === "idle" ? RELEASED : NOT_RESTING)
     } finally {
-      dropHeld(id, { kind: "put-to-rest", why: "it was put to rest" })
+      letGo(id, dropped, { kind: "put-to-rest", why: "it was put to rest" })
     }
   }
 
@@ -3113,9 +3115,13 @@ export const createConversationHost = (options: {
     drainHeld(entry)
   }
 
-  const dropHeld = (id: string, dropping: Dropping): void => {
-    const dropped = held.get(id) ?? []
+  const takeHeld = (id: string): readonly HeldPrompt[] => {
+    const taken = held.get(id) ?? []
     held.delete(id)
+    return taken
+  }
+
+  const letGo = (id: string, dropped: readonly HeldPrompt[], dropping: Dropping): void => {
     if (dropped.length > 0) diagnose(`[tend] ${String(dropped.length)} held message(s) for "${id}" were dropped because ${dropping.why}.`)
     for (const prompt of dropped) prompt.told.dropped(dropping)
   }
