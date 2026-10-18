@@ -299,8 +299,10 @@ const driftAgainst = (expected: Record<string, unknown>, name: string, value: Ga
     .filter(key => JSON.stringify(expected[key]) !== JSON.stringify(view[key]))
   if (keys.length === 0) return `${name} matches expected`
   const idsOf = (devices: unknown) => (devices as readonly GatewayDevice[]).map(device => device.id)
-  const before = idsOf(expected.devices), after = idsOf(view.devices)
-  const added = after.filter(id => !before.includes(id)), removed = before.filter(id => !after.includes(id))
+  const before = idsOf(expected.devices)
+  const after = idsOf(view.devices)
+  const added = after.filter(id => !before.includes(id))
+  const removed = before.filter(id => !after.includes(id))
   const changes = [...(added.length === 0 ? [] : [`added ${added.join(", ")}`]), ...(removed.length === 0 ? [] : [`removed ${removed.join(", ")}`])]
   return `${name} differs from expected in ${keys.join(", ")}${changes.length === 0 ? "" : ` (${changes.join("; ")})`}`
 }

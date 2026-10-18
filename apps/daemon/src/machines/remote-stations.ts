@@ -736,7 +736,7 @@ export const createSshMachineGateway = (options: {
       report: error => phoneState.note(`[tend] phone access for "${connection.id}" remains pending:`, failureDetail(error)),
       settled: (outcome, failedAttempts) => {
         phoneState.settled()
-        if (failedAttempts > 0) defaultReport(`[tend] phone access for "${connection.id}" is ${outcome} after ${failedAttempts} failed attempt(s).`)
+        if (failedAttempts > 0) defaultReport(`[tend] phone access for "${connection.id}" recovered after ${failedAttempts} failed attempt(s) and is now ${outcome}.`)
       } })
     const machine: RemoteMachineHandle = {
       id: connection.id,

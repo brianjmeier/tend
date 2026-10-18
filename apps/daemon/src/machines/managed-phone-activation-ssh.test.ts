@@ -479,7 +479,7 @@ test("a home file edited under the lease refuses the projection and names what d
   } finally { await world.cleanup() }
 })
 
-test("an activation refused by a pairing mid-deploy succeeds when retried against the new grants", async () => {
+test("an activation refused by an unpairing mid-deploy succeeds when retried against the new grants", async () => {
   const world = await harness()
   try {
     const provePersistent = world.input.operations.provePersistent

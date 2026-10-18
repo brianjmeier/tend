@@ -668,7 +668,7 @@ test("phone access that stays pending is written to the log once, without a stac
     world.answerPublicFromNow()
     await clock.advance(15_000)
     await waitPrivateFixture(() => world.publicCalls() === 3 && clock.armed() === 0)
-    expect(await readFile(logPath, "utf8")).toContain('[tend] phone access for "brian@dev.internal" is ready after 2 failed attempt(s).\n')
+    expect(await readFile(logPath, "utf8")).toContain('[tend] phone access for "brian@dev.internal" recovered after 2 failed attempt(s) and is now ready.\n')
   } finally {
     await world.close()
     daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
