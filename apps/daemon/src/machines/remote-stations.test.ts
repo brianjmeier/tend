@@ -369,7 +369,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
   const publicStarted = Promise.withResolvers<void>(), publicAbort = Promise.withResolvers<void>(), publicReply = Promise.withResolvers<void>()
   const bindingRead = Promise.withResolvers<void>()
   const homeLeaseAbort = new AbortController()
-  let publicCalls = 0
+  let publicCalls = 0, grantCalls = 0
   let publicAnswers = false
   const health = () => ({ protocolVersion: 1, daemonInstanceId: `daemon-${pid}`, buildId: TEND_BUILD_ID, artifactGeneration: generation, status: "ready" })
   const words = (text: string): string[] => {
@@ -398,6 +398,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
       const path = new URL(request.url).pathname
       if (path === "/v1/health") return Response.json(health())
       if (path === MACHINE_GRANT_PATH) {
+        grantCalls++
         if (request.method === "POST") { const projection = await request.json(); receipt = { version: 1, revision: projection.revision, digest: machineGrantDigest(projection) } }
         return receipt === undefined ? new Response(null, { status: 403 }) : Response.json(receipt)
       }
@@ -478,7 +479,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
   })
   gateway.setHomeGrantLease(async (_expected, work) => { try { return await work(homeLeaseAbort.signal) } finally { leaseTurns++ } })
   return { gateway, calls, ledger, bindingRead: bindingRead.promise, publicStarted: publicStarted.promise, publicAbort: publicAbort.promise,
-    publicCalls: () => publicCalls, finishPublic: publicReply.resolve, refusePublic: publicReply.reject, answerPublicFromNow: () => { publicAnswers = true },
+    publicCalls: () => publicCalls, grantCalls: () => grantCalls, finishPublic: publicReply.resolve, refusePublic: publicReply.reject, answerPublicFromNow: () => { publicAnswers = true },
     leaseTurns: () => leaseTurns, preventActivation: () => { allowActivation = false }, failFirstStop: () => { failStop = true },
     allowActivation: () => { allowActivation = true },
     holdFirstStop: () => { stoppedReply = Promise.withResolvers<void>(); stoppedStarted = Promise.withResolvers<void>(); return { started: stoppedStarted.promise, finish: stoppedReply.resolve } },
@@ -572,10 +573,12 @@ test("a pending activation row fences the client early and still proves the home
     const machine = await world.gateway.resolve("dev")
     await machine.deployDaemon(() => {})
     await world.ledger.markPhoneActivationPending("brian@dev.internal")
+    const grantCallsBeforeActivation = world.grantCalls()
     world.gateway.activationCommitted(machine.id)
     await waitPrivateFixture(() => world.calls.includes("service-stop") || readFileSync(logPath, "utf8").includes("remains pending"))
     expect(readFileSync(logPath, "utf8")).not.toContain("grant channel is unavailable")
     expect(world.calls).toContain("service-stop")
+    expect(world.grantCalls()).toBeGreaterThan(grantCallsBeforeActivation)
   } finally {
     await world.close()
     daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
@@ -594,9 +597,11 @@ test("a pinned pending route reproves after its fence with the home's grants sti
     await machine.deployDaemon(() => {})
     await world.ledger.confirmBinding({ version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26), fingerprint: "e".repeat(32), daemonInstanceId: "daemon-owned" })
     await world.ledger.markPhoneActivationPending("brian@dev.internal")
+    const grantCallsBeforeActivation = world.grantCalls()
     world.gateway.activationCommitted(machine.id)
     await waitPrivateFixture(() => readFileSync(logPath, "utf8").includes("remains pending") || world.publicCalls() > 0)
     expect(readFileSync(logPath, "utf8")).not.toContain("grant channel is unavailable")
+    expect(world.grantCalls()).toBeGreaterThan(grantCallsBeforeActivation)
   } finally {
     await world.close()
     daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
@@ -618,14 +623,19 @@ test("activation held off by a request in flight says so once and waits on the r
     world.gateway.activationCommitted(machine.id)
     let logged = ""
     await waitPrivateFixture(() => { logged = readFileSync(logPath, "utf8"); return logged.includes("remains pending") })
-    const staged = world.calls.filter(call => call === "phone-files:prepare").length
-    await Bun.sleep(600)
-    expect(world.calls.filter(call => call === "phone-files:prepare")).toHaveLength(staged)
+    const stages = () => world.calls.filter(call => call === "phone-files:prepare").length
+    const stagedPerAttempt = stages()
+    expect(stagedPerAttempt).toBeGreaterThan(0)
+    await clock.advance(4_999)
+    expect(stages()).toBe(stagedPerAttempt)
+    expect(world.calls).not.toContain("service-stop")
     expect(await readFile(logPath, "utf8")).toContain(`[tend] phone access for "brian@dev.internal" remains pending:\n    Phone activation is waiting for the requests in flight to this machine to finish.\n`)
     hold.finish()
     expect(await writing).toEqual({ owned: true })
-    await clock.advance(5_000)
+    expect(stages()).toBe(stagedPerAttempt)
+    await clock.advance(1)
     await waitPrivateFixture(() => world.calls.includes("service-stop"))
+    expect(stages()).toBe(2 * stagedPerAttempt)
   } finally {
     await world.close()
     daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
