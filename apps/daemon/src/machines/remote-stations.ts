@@ -571,6 +571,7 @@ export const createSshMachineGateway = (options: {
     let client: DaemonChannelClient | undefined
     let grantSync: ReturnType<typeof createHomeMachineGrantSync> | undefined
     let skew: BuildSkew | undefined
+    let channelSocketPath: string | undefined
     let phoneReconciliation: Promise<ManagedPhoneOutcome> | undefined
     let phoneRequests = 0
     let pendingRecovery: Promise<void> | undefined
@@ -585,6 +586,14 @@ export const createSshMachineGateway = (options: {
         status: () => connectedClient.readMachineGrantStatus!(grant.token, { signal: phoneAbort.signal }),
         onConverged: async (projection, receipt) => { if (!await grantStore!.acknowledge(projection, receipt)) throw new Error("The machine grant acknowledgment was refused.") },
       })
+    }
+    const unavailableGrantChannel = (): Error => new Error("The managed machine grant channel is unavailable.")
+    const grantSyncForPhoneProof = async (): Promise<NonNullable<typeof grantSync>> => {
+      if (grantSync !== undefined) return grantSync
+      if (channelSocketPath === undefined) throw unavailableGrantChannel()
+      const held = await makeGrantSync(createDaemonChannelClient({ timers: options.timers, now: options.now, socketPath: channelSocketPath, machineId: connection.id }))
+      if (held === undefined) throw unavailableGrantChannel()
+      return held
     }
     const recoverPendingPhone = (): Promise<void> => {
       if (pendingRecovery !== undefined) return pendingRecovery
@@ -678,7 +687,7 @@ export const createSshMachineGateway = (options: {
         readRelay: home => home.relayUrl === undefined ? relayUrlForStateDirectory(stateDirectory, options.environment) : Promise.resolve(home.relayUrl),
         withHomeGrantLease: (expected, work) => homeGrantLease!(expected, leased => work(AbortSignal.any([leased, signal]))),
         prepare: async () => { signal.throwIfAborted(); const prepared = await provisioner.prepareManagedPhone(); signal.throwIfAborted(); return prepared },
-        synchronize: async () => { if (grantSync === undefined) throw new Error("The managed machine grant channel is unavailable."); return grantSync.synchronize() },
+        synchronize: async () => (await grantSyncForPhoneProof()).synchronize(),
         activate: async (prepared, synchronizeHeld) => {
           signal.throwIfAborted()
           await activateManagedPhoneOverSsh({ connection, ...prepared, stateDirectory, endpointLedgers, localSocketPath, environment: options.environment,
@@ -777,6 +786,7 @@ export const createSshMachineGateway = (options: {
       try {
         channel = await admission.runForward(() => provisioner.deploy())
         skew = channel.skew
+        channelSocketPath = channel.socketPath
       } catch (error) {
         const detail = error instanceof MachineUnavailable ? failureDetail(error) : describeDeployFailure(error)
         deployState.note(`[tend] deploying the daemon to "${connection.id}" failed:`, detail)

@@ -562,6 +562,48 @@ test("an app holding a page-capture listen on the machine does not hold phone ac
   } finally { await world.close() }
 })
 
+test("a pending activation row fences the client early and still proves the home's grants before it re-enters activation", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const logDirectory = await mkdtemp("/tmp/tend-phone-early-fence-log-")
+  const logPath = join(logDirectory, "daemon.log")
+  daemonLog.bind(createDaemonLog({ path: logPath, stderrFd: null, now: () => new Date(0) }))
+  const world = await privatePhoneGatewayFixture("inert", clock)
+  try {
+    const machine = await world.gateway.resolve("dev")
+    await machine.deployDaemon(() => {})
+    await world.ledger.markPhoneActivationPending("brian@dev.internal")
+    world.gateway.activationCommitted(machine.id)
+    await waitPrivateFixture(() => world.calls.includes("service-stop") || readFileSync(logPath, "utf8").includes("remains pending"))
+    expect(readFileSync(logPath, "utf8")).not.toContain("grant channel is unavailable")
+    expect(world.calls).toContain("service-stop")
+  } finally {
+    await world.close()
+    daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
+    await rm(logDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a pinned pending route reproves after its fence with the home's grants still proved", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const logDirectory = await mkdtemp("/tmp/tend-phone-reproof-log-")
+  const logPath = join(logDirectory, "daemon.log")
+  daemonLog.bind(createDaemonLog({ path: logPath, stderrFd: null, now: () => new Date(0) }))
+  const world = await privatePhoneGatewayFixture("inert", clock)
+  try {
+    const machine = await world.gateway.resolve("dev")
+    await machine.deployDaemon(() => {})
+    await world.ledger.confirmBinding({ version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26), fingerprint: "e".repeat(32), daemonInstanceId: "daemon-owned" })
+    await world.ledger.markPhoneActivationPending("brian@dev.internal")
+    world.gateway.activationCommitted(machine.id)
+    await waitPrivateFixture(() => readFileSync(logPath, "utf8").includes("remains pending") || world.publicCalls() > 0)
+    expect(readFileSync(logPath, "utf8")).not.toContain("grant channel is unavailable")
+  } finally {
+    await world.close()
+    daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
+    await rm(logDirectory, { recursive: true, force: true })
+  }
+})
+
 test("activation held off by a request in flight says so once and waits on the retry steps, not in a tight loop", async () => {
   const clock = testClock({ startsAt: 0 })
   const logDirectory = await mkdtemp("/tmp/tend-phone-deferred-log-")
