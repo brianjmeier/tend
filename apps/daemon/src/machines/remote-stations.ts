@@ -433,7 +433,7 @@ export const createSshMachineGateway = (options: {
       if (sync === undefined) continue
       void sync.synchronize().then(outcome => {
         if (outcome.state === "pending") defaultReport(`[tend] device grants remain pending at revision ${outcome.revision}.`)
-        else return phoneRetry.run()
+        else phoneRetry.trigger()
       }).catch(error => defaultReport("[tend] device grants could not be reconciled:", error))
     }
   }
@@ -734,7 +734,10 @@ export const createSshMachineGateway = (options: {
     const deployState = reportOnChange(defaultReport)
     const phoneRetry = createPhoneReconcileRetry({ timers: options.timers, reconcile: reconcilePhone,
       report: error => phoneState.note(`[tend] phone access for "${connection.id}" remains pending:`, failureDetail(error)),
-      settled: phoneState.settled })
+      settled: (outcome, failedAttempts) => {
+        phoneState.settled()
+        if (failedAttempts > 0) defaultReport(`[tend] phone access for "${connection.id}" is ${outcome} after ${failedAttempts} failed attempt(s).`)
+      } })
     const machine: RemoteMachineHandle = {
       id: connection.id,
       label: host,

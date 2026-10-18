@@ -369,6 +369,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
   const bindingRead = Promise.withResolvers<void>()
   const homeLeaseAbort = new AbortController()
   let publicCalls = 0
+  let publicAnswers = false
   const health = () => ({ protocolVersion: 1, daemonInstanceId: `daemon-${pid}`, buildId: TEND_BUILD_ID, artifactGeneration: generation, status: "ready" })
   const words = (text: string): string[] => {
     const result: string[] = []; let current = "", quote: string | undefined, started = false
@@ -472,11 +473,11 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
     uid: process.getuid?.() ?? 0, runtimeDirectory: join(directory, "ssh"), stateDirectory, endpointLedgers,
     linuxRuntimePath: runtimePath, linuxDaemonBundlePath: bundlePath, linuxArtifactDescriptorPath: artifactPath,
     automaticPhoneActivation: true, canActivateMachinePhone: () => allowActivation,
-    probePhoneEndpoint: async input => { publicCalls++; publicStarted.resolve(); input.signal?.addEventListener("abort", () => publicAbort.resolve(), { once: true }); await publicReply.promise },
+    probePhoneEndpoint: async input => { publicCalls++; publicStarted.resolve(); input.signal?.addEventListener("abort", () => publicAbort.resolve(), { once: true }); if (!publicAnswers) await publicReply.promise },
   })
   gateway.setHomeGrantLease(async (_expected, work) => { try { return await work(homeLeaseAbort.signal) } finally { leaseTurns++ } })
   return { gateway, calls, ledger, bindingRead: bindingRead.promise, publicStarted: publicStarted.promise, publicAbort: publicAbort.promise,
-    publicCalls: () => publicCalls, finishPublic: publicReply.resolve, refusePublic: publicReply.reject,
+    publicCalls: () => publicCalls, finishPublic: publicReply.resolve, refusePublic: publicReply.reject, answerPublicFromNow: () => { publicAnswers = true },
     leaseTurns: () => leaseTurns, preventActivation: () => { allowActivation = false }, failFirstStop: () => { failStop = true },
     allowActivation: () => { allowActivation = true },
     holdFirstStop: () => { stoppedReply = Promise.withResolvers<void>(); stoppedStarted = Promise.withResolvers<void>(); return { started: stoppedStarted.promise, finish: stoppedReply.resolve } },
@@ -664,6 +665,10 @@ test("phone access that stays pending is written to the log once, without a stac
     const pending = (await readFile(logPath, "utf8")).split("\n").filter(line => line.includes("remains pending"))
     expect(pending).toEqual(['1970-01-01T00:00:00.000Z error [tend] phone access for "brian@dev.internal" remains pending:'])
     expect(await readFile(logPath, "utf8")).toContain('    The machine "brian@dev.internal" is unreachable. owned relay unavailable\n')
+    world.answerPublicFromNow()
+    await clock.advance(15_000)
+    await waitPrivateFixture(() => world.publicCalls() === 3 && clock.armed() === 0)
+    expect(await readFile(logPath, "utf8")).toContain('[tend] phone access for "brian@dev.internal" is ready after 2 failed attempt(s).\n')
   } finally {
     await world.close()
     daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))

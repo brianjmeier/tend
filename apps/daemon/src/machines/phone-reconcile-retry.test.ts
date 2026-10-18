@@ -8,7 +8,7 @@ const world = () => {
   const clock = testClock({ startsAt: 0 })
   const started: number[] = []
   const reported: unknown[] = []
-  let settlements = 0
+  const settlements: { outcome: Outcome; failedAttempts: number }[] = []
   let current: ReturnType<typeof Promise.withResolvers<Outcome>> | undefined
   const reconcile = (): Promise<Outcome> => {
     if (current !== undefined) return current.promise
@@ -19,7 +19,7 @@ const world = () => {
     held.promise.then(clear, clear)
     return held.promise
   }
-  const retry = createPhoneReconcileRetry({ timers: clock.timers, reconcile, report: error => { reported.push(error) }, settled: () => { settlements += 1 } })
+  const retry = createPhoneReconcileRetry({ timers: clock.timers, reconcile, report: error => { reported.push(error) }, settled: (outcome, failedAttempts) => { settlements.push({ outcome, failedAttempts }) } })
   const settle = async (outcome: Outcome | Error): Promise<void> => {
     const held = current!
     if (outcome instanceof Error) held.reject(outcome)
@@ -27,8 +27,8 @@ const world = () => {
     await held.promise.catch(() => undefined)
     await Bun.sleep(0)
   }
-  const trigger = (): Promise<Outcome | "failed"> => retry.run().catch(() => "failed" as const)
-  return { clock, started, reported, settlements: () => settlements, retry, settle, trigger, inFlight: () => current !== undefined }
+  const trigger = (): void => retry.trigger()
+  return { clock, started, reported, settlements: () => settlements.length, settledAs: () => settlements, retry, settle, trigger, inFlight: () => current !== undefined }
 }
 
 test("a failing phone reconcile retries after 5 s, 15 s, 1 min, 5 min, then every 5 min", async () => {
@@ -44,7 +44,7 @@ test("a failing phone reconcile retries after 5 s, 15 s, 1 min, 5 min, then ever
     expect(phone.started.at(-1)).toBe(startedAt + gap)
   }
   expect(phone.started).toHaveLength(7)
-  expect(phone.reported).toHaveLength(5)
+  expect(phone.reported).toHaveLength(6)
   phone.retry.stop()
 })
 
@@ -143,5 +143,19 @@ test("a triggered reconcile reports its own failure and says when it settles", a
   await phone.settle("ready")
   expect(phone.reported).toHaveLength(1)
   expect(phone.settlements()).toBe(1)
+  phone.retry.stop()
+})
+
+test("a reconcile that settles says how many attempts failed since the last settlement, triggers included", async () => {
+  const phone = world()
+  phone.retry.trigger()
+  await phone.settle(new Error("grants changed"))
+  phone.retry.trigger()
+  await phone.settle(new Error("grants changed"))
+  await phone.clock.advance(5 * SECOND)
+  await phone.settle("ready")
+  phone.retry.trigger()
+  await phone.settle("ready")
+  expect(phone.settledAs()).toEqual([{ outcome: "ready", failedAttempts: 2 }, { outcome: "ready", failedAttempts: 0 }])
   phone.retry.stop()
 })

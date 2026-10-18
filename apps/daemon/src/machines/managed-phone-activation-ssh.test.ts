@@ -457,7 +457,39 @@ test("a phone unpaired while the machine deploys still refuses its activation", 
       provePersistent: async () => {
         if (!revoked) { revoked = true; await world.phoneIsRevoked() }
         return provePersistent()
-      } } })).rejects.toThrow(/phone grants changed/i)
+      } } })).rejects.toThrow("latest differs from expected in devices, grantRevision (removed phone)")
     expect(world.calls).not.toContain("publish marker")
+  } finally { await world.cleanup() }
+})
+
+test("a home file edited under the lease refuses the projection and names what drifted", async () => {
+  const world = await harness()
+  try {
+    const provePersistentStopped = world.input.operations.provePersistentStopped
+    const homeFile = gatewayDocumentAt(world.input.stateDirectory)
+    let error: unknown
+    await activateManagedPhoneOverSsh({ ...world.input, operations: { ...world.input.operations,
+      provePersistentStopped: async () => {
+        const standing = await homeFile.load()
+        await homeFile.save({ ...standing, devices: [], grantRevision: 1 })
+        return provePersistentStopped()
+      } } }).catch(caught => { error = caught })
+    expect(String((error as Error).message)).toContain("latest differs from expected in devices, grantRevision (removed phone)")
+    expect(world.calls).not.toContain("publish projection")
+  } finally { await world.cleanup() }
+})
+
+test("an activation refused by a pairing mid-deploy succeeds when retried against the new grants", async () => {
+  const world = await harness()
+  try {
+    const provePersistent = world.input.operations.provePersistent
+    let paired = false
+    await expect(activateManagedPhoneOverSsh({ ...world.input, operations: { ...world.input.operations,
+      provePersistent: async () => {
+        if (!paired) { paired = true; await world.phoneIsRevoked() }
+        return provePersistent()
+      } } })).rejects.toThrow(/phone grants changed/i)
+    const normal = await activateManagedPhoneOverSsh(world.input)
+    expect(normal.daemonInstanceId).toBe("normal-daemon")
   } finally { await world.cleanup() }
 })

@@ -1678,6 +1678,48 @@ test("a last-seen write after the grant snapshot leaves the lease open, while a 
   await gateway.stop()
 })
 
+test("a refused grant lease names which documents drifted, their keys and devices, and never a credential", async () => {
+  const phone = { id: "phone", name: "Phone", pairedAt: "2026-09-24T00:00:00.000Z",
+    credential: { kind: "publicKey" as const, jwk: TEST_JWK } }
+  let saved: GatewayDocument = { enabled: true, port: 7420, devices: [phone], grantRevision: 1,
+    home: { id: "b".repeat(26) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
+  const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only",
+    document: { load: async () => saved, save: async next => { saved = next } },
+  })
+  await gateway.open(fakeRoutes())
+  const expected = saved
+  const refusalOf = async (): Promise<string> => {
+    let message = ""
+    await gateway.withHomeGrantLease(expected, async () => {}).catch((error: Error) => { message = error.message })
+    return message
+  }
+  const freshSeal = await mintSealKey(crypto.subtle)
+  const newPhone = { id: "new-phone", name: "New phone", pairedAt: "2026-10-18T02:37:30.000Z",
+    credential: { kind: "publicKey" as const, jwk: TEST_JWK } }
+  saved = { ...expected, devices: [phone, newPhone], grantRevision: 2, seal: freshSeal }
+  const onDisk = await refusalOf()
+  expect(onDisk).toMatch(/phone grants changed/i)
+  expect(onDisk).toContain("latest differs from expected in devices, grantRevision, seal (added new-phone)")
+  expect(onDisk).toContain("document matches expected")
+
+  saved = expected
+  await gateway.revoke(phone.id)
+  const revoked = await refusalOf()
+  expect(revoked).toContain("document differs from expected in devices, grantRevision (removed phone)")
+  expect(revoked).toContain("latest differs from expected in devices, grantRevision (removed phone)")
+
+  const secrets = [TEST_JWK.x!, TEST_JWK.y!, ...Object.values(TEST_SEAL).flatMap(value => Object.values(value as object)),
+    ...Object.values(freshSeal).flatMap(value => Object.values(value as object)),
+    ...Object.values(TEST_RELAY_KEY).flatMap(value => typeof value === "object" && value !== null ? Object.values(value) : [value])]
+    .filter((value): value is string => typeof value === "string" && value.length > 8)
+  expect(secrets.length).toBeGreaterThan(4)
+  for (const secret of secrets) {
+    expect(onDisk).not.toContain(secret)
+    expect(revoked).not.toContain(secret)
+  }
+  await gateway.stop()
+})
+
 test("rekey, disable and last-seen writes wait for the grant lease, and a rejected publication releases it", async () => {
   const old = { id: "old-phone", name: "Old phone", pairedAt: "2026-09-24T00:00:00.000Z",
     credential: { kind: "publicKey" as const, jwk: TEST_JWK } }

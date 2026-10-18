@@ -284,10 +284,36 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
 export const deviceGrantOf = ({ id, name, credential, pairedAt }: GatewayDevice): GatewayDevice =>
   ({ id, name, credential, pairedAt })
 
-export const grantSnapshotOf = (value: GatewayDocument): string => {
+const GRANTS_CHANGED = "The installation phone grants changed during machine activation"
+
+const grantViewOf = (value: GatewayDocument): Record<string, unknown> => {
   const decoded = decodeGatewayDocument(value)
-  return encodeGatewayDocument({ ...decoded, devices: decoded.devices.map(deviceGrantOf) })
+  return { ...decoded, devices: decoded.devices.map(deviceGrantOf) }
 }
+
+export const grantSnapshotOf = (value: GatewayDocument): string => encodeGatewayDocument(grantViewOf(value))
+
+const driftAgainst = (expected: Record<string, unknown>, name: string, value: GatewayDocument): string => {
+  const view = grantViewOf(value)
+  const keys = [...new Set([...Object.keys(expected), ...Object.keys(view)])].sort()
+    .filter(key => JSON.stringify(expected[key]) !== JSON.stringify(view[key]))
+  if (keys.length === 0) return `${name} matches expected`
+  const idsOf = (devices: unknown) => (devices as readonly GatewayDevice[]).map(device => device.id)
+  const before = idsOf(expected.devices), after = idsOf(view.devices)
+  const added = after.filter(id => !before.includes(id)), removed = before.filter(id => !after.includes(id))
+  const changes = [...(added.length === 0 ? [] : [`added ${added.join(", ")}`]), ...(removed.length === 0 ? [] : [`removed ${removed.join(", ")}`])]
+  return `${name} differs from expected in ${keys.join(", ")}${changes.length === 0 ? "" : ` (${changes.join("; ")})`}`
+}
+
+export const refuseGrantDrift = (expected: GatewayDocument, compared: Readonly<Record<string, GatewayDocument>>): void => {
+  const snapshot = grantSnapshotOf(expected)
+  const entries = Object.entries(compared)
+  if (entries.every(([, value]) => grantSnapshotOf(value) === snapshot)) return
+  const baseline = grantViewOf(expected)
+  throw new Error(`${GRANTS_CHANGED}: ${entries.map(([name, value]) => driftAgainst(baseline, name, value)).join("; ")}.`)
+}
+
+export const phoneAccessOffError = (): Error => new Error(`${GRANTS_CHANGED}: phone access is off.`)
 
 export const parseGatewayDocument = (text: string): GatewayDocument => {
   let value: unknown
@@ -656,14 +682,11 @@ export const createPhoneGateway = async (options: {
   const withHomeGrantLease: PhoneGateway["withHomeGrantLease"] = (expected, publish) => {
     if (options.machineRoute !== undefined) return Promise.reject(new Error("A machine is not home phone grant authority."))
     if (!acceptingTransitions) return Promise.reject(new Error("The phone gateway has stopped."))
-    const expectedSnapshot = grantSnapshotOf(expected)
     return grantWorker.serialize(async () => {
       if (leaseAbort.signal.aborted) throw new Error("The phone gateway has stopped.")
       const latest = await options.document.load()
-      if (!document.enabled || document.home === undefined ||
-          grantSnapshotOf(document) !== expectedSnapshot || grantSnapshotOf(latest) !== expectedSnapshot) {
-        throw new Error("The installation phone grants changed during machine activation.")
-      }
+      refuseGrantDrift(expected, { document, latest })
+      if (!document.enabled || document.home === undefined) throw phoneAccessOffError()
       const result = await publish(leaseAbort.signal)
       if (leaseAbort.signal.aborted) throw new Error("The phone gateway has stopped.")
       return result

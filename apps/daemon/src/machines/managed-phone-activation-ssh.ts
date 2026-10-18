@@ -7,7 +7,7 @@ import { realClock } from "../runtime/timers"
 import type { ActiveGenerationIdentity } from "./provision-activation-filesystem"
 import { deriveArtifactGeneration, type LinuxArtifactDescriptor } from "./artifact-generation"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
-import { gatewayDocumentAt, encodeGatewayDocument, grantSnapshotOf, type HomeGrantLease } from "../phone/phone-gateway"
+import { gatewayDocumentAt, encodeGatewayDocument, phoneAccessOffError, refuseGrantDrift, type HomeGrantLease } from "../phone/phone-gateway"
 import { relayOriginOf, relayUrlForStateDirectory } from "../phone/relay-url"
 import { routePath } from "../../../../packages/protocol/src/route-relay-wire"
 import { openMachineEndpointLedger, recordedRouteOf, type MachineEndpointLedgerOwner, type MachineEndpointIntent } from "./machine-endpoint-ledger"
@@ -246,14 +246,12 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
   }
   const home = gateway.home
   const projection = encodeGatewayDocument(machinePhoneProjection(gateway))
-  const grants = grantSnapshotOf(gateway)
   const proveHomeProjection = async (signal?: AbortSignal): Promise<void> => {
     assertActive(signal)
     const latest = await gatewayDocumentAt(input.stateDirectory).load()
     assertActive(signal)
-    if (latest.enabled !== true || grantSnapshotOf(latest) !== grants) {
-      throw new Error("The installation phone grants changed during machine activation.")
-    }
+    refuseGrantDrift(gateway, { latest })
+    if (latest.enabled !== true) throw phoneAccessOffError()
   }
   const configuredRelayUrl = input.relayUrl ?? await relayUrlForStateDirectory(input.stateDirectory, input.environment)
   const relayUrl = relayOriginOf(configuredRelayUrl)

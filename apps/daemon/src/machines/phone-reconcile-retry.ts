@@ -3,7 +3,6 @@ import type { Timers } from "../runtime/timers"
 export const PHONE_RECONCILE_RETRY_STEPS_MS = [5_000, 15_000, 60_000, 300_000] as const
 
 export type PhoneReconcileRetry<Outcome> = Readonly<{
-  run(): Promise<Outcome>
   trigger(): void
   cancel(): void
   stop(): void
@@ -15,9 +14,10 @@ export const createPhoneReconcileRetry = <Outcome>(input: {
   readonly timers: Timers
   readonly reconcile: () => Promise<Outcome>
   readonly report: (error: unknown) => void
-  readonly settled: () => void
+  readonly settled: (outcome: Outcome, failedAttempts: number) => void
 }): PhoneReconcileRetry<Outcome> => {
   let failures = 0
+  let failedSinceSettled = 0
   let timer: unknown
   let watched: Promise<Outcome> | undefined
   let stopped = false
@@ -41,16 +41,19 @@ export const createPhoneReconcileRetry = <Outcome>(input: {
     if (watched === current) return current
     watched = current
     current.then(
-      () => { if (watched === current) { watched = undefined; failures = 0; input.settled() } },
-      () => { if (watched === current) { watched = undefined; arm() } },
+      outcome => {
+        if (watched !== current) return
+        watched = undefined
+        failures = 0
+        const failedAttempts = failedSinceSettled
+        failedSinceSettled = 0
+        input.settled(outcome, failedAttempts)
+      },
+      () => { if (watched === current) { watched = undefined; failedSinceSettled += 1; arm() } },
     )
     return current
   }
   return {
-    run: () => {
-      failures = 0
-      return attempt()
-    },
     trigger: () => {
       failures = 0
       attempt().catch(input.report)
