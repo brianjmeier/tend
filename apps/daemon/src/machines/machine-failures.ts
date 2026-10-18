@@ -31,12 +31,14 @@ export class PublicationAuthorityBusy extends Data.TaggedError("PublicationAutho
   readonly message = "Publication authority reconciliation is busy; retry."
 }
 
+const messageOf = (value: unknown): string => value instanceof Error ? value.message : String(value)
+
 export const failureDetail = (error: unknown): unknown => {
   if (error instanceof PublicationAuthorityBusy || error instanceof ManagedPhoneActivationDeferred) return error.message
   if (!(error instanceof MachineUnavailable)) return error
   const reason = error.reason === undefined ? "" : ` (${error.reason})`
   const cause = error.cause instanceof Error ? ` ${error.cause.message}` : ""
-  const members = error.cause instanceof AggregateError ? error.cause.errors.map(member => `\n    ${member instanceof Error ? member.message : String(member)}`) : []
+  const members = error.cause instanceof AggregateError ? error.cause.errors.map(member => `\n    ${messageOf(member)}`) : []
   return `${error.message}${reason}${cause}${members.join("")}`
 }
 
