@@ -38,6 +38,7 @@ import {
   discoverGatewayAddresses,
   encodeGatewayDocument,
   explicitBindAddress,
+  grantSnapshotOf,
   type GatewayDocument,
   type ArmListen,
   type ArmRoutes,
@@ -1720,7 +1721,31 @@ test("a refused grant lease names which documents drifted, their keys and device
   await gateway.stop()
 })
 
-test("rekey, disable and last-seen writes wait for the grant lease, and a rejected publication releases it", async () => {
+test("a phone request during a held grant lease answers without waiting for it, and its last-seen write lands", async () => {
+  const key = await deviceKey()
+  const phone = { id: "phone", name: "Phone", pairedAt: "2026-09-24T00:00:00.000Z",
+    credential: { kind: "publicKey" as const, jwk: key.publicKey } }
+  let saved: GatewayDocument = { enabled: true, port: 7420, devices: [phone], grantRevision: 1,
+    home: { id: "b".repeat(26) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
+  const clock = testClock({ startsAt: 0 })
+  const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", timers: clock.timers, now: clock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only",
+    document: { load: async () => saved, save: async next => { saved = next } },
+  })
+  await gateway.open(fakeRoutes())
+  const cookie = await openSession(gateway, phone.id, key)
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const publication = gateway.withHomeGrantLease(saved, async () => { entered.resolve(); await release.promise })
+  await entered.promise
+  const heartbeat = await gateway.answerFromAway(new Request("http://home/v1/session/heartbeat", { method: "POST", headers: { cookie } }))
+  expect(heartbeat.status).toBe(204)
+  expect(saved.devices[0]!.lastSeenAt).toBe(new Date(0).toISOString())
+  release.resolve()
+  await publication
+  await gateway.stop()
+})
+
+test("rekey and disable wait for the grant lease while a last-seen write lands under it, and a rejected publication releases it", async () => {
   const old = { id: "old-phone", name: "Old phone", pairedAt: "2026-09-24T00:00:00.000Z",
     credential: { kind: "publicKey" as const, jwk: TEST_JWK } }
   let saved: GatewayDocument = { enabled: true, port: 7420, devices: [old], grantRevision: 1,
@@ -1729,7 +1754,7 @@ test("rekey, disable and last-seen writes wait for the grant lease, and a reject
   const saves: GatewayDocument[] = []
   const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only",
     document: { load: async () => saved, save: async next => {
-      if (held) throw new Error("a gateway save crossed the publication lease")
+      if (held && grantSnapshotOf(next) !== grantSnapshotOf(saved)) throw new Error("a grant save crossed the publication lease")
       saves.push(next)
       saved = next
     } },
@@ -1745,14 +1770,14 @@ test("rekey, disable and last-seen writes wait for the grant lease, and a reject
     throw new Error("pin publication failed")
   })
   await entered.promise
-  const touching = gateway.touch(old.id, "away")
   const rekeying = gateway.rekey()
   const disabling = gateway.setEnabled(false)
+  await gateway.touch(old.id, "away")
   await new Promise<void>(resolve => setImmediate(resolve))
-  expect(saves).toEqual([])
+  expect(saves.map(next => next.devices[0]?.lastSeenVia)).toEqual(["away"])
   release.resolve()
   await expect(publication).rejects.toThrow("pin publication failed")
-  await Promise.all([touching, rekeying, disabling])
+  await Promise.all([rekeying, disabling])
   expect(saves.map(next => next.grantRevision)).toEqual([1, 2, 2])
   expect(saved).toMatchObject({ enabled: false, devices: [], grantRevision: 2 })
   await gateway.stop()

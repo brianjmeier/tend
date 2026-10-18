@@ -520,7 +520,7 @@ export type PhoneGateway = {
   /** Replace a machine's live key verifier after its grant owner commits. */
   replaceMachineGrantVerifier(projection: import("../machines/machine-device-grants").MachineGrantProjection): void
   /** Hold the exact home gateway snapshot while the adapter publishes it.
-   * Every home document write waits for this callback to settle. */
+   * Every grant write waits for this callback to settle; a last-seen write does not. */
   withHomeGrantLease: HomeGrantLease
   /** The gateway keeps the key and owns sealed answers; a carrier supplies bytes only. */
   openSealedPipe: SealedPipeFactory
@@ -675,10 +675,10 @@ export const createPhoneGateway = async (options: {
     initial: document,
     save: (next) => options.document.save(next),
   })
-  const persistWithGrantHeld = (revise: (current: GatewayDocument) => GatewayDocument): Promise<void> =>
+  const writeDocument = (revise: (current: GatewayDocument) => GatewayDocument): Promise<void> =>
     durable.update(revise, (next) => { document = next }).then(() => {})
   const persist = (revise: (current: GatewayDocument) => GatewayDocument): Promise<void> =>
-    grantWorker.serialize(() => persistWithGrantHeld(revise))
+    grantWorker.serialize(() => writeDocument(revise))
   const withHomeGrantLease: PhoneGateway["withHomeGrantLease"] = (expected, publish) => {
     if (options.machineRoute !== undefined) return Promise.reject(new Error("A machine is not home phone grant authority."))
     if (!acceptingTransitions) return Promise.reject(new Error("The phone gateway has stopped."))
@@ -849,7 +849,7 @@ export const createPhoneGateway = async (options: {
         credential: { kind: "publicKey", jwk: publicKey },
         pairedAt: new Date(now()).toISOString(),
       }
-      await persistWithGrantHeld((current) => ({ ...current, devices: [...current.devices, device], grantRevision: nextGrantRevision(current) }))
+      await writeDocument((current) => ({ ...current, devices: [...current.devices, device], grantRevision: nextGrantRevision(current) }))
       options.grantConvergence?.changed()
       return { kind: "paired", deviceId: device.id }
     })
@@ -952,7 +952,7 @@ export const createPhoneGateway = async (options: {
         : device)
       return
     }
-    await persist((current) => ({
+    await writeDocument((current) => ({
       ...current,
       devices: current.devices.map((device) =>
         device.id === deviceId
@@ -1356,7 +1356,7 @@ export const createPhoneGateway = async (options: {
         }
         /* The home grant is the authority. A failed or uncertain save cannot
          * return success or invite a machine to claim the new set. */
-        await persistWithGrantHeld((current) => ({ ...current, devices: current.devices.filter((device) => device.id !== deviceId), grantRevision: nextGrantRevision(current) }))
+        await writeDocument((current) => ({ ...current, devices: current.devices.filter((device) => device.id !== deviceId), grantRevision: nextGrantRevision(current) }))
         lastSeenWritten.delete(deviceId)
         sessions.endAllOf(deviceId)
         options.grantConvergence?.changed()
