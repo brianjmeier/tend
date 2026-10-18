@@ -32,6 +32,7 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import {
@@ -547,6 +548,49 @@ test("optional phone activation leaves a busy real gateway RPC and reader in the
   } finally { await world.close() }
 })
 
+test("an app holding a page-capture listen on the machine does not hold phone activation off", async () => {
+  const world = await privatePhoneGatewayFixture("inert", testClock({ startsAt: 0 }))
+  try {
+    const machine = await world.gateway.resolve("dev")
+    const client = await machine.deployDaemon(() => {})
+    const hold = world.holdRpc(), listening = client.rpc("boards.capture.listen", { session: "s", board: "b" })
+    await hold.started
+    world.gateway.activationCommitted(machine.id)
+    await waitPrivateFixture(() => world.calls.includes("service-stop"))
+    expect(hold.signal()?.aborted).toBe(true)
+    await expect(listening).rejects.toThrow()
+  } finally { await world.close() }
+})
+
+test("activation held off by a request in flight says so once and waits on the retry steps, not in a tight loop", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const logDirectory = await mkdtemp("/tmp/tend-phone-deferred-log-")
+  const logPath = join(logDirectory, "daemon.log")
+  daemonLog.bind(createDaemonLog({ path: logPath, stderrFd: null, now: () => new Date(0) }))
+  const world = await privatePhoneGatewayFixture("inert", clock)
+  try {
+    const machine = await world.gateway.resolve("dev")
+    const client = await machine.deployDaemon(() => {})
+    const hold = world.holdRpc(), writing = client.rpc("stations.list", {})
+    await hold.started
+    world.gateway.activationCommitted(machine.id)
+    let logged = ""
+    await waitPrivateFixture(() => { logged = readFileSync(logPath, "utf8"); return logged.includes("remains pending") })
+    const staged = world.calls.filter(call => call === "phone-files:prepare").length
+    await Bun.sleep(600)
+    expect(world.calls.filter(call => call === "phone-files:prepare")).toHaveLength(staged)
+    expect(await readFile(logPath, "utf8")).toContain(`[tend] phone access for "brian@dev.internal" remains pending:\n    Phone activation is waiting for the requests in flight to this machine to finish.\n`)
+    hold.finish()
+    expect(await writing).toEqual({ owned: true })
+    await clock.advance(5_000)
+    await waitPrivateFixture(() => world.calls.includes("service-stop"))
+  } finally {
+    await world.close()
+    daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
+    await rm(logDirectory, { recursive: true, force: true })
+  }
+})
+
 test("a home without its own machine greeting capability keeps optional activation inert and SSH usable", async () => {
   const world = await privatePhoneGatewayFixture("inert", testClock({ startsAt: 0 }))
   try {
@@ -669,6 +713,36 @@ test("phone access that stays pending is written to the log once, without a stac
     await clock.advance(15_000)
     await waitPrivateFixture(() => world.publicCalls() === 3 && clock.armed() === 0)
     expect(await readFile(logPath, "utf8")).toContain('[tend] phone access for "brian@dev.internal" recovered after 2 failed attempt(s) and is now ready.\n')
+  } finally {
+    await world.close()
+    daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
+    await rm(logDirectory, { recursive: true, force: true })
+  }
+})
+
+test("phone access that stays pending for half an hour is written again with its attempts and how long", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const logDirectory = await mkdtemp("/tmp/tend-phone-reminder-log-")
+  const logPath = join(logDirectory, "daemon.log")
+  daemonLog.bind(createDaemonLog({ path: logPath, stderrFd: null, now: () => new Date(0) }))
+  const world = await privatePhoneGatewayFixture("existing", clock)
+  try {
+    const machine = await world.gateway.resolve("dev")
+    await machine.deployDaemon(() => {})
+    await world.publicStarted
+    world.refusePublic(new MachineUnavailable({ machineId: "brian@dev.internal", cause: new Error("owned relay unavailable") }))
+    let calls = 1
+    for (const gap of [5_000, 15_000, 60_000, 300_000, 300_000, 300_000, 300_000, 300_000, 300_000]) {
+      await waitPrivateFixture(() => clock.pending().includes(gap))
+      await clock.advance(gap)
+      calls += 1
+      await waitPrivateFixture(() => world.publicCalls() === calls)
+    }
+    await waitPrivateFixture(() => readFileSync(logPath, "utf8").split("\n").filter(line => line.includes("remains pending")).length === 2)
+    expect(readFileSync(logPath, "utf8").split("\n").filter(line => line.includes("remains pending"))).toEqual([
+      '1970-01-01T00:00:00.000Z error [tend] phone access for "brian@dev.internal" remains pending:',
+      '1970-01-01T00:00:00.000Z error [tend] phone access for "brian@dev.internal" remains pending after 10 failed attempts over 31 min:',
+    ])
   } finally {
     await world.close()
     daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))

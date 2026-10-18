@@ -30,3 +30,19 @@ export const reportOnChange = (to: Report): StateReport => {
     settled: () => { last = undefined },
   }
 }
+
+export const reportOnChangeOrEvery = (to: Report, input: { readonly now: () => number; readonly everyMs: number }): StateReport => {
+  let last: string | undefined
+  let writtenAt = 0
+  return {
+    note: (message, detail) => {
+      const state = stateOf("", detail)
+      const at = input.now()
+      if (state === last && at - writtenAt < input.everyMs) return
+      last = state
+      writtenAt = at
+      to(message, detail)
+    },
+    settled: () => { last = undefined },
+  }
+}

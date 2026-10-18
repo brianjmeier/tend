@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createDaemonLog, daemonLog } from "./daemon-log"
-import { report, reportFailure, reporterOf, reportOnChange } from "./report"
+import { report, reportFailure, reporterOf, reportOnChange, reportOnChangeOrEvery } from "./report"
 
 const roots: string[] = []
 afterEach(async () => {
@@ -59,6 +59,31 @@ describe("reportOnChange", () => {
       ["[tend] phone access remains pending:", unreachable],
       ["[tend] phone access remains pending:", "the relay refused"],
       ["[tend] phone access remains pending:", "the relay refused"],
+    ])
+  })
+})
+
+describe("reportOnChangeOrEvery", () => {
+  test("a standing detail is written again once the interval has passed, whatever its heading says", () => {
+    const seen: unknown[][] = []
+    let now = 0
+    const state = reportOnChangeOrEvery((message, detail) => { seen.push([message, detail]) }, { now: () => now, everyMs: 1_000 })
+    state.note("pending:", "the relay refused")
+    now = 400
+    state.note("pending after 2 attempts:", "the relay refused")
+    now = 999
+    state.note("pending after 3 attempts:", "the relay refused")
+    now = 1_000
+    state.note("pending after 4 attempts:", "the relay refused")
+    now = 1_200
+    state.note("pending after 5 attempts:", "the machine is unreachable")
+    state.settled()
+    state.note("pending:", "the machine is unreachable")
+    expect(seen).toEqual([
+      ["pending:", "the relay refused"],
+      ["pending after 4 attempts:", "the relay refused"],
+      ["pending after 5 attempts:", "the machine is unreachable"],
+      ["pending:", "the machine is unreachable"],
     ])
   })
 })

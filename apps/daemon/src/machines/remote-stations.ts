@@ -69,7 +69,7 @@ export type {
   RemoteMachineGateway,
   RemoteMachineHandle,
 } from "./remote-station-types"
-import { report as defaultReport, reportOnChange, type Report } from "../runtime/report"
+import { report as defaultReport, reportOnChange, reportOnChangeOrEvery, type Report } from "../runtime/report"
 import type { HeartbeatPolicy, RearmRequest } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
@@ -83,7 +83,7 @@ import { machineGrantProjectionOf } from "./machine-device-grants"
 import type { MachineGrantAuthority } from "./machine-grant-authority"
 import { machineEndpointLedgerPath, createMachineEndpointLedgerOwner, recordedRouteOf, type MachineEndpointLedgerOwner } from "./machine-endpoint-ledger"
 import { createManagedPhoneTransitionGate, type ManagedPhoneTransitionGate } from "./managed-phone-transition-gate"
-import { createPhoneReconcileRetry, type PhoneReconcileRetry } from "./phone-reconcile-retry"
+import { createPhoneReconcileRetry, describePhonePending, PHONE_PENDING_REMINDER_MS, type PhoneReconcileRetry } from "./phone-reconcile-retry"
 import { activateManagedPhoneOverSsh, retreatPendingManagedPhoneOverSsh } from "./managed-phone-activation-ssh"
 import { recoverPendingPhoneOrDeployInert } from "./pending-phone-recovery"
 import { recoverManagedPhoneInsideTransition } from "./managed-phone-activation-recovery-ssh"
@@ -720,7 +720,7 @@ export const createSshMachineGateway = (options: {
         for (;;) {
           const request = phoneRequests
           const outcome = yield* foreignPromise(runOnce, "settled")
-          if (outcome === "deferred") { yield* Effect.sleep(250); continue }
+          if (outcome === "deferred") return yield* Effect.fail(new ManagedPhoneActivationDeferred())
           round += 1
           if (request === phoneRequests || round >= 4) { clearCurrent(); reply.resolve(outcome); return }
         }
@@ -730,10 +730,10 @@ export const createSshMachineGateway = (options: {
       ), () => reply.reject(unavailable(connection.id)))
       return started
     }
-    const phoneState = reportOnChange(defaultReport)
+    const phoneState = reportOnChangeOrEvery(defaultReport, { now: options.now, everyMs: PHONE_PENDING_REMINDER_MS })
     const deployState = reportOnChange(defaultReport)
-    const phoneRetry = createPhoneReconcileRetry({ timers: options.timers, reconcile: reconcilePhone,
-      report: error => phoneState.note(`[tend] phone access for "${connection.id}" remains pending:`, failureDetail(error)),
+    const phoneRetry = createPhoneReconcileRetry({ timers: options.timers, now: options.now, reconcile: reconcilePhone,
+      report: (error, pending) => phoneState.note(describePhonePending(connection.id, pending), failureDetail(error)),
       settled: (outcome, failedAttempts) => {
         phoneState.settled()
         if (failedAttempts > 0) defaultReport(`[tend] phone access for "${connection.id}" recovered after ${failedAttempts} failed attempt(s) and is now ${outcome}.`)

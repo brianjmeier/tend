@@ -11,7 +11,7 @@ import type { MachineSealBinding } from "./machine-endpoint"
  * client keeps its current epoch; the same owner may retry when it is idle. */
 export class ManagedPhoneActivationDeferred extends Error {
   constructor() {
-    super("Machine phone activation is waiting for an idle private client.")
+    super("Phone activation is waiting for the requests in flight to this machine to finish.")
     this.name = "ManagedPhoneActivationDeferred"
   }
 }

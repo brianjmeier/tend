@@ -2,6 +2,7 @@ import * as Data from "effect/Data"
 
 import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
 import { machineUnreachableMessage } from "../runtime/product-copy"
+import { ManagedPhoneActivationDeferred } from "./managed-phone-activation"
 
 export class MachineUnavailable extends Data.TaggedError("MachineUnavailable")<{
   readonly machineId: string
@@ -31,7 +32,7 @@ export class PublicationAuthorityBusy extends Data.TaggedError("PublicationAutho
 }
 
 export const failureDetail = (error: unknown): unknown => {
-  if (error instanceof PublicationAuthorityBusy) return error.message
+  if (error instanceof PublicationAuthorityBusy || error instanceof ManagedPhoneActivationDeferred) return error.message
   if (!(error instanceof MachineUnavailable)) return error
   const reason = error.reason === undefined ? "" : ` (${error.reason})`
   const cause = error.cause instanceof Error ? ` ${error.cause.message}` : ""

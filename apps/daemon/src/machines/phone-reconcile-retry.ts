@@ -1,6 +1,7 @@
 import type { Timers } from "../runtime/timers"
 
 export const PHONE_RECONCILE_RETRY_STEPS_MS = [5_000, 15_000, 60_000, 300_000] as const
+export const PHONE_PENDING_REMINDER_MS = 30 * 60_000
 
 export type PhoneReconcileRetry<Outcome> = Readonly<{
   trigger(): void
@@ -8,16 +9,35 @@ export type PhoneReconcileRetry<Outcome> = Readonly<{
   stop(): void
 }>
 
+export type PhonePending = Readonly<{ failedAttempts: number; pendingMs: number }>
+
+const durationWords = (ms: number): string => {
+  const minutes = Math.floor(ms / 60_000)
+  if (minutes < 1) return `${Math.floor(ms / 1_000)} s`
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  if (minutes % 60 === 0) return `${hours} h`
+  return `${hours} h ${minutes % 60} min`
+}
+
+export const describePhonePending = (machineId: string, pending: PhonePending): string => {
+  const heading = `[tend] phone access for "${machineId}" remains pending`
+  if (pending.failedAttempts <= 1) return `${heading}:`
+  return `${heading} after ${pending.failedAttempts} failed attempts over ${durationWords(pending.pendingMs)}:`
+}
+
 /** A failed phone reconcile retries on its own backoff; every trigger runs at
  * once and starts the backoff over, and a settled success ends it. */
 export const createPhoneReconcileRetry = <Outcome>(input: {
   readonly timers: Timers
+  readonly now: () => number
   readonly reconcile: () => Promise<Outcome>
-  readonly report: (error: unknown) => void
+  readonly report: (error: unknown, pending: PhonePending) => void
   readonly settled: (outcome: Outcome, failedAttempts: number) => void
 }): PhoneReconcileRetry<Outcome> => {
   let failures = 0
   let failedSinceSettled = 0
+  let pendingSince: number | undefined
   let timer: unknown
   let watched: Promise<Outcome> | undefined
   let stopped = false
@@ -32,31 +52,42 @@ export const createPhoneReconcileRetry = <Outcome>(input: {
     failures += 1
     timer = input.timers.setTimeout(() => {
       timer = undefined
-      attempt().catch(input.report)
+      attempt()
     }, delay)
   }
-  const attempt = (): Promise<Outcome> => {
+  const failed = (error: unknown): void => {
+    const at = input.now()
+    pendingSince ??= at
+    failedSinceSettled += 1
+    input.report(error, { failedAttempts: failedSinceSettled, pendingMs: at - pendingSince })
+    arm()
+  }
+  const attempt = (): void => {
     cancel()
     const current = input.reconcile()
-    if (watched === current) return current
+    if (watched === current) return
     watched = current
     current.then(
       outcome => {
         if (watched !== current) return
         watched = undefined
         failures = 0
+        pendingSince = undefined
         const failedAttempts = failedSinceSettled
         failedSinceSettled = 0
         input.settled(outcome, failedAttempts)
       },
-      () => { if (watched === current) { watched = undefined; failedSinceSettled += 1; arm() } },
+      error => {
+        if (watched !== current) return
+        watched = undefined
+        failed(error)
+      },
     )
-    return current
   }
   return {
     trigger: () => {
       failures = 0
-      attempt().catch(input.report)
+      attempt()
     },
     cancel: () => {
       failures = 0

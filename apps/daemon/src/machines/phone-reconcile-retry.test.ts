@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { MINUTE, SECOND, testClock } from "../../../../packages/protocol/src/test-clock"
-import { createPhoneReconcileRetry } from "./phone-reconcile-retry"
+import { createPhoneReconcileRetry, describePhonePending, type PhonePending } from "./phone-reconcile-retry"
 
 type Outcome = "ready" | "off"
 
@@ -8,6 +8,7 @@ const world = () => {
   const clock = testClock({ startsAt: 0 })
   const started: number[] = []
   const reported: unknown[] = []
+  const pendings: PhonePending[] = []
   const settlements: { outcome: Outcome; failedAttempts: number }[] = []
   let current: ReturnType<typeof Promise.withResolvers<Outcome>> | undefined
   const reconcile = (): Promise<Outcome> => {
@@ -19,7 +20,7 @@ const world = () => {
     held.promise.then(clear, clear)
     return held.promise
   }
-  const retry = createPhoneReconcileRetry({ timers: clock.timers, reconcile, report: error => { reported.push(error) }, settled: (outcome, failedAttempts) => { settlements.push({ outcome, failedAttempts }) } })
+  const retry = createPhoneReconcileRetry({ timers: clock.timers, now: clock.now, reconcile, report: (error, pending) => { reported.push(error); pendings.push(pending) }, settled: (outcome, failedAttempts) => { settlements.push({ outcome, failedAttempts }) } })
   const settle = async (outcome: Outcome | Error): Promise<void> => {
     const held = current!
     if (outcome instanceof Error) held.reject(outcome)
@@ -28,7 +29,7 @@ const world = () => {
     await Bun.sleep(0)
   }
   const trigger = (): void => retry.trigger()
-  return { clock, started, reported, settlements: () => settlements.length, settledAs: () => settlements, retry, settle, trigger, inFlight: () => current !== undefined }
+  return { clock, started, reported, pendings, settlements: () => settlements.length, settledAs: () => settlements, retry, settle, trigger, inFlight: () => current !== undefined }
 }
 
 test("a failing phone reconcile retries after 5 s, 15 s, 1 min, 5 min, then every 5 min", async () => {
@@ -158,4 +159,40 @@ test("a reconcile that settles says how many attempts failed since the last sett
   await phone.settle("ready")
   expect(phone.settledAs()).toEqual([{ outcome: "ready", failedAttempts: 2 }, { outcome: "ready", failedAttempts: 0 }])
   phone.retry.stop()
+})
+
+test("each failure says how many attempts have failed and how long phone access has been pending", async () => {
+  const phone = world()
+  phone.retry.trigger()
+  await phone.settle(new Error("relay unreachable"))
+  await phone.clock.advance(5 * SECOND)
+  await phone.settle(new Error("relay unreachable"))
+  await phone.clock.advance(15 * SECOND)
+  await phone.settle("ready")
+  await phone.clock.advance(MINUTE)
+  phone.retry.trigger()
+  await phone.settle(new Error("relay unreachable"))
+  expect(phone.pendings).toEqual([
+    { failedAttempts: 1, pendingMs: 0 },
+    { failedAttempts: 2, pendingMs: 5 * SECOND },
+    { failedAttempts: 1, pendingMs: 0 },
+  ])
+  phone.retry.stop()
+})
+
+test("a trigger that joins a reconcile already in flight reports its failure once", async () => {
+  const phone = world()
+  phone.retry.trigger()
+  phone.retry.trigger()
+  await phone.settle(new Error("relay unreachable"))
+  expect(phone.reported).toHaveLength(1)
+  phone.retry.stop()
+})
+
+test("the pending line names the attempts and the time only once there is more than one", () => {
+  expect(describePhonePending("brian@dev", { failedAttempts: 1, pendingMs: 0 })).toBe('[tend] phone access for "brian@dev" remains pending:')
+  expect(describePhonePending("brian@dev", { failedAttempts: 3, pendingMs: 40 * SECOND })).toBe('[tend] phone access for "brian@dev" remains pending after 3 failed attempts over 40 s:')
+  expect(describePhonePending("brian@dev", { failedAttempts: 9, pendingMs: 31 * MINUTE + 5 * SECOND })).toBe('[tend] phone access for "brian@dev" remains pending after 9 failed attempts over 31 min:')
+  expect(describePhonePending("brian@dev", { failedAttempts: 30, pendingMs: 125 * MINUTE })).toBe('[tend] phone access for "brian@dev" remains pending after 30 failed attempts over 2 h 5 min:')
+  expect(describePhonePending("brian@dev", { failedAttempts: 26, pendingMs: 120 * MINUTE })).toBe('[tend] phone access for "brian@dev" remains pending after 26 failed attempts over 2 h:')
 })

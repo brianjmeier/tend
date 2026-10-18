@@ -5,12 +5,16 @@
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { isRemoteMachineId } from "./machine-id"
+import { INSTALLATION_READS_WHILE_UPDATING } from "../../../../packages/protocol/src/installation-view"
 
 const refused = (): Error => new Error("The managed machine client is fenced.")
 const uncertain = (): Error => new Error("The managed machine client has an uncertain write after fencing.")
 
 const TOKEN = Symbol("managed client admission generation")
 export type ManagedClientFence = Readonly<{ readonly generation: number; readonly [TOKEN]: true }>
+
+const READ_PROCEDURES: ReadonlySet<string> = new Set([...INSTALLATION_READS_WHILE_UPDATING, "boards.capture.listen"])
+const rpcKindOf = (name: string): "read" | "write" => READ_PROCEDURES.has(name) ? "read" : "write"
 
 type Pending = { readonly abort: AbortController; readonly kind: "read" | "write"; readonly settled: Promise<void> }
 
@@ -54,7 +58,7 @@ export const createManagedClientAdmission = (input: {
     const handle = { active: true }
     handles.add(handle)
     return {
-      rpc: (name, value, options) => tracked(handle, "write", signal => raw.rpc(name, value, { ...options, signal }), options?.signal),
+      rpc: (name, value, options) => tracked(handle, rpcKindOf(name), signal => raw.rpc(name, value, { ...options, signal }), options?.signal),
       view: (stationId, fingerprint, options) => tracked(handle, "read", signal => raw.view(stationId, fingerprint, { ...options, signal }), options?.signal),
       readSnapshots: (handlers) => tracked(handle, "read", signal => raw.readSnapshots({ ...handlers, signal,
         onOpen: identity => { if (handle.active) handlers.onOpen(identity) },

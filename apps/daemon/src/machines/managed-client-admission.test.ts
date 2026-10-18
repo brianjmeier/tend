@@ -36,6 +36,27 @@ test("optional cutover defers without retiring or aborting an active RPC", async
   } finally { reply.resolve({}); await runtime.dispose() }
 })
 
+test("optional cutover is not held off by a long-held read: a page-capture listen or a mail wait is aborted and the fence succeeds", async () => {
+  const runtime = createDaemonRuntime()
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+  const held = Promise.withResolvers<object>()
+  const signals: AbortSignal[] = []
+  try {
+    const issued = admission.issue(client({ rpc: async (_name, _input, options) => {
+      signals.push(options!.signal!)
+      return Promise.race([held.promise, new Promise<never>((_, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true }))])
+    } }))
+    const listening = issued.rpc("boards.capture.listen", { session: "s", board: "b" })
+    const waiting = issued.rpc("sessions.await", { session: "s" })
+    const token = await admission.tryFenceWhenIdle()
+    expect(token).toBeDefined()
+    expect(signals.map(signal => signal.aborted)).toEqual([true, true])
+    await expect(listening).rejects.toThrow(/fenced/)
+    await expect(waiting).rejects.toThrow(/fenced/)
+    admission.release(token!)
+  } finally { held.resolve({}); await runtime.dispose() }
+})
+
 test("optional cutover defers atomically while a private forward is active", async () => {
   const runtime = createDaemonRuntime()
   const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
