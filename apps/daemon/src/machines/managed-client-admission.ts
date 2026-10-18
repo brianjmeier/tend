@@ -5,6 +5,7 @@
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { isRemoteMachineId } from "./machine-id"
+import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const refused = (): Error => new Error("The managed machine client is fenced.")
 const uncertain = (): Error => new Error("The managed machine client has an uncertain write after fencing.")
@@ -14,11 +15,14 @@ export type ManagedClientFence = Readonly<{ readonly generation: number; readonl
 
 const ABORTABLE_READS: ReadonlySet<string> = new Set([
   "board.read", "board.comments.list", "boards.archived", "boards.capture.listen",
-  "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived",
+  "sessions.messages", "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived",
   "requests.list", "stations.programs", "stations.models", "stations.source", "stations.history",
   "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",
 ])
-const rpcKindOf = (name: string): "read" | "write" => ABORTABLE_READS.has(name) ? "read" : "write"
+const isSessionStateWait = (name: string, input: unknown): boolean =>
+  name === "sessions.await" && isRecord(input) && input.session !== undefined
+const rpcKindOf = (name: string, input: unknown): "read" | "write" =>
+  ABORTABLE_READS.has(name) || isSessionStateWait(name, input) ? "read" : "write"
 
 type Pending = { readonly abort: AbortController; readonly kind: "read" | "write"; readonly settled: Promise<void> }
 
@@ -62,7 +66,7 @@ export const createManagedClientAdmission = (input: {
     const handle = { active: true }
     handles.add(handle)
     return {
-      rpc: (name, value, options) => tracked(handle, rpcKindOf(name), signal => raw.rpc(name, value, { ...options, signal }), options?.signal),
+      rpc: (name, value, options) => tracked(handle, rpcKindOf(name, value), signal => raw.rpc(name, value, { ...options, signal }), options?.signal),
       view: (stationId, fingerprint, options) => tracked(handle, "read", signal => raw.view(stationId, fingerprint, { ...options, signal }), options?.signal),
       readSnapshots: (handlers) => tracked(handle, "read", signal => raw.readSnapshots({ ...handlers, signal,
         onOpen: identity => { if (handle.active) handlers.onOpen(identity) },

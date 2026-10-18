@@ -229,8 +229,8 @@ test("fence joins a queued snapshot reader and a conversation header acquisition
   } finally { release.resolve(); await runtime.dispose() }
 })
 
-for (const name of ["boards.present", "boards.absent", "sessions.messages", "sessions.await"]) {
-  test(`optional cutover defers for ${name}, which changes state on the machine, instead of aborting it`, async () => {
+for (const [name, input] of [["boards.present", { session: "s" }], ["boards.absent", { session: "s" }], ["sessions.await", { afterRevision: 3 }]] as const) {
+  test(`optional cutover defers for ${name} ${JSON.stringify(input)}, which changes state on the machine, instead of aborting it`, async () => {
     const runtime = createDaemonRuntime()
     const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
     const reply = Promise.withResolvers<object>()
@@ -240,7 +240,7 @@ for (const name of ["boards.present", "boards.absent", "sessions.messages", "ses
         signal = options?.signal
         return reply.promise
       } }))
-      const calling = issued.rpc(name, { session: "s" })
+      const calling = issued.rpc(name, input)
       expect(await admission.tryFenceWhenIdle()).toBeUndefined()
       expect(signal?.aborted).toBe(false)
       reply.resolve({ done: true })
@@ -248,3 +248,24 @@ for (const name of ["boards.present", "boards.absent", "sessions.messages", "ses
     } finally { reply.resolve({}); await runtime.dispose() }
   })
 }
+
+test("optional cutover aborts a forwarded session-state wait and a mailbox read, which write nothing for a forwarded caller", async () => {
+  const runtime = createDaemonRuntime()
+  const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+  const held = Promise.withResolvers<object>()
+  const signals: AbortSignal[] = []
+  try {
+    const issued = admission.issue(client({ rpc: async (_name, _input, options) => {
+      signals.push(options!.signal!)
+      return Promise.race([held.promise, new Promise<never>((_, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true }))])
+    } }))
+    const waiting = issued.rpc("sessions.await", { session: { id: "worker-1", until: "idle" } })
+    const reading = issued.rpc("sessions.messages", { id: "worker-1" })
+    const token = await admission.tryFenceWhenIdle()
+    expect(token).toBeDefined()
+    expect(signals.map(signal => signal.aborted)).toEqual([true, true])
+    await expect(waiting).rejects.toThrow(/fenced/)
+    await expect(reading).rejects.toThrow(/fenced/)
+    admission.release(token!)
+  } finally { held.resolve({}); await runtime.dispose() }
+})
