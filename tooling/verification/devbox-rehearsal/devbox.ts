@@ -50,6 +50,7 @@ export type Devbox = {
   readonly sshBinDirectory: string
   exec(argv: readonly string[], user: "root" | "devbox"): Promise<string>
   userJournal(lines: number): Promise<string>
+  startRelayForward(): Promise<void>
   stopRelayForward(): void
   remove(): Promise<void>
 }
@@ -62,7 +63,7 @@ export const startDevbox = async (input: { readonly host: DockerHost; readonly i
     mustDocker(host, ["exec", ...(user === "root" ? [] : ["--user", DEVBOX_USER]), name, ...argv], { timeoutMs: 60_000 })
   const remove = async (): Promise<void> => { await host.docker(["rm", "--force", name], { timeoutMs: 120_000 }) }
   const relayForward: { child?: ReturnType<typeof Bun.spawn> } = {}
-  const stopRelayForward = (): void => { relayForward.child?.kill("SIGTERM") }
+  const stopRelayForward = (): void => { relayForward.child?.kill("SIGTERM"); relayForward.child = undefined }
   try {
     const systemState = await waitFor("the stand-in devbox's systemd to settle", 180_000, async () => {
       const state = (await host.docker(["exec", name, "systemctl", "is-system-running", "--wait"], { timeoutMs: 180_000 })).stdout.trim()
@@ -94,7 +95,7 @@ export const startDevbox = async (input: { readonly host: DockerHost; readonly i
     const ownEnvironment = ["HOME", "PATH", "SSH_AUTH_SOCK"].flatMap(name => process.env[name] === undefined ? [] : [`${name}=${process.env[name]}`])
     const jump = ["/usr/bin/env", "-u", "CLOUDSDK_CONFIG", ...ownEnvironment, "/usr/bin/ssh", "-o", "BatchMode=yes", "-W", "%h:%p", host.alias].map(shellQuoted).join(" ")
     await writeFile(sshConfigPath, [
-      `Host ${DEVBOX_HOST_ALIAS}`,
+      `Host ${DEVBOX_HOST_ALIAS} 127.0.0.1`,
       "  HostName 127.0.0.1",
       `  Port ${sshPort}`,
       `  User ${DEVBOX_USER}`,
@@ -113,17 +114,22 @@ export const startDevbox = async (input: { readonly host: DockerHost; readonly i
     await chmod(wrapper, 0o755)
     await waitFor("ssh into the stand-in devbox", 120_000, async () =>
       (await run([wrapper, "-o", "BatchMode=yes", DEVBOX_HOST_ALIAS, "true"], { timeoutMs: 60_000 })).exitCode === 0 ? true : undefined)
-    relayForward.child = Bun.spawn(["/usr/bin/ssh", "-F", sshConfigPath, "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15",
-      "-R", `127.0.0.1:${input.relayPort}:127.0.0.1:${input.relayPort}`, DEVBOX_HOST_ALIAS],
-    { stdin: "ignore", stdout: "ignore", stderr: Bun.file(join(sshDirectory, "relay-forward.log")) })
-    const forward = relayForward.child
-    await waitFor("the relay's reverse forward inside the devbox", 60_000, async () => {
-      if (forward.exitCode !== null) throw new Error(`The relay's reverse forward exited ${forward.exitCode}; see ${join(sshDirectory, "relay-forward.log")}.`)
-      const probe = await host.docker(["exec", name, "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", `http://127.0.0.1:${input.relayPort}/`], { timeoutMs: 30_000 })
-      return /^[1-5][0-9][0-9]$/.test(probe.stdout.trim()) ? true : undefined
-    })
+    const forwardLog = join(sshDirectory, "relay-forward.log")
+    const startRelayForward = async (): Promise<void> => {
+      stopRelayForward()
+      const forward = Bun.spawn(["/usr/bin/ssh", "-F", sshConfigPath, "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15",
+        "-R", `127.0.0.1:${input.relayPort}:127.0.0.1:${input.relayPort}`, DEVBOX_HOST_ALIAS],
+      { stdin: "ignore", stdout: "ignore", stderr: Bun.file(forwardLog) })
+      relayForward.child = forward
+      await waitFor("the relay's reverse forward inside the devbox", 60_000, async () => {
+        if (forward.exitCode !== null) throw new Error(`The relay's reverse forward exited ${forward.exitCode}; see ${forwardLog}.`)
+        const probe = await host.docker(["exec", name, "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", `http://127.0.0.1:${input.relayPort}/`], { timeoutMs: 30_000 })
+        return /^[1-5][0-9][0-9]$/.test(probe.stdout.trim()) ? true : undefined
+      })
+    }
+    await startRelayForward()
     return {
-      name, sshPort, uid, sshConfigPath, sshBinDirectory, exec, stopRelayForward, remove,
+      name, sshPort, uid, sshConfigPath, sshBinDirectory, exec, startRelayForward, stopRelayForward, remove,
       userJournal: async (lines: number) => (await host.docker(["exec", name, "journalctl", "--no-pager", "-n", String(lines),
         `_UID=${uid}`], { timeoutMs: 30_000 })).stdout,
     }

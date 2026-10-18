@@ -34,14 +34,14 @@ const stage = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
 const lastLines = (text: string, count: number, pattern: RegExp): string =>
   text.split("\n").filter(line => pattern.test(line)).slice(-count).join("\n")
 
-const USAGE = "Usage: bun tooling/verification/devbox-rehearsal/rehearse.ts --docker-host <ssh alias> [--skip-build] [--keep]"
+const USAGE = "Usage: bun tooling/verification/devbox-rehearsal/rehearse.ts --docker-host <ssh alias> [--skip-build] [--keep] [--pending-phone]"
 const words = Bun.argv.slice(2)
 const hostAt = words.indexOf("--docker-host")
 const dockerHostAlias = hostAt === -1 ? undefined : words[hostAt + 1]
 if (dockerHostAlias === undefined || dockerHostAlias.startsWith("-")) throw new Error(USAGE)
 const options = new Set(words.filter((_, index) => index !== hostAt && index !== hostAt + 1))
 for (const option of options) {
-  if (!["--skip-build", "--keep"].includes(option)) throw new Error(USAGE)
+  if (!["--skip-build", "--keep", "--pending-phone"].includes(option)) throw new Error(USAGE)
 }
 const runName = `tend-rehearsal-${Buffer.from(crypto.getRandomValues(new Uint8Array(4))).toString("hex")}`
 const image = `${runName}:dev`
@@ -78,7 +78,7 @@ const remoteLog = async (): Promise<string> => {
   return result.stdout
 }
 
-const PROGRESS = /Deployed the Tend daemon|Reconnected the Tend daemon|deploy to .* stopped|deploying the daemon to .* failed|Synced station|phone access for|device grants for|did not become ready|The relay link is up/
+const PROGRESS = /Deployed the Tend daemon|Reconnected the Tend daemon|deploy to .* stopped|deploying the daemon to .* failed|Synced station|phone access for|device grants for|pending phone activation on|re-armed \(phone door\)|did not become ready|The relay link is up/
 let progressShown = 0
 
 const narrateProgress = async (): Promise<string | undefined> => {
@@ -119,14 +119,15 @@ try {
     return started
   })
 
-  devbox = await stage("start the stand-in devbox (systemd, lingering user, sshd, relay reverse forward)", async () => {
+  const box = await stage("start the stand-in devbox (systemd, lingering user, sshd, relay reverse forward)", async () => {
     const started = await startDevbox({ host, image, root, name: runName, relayPort: relay.port })
     unlessKept(() => started.remove())
     always(async () => started.stopRelayForward())
     say(`devbox: ${started.name}, ssh ${DEVBOX_USER}@127.0.0.1:${started.sshPort} on ${dockerHostAlias}, uid ${started.uid}`)
     return started
   })
-  const sshBin = devbox.sshBinDirectory
+  devbox = box
+  const sshBin = box.sshBinDirectory
 
   await stage("declare a station hosted on the devbox", async () => {
     const directory = join(stations, STATION_ID)
@@ -139,31 +140,34 @@ try {
     ].join("\n"))
   })
 
-  await stage("start the Mac daemon from source", async () => {
+  const startMacDaemon = (phase: string) => stage(`start the Mac daemon from source (${phase})`, async () => {
     const child = Bun.spawn([process.execPath, join(projectRoot, "apps/daemon/src/bootstrap/daemon-sidecar.ts"),
       "--supervising-pid", String(process.pid),
       "--socket-path", join(state, "tend.sock"), "--stations-directory", stations,
       "--linux-runtime-path", join(binaries, "tend-bun-linux-x64.gz"),
       "--linux-daemon-bundle-path", join(binaries, "tend-daemon-linux-x64.mjs"),
       "--linux-artifact-descriptor-path", join(binaries, "tend-linux-x64.artifact.json")], {
-      cwd: root, stdin: "ignore", stdout: Bun.file(join(root, "daemon.stdout.log")), stderr: Bun.file(join(root, "daemon.stderr.log")),
+      cwd: root, stdin: "ignore", stdout: Bun.file(join(root, `daemon.${phase}.stdout.log`)), stderr: Bun.file(join(root, `daemon.${phase}.stderr.log`)),
       env: { PATH: `${sshBin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, TMPDIR: temporary, TEND_GATEWAY_BIND: "127.0.0.1",
         TEND_RELAY_URL: `ws://127.0.0.1:${relay.port}/hosts`, CLOUDSDK_CONFIG: join(home, "gcloud") },
     })
-    always(async () => {
+    const stop = async (): Promise<void> => {
       if (child.exitCode !== null) return
       child.kill("SIGTERM")
       const exited = await Promise.race([child.exited.then(() => true), Bun.sleep(15_000).then(() => false)])
       if (!exited) child.kill("SIGKILL")
-    })
+      await child.exited
+    }
+    always(stop)
     await waitFor("the Mac daemon's health", 60_000, async () => {
       if (child.exitCode !== null) throw new Error(`The daemon exited ${child.exitCode}.`)
       const answer = await fetch("http://tend.local/v1/health", { unix: join(state, "tend.sock") } as RequestInit & { unix: string })
       return answer.status === 200 ? true : undefined
     })
+    return { stop }
   })
 
-  const gateway = await stage("open the home's phone door on the local relay", async () => {
+  const openPhoneDoor = () => stage("open the home's phone door on the local relay", async () => {
     await rpc("gateway.configure", { enabled: true })
     return waitFor("the home link to the relay", 60_000, async () => {
       const status = await rpc("gateway.status", {}) as { fingerprint?: string; away?: { state?: string }; lines?: ReadonlyArray<{ kind: string; url: string }> }
@@ -172,6 +176,47 @@ try {
         ? { fingerprint: status.fingerprint, relayPipeUrl: relayLine.url } : undefined
     })
   })
+
+  if (options.has("--pending-phone")) {
+    const pendingBox = box
+    const stateRoot = `/home/${DEVBOX_USER}/.local/share/dev.michiadas.tend`
+    const frozenFlag = `/run/${runName}-frozen`
+    await stage("cut the devbox's way to the relay, so its phone-only probe fails", async () => { pendingBox.stopRelayForward() })
+    const first = await startMacDaemon("phase-1")
+    await openPhoneDoor()
+    await stage("freeze the devbox daemon the moment a failed activation's recovery restarts it inert, before it clears its marker", async () => {
+      await dockerHost!.docker(["exec", "--detach", pendingBox.name, "sh", "-c", [
+        `marker=${stateRoot}/managed-phone-activation-v1.intent; key=${stateRoot}/state/machine-endpoint-v2.json`,
+        `while :; do`,
+        `  if [ -f "$marker" ] && [ ! -e "$key" ] && pid=$(pgrep -o -u ${DEVBOX_USER} -f "${stateRoot}/active/daemon.mjs"); then`,
+        `    kill -STOP $pid; echo $pid > ${frozenFlag}; exit 0`,
+        `  fi`,
+        `  sleep 0.05`,
+        `done`].join("\n")], { timeoutMs: 30_000 })
+      const frozen = await waitFor("a failed phone activation's inert restart on the devbox", 900_000, async () => {
+        await narrateProgress()
+        const flag = await dockerHost!.docker(["exec", pendingBox.name, "cat", frozenFlag], { timeoutMs: 30_000 })
+        return flag.exitCode === 0 && /^[0-9]+$/.test(flag.stdout.trim()) ? flag.stdout.trim() : undefined
+      })
+      say(`froze devbox daemon pid ${frozen}`)
+      await first.stop()
+      await pendingBox.exec(["kill", "-CONT", frozen], "root")
+    })
+    await stage("prove the devbox kept a pending marker with its endpoint key already retired", async () => {
+      const standing = await pendingBox.exec(["sh", "-c",
+        `[ -f ${stateRoot}/managed-phone-activation-v1.intent ] && [ ! -e ${stateRoot}/state/machine-endpoint-v2.json ] && echo pending-without-key`], "root")
+      if (standing.trim() !== "pending-without-key") throw new Error(`The devbox is not in the pending state: ${standing.trim()}`)
+      await Bun.write(join(root, "daemon.phase-1.log"), Bun.file(daemonLogPath))
+      await writeFile(daemonLogPath, "")
+      progressShown = 0
+    })
+    await stage("restore the devbox's way to the relay", () => pendingBox.startRelayForward())
+    await startMacDaemon("phase-2")
+  } else {
+    await startMacDaemon("single phase")
+  }
+
+  const gateway = await openPhoneDoor()
 
   phone = await stage("pair the scripted phone through the relay", async () => {
     const minted = await rpc("devices.pair", {}) as { code?: { code?: string } }
