@@ -201,7 +201,7 @@ export const createMailDelivery = (options: {
     const failures = (failedWakes.get(id)?.tries ?? 0) + 1
     failedWakes.set(id, { tries: failures, epoch: standEpochOf(findLive(writer.current(), id)) })
     if (failures === RIDE_OUT_LADDER_MS.length + 1) {
-      report(`[tend] mail could not wake "${id}" after ${String(failures)} tries; it tries again every 5 minutes while mail is owed:`, messageOf(error))
+      report(`[tend] mail could not wake "${id}" after ${String(failures)} tries; it tries again every ${String(MAIL_WAKE_SLOW_MS / 60_000)} minutes while mail is owed:`, messageOf(error))
     }
     if (!scope.accepting) return
     const pending = wakeTimers.get(id)
@@ -246,6 +246,7 @@ export const createMailDelivery = (options: {
         batch.isSpoken = true
         forgetWakes(id)
         settleSpoken(id)
+        schedule(id)
       },
       (error: unknown) => {
         if (!(unspoken.get(id) ?? []).includes(batch)) return

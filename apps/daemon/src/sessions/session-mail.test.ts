@@ -1381,6 +1381,35 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(handed.join("\n").split("second words")).toHaveLength(2)
   })
 
+  test("mail that waited on its last program's batch goes once that batch is spoken, with no other write to wake it", async () => {
+    const { world, id } = await aliveConversation()
+    const revives: string[] = []
+    const handed: string[] = []
+    let speak: (() => void) | undefined
+    world.host.wireConversations({
+      revive: async (recipientId: string) => { revives.push(recipientId); await becomeConversation(world, id, { status: "idle", revision: 9 }) },
+      deliverMail: async (_recipientId: string, message: string) => {
+        handed.push(message)
+        if (handed.length === 1) return { spoken: new Promise<void>((resolve) => { speak = resolve }) }
+        return { spoken: Promise.resolve() }
+      },
+    } as never)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "first words" }, asUser)
+    await world.host.mailDelivery.settled()
+    await world.host.mail.messages({}, { kind: "agent", sessionId: id })
+    await world.host.mailDelivery.settled()
+    await becomeConversation(world, id, { status: "exited", revision: 5 }, false)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "second words" }, asUser)
+    await world.host.mailDelivery.settled()
+    speak!()
+    await Promise.resolve()
+    await world.host.mailDelivery.settled()
+    expect(revives).toEqual([id])
+    expect(handed).toHaveLength(2)
+    expect(handed[1]).toContain("second words")
+    expect(handed[1]).not.toContain("first words")
+  })
+
   test("a held batch let go while its session is archived keeps what was already spoken, so unarchiving does not say it again", async () => {
     const { world, id } = await aliveConversation()
     const handed: string[] = []
