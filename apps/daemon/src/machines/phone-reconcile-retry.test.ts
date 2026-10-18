@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { MINUTE, SECOND, testClock } from "../../../../packages/protocol/src/test-clock"
+import { MachineUnavailable } from "./machine-failures"
 import { createPhoneReconcileRetry, describePhonePending, type PhonePending } from "./phone-reconcile-retry"
 
 type Outcome = "ready" | "off"
@@ -142,6 +143,35 @@ test("a different refusal is a real change and starts the backoff over", async (
   expect(phone.clock.pending()).toEqual([15 * SECOND])
   await phone.clock.advance(15 * SECOND)
   await phone.settle(new Error("the relay is unreachable"))
+  expect(phone.clock.pending()).toEqual([5 * SECOND])
+  phone.retry.stop()
+})
+
+test("machine refusals share one message, so the cause is what tells one refusal from another", async () => {
+  const phone = world()
+  const unreachable = (cause: Error) => new MachineUnavailable({ machineId: "brian@dev", cause })
+  phone.retry.trigger()
+  await phone.settle(unreachable(new Error("the probe refused its arguments")))
+  await phone.clock.advance(5 * SECOND)
+  await phone.settle(unreachable(new Error("the probe refused its arguments")))
+  expect(phone.clock.pending()).toEqual([15 * SECOND])
+  await phone.clock.advance(15 * SECOND)
+  await phone.settle(unreachable(new Error("the relay is unreachable")))
+  expect(phone.clock.pending()).toEqual([5 * SECOND])
+  phone.retry.stop()
+})
+
+test("a refusal whose aggregate members change is a different refusal", async () => {
+  const phone = world()
+  const both = (second: string) => new MachineUnavailable({ machineId: "brian@dev",
+    cause: new AggregateError([new Error("the transient stop failed"), new Error(second)], "Transient stop and SSH join both failed.") })
+  phone.retry.trigger()
+  await phone.settle(both("the ssh join timed out"))
+  await phone.clock.advance(5 * SECOND)
+  await phone.settle(both("the ssh join timed out"))
+  expect(phone.clock.pending()).toEqual([15 * SECOND])
+  await phone.clock.advance(15 * SECOND)
+  await phone.settle(both("the ssh join was refused"))
   expect(phone.clock.pending()).toEqual([5 * SECOND])
   phone.retry.stop()
 })

@@ -12,3 +12,9 @@ test("an unreachable machine or a busy publication authority is told as one line
   const unexpected = new TypeError("undefined is not a function")
   expect(failureDetail(unexpected)).toBe(unexpected)
 })
+
+test("a machine refusal whose cause is an aggregate names each member", () => {
+  const both = new AggregateError([new Error("the transient stop failed"), new Error("the ssh join timed out")], "Transient stop and SSH join both failed.")
+  expect(failureDetail(new MachineUnavailable({ machineId: "brian@dev.internal", cause: both })))
+    .toBe('The machine "brian@dev.internal" is unreachable. Transient stop and SSH join both failed.\n    the transient stop failed\n    the ssh join timed out')
+})

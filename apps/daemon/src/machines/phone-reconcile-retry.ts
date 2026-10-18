@@ -1,4 +1,6 @@
+import { stateKeyOf } from "../runtime/report"
 import type { Timers } from "../runtime/timers"
+import { failureDetail } from "./machine-failures"
 
 export const PHONE_RECONCILE_RETRY_STEPS_MS = [5_000, 15_000, 60_000, 300_000] as const
 export const PHONE_PENDING_REMINDER_MS = 30 * 60_000
@@ -62,7 +64,7 @@ export const createPhoneReconcileRetry = <Outcome>(input: {
     }, delay)
   }
   const failed = (error: unknown): void => {
-    const refusal = error instanceof Error ? error.message : String(error)
+    const refusal = stateKeyOf(failureDetail(error))
     if (lastRefusal !== undefined && refusal !== lastRefusal) failures = 0
     lastRefusal = refusal
     const at = input.now()

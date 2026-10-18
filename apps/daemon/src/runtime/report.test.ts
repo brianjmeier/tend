@@ -98,4 +98,16 @@ describe("reportOnChangeOrEvery", () => {
     state.note("pending:", changed)
     expect(seen).toEqual([first, changed])
   })
+
+  test("a standing error whose cause changes is written at once", () => {
+    const seen: unknown[] = []
+    const state = reportOnChangeOrEvery((_, detail) => { seen.push(detail) }, { now: () => 0, everyMs: 1_000 })
+    const first = new Error("the probe exited", { cause: new Error("relay.url is missing") })
+    const same = new Error("the probe exited", { cause: new Error("relay.url is missing") })
+    const changed = new Error("the probe exited", { cause: new Error("the marker differs") })
+    state.note("pending:", first)
+    state.note("pending:", same)
+    state.note("pending:", changed)
+    expect(seen).toEqual([first, changed])
+  })
 })

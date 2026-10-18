@@ -15,14 +15,14 @@ export type StateReport = {
   settled(): void
 }
 
-const detailOf = (detail: unknown): string => {
+export const stateKeyOf = (detail: unknown): string => {
   if (!(detail instanceof Error)) return String(detail)
-  const own = `${detail.name}: ${detail.message}`
-  if (!(detail instanceof AggregateError)) return own
-  return [own, ...detail.errors.map(detailOf)].join("\n")
+  const members = detail instanceof AggregateError ? detail.errors.map(stateKeyOf) : []
+  const cause = detail.cause === undefined ? [] : [`caused by ${stateKeyOf(detail.cause)}`]
+  return [`${detail.name}: ${detail.message}`, ...members, ...cause].join("\n")
 }
 
-const stateOf = (message: string, detail: unknown): string => `${message}\n${detailOf(detail)}`
+const stateOf = (message: string, detail: unknown): string => `${message}\n${stateKeyOf(detail)}`
 
 export const reportOnChange = (to: Report): StateReport => {
   let last: string | undefined
@@ -42,7 +42,7 @@ export const reportOnChangeOrEvery = (to: Report, input: { readonly now: () => n
   let writtenAt = 0
   return {
     note: (message, detail) => {
-      const state = stateOf("", detail)
+      const state = stateKeyOf(detail)
       const at = input.now()
       if (state === last && at - writtenAt < input.everyMs) return
       last = state

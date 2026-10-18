@@ -36,7 +36,8 @@ export const failureDetail = (error: unknown): unknown => {
   if (!(error instanceof MachineUnavailable)) return error
   const reason = error.reason === undefined ? "" : ` (${error.reason})`
   const cause = error.cause instanceof Error ? ` ${error.cause.message}` : ""
-  return `${error.message}${reason}${cause}`
+  const members = error.cause instanceof AggregateError ? error.cause.errors.map(member => `\n    ${member instanceof Error ? member.message : String(member)}`) : []
+  return `${error.message}${reason}${cause}${members.join("")}`
 }
 
 export const bothFailures = (primary: unknown, secondary: unknown, message: string): Error => {
