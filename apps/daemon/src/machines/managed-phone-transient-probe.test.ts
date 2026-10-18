@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 
 import { createManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
 import { createRemoteUserServicePlan } from "./remote-user-service"
+import { parsePhoneOnlyProbeArguments, probeArgumentsOf } from "./phone-only-probe"
 import {
   prepareManagedPhoneTransientProbe,
   planManagedPhoneTransientProbe,
@@ -63,6 +64,21 @@ test("the probe plan can start only a distinct phone-only artifact in a bounded 
   expect(planned.argv).not.toContain(service.daemon.active.bundlePath)
   expect(planned.argv).not.toContain(service.daemon.socket.path)
   expect(planned.argv).not.toContain(service.lifecycle.start[0])
+})
+
+test("what the probe plan launches through the Linux runtime is what the phone-only probe parses", () => {
+  const planned = plan()
+  const exec = planned.argv.slice(planned.argv.indexOf("--") + 1)
+  const launched = ["bun", "/$bunfs/root/tend-bun-linux-x64", ...exec.slice(1)]
+  const environment = Object.fromEntries(planned.argv
+    .filter(argument => argument.startsWith("--setenv="))
+    .map(argument => argument.slice("--setenv=".length).split("=") as [string, string]))
+  expect(Object.keys(environment)).toHaveLength(2)
+  expect(parsePhoneOnlyProbeArguments(probeArgumentsOf(launched, artifact.path), environment, () => 1000)).toMatchObject({
+    probeArtifactPath: artifact.path,
+    controlSocketPath: planned.controlSocketPath,
+    maximumSeconds: planned.maximumSeconds,
+  })
 })
 
 test("the ordinary daemon bundle, unpinned artifact, indefinite runtime and foreign marker cannot become a probe", () => {

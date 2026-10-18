@@ -5,6 +5,44 @@ import { join } from "node:path"
 
 import { TEND_BUILD_VERSION } from "../../packages/protocol/src/wire-vocabulary"
 import { buildMetadataDefine } from "./build-id"
+import { createManagedPhoneActivationIntent } from "../../apps/daemon/src/machines/managed-phone-activation-intent"
+import { planManagedPhoneTransientProbe } from "../../apps/daemon/src/machines/managed-phone-transient-probe"
+import { createRemoteUserServicePlan } from "../../apps/daemon/src/machines/remote-user-service"
+
+const launcherPath = new URL("./linux-runtime-launcher.ts", import.meta.url).pathname
+const probeEntryDirectory = new URL("../../apps/daemon/src/bootstrap/", import.meta.url).pathname
+
+const plannedProbeArguments = (): readonly string[] => {
+  const machineId = "brian@dev.internal"
+  const service = createRemoteUserServicePlan({ remoteUid: "1000", remoteHome: "/home/brian", machineId })
+  const intent = createManagedPhoneActivationIntent({
+    installationRoot: service.daemon.root, stateDirectory: service.daemon.stateDirectory,
+    ownerUid: "1000", artifactGeneration: "c".repeat(64),
+    endpoint: { machineId, installationId: "a".repeat(26) },
+    gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 },
+    relayUrl: "wss://relay.example",
+  })
+  const planned = planManagedPhoneTransientProbe({
+    service, machineId, machineRouteId: "b".repeat(26), intent, token: "e".repeat(32), maximumSeconds: 45,
+    artifact: { path: `${service.daemon.active.directory}/phone-probe.mjs`, digest: "d".repeat(64), bytes: 100 },
+  })
+  return planned.argv.slice(planned.argv.indexOf("--") + 3)
+}
+
+const launchProbeEntry = async (entryPath: string): Promise<string> => {
+  const launched = Bun.spawn([process.execPath, launcherPath, entryPath, ...plannedProbeArguments()], {
+    stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
+  })
+  const [exitCode, stderr] = await Promise.all([launched.exited, new Response(launched.stderr).text()])
+  expect(exitCode).not.toBe(0)
+  return stderr
+}
+
+test("the launcher hands the phone-only probe the planned arguments, so it reaches its environment check", async () => {
+  const stderr = await launchProbeEntry(join(probeEntryDirectory, "phone-probe-entry.ts"))
+  expect(stderr).toContain("digest is missing from its environment")
+  expect(stderr).not.toContain("arguments are not")
+})
 
 test("the packaged Linux launcher dispatches only named managed-phone maintenance operations", async () => {
   const launcher = new URL("./linux-runtime-launcher.ts", import.meta.url).pathname
