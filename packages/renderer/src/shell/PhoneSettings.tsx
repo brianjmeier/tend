@@ -40,6 +40,8 @@ export function PairingQr({ text }: { readonly text: string }) {
   )
 }
 
+const DOOR_WORDS: Readonly<Record<NonNullable<TendGatewayDevice["lastSeenVia"]>, string>> = { home: "direct", away: "via relay" }
+
 const pairedOn = (device: TendGatewayDevice): string => {
   const date = new Date(device.pairedAt)
   return Number.isNaN(date.getTime())
@@ -317,7 +319,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
             <li key={device.id} className="flex h-[34px] items-center gap-3 border-b border-line font-mono text-fact text-ink">
               <span className="min-w-0 flex-1 truncate">
                 {device.name} · paired {pairedOn(device)}
-                {device.lastSeenVia === undefined ? "" : ` · ${device.lastSeenVia}`}
+                {device.lastSeenVia === undefined ? "" : ` · ${DOOR_WORDS[device.lastSeenVia]}`}
               </span>
               <span data-device-connection={device.connected ? "connected" : "offline"}>
                 <Chip tone={device.connected ? "green" : "neutral"} mono={false}>

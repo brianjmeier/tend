@@ -119,7 +119,7 @@ describe("Settings → Phone", () => {
     expect(view.container.querySelector("[data-link-state]")?.getAttribute("data-link-state")).toBe("connected")
     expect(view.queryByText("7KQ4-M2XD")).toBeNull()
     expect(view.getByRole("img", { name: "Pairing QR" })).toBeDefined()
-    expect(view.getByText("Android phone · paired 28 Aug · away")).toBeDefined()
+    expect(view.getByText("Android phone · paired 28 Aug · via relay")).toBeDefined()
     expect(view.container.querySelector("[data-device-connection=\"connected\"]")).not.toBeNull()
   })
 
@@ -294,7 +294,7 @@ describe("Settings → Phone", () => {
     await view.findByRole("img", { name: "Pairing QR" })
     expect(view.queryByText("NEWK-EYCD")).toBeNull()
     expect(gateway.spoken).toEqual(["status", "rekey"])
-    expect(view.queryByText("Android phone · paired 28 Aug · away")).toBeNull()
+    expect(view.queryByText("Android phone · paired 28 Aug · via relay")).toBeNull()
     expect(view.container.querySelector("[data-fingerprint]")?.textContent).toBe("key newkeyne…")
   })
 
@@ -305,7 +305,7 @@ describe("Settings → Phone", () => {
     fireEvent.click(await view.findByRole("button", { name: "Revoke" }))
     await waitFor(() => expect(gateway.spoken).toEqual(["status", "revoke:dev-1"]))
     await waitFor(() =>
-      expect(view.queryByText("Android phone · paired 28 Aug · away")).toBeNull(),
+      expect(view.queryByText("Android phone · paired 28 Aug · via relay")).toBeNull(),
     )
   })
 
