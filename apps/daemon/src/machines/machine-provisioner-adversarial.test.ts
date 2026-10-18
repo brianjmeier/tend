@@ -1558,10 +1558,35 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
     }
     const failure = await provisionerFor(fake.connection).deploy().then(() => undefined, (error: unknown) => error)
     expect(failure).toBeInstanceOf(MachineUnavailable)
-    expect(String((failure as MachineUnavailable).cause)).toContain("does not match the identity it must prove in /proc")
+    expect(String((failure as MachineUnavailable).cause)).toContain("cannot prove its identity in /proc: its user or exact argv differs")
     expect(fake.calls.filter((argv) => argv[3] === "tend-lock-holder")).toHaveLength(1)
     expect(fake.calls.filter((argv) => argv[3] === "tend-lock-recover")).toHaveLength(0)
     expect(sharedLock.token).toBeUndefined()
+  })
+
+  test("a lock left behind by a holder that is gone is recovered on release, and the deploy says the holder could not prove itself", async () => {
+    const fake = connectionWith(platformAnswers)
+    const spawnRemote = fake.connection.spawnRemote
+    let leftBehind: string | undefined
+    fake.connection.spawnRemote = async (argv) => {
+      leftBehind = argv[7]
+      return spawnRemote(argv)
+    }
+    const runRemote = fake.connection.runRemote
+    fake.connection.runRemote = async (argv, options) => {
+      const command = transactionCommandArgv(argv)
+      if (command[3] === "tend-lock-inspect" && leftBehind !== undefined && leftBehind === command[7]) {
+        fake.calls.push([...command])
+        return answer(0, "unproven\n")
+      }
+      if (command[3] === "tend-lock-recover") leftBehind = undefined
+      return runRemote(argv, options)
+    }
+    const failure = await provisionerFor(fake.connection).deploy().then(() => undefined, (error: unknown) => error)
+    expect(failure).toBeInstanceOf(MachineUnavailable)
+    expect(String((failure as MachineUnavailable).cause)).toContain("or it is gone, killed before its cleanup or its pid reused")
+    expect(fake.calls.filter((argv) => argv[3] === "tend-lock-recover")).toHaveLength(1)
+    expect(leftBehind).toBeUndefined()
   })
 
   test("a deploy that cannot take a lock another holder keeps says it waited on that holder", async () => {

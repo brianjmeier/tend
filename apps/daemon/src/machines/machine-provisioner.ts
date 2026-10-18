@@ -1762,7 +1762,7 @@ export const createRemoteDaemonProvisioner = (options: {
             return holder
           }
           if (standing === "unproven") {
-            throw lockRefused("the lock names the holder Tend started, but that holder does not match the identity it must prove in /proc (its user or exact argv differs)")
+            throw lockRefused("the lock names the holder Tend started, but that holder cannot prove its identity in /proc: its user or exact argv differs, or it is gone, killed before its cleanup or its pid reused")
           }
           if (standing === "stale") {
             if (!(await recoverStaleTransactionLock(plan, remoteUid))) {
