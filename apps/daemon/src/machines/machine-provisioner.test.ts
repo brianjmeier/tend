@@ -84,7 +84,7 @@ const rungOfUnitDigest = (digest: string | undefined): UnitRungName | undefined 
   UNIT_LADDER.find((rung) => remoteUserServiceUnitIdentity(devboxUnit(rung.name)).digest === digest)?.name
 
 const transactionCommandArgv = (argv: readonly string[]): readonly string[] =>
-  argv[3] === "tend-transaction-command" ? argv.slice(10) : argv
+  argv[3] === "tend-transaction-command" ? transactionCommandArgv(argv.slice(10)) : argv
 
 const tripOf = (argv: readonly string[]): string => {
   if (argv[0] === "flock") return "flock"
@@ -199,8 +199,9 @@ const fakeConnection = (
   const trips: string[] = []
   let insideBatch = false
   let ensured = 0
-  let lockToken: string | undefined
-  let finishLock: ((code: number) => void) | undefined
+  const heldTokens = new Set<string>()
+  let sealAnswerLost = false
+  let legacyFence: LegacyFence = (typeof authority === "function" ? authority() : authority) === "persistent" ? "sealed" : "empty"
   const connection: SshConnection = {
     id: "brian@dev.internal",
     host: "dev-brian",
@@ -233,9 +234,25 @@ const fakeConnection = (
         return result(0, `${typeof authority === "function" ? authority() : authority}-v1\n`)
       }
       if (command[3] === "tend-root-inspect") return rootInspection
-      if (command[3] === "tend-gate-inspect") return result(0)
+      if (command[3] === "tend-gate-inspect") return legacyFence !== "empty" && command[4]!.startsWith("/tmp/tend-daemon-") ? result(1) : result(0)
       if (command[3] === "tend-lock-inspect") {
-        return result(0, lockToken === command[7] ? "mine\n" : "missing\n")
+        return result(0, heldTokens.has(command[7]!) ? "mine\n" : "missing\n")
+      }
+      if (command[3] === "tend-legacy-fence-observe") return result(0, `${legacyFenceObservation[legacyFence]}\n`)
+      if (command[3] === "tend-legacy-gate-seal") {
+        if (legacyFence !== "empty") return result(1)
+        legacyFence = sealAnswerLost ? "lock-sealed" : "sealed-anchored"
+        return sealAnswerLost ? result(255, "", "Connection to dev-brian closed by remote host.\n") : result(0, "sealed-v1\n")
+      }
+      if (command[3] === "tend-legacy-fence-forward") {
+        if (legacyFence !== "lock-sealed") return result(1)
+        legacyFence = "sealed-anchored"
+        return result(0, "sealed-v1\n")
+      }
+      if (command[3] === "tend-legacy-fence-clean") {
+        if (legacyFence !== "sealed-anchored" && legacyFence !== "sealed") return result(1)
+        legacyFence = "sealed"
+        return result(0, "clean-v1\n")
       }
       if (command[3] === "tend-lock-recover") return result(0)
       if (command[3] === "tend-recovery-mutation-check") {
@@ -254,21 +271,17 @@ const fakeConnection = (
     },
     spawnRemote: async (argv) => {
       calls.push({ argv: [...argv], stdin: undefined })
-      lockToken = argv[7]
+      const token = argv[7]!
+      heldTokens.add(token)
+      let finish!: (code: number) => void
       const exited = new Promise<number>((resolve) => {
-        finishLock = resolve
+        finish = resolve
       })
-      return {
-        exited,
-        releaseStdin: () => {
-          lockToken = undefined
-          finishLock?.(0)
-        },
-        kill: () => {
-          lockToken = undefined
-          finishLock?.(0)
-        },
+      const end = () => {
+        heldTokens.delete(token)
+        finish(0)
       }
+      return { exited, releaseStdin: end, kill: end }
     },
     forward: async (local, remote) => {
       forwards.push([local, remote])
@@ -276,7 +289,21 @@ const fakeConnection = (
     },
     wrapAttach: (command) => command,
   }
-  return { calls, connection, forwards, batches, trips, ensured: () => ensured }
+  return {
+    calls, connection, forwards, batches, trips, ensured: () => ensured,
+    legacyFence: () => legacyFence,
+    standLegacyFence: (fence: LegacyFence) => { legacyFence = fence },
+    loseSealAnswer: () => { sealAnswerLost = true },
+  }
+}
+
+type LegacyFence = "empty" | "lock-sealed" | "sealed-anchored" | "sealed"
+
+const legacyFenceObservation: Readonly<Record<LegacyFence, string>> = {
+  empty: "legacy-v1",
+  "lock-sealed": "lock-sealed-v1",
+  "sealed-anchored": "sealed-v1",
+  sealed: "sealed-v1",
 }
 
 const options = (
@@ -331,11 +358,12 @@ const fakeClock = () => {
 
 const silentLog = { info: () => {}, warn: () => {}, error: () => {} }
 
-const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "migration" | "start" | "proof" | "clear" | "intent", initialAuthority: "fresh" | "legacy" = "fresh", initialIntent = false, grantAuthority?: { version: 1; machineId: string; installationId: string; capabilityDigest: string }) => {
+const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "migration" | "start" | "proof" | "clear" | "intent", initialAuthority: "fresh" | "legacy" | "persistent" = "fresh", initialIntent = false, grantAuthority?: { version: 1; machineId: string; installationId: string; capabilityDigest: string }) => {
   let fault = failure
   let authority: "fresh" | "legacy" | "persistent" = initialAuthority
   let transientStarted = false
   let persistentStarts = 0
+  let unit: "inactive/dead" | "active/running" | "failed/failed" = initialAuthority === "persistent" ? "failed/failed" : "inactive/dead"
   let freshIntent = initialIntent
   let clearAttempts = 0
   const fake = fakeConnection((argv) => {
@@ -365,8 +393,12 @@ const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "mig
     if (argv[3] === "tend-active-generation-proof") {
       return result(0, `active-generation-v1\nruntime ${defaultDescriptor.runtime.sha256} ${defaultDescriptor.runtime.bytes}\ndaemon ${defaultDescriptor.daemonBundle.sha256} ${defaultDescriptor.daemonBundle.bytes}\n`)
     }
+    if (argv[3] === "tend-persistent-active-custody") {
+      return result(0, `persistent-active-custody-v1\nactive-runtime ${defaultDescriptor.runtime.sha256} ${defaultDescriptor.runtime.bytes}\nactive-daemon ${defaultDescriptor.daemonBundle.sha256} ${defaultDescriptor.daemonBundle.bytes}\nstart-intent none\nprevious none\n`)
+    }
     if (argv.includes("--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID")) {
-      return result(0, "UnitFileState=enabled\nLoadState=loaded\nFragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service\nDropInPaths=\nNeedDaemonReload=no\nActiveState=active\nSubState=running\nMainPID=4242\n")
+      const [active, sub] = unit.split("/")
+      return result(0, `UnitFileState=enabled\nLoadState=loaded\nFragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service\nDropInPaths=\nNeedDaemonReload=no\nActiveState=${active}\nSubState=${sub}\nMainPID=${unit === "active/running" ? "4242" : "0"}\n`)
     }
     if (argv.includes("--tend-remote-state-migration-v1")) {
       if (fault === "migration") return result(1)
@@ -374,8 +406,14 @@ const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "mig
       transientStarted = false
       return result(0, "tend-remote-state-migration-v1 published\n")
     }
+    const retired = () => fake.legacyFence() === "sealed-anchored" || fake.legacyFence() === "sealed"
+    if (argv[3] === "tend-user-service-retired-fence") return retired() ? result(0, "reconstructed-v1\n") : result(1)
     if (argv.includes("systemctl") && argv.includes("start")) {
-      if (fault === "start") return result(1, "", "Job for dev.michiadas.tend.daemon.service failed because the control process exited with error code.\n")
+      if (fault === "start" || !retired()) {
+        unit = "failed/failed"
+        return result(1, "", "Job for dev.michiadas.tend.daemon.service failed because the control process exited with error code.\n")
+      }
+      unit = "active/running"
       persistentStarts += 1
     }
     if (argv[3] === "tend-maintenance-stop-legacy") transientStarted = false
@@ -565,6 +603,79 @@ test("a rejected state publication restores the exact transient service and retu
   expect(transientStarted()).toBe(true)
   expect(authority()).toBe("legacy")
   expect(fake.forwards).toEqual([])
+})
+
+test("a fresh cutover seals the legacy gate under both holders before the transient stops, and cleans the retired fence after the start", async () => {
+  const { fake, provisioner } = freshManagedFixture()
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  const at = (found: (argv: readonly string[]) => boolean) => fake.calls.findIndex(call => found(call.argv))
+  const holders = fake.calls.map((call, index) => ({ call, index })).filter(({ call }) => call.argv[3] === "tend-lock-holder")
+  const seal = at(argv => argv[3] === "tend-legacy-gate-seal")
+  const stop = at(argv => argv[3] === "tend-maintenance-stop-legacy")
+  const migration = at(argv => argv.includes("--tend-remote-state-migration-v1"))
+  const start = at(argv => argv.includes("systemctl") && argv.includes("start"))
+  const clean = at(argv => argv[3] === "tend-legacy-fence-clean")
+  const sealingHolders = holders.filter(({ index }) => index < seal).slice(-2).map(({ call }) => call.argv[4])
+  expect(sealingHolders).toEqual(["/tmp/tend-daemon-1000", "/home/brian/.local/share/dev.michiadas.tend"])
+  expect([seal < stop, stop < migration, migration < start, start < clean]).toEqual([true, true, true, true])
+  expect(fake.legacyFence()).toBe("sealed")
+})
+
+test("a machine left with published persistent state, an unsealed legacy gate and no daemon is sealed and started by the next deploy", async () => {
+  const { fake, provisioner, authority, persistentStarts } = freshManagedFixture(undefined, "persistent", true)
+  fake.standLegacyFence("empty")
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  const seal = fake.calls.findIndex(call => call.argv[3] === "tend-legacy-gate-seal")
+  const reconstruct = fake.calls.findIndex(call => call.argv[3] === "tend-user-service-retired-fence")
+  expect(seal).toBeGreaterThanOrEqual(0)
+  expect(seal).toBeLessThan(reconstruct)
+  expect(fake.legacyFence()).toBe("sealed")
+  expect(authority()).toBe("persistent")
+  expect(persistentStarts()).toBeGreaterThanOrEqual(1)
+  expect(fake.forwards).toHaveLength(1)
+})
+
+test("a refused state publication after the seal restores the bridge, and the next deploy goes forward on the retired fence alone", async () => {
+  const { fake, provisioner, authority, clearFailure } = freshManagedFixture("migration")
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(fake.legacyFence()).toBe("sealed")
+  expect(authority()).toBe("legacy")
+  clearFailure()
+  fake.calls.splice(0)
+
+  const afterRestart = createRemoteDaemonProvisioner({ ...options(fake.connection, async () => defaultRuntime), managedFresh: true })
+  await expect(afterRestart.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  expect(authority()).toBe("persistent")
+  expect(fake.calls.filter(call => call.argv[3] === "tend-lock-holder").map(call => call.argv[4]))
+    .toEqual(["/home/brian/.local/share/dev.michiadas.tend"])
+  expect(fake.calls.some(call => call.argv[3] === "tend-legacy-gate-seal")).toBe(false)
+  expect(fake.calls.some(call => call.argv[3] === "tend-start")).toBe(false)
+  expect(fake.forwards).toHaveLength(1)
+})
+
+test("a refused persistent start after the seal is retried forward by the next deploy, never by a transient", async () => {
+  const { fake, provisioner, authority, clearFailure } = freshManagedFixture("start")
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(AggregateError)
+  expect(fake.legacyFence()).toBe("sealed")
+  clearFailure()
+  fake.calls.splice(0)
+
+  const afterRestart = createRemoteDaemonProvisioner({ ...options(fake.connection, async () => defaultRuntime), managedFresh: true })
+  await expect(afterRestart.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  expect(authority()).toBe("persistent")
+  expect(fake.calls.some(call => call.argv[3] === "tend-start")).toBe(false)
+  expect(fake.forwards).toHaveLength(1)
+})
+
+test("a seal whose answer is lost after the lock is tombstoned is completed forward before the transient stops", async () => {
+  const { fake, provisioner } = freshManagedFixture()
+  fake.loseSealAnswer()
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  const forward = fake.calls.findIndex(call => call.argv[3] === "tend-legacy-fence-forward")
+  const stop = fake.calls.findIndex(call => call.argv[3] === "tend-maintenance-stop-legacy")
+  expect(forward).toBeGreaterThanOrEqual(0)
+  expect(forward).toBeLessThan(stop)
+  expect(fake.legacyFence()).toBe("sealed")
 })
 
 test("a rejected inert candidate never stops the healthy transient or publishes a client", async () => {

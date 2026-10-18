@@ -13,6 +13,9 @@ export type ManagedPersistentSetupPort = Readonly<{
   unfenceUnpublishedClient(): Promise<void>
   /** Idempotent: an uncertain release is retried during cleanup. */
   releaseTransientConvergence(): Promise<void>
+  /** Runs the work inside a sealed legacy gate, sealing it first if it is
+   * still empty; a seal is never undone. */
+  cutover(work: () => Promise<void>): Promise<void>
   stopTransient(): Promise<void>
   migrate(): Promise<void>
   startPersistent(): Promise<void>
@@ -42,9 +45,11 @@ export const runManagedPersistentSetup = async (port: ManagedPersistentSetupPort
     await release()
     try {
       stopAttempted = true
-      await port.stopTransient()
-      await port.migrate()
-      await port.startPersistent()
+      await port.cutover(async () => {
+        await port.stopTransient()
+        await port.migrate()
+        await port.startPersistent()
+      })
       await port.provePersistent()
     } catch (primary) {
       try { await port.restoreTransient() }

@@ -18,6 +18,10 @@ const harness = () => {
       fenceUnpublishedClient: step("fence unpublished client"),
       unfenceUnpublishedClient: step("unfence unpublished client"),
       releaseTransientConvergence: step("release transient convergence"),
+      cutover: async (work: () => Promise<void>) => {
+        await step("seal legacy gate")()
+        try { await work() } finally { calls.push("release sealed fence") }
+      },
       stopTransient: step("stop exact transient"),
       migrate: step("migrate private state"),
       startPersistent: step("start persistent"),
@@ -32,8 +36,8 @@ test("normal setup makes the local service persistent before exposing a client, 
   await runManagedPersistentSetup(port)
   expect(calls).toEqual([
     "converge transient", "prove linger and manager", "prepare inert service",
-    "fence unpublished client", "release transient convergence", "stop exact transient",
-    "migrate private state", "start persistent", "prove persistent",
+    "fence unpublished client", "release transient convergence", "seal legacy gate", "stop exact transient",
+    "migrate private state", "start persistent", "release sealed fence", "prove persistent",
   ])
 })
 
@@ -48,7 +52,7 @@ test("a post-stop failure restores the exact transient service before reporting 
   const { calls, fail, port } = harness()
   fail.add("start persistent")
   await expect(runManagedPersistentSetup(port)).rejects.toThrow("start persistent refused")
-  expect(calls.slice(-3)).toEqual(["migrate private state", "start persistent", "restore exact transient"])
+  expect(calls.slice(-4)).toEqual(["migrate private state", "start persistent", "release sealed fence", "restore exact transient"])
 })
 
 test("a failed restore is reported alongside the failed persistent activation", async () => {
@@ -62,7 +66,15 @@ test("an ambiguous stop answer also restores the transient service", async () =>
   const { calls, fail, port } = harness()
   fail.add("stop exact transient")
   await expect(runManagedPersistentSetup(port)).rejects.toThrow("stop exact transient refused")
-  expect(calls.slice(-2)).toEqual(["stop exact transient", "restore exact transient"])
+  expect(calls.slice(-3)).toEqual(["stop exact transient", "release sealed fence", "restore exact transient"])
+})
+
+test("a refused seal stops nothing and restores the transient service it left standing", async () => {
+  const { calls, fail, port } = harness()
+  fail.add("seal legacy gate")
+  await expect(runManagedPersistentSetup(port)).rejects.toThrow("seal legacy gate refused")
+  expect(calls.slice(-2)).toEqual(["seal legacy gate", "restore exact transient"])
+  expect(calls).not.toContain("stop exact transient")
 })
 
 test("a failed transient convergence never releases an admission it did not acquire", async () => {

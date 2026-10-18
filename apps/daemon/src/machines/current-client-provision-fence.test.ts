@@ -24,11 +24,14 @@ const authorityProbe = remoteStateAuthorityProbeCommand({
   persistentStateDirectory: service.daemon.stateDirectory,
 })
 
+const sealNothing = { sealStandingLegacyGate: async () => {} }
+
 test("fresh and legacy clients retain the existing provision path without mutation", async () => {
   for (const observed of ["fresh-v1\n", "legacy-v1\n"] as const) {
     const calls: string[][] = []
     const result = await prepareCurrentClientProvisionFence({
       ...input,
+      sealStandingLegacyGate: async () => { calls.push(["seal standing legacy gate"]) },
       runRemote: async (argv) => {
         calls.push([...argv])
         return answer(0, observed)
@@ -40,10 +43,14 @@ test("fresh and legacy clients retain the existing provision path without mutati
   }
 })
 
-test("persistent authority reconstructs the runtime fence before returning", async () => {
+test("persistent authority seals a standing legacy gate, then reconstructs the runtime fence before returning", async () => {
   const calls: string[][] = []
   const result = await prepareCurrentClientProvisionFence({
     ...input,
+    sealStandingLegacyGate: async (sealing) => {
+      expect(sealing).toEqual(service)
+      calls.push(["seal standing legacy gate"])
+    },
     runRemote: async (argv) => {
       calls.push([...argv])
       if (calls.length === 1) return answer(0, "persistent-v1\n")
@@ -55,8 +62,23 @@ test("persistent authority reconstructs the runtime fence before returning", asy
   expect(calls).toEqual([
     [...authorityProbe],
     [...service.service.runtimePreparation],
+    ["seal standing legacy gate"],
     [...service.service.legacyFencePreparation],
   ])
+})
+
+test("a refused seal of the standing legacy gate crosses the seam unchanged and reconstructs nothing", async () => {
+  const calls: string[][] = []
+  const refusal = new Error("the seal was refused")
+  await expect(prepareCurrentClientProvisionFence({
+    ...input,
+    sealStandingLegacyGate: async () => { throw refusal },
+    runRemote: async (argv) => {
+      calls.push([...argv])
+      return calls.length === 1 ? answer(0, "persistent-v1\n") : answer(0)
+    },
+  })).rejects.toBe(refusal)
+  expect(calls).toEqual([[...authorityProbe], [...service.service.runtimePreparation]])
 })
 
 test("conflict and failed preparation stop before later mutation", async () => {
@@ -64,6 +86,7 @@ test("conflict and failed preparation stop before later mutation", async () => {
   await expect(
     prepareCurrentClientProvisionFence({
       ...input,
+      ...sealNothing,
       runRemote: async (argv) => {
         conflictCalls.push([...argv])
         return answer(1)
@@ -76,6 +99,7 @@ test("conflict and failed preparation stop before later mutation", async () => {
   await expect(
     prepareCurrentClientProvisionFence({
       ...input,
+      ...sealNothing,
       runRemote: async (argv) => {
         preparationCalls.push([...argv])
         return preparationCalls.length === 1
@@ -96,6 +120,7 @@ test("transport cancellation crosses the authority seam unchanged", async () => 
   await expect(
     prepareCurrentClientProvisionFence({
       ...input,
+      ...sealNothing,
       runRemote: async () => {
         throw cancellation
       },

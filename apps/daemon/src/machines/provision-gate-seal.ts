@@ -1,4 +1,5 @@
 
+import type { ProvisionLockIdentity } from "./provision-lock-command"
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
 
 export const PROVISION_GATE_SEAL_V1 =
@@ -728,3 +729,20 @@ lock_seal_is_exact
 [ "$(observe)" = sealed-v1 ]
 printf 'clean-v1\n'
 `
+
+const fenceWords = (fence: ProvisionLockIdentity): readonly string[] =>
+  [fence.root, fence.lockPath, fence.gatePath, fence.uid, fence.token]
+
+export const legacyFenceObservationCommand = (fence: ProvisionLockIdentity): readonly string[] =>
+  ["sh", "-c", OBSERVE_LEGACY_PROVISION_FENCE, "tend-legacy-fence-observe", ...fenceWords(fence)]
+
+export const legacyGateSealCommand = (fence: ProvisionLockIdentity, persistentGatePath: string): readonly string[] =>
+  ["sh", "-c", SEAL_LEGACY_PROVISION_GATE, "tend-legacy-gate-seal", ...fenceWords(fence), HOLD_TRANSACTION_LOCK, "/proc", persistentGatePath]
+
+export const legacyFenceForwardCompletionCommand = (fence: ProvisionLockIdentity, persistentGatePath: string): readonly string[] => [
+  "sh", "-c", 'exec 9<"$1" 8<"$2"; shift 2; exec "$@"', "tend-legacy-fence-forward", fence.gatePath, persistentGatePath,
+  "sh", "-c", FORWARD_COMPLETE_LEGACY_PROVISION_FENCE, "tend-legacy-fence-forward-complete", ...fenceWords(fence), persistentGatePath,
+]
+
+export const retiredLegacyFenceCleanupCommand = (fence: ProvisionLockIdentity): readonly string[] =>
+  ["sh", "-c", CLEAN_RETIRED_LEGACY_PROVISION_FENCE, "tend-legacy-fence-clean", ...fenceWords(fence), "/proc"]

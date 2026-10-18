@@ -30,6 +30,7 @@ export const prepareCurrentClientProvisionFence = async (input: {
   readonly runRemote: (
     argv: readonly string[],
   ) => Promise<SshCommandResult>
+  readonly sealStandingLegacyGate: (service: RemoteUserServicePlan) => Promise<void>
 }): Promise<CurrentClientProvisionFence> => {
   let service: RemoteUserServicePlan
   try {
@@ -56,6 +57,7 @@ export const prepareCurrentClientProvisionFence = async (input: {
     if (prepared.exitCode !== 0) {
       throw new CurrentClientProvisionFenceFailure()
     }
+    await input.sealStandingLegacyGate(service)
     const reconstructed = await input.runRemote(
       service.service.legacyFencePreparation,
     )
