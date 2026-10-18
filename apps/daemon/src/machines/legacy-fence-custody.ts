@@ -112,9 +112,12 @@ export const sealLegacyGate = async (input: {
   }
 }
 
-/** Releases the legacy holder of a sealed cutover lease: an empty gate
- * takes the ordinary release, anything else stops the exact holder and then
- * cleans the retired fence. */
+const SEALED: ReadonlySet<LegacyFenceObservation | undefined> = new Set(["sealed-v1", "anchored-v1", "lock-sealed-v1"])
+
+/** Releases the legacy holder of a sealed cutover lease. A gate the seal
+ * never reached takes the ordinary release; a sealed one stops the exact
+ * holder and then cleans the retired fence. The observation goes through the
+ * caller's custody channel, so a shutdown cannot strand the holder. */
 export const releaseLegacyHolder = async (input: {
   readonly fence: ProvisionLockIdentity
   readonly execute: RunRemote
@@ -125,7 +128,8 @@ export const releaseLegacyHolder = async (input: {
   readonly cleanupIntervalMs: number
   readonly refused: (detail: Error) => unknown
 }): Promise<void> => {
-  if (await observeLegacyFence(input.execute, input.fence) === "legacy-v1") return input.releaseUnsealed()
+  const standing = await observeLegacyFence(input.execute, input.fence).catch(() => undefined)
+  if (!SEALED.has(standing)) return input.releaseUnsealed()
   const failures: unknown[] = []
   try {
     await input.stopHolder()

@@ -788,6 +788,35 @@ test("a crashed seal's temporaries beside the empty gate are abandoned before th
   expect(authority()).toBe("persistent")
 })
 
+test("a seal refused before its anchor releases the legacy holder the ordinary way, never through the sealed cleanup", async () => {
+  const { fake, provisioner } = freshManagedFixture()
+  fake.refuseSealBeforeAnchor()
+  const refused = await provisioner.deploy().catch((error: unknown) => error)
+  expect(refused).toBeInstanceOf(MachineUnavailable)
+  expect(fake.legacyFence()).toBe("prepared")
+  expect(named(fake, "tend-legacy-fence-clean")).toBe(-1)
+  expect(String(failureDetail(refused))).not.toContain("remains fenced")
+  expect(fake.held()).toEqual([])
+})
+
+test("a shutdown during the sealed cutover still releases the legacy holder through the retired-fence cleanup", async () => {
+  const { fake } = freshManagedFixture()
+  let stopping: Promise<void> | undefined
+  const connection: SshConnection = {
+    ...fake.connection,
+    runRemote: (argv, runOptions) => {
+      if (stopping === undefined && transactionCommandArgv(argv).includes("--tend-remote-state-migration-v1")) stopping = provisioner.stop()
+      return fake.connection.runRemote(argv, runOptions)
+    },
+  }
+  const provisioner = createRemoteDaemonProvisioner({ ...options(connection, async () => defaultRuntime), managedFresh: true })
+  await expect(provisioner.deploy()).rejects.toBeDefined()
+  await stopping
+  expect(stopping).toBeDefined()
+  expect(fake.held()).toEqual([])
+  expect(fake.legacyFence()).toBe("sealed")
+})
+
 test("a rejected inert candidate never stops the healthy transient or publishes a client", async () => {
   const { fake, provisioner, transientStarted, authority } = freshManagedFixture("candidate")
   await expect(provisioner.deploy()).rejects.toThrow(/persistent candidate/)

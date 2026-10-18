@@ -20,8 +20,6 @@ import {
   PROVISION_GATE_SEAL_V1,
   PROVISION_LOCK_SEAL_V1,
   RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE,
-  retiredLegacyFenceCleanupCommand,
-  SEAL_LEGACY_PROVISION_GATE,
 } from "./provision-gate-seal"
 import {
   type ProvisionLockIdentity,
@@ -31,6 +29,8 @@ import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
 import { runTransactionCommand } from "./provision-lock-runner"
 import { type ProvisionLockLease, withProvisionLockLease } from "./provision-lock-lease"
 import { runCutoverTransactionCommand } from "./provision-transition-runner"
+import { releaseLegacyHolder, sealLegacyGate } from "./legacy-fence-custody"
+import { createSshProcessRetirer } from "./machine-ssh"
 import {
   expectRetiredFence,
   expectedUid,
@@ -177,20 +177,7 @@ test.skipIf(process.platform !== "linux")(
         runnerScript: runCutoverTransactionCommand,
         lostError: () => new Error("cutover holder lost"),
         operation: async (lease) => {
-          const sealed = await lease.runRemote([
-            "sh",
-            "-c",
-            SEAL_LEGACY_PROVISION_GATE,
-            "tend-test-seal-through-cutover-lease",
-            fixture.legacy.root,
-            fixture.legacy.lock,
-            fixture.legacy.gate,
-            fixture.legacy.uid,
-            fixture.legacy.token,
-            HOLD_TRANSACTION_LOCK,
-            "/proc",
-            fixture.persistent.gatePath,
-          ])
+          const sealed = await lease.runRemote(legacyGateSealCommand(legacyIdentity(fixture), fixture.persistent.gatePath))
           expect(sealed).toEqual({ exitCode: 0, stdout: "sealed-v1\n", stderr: "" })
           await expectRetiredFence(fixture.legacy, fixture.legacyHolder, originalGate)
 
@@ -218,6 +205,7 @@ describe.skipIf(process.platform !== "linux")("the managed cutover's sealed leas
     "sh", "-c", RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE, "tend-user-service-retired-fence",
     fence.root, fence.lock, fence.gate, fence.uid,
   ])
+  const releasedUnsealed: Holder[] = []
   const sealedLease = (fixture: CutoverFixture, work: (lease: ProvisionLockLease) => Promise<void>) =>
     withProvisionLockLease({
       targets: [
@@ -225,11 +213,23 @@ describe.skipIf(process.platform !== "linux")("the managed cutover's sealed leas
           identity: legacyIdentity(fixture),
           acquire: async () => ({
             exited: fixture.legacyHolder.exited,
-            release: async () => {
-              expect(await releaseHolder(fixture.legacyHolder)).toBe(0)
-              expect(await executeLocal(retiredLegacyFenceCleanupCommand(legacyIdentity(fixture))))
-                .toEqual({ exitCode: 0, stdout: "clean-v1\n", stderr: "" })
-            },
+            release: () => releaseLegacyHolder({
+              fence: legacyIdentity(fixture),
+              execute: executeLocal,
+              releaseUnsealed: async () => {
+                releasedUnsealed.push(fixture.legacyHolder)
+                expect(await releaseHolder(fixture.legacyHolder)).toBe(0)
+              },
+              stopHolder: () => createSshProcessRetirer()({
+                exited: fixture.legacyHolder.exited,
+                releaseStdin: () => { fixture.legacyHolder.stdin.end() },
+                kill: signal => fixture.legacyHolder.kill(signal),
+              }),
+              sleep: Bun.sleep,
+              cleanupPolls: 50,
+              cleanupIntervalMs: 20,
+              refused: detail => detail,
+            }),
           }),
         },
         {
@@ -245,8 +245,14 @@ describe.skipIf(process.platform !== "linux")("the managed cutover's sealed leas
       runnerScript: runCutoverTransactionCommand,
       lostError: () => new Error("cutover holder lost"),
       operation: async (lease) => {
-        expect(await lease.runRemote(legacyGateSealCommand(legacyIdentity(fixture), fixture.persistent.gatePath)))
-          .toEqual({ exitCode: 0, stdout: "sealed-v1\n", stderr: "" })
+        await sealLegacyGate({
+          fence: legacyIdentity(fixture),
+          persistentGatePath: fixture.persistent.gatePath,
+          sealThroughLease: argv => lease.runRemote(argv),
+          execute: executeLocal,
+          isCancellation: () => false,
+          refused: detail => detail,
+        })
         await work(lease)
       },
     })
@@ -311,6 +317,32 @@ describe.skipIf(process.platform !== "linux")("the managed cutover's sealed leas
       expect(await Bun.file(retried).exists()).toBe(true)
       expect(await readdir(fixture.persistent.root)).toEqual(["provision.gate"])
       await expectCleanPair(fixture.legacy)
+    } finally {
+      await disposeFixture(fixture)
+    }
+  })
+
+  test("another token's leftovers refuse the seal by name, leave the gate empty, and release the holder the ordinary way", async () => {
+    const fixture = await cutoverFixture()
+    const other = legacyFence(fixture.legacy.root, "9".repeat(32))
+    try {
+      await writeFile(other.gateIncoming, PROVISION_GATE_SEAL_V1, { mode: 0o600 })
+      await writeFile(other.lockIncoming, PROVISION_LOCK_SEAL_V1, { mode: 0o600 })
+      releasedUnsealed.splice(0)
+
+      const refused = await sealedLease(fixture, async () => {}).catch((error: unknown) => error)
+      expect(refused).toBeInstanceOf(Error)
+      const message = (refused as Error).message
+      expect(message).toContain(fixture.legacy.root)
+      expect(message).toContain(`provision.gate.sealed-v1.incoming-${other.token}`)
+      expect(message).toContain(`provision.lock.sealed-v1.incoming-${other.token}`)
+      expect(releasedUnsealed).toEqual([fixture.legacyHolder])
+      expect(await Bun.file(fixture.legacy.gate).text()).toBe("")
+      expect((await readdir(fixture.legacy.root)).sort()).toEqual([
+        "provision.gate",
+        `provision.gate.sealed-v1.incoming-${other.token}`,
+        `provision.lock.sealed-v1.incoming-${other.token}`,
+      ])
     } finally {
       await disposeFixture(fixture)
     }

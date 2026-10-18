@@ -1990,7 +1990,7 @@ export const createRemoteDaemonProvisioner = (options: {
   ): Promise<void> =>
     releaseSealingLegacyHolder({
       fence: lockIdentity(legacy, remoteUid, token),
-      execute: directRunRemote,
+      execute: custodyRunRemote,
       releaseUnsealed: () => releaseTransactionLock(legacy, remoteUid, token, holder),
       stopHolder: () => stopHolder(holder),
       sleep,
