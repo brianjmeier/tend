@@ -271,7 +271,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			restore: (tend, session) => delegation.restore(tend, session),
 		},
 		actions: titled(PRS_TITLES, PRS_EFFECTS, lead.policed({
-			...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation),
+			...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation, { now, pause: sleep }),
 			fix: {
 				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",
 				input: wordsInput, access: "all",

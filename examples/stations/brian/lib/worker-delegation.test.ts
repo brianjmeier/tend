@@ -997,14 +997,14 @@ test("a provisioning Worker's wait and logs answer JSON, carrying a launch failu
   expect(logged.status).toBe("pending")
   expect(logged).not.toHaveProperty("failure")
   expect(JSON.parse(JSON.stringify(logged)).failure).toBeUndefined()
-  const waited = await clean.delegation.wait(tend, ctx, { workerId: "p", timeoutMs: 0 }, { kind: "user" })
+  const waited = await clean.delegation.wait(tend, ctx, { workerId: "p", timeoutMs: 0 }, { kind: "user" }, waitTiming().timing)
   expect(waited.status).toBe("pending")
   expect(waited).not.toHaveProperty("failure")
 
   const failed = recoveryOf([pendingChild("f", "sess-a", "a", { launchFailure: { at: "2026-10-09T00:00:00.000Z", message: "clone failed" } })])
   const failLog = await failed.delegation.logs(tend, ctx, { workerId: "f", limit: 10 }, { kind: "user" })
   expect(failLog).toMatchObject({ status: "pending", failure: { message: "clone failed" } })
-  const failWait = await failed.delegation.wait(tend, ctx, { workerId: "f", timeoutMs: 0 }, { kind: "user" })
+  const failWait = await failed.delegation.wait(tend, ctx, { workerId: "f", timeoutMs: 0 }, { kind: "user" }, waitTiming().timing)
   expect(failWait).toMatchObject({ status: "failed", failure: { message: "clone failed" } })
 })
 
@@ -1012,9 +1012,51 @@ test("a wait asks for at most 45 seconds, so it answers inside an agent's 60-sec
   const tend = { sessions: {} } as unknown as WorkerTend
   const ctx = { sessions: [] } as never
   const { delegation } = recoveryOf([pendingChild("p", "sess-a", "a")])
-  await expect(delegation.wait(tend, ctx, { workerId: "p", timeoutMs: 60000 }, { kind: "user" }))
+  await expect(delegation.wait(tend, ctx, { workerId: "p", timeoutMs: 60000 }, { kind: "user" }, waitTiming().timing))
     .rejects.toThrow("Wait timeout must be between 0 and 45000 milliseconds; wait again for longer.")
-  expect((await delegation.wait(tend, ctx, { workerId: "p", timeoutMs: 45000 }, { kind: "user" })).status).toBe("pending")
+  expect((await delegation.wait(tend, ctx, { workerId: "p", timeoutMs: 45000 }, { kind: "user" }, waitTiming().timing)).status).toBe("pending")
+})
+
+const waitTiming = () => {
+  let at = 0
+  const pauses: number[] = []
+  return { pauses, timing: { now: () => at, pause: async (ms: number) => { pauses.push(ms); at += ms } } }
+}
+
+test("a wait whose machine was briefly out of reach waits again for the time it has left", async () => {
+  const { delegation } = recoveryOf([worker("r", "sess-r")])
+  const ctx = { sessions: [glance("sess-r")] } as never
+  const transcript = { current: { items: [], status: "running", revision: 1, epoch: 1 } }
+  const asked: number[] = []
+  const tend = { sessions: {
+    transcript: async () => transcript.current,
+    await: async ({ timeoutMs }: { timeoutMs: number }) => {
+      asked.push(timeoutMs)
+      if (asked.length === 1) throw new Error('The machine "brian@dev.internal" is unreachable.')
+      transcript.current = { items: [], status: "idle", revision: 2, epoch: 1 }
+      return { kind: "session", state: "resting" }
+    },
+  } } as unknown as WorkerTend
+  const { pauses, timing } = waitTiming()
+  const waited = await delegation.wait(tend, ctx, { workerId: "r", timeoutMs: 30000 }, { kind: "user" }, timing)
+  expect(waited.status).toBe("returned")
+  expect(pauses).toEqual([1000])
+  expect(asked).toEqual([30000, 29000])
+})
+
+test("a wait whose machine stays out of reach answers unavailable once its time is spent, without spinning", async () => {
+  const { delegation } = recoveryOf([worker("r", "sess-r")])
+  const ctx = { sessions: [glance("sess-r")] } as never
+  let asked = 0
+  const tend = { sessions: {
+    transcript: async () => ({ items: [], status: "running", revision: 1, epoch: 1 }),
+    await: async () => { asked++; throw new Error('The machine "brian@dev.internal" is unreachable.') },
+  } } as unknown as WorkerTend
+  const { pauses, timing } = waitTiming()
+  const waited = await delegation.wait(tend, ctx, { workerId: "r", timeoutMs: 3000 }, { kind: "user" }, timing)
+  expect(waited).toMatchObject({ status: "unavailable", retryable: true })
+  expect(asked).toBe(3)
+  expect(pauses).toEqual([1000, 1000])
 })
 
 test("logs carries a result only once the lane has settled", async () => {

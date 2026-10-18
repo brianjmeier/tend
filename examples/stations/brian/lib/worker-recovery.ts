@@ -12,6 +12,13 @@ import type { WorkerSession, WorkerStation, WorkerTend } from "./worker-tend";
 const hasSettled = (snapshot: Pick<WorkerTranscript, "status">): boolean =>
 	snapshot.status === "idle" || snapshot.status === "exited";
 
+export type WaitTiming = {
+	readonly now: () => number;
+	readonly pause: (ms: number, signal: AbortSignal | undefined) => Promise<void>;
+};
+
+const WAIT_AGAIN_MS = 1_000;
+
 type LogWindow = { version: string; limit: number; start: number; end: number };
 
 const logWindowOf = (
@@ -255,11 +262,30 @@ export const createWorkerRecovery = ({
 		};
 	};
 
+	const awaitResting = async (
+		sessionAwait: NonNullable<WorkerTend["sessions"]["await"]>,
+		id: string,
+		timeoutMs: number,
+		timing: WaitTiming,
+	): Promise<void> => {
+		const deadline = timing.now() + timeoutMs;
+		for (;;) {
+			try {
+				await sessionAwait({ session: { id, until: "resting" }, timeoutMs: deadline - timing.now() });
+				return;
+			} catch (error) {
+				if (deadline - timing.now() <= WAIT_AGAIN_MS) throw error;
+			}
+			await timing.pause(WAIT_AGAIN_MS, undefined);
+		}
+	};
+
 	const wait = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
 		input: { workerId: string; timeoutMs?: number },
 		caller: Extract<WorkerOrigin, { kind: "user" | "session" }>,
+		timing: WaitTiming,
 	) => {
 		const entry = await ownedWorker(ctx, input.workerId, caller);
 		const timeoutMs = input.timeoutMs ?? 30000;
@@ -283,10 +309,7 @@ export const createWorkerRecovery = ({
 						message:
 							"Use actions.workers.inspect for a snapshot; completion is delivered to supervisor mail.",
 					};
-				await tend.sessions.await({
-					session: { id: entry.sessionId, until: "resting" },
-					timeoutMs,
-				});
+				await awaitResting(tend.sessions.await, entry.sessionId, timeoutMs, timing);
 				snapshot = await tend.sessions.transcript({ id: entry.sessionId });
 			}
 			const stopped = hasSettled(snapshot);

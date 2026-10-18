@@ -65,4 +65,15 @@ describe("findOrCreateSession", () => {
 			expect(asked).toEqual(["await sess-a", "restore sess-a", "create sess-new-1"])
 		})
 	})
+
+	test("a board check its machine could not answer refuses the start, so the next turn asks again and nothing is restored or replaced", async () => {
+		const asked: string[] = []
+		const sessions = {
+			await: async () => { asked.push("await sess-a"); throw new Error('The machine "brian@dev.internal" is unreachable.') },
+			restore: async (id: string) => { asked.push(`restore ${id}`) },
+		}
+		const create = async () => { asked.push("create"); return { id: "sess-new-1" } }
+		await expect(findOrCreateSession(sessions, "sess-a", create)).rejects.toThrow("is unreachable")
+		expect(asked).toEqual(["await sess-a"])
+	})
 })

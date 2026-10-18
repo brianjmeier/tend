@@ -723,7 +723,7 @@ export const createWorkersStation = (
 				},
 			},
 			...shelf.actions,
-			...recoveryActions<WorkerRegion, WorkerCard>(workerController),
+			...recoveryActions<WorkerRegion, WorkerCard>(workerController, { now, pause: sleep }),
 			archive: {
 				description:
 					"Archive Workers by list. Each item names one Worker and reach: worker for only that row, tree for that Worker plus every sub-Worker below it, including frontline Workers in the tree. The action checks each Worker, marks accepted Workers as leaving, redraws once, and clone cleanup continues in the background after restarts. Kept clones and failures appear on the board with retry.",

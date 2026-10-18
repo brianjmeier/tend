@@ -3,6 +3,7 @@ import type { ActionSection, InferActionInput } from "tend";
 import { originOf } from "./caller";
 import { inspectInput, modelsInput, stopTreeInput, workerIdInput } from "./delegation-inputs";
 import type { WorkerCard, WorkerDelegation } from "./worker-delegation";
+import type { WaitTiming } from "./worker-recovery";
 
 const asksForBrief = (input: InferActionInput<typeof inspectInput>): boolean =>
 	input.workerId === undefined &&
@@ -10,7 +11,7 @@ const asksForBrief = (input: InferActionInput<typeof inspectInput>): boolean =>
 	input.sessionId === undefined &&
 	input.self !== true;
 
-export const recoveryActions = <Region, Card extends WorkerCard>(workerController: WorkerDelegation): Record<string, ActionSection<Region, Card>> => ({
+export const recoveryActions = <Region, Card extends WorkerCard>(workerController: WorkerDelegation, timing: WaitTiming): Record<string, ActionSection<Region, Card>> => ({
 	inspect: {
 		description:
 			"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, mail, and retry lineage — for one workerId, slot or sessionId. With {} it answers the roster in brief instead, and with root that tree in brief: each Worker not archived as workerId, title, state, supervisor and lastChangedAt, and how many are archived. self: true answers your own record, and its supervisor is who you report to.",
@@ -51,7 +52,7 @@ export const recoveryActions = <Region, Card extends WorkerCard>(workerControlle
 		description:
 			"Wait up to 45 seconds (timeoutMs at most 45000) for your direct child's rest and return its terminal diagnostics. Typed unavailable/unsupported results include recovery guidance; do not repeat unavailable calls.",
 		input: { ...workerIdInput, timeoutMs: { type: "number", optional: true } },
-		run: (tend, input, ctx) => workerController.wait(tend, ctx, input, originOf(ctx.caller)),
+		run: (tend, input, ctx) => workerController.wait(tend, ctx, input, originOf(ctx.caller), timing),
 	},
 	retry: {
 		description:

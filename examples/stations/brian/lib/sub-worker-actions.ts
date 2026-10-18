@@ -4,12 +4,13 @@ import { originOf } from "./caller";
 import { opt } from "./decode";
 import { delegateInput, workspaceChoice } from "./delegation-inputs";
 import { recoveryActions } from "./recovery-actions";
+import type { WaitTiming } from "./worker-recovery";
 import type { WorkerCard, WorkerDelegation } from "./worker-delegation";
 import type { WorkflowProfile } from "./workflow-profile";
 
-export const subWorkerActions = <Region, Card extends WorkerCard>(profile: WorkflowProfile, delegation: WorkerDelegation): Record<string, ActionSection<Region, Card>> => {
+export const subWorkerActions = <Region, Card extends WorkerCard>(profile: WorkflowProfile, delegation: WorkerDelegation, timing: WaitTiming): Record<string, ActionSection<Region, Card>> => {
 	const { role: _role, node: _node, handoff: _handoff, link: _link, interactive: _interactive, ...input } = delegateInput(profile);
-	const { stopTree: _stopTree, models, ...recovery } = recoveryActions<Region, Card>(delegation);
+	const { stopTree: _stopTree, models, ...recovery } = recoveryActions<Region, Card>(delegation, timing);
 	return {
 		delegate: {
 			description:
