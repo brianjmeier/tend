@@ -817,6 +817,32 @@ test("a shutdown during the sealed cutover still releases the legacy holder thro
   expect(fake.legacyFence()).toBe("sealed")
 })
 
+const persistentFenceStandings: ReadonlyArray<readonly [string, (fake: ReturnType<typeof fakeConnection>) => void]> = [
+  ["a clean sealed pair", () => {}],
+  ["a legacy fence observation that fails", fake => fake.failObservation()],
+  ["another token's leftovers whose owner may still run", fake => fake.standLeftovers(postSealLeftovers(true))],
+  ["another token's abandoned leftovers", fake => fake.standLeftovers(postSealLeftovers(false))],
+]
+for (const [label, stand] of persistentFenceStandings) {
+  test(`a healthy persistent machine with ${label} is deployed after a restart and reconnected with no holder, seal or stop`, async () => {
+    const { fake, provisioner } = freshManagedFixture()
+    await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+    stand(fake)
+    fake.calls.splice(0)
+
+    const afterRestart = createRemoteDaemonProvisioner({ ...options(fake.connection, async () => defaultRuntime), managedFresh: true })
+    await expect(afterRestart.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+    await expect(afterRestart.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+
+    expect(fake.forwards.length).toBeGreaterThanOrEqual(3)
+    expect(named(fake, "tend-legacy-fence-observe")).toBeGreaterThanOrEqual(0)
+    for (const name of ["tend-lock-holder", "tend-legacy-gate-seal", "tend-legacy-fence-recover", "tend-maintenance-stop-legacy"]) {
+      expect(named(fake, name)).toBe(-1)
+    }
+    expect(fake.calls.some(call => call.argv.includes("systemctl") && call.argv.includes("stop"))).toBe(false)
+  })
+}
+
 test("a rejected inert candidate never stops the healthy transient or publishes a client", async () => {
   const { fake, provisioner, transientStarted, authority } = freshManagedFixture("candidate")
   await expect(provisioner.deploy()).rejects.toThrow(/persistent candidate/)
