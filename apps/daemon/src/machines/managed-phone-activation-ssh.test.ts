@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createPhoneGateway, gatewayDocumentAt } from "../phone/phone-gateway"
+import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
 import { deriveArtifactGeneration, type LinuxArtifactDescriptor } from "./artifact-generation"
 import { openMachineEndpointLedger, recordedRouteOf } from "./machine-endpoint-ledger"
 import { machinePhoneCatalog } from "./machine-phone-catalog"
@@ -39,8 +40,11 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
   globalThis.fetch = (async (...arguments_) => { relayEnrollmentRequests += 1; return originalFetch(...arguments_) }) as typeof fetch
   const runtime = createDaemonRuntime()
   const homeFile = gatewayDocumentAt(stateDirectory)
-  await homeFile.save({ enabled: true, port: 7420, devices: [], grantRevision: 0,
-    home: { id: installationId } })
+  const phone = { id: "phone", name: "Phone", pairedAt: "2026-09-24T00:00:00.000Z",
+    credential: { kind: "publicKey" as const, jwk: { kty: "EC", crv: "P-256",
+      x: "f83OJ3D2xF4rHf4f4xQx8anQ2hQZrSG7Vg1wA1pM4uE", y: "x_FEzRu9KQ4Tqj6lCfYFNqcQEFXqQ-PeYnDYdx5KkqA" } } }
+  await homeFile.save({ enabled: true, port: 7420, devices: [phone], grantRevision: 0,
+    home: { id: installationId }, relayKey: await mintRelayKey(crypto.subtle) })
   const home = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: runtime.scope("services"), placement: "relay-only", document: homeFile })
   const transitionGate = createManagedPhoneTransitionGate({ scope: runtime.scope("services") })
   const service = createRemoteUserServicePlan({ remoteUid: String(process.getuid!()), remoteHome: "/home/brian", machineId })
@@ -165,6 +169,8 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
       return entry === undefined ? "" : entry.contents
     },
     relayEnrollmentRequests: () => relayEnrollmentRequests,
+    phoneChecksIn: () => home.touch(phone.id, "away"),
+    phoneIsRevoked: () => home.revoke(phone.id),
     mintedRoute: () => routeId,
     allowNormalBinding: () => { failNormalBinding = false },
     setPartialPhoneFiles: () => { phoneFiles = true },
@@ -422,5 +428,36 @@ test("an unacknowledged grant revision publishes no phone marker or route", asyn
     expect(world.calls).not.toContain("publish marker")
     expect(world.calls).not.toContain("publish credential")
     expect(world.calls).not.toContain("mint endpoint key")
+  } finally { await world.cleanup() }
+})
+
+test("a phone checking in while the machine deploys does not refuse its activation, and the projection carries no activity", async () => {
+  const world = await harness()
+  try {
+    const provePersistent = world.input.operations.provePersistent
+    let checkedIn = false
+    const normal = await activateManagedPhoneOverSsh({ ...world.input, operations: { ...world.input.operations,
+      provePersistent: async () => {
+        if (!checkedIn) { checkedIn = true; await world.phoneChecksIn() }
+        return provePersistent()
+      } } })
+    expect(checkedIn).toBe(true)
+    expect((await gatewayDocumentAt(world.input.stateDirectory).load()).devices[0]!.lastSeenVia).toBe("away")
+    expect(normal.daemonInstanceId).toBe("normal-daemon")
+    expect(world.publishedFor("managed-phone-activation-v1.intent")).not.toContain("lastSeen")
+  } finally { await world.cleanup() }
+})
+
+test("a phone unpaired while the machine deploys still refuses its activation", async () => {
+  const world = await harness()
+  try {
+    const provePersistent = world.input.operations.provePersistent
+    let revoked = false
+    await expect(activateManagedPhoneOverSsh({ ...world.input, operations: { ...world.input.operations,
+      provePersistent: async () => {
+        if (!revoked) { revoked = true; await world.phoneIsRevoked() }
+        return provePersistent()
+      } } })).rejects.toThrow(/phone grants changed/i)
+    expect(world.calls).not.toContain("publish marker")
   } finally { await world.cleanup() }
 })

@@ -1650,6 +1650,34 @@ test("a grant lease waits for an admitted pair and refuses the now-stale snapsho
   await gateway.stop()
 })
 
+test("a last-seen write after the grant snapshot leaves the lease open, while a grant, revision or seal change still closes it", async () => {
+  const phone = { id: "phone", name: "Phone", pairedAt: "2026-09-24T00:00:00.000Z",
+    credential: { kind: "publicKey" as const, jwk: TEST_JWK } }
+  let saved: GatewayDocument = { enabled: true, port: 7420, devices: [phone], grantRevision: 1,
+    home: { id: "b".repeat(26) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
+  const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only",
+    document: { load: async () => saved, save: async next => { saved = next } },
+  })
+  await gateway.open(fakeRoutes())
+  const expected = saved
+  await gateway.touch(phone.id, "away")
+  expect(saved.devices[0]!.lastSeenVia).toBe("away")
+  let published = 0
+  await gateway.withHomeGrantLease(expected, async () => { published += 1 })
+  expect(published).toBe(1)
+
+  const touched = saved
+  saved = { ...touched, seal: await mintSealKey(crypto.subtle) }
+  await expect(gateway.withHomeGrantLease(touched, async () => { published += 1 })).rejects.toThrow(/phone grants changed/i)
+  saved = { ...touched, grantRevision: 2 }
+  await expect(gateway.withHomeGrantLease(touched, async () => { published += 1 })).rejects.toThrow(/phone grants changed/i)
+  saved = touched
+  await gateway.revoke(phone.id)
+  await expect(gateway.withHomeGrantLease(touched, async () => { published += 1 })).rejects.toThrow(/phone grants changed/i)
+  expect(published).toBe(1)
+  await gateway.stop()
+})
+
 test("rekey, disable and last-seen writes wait for the grant lease, and a rejected publication releases it", async () => {
   const old = { id: "old-phone", name: "Old phone", pairedAt: "2026-09-24T00:00:00.000Z",
     credential: { kind: "publicKey" as const, jwk: TEST_JWK } }

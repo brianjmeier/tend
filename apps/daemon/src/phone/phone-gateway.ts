@@ -281,6 +281,14 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
   }
 }
 
+export const deviceGrantOf = ({ id, name, credential, pairedAt }: GatewayDevice): GatewayDevice =>
+  ({ id, name, credential, pairedAt })
+
+export const grantSnapshotOf = (value: GatewayDocument): string => {
+  const decoded = decodeGatewayDocument(value)
+  return encodeGatewayDocument({ ...decoded, devices: decoded.devices.map(deviceGrantOf) })
+}
+
 export const parseGatewayDocument = (text: string): GatewayDocument => {
   let value: unknown
   try {
@@ -645,21 +653,15 @@ export const createPhoneGateway = async (options: {
     durable.update(revise, (next) => { document = next }).then(() => {})
   const persist = (revise: (current: GatewayDocument) => GatewayDocument): Promise<void> =>
     grantWorker.serialize(() => persistWithGrantHeld(revise))
-  /** The decoder gives an identical field order to equivalent documents;
-   * this check includes public grants, their revision, the home identity,
-   * seal, relay choice and enabled bit. Last-seen writes also wait on the
-   * lease, so the adapter's exact projection cannot move under publication. */
-  const grantSnapshot = (value: GatewayDocument): string =>
-    encodeGatewayDocument(decodeGatewayDocument(value))
   const withHomeGrantLease: PhoneGateway["withHomeGrantLease"] = (expected, publish) => {
     if (options.machineRoute !== undefined) return Promise.reject(new Error("A machine is not home phone grant authority."))
     if (!acceptingTransitions) return Promise.reject(new Error("The phone gateway has stopped."))
-    const expectedSnapshot = grantSnapshot(expected)
+    const expectedSnapshot = grantSnapshotOf(expected)
     return grantWorker.serialize(async () => {
       if (leaseAbort.signal.aborted) throw new Error("The phone gateway has stopped.")
       const latest = await options.document.load()
       if (!document.enabled || document.home === undefined ||
-          grantSnapshot(document) !== expectedSnapshot || grantSnapshot(latest) !== expectedSnapshot) {
+          grantSnapshotOf(document) !== expectedSnapshot || grantSnapshotOf(latest) !== expectedSnapshot) {
         throw new Error("The installation phone grants changed during machine activation.")
       }
       const result = await publish(leaseAbort.signal)
