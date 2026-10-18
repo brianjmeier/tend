@@ -13,14 +13,23 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { SEAL_LEGACY_PROVISION_GATE } from "./provision-gate-seal"
+import {
+  legacyFenceForwardCompletionCommand,
+  legacyFenceObservationCommand,
+  legacyGateSealCommand,
+  PROVISION_GATE_SEAL_V1,
+  PROVISION_LOCK_SEAL_V1,
+  RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE,
+  retiredLegacyFenceCleanupCommand,
+  SEAL_LEGACY_PROVISION_GATE,
+} from "./provision-gate-seal"
 import {
   type ProvisionLockIdentity,
   wrapProvisionLockCommands,
 } from "./provision-lock-command"
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
 import { runTransactionCommand } from "./provision-lock-runner"
-import { withProvisionLockLease } from "./provision-lock-lease"
+import { type ProvisionLockLease, withProvisionLockLease } from "./provision-lock-lease"
 import { runCutoverTransactionCommand } from "./provision-transition-runner"
 import {
   expectRetiredFence,
@@ -28,6 +37,7 @@ import {
   type Holder,
   type LegacyFence,
   legacyFence,
+  outcome,
   releaseHolder,
   retireByHand,
   startHolder,
@@ -202,6 +212,132 @@ test.skipIf(process.platform !== "linux")(
     }
   },
 )
+
+describe.skipIf(process.platform !== "linux")("the managed cutover's sealed lease", () => {
+  const reconstruct = (fence: LegacyFence) => Bun.spawnSync([
+    "sh", "-c", RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE, "tend-user-service-retired-fence",
+    fence.root, fence.lock, fence.gate, fence.uid,
+  ])
+  const sealedLease = (fixture: CutoverFixture, work: (lease: ProvisionLockLease) => Promise<void>) =>
+    withProvisionLockLease({
+      targets: [
+        {
+          identity: legacyIdentity(fixture),
+          acquire: async () => ({
+            exited: fixture.legacyHolder.exited,
+            release: async () => {
+              expect(await releaseHolder(fixture.legacyHolder)).toBe(0)
+              expect(await executeLocal(retiredLegacyFenceCleanupCommand(legacyIdentity(fixture))))
+                .toEqual({ exitCode: 0, stdout: "clean-v1\n", stderr: "" })
+            },
+          }),
+        },
+        {
+          identity: fixture.persistent,
+          acquire: async () => ({
+            exited: fixture.persistentHolder.exited,
+            release: async () => { expect(await releaseHolder(fixture.persistentHolder)).toBe(0) },
+          }),
+        },
+      ],
+      execute: executeLocal,
+      holderScript: HOLD_TRANSACTION_LOCK,
+      runnerScript: runCutoverTransactionCommand,
+      lostError: () => new Error("cutover holder lost"),
+      operation: async (lease) => {
+        expect(await lease.runRemote(legacyGateSealCommand(legacyIdentity(fixture), fixture.persistent.gatePath)))
+          .toEqual({ exitCode: 0, stdout: "sealed-v1\n", stderr: "" })
+        await work(lease)
+      },
+    })
+  const expectCleanPair = async (fence: LegacyFence) => {
+    expect((await readdir(fence.root)).sort()).toEqual(["provision.gate", "provision.lock"])
+    expect(await Bun.file(fence.gate).text()).toBe(PROVISION_GATE_SEAL_V1)
+    expect(await Bun.file(fence.lock).text()).toBe(PROVISION_LOCK_SEAL_V1)
+  }
+
+  test("the retired fence refuses a fresh transient's empty gate, and stands on it once the lease seals and cleans it", async () => {
+    const fixture = await cutoverFixture()
+    try {
+      const before = reconstruct(fixture.legacy)
+      expect(before.exitCode).not.toBe(0)
+      expect(await Bun.file(fixture.legacy.gate).text()).toBe("")
+      expect((await stat(fixture.legacy.gate)).nlink).toBe(1)
+
+      await sealedLease(fixture, async () => {})
+
+      await expectCleanPair(fixture.legacy)
+      expect(outcome(reconstruct(fixture.legacy))).toEqual({ exitCode: 0, stdout: "reconstructed-v1\n", stderr: "" })
+      await expectCleanPair(fixture.legacy)
+    } finally {
+      await disposeFixture(fixture)
+    }
+  })
+
+  test("a failure after the seal recovers forward: the pair stands, the old runner stays refused, and a persistent-only retry is admitted", async () => {
+    const fixture = await cutoverFixture()
+    const oldPayload = join(fixture.directory, "old-payload")
+    const retried = join(fixture.directory, "retried-payload")
+    try {
+      await expect(sealedLease(fixture, async () => { throw new Error("the persistent start was refused") }))
+        .rejects.toThrow("the persistent start was refused")
+
+      await expectCleanPair(fixture.legacy)
+      expect(outcome(reconstruct(fixture.legacy))).toEqual({ exitCode: 0, stdout: "reconstructed-v1\n", stderr: "" })
+      expect(admit(fixture, runTransactionCommand, payload(oldPayload)).exitCode).not.toBe(0)
+      expect(await Bun.file(oldPayload).exists()).toBe(false)
+
+      const retryHolder = await startHolder({
+        root: fixture.persistent.root, lock: fixture.persistent.lockPath, gate: fixture.persistent.gatePath,
+        token: "4".repeat(32), uid: fixture.persistent.uid,
+      })
+      try {
+        const answer = await withProvisionLockLease({
+          targets: [{
+            identity: { ...fixture.persistent, token: "4".repeat(32) },
+            acquire: async () => ({ exited: retryHolder.exited, release: async () => { expect(await releaseHolder(retryHolder)).toBe(0) } }),
+          }],
+          execute: executeLocal,
+          holderScript: HOLD_TRANSACTION_LOCK,
+          runnerScript: runTransactionCommand,
+          lostError: () => new Error("retry holder lost"),
+          operation: lease => lease.runRemote(payload(retried)),
+        })
+        expect(answer).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+      } finally {
+        retryHolder.kill()
+        await retryHolder.exited
+      }
+      expect(await Bun.file(retried).exists()).toBe(true)
+      expect(await readdir(fixture.persistent.root)).toEqual(["provision.gate"])
+      await expectCleanPair(fixture.legacy)
+    } finally {
+      await disposeFixture(fixture)
+    }
+  })
+
+  test("a seal whose answer is lost after the lock tombstone is completed forward, never back to the empty gate", async () => {
+    const fixture = await cutoverFixture()
+    try {
+      const fence = fixture.legacy
+      const originalGate = (await stat(fence.gate)).ino
+      await writeFile(fence.gateIncoming, PROVISION_GATE_SEAL_V1, { mode: 0o600 })
+      await writeFile(fence.lockIncoming, PROVISION_LOCK_SEAL_V1, { mode: 0o600 })
+      await link(fence.gate, fence.anchor)
+      await rename(fence.lockIncoming, fence.lock)
+      expect(await executeLocal(legacyFenceObservationCommand(legacyIdentity(fixture))))
+        .toEqual({ exitCode: 0, stdout: "lock-sealed-v1\n", stderr: "" })
+
+      expect(await executeLocal(legacyFenceForwardCompletionCommand(legacyIdentity(fixture), fixture.persistent.gatePath)))
+        .toEqual({ exitCode: 0, stdout: "sealed-v1\n", stderr: "" })
+
+      await expectRetiredFence(fence, fixture.legacyHolder, originalGate)
+      expect(outcome(reconstruct(fence))).toEqual({ exitCode: 0, stdout: "reconstructed-v1\n", stderr: "" })
+    } finally {
+      await disposeFixture(fixture)
+    }
+  })
+})
 
 describe.skipIf(process.platform !== "linux")("after the seal, the cutover runner", () => {
   let fixture: CutoverFixture
