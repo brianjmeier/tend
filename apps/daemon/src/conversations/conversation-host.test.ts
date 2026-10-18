@@ -6,7 +6,7 @@ import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { createSessionBoards, unlinkSessionInDocument } from "../sessions/session-boards"
 import { STATION_CLOSURE } from "../sessions/session-mail"
-import { createMailDelivery, MAIL_READY } from "../sessions/mail-delivery"
+import { createMailDelivery, MAIL_READY, MailPutToRest } from "../sessions/mail-delivery"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { buildProcedures } from "../transport/procedures"
@@ -10510,6 +10510,38 @@ describe("mail held behind a turn is never lost", () => {
     expect(recordOf(writer, id)?.mail?.spoken).toBe(1)
     await host.rest(id, "person")
   })
+  const heldWhileRunning = async (spawnProcess?: NonNullable<Parameters<typeof world>[0]>["spawnProcess"]) => {
+    const { host, writer } = await world(spawnProcess === undefined ? {} : { spawnProcess })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Holder", program: fakeProgram })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the long turn")
+    const { spoken } = await host.deliverMail(id, "held words", "queue", "now")
+    const letGo = spoken.then(() => ({ error: undefined, alive: recordOf(writer, id)?.alive }), (error: unknown) => ({ error, alive: recordOf(writer, id)?.alive }))
+    return { host, id, letGo }
+  }
+
+  test("held mail is let go only once the record says the conversation was put to rest, and says it was put to rest", async () => {
+    const { host, id, letGo } = await heldWhileRunning()
+    await host.rest(id, "person")
+    const { error, alive } = await letGo
+    expect(error).toBeInstanceOf(MailPutToRest)
+    expect(alive).toBe(false)
+  })
+
+  test("held mail is let go only once the record says its program exited, as a failure", async () => {
+    const spawned: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
+    const { letGo } = await heldWhileRunning(input => {
+      const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+      spawned.push(child)
+      return child
+    })
+    spawned[0]!.kill()
+    const { error, alive } = await letGo
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(MailPutToRest)
+    expect(alive).toBe(false)
+  })
+
   test("held mail whose send is refused at the turn's end goes again", async () => {
     let hasRefused = false
     const refusingOnce: AgentProgramSpawn = {

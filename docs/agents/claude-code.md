@@ -322,13 +322,16 @@ switched to another program from its resting history.
 - **A start that fails rests the conversation and says why.** A revive that
   fails after it stood the child up leaves the record resting with its rest
   `failed-start` and the reason, and the board row's line reads *Did not
-  start: …*. Mail tries the start again after 1, 2, 4, 8 and 15 seconds, then
-  stops and waits until someone revives the conversation; a revive that
-  stands clears the reason, and the count clears once the mail is spoken. A
-  program that stands but exits before the mail is spoken counts as a failed
-  try. A failed start mail has not tried
-  yet (after a restart, or after somebody else's revive failed) gets the
-  whole ladder again, from one try.
+  start: …*. Every delivery of mail that fails counts as a try: a revive
+  that fails, a hand-over the program refuses, and held mail let go because
+  its program exited or its turn did not start. Mail tries again after 1, 2,
+  4, 8 and 15 seconds, six tries in all, then stops and waits. The count
+  clears only when mail is spoken, or when the conversation is seen standing
+  with no mail in flight at a newer epoch than its last failed try (a revive
+  from outside mail). A conversation put to rest while it held mail is not a
+  failed try: the mail goes again at once and wakes it. A failed start mail
+  has not tried yet (after a restart, or after somebody else's revive
+  failed) gets the whole ladder again, from one try.
 - **Hooks and SDK MCP servers registered by a host** (`mcp_message`) are not something Tend
   does; the control requests they would raise are refused and printed, as
   above. Settings-file hooks run inside the program as they do in a terminal.

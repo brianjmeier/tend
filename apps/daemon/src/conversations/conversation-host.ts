@@ -5,7 +5,7 @@ import { keptTurn } from "../state/session-files"
 import { callsignOf, takenCallsigns } from "../state/callsign"
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import { advancedInputRevisionOf, requireExpectedRevision } from "../sessions/input-revision"
-import type { HandedMail } from "../sessions/mail-delivery"
+import { MailPutToRest, type HandedMail } from "../sessions/mail-delivery"
 import {
   compactOnTarget,
   modelOfValue,
@@ -1155,7 +1155,9 @@ const boundedStatusRun = (timers: Timers): ProgramStatusRun => async (argv, { en
 
 export type ConversationChild = { readonly sessionId: string; readonly token: string }
 
-type Told = { readonly spoken: () => void; readonly dropped: (why: string) => void }
+type Dropping = { readonly kind: "failed" | "put-to-rest"; readonly why: string }
+
+type Told = { readonly spoken: () => void; readonly dropped: (dropping: Dropping) => void }
 
 const UNTOLD: Told = { spoken: () => {}, dropped: () => {} }
 
@@ -1829,12 +1831,15 @@ export const createConversationHost = (options: {
   ): Promise<void> => {
     if (running.get(entry.sessionId) !== entry) return
     running.delete(entry.sessionId)
-    dropHeld(entry.sessionId, "its agent program exited")
     const endsTurn = entry.state.status === "running"
     entry.state = withExit(entry.state, exit)
     if (endsTurn) entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop, { kind: "exited", code: exit.code }) }
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
-    await writeSummary(entry, NOT_RESTING)
+    try {
+      await writeSummary(entry, NOT_RESTING)
+    } finally {
+      dropHeld(entry.sessionId, { kind: "failed", why: "its agent program exited" })
+    }
   }
 
   const withoutEnvelope = (entry: Running, event: ConversationEvent): ConversationEvent =>
@@ -2428,13 +2433,16 @@ export const createConversationHost = (options: {
   const stopResting = async (id: string, entry: Running, cause: TurnStopper | "idle"): Promise<void> => {
     const isTurnCut = entry.state.status === "running"
     running.delete(id)
-    dropHeld(id, "it was put to rest")
-    entry.stop = { kind: "child", by: cause === "person" ? "person" : "tend" }
-    await writeSummary(entry, AS_RECORDED)
-    await takeChild(entry)
-    entry.state = isTurnCut ? { ...withRest(entry.state), turnEnd: turnEndOf(entry.stop, { kind: "ended" }) } : withRest(entry.state)
-    broadcast(id, { type: "snapshot", state: entry.state })
-    await writeSummary(entry, cause === "idle" ? RELEASED : NOT_RESTING)
+    try {
+      entry.stop = { kind: "child", by: cause === "person" ? "person" : "tend" }
+      await writeSummary(entry, AS_RECORDED)
+      await takeChild(entry)
+      entry.state = isTurnCut ? { ...withRest(entry.state), turnEnd: turnEndOf(entry.stop, { kind: "ended" }) } : withRest(entry.state)
+      broadcast(id, { type: "snapshot", state: entry.state })
+      await writeSummary(entry, cause === "idle" ? RELEASED : NOT_RESTING)
+    } finally {
+      dropHeld(id, { kind: "put-to-rest", why: "it was put to rest" })
+    }
   }
 
   const rest = async (id: string, by: TurnStopper): Promise<void> =>
@@ -3105,11 +3113,11 @@ export const createConversationHost = (options: {
     drainHeld(entry)
   }
 
-  const dropHeld = (id: string, why: string): void => {
+  const dropHeld = (id: string, dropping: Dropping): void => {
     const dropped = held.get(id) ?? []
     held.delete(id)
-    if (dropped.length > 0) diagnose(`[tend] ${String(dropped.length)} held message(s) for "${id}" were dropped because ${why}.`)
-    for (const prompt of dropped) prompt.told.dropped(why)
+    if (dropped.length > 0) diagnose(`[tend] ${String(dropped.length)} held message(s) for "${id}" were dropped because ${dropping.why}.`)
+    for (const prompt of dropped) prompt.told.dropped(dropping)
   }
 
   const canDrain = (entry: Running): boolean => {
@@ -3156,7 +3164,7 @@ export const createConversationHost = (options: {
             for (const prompt of taken) prompt.told.spoken()
           } else {
             entry.isTurnOver = true
-            for (const prompt of taken) prompt.told.dropped("the turn carrying it did not start")
+            for (const prompt of taken) prompt.told.dropped({ kind: "failed", why: "the turn carrying it did not start" })
           }
         })
       } finally {
@@ -3433,7 +3441,7 @@ export const createConversationHost = (options: {
   const heldSpoken = (entry: Running, message: string, voice: Voice): HandedMail => {
     let told: Told = UNTOLD
     const spoken = new Promise<void>((resolve, reject) => {
-      told = { spoken: resolve, dropped: (why) => reject(new Error(`The mail was not spoken because ${why}.`)) }
+      told = { spoken: resolve, dropped: (dropping) => reject(dropping.kind === "put-to-rest" ? new MailPutToRest() : new Error(`The mail was not spoken because ${dropping.why}.`)) }
     })
     spoken.catch(() => undefined)
     hold(entry, { from: voice, message, recall: null, doesCarry: true, told })

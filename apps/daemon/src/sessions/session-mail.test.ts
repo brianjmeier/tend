@@ -22,7 +22,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createSessionHost, type HostingPort, type SessionHost } from "./session-host"
-import { createMailDelivery, MAIL_READY, MAIL_WAKE_TRIES } from "./mail-delivery"
+import { createMailDelivery, MAIL_READY, MAIL_WAKE_TRIES, MailPutToRest } from "./mail-delivery"
 import {
   createSessionMail,
   MAIL_SHUTDOWN_MESSAGE,
@@ -458,7 +458,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
         if (options.program?.id !== "pi") throw new Error(`The program "pi" for "${recipientId}": configured program unavailable; restore its station/adapter to resume.`)
         wakes.push(recipientId)
       },
-      deliverMail: async (_recipientId: string, message: string) => { spoken.push(message) },
+      deliverMail: async (_recipientId: string, message: string) => { spoken.push(message); return { spoken: Promise.resolve() } },
     } as never)
 
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "the brief" }, asUser)
@@ -501,7 +501,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const spoken: string[] = []
     world.host.wireConversations({
       revive: async (recipientId: string) => { wakes.push(recipientId) },
-      deliverMail: async (_recipientId: string, message: string) => { spoken.push(message) },
+      deliverMail: async (_recipientId: string, message: string) => { spoken.push(message); return { spoken: Promise.resolve() } },
     } as never)
 
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "the brief" }, asUser)
@@ -518,7 +518,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const spoken: string[] = []
     world.host.wireConversations({
       revive: async (recipientId: string) => { revives.push(recipientId) },
-      deliverMail: async (_id: string, message: string) => { spoken.push(message) },
+      deliverMail: async (_id: string, message: string) => { spoken.push(message); return { spoken: Promise.resolve() } },
     } as never)
 
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "start wave 0" }, {
@@ -632,7 +632,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const spoken: string[] = []
     world.host.wireConversations({
       revive: async () => {},
-      deliverMail: async (_id: string, message: string) => { spoken.push(message) },
+      deliverMail: async (_id: string, message: string) => { spoken.push(message); return { spoken: Promise.resolve() } },
     } as never)
 
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "a note for you", to: "user" }, {
@@ -658,7 +658,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const spoken: string[] = []
     world.host.wireConversations({
       revive: async () => {},
-      deliverMail: async (_id: string, message: string) => { spoken.push(message) },
+      deliverMail: async (_id: string, message: string) => { spoken.push(message); return { spoken: Promise.resolve() } },
     } as never)
 
     await world.host.verbsFor("workers").send(
@@ -690,7 +690,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "your lane failed" }, asUser)
     await world.host.mailDelivery.settled()
     expect(sessionRecord(world, id)!.mail!.spoken).toBe(0)
-    handed[0]!.reject(new Error("The mail was not spoken because it was put to rest."))
+    handed[0]!.reject(new MailPutToRest())
     await Promise.resolve()
     await world.host.mailDelivery.settled()
     handed[1]!.resolve()
@@ -749,7 +749,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "your lane failed" }, asUser)
     await world.host.mailDelivery.settled()
     await world.host.verbsFor("workers").messages({ id })
-    handed[0]!.reject(new Error("The mail was not spoken because it was put to rest."))
+    handed[0]!.reject(new MailPutToRest())
     await Promise.resolve()
     await world.host.mailDelivery.settled()
 
@@ -923,7 +923,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const reason = "The conversation's transcript could not be read; the session did not start."
     const wakes: string[] = []
     const spoken: string[] = []
-    const stand = () => mapRun((run) => ({ ...run, rest: { kind: "none" }, summary: { ...run.summary, status: "idle" } }), true)
+    const stand = () => mapRun((run) => ({ ...run, rest: { kind: "none" }, summary: { ...run.summary, status: "idle", epoch: run.summary.epoch + 1 } }), true)
     world.host.wireConversations({
       revive: async (recipientId: string) => {
         wakes.push(recipientId)
@@ -1137,6 +1137,127 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
 
   test("a revive that always stands but exits on hearing the mail, unspoken, climbs the ladder instead of looping", async () => {
     await climbsTheLadderOnly({ stands: () => true, failsBeforeWriting: false, onHearing: "exits-unspoken" })
+  })
+
+  const exitsAfterTheDrop = async (unrelatedWriteInWindow: boolean) => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const starts = await failingStarts(world, id, { stands: () => true, failsBeforeWriting: false, onHearing: "stays" })
+    const mapRun = (map: (run: ConversationRunRecord) => ConversationRunRecord, alive: boolean) => world.writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === id ? mapConversationRun({ ...session, alive }, map) : session),
+      })),
+    }))
+    const wakes: string[] = []
+    let programUp = false
+    let rejectSpoken: ((error: Error) => void) | undefined
+    world.host.wireConversations({
+      revive: async (recipientId: string) => {
+        wakes.push(recipientId)
+        await mapRun((run) => ({ ...run, rest: { kind: "none" }, summary: { ...run.summary, status: "idle", epoch: run.summary.epoch + 1 } }), true)
+        programUp = true
+      },
+      deliverMail: async () => {
+        if (!programUp) throw new Error("not running")
+        return { spoken: new Promise<void>((_resolve, reject) => { rejectSpoken = reject }) }
+      },
+    } as never)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "read this" }, asUser)
+    await world.host.mailDelivery.settled()
+    for (let round = 0; round < 20 && wakes.length < 20; round += 1) {
+      const reject = rejectSpoken
+      rejectSpoken = undefined
+      if (reject !== undefined) {
+        programUp = false
+        reject(new Error("The mail was not spoken because its agent program exited."))
+        await Promise.resolve()
+        await Promise.resolve()
+        if (unrelatedWriteInWindow) {
+          await world.writer.write((document) => ({
+            ...document,
+            stations: document.stations.map((station) => ({
+              ...station,
+              sessions: station.sessions.map((session) => session.id === id ? { ...session, subtitle: `round ${String(round)}` } : session),
+            })),
+          }))
+          await world.host.mailDelivery.settled()
+        }
+        await mapRun((run) => ({ ...run, rest: { kind: "released" }, summary: { ...run.summary, status: "exited" } }), false)
+        await world.host.mailDelivery.settled()
+      }
+      await starts.fireNextWake()
+    }
+    return wakes.length
+  }
+
+  test("a program that exits before its mail is spoken, its exit recorded after the drop, is woken no more than the ladder allows", async () => {
+    expect(await exitsAfterTheDrop(false)).toBeLessThanOrEqual(MAIL_WAKE_TRIES)
+  })
+
+  test("an unrelated write that lands while a dropped delivery's record still says alive does not reset the ladder", async () => {
+    expect(await exitsAfterTheDrop(true)).toBeLessThanOrEqual(MAIL_WAKE_TRIES)
+  })
+
+  const aliveConversation = async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    const fired = new Set<unknown>()
+    const ladder = () => world.scheduled.filter((entry) => !entry.cleared && !fired.has(entry) && RIDE_OUT_LADDER_MS.includes(entry.delayMs))
+    const fire = async (entry: Scheduled) => {
+      fired.add(entry)
+      entry.callback()
+      await world.host.mailDelivery.settled()
+    }
+    return { world, id, ladder, fire }
+  }
+
+  test("a live conversation whose held mail keeps being dropped is handed it again only on the ladder, and no more", async () => {
+    const { world, id, ladder, fire } = await aliveConversation()
+    const handed: string[] = []
+    world.host.wireConversations({
+      revive: async () => { throw new Error("a live conversation is never revived") },
+      deliverMail: async (_recipientId: string, message: string) => {
+        handed.push(message)
+        return { spoken: Promise.reject(new Error("The mail was not spoken because the turn carrying it did not start.")) }
+      },
+    } as never)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "read this" }, asUser)
+    await world.host.mailDelivery.settled()
+    const delays: number[] = []
+    for (let [wake] = ladder(); wake !== undefined; [wake] = ladder()) {
+      expect(handed).toHaveLength(delays.length + 1)
+      delays.push(wake.delayMs)
+      await fire(wake)
+    }
+    expect(delays).toEqual([...RIDE_OUT_LADDER_MS])
+    expect(handed).toHaveLength(MAIL_WAKE_TRIES)
+  })
+
+  test("mail held when its conversation is put to rest is no failed wake: it goes again at once and wakes the conversation", async () => {
+    const { world, id, ladder } = await aliveConversation()
+    const revives: string[] = []
+    const handed: string[] = []
+    world.host.wireConversations({
+      revive: async (recipientId: string) => {
+        revives.push(recipientId)
+        await becomeConversation(world, id, { status: "idle", revision: 6 })
+      },
+      deliverMail: async (_recipientId: string, message: string) => {
+        handed.push(message)
+        if (handed.length > 1) return { spoken: Promise.resolve() }
+        await becomeConversation(world, id, { status: "exited", revision: 5 }, false)
+        return { spoken: Promise.reject(new MailPutToRest()) }
+      },
+    } as never)
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "read this" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(revives).toEqual([id])
+    expect(handed).toHaveLength(2)
+    expect(ladder()).toEqual([])
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(1)
   })
 
   test("a session deleted while mail waits to wake it leaves no wake behind", async () => {
@@ -1492,6 +1613,7 @@ describe("steer as a delivery", () => {
       revive: async () => {},
       deliverMail: async (recipientId: string, message: string, delivery: string) => {
         spoken.push({ id: recipientId, message, delivery })
+        return { spoken: Promise.resolve() }
       },
       canSteer: () => canSteer,
     } as never)
