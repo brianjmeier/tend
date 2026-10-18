@@ -1574,8 +1574,37 @@ sealed pair, the next deploy is the clean retry above, under the persistent
 holder only. Published persistent state beside a still-empty legacy gate (left
 by clients before this addition, whose service then refused to start) is
 sealed by current-client entry before it reconstructs the retired pair.
-Residue left by a crash between the seal and its cleanup names a token no
-later deploy holds, so it stays inert and the deploy refuses while it stands.
+
+Residue an interrupted seal or cleanup leaves names a token no later deploy
+holds, so the client's own observation is ambiguous while it stands. A fresh
+deploy then surveys the reserved names and runs one module-owned recovery under
+the exclusive legacy gate. A token is abandoned only when no running process
+of the account names it, which covers its holder, its runner and any seal,
+forward completion or cleanup acting for it. Abandoned pre-anchor temporaries
+and orphan holder files (a candidate or closing marker not linked to the lock)
+are removed: they are never proof that sealing succeeded. Under legacy
+authority this is the abandonment above, and it never recreates an empty gate.
+At most one anchored token is completed forward and then cleaned through the
+same cleanup, which proves its holder absent again. A stale lock stays for the
+lock's own recovery. A live token, two anchored tokens, foreign bodies and
+reconstruction residue are left untouched. The seal itself refuses while any
+other token's names stand, so it can no longer publish a fence its own cutover
+runner cannot observe. Every refusal caused by leftovers names the files and
+their directory. Persistent authority reads leftovers beside a sealed or
+missing gate as inert: its deploys and reconnects take no legacy holder, seal,
+recovery or stop for them.
+
+A pending cutover belongs to the build that started it. The intent pins that
+build's artifact generation, the persistent candidate is that generation, and
+after the seal the retired fence admits only the persistent holder, so no
+transient lease can carry a new build's artifacts into the legacy root. A new
+build therefore does not re-source the candidate under the sealed fence: that
+would publish persistent artifacts never proven against this machine's bridge,
+the custody D036 protects, and D037 defers multi-version migration. It refuses
+instead, naming the starting build (from the standing daemon's health, when it
+answers for the intent's generation) and itself, and says to run the starting
+build once to finish the cutover; the new build then upgrades the persistent
+service as usual.
 
 ## D036 — Missing active refuses ambiguous generation custody
 
