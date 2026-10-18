@@ -19,7 +19,7 @@ export type PageCaptures = {
 
 type ListenEnd = { readonly kind: "asked"; readonly ask: PageCaptureAsk } | { readonly kind: "timed out" } | { readonly kind: "left" }
 
-type Listener = { readonly key: string; readonly signal: AbortSignal | undefined; readonly end: (how: ListenEnd) => void }
+type Listener = { readonly key: string; readonly end: (how: ListenEnd) => void }
 
 type Asked = {
   readonly ask: PageCaptureAsk
@@ -27,8 +27,6 @@ type Asked = {
   readonly holder: string
   readonly shots: Map<string, PageCaptureShotAt>
   awaiting: number
-  answered: number
-  readonly unwatch: Set<() => void>
   readonly settle: () => void
 }
 
@@ -56,22 +54,7 @@ export const createPageCaptures = (options: {
   }
   const deliver = (entry: Asked, listener: Listener) => {
     entry.awaiting += 1
-    watchDelivery(entry, listener.signal)
     listener.end({ kind: "asked", ask: entry.ask })
-  }
-  const watchDelivery = (entry: Asked, signal: AbortSignal | undefined) => {
-    if (signal === undefined) return
-    const answeredAtDelivery = entry.answered
-    const unwatch = () => signal.removeEventListener("abort", takeBack)
-    const takeBack = () => {
-      entry.unwatch.delete(unwatch)
-      if (!asked.has(entry.ask.ask) || entry.answered !== answeredAtDelivery) return
-      entry.awaiting -= 1
-      const waiting = [...listeners].find((listener) => listener.key === entry.key)
-      if (waiting !== undefined) deliver(entry, waiting)
-    }
-    entry.unwatch.add(unwatch)
-    signal.addEventListener("abort", takeBack, { once: true })
   }
 
   const listen: PageCaptures["listen"] = (holder, board, signal) => {
@@ -82,7 +65,6 @@ export const createPageCaptures = (options: {
     const timer = clock.setTimeout(() => listener.end({ kind: "timed out" }), options.listenMs)
     const listener: Listener = {
       key,
-      signal,
       end: (how) => {
         if (!listeners.delete(listener)) return
         clock.clearTimeout(timer)
@@ -112,13 +94,9 @@ export const createPageCaptures = (options: {
       holder: holderKey(holder),
       shots: new Map(),
       awaiting: 0,
-      answered: 0,
-      unwatch: new Set(),
       settle: () => {
         if (!asked.delete(id)) return
         clock.clearTimeout(timer)
-        for (const unwatch of entry.unwatch) unwatch()
-        entry.unwatch.clear()
         answered.resolve(entry.shots)
       },
     }
@@ -135,7 +113,6 @@ export const createPageCaptures = (options: {
       if (shot !== undefined && shot.revision === entry.ask.revision && !entry.shots.has(page)) entry.shots.set(page, shot)
     }
     entry.awaiting -= 1
-    entry.answered += 1
     if (entry.awaiting <= 0 || entry.shots.size === entry.ask.pages.length) entry.settle()
   }
 

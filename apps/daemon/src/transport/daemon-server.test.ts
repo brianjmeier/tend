@@ -2140,20 +2140,6 @@ describe("invocation ids", () => {
     expect(execution?.caller).toBeUndefined()
   })
 
-  test("a call that finished is not cancelled afterwards, so work it handed out keeps its delivery", async () => {
-    const signals: AbortSignal[] = []
-    const { socketPath } = await startTestDaemon({
-      observe: async (_input, station) => {
-        signals.push(station!.signal!)
-        return {}
-      },
-    })
-    await rpc(socketPath, "observe", { url: "first" })
-    await rpc(socketPath, "observe", { url: "second" })
-    await rpc(socketPath, "observe", { url: "third" })
-    expect(signals.map(signal => signal.aborted)).toEqual([false, false, false])
-  })
-
   test("replay-control fields never reach the procedure's input", async () => {
     let seen: unknown
     let execution: ProcedureExecutionContext | undefined

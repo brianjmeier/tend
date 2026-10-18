@@ -1424,9 +1424,7 @@ export const startDaemonServer = async (options: {
     const finished = Promise.withResolvers<void>()
     const released = Promise.withResolvers<"let go">()
     let letGo: ArmedDeadline | undefined
-    let served = false
     const owner = handlers.child((reason) => {
-      if (served) return
       cancel()
       if (reason === "shutdown") letGo = armDeadline({ ms: OWNER_STOP_BOUND_MS, timers: options.clock }, () => released.resolve("let go"))
     })
@@ -1443,7 +1441,6 @@ export const startDaemonServer = async (options: {
         } finally {
           letGo?.release()
           request.signal.removeEventListener("abort", cancel)
-          served = true
           finished.resolve()
         }
       }
