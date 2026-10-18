@@ -1533,6 +1533,61 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
     ).toBe(1)
   })
 
+  const platformAnswers = (argv: readonly string[]): SshCommandResult => {
+    if (argv[0] === "uname" && argv[1] === "-s") return answer(0, "Linux\n")
+    if (argv[0] === "uname" && argv[1] === "-m") return answer(0, "x86_64\n")
+    if (argv[0] === "id" && argv[1] === "-u") return answer(0, "1000\n")
+    if (argv[3] === "tend-preflight" || argv[3] === "tend-prepare") return answer(0)
+    if (argv[3] === "tend-lock-recover") return answer(0)
+    if (argv[0] === "curl") return answer(7)
+    if (argv[0] === "test") return answer(1)
+    throw new Error(`unexpected command: ${argv.join(" ")}`)
+  }
+
+  test("a lock whose own holder cannot prove its /proc identity stops the deploy at once and says why", async () => {
+    const sharedLock: { token?: string } = {}
+    const fake = connectionWith(platformAnswers, sharedLock)
+    const runRemote = fake.connection.runRemote
+    fake.connection.runRemote = async (argv, options) => {
+      const command = transactionCommandArgv(argv)
+      if (command[3] === "tend-lock-inspect" && sharedLock.token !== undefined && sharedLock.token === command[7]) {
+        fake.calls.push([...command])
+        return answer(0, "unproven\n")
+      }
+      return runRemote(argv, options)
+    }
+    const failure = await provisionerFor(fake.connection).deploy().then(() => undefined, (error: unknown) => error)
+    expect(failure).toBeInstanceOf(MachineUnavailable)
+    expect(String((failure as MachineUnavailable).cause)).toContain("does not match the identity it must prove in /proc")
+    expect(fake.calls.filter((argv) => argv[3] === "tend-lock-holder")).toHaveLength(1)
+    expect(fake.calls.filter((argv) => argv[3] === "tend-lock-recover")).toHaveLength(0)
+    expect(sharedLock.token).toBeUndefined()
+  })
+
+  test("a deploy that cannot take a lock another holder keeps says it waited on that holder", async () => {
+    const sharedLock: { token?: string } = { token: "f".repeat(32) }
+    const fake = connectionWith(platformAnswers, sharedLock)
+    const failure = await provisionerFor(fake.connection).deploy().then(() => undefined, (error: unknown) => error)
+    expect(failure).toBeInstanceOf(MachineUnavailable)
+    expect(String((failure as MachineUnavailable).cause)).toContain("another holder kept the machine's provision lock")
+  })
+
+  test("a lock holder that never publishes the lock is named as the reason", async () => {
+    const fake = connectionWith(platformAnswers)
+    fake.connection.spawnRemote = async (argv) => {
+      fake.calls.push([...argv])
+      let finish!: (code: number) => void
+      return {
+        exited: new Promise((resolve) => { finish = resolve }),
+        releaseStdin: () => finish(0),
+        kill: () => finish(0),
+      }
+    }
+    const failure = await provisionerFor(fake.connection).deploy().then(() => undefined, (error: unknown) => error)
+    expect(failure).toBeInstanceOf(MachineUnavailable)
+    expect(String((failure as MachineUnavailable).cause)).toContain("never published the machine's provision lock")
+  })
+
   test("a rejected acquisition quiesces its late-published holder before a retry", async () => {
     const sharedLock: { token?: string } = {}
     let firstHolder = true

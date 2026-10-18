@@ -346,6 +346,8 @@ if [ -r "/proc/$2/status" ] &&
    [ "$(awk '/^Uid:/{print $2}' "/proc/$2/status")" = "$expected_uid" ] &&
    printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$1" "$gate" | cmp -s - "/proc/$2/cmdline"; then
   if [ "$1" = "$wanted_token" ]; then printf 'mine\n'; else printf 'busy\n'; fi
+elif [ "$1" = "$wanted_token" ]; then
+  printf 'unproven\n'
 else
   printf 'stale\n'
 fi
@@ -1641,7 +1643,10 @@ export const createRemoteDaemonProvisioner = (options: {
   const transactionLockPublicationPolls = 50
   const transactionLockPublicationIntervalMs = 20
 
-  type TransactionLockState = "mine" | "busy" | "stale" | "missing"
+  type TransactionLockState = "mine" | "busy" | "stale" | "unproven" | "missing"
+
+  const lockRefused = (why: string): Error =>
+    unavailable(options.connection.id, "refused", new Error(`The deploy could not take the machine's provision lock: ${why}.`))
 
   const inspectTransactionLock = async (
     plan: RemoteDaemonPlan,
@@ -1663,12 +1668,13 @@ export const createRemoteDaemonProvisioner = (options: {
     ])
     const state =
       answer.exitCode === 0
-        ? exactLine(answer.stdout, /^(mine|busy|stale|missing)$/)
+        ? exactLine(answer.stdout, /^(mine|busy|stale|unproven|missing)$/)
         : undefined
     if (
       state !== "mine" &&
       state !== "busy" &&
       state !== "stale" &&
+      state !== "unproven" &&
       state !== "missing"
     ) {
       throw unavailable(options.connection.id)
@@ -1730,6 +1736,7 @@ export const createRemoteDaemonProvisioner = (options: {
     token: string,
   ): Promise<SshCustodyProcess> => {
     const lockPath = plan.provision.lockPath
+    let lastStanding: TransactionLockState = "missing"
     for (let attempt = 0; attempt < 50; attempt += 1) {
       if (lifetimeAbort.signal.aborted) throw stoppedCancellation
       const holder = await raceLifetimeFirstOutcome(() =>
@@ -1750,8 +1757,12 @@ export const createRemoteDaemonProvisioner = (options: {
       try {
         for (let poll = 0; poll < transactionLockPublicationPolls; poll += 1) {
           const standing = await inspectTransactionLock(plan, remoteUid, token)
+          lastStanding = standing
           if (standing === "mine") {
             return holder
+          }
+          if (standing === "unproven") {
+            throw lockRefused("the lock names the holder Tend started, but that holder does not match the identity it must prove in /proc (its user or exact argv differs)")
           }
           if (standing === "stale") {
             if (!(await recoverStaleTransactionLock(plan, remoteUid))) {
@@ -1791,11 +1802,13 @@ export const createRemoteDaemonProvisioner = (options: {
       }
       if (acquisitionFailure !== undefined) throw acquisitionFailure.error
       if (retryAfter === undefined) {
-        throw unavailable(options.connection.id)
+        throw lockRefused(`the lock holder never published the machine's provision lock within ${transactionLockPublicationPolls * transactionLockPublicationIntervalMs} ms`)
       }
       if (retryAfter > 0) await sleep(retryAfter)
     }
-    throw unavailable(options.connection.id)
+    throw lockRefused(lastStanding === "busy"
+      ? "another holder kept the machine's provision lock through 50 attempts"
+      : "a stale lock was recovered on each of 50 attempts and the lock was never taken")
   }
 
   async function releaseTransactionLock(
@@ -1906,7 +1919,7 @@ export const createRemoteDaemonProvisioner = (options: {
       standing = await inspectForRelease()
     }
 
-    if (standing === "stale") {
+    if (standing === "stale" || standing === "unproven") {
       try {
         if (!(await recoverStaleTransactionLock(plan, remoteUid, custodyRunRemote))) {
           failures.push(unavailable(options.connection.id))

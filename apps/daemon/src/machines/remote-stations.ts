@@ -69,7 +69,7 @@ export type {
   RemoteMachineGateway,
   RemoteMachineHandle,
 } from "./remote-station-types"
-import { report as defaultReport, reportOnChange, reportOnChangeOrEvery, type Report } from "../runtime/report"
+import { report as defaultReport, reportOnChangeOrEvery, type Report } from "../runtime/report"
 import type { HeartbeatPolicy, RearmRequest } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
@@ -740,7 +740,7 @@ export const createSshMachineGateway = (options: {
       return started
     }
     const phoneState = reportOnChangeOrEvery(defaultReport, { now: options.now, everyMs: PHONE_PENDING_REMINDER_MS })
-    const deployState = reportOnChange(defaultReport)
+    const deployState = reportOnChangeOrEvery(defaultReport, { now: options.now, everyMs: PHONE_PENDING_REMINDER_MS })
     const phoneRetry = createPhoneReconcileRetry({ timers: options.timers, now: options.now, reconcile: reconcilePhone,
       report: (error, pending) => phoneState.note(describePhonePending(connection.id, pending), failureDetail(error)),
       settled: (outcome, failedAttempts) => {
