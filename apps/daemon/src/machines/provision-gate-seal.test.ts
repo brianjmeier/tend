@@ -1479,6 +1479,34 @@ describe.skipIf(!linux)("recovery of an interrupted seal's or cleanup's leftover
     expect(await flatFileSnapshot(fence.root)).toEqual(before)
   })
 
+  test("leaves a live token's incoming temporaries untouched, and refuses", async () => {
+    const { fence, persistentGate, otherFence } = await recoveryFixture("live-incoming")
+    await writeEmptyGate(fence)
+    await Promise.all([writeIncomingGate(otherFence), writeIncomingLock(otherFence)])
+    const owner = Bun.spawn(["sh", "-c", "IFS= read -r _ || true", "tend-test-live-seal", other], { stdin: "pipe", stdout: "ignore", stderr: "ignore" })
+    try {
+      const before = await flatFileSnapshot(fence.root)
+      expect(recover(fence, persistentGate).exitCode).not.toBe(0)
+      expect(await flatFileSnapshot(fence.root)).toEqual(before)
+    } finally {
+      owner.kill()
+      await owner.exited
+    }
+  })
+
+  test("refusing two anchored tokens still abandons a dead seal's temporaries listed before them", async () => {
+    const { fence, persistentGate, otherFence } = await recoveryFixture("two-anchors-after-abandoned")
+    const deadSeal = legacyFence(fence.root, "a".repeat(32))
+    await writeTombstones(fence)
+    await writeDrainedResidue(fence, drained, false)
+    await writeDrainedResidue(otherFence, drained, false)
+    await Promise.all([writeIncomingGate(deadSeal), writeIncomingLock(deadSeal)])
+    const deadSealNames = names(deadSeal, [deadSeal.gateIncoming, deadSeal.lockIncoming])
+    const anchors = (await flatFileSnapshot(fence.root)).filter(file => !deadSealNames.includes(file.name))
+    expect(recover(fence, persistentGate).exitCode).not.toBe(0)
+    expect(await flatFileSnapshot(fence.root)).toEqual(anchors)
+  })
+
   test("leaves a temporary with a foreign body untouched, and refuses", async () => {
     const { fence, persistentGate } = await recoveryFixture("foreign")
     await writeEmptyGate(fence)

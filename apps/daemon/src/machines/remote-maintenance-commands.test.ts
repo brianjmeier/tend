@@ -8,6 +8,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -189,6 +190,45 @@ test.skipIf(process.platform !== "linux")(
     }
   },
 )
+
+const otherBuildManifest = `runtime ${"f".repeat(64)}\ndaemon ${"e".repeat(64)}\n`
+const unprovenTargets: ReadonlyArray<readonly [string, (fixture: Fixture) => Promise<void>]> = [
+  ["a symlink to a directory holding another build's manifest", async (fixture) => {
+    const elsewhere = join(fixture.target.root, "elsewhere")
+    await mkdir(elsewhere, { mode: 0o700 })
+    await writeFile(join(elsewhere, "manifest"), otherBuildManifest, { mode: 0o600 })
+    await symlink(elsewhere, fixture.target.active.directory)
+  }],
+  ["a directory with no manifest", async (fixture) => {
+    await mkdir(fixture.target.active.directory, { mode: 0o700 })
+  }],
+  ["a directory whose manifest is a symlink to another build's manifest", async (fixture) => {
+    const elsewhere = join(fixture.target.root, "elsewhere-manifest")
+    await writeFile(elsewhere, otherBuildManifest, { mode: 0o600 })
+    await mkdir(fixture.target.active.directory, { mode: 0o700 })
+    await symlink(elsewhere, fixture.target.active.manifestPath)
+  }],
+  ["a regular file", async (fixture) => {
+    await writeFile(fixture.target.active.directory, otherBuildManifest, { mode: 0o600 })
+  }],
+]
+for (const [label, stand] of unprovenTargets) {
+  test.skipIf(process.platform !== "linux")(
+    `a persistent active target that is ${label} is refused without naming another build`,
+    async () => {
+      const fixture = await openFixture()
+      try {
+        await prepareTarget(fixture)
+        await stand(fixture)
+        const refused = publishActive(fixture, "3".repeat(32))
+        expect(refused.exitCode).not.toBe(0)
+        expect(refused.stderr).not.toContain("another Tend build")
+      } finally {
+        await closeFixture(fixture)
+      }
+    },
+  )
+}
 
 test.skipIf(process.platform !== "linux")(
   "real maintenance publications copy linked artifacts and preserve exact private state on replay",

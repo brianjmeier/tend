@@ -850,6 +850,57 @@ for (const [label, stand] of persistentFenceStandings) {
   })
 }
 
+const persistentWithLeftovers = async (failing: string, failure: () => SshCommandResult) => {
+  const { fake, provisioner } = freshManagedFixture()
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  fake.standLeftovers(postSealLeftovers(true))
+  const connection: SshConnection = {
+    ...fake.connection,
+    runRemote: async (argv, runOptions) => transactionCommandArgv(argv)[3] === failing
+      ? failure()
+      : fake.connection.runRemote(argv, runOptions),
+  }
+  const afterRestart = createRemoteDaemonProvisioner({ ...options(connection, async () => defaultRuntime), managedFresh: true })
+  return afterRestart.deploy().catch((error: unknown) => error)
+}
+
+test("a transient failure while preparing the persistent fence keeps its own words, with no blame on leftovers standing beside it", async () => {
+  const sshDropped = new Error("Connection to dev-brian closed by remote host.")
+  const refused = await persistentWithLeftovers("tend-user-service-runtime", () => { throw sshDropped })
+  expect(refused).toBeInstanceOf(MachineUnavailable)
+  expect((refused as MachineUnavailable).reason).toBeUndefined()
+  expect((refused as MachineUnavailable).cause).toBe(sshDropped)
+  expect(String(failureDetail(refused))).not.toContain("Leftover files")
+})
+
+test("a refused fence step keeps its own words first and names the leftovers in their directory as context", async () => {
+  const refused = await persistentWithLeftovers("tend-user-service-retired-fence", () => result(1))
+  expect(refused).toBeInstanceOf(MachineUnavailable)
+  const detail = String(failureDetail(refused))
+  expect(detail).toContain("The current client provision fence was refused. Leftover files")
+  expect(detail).toContain("/tmp/tend-daemon-1000")
+  expect(detail).toContain(`provision.owner-${otherToken}`)
+})
+
+test("an unreadable provision lock is refused in words true for both taking and releasing it", async () => {
+  const { fake } = freshManagedFixture()
+  const connection: SshConnection = {
+    ...fake.connection,
+    runRemote: async (argv, runOptions) => transactionCommandArgv(argv)[3] === "tend-lock-inspect"
+      ? result(1)
+      : fake.connection.runRemote(argv, runOptions),
+  }
+  const refused = await createRemoteDaemonProvisioner({ ...options(connection, async () => defaultRuntime), managedFresh: true })
+    .deploy().catch((error: unknown) => error)
+  expect(refused).toBeInstanceOf(AggregateError)
+  const details = (refused as AggregateError).errors.map(member => String(failureDetail(member)))
+  expect(details.length).toBeGreaterThan(0)
+  for (const detail of details) {
+    expect(detail).toContain("The provision lock at /tmp/tend-daemon-1000/provision.lock is not in a state Tend can read")
+    expect(detail).not.toContain("The deploy could not take")
+  }
+})
+
 test("a pending cutover started by another build refuses by naming both builds and the way forward, before any holder, seal or stop", async () => {
   const { fake, provisioner, clearFailure } = freshManagedFixture("migration")
   await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)

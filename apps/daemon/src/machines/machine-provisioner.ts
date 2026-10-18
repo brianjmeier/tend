@@ -69,17 +69,11 @@ import {
 } from "./remote-daemon-plan"
 import { START_DETACHED_PROVISION_COMMAND } from "./provision-lock-command"
 import { withProvisionLockLease } from "./provision-lock-lease"
-import {
-  ASSERT_EXACT_EMPTY_PROVISION_GATE,
-  legacyFenceForwardCompletionCommand,
-  legacyFenceObservationCommand,
-  legacyGateSealCommand,
-  retiredLegacyFenceCleanupCommand,
-} from "./provision-gate-seal"
+import { ASSERT_EXACT_EMPTY_PROVISION_GATE } from "./provision-gate-seal"
 import { runCutoverTransactionCommand } from "./provision-transition-runner"
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
 import { runTransactionCommand } from "./provision-lock-runner"
-import { prepareCurrentClientProvisionFence } from "./current-client-provision-fence"
+import { CurrentClientProvisionFenceFailure, prepareCurrentClientProvisionFence } from "./current-client-provision-fence"
 import {
   decodeRemoteDaemonHealthIdentity,
   remoteDaemonHealthCommand,
@@ -1708,7 +1702,7 @@ export const createRemoteDaemonProvisioner = (options: {
     ) {
       const residue = await describeLegacyFenceResidue(execute, { root: plan.root, uid: remoteUid })
       throw unavailable(options.connection.id, "refused", new Error(
-        `The deploy could not take the machine's provision lock: its gate at ${plan.provision.gatePath} is not the exact empty gate a deploy can lock, or the lock beside it is malformed.${residue}`))
+        `The provision lock at ${plan.provision.lockPath} is not in a state Tend can read: its gate at ${plan.provision.gatePath} is not the exact empty gate a deploy locks, or the lock beside it is malformed.${residue}`))
     }
     return state
   }
@@ -2424,10 +2418,11 @@ export const createRemoteDaemonProvisioner = (options: {
         })
       } catch (error) {
         if (isStoppedCancellation(error) || error instanceof MachineUnavailable) throw error
+        if (!(error instanceof CurrentClientProvisionFenceFailure)) throw unavailable(options.connection.id, undefined, error)
         const legacyRoot = createRemoteDaemonPlan({ remoteUid, machineId: options.connection.id }).root
         const residue = await describeLegacyFenceResidue(directRunRemote, { root: legacyRoot, uid: remoteUid })
         throw unavailable(options.connection.id, residue === "" ? undefined : "refused",
-          residue === "" ? error : new Error(`The legacy provision fence could not be established.${residue}`, { cause: error }))
+          residue === "" ? error : new Error(`${error.message}${residue}`, { cause: error }))
       }
       if (options.managedFresh === true) {
         const presence = await directRunRemote(managedFreshIntentPresenceCommand(fence.service, remoteUid))

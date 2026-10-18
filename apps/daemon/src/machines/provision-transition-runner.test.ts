@@ -322,7 +322,7 @@ describe.skipIf(process.platform !== "linux")("the managed cutover's sealed leas
     }
   })
 
-  test("another token's leftovers refuse the seal by name, leave the gate empty, and release the holder the ordinary way", async () => {
+  test("another token's leftovers refuse the seal by name and leave the gate empty, and the fence they leave unreadable keeps the sealed release", async () => {
     const fixture = await cutoverFixture()
     const other = legacyFence(fixture.legacy.root, "9".repeat(32))
     try {
@@ -336,7 +336,10 @@ describe.skipIf(process.platform !== "linux")("the managed cutover's sealed leas
       expect(message).toContain(fixture.legacy.root)
       expect(message).toContain(`provision.gate.sealed-v1.incoming-${other.token}`)
       expect(message).toContain(`provision.lock.sealed-v1.incoming-${other.token}`)
-      expect(releasedUnsealed).toEqual([fixture.legacyHolder])
+      expect(releasedUnsealed).toEqual([])
+      expect(refused).toBeInstanceOf(AggregateError)
+      expect((refused as AggregateError).errors.map(String).join("\n")).toContain("remains fenced")
+      expect(await fixture.legacyHolder.exited).toBeDefined()
       expect(await Bun.file(fixture.legacy.gate).text()).toBe("")
       expect((await readdir(fixture.legacy.root)).sort()).toEqual([
         "provision.gate",

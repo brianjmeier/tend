@@ -797,6 +797,7 @@ flock -x 9
 
 residue_tokens() {
   names=$(find "$root" -mindepth 1 -maxdepth 1 ${RESERVED_LEGACY_FENCE_NAMES} -printf '%f\\n') || return 1
+  names=$(printf '%s\\n' "$names" | LC_ALL=C sort) || return 1
   listed=
   for name in $names; do
     case "$name" in
