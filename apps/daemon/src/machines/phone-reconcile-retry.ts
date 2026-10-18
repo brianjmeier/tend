@@ -29,12 +29,7 @@ export const describePhonePending = (machineId: string, pending: PhonePending): 
   return `${heading} after ${pending.failedAttempts} failed attempts over ${durationWords(pending.pendingMs)}:`
 }
 
-/** A failed phone reconcile retries on its own backoff, and a settled success
- * ends it. A trigger is a real change (an activation, a grant, a lease): it
- * runs at once and starts the backoff over, as does a failure with another
- * refusal than the last. A reconnect is not a change: while a failure stands it
- * leaves the backoff to run, so a reconcile that cuts the client off cannot
- * re-arm itself through the reconnect it causes. */
+/** A trigger starts the backoff over; a reconnect leaves a standing failure's backoff to run. */
 export const createPhoneReconcileRetry = <Outcome>(input: {
   readonly timers: Timers
   readonly now: () => number
