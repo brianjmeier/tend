@@ -1,8 +1,17 @@
 import { createHash } from "node:crypto"
 import { expect, test } from "bun:test"
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { createRemoteUserServicePlan } from "./remote-user-service"
-import { managedFreshIntent, managedFreshIntentCommand, managedFreshIntentPresenceCommand } from "./managed-fresh-cutover-intent"
+import {
+  managedFreshIntent,
+  managedFreshIntentCommand,
+  managedFreshIntentGeneration,
+  managedFreshIntentPresenceCommand,
+  managedFreshIntentReadCommand,
+} from "./managed-fresh-cutover-intent"
 
 const service = createRemoteUserServicePlan({
   remoteUid: "1000", remoteHome: "/home/brian", machineId: "brian@dev.internal",
@@ -28,4 +37,32 @@ test("an intent cannot carry a shell delimiter, another uid or an unpinned gener
   expect(() => managedFreshIntent({ ...base, ownerUid: "01000" })).toThrow(/intent/)
   expect(() => managedFreshIntent({ ...base, generation: "unknown" })).toThrow(/intent/)
   expect(managedFreshIntent({ ...base, machineId: "build_user@10.0.0.4:2222" }).text).toContain("machine build_user@10.0.0.4:2222")
+})
+
+test("a standing marker names its generation only when it is this account's and this machine's exact marker", () => {
+  const generation = "b".repeat(64)
+  const { text } = managedFreshIntent({ service, ownerUid: "1000", machineId: "brian@dev.internal", generation })
+  const ours = { ownerUid: "1000", machineId: "brian@dev.internal" }
+  expect(managedFreshIntentGeneration(text, ours)).toBe(generation)
+  expect(managedFreshIntentGeneration(text, { ...ours, ownerUid: "1001" })).toBeUndefined()
+  expect(managedFreshIntentGeneration(text, { ...ours, machineId: "brian@other.internal" })).toBeUndefined()
+  expect(managedFreshIntentGeneration(`${text}extra\n`, ours)).toBeUndefined()
+  expect(managedFreshIntentGeneration(text.replace(generation, "unknown"), ours)).toBeUndefined()
+})
+
+test.skipIf(process.platform !== "linux")("the real marker command reads a standing marker's exact text and refuses one that is not private", async () => {
+  const home = await mkdtemp(join(tmpdir(), "tend-fresh-intent-"))
+  try {
+    const uid = String(process.getuid?.() ?? 0)
+    const plan = createRemoteUserServicePlan({ remoteUid: uid, remoteHome: home, machineId: "brian@dev.internal" })
+    await mkdir(plan.daemon.root, { recursive: true, mode: 0o700 })
+    const intent = managedFreshIntent({ service: plan, ownerUid: uid, machineId: "brian@dev.internal", generation: "c".repeat(64) })
+    await writeFile(intent.path, intent.text, { mode: 0o600 })
+    const read = Bun.spawnSync([...managedFreshIntentReadCommand(plan, uid)])
+    expect({ exitCode: read.exitCode, stdout: read.stdout.toString() }).toEqual({ exitCode: 0, stdout: intent.text })
+    await chmod(intent.path, 0o644)
+    expect(Bun.spawnSync([...managedFreshIntentReadCommand(plan, uid)]).exitCode).not.toBe(0)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
 })

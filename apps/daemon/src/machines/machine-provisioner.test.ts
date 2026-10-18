@@ -411,8 +411,9 @@ const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "mig
   let persistentStarts = 0
   let unit: "inactive/dead" | "active/running" | "failed/failed" = initialAuthority === "persistent" ? "failed/failed" : "inactive/dead"
   let freshIntent = initialIntent
+  let freshIntentText: string | undefined
   let clearAttempts = 0
-  const fake = fakeConnection((argv) => {
+  const fake = fakeConnection((argv, stdin) => {
     if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
     if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
     if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
@@ -426,12 +427,18 @@ const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "mig
       if (argv[4] === "clear") {
         if (fault === "clear" && ++clearAttempts === 1) return result(1)
         freshIntent = false
+        freshIntentText = undefined
         return result(0, "cleared-v1\n")
       }
-      return result(0, freshIntent ? "present-v1\n" : "missing-v1\n")
+      if (!freshIntent) return result(0, "missing-v1\n")
+      if (argv[4] === "read") return result(0, freshIntentText ?? "")
+      const exact = argv[4] !== "observe" || freshIntentText === undefined ||
+        new Bun.CryptoHasher("sha256").update(freshIntentText).digest("hex") === argv[8]
+      return exact ? result(0, "present-v1\n") : result(1)
     }
     if (argv[3] === "tend-maintenance-publish-private" && argv[4]?.endsWith("/managed-fresh-cutover-v1.intent")) {
       freshIntent = true
+      freshIntentText = typeof stdin === "string" ? stdin : new TextDecoder().decode(stdin)
     }
     if (argv.includes("show-environment")) return fault === "manager" ? result(1) : result(0)
     if (argv[3] === "tend-user-service-unit-proof") return result(0, installedUnitAnswer("current"))
@@ -842,6 +849,29 @@ for (const [label, stand] of persistentFenceStandings) {
     expect(fake.calls.some(call => call.argv.includes("systemctl") && call.argv.includes("stop"))).toBe(false)
   })
 }
+
+test("a pending cutover started by another build refuses by naming both builds and the way forward, before any holder, seal or stop", async () => {
+  const { fake, provisioner, clearFailure } = freshManagedFixture("migration")
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(fake.legacyFence()).toBe("sealed")
+  clearFailure()
+  fake.calls.splice(0)
+
+  const nextRuntime = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 9])
+  const nextBuild = createRemoteDaemonProvisioner({ ...options(fake.connection, async () => nextRuntime), managedFresh: true, buildId: "0.1.9" })
+  const refused = await nextBuild.deploy().catch((error: unknown) => error)
+  expect(refused).toBeInstanceOf(MachineUnavailable)
+  const detail = String(failureDetail(refused))
+  expect(detail).toContain("started by Tend 0.1.8")
+  expect(detail).toContain("this is Tend 0.1.9")
+  expect(detail).toContain("Tend does not carry a pending cutover to another build")
+  expect(detail).toContain("Run Tend 0.1.8 once to finish the cutover")
+  for (const name of ["tend-lock-holder", "tend-legacy-gate-seal", "tend-maintenance-stop-legacy"]) expect(named(fake, name)).toBe(-1)
+
+  fake.calls.splice(0)
+  const sameBuild = createRemoteDaemonProvisioner({ ...options(fake.connection, async () => defaultRuntime), managedFresh: true })
+  await expect(sameBuild.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+})
 
 test("a rejected inert candidate never stops the healthy transient or publishes a client", async () => {
   const { fake, provisioner, transientStarted, authority } = freshManagedFixture("candidate")

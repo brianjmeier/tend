@@ -119,7 +119,14 @@ import {
   type StartIntentUnit,
 } from "./persistent-active-custody"
 import { runManagedPersistentSetup } from "./managed-persistent-setup"
-import { managedFreshIntent, managedFreshIntentCommand, managedFreshIntentPresenceCommand, type ManagedFreshIntent } from "./managed-fresh-cutover-intent"
+import {
+  managedFreshIntent,
+  managedFreshIntentCommand,
+  managedFreshIntentGeneration,
+  managedFreshIntentPresenceCommand,
+  managedFreshIntentReadCommand,
+  type ManagedFreshIntent,
+} from "./managed-fresh-cutover-intent"
 import { preparePersistentServiceCandidate, publishPersistentPhoneProbeArtifact } from "./persistent-service-candidate"
 import { inspectPrivateRemoteFileCommand, existingMachinePhoneRouteProofCommand, preparePersistentRemoteRootCommand, publishPrivateRemoteFileCommand, stopLegacyRemoteDaemonCommand, withPersistentRemoteGate } from "./remote-maintenance-commands"
 import { decodeRemoteStateAuthorityProbe, remoteStateAuthorityProbeCommand } from "./remote-state-authority"
@@ -2088,6 +2095,26 @@ export const createRemoteDaemonProvisioner = (options: {
     await sealedLegacyCutover(legacy, service.daemon, remoteUid, async () => {})
   }
 
+  /* A pending cutover's candidate and, once sealed, its retired fence were
+   * proven for the build that started it; D035 never re-sources them. */
+  const pendingCutoverRefusal = async (service: RemoteUserServicePlan, remoteUid: string, generation: string): Promise<Error> => {
+    const read = await directRunRemote(managedFreshIntentReadCommand(service, remoteUid))
+    const pending = read.exitCode === 0
+      ? managedFreshIntentGeneration(read.stdout, { ownerUid: remoteUid, machineId: options.connection.id })
+      : undefined
+    if (pending === undefined || pending === generation) {
+      return unavailable(options.connection.id, "refused", new Error("The managed fresh cutover intent is missing its exact owner or expected content."))
+    }
+    const health = await directRunRemote(remoteDaemonHealthCommand(service.daemon.socket.path))
+    const standing = health.exitCode === 0 ? decodeRemoteDaemonHealthIdentity(health) : undefined
+    const starter = standing?.artifactGeneration === pending ? `Tend ${standing.buildId}` : "another Tend build"
+    return unavailable(options.connection.id, "refused", new Error(
+      `This machine's pending managed cutover was started by ${starter} (artifacts ${pending.slice(0, 12)}); this is Tend ${options.buildId} (artifacts ${generation.slice(0, 12)}). ` +
+      "Tend does not carry a pending cutover to another build: its persistent candidate, and once sealed its retired legacy fence, were proven for the starting build's artifacts. " +
+      `Run ${starter === "another Tend build" ? "the build that started it" : starter} once to finish the cutover; this build then upgrades the machine as usual.`,
+    ))
+  }
+
   const homeGrantAuthority = async (): Promise<MachineGrantAuthority | undefined> => {
     const authority = await options.readHomeGrantAuthority?.()
     if (authority !== undefined) {
@@ -2419,7 +2446,7 @@ export const createRemoteDaemonProvisioner = (options: {
           if (present) {
             const exact = await directRunRemote(managedFreshIntentCommand("observe", fence.service, remoteUid, intent))
             if (exact.exitCode !== 0 || exact.stdout !== "present-v1\n") {
-              throw unavailable(options.connection.id, "refused", new Error("The managed fresh cutover intent is missing its exact owner or expected content."))
+              throw await pendingCutoverRefusal(fence.service, remoteUid, desired.generation)
             }
           }
           if (fence.authority === "fresh" && !present) {

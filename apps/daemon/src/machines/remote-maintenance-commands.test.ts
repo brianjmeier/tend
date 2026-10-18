@@ -168,6 +168,29 @@ const publishGateway = (fixture: Fixture, token: string) => {
 }
 
 test.skipIf(process.platform !== "linux")(
+  "a persistent active generation published by another build refuses the next publication and says so",
+  async () => {
+    const fixture = await openFixture()
+    try {
+      await prepareTarget(fixture)
+      expect(publishActive(fixture, "1".repeat(32)).exitCode).toBe(0)
+      const nextBuild = run(publishPersistentActiveCommand({
+        source: fixture.source,
+        target: fixture.target,
+        ownerUid: fixture.uid,
+        descriptor: { ...fixture.descriptor, runtime: { ...fixture.descriptor.runtime, sha256: "f".repeat(64) } },
+        token: "2".repeat(32),
+      }))
+      expect(nextBuild.exitCode).not.toBe(0)
+      expect(nextBuild.stderr).toBe(`The persistent active generation at ${fixture.target.active.directory} was published from another Tend build than the one deploying now.\n`)
+      expect((await readFile(fixture.target.active.runtimePath)).toString("hex")).toBe(fixture.runtime.toString("hex"))
+    } finally {
+      await closeFixture(fixture)
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
   "real maintenance publications copy linked artifacts and preserve exact private state on replay",
   async () => {
     const fixture = await openFixture()

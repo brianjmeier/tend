@@ -227,6 +227,10 @@ parent=$(dirname "$target")
 [ "$(file_uid "$parent")" = "$owner_uid" ]
 [ "$(file_mode "$parent")" = 700 ]
 if [ -e "$target" ] || [ -L "$target" ]; then
+  if ! printf 'runtime %s\ndaemon %s\n' "$runtime_digest" "$bundle_digest" | cmp -s - "$target/manifest" 2>/dev/null; then
+    printf 'The persistent active generation at %s was published from another Tend build than the one deploying now.\n' "$target" >&2
+    exit 1
+  fi
   validate_generation "$target" exact
   exit 0
 fi
