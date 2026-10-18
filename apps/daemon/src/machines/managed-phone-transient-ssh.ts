@@ -21,6 +21,9 @@ const refused = (): Error => new Error("The managed machine phone-only transient
 const PROBE_SAID_LIMIT_BYTES = 4_096
 const UNIT_NOT_FOUND = 4
 
+const isAbsent = (state: { readonly exitCode: number; readonly stdout: string }): boolean =>
+  state.exitCode === UNIT_NOT_FOUND && (state.stdout === "inactive\n" || state.stdout === "unknown\n")
+
 class ProbeExited extends Error {
   constructor() {
     super("The managed machine phone-only transient was refused.")
@@ -107,18 +110,17 @@ export const runManagedPhoneTransientOverSsh = async (input: {
   let launchAt = 0
   let said: ReturnType<typeof probeSaid> | undefined
   let exitStatus: number | undefined
-  const quoted = async (exited: ProbeExited, heard: ReturnType<typeof probeSaid>): Promise<Error> => {
-    await Promise.race([heard.ended, joined.promise])
+  const quoted = (cause: unknown, heard: ReturnType<typeof probeSaid>): Error => {
     const text = heard.text()
     const status = exitStatus === undefined ? "exited" : `exited with status ${exitStatus}`
-    if (text === "") return new Error(`The managed machine phone-only transient ${status} and said nothing.`, { cause: exited })
-    return new Error(`The managed machine phone-only transient ${status}; the probe said: ${text}`, { cause: exited })
+    if (text === "") return new Error(`The managed machine phone-only transient ${status} and said nothing.`, { cause })
+    return new Error(`The managed machine phone-only transient ${status}; the probe said: ${text}`, { cause })
   }
   const quoteProbe = async (error: unknown): Promise<never> => {
-    if (said === undefined) throw error
-    if (error instanceof ProbeExited) throw await quoted(error, said)
-    if (!(error instanceof AggregateError) || !(error.errors[0] instanceof ProbeExited)) throw error
-    throw new AggregateError([await quoted(error.errors[0], said), ...error.errors.slice(1)], error.message)
+    if (said === undefined || !heldExit.signal.aborted) throw error
+    await Promise.race([said.ended, joined.promise])
+    if (!(error instanceof AggregateError)) throw quoted(error, said)
+    throw new AggregateError([quoted(error.errors[0], said), ...error.errors.slice(1)], error.message)
   }
   return runManagedPhoneTransientProbe({ plan, port: {
     provePersistentInert: () => input.provePersistentInert(signal),
@@ -197,7 +199,7 @@ export const runManagedPhoneTransientOverSsh = async (input: {
            * already exited, and a separate is-active read proves absence.
            * A lost launch answer has no held process and stays uncertain. */
           if (held === undefined || !heldExit.signal.aborted) throw refused()
-          if ((await unitState(undefined)).exitCode !== UNIT_NOT_FOUND) throw refused()
+          if (!isAbsent(await unitState(undefined))) throw refused()
         }
       } catch (error) { stopFailure = error }
       let joinFailure: unknown
@@ -212,7 +214,7 @@ export const runManagedPhoneTransientOverSsh = async (input: {
     },
     proveTransientStopped: async () => {
       const state = await unitState(undefined)
-      if (!((state.exitCode === 3 && state.stdout === "inactive\n") || state.exitCode === UNIT_NOT_FOUND)) throw refused()
+      if (!((state.exitCode === 3 && state.stdout === "inactive\n") || isAbsent(state))) throw refused()
     },
   } }).catch(quoteProbe).finally(() => said?.release())
 }

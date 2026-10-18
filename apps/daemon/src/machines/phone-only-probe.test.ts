@@ -5,6 +5,7 @@ import {
   probeHealthFromInertDaemon,
   phoneOnlyProbeRoutes,
   parsePhoneOnlyProbeArguments,
+  proveControlSocketAbsent,
 } from "./phone-only-probe"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 
@@ -76,4 +77,14 @@ test("a refused probe argument names the check that refused it", () => {
   expect(() => parsePhoneOnlyProbeArguments(argv.map(word => word === "45" ? "61" : word), {
     TEND_MACHINE_PHONE_PROBE_INTENT_SHA256: "a".repeat(64), TEND_MACHINE_PHONE_PROBE_ARTIFACT_SHA256: "b".repeat(64) }, () => 1000))
     .toThrow("its time limit is outside 10 to 60 seconds")
+})
+
+test("a control socket that cannot be checked names why, and one that stands is named as standing", async () => {
+  const denied = Object.assign(new Error("permission denied"), { code: "EACCES" })
+  await expect(proveControlSocketAbsent("/run/phone-probe.sock", async () => { throw denied }))
+    .rejects.toThrow("The managed machine phone-only probe was refused: the control socket could not be checked: EACCES.")
+  await expect(proveControlSocketAbsent("/run/phone-probe.sock", async () => ({})))
+    .rejects.toThrow("The managed machine phone-only probe was refused: the control socket already exists.")
+  const missing = Object.assign(new Error("no such file"), { code: "ENOENT" })
+  await expect(proveControlSocketAbsent("/run/phone-probe.sock", async () => { throw missing })).resolves.toBeUndefined()
 })

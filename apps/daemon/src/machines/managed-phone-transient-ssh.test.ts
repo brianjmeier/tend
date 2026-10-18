@@ -28,7 +28,7 @@ const binding = { version: 1 as const, machineId, installationId: intent.documen
   machineRouteId: plan.machineRouteId, fingerprint: "f".repeat(32), daemonInstanceId: "inert-daemon" }
 
 const fixture = (options: { lostLaunch?: boolean; collectedOnExit?: boolean; signal?: AbortSignal; probeSays?: string; stderrStaysOpen?: true;
-  collectedAnswers?: string; exitStatus?: number; cleanupFails?: true } = {}) => {
+  collectedAnswers?: string; exitStatus?: number; cleanupFails?: true; bindingReadAfterExit?: true } = {}) => {
   const calls: string[] = []
   const exited = Promise.withResolvers<number>()
   let active = false, joined = false
@@ -37,6 +37,10 @@ const fixture = (options: { lostLaunch?: boolean; collectedOnExit?: boolean; sig
     stderr: options.stderrStaysOpen === true
       ? new ReadableStream<Uint8Array>({ start: controller => { controller.enqueue(new TextEncoder().encode(options.probeSays ?? "")) } })
       : new Response(options.probeSays ?? "").body! }
+  const finishHeld = () => {
+    if (options.collectedOnExit) active = false
+    exited.resolve(options.exitStatus ?? 0)
+  }
   const connection = { id: machineId,
     spawnRemote: async (argv: readonly string[], input?: { signal?: AbortSignal; captureStderr?: true }) => {
       calls.push("spawn transient")
@@ -64,6 +68,11 @@ const fixture = (options: { lostLaunch?: boolean; collectedOnExit?: boolean; sig
         return { exitCode: active ? 0 : options.collectedOnExit ? 4 : 3,
           stdout: active ? "active\n" : options.collectedOnExit ? options.collectedAnswers ?? "unknown\n" : "inactive\n", stderr: "" }
       }
+      if (options.bindingReadAfterExit && argv.join(" ").includes(plan.controlSocketPath)) {
+        calls.push("read private binding")
+        finishHeld()
+        return { exitCode: 1, stdout: "", stderr: "connect ENOENT" }
+      }
       if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "probe-artifact") {
         calls.push("artifact exact")
         return { exitCode: 0, stdout: "tend-phone-probe-artifact-v1\n", stderr: "" }
@@ -71,10 +80,7 @@ const fixture = (options: { lostLaunch?: boolean; collectedOnExit?: boolean; sig
       throw new Error(`unexpected command: ${argv.join(" ")}`)
     },
   } as unknown as SshConnection
-  return { connection, calls, state: () => ({ active, joined }), finishHeld: () => {
-    if (options.collectedOnExit) active = false
-    exited.resolve(options.exitStatus ?? 0)
-  } }
+  return { connection, calls, state: () => ({ active, joined }), finishHeld }
 }
 
 test("one held systemd-run probe proves an exact route, stops only its scoped unit and joins before returning", async () => {
@@ -191,12 +197,37 @@ test("a probe that wrote more than the quote holds is quoted by its last words",
   expect(refused!.message.length).toBeLessThan(4_096 + 100)
 })
 
-test("a transport failure while the probe exits is thrown as itself, not as the probe's words", async () => {
+test("a transport failure while the probe exits is quoted with the probe's words and kept as the cause", async () => {
   const lease = new AbortController()
   const world = fixture({ collectedOnExit: true, signal: lease.signal, probeSays: "error: relay refused\n" })
   const dropped = new MachineUnavailable({ machineId })
-  await expect(exitsOnItsOwn(world, lease.signal, async () => { world.finishHeld(); throw dropped }))
-    .rejects.toBe(dropped)
+  const refused = await exitsOnItsOwn(world, lease.signal, async () => { world.finishHeld(); throw dropped })
+    .then(() => undefined, (error: Error) => error)
+  expect(refused?.message).toBe("The managed machine phone-only transient exited with status 0; the probe said: error: relay refused")
+  expect(refused?.cause).toBe(dropped)
+})
+
+test("a probe that exits before its private binding is read is quoted on the production read path", async () => {
+  const lease = new AbortController()
+  const world = fixture({ collectedOnExit: true, bindingReadAfterExit: true, exitStatus: 1, signal: lease.signal,
+    probeSays: "error: The managed machine phone-only probe was refused: relay.url is missing.\n" })
+  const refused = await runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
+    relayUrl: "wss://relay.example", expectedGeneration: intent.document.artifactGeneration,
+    signal: lease.signal, provePersistentInert: async () => {},
+    operations: { probeEndpoint: async () => { world.calls.push("sealed route should not run") } },
+  }).then(() => undefined, (error: Error) => error)
+  expect(world.calls).toContain("read private binding")
+  expect(refused?.message).toBe("The managed machine phone-only transient exited with status 1; the probe said: error: The managed machine phone-only probe was refused: relay.url is missing.")
+  expect(world.state()).toEqual({ active: false, joined: true })
+})
+
+test("a collected transient whose absence answer is not inactive or unknown is not proved absent", async () => {
+  const lease = new AbortController()
+  const world = fixture({ collectedOnExit: true, collectedAnswers: "failed\n", exitStatus: 1, signal: lease.signal, probeSays: "error: gone\n" })
+  const refused = await exitsOnItsOwn(world, lease.signal, async () => { world.finishHeld(); return binding })
+    .then(() => undefined, (error: Error) => error)
+  expect(refused).toBeInstanceOf(AggregateError)
+  expect((refused as AggregateError).errors[0].message).toBe("The managed machine phone-only transient exited with status 1; the probe said: error: gone")
 })
 
 test("on systemd 255 a collected transient answers inactive with status 4, is proved absent, and the probe is quoted with its exit status", async () => {

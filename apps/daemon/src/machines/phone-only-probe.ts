@@ -140,6 +140,12 @@ export type PhoneOnlyProbeInput = Readonly<{
  * outbound sealed machine link. It never binds the ordinary daemon socket,
  * reads it only for bounded health, and grants a paired phone no daemon wire
  * call. Its runtime has no station/session/boot-revive owner. */
+export const proveControlSocketAbsent = async (path: string, look: (path: string) => Promise<unknown>): Promise<void> => {
+  const standing = await look(path).then(() => "exists", (error: NodeJS.ErrnoException) => error.code ?? error.message)
+  if (standing === "exists") throw refused("the control socket already exists")
+  if (standing !== "ENOENT") throw refused(`the control socket could not be checked: ${standing}`)
+}
+
 export const openPhoneOnlyProbe = async (
   input: PhoneOnlyProbeInput,
   dependencies: Readonly<{
@@ -161,8 +167,7 @@ export const openPhoneOnlyProbe = async (
   try { runtimeDirectory = await lstat(service.daemon.runtimeDirectory) } catch { throw refused("the runtime directory is missing") }
   if (uid === undefined || !runtimeDirectory.isDirectory() || runtimeDirectory.isSymbolicLink() ||
       runtimeDirectory.uid !== uid || (runtimeDirectory.mode & 0o777) !== 0o700) throw refused("the runtime directory is not private to this user")
-  try { await lstat(input.controlSocketPath); throw refused("the control socket already exists") }
-  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw refused("the control socket already exists") }
+  await proveControlSocketAbsent(input.controlSocketPath, lstat)
   const runtime = input.runtime
   const expired = Promise.withResolvers<void>()
   try {
