@@ -181,7 +181,7 @@ describe("a Worker's name", () => {
 		expect(await lane.named()).toBe('Worker naming is provisional for slot-1: The namer\'s pi call exited 2: No model matches "luna"');
 	});
 
-	test("the namer asks pi headless: no extensions, skills, context files or tools ride along", async () => {
+	test("the namer asks pi headless: no extensions, skills, AGENTS files or tools ride along", async () => {
 		const lane = await world();
 		lane.replies.push({ action: "Add unread index to notifications", ticket: null, clear: true });
 		await lane.tick();

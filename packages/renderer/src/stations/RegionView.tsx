@@ -671,7 +671,7 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
   const failedRevision = useRef<number | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [ready, setReady] = useState(false)
-  const [loaded, setLoaded] = useState<{ href: string; source: string } | null>(null)
+  const [loaded, setLoaded] = useState<{ href: string; source: string; sourceBytes: number } | null>(null)
   const [error, setError] = useState<{ readonly message: string; readonly retriable: boolean } | null>(null)
   const href = station.view?.href ?? null
   const fail = (message: string, retriable: boolean) => {
@@ -704,7 +704,7 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
     if (href === null) return
     let live = true
     void isolated.fetchBundle(href).then(
-      source => { if (live) setLoaded({ href, source }) },
+      source => { if (live) setLoaded({ href, source, sourceBytes: viewSourceBytes(source) }) },
       failure => { if (live) retire(speakable(failure)) },
     )
     return () => { live = false }
@@ -714,9 +714,8 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
     if (!ready || loaded?.href !== href || frame.current === null || channel.current === null) return
     const props = regionPropsOf(station, () => Promise.reject(new Error("The isolated view action port is not ready.")), noStage)
     const region = { draw: props.draw, sessions: props.sessions, frame: props.frame }
-    const sourceBytes = viewSourceBytes(loaded.source)
-    if (sourceBytes > MAX_VIEW_SOURCE_BYTES) {
-      fail(`This station's view is ${mebibytes(sourceBytes)} MiB; a view from another machine may be at most ${MAX_VIEW_SOURCE_BYTES / MEBIBYTE} MiB. The station needs a smaller view.`, false)
+    if (loaded.sourceBytes > MAX_VIEW_SOURCE_BYTES) {
+      fail(`This station's view is ${mebibytes(loaded.sourceBytes)} MiB; a view from another machine may be at most ${MAX_VIEW_SOURCE_BYTES / MEBIBYTE} MiB. The station needs a smaller view.`, false)
       return
     }
     const appearance = appearanceMarkOf(document.documentElement)

@@ -10,9 +10,9 @@ export const clipMiddle = (text: string, limit: number, head: number): string =>
 
 export const linesOf = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
 
-const TERMINAL_CONTROLS = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b\[[0-?]*[ -/]*[@-~]|\u001b[@-Z\\-_]|[\u0000-\u0008\u000b-\u001f\u007f]/g;
+const TERMINAL_CONTROLS = /(?:\u001b\]|\u009d)[^\u0007\u001b\u009c]*(?:\u0007|\u001b\\|\u009c|$)|(?:\u001b\[|\u009b)[0-?]*[ -/]*[@-~]|\u001b[ -/]*[0-~]|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 
-export const plainTextOf = (output: string): string => output.replace(TERMINAL_CONTROLS, "");
+export const plainTextOf = (output: string): string => output.replace(/\r\n?/g, "\n").replace(TERMINAL_CONTROLS, "");
 
 const CAUSE_MAX = 800;
 const ERROR_LINE = /^(error|fatal)\b/i;
