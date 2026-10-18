@@ -86,7 +86,8 @@ const narrateProgress = async (): Promise<string | undefined> => {
   const progress = lines.filter(line => PROGRESS.test(line))
   for (const line of progress.slice(progressShown)) say(`  mac log: ${line.trim().slice(0, 600)}`)
   progressShown = progress.length
-  const stuck = lines.findIndex(line => /phone-only probe was refused|deploying the daemon to .* failed:/.test(line))
+  const stuck = lines.findIndex((line, index) => /phone-only probe was refused/.test(line) ||
+    (/deploying the daemon to .* failed:/.test(line) && !/The managed machine client is fenced\./.test(lines[index + 1] ?? "")))
   return stuck === -1 ? undefined : lines.slice(stuck, stuck + 30).filter(line => !/^\s+at /.test(line)).join("\n")
 }
 
