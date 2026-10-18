@@ -53,11 +53,15 @@ already named after their PR). Other lanes adopt it by passing the seam.
 **D3 — Luna through litellm, one-shot pi, no session.** The devbox pi has no
 bare `openai` key; its route is `litellm/openai/us/gpt-5.6-luna` (default
 provider there is litellm). The namer runs `pi -p --no-session
---no-prompt-templates --model … --system-prompt …` through the same managed
-command runner the clones use, resolved the way the devbox agent resolves pi
-(`command -v pi`, else `~/.npm-global/bin/pi`), with a 45 s bound. pi prints an
-OSC notify escape ahead of the answer on stdout; the cleaner strips escapes
-before reading the first line.
+--no-prompt-templates --no-extensions --no-skills --no-context-files --no-tools
+--model … --system-prompt …` through the same managed command runner the clones
+use, resolved the way the devbox agent resolves pi (`command -v pi`, else
+`~/.npm-global/bin/pi`), with a 45 s bound. Without extensions, Pi's notify
+extension prints no OSC escapes; the cleaner and the failure reason still
+strip terminal controls. Pi itself retries a 429 three times with backoff
+before it exits; the reason then reads as plain words ("the model provider
+answered 429 (rate limited)" or "(budget exceeded)"), and the name stays
+provisional until the next hourly try.
 
 **D4 — failures are stamped and spoken once.** A namer error surfaces as the
 loop's failure (the region says so) and the roster still stamps what was read,

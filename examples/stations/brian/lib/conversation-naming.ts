@@ -1,6 +1,7 @@
 import type { ManagedCommandRunner } from "./managed-command";
+import { isRecord } from "./decode";
 import { messageOf } from "./errors";
-import { clip } from "./text";
+import { clip, plainTextOf } from "./text";
 
 
 export type NamingInput = { goal: string; items: readonly unknown[]; branch?: string };
@@ -121,9 +122,7 @@ const namingPrompt = ({
 	].join("\n");
 
 const cleanName = (raw: string, maxChars = MAX_NAME_CHARS): string | undefined => {
-	const line = raw
-		.replace(/\][^]*(?:|\\)/g, "")
-		.replace(/\[[0-9;?]*[ -/]*[@-~]/g, "")
+	const line = plainTextOf(raw)
 		.split("\n")
 		.map((candidate) => collapse(candidate))
 		.find((candidate) => candidate.length > 0);
@@ -217,10 +216,37 @@ if [ ! -x "$pi_bin" ]; then
   printf '%s\\n' "pi is not installed where the namer can see it." >&2
   exit 127
 fi
-exec "$pi_bin" -p --no-session --no-prompt-templates --model "$model" --system-prompt "$system" "$prompt"
+exec "$pi_bin" -p --no-session --no-prompt-templates --no-extensions --no-skills --no-context-files --no-tools --model "$model" --system-prompt "$system" "$prompt"
 `;
 
 const NO_NAME = "The namer's pi call answered without a name.";
+
+const PROVIDER_ANSWER = /\b([1-5]\d\d): (\{.*\})$/;
+
+const PROVIDER_KIND: Readonly<Record<string, string>> = { budget_exceeded: "budget exceeded" };
+
+const providerAnswerOf = (status: string, body: Record<string, unknown>): string => {
+	const detail = isRecord(body.error) ? body.error : body;
+	const type = typeof detail.type === "string" ? detail.type : "";
+	const kind = PROVIDER_KIND[type] ?? (status === "429" ? "rate limited" : undefined);
+	const message = typeof detail.message === "string" ? `: ${collapse(detail.message)}` : "";
+	return `the model provider answered ${status}${kind === undefined ? "" : ` (${kind})`}${message}`;
+};
+
+const bodyOf = (json: string): unknown => {
+	try {
+		return JSON.parse(json);
+	} catch {
+		return undefined;
+	}
+};
+
+const troubleOf = (stderr: string): string => {
+	const plain = collapse(plainTextOf(stderr));
+	const answer = plain.match(PROVIDER_ANSWER);
+	const body = answer === null ? undefined : bodyOf(answer[2]!);
+	return clip(answer !== null && isRecord(body) ? providerAnswerOf(answer[1]!, body) : plain, 300);
+};
 
 export const createPiNamer = ({
 	runner,
@@ -247,7 +273,7 @@ export const createPiNamer = ({
 			.run(["/bin/sh", "-c", PI_ONE_SHOT_SCRIPT, "tend-namer", model, NAMING_SYSTEM_PROMPT, prompt], { timeoutMs })
 			.catch((error: unknown) => ({ failed: messageOf(error) }));
 		if ("failed" in result) return provisional(`The namer's pi call failed: ${clip(collapse(result.failed), 300)}`);
-		if (result.exitCode !== 0) return provisional(`The namer's pi call exited ${result.exitCode}: ${clip(collapse(result.stderr), 300)}`);
+		if (result.exitCode !== 0) return provisional(`The namer's pi call exited ${result.exitCode}: ${troubleOf(result.stderr)}`);
 		const reply = replyOf(result.stdout);
 		if (reply === undefined) return provisional(NO_NAME);
 		const ticket = known ?? (reply.ticket === undefined ? undefined : tickets.inText(reply.ticket));

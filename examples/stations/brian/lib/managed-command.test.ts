@@ -123,3 +123,9 @@ test("git's lowercase fatal line is its cause", async () => {
   const failure = await runChecked(failingWith("Cloning into 'monorepo'...\nfatal: could not read from remote repository."), ["git"]).then(() => "", (error: Error) => error.message);
   expect(failure).toBe("git exited with status 1. Cloning into 'monorepo'...\nfatal: could not read from remote repository.");
 });
+
+test("a failed command's cause carries no terminal escapes or control characters", async () => {
+  const stderr = "\u0007\u001b]777;notify;Pi;Ready for input\u0007\u001b[31mfatal:\u001b[0m could not\r read from remote.\u001b\\\n";
+  const failure = await runChecked(failingWith(stderr), ["git"]).then(() => "", (error: Error) => error.message);
+  expect(failure).toBe("git exited with status 1. fatal: could not read from remote.");
+});

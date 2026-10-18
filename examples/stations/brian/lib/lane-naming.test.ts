@@ -1,6 +1,6 @@
 import { stationIoFixture } from "../testing/station-io";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -54,9 +54,17 @@ const world = async ({
 	const replies: Reply[] = [];
 	const prompts: string[] = [];
 	let nextRunnerFailure: Error | undefined;
+	let nextExit: { exitCode: number; stderr: string } | undefined;
+	const calls: (readonly string[])[] = [];
 	const runner: ManagedCommandRunner = {
 		run: async (argv) => {
+			calls.push(argv);
 			prompts.push(argv[6] ?? "");
+			if (nextExit !== undefined) {
+				const exit = nextExit;
+				nextExit = undefined;
+				return { ...exit, stdout: "" };
+			}
 			if (nextRunnerFailure !== undefined) {
 				const failure = nextRunnerFailure;
 				nextRunnerFailure = undefined;
@@ -96,7 +104,8 @@ const world = async ({
 	};
 	const worker = async () => projectWorkers(await roster.entries(), sessions()).workers[0]!;
 	const failNext = (error: Error) => { nextRunnerFailure = error; };
-	return { clock: fixture.clock, roster, replies, prompts, renamed, say, named, tick, worker, failNext };
+	const exitNext = (exit: { exitCode: number; stderr: string }) => { nextExit = exit; };
+	return { clock: fixture.clock, roster, replies, prompts, calls, renamed, say, named, tick, worker, failNext, exitNext };
 };
 
 describe("a Worker's name", () => {
@@ -144,6 +153,45 @@ describe("a Worker's name", () => {
 		lane.failNext(new Error("/bin/sh timed out after 45000ms."));
 		expect(await lane.named()).toBe("Worker naming is provisional for slot-1: The namer's pi call failed: /bin/sh timed out after 45000ms.");
 		expect(lane.renamed).toEqual(["Explore notifications"]);
+	});
+
+	test("a provider's 429 reads as plain words, without Pi's terminal notifications, and the name stays provisional until the next try", async () => {
+		const notify = "\u0007\u001b]777;notify;Pi;Ready for input\u0007";
+		const lane = await world();
+		lane.exitNext({
+			exitCode: 1,
+			stderr: `${notify.repeat(4)}429: {"message":"ExceededBudget: Key over 7d budget. Spend=$2000.0030, Limit=$2000.00","type":"budget_exceeded","param":null,"code":"429"}\n`,
+		});
+		expect(await lane.named()).toBe(
+			"Worker naming is provisional for slot-1: The namer's pi call exited 1: the model provider answered 429 (budget exceeded): ExceededBudget: Key over 7d budget. Spend=$2000.0030, Limit=$2000.00",
+		);
+		expect(lane.renamed).toEqual(["Help me with the notifications work"]);
+		expect((await lane.roster.entries())[0]!.named?.settled).toBeUndefined();
+
+		await lane.clock.advance(HOUR + 1_000);
+		lane.say("user", "Also cover the retry edge");
+		lane.exitNext({ exitCode: 1, stderr: `${notify}429: {"error":{"message":"Rate limit reached for requests","type":"rate_limit_error"}}\n` });
+		expect(await lane.named()).toBe(
+			"Worker naming is provisional for slot-1: The namer's pi call exited 1: the model provider answered 429 (rate limited): Rate limit reached for requests",
+		);
+
+		await lane.clock.advance(HOUR + 1_000);
+		lane.say("user", "And the docs");
+		lane.exitNext({ exitCode: 2, stderr: `${notify}\u001b[31mNo model matches "luna"\u001b[0m\n` });
+		expect(await lane.named()).toBe('Worker naming is provisional for slot-1: The namer\'s pi call exited 2: No model matches "luna"');
+	});
+
+	test("the namer asks pi headless: no extensions, skills, context files or tools ride along", async () => {
+		const lane = await world();
+		lane.replies.push({ action: "Add unread index to notifications", ticket: null, clear: true });
+		await lane.tick();
+		const directory = mkdtempSync(join(tmpdir(), "tend-namer-pi-"));
+		garbage.push(directory);
+		writeFileSync(join(directory, "pi"), "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
+		chmodSync(join(directory, "pi"), 0o700);
+		const spawned = Bun.spawnSync([...lane.calls[0]!], { env: { PATH: `${directory}:/usr/bin:/bin`, HOME: directory } });
+		const args = spawned.stdout.toString().trim().split("\n");
+		expect(args.slice(0, 8)).toEqual(["-p", "--no-session", "--no-prompt-templates", "--no-extensions", "--no-skills", "--no-context-files", "--no-tools", "--model"]);
 	});
 
 	test("an unclear goal is asked again each hour while the Worker grows, and the asking stops once the goal is clear", async () => {
