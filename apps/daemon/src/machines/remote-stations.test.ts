@@ -1632,7 +1632,7 @@ test("a redial its pending phone activation refuses says why in the log once, th
     if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
     throw new Error("A pending machine must not run a remote command")
   }, spawn: () => { throw new Error("A pending machine must not spawn SSH") } }
-  const gateway = createSshMachineGateway({ leaseOpen: () => false, environment: {}, timers: clock, now: clock.now, runtime, stateDirectory,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, timers: clock, now: clock.now, runtime, stateDirectory,
     linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
     linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, "ssh") })
   const reasons = () => readFileSync(logPath, "utf8").split("\n").filter(line => line.includes(`the pending phone activation on "${machineId}" could not be recovered`)).length
