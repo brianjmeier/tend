@@ -16,18 +16,18 @@ import type { TendBoardStation } from "${new URL("../../../protocol/src/client.t
 
 const clock = testClock({ startsAt: ${START}, settle: async () => {} })
 const station: TendBoardStation = {
-  id: "clock", title: "Clock", updatedRevision: 1, draw: null, sessions: [],
+  id: "clock", title: "Clock", updatedRevision: 1, draw: { notes: "n".repeat(2 * 1024 * 1024) }, sessions: [],
   frame: null, view: { href: "/authored", fingerprint: "clock-view" },
 }
 const source = \`
 const react = globalThis[Symbol.for("tend.view.react")]
 const kit = globalThis[Symbol.for("tend.view.tend/kit")]
-export default function View() {
+export default function View(props) {
   const now = kit.useNow()
   const [id] = react.useState(kit.useMintId())
   const [draft, setDraft] = react.useState("")
   return react.createElement("div", null,
-    react.createElement("p", { "data-now": now, "data-owner-id": id }, String(now)),
+    react.createElement("p", { "data-now": now, "data-owner-id": id, "data-draw-length": props.draw.notes.length }, String(now)),
     react.createElement("input", { "aria-label": "Draft", value: draft, onChange: event => setDraft(event.target.value) }),
   )
 }
@@ -52,7 +52,7 @@ createRendererRoot(document.getElementById("root")!, {
 }).render(<Parent />)
 `
 
-test("an opaque authored iframe reads each shell minute without losing its draft", async () => {
+test("an opaque authored iframe reads each shell minute and a large draw without losing its draft", async () => {
   const built = await Bun.build({
     entrypoints: ["isolated-clock-parent", new URL("./isolated-frame/isolated-view.tsx", import.meta.url).pathname],
     target: "browser",
@@ -89,6 +89,7 @@ test("an opaque authored iframe reads each shell minute without losing its draft
       const iframe = page.frameLocator('iframe[title="Clock isolated view"]')
       await iframe.locator("[data-now]").waitFor({ timeout: 5_000 })
       expect(await iframe.locator("[data-now]").textContent()).toBe(String(START))
+      expect(await iframe.locator("[data-now]").getAttribute("data-draw-length")).toBe(String(2 * 1024 * 1024))
       const ownedId = await iframe.locator("[data-owner-id]").getAttribute("data-owner-id")
       expect(ownedId).toBeTruthy()
       expect(ownedId).not.toBe("clock-root")

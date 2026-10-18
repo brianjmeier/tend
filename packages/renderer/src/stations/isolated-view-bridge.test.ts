@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 import { expect, test } from "bun:test"
 
-import { decodeViewAction, openIsolatedViewChannel, postIsolatedViewPort, viewPayloadFits } from "./isolated-view-bridge"
+import { decodeViewAction, openIsolatedViewChannel, postIsolatedViewPort } from "./isolated-view-bridge"
 
 test("the real frame poster refuses a frame with no receiving window", () => {
   const frame = document.createElement("iframe")
@@ -21,7 +21,6 @@ test("an isolated view has only a bounded action message, never a signing reques
   expect(decodeViewAction({ kind: "action", id: 1, name: "fix", input: { pr: 42 } })).toEqual({ id: 1, name: "fix", input: { pr: 42 } })
   expect(decodeViewAction({ kind: "action", id: 1, name: "fix", input: { words: "x".repeat(17_000) } })).toBeNull()
   expect(decodeViewAction({ kind: "action", id: 1, name: "../sign", input: {} })).toBeNull()
-  expect(viewPayloadFits("x".repeat(4 * 1024 * 1024 + 1), {})).toBe(false)
 })
 
 test("an action without a station keeps pressing its own station", async () => {

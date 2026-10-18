@@ -41,6 +41,10 @@ native door and imported only in a sandboxed, opaque-origin frame. The trusted
 frame carries its own React, kit runtime and design-system sheet. It imports a
 bundle once per href and updates draw/session props without remounting the
 component. Its only parent message is a bounded action on that same station.
+The bundle is bounded at 4 MiB; the draw and session props are not, because
+they are data the parent already accepted and the view may read, and a
+station's draw and boards have no smaller cap. A bundle over the bound says
+how large it is and offers no retry, since only a smaller view helps.
 D038's release gate requires integrated normal enrollment, sync/revoke, Mac-off
 behavior, authored isolation, and review with the actual signed mobile packages;
 local proofs alone do not lift it.

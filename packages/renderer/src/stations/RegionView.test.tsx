@@ -277,6 +277,46 @@ test("isolated fetch and size failures remove the frame before fallback", async 
   }
 })
 
+test("a peer station holding a large roster and draw still loads its isolated view", async () => {
+  const shapes = Array.from({ length: 300 }, (_, index) => ({ id: `s${index}`, kind: "rect" as const, x: index, y: index, w: 120, h: 40, text: "w".repeat(200) }))
+  const sessions = Array.from({ length: 220 }, (_, index): TendBoardSession => ({
+    ...aSession(`worker-${index}`, `Worker ${index}`),
+    subtitle: "s".repeat(4_000),
+    conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards: { plan: { revision: 1, name: "plan", shapes } } },
+  }))
+  const draw = { workers: Array.from({ length: 816 }, (_, index) => ({ workerId: `worker-${index}`, notes: "n".repeat(3_000) })) }
+  const station = aStation("workers", "large-roster", { sessions, draw })
+  const client = {
+    fetchViewBundle: async () => { throw new Error("parent import attempted") },
+    dispatchAction: async () => ({}),
+    stationPrograms: noStationPrograms,
+    isolatedViews: isolatedFrame(async () => "export default function Region() { return null }"),
+  }
+  const view = renderRegion(station, client)
+  const frame = view.container.querySelector("iframe")!
+  fireEvent.load(frame)
+  const messages: Array<Record<string, unknown>> = []
+  client.isolatedViews.portFor(frame).onmessage = event => messages.push(event.data as Record<string, unknown>)
+  await waitFor(() => expect(messages[0]?.kind).toBe("load"))
+  expect(view.queryByRole("alert")).toBeNull()
+  expect((messages[0]!.region as { draw: typeof draw }).draw.workers).toHaveLength(816)
+})
+
+test("a view bundle too large for the frame says so and offers no retry that cannot help", async () => {
+  const station = aStation("workers", "bundle-oversize")
+  const client = {
+    fetchViewBundle: async () => { throw new Error("parent import attempted") },
+    dispatchAction: async () => ({}),
+    stationPrograms: noStationPrograms,
+    isolatedViews: isolatedFrame(async () => "x".repeat(5 * 1024 * 1024)),
+  }
+  const view = renderRegion(station, client)
+  fireEvent.load(view.container.querySelector("iframe")!)
+  await waitFor(() => expect(view.getByRole("alert")).toBeDefined())
+  expect(view.getByText("This station's view is 5.0 MiB; a view from another machine may be at most 4 MiB. The station needs a smaller view.")).toBeDefined()
+  expect(view.queryByRole("button", { name: "Retry view" })).toBeNull()
+})
+
 test("new snapshots update an isolated frame without resending its source", async () => {
   const station = aStation("workers", "stable-module")
   const client = {

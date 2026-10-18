@@ -23,7 +23,7 @@ import { HeaderState, TendViewProvider, sessionOfKey, type DeskProps, type Heade
 import { useScreen } from "../../../kit/src/screen"
 import { useTimers } from "../../../kit/src/clock"
 import { publishStationViewRuntime } from "./tend-view-runtime"
-import { openIsolatedViewChannel, viewPayloadFits } from "./isolated-view-bridge"
+import { MAX_VIEW_SOURCE_BYTES, openIsolatedViewChannel, viewSourceBytes } from "./isolated-view-bridge"
 import { useReportViewFailure, VIEW_FAILURE_WORD, type ViewFailureKind } from "./view-failures"
 import { isMachineAway } from "../shell/machine-reach"
 import { appearanceMarkOf, useAppearanceMark } from "../boards/diagram-appearance"
@@ -656,6 +656,9 @@ function OrdinaryRegionView({
 
 type RegionViewProps = Parameters<typeof OrdinaryRegionView>[0]
 
+const MEBIBYTE = 1024 * 1024
+const mebibytes = (bytes: number): string => (bytes / MEBIBYTE).toFixed(1)
+
 function IsolatedRegionView({ station, client, revision, onPresentationSettled }: RegionViewProps) {
   const isolated = client.isolatedViews!
   const now = useNow()
@@ -669,16 +672,17 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
   const [attempt, setAttempt] = useState(0)
   const [ready, setReady] = useState(false)
   const [loaded, setLoaded] = useState<{ href: string; source: string } | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ readonly message: string; readonly retriable: boolean } | null>(null)
   const href = station.view?.href ?? null
-  const retire = (message: string) => {
+  const fail = (message: string, retriable: boolean) => {
     channel.current?.close()
     channel.current = null
-    failedRevision.current = revision
+    failedRevision.current = retriable ? revision : null
     setReady(false)
-    setError(message)
+    setError({ message, retriable })
     if (station.view !== null) settled.current?.(station.view.fingerprint)
   }
+  const retire = (message: string) => fail(message, true)
 
   const retry = () => {
     channel.current?.close()
@@ -710,8 +714,9 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
     if (!ready || loaded?.href !== href || frame.current === null || channel.current === null) return
     const props = regionPropsOf(station, () => Promise.reject(new Error("The isolated view action port is not ready.")), noStage)
     const region = { draw: props.draw, sessions: props.sessions, frame: props.frame }
-    if (!viewPayloadFits(loaded.source, { station, region, now })) {
-      retire("The isolated view exceeds its message bound.")
+    const sourceBytes = viewSourceBytes(loaded.source)
+    if (sourceBytes > MAX_VIEW_SOURCE_BYTES) {
+      fail(`This station's view is ${mebibytes(sourceBytes)} MiB; a view from another machine may be at most ${MAX_VIEW_SOURCE_BYTES / MEBIBYTE} MiB. The station needs a smaller view.`, false)
       return
     }
     const appearance = appearanceMarkOf(document.documentElement)
@@ -727,8 +732,8 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
   return (
     <>
       {error === null ? null : <div role="alert">
-        <p>{error}</p>
-        <button type="button" className="rounded-md border border-line px-3 py-2 type-stamp" onClick={retry}>Retry view</button>
+        <p>{error.message}</p>
+        {error.retriable && <button type="button" className="rounded-md border border-line px-3 py-2 type-stamp" onClick={retry}>Retry view</button>}
         <DefaultStationView />
       </div>}
       {error === null && <iframe

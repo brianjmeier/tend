@@ -1,8 +1,7 @@
 import type { TendClientPort } from "../../../protocol/src/client"
 import { isStationId } from "../../../protocol/src/wire-vocabulary"
 
-const MAX_SOURCE_BYTES = 4 * 1024 * 1024
-const MAX_PROPS_BYTES = 1024 * 1024
+export const MAX_VIEW_SOURCE_BYTES = 4 * 1024 * 1024
 const MAX_ACTION_BYTES = 16 * 1024
 export const MAX_PENDING_ACTIONS = 8
 export const MAX_ACTIONS_PER_FRAME = 256
@@ -34,8 +33,7 @@ export const decodeViewAction = (value: unknown): ViewAction | null => {
   return { id: value.id as number, name: value.name, input: value.input }
 }
 
-export const viewPayloadFits = (source: string, props: unknown): boolean =>
-  encoder.encode(source).byteLength <= MAX_SOURCE_BYTES && bytes(props) <= MAX_PROPS_BYTES
+export const viewSourceBytes = (source: string): number => encoder.encode(source).byteLength
 
 type IsolatedFramePost = NonNullable<TendClientPort["isolatedViews"]>["postFrame"]
 type IsolatedSharesMachine = NonNullable<TendClientPort["isolatedViews"]>["sharesMachine"]

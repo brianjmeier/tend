@@ -4,7 +4,7 @@ import { Component, Fragment, createElement, useEffect, type ComponentType, type
 import { TendViewProvider, type RegionProps, type RegionStage } from "../../../../kit/src/index"
 import type { TendBoardStation } from "../../../../protocol/src/client"
 import { publishStationViewRuntime } from "../tend-view-runtime"
-import { viewPayloadFits } from "../isolated-view-bridge"
+import { MAX_VIEW_SOURCE_BYTES, viewSourceBytes } from "../isolated-view-bridge"
 import { appearanceFromMessage } from "./isolated-view-appearance"
 import { createIsolatedViewActions, ISOLATED_ACTION_TIMEOUT_MS } from "./isolated-view-actions"
 
@@ -72,7 +72,7 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
     const appearance = appearanceFromMessage(data)
     if (appearance === null ||
         (kind === "load" && (typeof source !== "string" || typeof href !== "string")) ||
-        !viewPayloadFits(kind === "load" ? source as string : "", { station, region, now }) ||
+        (kind === "load" && viewSourceBytes(source as string) > MAX_VIEW_SOURCE_BYTES) ||
         typeof now !== "number" || !Number.isFinite(now) ||
         typeof station !== "object" || station === null || typeof region !== "object" || region === null) return
     document.documentElement.dataset.appearance = appearance
