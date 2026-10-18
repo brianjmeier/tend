@@ -86,4 +86,16 @@ describe("reportOnChangeOrEvery", () => {
       ["pending:", "the machine is unreachable"],
     ])
   })
+
+  test("a standing aggregate whose member changes is written at once", () => {
+    const seen: unknown[] = []
+    const state = reportOnChangeOrEvery((_, detail) => { seen.push(detail) }, { now: () => 0, everyMs: 1_000 })
+    const first = new AggregateError([new Error("the probe said: relay.url is missing"), new Error("cleanup failed")], "probe and cleanup both failed")
+    const same = new AggregateError([new Error("the probe said: relay.url is missing"), new Error("cleanup failed")], "probe and cleanup both failed")
+    const changed = new AggregateError([new Error("the probe said: the marker differs"), new Error("cleanup failed")], "probe and cleanup both failed")
+    state.note("pending:", first)
+    state.note("pending:", same)
+    state.note("pending:", changed)
+    expect(seen).toEqual([first, changed])
+  })
 })

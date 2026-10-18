@@ -15,8 +15,14 @@ export type StateReport = {
   settled(): void
 }
 
-const stateOf = (message: string, detail: unknown): string =>
-  detail instanceof Error ? `${message}\n${detail.name}: ${detail.message}` : `${message}\n${String(detail)}`
+const detailOf = (detail: unknown): string => {
+  if (!(detail instanceof Error)) return String(detail)
+  const own = `${detail.name}: ${detail.message}`
+  if (!(detail instanceof AggregateError)) return own
+  return [own, ...detail.errors.map(detailOf)].join("\n")
+}
+
+const stateOf = (message: string, detail: unknown): string => `${message}\n${detailOf(detail)}`
 
 export const reportOnChange = (to: Report): StateReport => {
   let last: string | undefined
