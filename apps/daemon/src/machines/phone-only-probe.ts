@@ -31,6 +31,12 @@ const sameEndpointPublicKey = (left: MachineEndpointKey, right: MachineEndpointK
   left.relayKey.publicJwk.x === right.relayKey.publicJwk.x &&
   left.relayKey.publicJwk.y === right.relayKey.publicJwk.y
 
+export const probeArgumentsOf = (argv: readonly string[], probePath: string): readonly string[] => {
+  const at = argv.indexOf(probePath)
+  if (at === -1) throw refused("it was not started from its own file")
+  return argv.slice(at + 1)
+}
+
 /** The packaged `phone-probe.mjs` accepts no hosting, state-override, or
  * normal-daemon options. The process-only digest pair is absent from the
  * persistent unit and checked again against standing private bytes. */

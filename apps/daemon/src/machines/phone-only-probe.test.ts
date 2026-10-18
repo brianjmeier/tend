@@ -5,6 +5,7 @@ import {
   probeHealthFromInertDaemon,
   phoneOnlyProbeRoutes,
   parsePhoneOnlyProbeArguments,
+  probeArgumentsOf,
   proveControlSocketAbsent,
 } from "./phone-only-probe"
 import { createRemoteUserServicePlan } from "./remote-user-service"
@@ -87,4 +88,13 @@ test("a control socket that cannot be checked names why, and one that stands is 
     .rejects.toThrow("The managed machine phone-only probe was refused: the control socket already exists.")
   const missing = Object.assign(new Error("no such file"), { code: "ENOENT" })
   await expect(proveControlSocketAbsent("/run/phone-probe.sock", async () => { throw missing })).resolves.toBeUndefined()
+})
+
+test("the probe reads the arguments after its own file, whether plain Bun or the Linux runtime launcher started it", () => {
+  const probe = "/home/brian/.local/share/dev.michiadas.tend/active/phone-probe.mjs"
+  const args = ["--state-directory", "/s", "--maximum-seconds", "45"]
+  expect(probeArgumentsOf(["bun", probe, ...args], probe)).toEqual(args)
+  expect(probeArgumentsOf(["bun", "/$bunfs/root/tend-bun-linux-x64", probe, ...args], probe)).toEqual(args)
+  expect(() => probeArgumentsOf(["bun", "/$bunfs/root/tend-bun-linux-x64", ...args], probe))
+    .toThrow("The managed machine phone-only probe was refused: it was not started from its own file.")
 })
