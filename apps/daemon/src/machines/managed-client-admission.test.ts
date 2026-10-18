@@ -36,7 +36,7 @@ test("optional cutover defers without retiring or aborting an active RPC", async
   } finally { reply.resolve({}); await runtime.dispose() }
 })
 
-test("optional cutover is not held off by a long-held read: a page-capture listen or a mail wait is aborted and the fence succeeds", async () => {
+test("optional cutover is not held off by a long-held read: a page-capture listen or a board read is aborted and the fence succeeds", async () => {
   const runtime = createDaemonRuntime()
   const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
   const held = Promise.withResolvers<object>()
@@ -47,7 +47,7 @@ test("optional cutover is not held off by a long-held read: a page-capture liste
       return Promise.race([held.promise, new Promise<never>((_, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true }))])
     } }))
     const listening = issued.rpc("boards.capture.listen", { session: "s", board: "b" })
-    const waiting = issued.rpc("sessions.await", { session: "s" })
+    const waiting = issued.rpc("board.read", { session: "s", board: "b" })
     const token = await admission.tryFenceWhenIdle()
     expect(token).toBeDefined()
     expect(signals.map(signal => signal.aborted)).toEqual([true, true])
@@ -228,3 +228,23 @@ test("fence joins a queued snapshot reader and a conversation header acquisition
     admission.release(token)
   } finally { release.resolve(); await runtime.dispose() }
 })
+
+for (const name of ["boards.present", "boards.absent", "sessions.messages", "sessions.await"]) {
+  test(`optional cutover defers for ${name}, which changes state on the machine, instead of aborting it`, async () => {
+    const runtime = createDaemonRuntime()
+    const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
+    const reply = Promise.withResolvers<object>()
+    let signal: AbortSignal | undefined
+    try {
+      const issued = admission.issue(client({ rpc: async (_name, _input, options) => {
+        signal = options?.signal
+        return reply.promise
+      } }))
+      const calling = issued.rpc(name, { session: "s" })
+      expect(await admission.tryFenceWhenIdle()).toBeUndefined()
+      expect(signal?.aborted).toBe(false)
+      reply.resolve({ done: true })
+      expect(await calling).toEqual({ done: true })
+    } finally { reply.resolve({}); await runtime.dispose() }
+  })
+}

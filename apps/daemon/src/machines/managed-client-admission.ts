@@ -5,7 +5,6 @@
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { isRemoteMachineId } from "./machine-id"
-import { INSTALLATION_READS_WHILE_UPDATING } from "../../../../packages/protocol/src/installation-view"
 
 const refused = (): Error => new Error("The managed machine client is fenced.")
 const uncertain = (): Error => new Error("The managed machine client has an uncertain write after fencing.")
@@ -13,8 +12,13 @@ const uncertain = (): Error => new Error("The managed machine client has an unce
 const TOKEN = Symbol("managed client admission generation")
 export type ManagedClientFence = Readonly<{ readonly generation: number; readonly [TOKEN]: true }>
 
-const READ_PROCEDURES: ReadonlySet<string> = new Set([...INSTALLATION_READS_WHILE_UPDATING, "boards.capture.listen"])
-const rpcKindOf = (name: string): "read" | "write" => READ_PROCEDURES.has(name) ? "read" : "write"
+const ABORTABLE_READS: ReadonlySet<string> = new Set([
+  "board.read", "board.comments.list", "boards.archived", "boards.capture.listen",
+  "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived",
+  "requests.list", "stations.programs", "stations.models", "stations.source", "stations.history",
+  "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",
+])
+const rpcKindOf = (name: string): "read" | "write" => ABORTABLE_READS.has(name) ? "read" : "write"
 
 type Pending = { readonly abort: AbortController; readonly kind: "read" | "write"; readonly settled: Promise<void> }
 
