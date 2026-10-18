@@ -19,6 +19,7 @@ import type { RemoteUserServicePlan } from "./remote-user-service"
 
 const refused = (): Error => new Error("The managed machine phone-only transient was refused.")
 const PROBE_SAID_LIMIT_BYTES = 4_096
+const UNIT_NOT_FOUND = 4
 
 class ProbeExited extends Error {
   constructor() {
@@ -26,6 +27,9 @@ class ProbeExited extends Error {
     this.name = "ProbeExited"
   }
 }
+
+const plainProbeText = (text: string): string =>
+  text.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim()
 
 const probeSaid = (stderr: ReadableStream<Uint8Array> | undefined) => {
   let tail = new Uint8Array(0)
@@ -41,7 +45,7 @@ const probeSaid = (stderr: ReadableStream<Uint8Array> | undefined) => {
   })().catch(() => undefined)
   return {
     ended,
-    text: () => new TextDecoder().decode(tail).trim(),
+    text: () => plainProbeText(new TextDecoder().decode(tail)),
     release: async () => { await reader?.cancel().catch(() => undefined) },
   }
 }
@@ -102,12 +106,19 @@ export const runManagedPhoneTransientOverSsh = async (input: {
     run(["systemctl", "--user", "is-active", plan.unit], signalForCommand, 2_000)
   let launchAt = 0
   let said: ReturnType<typeof probeSaid> | undefined
+  let exitStatus: number | undefined
+  const quoted = async (exited: ProbeExited, heard: ReturnType<typeof probeSaid>): Promise<Error> => {
+    await Promise.race([heard.ended, joined.promise])
+    const text = heard.text()
+    const status = exitStatus === undefined ? "exited" : `exited with status ${exitStatus}`
+    if (text === "") return new Error(`The managed machine phone-only transient ${status} and said nothing.`, { cause: exited })
+    return new Error(`The managed machine phone-only transient ${status}; the probe said: ${text}`, { cause: exited })
+  }
   const quoteProbe = async (error: unknown): Promise<never> => {
-    if (!(error instanceof ProbeExited) || said === undefined) throw error
-    await Promise.race([said.ended, joined.promise])
-    const text = said.text()
-    if (text === "") throw error
-    throw new Error(`The managed machine phone-only transient was refused; the probe said: ${text}`, { cause: error })
+    if (said === undefined) throw error
+    if (error instanceof ProbeExited) throw await quoted(error, said)
+    if (!(error instanceof AggregateError) || !(error.errors[0] instanceof ProbeExited)) throw error
+    throw new AggregateError([await quoted(error.errors[0], said), ...error.errors.slice(1)], error.message)
   }
   return runManagedPhoneTransientProbe({ plan, port: {
     provePersistentInert: () => input.provePersistentInert(signal),
@@ -125,7 +136,7 @@ export const runManagedPhoneTransientOverSsh = async (input: {
       held = await connection.spawnRemote(plan.argv, { signal, captureStderr: true })
       said = probeSaid(held.stderr)
       void held.exited.then(
-        () => { if (!stopping) heldExit.abort(new ProbeExited()) },
+        status => { exitStatus = status; if (!stopping) heldExit.abort(new ProbeExited()) },
         () => { if (!stopping) heldExit.abort(new ProbeExited()) },
       )
       active(signal)
@@ -186,8 +197,7 @@ export const runManagedPhoneTransientOverSsh = async (input: {
            * already exited, and a separate is-active read proves absence.
            * A lost launch answer has no held process and stays uncertain. */
           if (held === undefined || !heldExit.signal.aborted) throw refused()
-          const state = await unitState(undefined)
-          if (state.exitCode !== 4 || state.stdout !== "unknown\n") throw refused()
+          if ((await unitState(undefined)).exitCode !== UNIT_NOT_FOUND) throw refused()
         }
       } catch (error) { stopFailure = error }
       let joinFailure: unknown
@@ -202,8 +212,7 @@ export const runManagedPhoneTransientOverSsh = async (input: {
     },
     proveTransientStopped: async () => {
       const state = await unitState(undefined)
-      if (!((state.exitCode === 3 && state.stdout === "inactive\n") ||
-            (state.exitCode === 4 && state.stdout === "unknown\n"))) throw refused()
+      if (!((state.exitCode === 3 && state.stdout === "inactive\n") || state.exitCode === UNIT_NOT_FOUND)) throw refused()
     },
   } }).catch(quoteProbe).finally(() => said?.release())
 }

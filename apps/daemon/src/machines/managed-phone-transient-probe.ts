@@ -30,7 +30,7 @@ import { publishedMachineGateway } from "../phone/gateway-document-format"
 
 const DIGEST = /^[0-9a-f]{64}$/
 const TOKEN = /^[0-9a-f]{32}$/
-const refused = (): Error => new Error("The managed machine phone-only probe plan was refused.")
+const refused = (check: string): Error => new Error(`The managed machine phone-only probe plan was refused: ${check}.`)
 const sha256 = (value: Uint8Array | string): string => createHash("sha256").update(value).digest("hex")
 
 export type ManagedPhoneTransientProbePlan = Readonly<{
@@ -97,30 +97,30 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
       !isRemoteMachineId(input.machineId) ||
       input.probeArtifactPath !== `${service.daemon.active.directory}/phone-probe.mjs` ||
       input.probeArtifactPath === service.daemon.active.bundlePath ||
-      !DIGEST.test(input.markerDigest) || !DIGEST.test(input.probeArtifactDigest)) throw refused()
+      !DIGEST.test(input.markerDigest) || !DIGEST.test(input.probeArtifactDigest)) throw refused("its state directory, machine id, artifact path or digests are not this installation's")
   const uid = process.getuid?.()
-  if (uid === undefined || String(uid) !== service.owner.uid) throw refused()
+  if (uid === undefined || String(uid) !== service.owner.uid) throw refused("it runs as another user than the installation's owner")
   const privateDir = async (path: string) => {
     let stat: Awaited<ReturnType<typeof lstat>>
-    try { stat = await lstat(path) } catch { throw refused() }
-    if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== uid || (stat.mode & 0o777) !== 0o700) throw refused()
+    try { stat = await lstat(path) } catch { throw refused(`${path} is missing`) }
+    if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== uid || (stat.mode & 0o777) !== 0o700) throw refused(`${path} is not a private directory`)
   }
   await privateDir(service.daemon.root)
   await privateDir(service.daemon.stateDirectory)
   await privateDir(service.daemon.active.directory)
   const privateBytes = (path: string, maximumSize: number) => readStableRegularFile({
-    path, maximumSize, refused,
+    path, maximumSize, refused: () => refused(`${path} is missing or not a private regular file with one link`),
     accepts: (stat) => stat.uid === uid && (stat.mode & 0o777) === 0o600 && stat.nlink === 1,
   })
   const utf8 = (bytes: Uint8Array): string => {
     try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes) }
-    catch { throw refused() }
+    catch { throw refused("a private file is not UTF-8") }
   }
   const marker = await privateBytes(managedPhoneActivationIntentPath(input.stateDirectory), 1_100_000)
-  if (sha256(marker) !== input.markerDigest) throw refused()
+  if (sha256(marker) !== input.markerDigest) throw refused("the activation marker differs from the one the home published")
   let intent: ReturnType<typeof decodeManagedPhoneActivationIntent>
-  try { intent = decodeManagedPhoneActivationIntent(utf8(marker)) } catch { throw refused() }
-  if (intent.ownerUid !== service.owner.uid || intent.machineId !== input.machineId) throw refused()
+  try { intent = decodeManagedPhoneActivationIntent(utf8(marker)) } catch { throw refused("the activation marker does not decode") }
+  if (intent.ownerUid !== service.owner.uid || intent.machineId !== input.machineId) throw refused("the activation marker names another owner or machine")
   const [manifest, probeArtifact, gateway, relay] = await Promise.all([
     privateBytes(service.daemon.active.manifestPath, 256),
     privateBytes(input.probeArtifactPath, 64 * 1024 * 1024),
@@ -128,27 +128,27 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
     privateBytes(`${input.stateDirectory}/relay.url`, 4_096),
   ])
   const standing = publishedMachineGateway(utf8(gateway), intent.projection)
-  if (standing.kind === "refused") throw refused()
+  if (standing.kind === "refused") throw refused("gateway.json is not the projection the marker names")
   let existingSealFingerprint: string | undefined
   if (standing.kind === "sealed") {
     const seal = standing.seal
-    if (!isRecord(seal) || !hasExactKeys(seal, ["privateJwk", "publicJwk"])) throw refused()
+    if (!isRecord(seal) || !hasExactKeys(seal, ["privateJwk", "publicJwk"])) throw refused("gateway.json carries a malformed seal")
     const decoded = decodeSealKey(seal)
     if (decoded === undefined ||
         decoded.privateJwk.x !== decoded.publicJwk.x ||
-        decoded.privateJwk.y !== decoded.publicJwk.y) throw refused()
+        decoded.privateJwk.y !== decoded.publicJwk.y) throw refused("gateway.json carries a seal whose halves differ")
     try {
       await crypto.subtle.importKey("jwk", decoded.privateJwk, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
       existingSealFingerprint = await sealFingerprint(crypto.subtle, decoded.publicJwk)
-    } catch { throw refused() }
+    } catch { throw refused("gateway.json carries a seal that does not import") }
   }
-  if (deriveArtifactGenerationFromManifest(utf8(manifest)) !== intent.artifactGeneration ||
-      sha256(probeArtifact) !== input.probeArtifactDigest ||
-      utf8(relay) !== intent.relay) throw refused()
+  if (deriveArtifactGenerationFromManifest(utf8(manifest)) !== intent.artifactGeneration) throw refused("the active manifest is another generation than the marker names")
+  if (sha256(probeArtifact) !== input.probeArtifactDigest) throw refused("phone-probe.mjs differs from the pinned probe artifact")
+  if (utf8(relay) !== intent.relay) throw refused("relay.url differs from the relay the marker names")
   let key: MachineEndpointKey | undefined
   try { key = await readMachineEndpointKey({ stateDirectory: input.stateDirectory, expected: { machineId: input.machineId, installationId: intent.installationId }, ownerUid: uid }) }
-  catch { throw refused() }
-  if (key === undefined) throw refused()
+  catch { throw refused("the machine endpoint key could not be read") }
+  if (key === undefined) throw refused("the machine endpoint key is missing")
   const route = await routeOfMachineEndpointKey(crypto.subtle, key)
   return { intent, key, route, sealFingerprint: existingSealFingerprint }
 }
@@ -181,8 +181,8 @@ export const planManagedPhoneTransientProbe = (input: {
       intent.document.ownerUid !== service.owner.uid ||
       intent.digest !== createHash("sha256").update(intent.text).digest("hex") ||
       intent.bytes !== Buffer.byteLength(intent.text) ||
-      intent.document.machineId !== expected.machineId) throw refused()
-  try { decodeManagedPhoneActivationIntent(intent.text, expected) } catch { throw refused() }
+      intent.document.machineId !== expected.machineId) throw refused("its service, marker or artifact facts are not this installation's")
+  try { decodeManagedPhoneActivationIntent(intent.text, expected) } catch { throw refused("the activation marker does not decode") }
   /* The unit name carries only hashes of this installation root and exact
    * marker, then its random token. Crash recovery can identify its own
    * transient without stopping another installation's probe under the same
@@ -251,7 +251,7 @@ export const runManagedPhoneTransientProbe = async (input: {
       installationId: plan.intent.document.installationId,
       machineRouteId: plan.machineRouteId,
     })
-    if (binding === undefined) throw refused()
+    if (binding === undefined) throw refused("the transient answered a malformed binding")
     await port.stopAndJoinTransient(plan)
     await port.proveTransientStopped(plan)
     return binding

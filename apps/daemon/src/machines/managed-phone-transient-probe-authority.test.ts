@@ -98,3 +98,18 @@ test("a changed marker, projection, key, relay, manifest, or phone-only artifact
     } finally { await it.cleanup() }
   }
 })
+
+test("each changed private file names itself in the refusal", async () => {
+  const named = { relay: "relay.url differs from the relay the marker names", manifest: "the active manifest is another generation than the marker names",
+    artifact: "phone-probe.mjs differs from the pinned probe artifact", projection: "gateway.json is not the projection the marker names" } as const
+  for (const changed of ["relay", "manifest", "artifact", "projection"] as const) {
+    const it = await world()
+    try {
+      if (changed === "projection") await it.write("gateway.json", '{"enabled":true,"devices":[]}\n')
+      if (changed === "relay") await it.write("relay.url", "wss://another.example/hosts\n")
+      if (changed === "manifest") await it.write("manifest", "runtime " + "e".repeat(64) + "\ndaemon " + "d".repeat(64) + "\n", it.service.daemon.active.directory)
+      if (changed === "artifact") await it.write("phone-probe.mjs", "different code", it.service.daemon.active.directory)
+      await expect(authorizeManagedPhoneTransientProbe(it.input)).rejects.toThrow(named[changed])
+    } finally { await it.cleanup() }
+  }
+})

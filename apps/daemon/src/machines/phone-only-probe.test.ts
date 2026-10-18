@@ -54,3 +54,26 @@ test("the sealed probe health names the pinned upstream, but every paired daemon
     expect(answer.status).toBe(503)
   }
 })
+
+test("each refused inert-daemon health names what it found", async () => {
+  const read = (body: unknown) => probeHealthFromInertDaemon({
+    socketPath: "/tmp/tend-probe-upstream.sock", expectedGeneration: generation,
+    fetchHealth: async () => Response.json(body),
+  })
+  await expect(read({ ...health, gateway: true })).rejects.toThrow("The managed machine phone-only probe was refused: the persistent daemon already serves a phone gateway.")
+  await expect(read({ ...health, buildId: "other" })).rejects.toThrow(`The managed machine phone-only probe was refused: the persistent daemon is build other, not ${TEND_BUILD_ID}.`)
+  await expect(read({ ...health, status: "starting" })).rejects.toThrow("The managed machine phone-only probe was refused: the persistent daemon is starting, not ready.")
+  await expect(read({ ...health, artifactGeneration: "d".repeat(64) })).rejects.toThrow("the persistent daemon runs another artifact generation than the marker names")
+})
+
+test("a refused probe argument names the check that refused it", () => {
+  const service = createRemoteUserServicePlan({ remoteUid: "1000", remoteHome: "/home/brian", machineId: "brian@dev.internal" })
+  const argv = ["--state-directory", service.daemon.stateDirectory,
+    "--machine-id", "brian@dev.internal", "--activation-intent-path", `${service.daemon.root}/managed-phone-activation-v1.intent`,
+    "--control-socket-path", `${service.daemon.runtimeDirectory}/phone-probe-${"e".repeat(32)}.sock`, "--maximum-seconds", "45"]
+  expect(() => parsePhoneOnlyProbeArguments(argv, { TEND_MACHINE_PHONE_PROBE_ARTIFACT_SHA256: "b".repeat(64) }, () => 1000))
+    .toThrow("The managed machine phone-only probe was refused: the marker or probe artifact digest is missing from its environment.")
+  expect(() => parsePhoneOnlyProbeArguments(argv.map(word => word === "45" ? "61" : word), {
+    TEND_MACHINE_PHONE_PROBE_INTENT_SHA256: "a".repeat(64), TEND_MACHINE_PHONE_PROBE_ARTIFACT_SHA256: "b".repeat(64) }, () => 1000))
+    .toThrow("its time limit is outside 10 to 60 seconds")
+})

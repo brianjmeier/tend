@@ -25,7 +25,7 @@ import { openMachineEndpoint, MACHINE_SEAL_BINDING_PATH, decodeMachineSealBindin
 import type { RemoteUserServicePlan } from "./remote-user-service"
 
 const GENERATION = /^[0-9a-f]{64}$/
-const refused = (): Error => new Error("The managed machine phone-only probe was refused.")
+const refused = (check: string): Error => new Error(`The managed machine phone-only probe was refused: ${check}.`)
 
 const sameEndpointPublicKey = (left: MachineEndpointKey, right: MachineEndpointKey): boolean =>
   left.relayKey.publicJwk.x === right.relayKey.publicJwk.x &&
@@ -41,30 +41,30 @@ export const parsePhoneOnlyProbeArguments = (
 ) => {
   if (argv.length !== 10 || argv[0] !== "--state-directory" || argv[2] !== "--machine-id" ||
       argv[4] !== "--activation-intent-path" || argv[6] !== "--control-socket-path" ||
-      argv[8] !== "--maximum-seconds") throw refused()
+      argv[8] !== "--maximum-seconds") throw refused("its arguments are not the phone-only probe's")
   const stateDirectory = argv[1]!, machineId = argv[3]!, markerPath = argv[5]!
   const controlSocketPath = argv[7]!, maximumText = argv[9]!
   const uid = getUid()
   if (uid === undefined || !Number.isSafeInteger(uid) || uid < 0 ||
       !isRemoteMachineId(machineId) || !stateDirectory.startsWith("/") ||
-      !/^(0|[1-9][0-9]?)$/.test(maximumText)) throw refused()
+      !/^(0|[1-9][0-9]?)$/.test(maximumText)) throw refused("its user, machine id, state directory or time limit is malformed")
   const maximumSeconds = Number(maximumText)
-  if (maximumSeconds < 10 || maximumSeconds > 60) throw refused()
+  if (maximumSeconds < 10 || maximumSeconds > 60) throw refused("its time limit is outside 10 to 60 seconds")
   const markerDigest = environment.TEND_MACHINE_PHONE_PROBE_INTENT_SHA256
   const probeArtifactDigest = environment.TEND_MACHINE_PHONE_PROBE_ARTIFACT_SHA256
   if (typeof markerDigest !== "string" || !GENERATION.test(markerDigest) ||
-      typeof probeArtifactDigest !== "string" || !GENERATION.test(probeArtifactDigest)) throw refused()
+      typeof probeArtifactDigest !== "string" || !GENERATION.test(probeArtifactDigest)) throw refused("the marker or probe artifact digest is missing from its environment")
   let service: ReturnType<typeof createRemoteUserServicePlan>
   try {
     const remoteHome = dirname(dirname(dirname(dirname(stateDirectory))))
     service = createRemoteUserServicePlan({ remoteUid: String(uid), remoteHome, machineId })
-  } catch { throw refused() }
+  } catch { throw refused("its user service plan could not be formed") }
   const controlPrefix = `${service.daemon.runtimeDirectory}/phone-probe-`
   if (service.daemon.stateDirectory !== stateDirectory ||
       markerPath !== managedPhoneActivationIntentPath(stateDirectory) ||
       !controlSocketPath.startsWith(controlPrefix) ||
       !/^[0-9a-f]{32}[.]sock$/.test(controlSocketPath.slice(controlPrefix.length)) ||
-      controlSocketPath === service.daemon.socket.path) throw refused()
+      controlSocketPath === service.daemon.socket.path) throw refused("its state directory, marker path or control socket path is not this installation's")
   return { service, stateDirectory, machineId, controlSocketPath, maximumSeconds,
     markerDigest, probeArtifactDigest,
     probeArtifactPath: `${service.daemon.active.directory}/phone-probe.mjs` }
@@ -86,13 +86,13 @@ export const probeHealthFromInertDaemon = async (input: {
   readonly expectedGeneration: string
   readonly fetchHealth?: () => Promise<Response>
 }): Promise<InertDaemonHealth> => {
-  if (!input.socketPath.startsWith("/") || !GENERATION.test(input.expectedGeneration)) throw refused()
+  if (!input.socketPath.startsWith("/") || !GENERATION.test(input.expectedGeneration)) throw refused("the persistent daemon socket or expected generation is malformed")
   const response = await (input.fetchHealth ?? (() => fetch("http://tend.local/v1/health", {
     unix: input.socketPath, signal: AbortSignal.timeout(5_000),
-  })))().catch(() => { throw refused() })
-  if (response.status !== 200) throw refused()
+  })))().catch(() => { throw refused("the persistent daemon did not answer its health read") })
+  if (response.status !== 200) throw refused("the persistent daemon's health read did not answer 200")
   const reader = response.body?.getReader()
-  if (reader === undefined) throw refused()
+  if (reader === undefined) throw refused("the persistent daemon's health read had no body")
   const chunks: Uint8Array[] = []
   let length = 0
   try {
@@ -100,17 +100,18 @@ export const probeHealthFromInertDaemon = async (input: {
       const { value, done } = await reader.read()
       if (done) break
       length += value.byteLength
-      if (length > 2_048) throw refused()
+      if (length > 2_048) throw refused("the persistent daemon's health answer is over 2 KiB")
       chunks.push(value)
     }
   } finally { await reader.cancel().catch(() => undefined); reader.releaseLock() }
   let value: unknown
   try { value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, length))) }
-  catch { throw refused() }
-  if (!isRecord(value) || value.gateway !== undefined ||
-      value.protocolVersion !== WIRE_PROTOCOL_VERSION || value.status !== "ready" ||
-      value.buildId !== TEND_BUILD_ID || value.artifactGeneration !== input.expectedGeneration ||
-      !isDaemonInstanceId(value.daemonInstanceId)) throw refused()
+  catch { throw refused("the persistent daemon's health answer is not JSON") }
+  if (!isRecord(value) || value.protocolVersion !== WIRE_PROTOCOL_VERSION || !isDaemonInstanceId(value.daemonInstanceId)) throw refused("the persistent daemon's health answer is not this protocol's")
+  if (value.gateway !== undefined) throw refused("the persistent daemon already serves a phone gateway")
+  if (value.status !== "ready") throw refused(`the persistent daemon is ${String(value.status)}, not ready`)
+  if (value.buildId !== TEND_BUILD_ID) throw refused(`the persistent daemon is build ${String(value.buildId)}, not ${TEND_BUILD_ID}`)
+  if (value.artifactGeneration !== input.expectedGeneration) throw refused("the persistent daemon runs another artifact generation than the marker names")
   return { protocolVersion: WIRE_PROTOCOL_VERSION, status: "ready", daemonInstanceId: value.daemonInstanceId,
     buildId: TEND_BUILD_ID, artifactGeneration: input.expectedGeneration }
 }
@@ -151,17 +152,17 @@ export const openPhoneOnlyProbe = async (
       input.controlSocketPath === service.daemon.socket.path ||
       !input.controlSocketPath.startsWith(prefix) ||
       !/^[0-9a-f]{32}[.]sock$/.test(input.controlSocketPath.slice(prefix.length)) ||
-      !Number.isInteger(input.maximumSeconds) || input.maximumSeconds < 10 || input.maximumSeconds > 60) throw refused()
+      !Number.isInteger(input.maximumSeconds) || input.maximumSeconds < 10 || input.maximumSeconds > 60) throw refused("its inputs are not this installation's")
   const authorization = await authorizeManagedPhoneTransientProbe(input)
   const health = await probeHealthFromInertDaemon({ socketPath: service.daemon.socket.path,
     expectedGeneration: authorization.intent.artifactGeneration })
   const uid = process.getuid?.()
   let runtimeDirectory: Awaited<ReturnType<typeof lstat>>
-  try { runtimeDirectory = await lstat(service.daemon.runtimeDirectory) } catch { throw refused() }
+  try { runtimeDirectory = await lstat(service.daemon.runtimeDirectory) } catch { throw refused("the runtime directory is missing") }
   if (uid === undefined || !runtimeDirectory.isDirectory() || runtimeDirectory.isSymbolicLink() ||
-      runtimeDirectory.uid !== uid || (runtimeDirectory.mode & 0o777) !== 0o700) throw refused()
-  try { await lstat(input.controlSocketPath); throw refused() }
-  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw refused() }
+      runtimeDirectory.uid !== uid || (runtimeDirectory.mode & 0o777) !== 0o700) throw refused("the runtime directory is not private to this user")
+  try { await lstat(input.controlSocketPath); throw refused("the control socket already exists") }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw refused("the control socket already exists") }
   const runtime = input.runtime
   const expired = Promise.withResolvers<void>()
   try {
@@ -175,12 +176,12 @@ export const openPhoneOnlyProbe = async (
     runtime.own(() => gateway.stop())
     await gateway.open(phoneOnlyProbeRoutes(health))
     const fingerprint = gateway.status().fingerprint
-    if (gateway.status().enabled !== true || fingerprint === null) throw refused()
+    if (gateway.status().enabled !== true || fingerprint === null) throw refused("the phone gateway did not open sealed")
     // A grant, carrier, or marker changed while the gateway prepared its
     // private seal: never open the outward link on that stale observation.
     const repeated = await authorizeManagedPhoneTransientProbe(input)
     if (!sameEndpointPublicKey(repeated.key, authorization.key) ||
-        repeated.sealFingerprint !== fingerprint) throw refused()
+        repeated.sealFingerprint !== fingerprint) throw refused("the grants, carrier or marker changed while the gateway opened")
     const endpoint = await (dependencies.openEndpoint ?? openMachineEndpoint)({
       clock: realClock,
       scope,
@@ -240,12 +241,12 @@ export const openPhoneOnlyProbe = async (
       try { standing = await lstat(input.controlSocketPath) }
       catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error }
       if (standing.dev !== controlIdentity.dev || standing.ino !== controlIdentity.ino ||
-          !standing.isSocket()) throw refused()
+          !standing.isSocket()) throw refused("the control socket was replaced")
       await unlink(input.controlSocketPath)
     })
     await chmod(input.controlSocketPath, 0o600)
     const standing = await lstat(input.controlSocketPath)
-    if (!standing.isSocket() || standing.uid !== uid || (standing.mode & 0o777) !== 0o600) throw refused()
+    if (!standing.isSocket() || standing.uid !== uid || (standing.mode & 0o777) !== 0o600) throw refused("the control socket is not private to this user")
     controlIdentity = standing
     scope.runFork(Effect.sleep(input.maximumSeconds * 1_000).pipe(Effect.tap(() => Effect.sync(() => expired.resolve()))))
     return { stop: () => runtime.dispose(), expired: expired.promise }
