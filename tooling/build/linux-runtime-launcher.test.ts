@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -42,6 +42,17 @@ test("the launcher hands the phone-only probe the planned arguments, so it reach
   const stderr = await launchProbeEntry(join(probeEntryDirectory, "phone-probe-entry.ts"))
   expect(stderr).toContain("digest is missing from its environment")
   expect(stderr).not.toContain("arguments are not")
+})
+
+test("a probe reached through a symlinked directory still finds its own arguments", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-probe-symlink-"))
+  try {
+    const linked = join(root, "bootstrap")
+    await symlink(probeEntryDirectory, linked)
+    const stderr = await launchProbeEntry(join(linked, "phone-probe-entry.ts"))
+    expect(stderr).toContain("digest is missing from its environment")
+    expect(stderr).not.toContain("not started from its own file")
+  } finally { await rm(root, { recursive: true, force: true }) }
 })
 
 test("the packaged Linux launcher dispatches only named managed-phone maintenance operations", async () => {
