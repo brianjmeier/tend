@@ -42,8 +42,8 @@ export type WorkerSummary = {
 };
 
 export type WorkerGroupHead =
-	| { kind: "frontline"; sessionId: string | null; slot: string; goal: string }
-	| { kind: "goal"; label: string };
+	| { kind: "frontline"; sessionId: string | null; slot: string }
+	| { kind: "goal" };
 
 export type WorkerGroupMember = {
 	slot: string;
@@ -51,7 +51,6 @@ export type WorkerGroupMember = {
 	role: WorkerRole;
 	depth: number;
 	status: WorkerState;
-	goal: string;
 };
 
 export type WorkerGroup = { head: WorkerGroupHead; members: WorkerGroupMember[] };
@@ -244,18 +243,17 @@ const groupsOf = (workers: readonly WorkerSummary[]): WorkerGroup[] => {
 
 const headOf = (head: WorkerSummary): WorkerGroupHead => {
 	if (head.role === "frontline") {
-		return { kind: "frontline", sessionId: head.sessionId, slot: head.slot, goal: head.goal };
+		return { kind: "frontline", sessionId: head.sessionId, slot: head.slot };
 	}
-	return { kind: "goal", label: head.origin.kind === "station" ? head.origin.goal : head.goal };
+	return { kind: "goal" };
 };
 
-const memberOf = ({ slot, sessionId, role, depth, state, goal }: WorkerSummary): WorkerGroupMember => ({
+const memberOf = ({ slot, sessionId, role, depth, state }: WorkerSummary): WorkerGroupMember => ({
 	slot,
 	sessionId,
 	role,
 	depth,
 	status: state,
-	goal,
 });
 
 const hasHeardSince = (done: NonNullable<RosterEntry["done"]>, session: WorkerSession | undefined): boolean =>

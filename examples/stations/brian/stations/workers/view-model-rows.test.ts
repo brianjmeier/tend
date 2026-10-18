@@ -437,8 +437,8 @@ describe("topRowsOf", () => {
 		const projection = {
 			summary: { live: 0, resting: 0, returned: 0, pending: 0, failed: 0, leaving: 0, departed: 0, archived: 0, migratedConversations: 0 },
 			groups: workers.map((each) => ({
-				head: { kind: "frontline" as const, sessionId: each.sessionId, slot: each.slot, goal: each.goal },
-				members: [{ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: 0, status: each.state, goal: each.goal }],
+				head: { kind: "frontline" as const, sessionId: each.sessionId, slot: each.slot },
+				members: [{ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: 0, status: each.state }],
 			})),
 			workers,
 			ungrouped: [],
@@ -501,8 +501,8 @@ describe("topRowsOf", () => {
 			summary: { live: 0, resting: 0, returned: 0, pending: 0, failed: 0, leaving: 0, departed: 0, archived: 0, migratedConversations: 0 },
 			groups: [
 				{
-					head: { kind: "frontline" as const, sessionId: "parent", slot: "w-parent", goal: head.goal },
-					members: [head, ...children].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })),
+					head: { kind: "frontline" as const, sessionId: "parent", slot: "w-parent" },
+					members: [head, ...children].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state })),
 				},
 			],
 			workers: [head, ...children],
@@ -526,8 +526,8 @@ describe("topRowsOf", () => {
 			summary: { live: 0, resting: 0, returned: 0, pending: 0, failed: 0, leaving: 0, departed: 0, archived: 0, migratedConversations: 0 },
 			groups: [
 				{
-					head: { kind: "frontline" as const, sessionId: "parent", slot: "w-parent", goal: head.goal },
-					members: [head, child].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })),
+					head: { kind: "frontline" as const, sessionId: "parent", slot: "w-parent" },
+					members: [head, child].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state })),
 				},
 			],
 			workers: [head, child],

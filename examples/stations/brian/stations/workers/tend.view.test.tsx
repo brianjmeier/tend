@@ -43,8 +43,8 @@ const worker = (slot: string, sessionId: string, goal: string, workspace: Worker
 const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
   summary: { live: 2, resting: 0, returned: 0, pending: 0, failed: 0, leaving: 0, departed: 0, archived: 0, migratedConversations: 0 },
   groups: [
-    { head: { kind: "frontline", sessionId: fix.id, slot: "s-fix", goal: "Fix the wheel focus ring" }, members: [{ slot: "s-fix", sessionId: fix.id, role: "frontline", depth: 0, status: "running", goal: "Fix the wheel focus ring" }] },
-    { head: { kind: "frontline", sessionId: bare.id, slot: "s-bare", goal: "Dragged in from elsewhere" }, members: [{ slot: "s-bare", sessionId: bare.id, role: "frontline", depth: 0, status: "running", goal: "Dragged in from elsewhere" }] },
+    { head: { kind: "frontline", sessionId: fix.id, slot: "s-fix" }, members: [{ slot: "s-fix", sessionId: fix.id, role: "frontline", depth: 0, status: "running" }] },
+    { head: { kind: "frontline", sessionId: bare.id, slot: "s-bare" }, members: [{ slot: "s-bare", sessionId: bare.id, role: "frontline", depth: 0, status: "running" }] },
   ],
   workers: [
     worker("s-fix", fix.id, "Fix the wheel focus ring", { mode: "isolated", cwd: "/home/example-user/tend/s-fix", repository: "tend", branch: "main" }),
@@ -266,7 +266,7 @@ describe("the Workers page", () => {
     const all = [asks, runs, idleB, done, idleA]
     const workers = all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "feature/brian/the-4932-review-bot" }))
     const region = draw({
-      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}` }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running" }] })),
       workers,
     })
     const d = daemon()
@@ -312,7 +312,7 @@ describe("the Workers page", () => {
     const idle = { ...session("w-idle", "Old brief"), lastActiveAt: new Date(AT - 24 * 6 * 3_600_000).toISOString() }
     const all = [asks, runs, idle]
     const region = draw({
-      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}` }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running" }] })),
       workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" })),
     })
     const mount = () => render(
@@ -341,7 +341,7 @@ describe("the Workers page", () => {
     const inbox = { id: "p-inbox", name: "Inbox" }
     const namer = { id: "p-namer", name: "Namer" }
     const region = draw({
-      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}` }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running" }] })),
       workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" })),
       filed: { "s-w-0": { ticket: "THE-1", project: inbox }, "s-w-1": { ticket: "THE-2", project: inbox }, "s-w-2": { ticket: "THE-3", project: namer } },
       projects: [namer, inbox],
@@ -367,7 +367,7 @@ describe("the Workers page", () => {
     const all = names.map((name, at) => session(`w-${at}`, name, "running"))
     const inbox = { id: "p-inbox", name: "Inbox" }
     const region = draw({
-      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}` }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running" }] })),
       workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" })),
       filed: { "s-w-0": { ticket: "THE-1", project: inbox }, "s-w-1": { ticket: "THE-2", project: inbox } },
       projects: [inbox],
@@ -400,7 +400,7 @@ describe("the Workers page", () => {
     const namer = { id: "p-namer", name: "Namer" }
     const inbox = { id: "p-inbox", name: "Inbox" }
     const region = draw({
-      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}` }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running" }] })),
       workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" })),
       filed: { "s-w-alpha": { ticket: "THE-1", project: namer }, "s-w-bravo": { ticket: "THE-2", project: inbox }, "s-w-charlie": { ticket: "THE-3", project: inbox } },
       projects: [namer, inbox],
@@ -435,7 +435,7 @@ describe("the Workers page", () => {
     const head = worker("s-parent", parent.id, parent.displayName, { mode: "isolated", cwd: "/clones/parent", repository: "tend", branch: "main" })
     const inside = [asks, quiet].map((each): WorkerSummary => ({ ...worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" }), role: "background", supervisor: parent.id, root: "s-parent", depth: 1 }))
     const region = draw({
-      groups: [{ head: { kind: "frontline", sessionId: parent.id, slot: "s-parent", goal: parent.displayName }, members: [head, ...inside].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })) }],
+      groups: [{ head: { kind: "frontline", sessionId: parent.id, slot: "s-parent" }, members: [head, ...inside].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state })) }],
       workers: [head, ...inside],
     })
     const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
@@ -508,7 +508,7 @@ describe("the Workers page", () => {
   test("Clear on a lost launch and Clear failed (N) in the header carry a glyph and archive the slot", async () => {
     const lost: WorkerSummary = { ...worker("s-lost", "w-lost", "Port the guards", undefined), sessionId: null, state: "failed", failure: { at: fix.createdAt!, message: "spawn refused" } }
     const region = draw({
-      groups: [{ head: { kind: "frontline", sessionId: null, slot: "s-lost", goal: "Port the guards" }, members: [{ slot: "s-lost", sessionId: null, role: "frontline", depth: 0, status: "failed", goal: "Port the guards" }] }],
+      groups: [{ head: { kind: "frontline", sessionId: null, slot: "s-lost" }, members: [{ slot: "s-lost", sessionId: null, role: "frontline", depth: 0, status: "failed" }] }],
       workers: [lost],
     })
     const d = daemon()
@@ -532,7 +532,7 @@ describe("the Workers page", () => {
   test("Clear takes the row off the page at once and puts it back with the refusal", async () => {
     const lost: WorkerSummary = { ...worker("s-lost", "w-lost", "Port the guards", undefined), sessionId: null, state: "failed", failure: { at: fix.createdAt!, message: "spawn refused" } }
     const region = draw({
-      groups: [{ head: { kind: "frontline", sessionId: null, slot: "s-lost", goal: "Port the guards" }, members: [{ slot: "s-lost", sessionId: null, role: "frontline", depth: 0, status: "failed", goal: "Port the guards" }] }],
+      groups: [{ head: { kind: "frontline", sessionId: null, slot: "s-lost" }, members: [{ slot: "s-lost", sessionId: null, role: "frontline", depth: 0, status: "failed" }] }],
       workers: [lost],
     })
     const answer = Promise.withResolvers<object>()
@@ -555,7 +555,7 @@ describe("the Workers page", () => {
     const head = worker("s-lead", lead.id, lead.displayName, { mode: "conversation" })
     const inside = subs.map((each): WorkerSummary => ({ ...worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" }), role: "background", supervisor: lead.id, root: "s-lead", depth: 1, state: "returned" }))
     const region = draw({
-      groups: [{ head: { kind: "frontline", sessionId: lead.id, slot: "s-lead", goal: lead.displayName }, members: [head, ...inside].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })) }],
+      groups: [{ head: { kind: "frontline", sessionId: lead.id, slot: "s-lead" }, members: [head, ...inside].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state })) }],
       workers: [{ ...head, state: "resting" }, ...inside],
     })
     const leaving: Array<{ sessionIds: readonly string[]; answer: Promise<unknown> }> = []
@@ -585,7 +585,7 @@ describe("the Workers page", () => {
     const second: Session = { ...session("w-second", "Old brief second"), lastActiveAt: hours(24 * 7) }
     const all = [first, second]
     const region = draw({
-      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}` }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running" }] })),
       workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" })),
     })
     const answer = { accepted: [{ slot: "s-w-first", sessionId: first.id, role: "frontline", reach: "worker" }], refused: [{ workerId: "s-w-second", reason: "The clone holds unpushed work." }] }
@@ -610,7 +610,7 @@ describe("the Workers page", () => {
     const all = names.map((name) => ({ ...session(`w-${name.toLowerCase()}`, name), lastActiveAt: hours(24 * 6) }))
     const workers = all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" }))
     const region = draw({
-      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}` }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running" }] })),
       workers,
     })
     const d = daemon()
@@ -796,7 +796,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   })
   const answered = (asked: Session): Session => ({ ...asked, conversation: { program: "pi", status: "running", revision: 2, epoch: 1, pendingRequests: 0 } })
   const regionOf = (all: readonly Session[]) => draw({
-    groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+    groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}` }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running" }] })),
     workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" })),
   })
   const answering = (refuse: string | null = null) => {

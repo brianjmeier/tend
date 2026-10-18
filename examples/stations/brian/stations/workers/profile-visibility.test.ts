@@ -95,7 +95,7 @@ describe("presentProfileWorkers", () => {
 	const one = session("w1", "Assess Bun 1.4.2 Upgrade Risks");
 	const draw: WorkerRegion = {
 		summary: { live: 1, resting: 0, returned: 0, pending: 0, failed: 0, leaving: 0, departed: 0, archived: 0, migratedConversations: 0 },
-		groups: [{ head: { kind: "frontline", sessionId: one.id, slot: "s-1", goal: one.displayName }, members: [{ slot: "s-1", sessionId: one.id, role: "frontline", depth: 0, status: "running", goal: one.displayName }] }],
+		groups: [{ head: { kind: "frontline", sessionId: one.id, slot: "s-1" }, members: [{ slot: "s-1", sessionId: one.id, role: "frontline", depth: 0, status: "running" }] }],
 		workers: [worker("s-1", one.id, one.displayName)],
 		ungrouped: [],
 		cleanupFailures: [],
@@ -123,7 +123,7 @@ describe("presentProfileWorkers", () => {
 		const inside: WorkerSummary = { ...worker("s-2", child.id, child.displayName), role: "background", supervisor: parent.id, root: "s-1", depth: 1 };
 		const nested: WorkerRegion = {
 			...draw,
-			groups: [{ head: draw.groups[0]!.head, members: [draw.groups[0]!.members[0]!, { slot: "s-2", sessionId: child.id, role: "background", depth: 1, status: "running", goal: child.displayName }] }],
+			groups: [{ head: draw.groups[0]!.head, members: [draw.groups[0]!.members[0]!, { slot: "s-2", sessionId: child.id, role: "background", depth: 1, status: "running" }] }],
 			workers: [...draw.workers, inside],
 		};
 		const presented = presentProfileWorkers({ draw: nested, sessions: [parent, child], now: NOW });
@@ -135,7 +135,7 @@ describe("presentProfileWorkers", () => {
 		const settled = (id: string, name: string) => ({ ...session(id, name), conversation: { ...one.conversation, status: "idle" as const } });
 		const filedDraw = (sessions: { id: string; displayName: string }[], filed: WorkerRegion["filed"], projects: WorkerRegion["projects"]): WorkerRegion => ({
 			...draw,
-			groups: sessions.map((each) => ({ head: { kind: "frontline" as const, sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline" as const, depth: 0, status: "running" as const, goal: each.displayName }] })),
+			groups: sessions.map((each) => ({ head: { kind: "frontline" as const, sessionId: each.id, slot: `s-${each.id}` }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline" as const, depth: 0, status: "running" as const }] })),
 			workers: sessions.map((each) => worker(`s-${each.id}`, each.id, each.displayName)),
 			...(filed === undefined ? {} : { filed }),
 			...(projects === undefined ? {} : { projects }),
@@ -184,7 +184,7 @@ describe("presentProfileWorkers", () => {
 			const inside = [runs, quiet].map((each): WorkerSummary => ({ ...worker(`s-${each.id}`, each.id, each.displayName), role: "background", supervisor: parent.id, root: `s-${parent.id}`, depth: 1 }));
 			const nested: WorkerRegion = {
 				...draw,
-				groups: [{ head: { kind: "frontline", sessionId: parent.id, slot: `s-${parent.id}`, goal: parent.displayName }, members: [{ slot: `s-${parent.id}`, sessionId: parent.id, role: "frontline", depth: 0, status: "running", goal: parent.displayName }, ...inside.map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: 1, status: each.state, goal: each.goal }))] }],
+				groups: [{ head: { kind: "frontline", sessionId: parent.id, slot: `s-${parent.id}` }, members: [{ slot: `s-${parent.id}`, sessionId: parent.id, role: "frontline", depth: 0, status: "running" }, ...inside.map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: 1, status: each.state }))] }],
 				workers: [worker(`s-${parent.id}`, parent.id, parent.displayName), ...inside],
 				filed: { [`s-${parent.id}`]: { ticket: "THE-1", project: inbox }, [`s-${runs.id}`]: { ticket: "THE-1", project: inbox } },
 				projects: [inbox],

@@ -1341,6 +1341,8 @@ test("the draw carries the Workers on the page, so it stays the same size howeve
   const later = await drawnAfter(800)
   expect(page(later)).toEqual(page(before))
   expect(later.summary.archived).toBe(800)
+  expect(later.groups.length).toBeGreaterThan(0)
+  expect(JSON.stringify(later.groups)).not.toContain("\"goal\"")
   expect(Buffer.byteLength(JSON.stringify(later))).toBeLessThan(Buffer.byteLength(JSON.stringify(before)) + 1024)
 
   const one = await f.invoke("inspect", { workerId: "gone7" }) as { workers: { workerId: string; goal: string; state: string }[] }
