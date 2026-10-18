@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, test } from "bun:test"
+import { sequentialIds } from "./test-support/sequential-ids"
 import {
   createDaemonRuntime,
   type DaemonRuntime,
@@ -347,7 +348,7 @@ const options = (
     ...fakeClock(),
     log: silentLog,
     converging: () => {},
-    leaseOpen: () => false,
+    leaseOpen: () => false, randomId: sequentialIds(),
   }
 }
 
@@ -603,6 +604,17 @@ test("a rejected state publication restores the exact transient service and retu
   expect(transientStarted()).toBe(true)
   expect(authority()).toBe("legacy")
   expect(fake.forwards).toEqual([])
+})
+
+test("every lock holder's token is drawn from the injected randomness", async () => {
+  const { fake } = freshManagedFixture()
+  let drawn = 0
+  const randomId = () => `0000000a-0000-4000-8000-${(++drawn).toString(16).padStart(12, "0")}`
+  const provisioner = createRemoteDaemonProvisioner({ ...options(fake.connection, async () => defaultRuntime), managedFresh: true, randomId })
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  const tokens = fake.calls.filter(call => call.argv[3] === "tend-lock-holder").map(call => call.argv[7])
+  expect(tokens.length).toBeGreaterThan(0)
+  for (const token of tokens) expect(token).toMatch(/^0000000a000040008000[0-9a-f]{12}$/)
 })
 
 test("a fresh cutover seals the legacy gate under both holders before the transient stops, and cleans the retired fence after the start", async () => {

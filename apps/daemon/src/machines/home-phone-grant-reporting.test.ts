@@ -1,4 +1,5 @@
 import { realClock } from "../runtime/timers"
+import { sequentialIds } from "./test-support/sequential-ids"
 import { afterEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -20,7 +21,7 @@ test("an older enrolled endpoint without a managed grant token still appears pen
   await endpoints.ensure("old@linux")
   await endpoints.recordRoute("old@linux", "b".repeat(26))
   const runtime = createDaemonRuntime()
-  const gateway = createSshMachineGateway({ leaseOpen: () => false, environment: {}, timers: realClock, now: realClock.now,  runtime, stateDirectory,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, timers: realClock, now: realClock.now,  runtime, stateDirectory,
     linuxRuntimePath: "/missing/runtime", linuxDaemonBundlePath: "/missing/daemon", linuxArtifactDescriptorPath: "/missing/descriptor",
   })
   try {

@@ -1,4 +1,5 @@
 import { realClock } from "../runtime/timers"
+import { sequentialIds } from "./test-support/sequential-ids"
 import { beforeEach, afterEach, describe, expect, test } from "bun:test"
 import {
   createDaemonRuntime,
@@ -1677,7 +1678,7 @@ describe("one supervised SSH master per machine", () => {
     const daemonBundle = new TextEncoder().encode("daemon")
     const daemonRuntime = createDaemonRuntime()
     const clock = testClock({ startsAt: 0 })
-    const provisioner = createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false,
+    const provisioner = createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false, randomId: sequentialIds(),
       timers: clock.timers,
       now: clock.now,
       scope: daemonRuntime.scope("services"),

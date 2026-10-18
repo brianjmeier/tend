@@ -503,7 +503,7 @@ const boot = bootDaemonWithRollback({
       mergedSnapshots !== undefined
         ? createSshMachineGateway({
             environment: process.env,
-            now: realClock.now, timers: realTimers, runtime,
+            now: realClock.now, timers: realTimers, randomId: () => crypto.randomUUID(), runtime,
             linuxRuntimePath, linuxDaemonBundlePath, linuxArtifactDescriptorPath,
             stateDirectory, heartbeat, endpointLedgers,
             automaticPhoneActivation: true,

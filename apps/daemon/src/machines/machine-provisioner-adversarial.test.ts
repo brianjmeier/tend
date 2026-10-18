@@ -1,4 +1,5 @@
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { sequentialIds } from "./test-support/sequential-ids"
 import { beforeEach, afterEach, describe, expect, test } from "bun:test"
 import {
   createDaemonRuntime,
@@ -221,7 +222,7 @@ const provisionerFor = (
   openUpdateHold?: Parameters<typeof createRemoteDaemonProvisioner>[0]["openUpdateHold"],
 ) => {
   const artifacts = testArtifacts()
-  return createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false,
+  return createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false, randomId: sequentialIds(),
     scope: provisionerScope,
     connection,
     buildId: "0.1.8",
@@ -755,7 +756,7 @@ describe("remote provision transaction invariants", () => {
         }
         throw new Error(`unexpected remote command: ${argv.join(" ")}`)
       })
-      const provisioner = createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false,
+      const provisioner = createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false, randomId: sequentialIds(),
         scope: provisionerScope,
         connection: fake.connection,
         buildId: "0.1.8",
@@ -806,7 +807,7 @@ describe("remote provision transaction invariants", () => {
       {},
       answer(0, "wrong-but-successful\n"),
     )
-    const provisioner = createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false,
+    const provisioner = createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false, randomId: sequentialIds(),
       scope: provisionerScope,
       connection: fake.connection,
       buildId: "0.1.8",
@@ -3516,7 +3517,7 @@ done
       return answer(0)
     })
     let bundleRead = false
-    const provisioner = createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false,
+    const provisioner = createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false, randomId: sequentialIds(),
       scope: provisionerScope,
       connection: fake.connection,
       buildId: "0.1.8",
@@ -3655,7 +3656,7 @@ done
       const artifacts = testArtifacts(buildId)
       artifactsByBuild.set(buildId, artifacts)
       const clock = testClock({ startsAt: 0 })
-      return createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false,
+      return createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false, randomId: sequentialIds(),
         timers: clock.timers,
         now: clock.now,
         scope: provisionerScope,

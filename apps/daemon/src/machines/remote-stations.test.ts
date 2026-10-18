@@ -1,4 +1,5 @@
 import { carryOwnerWithoutTrees } from "../test-support/carry-hosting"
+import { sequentialIds } from "./test-support/sequential-ids"
 import type { StationRequest } from "../../../../packages/tend/src/index"
 import { realClock, type Clock } from "../runtime/timers"
 import { createDaemonLog, daemonLog } from "../runtime/daemon-log"
@@ -321,7 +322,7 @@ const carriedGateway = (options: {
   readonly runtimeDirectory: string
   readonly sleep?: (milliseconds: number) => Promise<void>
 }) =>
-  createSshMachineGateway({ leaseOpen: () => false, environment: {}, now: testClock({ startsAt: 0 }).now,
+  createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, now: testClock({ startsAt: 0 }).now,
     timers: testClock({ startsAt: 0 }).timers,
     runtime,
     linuxRuntimePath: "/carried/runtime.gz",
@@ -471,7 +472,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
       return { exited: complete.promise, kill: finish, releaseStdin: finish }
     },
   }
-  const gateway = createSshMachineGateway({ leaseOpen: () => false, environment: {}, runtime, timers: clock, now: clock.now, runner,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, runtime, timers: clock, now: clock.now, runner,
     uid: process.getuid?.() ?? 0, runtimeDirectory: join(directory, "ssh"), stateDirectory, endpointLedgers,
     linuxRuntimePath: runtimePath, linuxDaemonBundlePath: bundlePath, linuxArtifactDescriptorPath: artifactPath,
     automaticPhoneActivation: true, canActivateMachinePhone: () => allowActivation,
@@ -1254,7 +1255,7 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
       }
     },
   }
-  const gateway = createSshMachineGateway({ leaseOpen: () => false, environment: {}, now: testClock({ startsAt: 0 }).now,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, now: testClock({ startsAt: 0 }).now,
     timers: testClock({ startsAt: 0 }).timers,
     runtime,
     linuxRuntimePath: join(runtimeDirectory, "runtime.gz"),
@@ -1499,7 +1500,7 @@ test("the late-bound home grant lease refuses while phone access is off and deta
   const directory = await mkdtemp("/tmp/tend-late-home-grant-")
   const home = { id: "a".repeat(26), secret: "e".repeat(64) }
   const disabled = { enabled: false, port: 7420, devices: [], grantRevision: 0, home }
-  const gateway = createSshMachineGateway({ leaseOpen: () => false, environment: {}, timers: realClock, now: realClock.now,  runtime, stateDirectory: directory,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, timers: realClock, now: realClock.now,  runtime, stateDirectory: directory,
     linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
     linuxArtifactDescriptorPath: "/carried/artifact.json" })
   try {
@@ -1561,7 +1562,7 @@ test("a home restart refuses managed client deployment while a durable phone act
     await ledger.recordRoute(machineId, "b".repeat(26))
     await ledger.markPhoneActivationPending(machineId)
     for (let boot = 0; boot < 2; boot += 1) {
-      const gateway = createSshMachineGateway({ leaseOpen: () => false, environment: {}, timers: realClock, now: realClock.now,  runtime, stateDirectory,
+      const gateway = createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, timers: realClock, now: realClock.now,  runtime, stateDirectory,
         linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
         linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, `ssh-${boot}`) })
       try {
@@ -1575,7 +1576,7 @@ test("a home restart refuses managed client deployment while a durable phone act
        still a phone custody obligation; a fresh client cannot assume it is
        unrelated just because it cannot decode the installation id. */
     await gatewayDocumentAt(stateDirectory).save({ enabled: false, port: 7420, devices: [] })
-    const withoutHome = createSshMachineGateway({ leaseOpen: () => false, environment: {}, timers: realClock, now: realClock.now,  runtime, stateDirectory,
+    const withoutHome = createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, timers: realClock, now: realClock.now,  runtime, stateDirectory,
       linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
       linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, "ssh-no-home") })
     try {
@@ -1597,7 +1598,7 @@ test("a pending read that fails fences the client only until a later deploy read
     throw new Error("the machine is unreachable")
   }, spawn: () => { throw new Error("the machine is unreachable") } }
   await writeFile(join(stateDirectory, "gateway.json"), "{", { mode: 0o600 })
-  const gateway = createSshMachineGateway({ leaseOpen: () => false, environment: {}, timers: realClock, now: realClock.now, runtime, stateDirectory,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, timers: realClock, now: realClock.now, runtime, stateDirectory,
     linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
     linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, "ssh") })
   try {

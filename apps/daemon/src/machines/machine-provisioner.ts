@@ -1167,6 +1167,8 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly readManagedPhoneEndpoint?: () => Promise<ManagedPhoneEndpoint | undefined>
   readonly sleep?: (milliseconds: number) => Promise<void>
   readonly now: () => number
+  /** Draws every transaction, lock and staging token. */
+  readonly randomId: () => string
   readonly label?: string
   readonly downgradeChoice?: DowngradeChoice
   readonly openUpdateHold?: typeof openRemoteForcedUpdateHold
@@ -1177,6 +1179,11 @@ export const createRemoteDaemonProvisioner = (options: {
 }): RemoteDaemonProvisioner => {
   const sleep = options.sleep ?? Bun.sleep
   const now = options.now
+  const mintToken = (): string => {
+    const token = options.randomId().replaceAll("-", "")
+    if (!/^[0-9a-f]{32}$/.test(token)) throw new Error("The injected random id is not a 128-bit hex id.")
+    return token
+  }
   const log = options.log ?? daemonLog
   const label = options.label ?? options.connection.host
   let adoptedSkew: BuildSkew | undefined
@@ -1648,10 +1655,10 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   const stageSuffix = (): string =>
-    crypto.randomUUID().replaceAll("-", "").slice(0, 16)
+    mintToken().slice(0, 16)
 
   const generationSuffix = (): string =>
-    `${Date.now().toString(16).padStart(12, "0")}${stageSuffix().slice(0, 4)}`
+    `${now().toString(16).padStart(12, "0")}${stageSuffix().slice(0, 4)}`
 
   const stopHolder = createSshProcessRetirer(sleep)
   const transactionLockPublicationPolls = 50
@@ -1954,8 +1961,6 @@ export const createRemoteDaemonProvisioner = (options: {
     }
   }
 
-  const freshLockToken = (): string => crypto.randomUUID().replaceAll("-", "")
-
   const legacyFenceRefused = (why: string, cause?: unknown): Error =>
     unavailable(options.connection.id, "refused", new Error(`The legacy provision gate could not be sealed: ${why}.`, { cause }))
 
@@ -2067,8 +2072,8 @@ export const createRemoteDaemonProvisioner = (options: {
     remoteUid: string,
     work: () => Promise<void>,
   ): Promise<void> => {
-    const legacyToken = freshLockToken()
-    const persistentToken = freshLockToken()
+    const legacyToken = mintToken()
+    const persistentToken = mintToken()
     return withProvisionLockLease({
       targets: [
         holderTarget(legacy, remoteUid, legacyToken, holder => releaseLegacyHolder(legacy, remoteUid, legacyToken, holder)),
@@ -2092,7 +2097,7 @@ export const createRemoteDaemonProvisioner = (options: {
     remoteUid: string,
     work: () => Promise<void>,
   ): Promise<void> => {
-    const token = freshLockToken()
+    const token = mintToken()
     return withProvisionLockLease({
       targets: [holderTarget(persistent, remoteUid, token, holder => releaseTransactionLock(persistent, remoteUid, token, holder))],
       execute: directRunRemote,
@@ -2110,7 +2115,7 @@ export const createRemoteDaemonProvisioner = (options: {
 
   const sealStandingLegacyGate = async (service: RemoteUserServicePlan, remoteUid: string): Promise<void> => {
     const legacy = legacyPlanOf(service, remoteUid)
-    if (await observeLegacyFence(legacy, remoteUid, freshLockToken()) !== "legacy-v1") return
+    if (await observeLegacyFence(legacy, remoteUid, mintToken()) !== "legacy-v1") return
     await sealedLegacyCutover(legacy, service.daemon, remoteUid, async () => {})
   }
 
@@ -2136,7 +2141,7 @@ export const createRemoteDaemonProvisioner = (options: {
   const grantAuthorityPublication = (service: RemoteUserServicePlan, authority: MachineGrantAuthority) =>
     publishPrivateRemoteFileCommand({
       path: machineGrantAuthorityPath(service.daemon.root), ownerUid: service.owner.uid,
-      contents: encodeMachineGrantAuthority(authority), token: crypto.randomUUID().replaceAll("-", ""),
+      contents: encodeMachineGrantAuthority(authority), token: mintToken(),
     })
   const grantAuthorityRefused = () =>
     unavailable(options.connection.id, "refused", new Error("The machine grant authority could not be staged."))
@@ -2195,7 +2200,7 @@ export const createRemoteDaemonProvisioner = (options: {
     const phoneProbeBundle = await options.readPhoneProbeBundle?.()
     await publishPersistentPhoneProbeArtifact({ directory, descriptor, ownerUid,
       ...(phoneProbeBundle === undefined ? {} : { phoneProbeBundle }),
-      token: () => crypto.randomUUID().replaceAll("-", ""),
+      token: mintToken,
       runRemote: (argv, callOptions) => execute(argv, callOptions),
     })
   }
@@ -2450,7 +2455,7 @@ export const createRemoteDaemonProvisioner = (options: {
             if (prepared.exitCode !== 0) throw unavailable(options.connection.id, "refused", new Error("The managed installation root could not be prepared safely."))
             const publication = publishPrivateRemoteFileCommand({
               path: intent.path, ownerUid: remoteUid, contents: intent.text,
-              token: crypto.randomUUID().replaceAll("-", ""),
+              token: mintToken(),
             })
             const written = await directRunRemote(publication.argv, { stdin: publication.stdin })
             if (written.exitCode !== 0) throw unavailable(options.connection.id, "refused", new Error("The managed fresh cutover intent could not be published."))
@@ -2629,7 +2634,7 @@ export const createRemoteDaemonProvisioner = (options: {
     }
     const gatePath = daemonPlan.provision.gatePath
     const legacySealed = freshService !== undefined &&
-      await observeLegacyFence(daemonPlan, remoteUid, freshLockToken()) === "sealed-v1"
+      await observeLegacyFence(daemonPlan, remoteUid, mintToken()) === "sealed-v1"
     if (!legacySealed && (await transactionGateState(gatePath, remoteUid)) === "missing") {
       await validateLocalArtifacts()
       await requireSuccess([
@@ -2641,7 +2646,7 @@ export const createRemoteDaemonProvisioner = (options: {
         remoteUid,
       ])
     }
-    const lockToken = crypto.randomUUID().replaceAll("-", "")
+    const lockToken = mintToken()
     const intentUnitInstallation = (
       unit: StartIntentUnit,
       installed: RemoteUserServicePlan,
@@ -2652,7 +2657,7 @@ export const createRemoteDaemonProvisioner = (options: {
       if (to === undefined) throw unavailable(options.connection.id)
       if (installedDigest === unit.toDigest) return { launch: installed, installation: undefined }
       if (installedDigest !== unit.fromDigest) throw unavailable(options.connection.id)
-      const argv = remoteUserServiceInstallCommand(to, crypto.randomUUID().replaceAll("-", ""), {
+      const argv = remoteUserServiceInstallCommand(to, mintToken(), {
         replacing: installed.rung,
         reloadManager: true,
       })
@@ -3703,7 +3708,6 @@ export const createRemoteDaemonProvisioner = (options: {
         },
         health: { buildId: options.buildId, generation: desired.generation },
       }
-      const freshToken = () => crypto.randomUUID().replaceAll("-", "")
       await runManagedPersistentSetup({
         /* This one per-machine deployment promise owns the transient lease,
          * its release, and the later cutover before any client is forwarded. */
@@ -3728,7 +3732,7 @@ export const createRemoteDaemonProvisioner = (options: {
             ownerUid: remoteUid,
             descriptor: desired.descriptor,
             ...(phoneProbeBundle === undefined ? {} : { phoneProbeBundle }),
-            token: freshToken,
+            token: mintToken,
             runRemote: (argv, runOptions) => directRunRemote(argv, runOptions),
           })
           if (requiredAuthority !== undefined) await publishGrantAuthority(service, requiredAuthority, directRunRemote)
@@ -3753,7 +3757,7 @@ export const createRemoteDaemonProvisioner = (options: {
               remoteUid,
               daemonPlan.stateDirectory,
               service.daemon.stateDirectory,
-              freshToken(),
+              mintToken(),
             ],
           }))
           if (migration.exitCode !== 0 || !/^tend-remote-state-migration-v1 (published|adopted)\n$/.test(migration.stdout)) {
@@ -3898,7 +3902,7 @@ export const createRemoteDaemonProvisioner = (options: {
             sealStandingLegacyGate: service => sealStandingLegacyGate(service, remoteUid) })
           if (fence.authority !== "persistent") throw unavailable(options.connection.id, "refused")
           const service = await identifyInstalledUnit(fence.service, directRunRemote)
-          const token = crypto.randomUUID().replaceAll("-", "")
+          const token = mintToken()
           const prepared = await withProvisionLockLease({ targets: [{
             identity: { root: service.daemon.root, lockPath: service.daemon.provision.lockPath,
               gatePath: service.daemon.provision.gatePath, uid: remoteUid, token },

@@ -337,6 +337,7 @@ export const createSshMachineGateway = (options: {
   readonly runner?: SshProcessRunner
   readonly timers: Timers
   readonly now: () => number
+  readonly randomId: () => string
   readonly uid?: number
   readonly runtimeDirectory?: string
   readonly sleep?: (milliseconds: number) => Promise<void>
@@ -533,6 +534,7 @@ export const createSshMachineGateway = (options: {
       leaseOpen: options.leaseOpen,
       timers: options.timers,
       now: options.now,
+      randomId: options.randomId,
       scope,
       connection,
       buildId: TEND_BUILD_ID,
