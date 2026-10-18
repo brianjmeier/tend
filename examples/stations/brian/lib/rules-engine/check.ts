@@ -12,14 +12,15 @@ export function* statesOf<A>(space: Space<A>): Generator<A> {
   const at = keys.map(() => 0)
   const sizes = keys.map((key) => space[key].length)
   if (sizes.some((size) => size === 0)) return
+  let state = Object.fromEntries(keys.map((key) => [key, space[key][0]])) as A
   while (true) {
-    const state = {} as A
-    for (let index = 0; index < keys.length; index += 1) state[keys[index]!] = space[keys[index]!][at[index]!]!
     yield state
     let digit = keys.length - 1
     while (digit >= 0 && at[digit] === sizes[digit]! - 1) { at[digit] = 0; digit -= 1 }
     if (digit < 0) return
     at[digit] = at[digit]! + 1
+    state = { ...state }
+    for (let index = digit; index < keys.length; index += 1) state[keys[index]!] = space[keys[index]!][at[index]!]!
   }
 }
 
@@ -67,21 +68,29 @@ const leavesOf = (value: unknown, path: string, into: Map<string, unknown>) => {
   return into
 }
 
-export const differingLeaves = (a: unknown, b: unknown): string[] => {
-  const left = leavesOf(a, "", new Map())
-  const right = leavesOf(b, "", new Map())
-  return [...new Set([...left.keys(), ...right.keys()])].filter((path) => left.get(path) !== right.get(path))
-}
+const differing = (left: Map<string, unknown>, right: Map<string, unknown>): string[] =>
+  [...new Set([...left.keys(), ...right.keys()])].filter((path) => left.get(path) !== right.get(path))
+
+export const differingLeaves = (a: unknown, b: unknown): string[] => differing(leavesOf(a, "", new Map()), leavesOf(b, "", new Map()))
 
 export const movedPathsOf = <A, S, V>(model: Model<A, S>, states: Iterable<A>, view: (subject: S) => V): Set<string> => {
   const moved = new Set<string>()
+  const leaves = new Map<V, Map<string, unknown>>()
+  const leavesAt = (state: A) => {
+    const seen = view(model.concrete(state))
+    const standing = leaves.get(seen)
+    if (standing !== undefined) return standing
+    const made = leavesOf(seen, "", new Map())
+    leaves.set(seen, made)
+    return made
+  }
   for (const state of states) {
-    const here = view(model.concrete(state))
+    const here = leavesAt(state)
     for (const key of Object.keys(model.space) as (keyof A)[]) {
       for (const value of model.space[key]) {
         const neighbour = { ...state, [key]: value }
         if (value === state[key] || !model.isPossible(neighbour)) continue
-        for (const path of differingLeaves(here, view(model.concrete(neighbour)))) moved.add(path)
+        for (const path of differing(here, leavesAt(neighbour))) moved.add(path)
       }
     }
   }

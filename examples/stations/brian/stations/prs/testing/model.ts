@@ -269,8 +269,18 @@ const memo = <K, V>(make: (key: K) => V, keyOf: (key: K) => string) => {
 
 export type Seen = { pr: PullRequest; ledger: Ledger; forLane: (lane: Lane) => PullRequest; policyFor: (lane: Lane) => ObligationEvaluation; fingerprint: string }
 
-const seenOf = (code: Code, switches: Record<SwitchName, Mode>, pr: PullRequest, ledger: Ledger, fingerprint: string): Seen => {
-  const forLane = (lane: Lane) => code.asSeenBy(pr, lane.name, lane.switch === null ? "off" : switches[lane.switch])
+type Concrete = { pr: PullRequest; gh: number; memory: number; parent: string }
+type SubjectOf = (concrete: Concrete, lane: Lane, mode: Mode) => PullRequest
+
+const subjectsOf = (code: Code): SubjectOf => {
+  const memories = interned<Memory>()
+  const memoryFor = memo(({ concrete, lane, mode }: { concrete: Concrete; lane: Lane; mode: Mode }) => memories(code.asSeenBy(concrete.pr, lane.name, mode).memory), ({ concrete, lane, mode }) => `${concrete.memory}|${lane.name}|${mode}`)
+  const subjectFor = memo(({ concrete, memory }: { concrete: Concrete; memory: { id: number; value: Memory } }): PullRequest => ({ ...concrete.pr, memory: memory.value }), ({ concrete, memory }) => `${concrete.gh}|${memory.id}|${concrete.parent}`)
+  return (concrete, lane, mode) => subjectFor({ concrete, memory: memoryFor({ concrete, lane, mode }) })
+}
+
+const seenOf = (subjectOf: SubjectOf, switches: Record<SwitchName, Mode>, concrete: Concrete, ledger: Ledger, fingerprint: string): Seen => {
+  const forLane = (lane: Lane) => subjectOf(concrete, lane, lane.switch === null ? "off" : switches[lane.switch])
   const assessments = new Map<LaneName, ObligationEvaluation>()
   const policyFor = (lane: Lane) => {
     const found = assessments.get(lane.name)
@@ -279,7 +289,7 @@ const seenOf = (code: Code, switches: Record<SwitchName, Mode>, pr: PullRequest,
     assessments.set(lane.name, evaluated)
     return evaluated
   }
-  return { pr, ledger, forLane, policyFor, fingerprint }
+  return { pr: concrete.pr, ledger, forLane, policyFor, fingerprint }
 }
 
 const ledgerOfMine = (code: Code, state: Mine): Ledger => withSelfReview(fixLedgerOfMine(code, state), state.selfReview)
@@ -316,6 +326,7 @@ export const mineModel = async (code: Code): Promise<Model<Mine, Seen>> => {
   const facts = interned<GitHubFacts>()
   const memories = interned<Memory>()
   const ledgers = interned<Ledger>()
+  const subjectOf = subjectsOf(code)
   const ledgerOf = memo((state: Mine) => ledgers(ledgerOfMine(code, state)), (state) => [state.selfReview, state.lastFixWord, state.shape === "promoting", state.conflictRelativeToFixWord === "before", state.ciRelativeToFixWord === "red-before", state.changeRequestRelativeToFixWord === "before", state.threadsRelativeToFixWord === "before", state.dequeuedRelativeToFixWord === "before"].join())
   const ghOf = memo((state: Mine) => {
     const read = code.factsOf(nodeOf(sideOfMine(state)), who)
@@ -339,7 +350,7 @@ export const mineModel = async (code: Code): Promise<Model<Mine, Seen>> => {
       const memory = memoryOf(state)
       const ledger = ledgerOf(state)
       const pr: PullRequest = { gh: gh.value, memory: memory.value, parent: parentOf(state), providerWallUntil: 0, filings: [], readAt: READ_AT }
-      return seenOf(code, { fixing: state.fixing, reviewing: "off" }, pr, ledger.value, `${gh.id}|${memory.id}|${ledger.id}|${state.parent}|${state.fixing}`)
+      return seenOf(subjectOf, { fixing: state.fixing, reviewing: "off" }, { pr, gh: gh.id, memory: memory.id, parent: state.parent }, ledger.value, `${gh.id}|${memory.id}|${ledger.id}|${state.parent}|${state.fixing}`)
     },
   }
 }
@@ -362,6 +373,7 @@ export const theirsModel = async (code: Code): Promise<Model<Theirs, Seen>> => {
   const facts = interned<GitHubFacts>()
   const memories = interned<Memory>()
   const ledgers = interned<Ledger>()
+  const subjectOf = subjectsOf(code)
   const ledgerOf = memo((state: Theirs) => ledgers(ledgerOfTheirs(state)), (state) => state.lastReviewWord)
   const ghOf = memo((state: Theirs) => {
     const read = code.factsOf(nodeOf(sideOfTheirs(state)), who)
@@ -380,7 +392,7 @@ export const theirsModel = async (code: Code): Promise<Model<Theirs, Seen>> => {
       const memory = memoryOf(state)
       const ledger = ledgerOf(state)
       const pr: PullRequest = { gh: gh.value, memory: memory.value, parent: null, providerWallUntil: 0, filings: [], readAt: READ_AT }
-      return seenOf(code, { fixing: "off", reviewing: state.reviewing }, pr, ledger.value, `${gh.id}|${memory.id}|${ledger.id}|${state.reviewing}`)
+      return seenOf(subjectOf, { fixing: "off", reviewing: state.reviewing }, { pr, gh: gh.id, memory: memory.id, parent: "none" }, ledger.value, `${gh.id}|${memory.id}|${ledger.id}|${state.reviewing}`)
     },
   }
 }

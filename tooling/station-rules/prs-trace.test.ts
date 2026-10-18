@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test"
 import { factsOf, mergedFactsOf } from "../../examples/stations/brian/stations/prs/facts"
-import { lanes, settle } from "../../examples/stations/brian/stations/prs/lanes"
+import { lanes, settle, type Lane } from "../../examples/stations/brian/stations/prs/lanes"
 import { asSeenBy } from "../../examples/stations/brian/lib/lanes/lane"
 import { emptyMemory, presses, remember } from "../../examples/stations/brian/lib/lanes/memory"
 import { possibleStatesOf, type Model } from "../../examples/stations/brian/lib/rules-engine/check"
 import { traceRule } from "../../examples/stations/brian/lib/rules-engine/trace"
 import { doesPass } from "../../examples/stations/brian/lib/rules-engine/rules"
+import type { PullRequest } from "../../examples/stations/brian/stations/prs/memory"
 import { ME, mineModel, theirsModel, type Code, type Seen } from "../../examples/stations/brian/stations/prs/testing/model"
 
 const code: Code = { factsOf, mergedFactsOf, lanes, settle, asSeenBy, emptyMemory, presses, remember }
@@ -13,11 +14,15 @@ const code: Code = { factsOf, mergedFactsOf, lanes, settle, asSeenBy, emptyMemor
 test("every PR rule returns its native result at every state the models walk", async () => {
   const verify = <A>(model: Model<A, Seen>) => {
     let checked = 0
+    const traced = new Map<PullRequest, Set<Lane["rules"][number]>>()
     for (const state of possibleStatesOf(model)) {
       const seen = model.concrete(state)
       for (const lane of lanes) {
         const subject = seen.forLane(lane)
-        for (const rule of lane.rules) {
+        const done = traced.get(subject) ?? new Set()
+        traced.set(subject, done)
+        for (const rule of lane.rules.filter(rule => !done.has(rule))) {
+          done.add(rule)
           const native = doesPass([rule], subject, ME)
           const recorded = traceRule(rule, subject, ME).result
           if (recorded !== native) throw new Error(`${lane.name}/${rule.name}: ${JSON.stringify(state)}`)

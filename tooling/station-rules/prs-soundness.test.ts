@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { factsOf, mergedFactsOf } from "../../examples/stations/brian/stations/prs/facts"
-import { lanes, settle } from "../../examples/stations/brian/stations/prs/lanes"
+import { lanes, settle, type Lane } from "../../examples/stations/brian/stations/prs/lanes"
+import type { PullRequest } from "../../examples/stations/brian/stations/prs/memory"
 import { asSeenBy } from "../../examples/stations/brian/lib/lanes/lane"
 import { emptyMemory, presses, remember } from "../../examples/stations/brian/lib/lanes/memory"
 import { pathsIntersect, sampleOf, type Model } from "../../examples/stations/brian/lib/rules-engine/check"
@@ -11,39 +12,60 @@ import { laneNamed } from "../../examples/stations/brian/stations/prs/testing/pr
 
 const code: Code = { factsOf, mergedFactsOf, lanes, settle, asSeenBy, emptyMemory, presses, remember }
 
-const changeUnread = (value: unknown, path: string, reads: readonly string[], changed: { leaves: number }): unknown => {
-  if (reads.some(read => read === "" || read === path || path.startsWith(`${read}.`))) return value
-  if (typeof value === "boolean") { changed.leaves += 1; return !value }
-  if (typeof value === "number") { changed.leaves += 1; return value + 1 }
-  if (typeof value === "string") { changed.leaves += 1; return `${value}:changed` }
-  if (value === null || value === undefined) {
-    if (reads.some(read => pathsIntersect(read, path))) return value
-    changed.leaves += 1
-    return { changed: true }
-  }
+type Changed = { value: unknown; leaves: number }
+
+const changedWhole = new WeakMap<object, Changed>()
+
+const changeAll = (value: unknown): Changed => {
+  if (typeof value === "boolean") return { value: !value, leaves: 1 }
+  if (typeof value === "number") return { value: value + 1, leaves: 1 }
+  if (typeof value === "string") return { value: `${value}:changed`, leaves: 1 }
+  if (value === null || value === undefined) return { value: { changed: true }, leaves: 1 }
+  if (typeof value !== "object") return { value, leaves: 0 }
+  const standing = changedWhole.get(value)
+  if (standing !== undefined) return standing
+  const made = changeEach(value, entry => changeAll(entry))
+  changedWhole.set(value, made)
+  return made
+}
+
+const changeEach = (value: object, change: (entry: unknown, key: string) => Changed): Changed => {
   if (Array.isArray(value)) {
-    changed.leaves += 1
-    return [...value.map((entry, index) => changeUnread(entry, `${path}.${index}`, reads, changed)), "changed"]
+    const entries = value.map((entry, index) => change(entry, String(index)))
+    return { value: [...entries.map(entry => entry.value), "changed"], leaves: 1 + entries.reduce((sum, entry) => sum + entry.leaves, 0) }
   }
-  if (typeof value === "object") {
-    const entries = Object.entries(value)
-    if (entries.length === 0 && !reads.some(read => pathsIntersect(read, path))) { changed.leaves += 1; return { changed: true } }
-    return Object.fromEntries(entries.map(([key, entry]) => [key, changeUnread(entry, path === "" ? key : `${path}.${key}`, reads, changed)]))
-  }
-  return value
+  const entries = Object.entries(value)
+  if (entries.length === 0) return { value: { changed: true }, leaves: 1 }
+  const changed = entries.map(([key, entry]) => [key, change(entry, key)] as const)
+  return { value: Object.fromEntries(changed.map(([key, entry]) => [key, entry.value])), leaves: changed.reduce((sum, [, entry]) => sum + entry.leaves, 0) }
+}
+
+const changeUnread = (value: unknown, path: string, reads: readonly string[]): Changed => {
+  if (reads.some(read => read === "" || read === path || path.startsWith(`${read}.`))) return { value, leaves: 0 }
+  const isLeaf = typeof value === "boolean" || typeof value === "number" || typeof value === "string"
+  if (isLeaf || !reads.some(read => pathsIntersect(read, path))) return changeAll(value)
+  if (value === null || value === undefined || typeof value !== "object") return { value, leaves: 0 }
+  if (!Array.isArray(value) && Object.keys(value).length === 0) return { value, leaves: 0 }
+  return changeEach(value, (entry, key) => changeUnread(entry, path === "" ? key : `${path}.${key}`, reads))
 }
 
 test("changing every unrecorded PR fact leaves each sampled rule result unchanged", async () => {
   let checked = 0
   const changed = { leaves: 0 }
-  const verify = <A>(model: Model<A, Seen>, name: Code["lanes"][number]["name"], stride: number) => {
+  const verified = new Map<PullRequest, Set<Lane["rules"][number]>>()
+  const verify = <A>(model: Model<A, Seen>, sample: readonly A[], name: Code["lanes"][number]["name"]) => {
     const lane = laneNamed(code, name)
-    for (const state of sampleOf(model, stride)) {
+    for (const state of sample) {
       const subject = model.concrete(state).forLane(lane)
-      for (const rule of lane.rules) {
+      const done = verified.get(subject) ?? new Set()
+      verified.set(subject, done)
+      for (const rule of lane.rules.filter(rule => !done.has(rule))) {
+        done.add(rule)
         const recorded = traceRule(rule, subject, ME)
         const reads = recorded.reads.map(read => read.path)
-        const altered = changeUnread(subject, "", reads, changed) as typeof subject
+        const unread = changeUnread(subject, "", reads)
+        const altered = unread.value as typeof subject
+        changed.leaves += unread.leaves
         const input = reads.includes("input") ? ME : `${ME}:changed`
         if (doesPass([rule], altered, input) !== recorded.result) throw new Error(`${lane.name}/${rule.name}: ${JSON.stringify(state)}`)
         checked += 1
@@ -52,11 +74,13 @@ test("changing every unrecorded PR fact leaves each sampled rule result unchange
   }
   const mine = await mineModel(code)
   const theirs = await theirsModel(code)
+  const mineSample = [...sampleOf(mine, 53)]
+  const theirsSample = [...sampleOf(theirs, 7)]
   for (const lane of lanes) {
-    if (lane.name === "review") verify(theirs, lane.name, 7)
+    if (lane.name === "review") verify(theirs, theirsSample, lane.name)
     else {
-      verify(mine, lane.name, 53)
-      if (lane.name !== "fix" && lane.name !== "self-review") verify(theirs, lane.name, 7)
+      verify(mine, mineSample, lane.name)
+      if (lane.name !== "fix" && lane.name !== "self-review") verify(theirs, theirsSample, lane.name)
     }
   }
   expect(checked).toBeGreaterThan(1000)
