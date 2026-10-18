@@ -21,6 +21,8 @@ import {
   ASSERT_EXACT_EMPTY_PROVISION_GATE,
   CLEAN_RETIRED_LEGACY_PROVISION_FENCE,
   FORWARD_COMPLETE_LEGACY_PROVISION_FENCE,
+  legacyFenceResidueRecoveryCommand,
+  legacyFenceResidueSurveyCommand,
   OBSERVE_LEGACY_PROVISION_FENCE,
   PROVISION_GATE_SEAL_V1,
   PROVISION_LOCK_SEAL_V1,
@@ -1353,3 +1355,136 @@ exec /bin/sh -c "$publisher" tend-test-seal-publisher "$@"`,
     }
   },
 )
+
+describe.skipIf(!linux)("recovery of an interrupted seal's or cleanup's leftovers", () => {
+  const abandoned = "d".repeat(32)
+  const other = "e".repeat(32)
+  const drained = 999995
+  const recoveryFixture = async (label: string) => {
+    const directory = await madeDirectory(label)
+    const fence = legacyFence(join(directory, "legacy"), abandoned)
+    const persistentGate = join(directory, "persistent", "provision.gate")
+    await Promise.all([
+      mkdir(fence.root, { mode: 0o700 }),
+      mkdir(join(directory, "persistent"), { mode: 0o700 }),
+    ])
+    await writeFile(persistentGate, "", { mode: 0o600 })
+    return { fence, persistentGate, otherFence: legacyFence(fence.root, other) }
+  }
+  const recover = (fence: LegacyFence, persistentGate: string) =>
+    outcome(Bun.spawnSync([...legacyFenceResidueRecoveryCommand(
+      { root: fence.root, lockPath: fence.lock, gatePath: fence.gate, uid: fence.uid }, persistentGate)]))
+  const survey = (fence: LegacyFence) =>
+    outcome(Bun.spawnSync([...legacyFenceResidueSurveyCommand({ root: fence.root, uid: fence.uid })]))
+  const observeFresh = (fence: LegacyFence) => outcome(observeLegacyFence(fence.root, fence.uid, "f".repeat(32)))
+
+  test("the survey names every leftover cutover file and nothing else", async () => {
+    const { fence } = await recoveryFixture("survey")
+    await writeTombstones(fence)
+    await writeDrainedResidue(fence, drained, true)
+    await writeFile(join(fence.root, "unrelated"), "", { mode: 0o600 })
+    expect(survey(fence)).toEqual({
+      exitCode: 0,
+      stdout: `legacy-fence-residue-v1\nprovision.closing-${abandoned}\nprovision.gate.unsealed-${abandoned}\nprovision.owner-${abandoned}\n`,
+      stderr: "",
+    })
+  })
+
+  test("abandons a dead seal's temporaries beside the empty gate and leaves the gate itself alone", async () => {
+    const { fence, persistentGate } = await recoveryFixture("pre-anchor")
+    await writeEmptyGate(fence)
+    await Promise.all([writeIncomingGate(fence), writeIncomingLock(fence)])
+    const gate = (await stat(fence.gate)).ino
+    expect(observeFresh(fence).exitCode).not.toBe(0)
+
+    expect(recover(fence, persistentGate)).toEqual({ exitCode: 0, stdout: "recovered-v1\n", stderr: "" })
+    expect(await readdir(fence.root)).toEqual(["provision.gate"])
+    expect((await stat(fence.gate)).ino).toBe(gate)
+    expect(observeFresh(fence)).toEqual({ exitCode: 0, stdout: "legacy-v1\n", stderr: "" })
+  })
+
+  test("removes a dead holder's orphan candidate, but leaves a stale lock for the lock's own recovery", async () => {
+    const { fence, persistentGate, otherFence } = await recoveryFixture("orphans")
+    await writeEmptyGate(fence)
+    await writeFile(otherFence.candidate, holderLine(otherFence, drained), { mode: 0o600 })
+    await writeHolderPair(fence, drained, false)
+    await writeIncomingGate(fence)
+
+    expect(recover(fence, persistentGate)).toEqual({ exitCode: 0, stdout: "recovered-v1\n", stderr: "" })
+    expect((await readdir(fence.root)).sort()).toEqual(names(fence, [fence.gate, fence.lock, fence.candidate]))
+    expect((await stat(fence.lock)).ino).toBe((await stat(fence.candidate)).ino)
+  })
+
+  test("cleans a crash between the seal and its cleanup to the exact retired pair", async () => {
+    const { fence, persistentGate } = await recoveryFixture("post-seal")
+    await writeTombstones(fence)
+    await writeDrainedResidue(fence, drained, true)
+    const before = await publicInodes(fence)
+
+    expect(recover(fence, persistentGate)).toEqual({ exitCode: 0, stdout: "recovered-v1\n", stderr: "" })
+    await expectPublicPair(fence, before)
+    expect(observeFresh(fence)).toEqual({ exitCode: 0, stdout: "sealed-v1\n", stderr: "" })
+  })
+
+  test("abandons another dead seal's temporaries left before this one sealed, then cleans this one", async () => {
+    const { fence, persistentGate, otherFence } = await recoveryFixture("both")
+    await writeTombstones(fence)
+    await writeDrainedResidue(fence, drained, false)
+    await Promise.all([writeIncomingGate(otherFence), writeIncomingLock(otherFence)])
+    const before = await publicInodes(fence)
+
+    expect(recover(fence, persistentGate)).toEqual({ exitCode: 0, stdout: "recovered-v1\n", stderr: "" })
+    await expectPublicPair(fence, before)
+  })
+
+  test("completes a dead seal's lock tombstone forward and cleans it, never back to the empty gate", async () => {
+    const { fence, persistentGate } = await recoveryFixture("lock-sealed")
+    await writeEmptyGate(fence)
+    await anchorGate(fence)
+    await Promise.all([
+      writeFile(fence.lock, PROVISION_LOCK_SEAL_V1, { mode: 0o600 }),
+      writeIncomingGate(fence),
+      writeFile(fence.candidate, holderLine(fence, drained), { mode: 0o600 }),
+    ])
+    expect(outcome(observe(fence))).toEqual({ exitCode: 0, stdout: "lock-sealed-v1\n", stderr: "" })
+
+    expect(recover(fence, persistentGate)).toEqual({ exitCode: 0, stdout: "recovered-v1\n", stderr: "" })
+    expect((await readdir(fence.root)).sort()).toEqual(names(fence, [fence.gate, fence.lock]))
+    expect(await readFile(fence.gate, "utf8")).toBe(PROVISION_GATE_SEAL_V1)
+    expect(await readFile(fence.lock, "utf8")).toBe(PROVISION_LOCK_SEAL_V1)
+  })
+
+  test("leaves leftovers whose token a running process still names untouched, and refuses", async () => {
+    const { fence, persistentGate } = await recoveryFixture("live")
+    await writeTombstones(fence)
+    await writeDrainedResidue(fence, drained, false)
+    const owner = Bun.spawn(["sh", "-c", "IFS= read -r _ || true", "tend-test-live-owner", abandoned], { stdin: "pipe", stdout: "ignore", stderr: "ignore" })
+    try {
+      const before = await flatFileSnapshot(fence.root)
+      expect(recover(fence, persistentGate).exitCode).not.toBe(0)
+      expect(await flatFileSnapshot(fence.root)).toEqual(before)
+    } finally {
+      owner.kill()
+      await owner.exited
+    }
+  })
+
+  test("refuses two anchored tokens without touching either", async () => {
+    const { fence, persistentGate, otherFence } = await recoveryFixture("two-anchors")
+    await writeTombstones(fence)
+    await writeDrainedResidue(fence, drained, false)
+    await writeDrainedResidue(otherFence, drained, false)
+    const before = await flatFileSnapshot(fence.root)
+    expect(recover(fence, persistentGate).exitCode).not.toBe(0)
+    expect(await flatFileSnapshot(fence.root)).toEqual(before)
+  })
+
+  test("leaves a temporary with a foreign body untouched, and refuses", async () => {
+    const { fence, persistentGate } = await recoveryFixture("foreign")
+    await writeEmptyGate(fence)
+    await writeIncomingGate(fence, "foreign\n")
+    const before = await flatFileSnapshot(fence.root)
+    expect(recover(fence, persistentGate).exitCode).not.toBe(0)
+    expect(await flatFileSnapshot(fence.root)).toEqual(before)
+  })
+})

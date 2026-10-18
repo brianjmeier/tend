@@ -64,3 +64,10 @@ export const isStoppedCancellation = (error: unknown): boolean =>
   (error instanceof AggregateError &&
     error.errors.length > 0 &&
     error.errors.every((inner) => isStoppedCancellation(inner)))
+
+export const refusedCommand = (argv: readonly string[], answer: { readonly exitCode: number; readonly stderr: string }): Error => {
+  const named = argv.findIndex(word => /^tend-[a-z0-9-]+$/.test(word))
+  const words = argv.slice(Math.max(named, 0)).filter(word => !word.includes("\n")).join(" ").slice(0, 300)
+  const said = answer.stderr.trim().slice(-600)
+  return new Error(said === "" ? `${words} exited ${answer.exitCode} and said nothing.` : `${words} exited ${answer.exitCode}: ${said}`)
+}

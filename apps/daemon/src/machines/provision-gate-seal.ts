@@ -553,6 +553,14 @@ persistent_gate_is_exact
 [ "/proc/$$/fd/9" -ef "$gate" ]
 holder_lock_is_exact
 holder_is_exact
+# Any other token's seal or cleanup residue would leave this seal unobservable
+# to the cutover that follows it, so it is recovered or refused first.
+[ ! -e "$root/provision.gate.sealed-v1.reconstructing" ]
+[ ! -L "$root/provision.gate.sealed-v1.reconstructing" ]
+[ ! -e "$root/provision.lock.sealed-v1.reconstructing" ]
+[ ! -L "$root/provision.lock.sealed-v1.reconstructing" ]
+reserved_marks=$(find "$root" -mindepth 1 -maxdepth 1 '(' -name 'provision.owner-*' -o -name 'provision.closing-*' -o -name 'provision.gate.unsealed-*' -o -name 'provision.gate.sealed-v1.*' -o -name 'provision.lock.sealed-v1.*' ')' -printf x)
+[ "\${#reserved_marks}" = 1 ]
 [ ! -e "$anchor" ]
 [ ! -L "$anchor" ]
 [ ! -e "$gate_incoming" ]
@@ -730,6 +738,166 @@ lock_seal_is_exact
 printf 'clean-v1\n'
 `
 
+const RESERVED_LEGACY_FENCE_NAMES = `'(' -name 'provision.owner-*' -o -name 'provision.closing-*' -o -name 'provision.gate.unsealed-*' -o -name 'provision.gate.sealed-v1.*' -o -name 'provision.lock.sealed-v1.*' ')'`
+
+export const SURVEY_LEGACY_FENCE_RESIDUE = `
+set -eu
+set -f
+[ "$#" = 2 ]
+root=$1
+expected_uid=$2
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+names=$(find "$root" -mindepth 1 -maxdepth 1 ${RESERVED_LEGACY_FENCE_NAMES} -printf '%f\\n')
+printf 'legacy-fence-residue-v1\\n'
+if [ -n "$names" ]; then printf '%s\\n' "$names" | LC_ALL=C sort; fi
+`
+
+/** Recovers seal and cleanup residue whose every process is provably gone:
+ * no process of this account names its token. Under the exclusive legacy gate
+ * it abandons such tokens' pre-anchor temporaries and orphan holder files,
+ * then completes at most one anchored token forward and cleans it through the
+ * module-owned cleanup. A live token, a stale lock, or anything ambiguous is
+ * left as it stands. */
+export const RECOVER_ABANDONED_LEGACY_FENCE_RESIDUE = `
+set -eu
+set -f
+umask 077
+[ "$#" = 6 ]
+root=$1
+lock=$2
+gate=$3
+expected_uid=$4
+proc_root=$5
+persistent_gate=$6
+[ "$gate" = "$root/provision.gate" ]
+[ "$lock" = "$root/provision.lock" ]
+[ "$proc_root" = /proc ]
+case "$expected_uid" in (*[!0-9]*|'') exit 1;; esac
+persistent_root=$(dirname "$persistent_gate")
+[ "$persistent_gate" = "$persistent_root/provision.gate" ]
+[ "$persistent_root" != "$root" ]
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+missing() {
+  [ ! -e "$1" ] && [ ! -L "$1" ]
+}
+missing "$root/provision.gate.sealed-v1.reconstructing"
+missing "$root/provision.lock.sealed-v1.reconstructing"
+[ -f "$gate" ]
+[ ! -L "$gate" ]
+[ "$(stat -c %u "$gate")" = "$expected_uid" ]
+exec 9<"$gate"
+[ "/proc/$$/fd/9" -ef "$gate" ]
+flock -x 9
+[ "/proc/$$/fd/9" -ef "$gate" ]
+
+residue_tokens() {
+  names=$(find "$root" -mindepth 1 -maxdepth 1 ${RESERVED_LEGACY_FENCE_NAMES} -printf '%f\\n') || return 1
+  listed=
+  for name in $names; do
+    case "$name" in
+      (provision.owner-*) found=\${name#provision.owner-} ;;
+      (provision.closing-*) found=\${name#provision.closing-} ;;
+      (provision.gate.unsealed-*) found=\${name#provision.gate.unsealed-} ;;
+      (provision.gate.sealed-v1.incoming-*) found=\${name#provision.gate.sealed-v1.incoming-} ;;
+      (provision.lock.sealed-v1.incoming-*) found=\${name#provision.lock.sealed-v1.incoming-} ;;
+      (*) return 1 ;;
+    esac
+    case "$found" in (*[!0-9a-f]*|'') return 1;; esac
+    [ "\${#found}" = 32 ] || return 1
+    case " $listed " in (*" $found "*) ;; (*) listed="$listed $found" ;; esac
+  done
+  printf '%s\\n' "$listed"
+}
+token_is_abandoned() {
+  wanted=$1
+  set +f
+  set -- "$proc_root"/[1-9]*/cmdline
+  set -f
+  mentions=$(printf '%s\\n' "$wanted" | grep -l -s -F -f - -- "$@" || :)
+  for cmdline in $mentions; do
+    pid=\${cmdline#"$proc_root"/}
+    pid=\${pid%/cmdline}
+    status="$proc_root/$pid/status"
+    [ -r "$status" ] || continue
+    [ "$(awk '/^Uid:/{print $2}' "$status" 2>/dev/null)" = "$expected_uid" ] || continue
+    return 1
+  done
+}
+private_single_file() {
+  [ -f "$1" ] || return 1
+  [ ! -L "$1" ] || return 1
+  [ "$(stat -c %u "$1")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$1")" = 600 ] || return 1
+  [ "$(stat -c %h "$1")" = 1 ] || return 1
+}
+abandon_incoming() {
+  if missing "$1"; then return 0; fi
+  private_single_file "$1" || return 1
+  [ "$(stat -c %s "$1")" = 30 ] || return 1
+  printf '%s\\n' "$2" | cmp -s - "$1" || return 1
+  rm -- "$1" || return 1
+}
+abandon_holder_file() {
+  if missing "$1"; then return 0; fi
+  private_single_file "$1" || return 1
+  [ "$(stat -c %s "$1")" -le 128 ] || return 1
+  line=$(cat "$1") || return 1
+  printf '%s\\n' "$line" | grep -Eq "^$2 [1-9][0-9]{0,9} $expected_uid$" || return 1
+  rm -- "$1" || return 1
+}
+
+tokens=$(residue_tokens)
+anchored=
+for token in $tokens; do
+  if ! missing "$root/provision.gate.unsealed-$token"; then
+    [ -z "$anchored" ]
+    anchored=$token
+    continue
+  fi
+  if ! token_is_abandoned "$token"; then
+    missing "$root/provision.gate.sealed-v1.incoming-$token"
+    missing "$root/provision.lock.sealed-v1.incoming-$token"
+    continue
+  fi
+  abandon_incoming "$root/provision.gate.sealed-v1.incoming-$token" tend-provision-gate-sealed-v1
+  abandon_incoming "$root/provision.lock.sealed-v1.incoming-$token" tend-provision-lock-sealed-v1
+  owner="$root/provision.owner-$token"
+  if ! missing "$owner" && [ "$owner" -ef "$lock" ]; then continue; fi
+  abandon_holder_file "$owner" "$token"
+  abandon_holder_file "$root/provision.closing-$token" "$token"
+done
+sync -f "$root"
+
+if [ -n "$anchored" ]; then
+  token_is_abandoned "$anchored"
+  state=$(/bin/sh -c ${shellSingleQuoted(OBSERVE_LEGACY_PROVISION_FENCE)} \\
+    tend-observe-abandoned-fence "$root" "$lock" "$gate" "$expected_uid" "$anchored")
+  case "$state" in
+    (anchored-v1|lock-sealed-v1)
+      [ -f "$persistent_gate" ]
+      [ ! -L "$persistent_gate" ]
+      exec 8<"$persistent_gate"
+      flock -x 8
+      completed=$(/bin/sh -c ${shellSingleQuoted(FORWARD_COMPLETE_LEGACY_PROVISION_FENCE)} \\
+        tend-legacy-fence-forward-complete "$root" "$lock" "$gate" "$expected_uid" "$anchored" "$persistent_gate")
+      [ "$completed" = sealed-v1 ]
+      exec 8<&- ;;
+    (sealed-v1) ;;
+    (*) exit 1 ;;
+  esac
+  exec 9<&-
+  cleaned=$(/bin/sh -c ${shellSingleQuoted(CLEAN_RETIRED_LEGACY_PROVISION_FENCE)} \\
+    tend-legacy-fence-clean "$root" "$lock" "$gate" "$expected_uid" "$anchored" "$proc_root")
+  [ "$cleaned" = clean-v1 ]
+fi
+printf 'recovered-v1\\n'
+`
+
 const fenceWords = (fence: ProvisionLockIdentity): readonly string[] =>
   [fence.root, fence.lockPath, fence.gatePath, fence.uid, fence.token]
 
@@ -746,3 +914,12 @@ export const legacyFenceForwardCompletionCommand = (fence: ProvisionLockIdentity
 
 export const retiredLegacyFenceCleanupCommand = (fence: ProvisionLockIdentity): readonly string[] =>
   ["sh", "-c", CLEAN_RETIRED_LEGACY_PROVISION_FENCE, "tend-legacy-fence-clean", ...fenceWords(fence), "/proc"]
+
+export const legacyFenceResidueSurveyCommand = (fence: Pick<ProvisionLockIdentity, "root" | "uid">): readonly string[] =>
+  ["sh", "-c", SURVEY_LEGACY_FENCE_RESIDUE, "tend-legacy-fence-survey", fence.root, fence.uid]
+
+export const legacyFenceResidueRecoveryCommand = (
+  fence: Pick<ProvisionLockIdentity, "root" | "lockPath" | "gatePath" | "uid">,
+  persistentGatePath: string,
+): readonly string[] =>
+  ["sh", "-c", RECOVER_ABANDONED_LEGACY_FENCE_RESIDUE, "tend-legacy-fence-recover", fence.root, fence.lockPath, fence.gatePath, fence.uid, "/proc", persistentGatePath]

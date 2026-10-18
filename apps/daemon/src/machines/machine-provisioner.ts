@@ -18,9 +18,17 @@ import {
   isMachineUnavailable,
   isStoppedCancellation,
   MachineUnavailable,
+  refusedCommand,
   RemoteDaemonNotReady,
   StoppedCancellation,
 } from "./machine-failures"
+import {
+  describeLegacyFenceResidue,
+  observeLegacyFence,
+  releaseLegacyHolder as releaseSealingLegacyHolder,
+  sealLegacyGate,
+  standingLegacyFence,
+} from "./legacy-fence-custody"
 import { startPollBackoff } from "../runtime/backoff-schedules"
 import {
   runActivePairTransaction,
@@ -1043,13 +1051,6 @@ const unavailable = (machineId: string, reason?: ConnectionFailureReason, cause?
     ...(cause === undefined ? {} : { cause }),
   })
 
-const refusedCommand = (argv: readonly string[], answer: { readonly exitCode: number; readonly stderr: string }): Error => {
-  const named = argv.findIndex(word => /^tend-[a-z0-9-]+$/.test(word))
-  const words = argv.slice(Math.max(named, 0)).filter(word => !word.includes("\n")).join(" ").slice(0, 300)
-  const said = answer.stderr.trim().slice(-600)
-  return new Error(said === "" ? `${words} exited ${answer.exitCode} and said nothing.` : `${words} exited ${answer.exitCode}: ${said}`)
-}
-
 const uploadTimeoutMs = uploadDeadlineMs
 const REMOTE_HASH_TIMEOUT_MS = 120_000
 const REMOTE_INSTALL_TIMEOUT_MS = 300_000
@@ -1698,7 +1699,9 @@ export const createRemoteDaemonProvisioner = (options: {
       state !== "unproven" &&
       state !== "missing"
     ) {
-      throw unavailable(options.connection.id)
+      const residue = await describeLegacyFenceResidue(execute, { root: plan.root, uid: remoteUid })
+      throw unavailable(options.connection.id, "refused", new Error(
+        `The deploy could not take the machine's provision lock: its gate at ${plan.provision.gatePath} is not the exact empty gate a deploy can lock, or the lock beside it is malformed.${residue}`))
     }
     return state
   }
@@ -1961,8 +1964,7 @@ export const createRemoteDaemonProvisioner = (options: {
     }
   }
 
-  const legacyFenceRefused = (why: string, cause?: unknown): Error =>
-    unavailable(options.connection.id, "refused", new Error(`The legacy provision gate could not be sealed: ${why}.`, { cause }))
+  const fenceRefused = (detail: Error): Error => unavailable(options.connection.id, "refused", detail)
 
   const lockIdentity = (plan: RemoteDaemonPlan, remoteUid: string, token: string) => ({
     root: plan.root,
@@ -1972,77 +1974,30 @@ export const createRemoteDaemonProvisioner = (options: {
     token,
   })
 
-  const observeLegacyFence = async (legacy: RemoteDaemonPlan, remoteUid: string, token: string): Promise<string | undefined> => {
-    const answer = await directRunRemote(legacyFenceObservationCommand(lockIdentity(legacy, remoteUid, token)))
-    return answer.exitCode === 0
-      ? exactLine(answer.stdout, /^(missing|sealed|legacy|prepared|lock-sealed|anchored)-v1$/)
-      : undefined
-  }
-
-  const sealLegacyGate = async (
-    lease: Readonly<{ runRemote: SshConnection["runRemote"] }>,
-    legacy: RemoteDaemonPlan,
-    persistent: RemoteDaemonPlan,
-    remoteUid: string,
-    token: string,
-  ): Promise<void> => {
-    const fence = lockIdentity(legacy, remoteUid, token)
-    const sealArgv = legacyGateSealCommand(fence, persistent.provision.gatePath)
-    const sealed = await lease.runRemote(sealArgv).catch((error: unknown) => {
-      if (isStoppedCancellation(error)) throw error
-      return undefined
+  const legacyFenceStanding = (legacy: RemoteDaemonPlan, persistent: RemoteDaemonPlan, remoteUid: string) =>
+    standingLegacyFence({
+      fence: lockIdentity(legacy, remoteUid, mintToken()),
+      persistentGatePath: persistent.provision.gatePath,
+      execute: directRunRemote,
+      refused: fenceRefused,
     })
-    if (sealed?.exitCode === 0 && sealed.stdout === "sealed-v1\n") return
-    const standing = await observeLegacyFence(legacy, remoteUid, token)
-    if (standing === "sealed-v1") return
-    if (standing !== "anchored-v1" && standing !== "lock-sealed-v1") {
-      throw legacyFenceRefused(`the gate stands ${standing ?? "unreadable"}`, sealed === undefined ? undefined : refusedCommand(sealArgv, sealed))
-    }
-    const forwardArgv = legacyFenceForwardCompletionCommand(fence, persistent.provision.gatePath)
-    const forward = await directRunRemote(forwardArgv)
-    if (forward.exitCode !== 0 || forward.stdout !== "sealed-v1\n") {
-      throw legacyFenceRefused(`its forward completion from ${standing} was refused`, refusedCommand(forwardArgv, forward))
-    }
-  }
 
-  const cleanRetiredLegacyFence = async (legacy: RemoteDaemonPlan, remoteUid: string, token: string): Promise<void> => {
-    const argv = retiredLegacyFenceCleanupCommand(lockIdentity(legacy, remoteUid, token))
-    const cleaned = (answer: SshCommandResult) => answer.exitCode === 0 && answer.stdout === "clean-v1\n"
-    let answer = await custodyRunRemote(argv)
-    for (let poll = 0; poll < transactionLockPublicationPolls && !cleaned(answer); poll += 1) {
-      await sleep(transactionLockPublicationIntervalMs)
-      answer = await custodyRunRemote(argv)
-    }
-    if (!cleaned(answer)) {
-      throw unavailable(options.connection.id, "refused", new Error(
-        "The sealed legacy provision gate remains fenced for exact forward recovery: its cleanup was refused.",
-        { cause: refusedCommand(argv, answer) },
-      ))
-    }
-  }
-
-  const releaseLegacyHolder = async (
+  const releaseLegacyHolder = (
     legacy: RemoteDaemonPlan,
     remoteUid: string,
     token: string,
     holder: SshCustodyProcess,
-  ): Promise<void> => {
-    if (await observeLegacyFence(legacy, remoteUid, token) === "legacy-v1") {
-      return releaseTransactionLock(legacy, remoteUid, token, holder)
-    }
-    const failures: unknown[] = []
-    try {
-      await stopHolder(holder)
-    } catch (error) {
-      failures.push(error)
-    }
-    try {
-      await cleanRetiredLegacyFence(legacy, remoteUid, token)
-    } catch (error) {
-      failures.push(error)
-    }
-    if (failures.length > 0) throwFailures(failures, "Remote lock release failed.")
-  }
+  ): Promise<void> =>
+    releaseSealingLegacyHolder({
+      fence: lockIdentity(legacy, remoteUid, token),
+      execute: directRunRemote,
+      releaseUnsealed: () => releaseTransactionLock(legacy, remoteUid, token, holder),
+      stopHolder: () => stopHolder(holder),
+      sleep,
+      cleanupPolls: transactionLockPublicationPolls,
+      cleanupIntervalMs: transactionLockPublicationIntervalMs,
+      refused: fenceRefused,
+    })
 
   const holderTarget = (
     plan: RemoteDaemonPlan,
@@ -2086,7 +2041,14 @@ export const createRemoteDaemonProvisioner = (options: {
       isCancellation: isStoppedCancellation,
       failureMessage: "The persistent cutover failed.",
       operation: async (lease) => {
-        await sealLegacyGate(lease, legacy, persistent, remoteUid, legacyToken)
+        await sealLegacyGate({
+          fence: lockIdentity(legacy, remoteUid, legacyToken),
+          persistentGatePath: persistent.provision.gatePath,
+          sealThroughLease: argv => lease.runRemote(argv),
+          execute: directRunRemote,
+          isCancellation: isStoppedCancellation,
+          refused: fenceRefused,
+        })
         await runLeased(lease, work)
       },
     })
@@ -2115,7 +2077,14 @@ export const createRemoteDaemonProvisioner = (options: {
 
   const sealStandingLegacyGate = async (service: RemoteUserServicePlan, remoteUid: string): Promise<void> => {
     const legacy = legacyPlanOf(service, remoteUid)
-    if (await observeLegacyFence(legacy, remoteUid, mintToken()) !== "legacy-v1") return
+    let standing = await observeLegacyFence(directRunRemote, lockIdentity(legacy, remoteUid, mintToken()))
+    if (standing === undefined) {
+      /* Leftovers beside a sealed or missing gate are inert to persistent
+       * authority; only an empty gate still needs this client's seal. */
+      const gate = await directRunRemote(["sh", "-c", INSPECT_TRANSACTION_GATE, "tend-gate-inspect", legacy.provision.gatePath, remoteUid])
+      if (gate.exitCode === 0) standing = await legacyFenceStanding(legacy, service.daemon, remoteUid)
+    }
+    if (standing !== "legacy-v1") return
     await sealedLegacyCutover(legacy, service.daemon, remoteUid, async () => {})
   }
 
@@ -2427,8 +2396,11 @@ export const createRemoteDaemonProvisioner = (options: {
           sealStandingLegacyGate: service => sealStandingLegacyGate(service, remoteUid),
         })
       } catch (error) {
-        if (isStoppedCancellation(error)) throw error
-        throw unavailable(options.connection.id, undefined, error)
+        if (isStoppedCancellation(error) || error instanceof MachineUnavailable) throw error
+        const legacyRoot = createRemoteDaemonPlan({ remoteUid, machineId: options.connection.id }).root
+        const residue = await describeLegacyFenceResidue(directRunRemote, { root: legacyRoot, uid: remoteUid })
+        throw unavailable(options.connection.id, residue === "" ? undefined : "refused",
+          residue === "" ? error : new Error(`The legacy provision fence could not be established.${residue}`, { cause: error }))
       }
       if (options.managedFresh === true) {
         const presence = await directRunRemote(managedFreshIntentPresenceCommand(fence.service, remoteUid))
@@ -2634,7 +2606,7 @@ export const createRemoteDaemonProvisioner = (options: {
     }
     const gatePath = daemonPlan.provision.gatePath
     const legacySealed = freshService !== undefined &&
-      await observeLegacyFence(daemonPlan, remoteUid, mintToken()) === "sealed-v1"
+      await legacyFenceStanding(daemonPlan, freshService.daemon, remoteUid) === "sealed-v1"
     if (!legacySealed && (await transactionGateState(gatePath, remoteUid)) === "missing") {
       await validateLocalArtifacts()
       await requireSuccess([
