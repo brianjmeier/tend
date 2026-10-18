@@ -941,7 +941,30 @@ export const createSshConnectionPool = (options: {
       return retirement
     }
 
+    const heldElsewhere = (detail: string): Error =>
+      new MachineUnavailable({ machineId: id, reason: "local", cause: new Error(detail) })
+
+    const retireOrphanedMaster = async (): Promise<void> => {
+      await preparePaths()
+      const observed = await inspectForwardPath(controlPath)
+      if (observed === undefined || !sameSocket(controlPath, observed) || await probeForwardSocket(controlPath) === "stale") return
+      const checked = await runSshCommand(["ssh", "-S", controlPath, "-O", "check", "--", host])
+      const masterPid = /^Master running \(pid=([1-9][0-9]{0,9})\)/.exec(checked.stderr)?.[1]
+      if (checked.exitCode !== 0 || masterPid === undefined) throw heldElsewhere(`Another program still holds this machine's SSH connection at ${controlPath}.`)
+      const parent = await runSshCommand(["ps", "-o", "ppid=", "-p", masterPid])
+      if (parent.exitCode !== 0) return
+      const parentPid = parent.stdout.trim()
+      if (parentPid !== "1") throw heldElsewhere(`Another program (pid ${parentPid}) still holds this machine's SSH connection (ssh pid ${masterPid}).`)
+      await runSshCommand(["ssh", "-S", controlPath, "-O", "exit", "--", host])
+      for (let attempt = 0; attempt < 10 && await probeForwardSocket(controlPath) === "live"; attempt += 1) {
+        await pause(cappedExponentialDelay(attempt, 25, 2, 1_000))
+      }
+      if (await probeForwardSocket(controlPath) === "live") throw heldElsewhere(`The SSH connection an earlier Tend left open (ssh pid ${masterPid}) did not close when asked.`)
+    }
+
     const begin = (): Promise<void> => ownTask(owner, async () => {
+      if (closed) throw machineUnavailable(id)
+      await retireOrphanedMaster()
       if (closed) throw machineUnavailable(id)
       await prepareSocketPath(controlPath)
       if (closed) throw machineUnavailable(id)

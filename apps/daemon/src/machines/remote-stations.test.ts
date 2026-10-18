@@ -1658,6 +1658,103 @@ test("a redial its pending phone activation refuses says why in the log once, th
   }
 })
 
+const waitUntil = async (condition: () => boolean): Promise<void> => {
+  for (let turn = 0; !condition() && turn < 1_000; turn += 1) await Bun.sleep(0)
+  expect(condition()).toBe(true)
+}
+
+const pendingBehindStandingMaster = async (parentPid: () => string) => {
+  const directory = await mkdtemp("/tmp/tend-pending-standing-master-")
+  const stateDirectory = join(directory, "state")
+  const runtimeDirectory = join(directory, "ssh")
+  await mkdir(stateDirectory, { mode: 0o700 })
+  await mkdir(runtimeDirectory, { mode: 0o700 })
+  const logPath = join(directory, "daemon.log")
+  daemonLog.bind(createDaemonLog({ path: logPath, stderrFd: null, now: () => new Date(0) }))
+  const home = { id: "a".repeat(26), secret: "e".repeat(64) }
+  const machineId = "brian@dev.internal"
+  const controlPath = `${runtimeDirectory}/${createHash("sha256").update(machineId).digest("hex").slice(0, 32)}.ctl`
+  const standing = Bun.serve({ unix: controlPath, fetch: () => new Response("an earlier Tend's master") })
+  const calls: string[] = []
+  const runner: SshProcessRunner = { run: async argv => {
+    if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
+    calls.push(argv.join(" "))
+    if (argv.join(" ") === `ssh -S ${controlPath} -O check -- dev`) return { exitCode: 0, stdout: "", stderr: "Master running (pid=4242)\r\n" }
+    if (argv.join(" ") === "ps -o ppid= -p 4242") return sshAnswer(0, `${parentPid().padStart(5)}\n`)
+    if (argv.join(" ") === `ssh -S ${controlPath} -O exit -- dev`) { await standing.stop(true); return { exitCode: 0, stdout: "", stderr: "Exit request sent.\r\n" } }
+    throw new Error(`unexpected ${argv.join(" ")}`)
+  }, spawn: argv => {
+    calls.push(`spawn ${argv.slice(0, 2).join(" ")}`)
+    throw new Error("the new master reached the machine")
+  } }
+  await gatewayDocumentAt(stateDirectory).save({ enabled: true, port: 7420, devices: [], home })
+  const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: home.id })
+  await ledger.ensure(machineId)
+  await ledger.recordRoute(machineId, "b".repeat(26))
+  await ledger.markPhoneActivationPending(machineId)
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, timers: realClock, now: realClock.now, runtime, stateDirectory,
+    linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory })
+  gateway.setHomeGrantLease(async (_expected, work) => work(new AbortController().signal))
+  return { calls, controlPath, logPath, machineId, gateway, machine: await gateway.resolve("dev"),
+    close: async () => {
+      await gateway.stop()
+      await standing.stop(true)
+      daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
+      await rm(directory, { recursive: true, force: true })
+    } }
+}
+
+test("a pending phone recovery behind an SSH master an earlier Tend left running retires that master and dials its own", async () => {
+  const world = await pendingBehindStandingMaster(() => "1")
+  try {
+    await expect(world.machine.deployDaemon(() => {})).rejects.toThrow("the new master reached the machine")
+    expect(world.calls).toEqual([
+      `ssh -S ${world.controlPath} -O check -- dev`,
+      "ps -o ppid= -p 4242",
+      `ssh -S ${world.controlPath} -O exit -- dev`,
+      "spawn ssh -M",
+    ])
+  } finally { await world.close() }
+})
+
+test("a pending phone recovery behind an SSH master another running program holds leaves it alone and says whose it is", async () => {
+  const world = await pendingBehindStandingMaster(() => "70498")
+  try {
+    await expect(world.machine.deployDaemon(() => {})).rejects.toThrow(MachineUnavailable)
+    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "ps -o ppid= -p 4242"])
+    expect(readFileSync(world.logPath, "utf8")).toContain(
+      `[tend] the pending phone activation on "${world.machineId}" could not be recovered:\n    The machine "${world.machineId}" is unreachable. (local) Another program (pid 70498) still holds this machine's SSH connection (ssh pid 4242).`)
+  } finally { await world.close() }
+})
+
+test("a pending phone recovery refused at boot is dialled again on the ordinary backoff, and goes through once the master's holder is gone", async () => {
+  let holder = "70498"
+  const world = await pendingBehindStandingMaster(() => holder)
+  const waits: Array<{ milliseconds: number; release: () => void }> = []
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
+    merger: createSnapshotMerger({ local: empty }), gateway: world.gateway, collectFiles: async () => [],
+    sleep: (milliseconds, signal) => new Promise<void>((resolve, reject) => {
+      waits.push({ milliseconds, release: resolve })
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+    }) })
+  try {
+    await expect(coordinator.connectForMachine(world.machineId)).resolves.toBeUndefined()
+    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "ps -o ppid= -p 4242"])
+    await waitUntil(() => waits.length === 1)
+    expect(waits[0]!.milliseconds).toBe(100)
+    holder = "1"
+    waits[0]!.release()
+    await waitUntil(() => world.calls.includes("spawn ssh -M"))
+    expect(world.calls.slice(2)).toEqual([
+      `ssh -S ${world.controlPath} -O check -- dev`,
+      "ps -o ppid= -p 4242",
+      `ssh -S ${world.controlPath} -O exit -- dev`,
+      "spawn ssh -M",
+    ])
+  } finally { await coordinator.stop(); await world.close() }
+})
+
 test("a pending read that fails fences the client only until a later deploy reads no pending activation", async () => {
   const directory = await mkdtemp("/tmp/tend-unread-pending-")
   const stateDirectory = join(directory, "state")
