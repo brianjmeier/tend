@@ -1315,6 +1315,38 @@ test("a Worker inspects itself to learn who it reports to; the person cannot ins
   await expect(f.invoke("inspect", { self: true })).rejects.toThrow("Only a Worker can inspect itself.")
 })
 
+test("the draw carries the Workers on the page, so it stays the same size however many Workers were archived before; an archived Worker still answers inspect", async () => {
+  const f = await fixture()
+  Object.assign(f.tend, { manage: () => Promise.resolve() })
+  Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }) })
+  const brief = (n: number) => `Take THE-${4000 + n} end to end. ${"Reproduce it, fix it at the owning module, run the gates and open the PR. ".repeat(30)}`
+  const archived = (n: number): RosterEntry => ({
+    slot: `gone${n}`, role: "frontline", origin: { kind: "user" }, supervisor: null, root: `gone${n}`, goal: brief(n),
+    sessionId: `sess-gone-${n}`, workspace: { mode: "conversation" }, createdAt: "2026-08-01T00:00:00.000Z", archived: true,
+    named: { revision: 1, items: 1, at: "2026-08-01T00:00:00.000Z", ticket: `THE-${4000 + n}` },
+    outcome: { at: "2026-08-02T00:00:00.000Z", summary: brief(n) },
+  })
+  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, signal: new AbortController().signal }
+  const drawnAfter = async (count: number): Promise<WorkerRegion> => {
+    await f.roster.mutate((entries) => ({
+      entries: [...entries.filter((entry) => entry.archived !== true), ...Array.from({ length: count }, (_, n) => archived(n))],
+      result: undefined,
+    }))
+    await f.station.loop!.run(f.tend, ctx as never)
+    return f.draws.at(-1)!
+  }
+  const page = ({ workers, groups, filed, projects }: WorkerRegion) => ({ workers, groups, filed, projects })
+
+  const before = await drawnAfter(0)
+  const later = await drawnAfter(800)
+  expect(page(later)).toEqual(page(before))
+  expect(later.summary.archived).toBe(800)
+  expect(Buffer.byteLength(JSON.stringify(later))).toBeLessThan(Buffer.byteLength(JSON.stringify(before)) + 1024)
+
+  const one = await f.invoke("inspect", { workerId: "gone7" }) as { workers: { workerId: string; goal: string; state: string }[] }
+  expect(one.workers).toEqual([expect.objectContaining({ workerId: "gone7", goal: brief(7), state: "archived" })])
+})
+
 test("inspect with {} or a root answers the roster or that tree in brief — a line per Worker not archived and a count of the archived — far under what an agent's tool carries", async () => {
   const f = await fixture()
   Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }) })

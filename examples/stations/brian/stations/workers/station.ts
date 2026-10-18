@@ -47,6 +47,7 @@ import { createMonitorRunner } from "./monitors/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { LOGIN_NOT_CONFIGURED } from "./lib/workflow-settings";
 import { projectWorkers, workerCard, type WorkerTend } from "./lib/worker-delegation";
+import { onPage } from "./lib/worker-projection";
 import { DRAFT_GOAL } from "./lib/worker-drafts";
 import { admissionPolicyOf, createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
 import { answerIn, askActions } from "./lib/asks-actions";
@@ -388,9 +389,10 @@ export const createWorkersStation = (
 		const open = openAsksOrNone();
 		const folders = await foldersOrNone();
 		const defaultRepository = profile.repositories.default;
+		const drawn = onPage(projection);
 		return {
-			...projection,
-			...workersFiled(projection.workers, ctx.sessions, index),
+			...drawn,
+			...workersFiled(drawn.workers, ctx.sessions, index),
 			backlog: backlogId,
 			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,

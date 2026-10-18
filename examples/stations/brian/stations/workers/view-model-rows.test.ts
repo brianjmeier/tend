@@ -23,6 +23,7 @@ import {
 	type WorkFacts,
 } from "./view-model-rows";
 import { workersScreen } from "./view-model";
+import { onPage, projectWorkers } from "./lib/worker-projection";
 
 const at = testClock({ startsAt: Date.parse("2026-09-11T12:00:00Z") }).at;
 const NOW = at(0);
@@ -606,4 +607,14 @@ describe("topRowsOf", () => {
 		const looseRows = topRowsOf(screenOf([], [loose]), [], [loose], {}, NOW);
 		expect(looseRows.map((each) => [each.slot, each.promptedAt])).toEqual([["session:loose", ago(3)]]);
 	});
+});
+
+test("an archived Worker whose clean-up failed stays on the page under its goal; one archived cleanly leaves it", () => {
+	const archived = (slot: string, goal: string) => ({
+		slot, role: "frontline" as const, origin: { kind: "user" as const }, supervisor: null, root: slot, goal,
+		sessionId: `sess-${slot}`, workspace: { mode: "conversation" as const }, createdAt: "2026-08-01T00:00:00.000Z", archived: true,
+	});
+	const drawn = onPage(projectWorkers([archived("kept", "Port the guards"), archived("clean", "Read the logs")], [], [{ slot: "kept", message: "Clone kept" }]));
+	expect(drawn.workers.map((worker) => worker.slot)).toEqual(["kept"]);
+	expect(workersScreen(drawn, []).failures).toEqual([{ slot: "kept", label: "Port the guards", message: "Clone kept" }]);
 });

@@ -43,6 +43,8 @@ sends the failure envelope, retrying delivery and waking a resting supervisor.
 Silence is never interpreted as success. A background Worker's natural end is
 rest → an explicit `archive`; at
 rest it is drawn as *returned* and keeps its card, mail, and outcome until then.
+Once archived it leaves the draw (only a Worker whose clean-up failed stays,
+under its goal); the roster keeps it, so `inspect` by `workerId` still answers.
 
 A parent can call `actions.workers.clearSettled({})` to clear all its returned
 background children and failed launches at once. The authenticated caller determines the parent identity; an agent

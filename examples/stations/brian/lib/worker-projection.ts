@@ -339,6 +339,11 @@ export const projectWorkers = (
 	};
 };
 
+export const onPage = (projection: WorkersProjection): WorkersProjection => {
+	const failing = new Set(projection.cleanupFailures.map((failure) => failure.slot));
+	return { ...projection, workers: projection.workers.filter((worker) => worker.state !== "archived" || failing.has(worker.slot)) };
+};
+
 export const launchTicketOf = (entry: RosterEntry): string | undefined =>
 	(entry.launch ?? entry.recipe)?.refs?.find((ref) => ref.kind === "ticket")?.id.toUpperCase();
 
