@@ -229,7 +229,7 @@ test("fence joins a queued snapshot reader and a conversation header acquisition
   } finally { release.resolve(); await runtime.dispose() }
 })
 
-for (const [name, input] of [["boards.present", { session: "s" }], ["boards.absent", { session: "s" }], ["sessions.await", { afterRevision: 3 }]] as const) {
+for (const [name, input] of [["boards.present", { session: "s" }], ["boards.absent", { session: "s" }], ["sessions.await", { message: { afterRevision: 3 } }]] as const) {
   test(`optional cutover defers for ${name} ${JSON.stringify(input)}, which changes state on the machine, instead of aborting it`, async () => {
     const runtime = createDaemonRuntime()
     const admission = createManagedClientAdmission({ scope: runtime.scope("services"), machineId: "brian@dev.internal" })
