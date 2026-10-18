@@ -275,6 +275,8 @@ test("a folder with nothing above it to watch is reported once", () => {
   expect(lines.map(line => line[0])).toEqual(["[tend] sign-ins under /nowhere/gcloud cannot be heard; Sign in, Retry and waking the computer still reconnect."])
 })
 
+const FILE_EVENT_PATIENCE_MS = 60_000
+
 const probeUntil = async (heard: () => boolean, probe: (write: number) => Promise<void>) => {
   for (let write = 0; !heard(); write += 1) {
     await probe(write)
@@ -296,7 +298,7 @@ test("on the file system, a configuration folder made after the watch began is h
     stop()
     await rm(parent, { recursive: true, force: true })
   }
-})
+}, FILE_EVENT_PATIENCE_MS)
 
 test("the file-system watch names the entry gcloud rewrote", async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-watch-")))
@@ -309,7 +311,7 @@ test("the file-system watch names the entry gcloud rewrote", async () => {
     stop()
     await rm(directory, { recursive: true, force: true })
   }
-})
+}, FILE_EVENT_PATIENCE_MS)
 
 test("the file-system watch hears credentials that arrive by an atomic rename", async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-rename-")))
@@ -321,6 +323,25 @@ test("the file-system watch hears credentials that arrive by an atomic rename", 
       await rename(join(directory, `credentials.db.${write}`), join(directory, "credentials.db"))
     })
     expect(names).toContain("credentials.db")
+  } finally {
+    stop()
+    await rm(directory, { recursive: true, force: true })
+  }
+}, FILE_EVENT_PATIENCE_MS)
+
+test("on the file system, credentials rewritten while every watch event is dropped are heard by the next check", async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-dropped-")))
+  const clock = testClock({ startsAt: 0 })
+  let signIns = 0
+  const stop = watchSignIn({ timers: clock.timers, fingerprint: fileSystemFingerprint, directory, watch: () => () => {}, onSignIn: () => { signIns += 1 }, report: () => {} })
+  try {
+    await writeFile(join(directory, "credentials.db"), "signed in")
+    await clock.advance(SIGN_IN_CHECK_INTERVAL_MS - 1)
+    expect(signIns).toBe(0)
+    await clock.advance(1)
+    expect(signIns).toBe(1)
+    await clock.advance(SIGN_IN_CHECK_INTERVAL_MS)
+    expect(signIns).toBe(1)
   } finally {
     stop()
     await rm(directory, { recursive: true, force: true })
