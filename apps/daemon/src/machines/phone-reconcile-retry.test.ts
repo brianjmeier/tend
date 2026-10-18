@@ -105,6 +105,47 @@ test("an activation mid-backoff reconciles at once and starts the backoff over",
   phone.retry.stop()
 })
 
+test("repeated reconnects during a standing failure keep its backoff instead of starting it over", async () => {
+  const phone = world()
+  phone.retry.trigger()
+  for (const gap of [5 * SECOND, 15 * SECOND, MINUTE]) {
+    await phone.settle(new Error("its arguments are not the phone-only probe's"))
+    expect(phone.clock.pending()).toEqual([gap])
+    for (let reconnect = 0; reconnect < 3; reconnect += 1) {
+      phone.retry.reconnected()
+      await phone.clock.advance(gap / 4)
+    }
+    expect(phone.started).toHaveLength(phone.reported.length)
+    await phone.clock.advance(gap / 4)
+  }
+  expect(phone.started).toEqual([0, 5 * SECOND, 20 * SECOND, 80 * SECOND])
+  phone.retry.stop()
+})
+
+test("a reconnect with no failure standing reconciles at once", async () => {
+  const phone = world()
+  phone.retry.reconnected()
+  expect(phone.started).toEqual([0])
+  await phone.settle("ready")
+  await phone.clock.advance(MINUTE)
+  phone.retry.reconnected()
+  expect(phone.started).toEqual([0, MINUTE])
+  phone.retry.stop()
+})
+
+test("a different refusal is a real change and starts the backoff over", async () => {
+  const phone = world()
+  phone.retry.trigger()
+  await phone.settle(new Error("the probe refused its arguments"))
+  await phone.clock.advance(5 * SECOND)
+  await phone.settle(new Error("the probe refused its arguments"))
+  expect(phone.clock.pending()).toEqual([15 * SECOND])
+  await phone.clock.advance(15 * SECOND)
+  await phone.settle(new Error("the relay is unreachable"))
+  expect(phone.clock.pending()).toEqual([5 * SECOND])
+  phone.retry.stop()
+})
+
 test("no retry runs while a phone reconcile is in flight, and a trigger joining it resets the backoff", async () => {
   const phone = world()
   void phone.trigger()

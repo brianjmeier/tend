@@ -5,6 +5,7 @@ export const PHONE_PENDING_REMINDER_MS = 30 * 60_000
 
 export type PhoneReconcileRetry<Outcome> = Readonly<{
   trigger(): void
+  reconnected(): void
   cancel(): void
   stop(): void
 }>
@@ -26,8 +27,12 @@ export const describePhonePending = (machineId: string, pending: PhonePending): 
   return `${heading} after ${pending.failedAttempts} failed attempts over ${durationWords(pending.pendingMs)}:`
 }
 
-/** A failed phone reconcile retries on its own backoff; every trigger runs at
- * once and starts the backoff over, and a settled success ends it. */
+/** A failed phone reconcile retries on its own backoff, and a settled success
+ * ends it. A trigger is a real change (an activation, a grant, a lease): it
+ * runs at once and starts the backoff over, as does a failure with another
+ * refusal than the last. A reconnect is not a change: while a failure stands it
+ * leaves the backoff to run, so a reconcile that cuts the client off cannot
+ * re-arm itself through the reconnect it causes. */
 export const createPhoneReconcileRetry = <Outcome>(input: {
   readonly timers: Timers
   readonly now: () => number
@@ -36,6 +41,7 @@ export const createPhoneReconcileRetry = <Outcome>(input: {
   readonly settled: (outcome: Outcome, failedAttempts: number) => void
 }): PhoneReconcileRetry<Outcome> => {
   let failures = 0
+  let lastRefusal: string | undefined
   let failedSinceSettled = 0
   let pendingSince: number | undefined
   let timer: unknown
@@ -56,6 +62,9 @@ export const createPhoneReconcileRetry = <Outcome>(input: {
     }, delay)
   }
   const failed = (error: unknown): void => {
+    const refusal = error instanceof Error ? error.message : String(error)
+    if (lastRefusal !== undefined && refusal !== lastRefusal) failures = 0
+    lastRefusal = refusal
     const at = input.now()
     pendingSince ??= at
     failedSinceSettled += 1
@@ -72,6 +81,7 @@ export const createPhoneReconcileRetry = <Outcome>(input: {
         if (watched !== current) return
         watched = undefined
         failures = 0
+        lastRefusal = undefined
         pendingSince = undefined
         const failedAttempts = failedSinceSettled
         failedSinceSettled = 0
@@ -87,6 +97,10 @@ export const createPhoneReconcileRetry = <Outcome>(input: {
   return {
     trigger: () => {
       failures = 0
+      attempt()
+    },
+    reconnected: () => {
+      if (timer !== undefined || watched !== undefined) return
       attempt()
     },
     cancel: () => {

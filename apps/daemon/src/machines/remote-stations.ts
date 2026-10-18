@@ -819,7 +819,7 @@ export const createSshMachineGateway = (options: {
           const outcome = await grantSync.onReconnect()
           if (outcome.state === "pending") defaultReport(`[tend] device grants for "${connection.id}" remain pending at revision ${outcome.revision}.`)
           else if (phoneReconciliation === undefined) {
-            phoneRetry.trigger()
+            phoneRetry.reconnected()
           }
         } catch (error) { defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error) }
       }
@@ -837,13 +837,17 @@ export const createSshMachineGateway = (options: {
       if (stopped || !scope.accepting) return
       const managed = machines.get(machineId)
       if (managed === undefined) return
+      if (activatedMachines.has(machineId)) {
+        managed.phoneRetry.reconnected()
+        return
+      }
       activatedMachines.add(machineId)
       managed.phoneRetry.trigger()
     },
     rearmPhoneAccess: () => {
       if (!phoneWork.accepting) return
       for (const managed of machines.values()) {
-        managed.phoneRetry.trigger()
+        managed.phoneRetry.reconnected()
       }
     },
     prepare,
