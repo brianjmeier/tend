@@ -5,7 +5,7 @@ import { startRelay } from "../../../apps/relay/relay"
 import { realClock } from "../../../packages/protocol/src/timers"
 import type { MachineLine } from "../../../packages/protocol/src/phone-gateway-wire"
 import { mustRun, run, waitFor } from "./command"
-import { buildDevboxImage, DEVBOX_HOST_ALIAS, DEVBOX_USER, startDevbox, type Devbox } from "./devbox"
+import { buildDevboxImage, DEVBOX_HOST_ALIAS, DEVBOX_USER, openDockerHost, removeDevboxImage, startDevbox, type Devbox, type DockerHost } from "./devbox"
 import { pairScriptedPhone, type ScriptedPhone } from "./phone"
 
 const projectRoot = resolve(import.meta.dir, "../../..")
@@ -34,18 +34,30 @@ const stage = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
 const lastLines = (text: string, count: number, pattern: RegExp): string =>
   text.split("\n").filter(line => pattern.test(line)).slice(-count).join("\n")
 
-const options = new Set(Bun.argv.slice(2))
+const USAGE = "Usage: bun tooling/verification/devbox-rehearsal/rehearse.ts --docker-host <ssh alias> [--skip-build] [--keep]"
+const words = Bun.argv.slice(2)
+const hostAt = words.indexOf("--docker-host")
+const dockerHostAlias = hostAt === -1 ? undefined : words[hostAt + 1]
+if (dockerHostAlias === undefined || dockerHostAlias.startsWith("-")) throw new Error(USAGE)
+const options = new Set(words.filter((_, index) => index !== hostAt && index !== hostAt + 1))
 for (const option of options) {
-  if (!["--skip-build", "--keep"].includes(option)) throw new Error(`Usage: bun tooling/verification/devbox-rehearsal/rehearse.ts [--skip-build] [--keep]`)
+  if (!["--skip-build", "--keep"].includes(option)) throw new Error(USAGE)
 }
+const runName = `tend-rehearsal-${Buffer.from(crypto.getRandomValues(new Uint8Array(4))).toString("hex")}`
+const image = `${runName}:dev`
 
-const root = await realpath(await mkdtemp("/private/tmp/tend-devbox-rehearsal-"))
+const root = await realpath(await mkdtemp("/tmp/tend-rehearsal-"))
 const state = join(root, "state"), stations = join(root, "stations"), home = join(root, "home"), temporary = join(root, "tmp")
 for (const directory of [state, stations, home, temporary]) await mkdir(directory, { recursive: true, mode: 0o700 })
 const daemonLogPath = join(state, "daemon.log")
 say(`evidence: ${root}`)
+say(`run: ${runName} on ${dockerHostAlias}`)
 
-const cleanups: Array<() => Promise<void>> = []
+type Cleanup = { readonly work: () => Promise<void>; readonly kept: "under --keep" | "never" }
+const cleanups: Cleanup[] = []
+const always = (work: () => Promise<void>): void => { cleanups.push({ work, kept: "never" }) }
+const unlessKept = (work: () => Promise<void>): void => { cleanups.push({ work, kept: "under --keep" }) }
+let dockerHost: DockerHost | undefined
 let devbox: Devbox | undefined
 let phone: ScriptedPhone | undefined
 let failure: StageFailure | undefined
@@ -60,9 +72,9 @@ const rpc = async (name: string, body: Record<string, unknown>): Promise<unknown
 }
 
 const remoteLog = async (): Promise<string> => {
-  if (devbox === undefined) return ""
-  const result = await run(["docker", "exec", devbox.container, "sh", "-c",
-    `tail -n 60 /home/${DEVBOX_USER}/.local/share/dev.michiadas.tend/state/daemon.log 2>/dev/null`], { timeoutMs: 30_000 })
+  if (devbox === undefined || dockerHost === undefined) return ""
+  const result = await dockerHost.docker(["exec", devbox.name, "sh", "-c",
+    `tail -n 40 /home/${DEVBOX_USER}/.local/share/dev.michiadas.tend/state/daemon.log /tmp/tend-daemon-*/daemon.log 2>/dev/null`], { timeoutMs: 30_000 })
   return result.stdout
 }
 
@@ -74,7 +86,8 @@ const narrateProgress = async (): Promise<string | undefined> => {
   const progress = lines.filter(line => PROGRESS.test(line))
   for (const line of progress.slice(progressShown)) say(`  mac log: ${line.trim().slice(0, 600)}`)
   progressShown = progress.length
-  return lines.find(line => /phone-only probe was refused/.test(line))
+  const stuck = lines.findIndex(line => /phone-only probe was refused|deploying the daemon to .* failed:/.test(line))
+  return stuck === -1 ? undefined : lines.slice(stuck, stuck + 30).filter(line => !/^\s+at /.test(line)).join("\n")
 }
 
 try {
@@ -85,20 +98,31 @@ try {
     }
   })
 
-  await stage("build the stand-in devbox image", buildDevboxImage)
+  const host = await stage(`reach Docker on ${dockerHostAlias}`, async () => {
+    const opened = await openDockerHost({ alias: dockerHostAlias, root })
+    always(() => opened.close())
+    dockerHost = opened
+    return opened
+  })
+
+  await stage(`build the stand-in devbox image ${image}`, async () => {
+    unlessKept(() => removeDevboxImage(host, image))
+    await buildDevboxImage(host, image)
+  })
 
   const relay = await stage("start a local relay", async () => {
     const started = startRelay({ hostname: "127.0.0.1", port: 0, clock: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)),
       subtle: crypto.subtle, build: "rehearsal", publicUrl: null, wait: Bun.sleep, report: () => {} })
-    cleanups.push(() => started.stop())
+    always(() => started.stop())
     say(`relay: ws://127.0.0.1:${started.port}`)
     return started
   })
 
-  devbox = await stage("start the stand-in devbox (systemd, lingering user, sshd, relay forward)", async () => {
-    const started = await startDevbox({ root, name: `tend-devbox-rehearsal-${process.pid}`, relayPort: relay.port })
-    cleanups.push(() => started.remove())
-    say(`devbox: ${started.container.slice(0, 12)}, ssh ${DEVBOX_USER}@127.0.0.1:${started.sshPort}, uid ${started.uid}`)
+  devbox = await stage("start the stand-in devbox (systemd, lingering user, sshd, relay reverse forward)", async () => {
+    const started = await startDevbox({ host, image, root, name: runName, relayPort: relay.port })
+    unlessKept(() => started.remove())
+    always(async () => started.stopRelayForward())
+    say(`devbox: ${started.name}, ssh ${DEVBOX_USER}@127.0.0.1:${started.sshPort} on ${dockerHostAlias}, uid ${started.uid}`)
     return started
   })
   const sshBin = devbox.sshBinDirectory
@@ -125,7 +149,7 @@ try {
       env: { PATH: `${sshBin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, TMPDIR: temporary, TEND_GATEWAY_BIND: "127.0.0.1",
         TEND_RELAY_URL: `ws://127.0.0.1:${relay.port}/hosts`, CLOUDSDK_CONFIG: join(home, "gcloud") },
     })
-    cleanups.push(async () => {
+    always(async () => {
       if (child.exitCode !== null) return
       child.kill("SIGTERM")
       const exited = await Promise.race([child.exited.then(() => true), Bun.sleep(15_000).then(() => false)])
@@ -157,12 +181,15 @@ try {
 
   const machine = await stage("wait for the devbox's machine line in the home's catalog", async () => {
     const scripted = phone!
-    return waitFor<MachineLine>("the devbox to appear in the home's /v1/lines", 600_000, async () => {
+    const seen = await waitFor<{ readonly refusal: string } | { readonly line: MachineLine }>("the devbox to appear in the home's /v1/lines", 600_000, async () => {
       const refusal = await narrateProgress()
-      if (refusal !== undefined) throw new Error(`The Mac daemon logged a probe refusal: ${refusal.trim()}`)
+      if (refusal !== undefined) return { refusal }
       const lines = await scripted.homeLines()
-      return lines.machines?.find(entry => entry.machineId.startsWith(`${DEVBOX_USER}@`))
+      const line = lines.machines?.find(entry => entry.machineId.startsWith(`${DEVBOX_USER}@`))
+      return line === undefined ? undefined : { line }
     })
+    if ("refusal" in seen) throw new Error(`The Mac daemon logged a refusal:\n${seen.refusal.trim()}`)
+    return seen.line
   })
   say(`machine line: ${machine.machineId} route ${machine.routeId}`)
 
@@ -183,14 +210,18 @@ try {
     const remote = await remoteLog().catch(() => "")
     if (remote.trim()) console.error(`\n[rehearsal] devbox daemon log, last lines:\n${remote}`)
     if (devbox !== undefined) {
+      const unit = await dockerHost?.docker(["exec", "--user", DEVBOX_USER, "--env", `XDG_RUNTIME_DIR=/run/user/${devbox.uid}`, devbox.name,
+        "systemctl", "--user", "status", "dev.michiadas.tend.daemon.service", "--no-pager", "-n", "0"], { timeoutMs: 30_000 }).catch(() => undefined)
+      const steps = (unit?.stdout ?? "").split("\n").filter(line => /^\s*(Active:|Process:)|code=exited/.test(line)).map(line => line.trim().slice(0, 300))
+      if (steps.length > 0) console.error(`\n[rehearsal] devbox unit dev.michiadas.tend.daemon.service:\n${steps.join("\n")}`)
       const journal = await devbox.userJournal(30).catch(() => "")
       if (journal.trim()) console.error(`\n[rehearsal] devbox user journal, last lines:\n${journal}`)
     }
   }
   phone?.close()
-  if (options.has("--keep") && devbox !== undefined) say(`kept container ${devbox.container.slice(0, 12)}; remove it with: docker rm -f ${devbox.container.slice(0, 12)}`)
-  const ordered = options.has("--keep") ? cleanups.filter((_, index) => index !== 1) : cleanups
-  for (const cleanup of ordered.reverse()) await cleanup().catch(error => console.error(`[rehearsal] cleanup: ${error}`))
+  if (options.has("--keep")) say(`kept ${runName} and ${image} on ${dockerHostAlias}; remove them with: ssh ${dockerHostAlias} docker rm -f ${runName} && ssh ${dockerHostAlias} docker image rm ${image}`)
+  const owed = cleanups.filter(cleanup => cleanup.kept === "never" || !options.has("--keep"))
+  for (const cleanup of owed.reverse()) await cleanup.work().catch(error => console.error(`[rehearsal] cleanup: ${error}`))
   say(`evidence kept at ${root}`)
 }
 process.exit(failure === undefined ? 0 : 1)
