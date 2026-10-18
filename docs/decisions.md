@@ -1560,6 +1560,23 @@ runtime root while exact persistent authority stands causes service prestart
 and current-client entry to reconstruct the pair before daemon launch;
 local-only provisioning never constructs or interprets it.
 
+**Addition (2026-10-18), failure after the seal:** The fresh managed setup
+seals under both holders through the cutover runner before it stops the
+transient, keeps the stop and the service start inside that lease (the
+migration takes the persistent gate itself), and releases the legacy holder
+through the sealed cleanup. A lost seal answer is adopted at `sealed-v1` or
+completed forward from `anchored-v1` or `lock-sealed-v1`. Before the anchor,
+the empty gate still stands and the bridge restore applies unchanged. After
+the seal, failure follows D034's rollback, which never unseals: legacy
+authority restores the bridge on legacy state, and persistent authority starts
+the service again. Recovery is forward. With legacy authority and a clean
+sealed pair, the next deploy is the clean retry above, under the persistent
+holder only. Published persistent state beside a still-empty legacy gate (left
+by clients before this addition, whose service then refused to start) is
+sealed by current-client entry before it reconstructs the retired pair.
+Residue left by a crash between the seal and its cleanup names a token no
+later deploy holds, so it stays inert and the deploy refuses while it stands.
+
 ## D036 — Missing active refuses ambiguous generation custody
 
 **Status:** Accepted on 2026-09-01.
