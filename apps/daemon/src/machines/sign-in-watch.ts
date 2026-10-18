@@ -80,8 +80,7 @@ export const watchSignIn = (options: {
   readonly report: Report
 }): (() => void) => {
   const unheard = reportFailure(`[tend] sign-ins under ${options.directory} cannot be heard; Sign in, Retry and waking the computer still reconnect.`, options.report)
-  const entries = [...SIGN_IN_ENTRIES]
-  const fingerprints = () => entries.map(entry => options.fingerprint(join(options.directory, entry)))
+  const fingerprints = () => [...SIGN_IN_ENTRIES].map(entry => options.fingerprint(join(options.directory, entry)))
   let seen: readonly (string | null)[] = []
   let stopped = false
   let stopWatch: () => void = () => {}
@@ -96,15 +95,17 @@ export const watchSignIn = (options: {
     unheard(error)
   }
   const heard = (name: string | null) => {
-    seen = fingerprints()
-    if (name === null || SIGN_IN_ENTRIES.has(name)) options.onSignIn()
+    const now = fingerprints()
+    const changed = now.some((fingerprint, index) => fingerprint !== seen[index])
+    seen = now
+    if (name === null || (SIGN_IN_ENTRIES.has(name) && changed)) options.onSignIn()
   }
   const check = () => {
     try {
       const now = fingerprints()
-      const changed = entries.filter((_, index) => now[index] !== seen[index])
+      const changed = now.some((fingerprint, index) => fingerprint !== seen[index])
       seen = now
-      for (const entry of changed) heard(entry)
+      if (changed) options.onSignIn()
     } catch (error) {
       fail(error)
     }

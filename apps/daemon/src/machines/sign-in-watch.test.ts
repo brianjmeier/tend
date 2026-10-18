@@ -53,7 +53,8 @@ test("a configuration folder that does not exist yet is waited for in its parent
   const tree = fakeTree(["/Users/brian/.config"])
   let signIns = 0
   const lines: unknown[][] = []
-  const stop = watchSignIn({ ...unchecked(), directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => { signIns += 1 }, report: (...line) => { lines.push(line) } })
+  const files = fingerprints({})
+  const stop = watchSignIn({ ...unchecked(), fingerprint: files.fingerprint, directory: "/Users/brian/.config/gcloud", watch: tree.watch, onSignIn: () => { signIns += 1 }, report: (...line) => { lines.push(line) } })
   expect(tree.watching()).toEqual(["/Users/brian/.config"])
   tree.create("/Users/brian/.config/zed")
   expect(tree.watching()).toEqual(["/Users/brian/.config"])
@@ -61,6 +62,7 @@ test("a configuration folder that does not exist yet is waited for in its parent
   tree.create("/Users/brian/.config/gcloud")
   expect(tree.watching()).toEqual(["/Users/brian/.config/gcloud"])
   expect(signIns).toBe(1)
+  files.rewrite("/Users/brian/.config/gcloud/credentials.db", "1:10:100")
   tree.change("/Users/brian/.config/gcloud", "credentials.db")
   expect(signIns).toBe(2)
   expect(lines).toEqual([])
@@ -233,18 +235,37 @@ test("gcloud's configuration lives where CLOUDSDK_CONFIG says, else under the ho
 
 test("a sign-in is heard when gcloud's stored credentials or active configuration change, never on a token refresh", () => {
   const fake = fakeWatch()
+  const files = fingerprints({})
   let signIns = 0
-  const stop = watchSignIn({ ...unchecked(), directory: "/Users/brian/.config/gcloud", watch: fake.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  const stop = watchSignIn({ ...unchecked(), fingerprint: files.fingerprint, directory: "/Users/brian/.config/gcloud", watch: fake.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
   expect(fake.watched).toEqual(["/Users/brian/.config/gcloud"])
   fake.change("access_tokens.db")
   fake.change("logs")
   expect(signIns).toBe(0)
+  files.rewrite("/Users/brian/.config/gcloud/credentials.db", "1:10:100")
   fake.change("credentials.db")
+  files.rewrite("/Users/brian/.config/gcloud/active_config", "2:7:100")
   fake.change("active_config")
   fake.change(null)
   expect(signIns).toBe(3)
   stop()
   expect(fake.stopped()).toBe(1)
+})
+
+test("an event naming a sign-in file whose fingerprint is unchanged is not a sign-in", () => {
+  const fake = fakeWatch()
+  const files = fingerprints({ "/Users/brian/.config/gcloud/credentials.db": "1:10:100" })
+  let signIns = 0
+  const stop = watchSignIn({ ...unchecked(), fingerprint: files.fingerprint, directory: "/Users/brian/.config/gcloud", watch: fake.watch, onSignIn: () => { signIns += 1 }, report: () => {} })
+  fake.change("credentials.db")
+  fake.change("credentials.db")
+  expect(signIns).toBe(0)
+  files.rewrite("/Users/brian/.config/gcloud/credentials.db", "1:12:200")
+  fake.change("credentials.db")
+  expect(signIns).toBe(1)
+  fake.change("credentials.db")
+  expect(signIns).toBe(1)
+  stop()
 })
 
 test("a directory that cannot be watched is reported once and leaves the other re-arms working", () => {
