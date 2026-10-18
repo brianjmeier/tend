@@ -847,7 +847,7 @@ export const createSshMachineGateway = (options: {
     rearmPhoneAccess: () => {
       if (!phoneWork.accepting) return
       for (const managed of machines.values()) {
-        managed.phoneRetry.reconnected()
+        managed.phoneRetry.trigger()
       }
     },
     prepare,

@@ -643,6 +643,34 @@ test("activation held off by a request in flight says so once and waits on the r
   }
 })
 
+test("the home relay link coming up while phone activation is held off retries it at once instead of waiting out the backoff", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const logDirectory = await mkdtemp("/tmp/tend-phone-rearm-log-")
+  const logPath = join(logDirectory, "daemon.log")
+  daemonLog.bind(createDaemonLog({ path: logPath, stderrFd: null, now: () => new Date(0) }))
+  const world = await privatePhoneGatewayFixture("inert", clock)
+  try {
+    const machine = await world.gateway.resolve("dev")
+    const client = await machine.deployDaemon(() => {})
+    const hold = world.holdRpc(), writing = client.rpc("stations.list", {})
+    await hold.started
+    world.gateway.activationCommitted(machine.id)
+    await waitPrivateFixture(() => readFileSync(logPath, "utf8").includes("remains pending"))
+    const stages = () => world.calls.filter(call => call === "phone-files:prepare").length
+    const stagedPerAttempt = stages()
+    hold.finish()
+    expect(await writing).toEqual({ owned: true })
+    world.gateway.rearmPhoneAccess()
+    await waitPrivateFixture(() => world.calls.includes("service-stop"))
+    expect(stages()).toBe(2 * stagedPerAttempt)
+    expect(clock.now()).toBe(0)
+  } finally {
+    await world.close()
+    daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
+    await rm(logDirectory, { recursive: true, force: true })
+  }
+})
+
 test("a home without its own machine greeting capability keeps optional activation inert and SSH usable", async () => {
   const world = await privatePhoneGatewayFixture("inert", testClock({ startsAt: 0 }))
   try {
