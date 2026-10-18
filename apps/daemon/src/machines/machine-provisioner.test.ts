@@ -375,7 +375,7 @@ const freshManagedFixture = (failure?: "linger" | "manager" | "candidate" | "mig
       return result(0, "tend-remote-state-migration-v1 published\n")
     }
     if (argv.includes("systemctl") && argv.includes("start")) {
-      if (fault === "start") return result(1)
+      if (fault === "start") return result(1, "", "Job for dev.michiadas.tend.daemon.service failed because the control process exited with error code.\n")
       persistentStarts += 1
     }
     if (argv[3] === "tend-maintenance-stop-legacy") transientStarted = false
@@ -582,6 +582,18 @@ test("a failed persistent start after migration restores only the published auth
   expect(authority()).toBe("persistent")
   expect(fake.calls.filter(call => call.argv[3] === "tend-start")).toHaveLength(1)
   expect(fake.forwards).toEqual([])
+})
+
+test("a refused persistent start says what the machine answered, for the setup and for its restore", async () => {
+  const { provisioner } = freshManagedFixture("start")
+  const failure = await provisioner.deploy().catch((error: unknown) => error)
+  expect(failure).toBeInstanceOf(AggregateError)
+  const causes = (failure as AggregateError).errors.map(member => String((member as MachineUnavailable).cause))
+  expect(causes).toHaveLength(2)
+  for (const cause of causes) {
+    expect(cause).toContain("start dev.michiadas.tend.daemon.service")
+    expect(cause).toContain("exited 1: Job for dev.michiadas.tend.daemon.service failed because the control process exited with error code.")
+  }
 })
 
 test("a failed first persistent proof retries the published owner but does not admit a client", async () => {
@@ -2649,9 +2661,10 @@ describe("remote Tend daemon provisioning", () => {
 
     expect(failure).toBeInstanceOf(AggregateError)
     expect((failure as AggregateError).errors[0]).toBe(primaryFailure)
-    expect((failure as AggregateError).errors[1]).toEqual(
-      new MachineUnavailable({ machineId: "brian@dev.internal" }),
-    )
+    const maintenance = (failure as AggregateError).errors[1] as MachineUnavailable
+    expect(maintenance).toBeInstanceOf(MachineUnavailable)
+    expect(maintenance.machineId).toBe("brian@dev.internal")
+    expect(String(maintenance.cause)).toContain("tend-gc")
   })
 
   test("retained cache maintenance does not turn transient unavailability fatal", async () => {
@@ -2696,9 +2709,10 @@ describe("remote Tend daemon provisioning", () => {
     expect(transient).not.toBeInstanceOf(AggregateError)
     expect(fatal).toBeInstanceOf(AggregateError)
     expect((fatal as AggregateError).errors[0]).toBe(fatalFailure)
-    expect((fatal as AggregateError).errors[1]).toEqual(
-      new MachineUnavailable({ machineId: "brian@dev.internal" }),
-    )
+    const maintenance = (fatal as AggregateError).errors[1] as MachineUnavailable
+    expect(maintenance).toBeInstanceOf(MachineUnavailable)
+    expect(maintenance.machineId).toBe("brian@dev.internal")
+    expect(String(maintenance.cause)).toContain("tend-gc")
   })
 
   test("successful cache maintenance clears its retained failure", async () => {

@@ -1036,6 +1036,13 @@ const unavailable = (machineId: string, reason?: ConnectionFailureReason, cause?
     ...(cause === undefined ? {} : { cause }),
   })
 
+const refusedCommand = (argv: readonly string[], answer: { readonly exitCode: number; readonly stderr: string }): Error => {
+  const named = argv.findIndex(word => /^tend-[a-z0-9-]+$/.test(word))
+  const words = argv.slice(Math.max(named, 0)).filter(word => !word.includes("\n")).join(" ").slice(0, 300)
+  const said = answer.stderr.trim().slice(-600)
+  return new Error(said === "" ? `${words} exited ${answer.exitCode} and said nothing.` : `${words} exited ${answer.exitCode}: ${said}`)
+}
+
 const uploadTimeoutMs = uploadDeadlineMs
 const REMOTE_HASH_TIMEOUT_MS = 120_000
 const REMOTE_INSTALL_TIMEOUT_MS = 300_000
@@ -1334,7 +1341,7 @@ export const createRemoteDaemonProvisioner = (options: {
     runOptions?: Parameters<SshConnection["runRemote"]>[1],
   ): Promise<void> => {
     const answer = await runRemote(argv, runOptions)
-    if (answer.exitCode !== 0) throw unavailable(options.connection.id)
+    if (answer.exitCode !== 0) throw unavailable(options.connection.id, undefined, refusedCommand(argv, answer))
   }
 
   const preparedDirectoryState = async (
