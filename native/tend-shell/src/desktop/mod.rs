@@ -28,7 +28,6 @@ mod http_head;
 #[path = "initial-sources.rs"]
 #[deny(clippy::let_underscore_must_use)]
 mod initial_sources;
-mod isolated_frame;
 #[deny(clippy::let_underscore_must_use)]
 mod issue;
 #[deny(clippy::let_underscore_must_use)]
@@ -692,10 +691,8 @@ async fn native_open_detached_window(
     {
         return Err("The detached window's address is malformed.".to_owned());
     }
-    let frame_files = app.state::<isolated_frame::IsolatedFrameFiles>().inner().clone();
     let mut builder =
         tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(url.into()))
-            .on_web_resource_request(move |request, response| frame_files.open(&request, response))
             .title(title)
             .position(x, y)
             .inner_size(width.max(480.0), height.max(360.0))
@@ -968,15 +965,9 @@ pub fn run() {
                 .map_err(|()| std::io::Error::other("Tend native state is unavailable."))?;
             rearm::spawn_rearm_watch(native_state.socket_path.clone());
             app.manage(native_state);
-            let resolver = app.asset_resolver();
-            let frame_files = isolated_frame::IsolatedFrameFiles::listed(
-                resolver.get(isolated_frame::ISOLATED_FRAME_FILES_PATH.to_owned()).map(|asset| asset.bytes).as_deref(),
-            );
-            app.manage(frame_files.clone());
             let main = app.config().app.windows.iter().find(|window| window.label == "main").cloned()
                 .ok_or_else(|| std::io::Error::other("tauri.conf.json declares no main window."))?;
             tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
-                .on_web_resource_request(move |request, response| frame_files.open(&request, response))
                 .build()?;
             updates::install_updates(app.handle());
             show_main_window(app.handle());

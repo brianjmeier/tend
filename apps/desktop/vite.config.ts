@@ -4,7 +4,6 @@ import { defineConfig } from "vite"
 
 import { buildMetadataDefine } from "../../tooling/build/build-id"
 import { codeSplitting } from "../../tooling/build/vite-chunks"
-import { isolatedFrameFilesPlugin } from "../../tooling/build/isolated-frame-files"
 
 export default defineConfig({
   root: new URL("./", import.meta.url).pathname,
@@ -14,7 +13,6 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         app: new URL("./index.html", import.meta.url).pathname,
-        isolatedView: new URL("./isolated-view.html", import.meta.url).pathname,
       },
       output: { codeSplitting },
     },
@@ -32,7 +30,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: [tailwindcss(), react(), isolatedFrameFilesPlugin()],
+  plugins: [tailwindcss(), react()],
   resolve: {
     alias: {
       "tend/kit": new URL("../../packages/kit/src/index.ts", import.meta.url).pathname,

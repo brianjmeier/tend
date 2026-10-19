@@ -362,7 +362,7 @@ socket: `GET /v1/health`, `GET /v1/board/stream` (NDJSON: `hello` with
 build identity and optional deployment generation, `status`, then coalesced
 snapshots, every line in the
 `{protocolVersion, daemonInstanceId, streamId, sequence, type}` envelope),
-`GET /v1/views/<stationId>/<fingerprint>` (immutable view bundles), and
+`GET /v1/views/<stationId>/<fingerprint>` (immutable view bundles; the desktop imports every station's view into its webview, whichever machine holds the station, while the phone runs views from other machines in an opaque frame), and
 `POST /v1/rpc/<name>` for everything else. The procedure namespace mirrors
 the SDK: its catalogue verbs — `sessions.send` among them —
 `actions.<stationId>.<action>`, the reads (`tools`, `sessions.attach`,

@@ -1083,27 +1083,9 @@ describe("the tauri attachment port", () => {
   })
 })
 
-const pinnedWorld = async (options: HarnessOptions) => {
-  const world = await connected(options)
-  world.streams[0].emit(helloLine())
-  world.streams[0].emit(statusLine())
-  world.streams[0].emit(snapshotLine({
-    ...board(3, [wireStation(), wireStation({ id: "workers", title: "Workers", sessions: [] }), wireStation({ id: "prs", title: "PRs", sessions: [] }), wireStation({ id: "spoof", title: "Spoof", sessions: [] }), wireStation({ id: "twin", title: "Twin", sessions: [] })]),
-    machinePins: [
-      { stationId: "pr-babysitters", machineId: "local", isThisMachine: true, pinned: "local", declared: null },
-      { stationId: "workers", machineId: "brian@dev-brian", isThisMachine: false, pinned: "dev-brian", declared: null },
-      { stationId: "prs", machineId: "brian@dev-brian", isThisMachine: false, pinned: "dev-brian", declared: null },
-      { stationId: "spoof", machineId: "brian@local.internal", isThisMachine: false, pinned: "local", declared: null },
-      { stationId: "twin", machineId: "root@dev-brian", isThisMachine: false, pinned: "dev-brian", declared: null },
-    ],
-  }))
-  await settle()
-  return world
-}
-
 describe("the view bundle read", () => {
   test("fetches the snapshot's href as a bodiless GET and answers the source", async () => {
-    const world = await pinnedWorld({
+    const world = await connected({
       daemonRequest: () => ({ status: 200, rawBody: "export default 1" }),
     })
 
@@ -1118,7 +1100,7 @@ describe("the view bundle read", () => {
   })
 
   test("a bundle the daemon no longer serves is named as stale, not as a dead daemon", async () => {
-    const world = await pinnedWorld({
+    const world = await connected({
       daemonRequest: () => ({ status: 404, rawBody: "" }),
     })
 
@@ -1136,36 +1118,25 @@ describe("the view bundle read", () => {
     const client = createTauriTendClient(invoke, { timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => "inv" })
     void world
 
-    expect(client.isolatedViews!.fetchBundle("/v1/views/a/b")).rejects.toThrow(
+    expect(client.fetchViewBundle("/v1/views/a/b")).rejects.toThrow(
       "Tend’s local service could not be reached. Retry to reconnect.",
     )
   })
 
-  test("a peer's view is never imported into the desktop webview; it runs only in the isolated frame", async () => {
-    const world = await pinnedWorld({
+  test("any station's bundle, a devbox-held one included, is read over the bridge", async () => {
+    const world = await connected({
       daemonRequest: () => ({ status: 200, rawBody: "export default 1" }),
     })
-    const isolated = world.client.isolatedViews!
-    expect(isolated.frameUrl).toBe("/isolated-view.html")
-    expect(isolated.runsIsolated("pr-babysitters")).toBe(false)
-    expect(isolated.runsIsolated("workers")).toBe(true)
-    expect(isolated.runsIsolated("prs")).toBe(true)
-    expect(isolated.runsIsolated("unknown")).toBe(true)
-    await expect(world.client.fetchViewBundle("/v1/views/workers/abc123")).rejects.toThrow("A view from another machine runs only in an isolated frame.")
-    await expect(world.client.fetchViewBundle("/v1/views/unknown/abc123")).rejects.toThrow("A view from another machine runs only in an isolated frame.")
-    expect(await isolated.fetchBundle("/v1/views/workers/abc123")).toBe("export default 1")
-    expect(isolated.sharesMachine("workers", "prs")).toBe(true)
-    expect(isolated.sharesMachine("workers", "pr-babysitters")).toBe(false)
-    expect(isolated.sharesMachine("workers", "unknown")).toBe(false)
-  })
+    world.streams[0].emit(helloLine())
+    world.streams[0].emit(statusLine())
+    world.streams[0].emit(snapshotLine({
+      ...board(3, [wireStation({ id: "workers", title: "Workers", sessions: [] })]),
+      machinePins: [{ stationId: "workers", machineId: "brian@dev-brian", isThisMachine: false, pinned: "dev-brian", declared: null }],
+    }))
+    await settle()
 
-  test("which machine holds a station is read from its machine id and own-machine mark, never from a display label", async () => {
-    const world = await pinnedWorld({ daemonRequest: () => ({ status: 200, rawBody: "export default 1" }) })
-    const isolated = world.client.isolatedViews!
-    expect(isolated.runsIsolated("spoof")).toBe(true)
-    await expect(world.client.fetchViewBundle("/v1/views/spoof/abc123")).rejects.toThrow("A view from another machine runs only in an isolated frame.")
-    expect(isolated.sharesMachine("workers", "twin")).toBe(false)
-    expect(isolated.sharesMachine("spoof", "pr-babysitters")).toBe(false)
+    expect(world.client.isolatedViews).toBeUndefined()
+    expect(await world.client.fetchViewBundle("/v1/views/workers/abc123")).toBe("export default 1")
   })
 })
 

@@ -32,8 +32,6 @@ import type {
   TendSettings,
 } from "../../../packages/protocol/src/client"
 import { sameBuild } from "../../../packages/protocol/src/build-version"
-import { STATION_VIEW_ROUTE_PATTERN } from "../../../packages/protocol/src/station-view-surface"
-import { postIsolatedViewPort } from "../../../packages/renderer/src/stations/isolated-view-bridge"
 
 const ATTACHMENT_UNAVAILABLE_MESSAGE =
   "The Tend session attachment is unavailable."
@@ -278,8 +276,6 @@ const decodeReloadReceipt = (value: unknown): TendReloadReceipt => {
     revision: value.revision as number,
   }
 }
-
-const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
 const fetchViewBundleOverBridge = async (
   invoke: NativeInvoke,
@@ -940,19 +936,6 @@ export const createTauriTendClient = (
     },
   }
 
-  const pinOf = (stationId: string) =>
-    state.snapshot?.machinePins?.find((pin) => pin.stationId === stationId)
-  const runsIsolated = (stationId: string): boolean => pinOf(stationId)?.isThisMachine !== true
-  const sharesMachine = (stationId: string, otherStationId: string): boolean => {
-    const machineId = pinOf(stationId)?.machineId
-    return machineId !== undefined && machineId === pinOf(otherStationId)?.machineId
-  }
-  const fetchOwnViewBundle = async (href: string): Promise<string> => {
-    const stationId = VIEW_ROUTE.exec(href)?.[1]
-    if (stationId === undefined || runsIsolated(stationId)) throw new Error("A view from another machine runs only in an isolated frame.")
-    return fetchViewBundleOverBridge(invoke, href)
-  }
-
   const ports = wireVerbs((name, body, signal) =>
     callProcedure(invoke, name, body as Record<string, unknown>, options.timers, undefined, signal),
   createRideOut({ clock: { ...options.timers, now }, mintInvocationId: options.mintInvocationId }))
@@ -1099,14 +1082,7 @@ export const createTauriTendClient = (
         }
       },
     },
-    fetchViewBundle: fetchOwnViewBundle,
-    isolatedViews: {
-      frameUrl: "/isolated-view.html",
-      postFrame: postIsolatedViewPort,
-      fetchBundle: (href) => fetchViewBundleOverBridge(invoke, href),
-      sharesMachine,
-      runsIsolated,
-    },
+    fetchViewBundle: (href) => fetchViewBundleOverBridge(invoke, href),
     dispatchAction: ports.dispatchAction,
     pressAction: ports.pressAction,
     stationPrograms: ports.stationPrograms,

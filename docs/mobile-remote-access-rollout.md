@@ -81,7 +81,7 @@ injected transport; these prove the shipped binaries.
 | Row | On the device |
 | --- | --- |
 | Pairing | A fresh QR pairs the phone and the iPad; a QR from before a re-key, and the same QR scanned twice, are refused. |
-| Desktop peer view | On the Mac, a peer's station draws its region inside the sandboxed frame (`/isolated-view.html` from `tauri://localhost`, an opaque origin), and its actions press only that peer's stations; HOME's own stations still import directly. The shell answers the frame page and the files it loads with `Access-Control-Allow-Origin: *` and names `tauri://localhost` beside `'self'` in the frame page's policy; if the frame shows "The trusted isolated frame could not load", one of those files was missed. |
+| Desktop peer view | On the Mac, a station held on another machine imports its view into the app like HOME's own stations: its region and its desks (PR details, tickets, New worker) open as they do for local stations. Only the phone draws a peer's view inside the sandboxed frame. |
 | Topology | The phone reads HOME and two peers; with HOME off it reopens cold and still reads both peers; it never reads a peer through HOME. |
 | Revoke at a peer | With HOME off, `tend call devices.revoke id=<device>` on a devbox ends the phone's session there at once; the phone keeps reading HOME's other machines. |
 | Revoke at HOME | Revoking at HOME removes the phone from every reachable machine; an unreachable devbox shows pending until it acknowledges. |
