@@ -680,7 +680,7 @@ export const createWorkersStation = (
 				},
 			},
 			"to-prs": {
-				description: "After opening your own PR as a draft, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. PRs marks it ready, with auto-merge on, once its self-review approves — never run `gh pr ready` or mark it ready yourself. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
+				description: "After opening your own PR as a draft, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. PRs marks it ready, with auto-merge on, once its self-review approves — never run `gh pr ready` or mark it ready yourself. Use existing user authorization; if unspecified, ask once after opening the PR. A fixer moved here from PRs needs none: it hands its PR back once the fix is done. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
 				delegable: true,
 				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {

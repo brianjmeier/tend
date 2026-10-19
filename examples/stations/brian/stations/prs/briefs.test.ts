@@ -62,6 +62,9 @@ describe("the fix brief", () => {
 		expect(brief).toContain("- @reviewer-alpha reviewed without approving or requesting changes; treat their comments as requested changes and address them.");
 		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).not.toContain("without approving");
 	});
+	test("a migration clash is the fixer's own work, not a reason to go to Workers", () => {
+		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).toContain("Re-dating a migration that clashes with the base, or regenerating its checksum, is fix work: do it here.");
+	});
 });
 
 describe("the review brief", () => {

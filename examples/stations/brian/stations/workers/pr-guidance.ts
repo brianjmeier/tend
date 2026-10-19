@@ -28,8 +28,9 @@ So, unless the person asks in words or a PRs brief tells you to, never:
 
 ## Handing a PR over
 
-If the person already asked you to watch or hand the PR over, call the Workers
-\`to-prs\` action with its number and end your turn. Otherwise call \`done\`
+If the person already asked you to watch or hand the PR over, or you were moved
+here from Pull Requests to finish its fix, call the Workers \`to-prs\` action
+with its number and end your turn. Otherwise call \`done\`
 with one sentence naming the PR and end your turn; the person decides whether
 to hand it over. For a stacked PR, open it against its parent's branch and
 name the parent in that sentence. If \`to-prs\` refuses, say why and stop.

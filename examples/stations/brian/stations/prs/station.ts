@@ -311,7 +311,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.stop(input.pr)),
 			},
 			"to-workers": {
-				description: "Send this pull request's fixer to Workers: the same conversation, its checkout and its boards move there, and it becomes a frontline Worker the person directs. The PR is converted to draft so Pull Requests starts no other fixer on it; handing the Worker back with Workers' to-prs brings the self-review that marks it ready. A fixer may send itself, with `reason` (required): it moves once its turn ends, so end the turn after this call. A person's press stops a fixer mid-turn and moves it once it rests.",
+				description: "Send this pull request's fixer to Workers: the same conversation, its checkout and its boards move there, and it finishes the work there as a frontline Worker. The PR is converted to draft so Pull Requests starts no other fixer on it; once the work is done the Worker hands the PR back with Workers' to-prs, unless a question only the person can answer blocks it, and the self-review that follows marks it ready. A fixer may send itself, with `reason` (required): it moves once its turn ends, so end the turn after this call. A person's press stops a fixer mid-turn and moves it once it rests.",
 				input: toWorkersInput, access: "all",
 				run: (tend, input: InferActionInput<typeof toWorkersInput>, ctx: ActionProps) => handed(asCalled, (standing, pressed: InferActionInput<typeof toWorkersInput>, hand) => {
 					const caller = callerOf(ctx.caller);

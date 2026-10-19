@@ -54,7 +54,7 @@ const FIX_REPORT = [
   FIX_OPTIONS,
 ] as const
 
-const TO_WORKERS = (pr: number) => `If the fix turns into work a person should direct — a design call, scope well past what this PR asks, a long back-and-forth — send yourself to Workers instead of filing a report: \`actions.prs.to-workers\` with \`{pr: ${pr}, reason}\`, \`reason\` one specific sentence saying why. The PR is converted to draft, and once you end your turn you move to Workers with this conversation, checkout and board, where the person directs you. End your turn right after the call.`
+const TO_WORKERS = (pr: number) => `If the fix turns into work well past what this PR asks — a design call, a long rework — send yourself to Workers instead of filing a report: \`actions.prs.to-workers\` with \`{pr: ${pr}, reason}\`, \`reason\` one specific sentence saying why. Re-dating a migration that clashes with the base, or regenerating its checksum, is fix work: do it here. The PR is converted to draft, and once you end your turn you move to Workers with this conversation, checkout and board. End your turn right after the call.`
 
 const REVIEW_REPORT = [
   FILE_THE_REPORT,
