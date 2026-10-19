@@ -29,8 +29,11 @@ const station: TendBoardStation = {
 }
 const source = \`
 const react = globalThis[Symbol.for("tend.view.react")]
+const kit = globalThis[Symbol.for("tend.view.tend/kit")]
 export default function View({ stage }) {
   return react.createElement("div", null,
+    react.createElement(kit.RegionActions, null,
+      react.createElement("button", { type: "button", onClick: () => stage.open("session:review") }, "Review")),
     react.createElement("button", { type: "button", onClick: () => stage.openSession?.("lead", "beside") }, "Open lead"),
     react.createElement("button", { type: "button", onClick: () => stage.open("pr-42") }, "Open desk"),
     ...Array.from({ length: ${ROWS} }, (_, index) => react.createElement("button", {
@@ -106,7 +109,7 @@ beforeAll(async () => {
   if (!built.success) throw new AggregateError(built.logs, "The isolated stage fixture did not build.")
   const artifacts = new Map<string, string>(await Promise.all(built.outputs.map(async output => [`/${basename(output.path)}`, await output.text()] as const)))
   const css = await sheet()
-  const html = (entry: string) => `<!doctype html><html><head><style>${css}</style></head><body><div id="root"></div><script type="module" src="/${entry}.js"></script></body></html>`
+  const html = (entry: string) => `<!doctype html><html><head><style>${css}</style></head><body><div id="title-actions"></div><div id="root"></div><script type="module" src="/${entry}.js"></script></body></html>`
   server = Bun.serve({
     hostname: "127.0.0.1", port: 0,
     fetch(request) {
@@ -148,6 +151,7 @@ for (const [name, engine] of engines) {
         return bottom !== undefined && bottom <= innerHeight
       }, ROWS - 1, { timeout: 5_000 })
 
+      expect(await view.getByRole("button", { name: "Review" }).isVisible()).toBe(true)
       await last.click()
       await view.getByRole("button", { name: "Open lead" }).click()
       await view.getByRole("button", { name: "Open desk" }).click()

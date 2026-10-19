@@ -155,7 +155,7 @@ browserProof("the built view runtime imports machine source only inside its opaq
             }
           })
           ;(window as Window & { viewPort?: MessagePort }).viewPort = channel.port
-          void fetch("/v1/views/workers/bundle").then(response => response.text()).then(source => channel.port.postMessage({ kind: "load", href: "/v1/views/workers/bundle", source,
+          void fetch("/v1/views/workers/bundle").then(response => response.text()).then(source => channel.port.postMessage({ kind: "load", appearance: "light", now: 0, href: "/v1/views/workers/bundle", source,
             station: { id: "workers", title: "Workers", sessions: [], draw: null, frame: null, view: null },
             region: { draw: null, sessions: [], frame: null },
           }))
@@ -166,16 +166,16 @@ browserProof("the built view runtime imports machine source only inside its opaq
     expect(observed).toMatchObject({ attack: { origin: "null", vault: "SecurityError", parentVault: "SecurityError" } })
     const region = page.frameLocator("iframe").getByRole("button", { name: "Isolated region 0 imports 1 draw 0" })
     await region.waitFor({ state: "visible" })
-    expect(await region.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 245)")
+    expect(await region.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(255, 254, 253)")
     await region.click()
     await page.frameLocator("iframe").getByRole("button", { name: "Isolated region 1 imports 1 draw 0" }).waitFor({ state: "visible" })
-    await page.evaluate(() => (window as Window & { viewPort?: MessagePort }).viewPort!.postMessage({ kind: "update",
+    await page.evaluate(() => (window as Window & { viewPort?: MessagePort }).viewPort!.postMessage({ kind: "update", appearance: "light", now: 0,
       station: { id: "workers", title: "Workers", sessions: [], draw: { value: 2 }, frame: null, view: null },
       region: { draw: { value: 2 }, sessions: [], frame: null },
     }))
     await page.frameLocator("iframe").getByRole("button", { name: "Isolated region 1 imports 1 draw 2" }).waitFor({ state: "visible" })
     const renderedBeforeError = await page.evaluate(() => (window as Window & { renderedCount?: number }).renderedCount)
-    await page.evaluate(() => (window as Window & { viewPort?: MessagePort }).viewPort!.postMessage({ kind: "load", href: "/v1/views/workers/bad",
+    await page.evaluate(() => (window as Window & { viewPort?: MessagePort }).viewPort!.postMessage({ kind: "load", appearance: "light", now: 0, href: "/v1/views/workers/bad",
       source: 'export default function Region(){ throw new Error("render exploded") }',
       station: { id: "workers", title: "Workers", sessions: [], draw: null, frame: null, view: null },
       region: { draw: null, sessions: [], frame: null },

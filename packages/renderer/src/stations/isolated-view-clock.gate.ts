@@ -68,7 +68,7 @@ test("an opaque authored iframe reads each shell minute and a large draw without
   })
   if (!built.success) throw new AggregateError(built.logs, "The isolated clock fixture did not build.")
   const artifacts = new Map<string, string>(await Promise.all(built.outputs.map(async output => [`/${basename(output.path)}`, await output.text()] as const)))
-  const html = (entry: string) => `<!doctype html><html><body><div id="root"></div><script type="module" src="/${entry}.js"></script></body></html>`
+  const html = (entry: string) => `<!doctype html><html><body><div id="title-actions"></div><div id="root"></div><script type="module" src="/${entry}.js"></script></body></html>`
   const server = Bun.serve({
     hostname: "127.0.0.1", port: 0,
     fetch(request) {

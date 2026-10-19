@@ -10,6 +10,8 @@ import { createIsolatedViewActions, ISOLATED_ACTION_TIMEOUT_MS } from "./isolate
 
 const rootElement = document.querySelector("#root")
 if (!(rootElement instanceof HTMLElement)) throw new Error("The isolated view has no root.")
+const titleActions = document.querySelector("#title-actions")
+if (!(titleActions instanceof HTMLElement)) throw new Error("The isolated view has no title actions row.")
 document.body.style.overflowY = "auto"
 const io = browserRendererIO()
 const root = createRendererRoot(rootElement, io)
@@ -52,7 +54,7 @@ const paint = () => {
     key: activeHref,
     report: error => port?.postMessage({ kind: "error", message: error.message.slice(0, 1000) }),
     children: createElement(TendViewProvider, { runtime: {
-      station, titleId: "isolated-view-title", dispatch, stage, addsSessions: false, now,
+      station, titleId: "isolated-view-title", titleActions, dispatch, stage, addsSessions: false, now,
     }, children: createElement(Fragment, null,
       createElement(View, { ...region, dispatch, stage }),
       createElement(Painted, { report: () => port?.postMessage({ kind: "rendered" }) }),
