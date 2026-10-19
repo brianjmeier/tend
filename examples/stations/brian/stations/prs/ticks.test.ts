@@ -2976,6 +2976,15 @@ describe("a PR of mine the merge queue ejected", () => {
 		expect(merges(tend)).toHaveLength(1);
 	});
 
+	test("flaky, but the PR is a draft: nothing turns auto merge on, since GitHub refuses it for a draft", async () => {
+		const tend = await judged(true, { isDraft: true });
+		const [filed] = ticketsFiled(tend);
+		tend.backlogAnswers(filed!.id, { state: "settled" });
+		await tend.tick();
+		await tend.tick();
+		expect(merges(tend)).toEqual([]);
+	});
+
 	test("flaky, and Backlog refuses the filing: the PR waits under Needs you with the refusal and Retry, not back in the queue; Retry files it again, and its acceptance re-queues it", async () => {
 		const tend = await judged(true);
 		const [first] = ticketsFiled(tend);
