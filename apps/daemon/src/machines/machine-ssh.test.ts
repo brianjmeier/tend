@@ -875,6 +875,30 @@ describe("one supervised SSH master per machine", () => {
     await pool.stop()
   })
 
+  test("each installation's state directory names its own short control directory", async () => {
+    const transport: SshProcessRunner = {
+      run: async (argv) => argv[1] === "-G"
+        ? { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+        : { exitCode: 0, stdout: "", stderr: "" },
+      spawn: (): SshProcess => {
+        throw new Error("unexpected spawn")
+      },
+    }
+    const controlPathFor = async (stateDirectory: string, uid: number): Promise<string> => {
+      const pool = createSshConnectionPool({ timers: testClock({ startsAt: 0 }).timers, scope: poolScope, runner: transport, stateDirectory, uid })
+      try { return (await pool.connection("dev-brian")).controlPath } finally { await pool.stop() }
+    }
+    const digest = new Bun.CryptoHasher("sha256").update("brian@dev.internal").digest("hex").slice(0, 32)
+    const installed = await controlPathFor("/Users/brian/Library/Application Support/Tend", 501)
+    const development = await controlPathFor("/Users/brian/dev/tend/.cache/state", 501)
+
+    expect(installed).not.toBe(development)
+    expect(await controlPathFor("/Users/brian/Library/Application Support/Tend", 501)).toBe(installed)
+    expect(installed).toMatch(new RegExp(`^/tmp/tend-ssh-501-[0-9a-f]{12}/${digest}\\.ctl$`))
+    const longest = (await controlPathFor("/".padEnd(900, "s"), 4_294_967_294)).replace(/\.ctl$/, ".bulk.sock")
+    expect(new TextEncoder().encode(longest).byteLength).toBeLessThan(87)
+  })
+
   test("aliases resolving to one identity share one master and one short ControlPath", async () => {
     let finishMaster!: (exitCode: number) => void
     let ready = false

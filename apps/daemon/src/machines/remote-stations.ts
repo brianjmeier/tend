@@ -342,6 +342,8 @@ export const createSshMachineGateway = (options: {
   readonly now: () => number
   readonly randomId: () => string
   readonly uid?: number
+  readonly pid?: number
+  readonly platform?: NodeJS.Platform
   readonly runtimeDirectory?: string
   readonly sleep?: (milliseconds: number) => Promise<void>
   readonly onState?: (
@@ -487,6 +489,9 @@ export const createSshMachineGateway = (options: {
     runner: options.runner ?? createBunSshProcessRunner(),
     timers: options.timers,
     ...(options.uid === undefined ? {} : { uid: options.uid }),
+    ...(options.pid === undefined ? {} : { pid: options.pid }),
+    ...(options.platform === undefined ? {} : { platform: options.platform }),
+    ...(options.stateDirectory === undefined ? {} : { stateDirectory: options.stateDirectory }),
     ...(options.runtimeDirectory === undefined
       ? {}
       : { runtimeDirectory: options.runtimeDirectory }),

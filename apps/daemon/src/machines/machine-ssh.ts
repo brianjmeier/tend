@@ -489,6 +489,9 @@ export const createSshConnectionPool = (options: {
   runner: SshProcessRunner
   timers: Timers
   uid?: number
+  pid?: number
+  platform?: NodeJS.Platform
+  stateDirectory?: string
   runtimeDirectory?: string
   sleep?: (milliseconds: number) => Promise<void>
   remoteCommandTimeoutMs?: number
@@ -498,7 +501,12 @@ export const createSshConnectionPool = (options: {
 }): SshConnectionPool => {
   const livenessOptions = sshLivenessOptions(options.heartbeat ?? DEFAULT_HEARTBEAT_POLICY)
   const uid = options.uid ?? process.getuid?.() ?? 0
-  const runtimeDirectory = options.runtimeDirectory ?? `/tmp/tend-ssh-${uid}`
+  const pid = options.pid ?? process.pid
+  const platform = options.platform ?? process.platform
+  const installation = options.stateDirectory === undefined
+    ? ""
+    : `-${new Bun.CryptoHasher("sha256").update(options.stateDirectory).digest("hex").slice(0, 12)}`
+  const runtimeDirectory = options.runtimeDirectory ?? `/tmp/tend-ssh-${uid}${installation}`
   const sleep = options.sleep ?? Bun.sleep
   const remoteCommandTimeoutMs = options.remoteCommandTimeoutMs ?? 60_000
   const connections = new Map<
@@ -944,17 +952,32 @@ export const createSshConnectionPool = (options: {
     const heldElsewhere = (detail: string): Error =>
       new MachineUnavailable({ machineId: id, reason: "local", cause: new Error(detail) })
 
+    const masterPidOf = (checked: SshCommandResult): string | undefined =>
+      checked.exitCode === 0 ? /^Master running \(pid=([1-9][0-9]{0,9})\)/m.exec(checked.stderr)?.[1] : undefined
+
+    const parentOf = async (masterPid: string): Promise<SshCommandResult> => {
+      try {
+        return await runSshCommand(["/bin/ps", "-o", "ppid=", "-p", masterPid])
+      } catch (error) {
+        throw heldElsewhere(`Who started the SSH master (ssh pid ${masterPid}) could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+
     const retireOrphanedMaster = async (): Promise<void> => {
       await preparePaths()
       const observed = await inspectForwardPath(controlPath)
       if (observed === undefined || !sameSocket(controlPath, observed) || await probeForwardSocket(controlPath) === "stale") return
-      const checked = await runSshCommand(["ssh", "-S", controlPath, "-O", "check", "--", host])
-      const masterPid = /^Master running \(pid=([1-9][0-9]{0,9})\)/.exec(checked.stderr)?.[1]
-      if (checked.exitCode !== 0 || masterPid === undefined) throw heldElsewhere(`Another program still holds this machine's SSH connection at ${controlPath}.`)
-      const parent = await runSshCommand(["ps", "-o", "ppid=", "-p", masterPid])
+      const checkMaster = () => runSshCommand(["ssh", "-S", controlPath, "-O", "check", "--", host])
+      const masterPid = masterPidOf(await checkMaster())
+      if (masterPid === undefined) throw heldElsewhere(`A live SSH master that did not answer a check holds this machine's control path at ${controlPath}.`)
+      if (platform !== "darwin") throw heldElsewhere(`A live SSH master (pid ${masterPid}) already holds this machine's control path.`)
+      const parent = await parentOf(masterPid)
       if (parent.exitCode !== 0) return
       const parentPid = parent.stdout.trim()
+      if (!/^\d+$/.test(parentPid)) throw heldElsewhere(`Who started the SSH master (ssh pid ${masterPid}) could not be read.`)
+      if (parentPid === String(pid)) throw heldElsewhere(`This Tend (pid ${pid}) already holds an SSH master (ssh pid ${masterPid}) on this machine's control path.`)
       if (parentPid !== "1") throw heldElsewhere(`Another program (pid ${parentPid}) still holds this machine's SSH connection (ssh pid ${masterPid}).`)
+      if (masterPidOf(await checkMaster()) !== masterPid) throw heldElsewhere(`The SSH master on this machine's control path changed while it was being checked (ssh pid ${masterPid}).`)
       await runSshCommand(["ssh", "-S", controlPath, "-O", "exit", "--", host])
       for (let attempt = 0; attempt < 10 && await probeForwardSocket(controlPath) === "live"; attempt += 1) {
         await pause(cappedExponentialDelay(attempt, 25, 2, 1_000))

@@ -1663,7 +1663,28 @@ const waitUntil = async (condition: () => boolean): Promise<void> => {
   expect(condition()).toBe(true)
 }
 
-const pendingBehindStandingMaster = async (parentPid: () => string) => {
+const masterRunning = (pid: number, preamble = ""): SshCommandResult => ({ exitCode: 0, stdout: "", stderr: `${preamble}Master running (pid=${pid})\r\n` })
+
+type StandingMaster = {
+  readonly check: () => SshCommandResult
+  readonly parent: () => Promise<SshCommandResult>
+  readonly exitCloses: boolean
+  readonly platform: NodeJS.Platform
+  readonly pid: number
+  readonly pauses: number[] | undefined
+}
+
+const standingMaster = (overrides: Partial<StandingMaster>): StandingMaster => ({
+  check: () => masterRunning(4242),
+  parent: async () => sshAnswer(0, "    1\n"),
+  exitCloses: true,
+  platform: "darwin",
+  pid: 900,
+  pauses: undefined,
+  ...overrides,
+})
+
+const pendingBehindStandingMaster = async (master: StandingMaster) => {
   const directory = await mkdtemp("/tmp/tend-pending-standing-master-")
   const stateDirectory = join(directory, "state")
   const runtimeDirectory = join(directory, "ssh")
@@ -1676,17 +1697,23 @@ const pendingBehindStandingMaster = async (parentPid: () => string) => {
   const controlPath = `${runtimeDirectory}/${createHash("sha256").update(machineId).digest("hex").slice(0, 32)}.ctl`
   const standing = Bun.serve({ unix: controlPath, fetch: () => new Response("an earlier Tend's master") })
   const calls: string[] = []
+  const spawns: string[][] = []
   const runner: SshProcessRunner = { run: async argv => {
     if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
     calls.push(argv.join(" "))
-    if (argv.join(" ") === `ssh -S ${controlPath} -O check -- dev`) return { exitCode: 0, stdout: "", stderr: "Master running (pid=4242)\r\n" }
-    if (argv.join(" ") === "ps -o ppid= -p 4242") return sshAnswer(0, `${parentPid().padStart(5)}\n`)
-    if (argv.join(" ") === `ssh -S ${controlPath} -O exit -- dev`) { await standing.stop(true); return { exitCode: 0, stdout: "", stderr: "Exit request sent.\r\n" } }
+    if (argv.join(" ") === `ssh -S ${controlPath} -O check -- dev`) return master.check()
+    if (argv.join(" ") === "/bin/ps -o ppid= -p 4242") return master.parent()
+    if (argv.join(" ") === `ssh -S ${controlPath} -O exit -- dev`) {
+      if (master.exitCloses) await standing.stop(true)
+      return { exitCode: 0, stdout: "", stderr: "Exit request sent.\r\n" }
+    }
     throw new Error(`unexpected ${argv.join(" ")}`)
   }, spawn: argv => {
     calls.push(`spawn ${argv.slice(0, 2).join(" ")}`)
+    spawns.push([...argv])
     throw new Error("the new master reached the machine")
   } }
+  const pauses = master.pauses
   await gatewayDocumentAt(stateDirectory).save({ enabled: true, port: 7420, devices: [], home })
   const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: home.id })
   await ledger.ensure(machineId)
@@ -1694,9 +1721,12 @@ const pendingBehindStandingMaster = async (parentPid: () => string) => {
   await ledger.markPhoneActivationPending(machineId)
   const gateway = createSshMachineGateway({ leaseOpen: () => false, randomId: sequentialIds(), environment: {}, timers: realClock, now: realClock.now, runtime, stateDirectory,
     linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
-    linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory })
+    linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory, platform: master.platform, pid: master.pid,
+    ...(pauses === undefined ? {} : { sleep: async (milliseconds: number) => { pauses.push(milliseconds) } }) })
   gateway.setHomeGrantLease(async (_expected, work) => work(new AbortController().signal))
-  return { calls, controlPath, logPath, machineId, gateway, machine: await gateway.resolve("dev"),
+  return { calls, spawns, controlPath, machineId, gateway, machine: await gateway.resolve("dev"),
+    refusal: (detail: string) => expect(readFileSync(logPath, "utf8")).toContain(
+      `[tend] the pending phone activation on "${machineId}" could not be recovered:\n    The machine "${machineId}" is unreachable. (local) ${detail}`),
     close: async () => {
       await gateway.stop()
       await standing.stop(true)
@@ -1706,31 +1736,116 @@ const pendingBehindStandingMaster = async (parentPid: () => string) => {
 }
 
 test("a pending phone recovery behind an SSH master an earlier Tend left running retires that master and dials its own", async () => {
-  const world = await pendingBehindStandingMaster(() => "1")
+  const world = await pendingBehindStandingMaster(standingMaster({ check: () => masterRunning(4242, "Warning: Permanently added 'dev.internal' to the list of known hosts.\r\n") }))
   try {
     await expect(world.machine.deployDaemon(() => {})).rejects.toThrow("the new master reached the machine")
     expect(world.calls).toEqual([
       `ssh -S ${world.controlPath} -O check -- dev`,
-      "ps -o ppid= -p 4242",
+      "/bin/ps -o ppid= -p 4242",
+      `ssh -S ${world.controlPath} -O check -- dev`,
       `ssh -S ${world.controlPath} -O exit -- dev`,
       "spawn ssh -M",
     ])
+    await expect(fetch("http://master/", { unix: world.controlPath })).rejects.toThrow()
+    expect(world.spawns[0]![world.spawns[0]!.indexOf("-S") + 1]).toBe(world.controlPath)
   } finally { await world.close() }
 })
 
 test("a pending phone recovery behind an SSH master another running program holds leaves it alone and says whose it is", async () => {
-  const world = await pendingBehindStandingMaster(() => "70498")
+  const world = await pendingBehindStandingMaster(standingMaster({ parent: async () => sshAnswer(0, "70498\n") }))
   try {
     await expect(world.machine.deployDaemon(() => {})).rejects.toThrow(MachineUnavailable)
-    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "ps -o ppid= -p 4242"])
-    expect(readFileSync(world.logPath, "utf8")).toContain(
-      `[tend] the pending phone activation on "${world.machineId}" could not be recovered:\n    The machine "${world.machineId}" is unreachable. (local) Another program (pid 70498) still holds this machine's SSH connection (ssh pid 4242).`)
+    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "/bin/ps -o ppid= -p 4242"])
+    world.refusal("Another program (pid 70498) still holds this machine's SSH connection (ssh pid 4242).")
+  } finally { await world.close() }
+})
+
+test("a pending phone recovery behind an SSH master this Tend started leaves it alone and says so", async () => {
+  const world = await pendingBehindStandingMaster(standingMaster({ parent: async () => sshAnswer(0, "  900\n") }))
+  try {
+    await expect(world.machine.deployDaemon(() => {})).rejects.toThrow(MachineUnavailable)
+    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "/bin/ps -o ppid= -p 4242"])
+    world.refusal("This Tend (pid 900) already holds an SSH master (ssh pid 4242) on this machine's control path.")
+  } finally { await world.close() }
+})
+
+test("away from macOS a pending phone recovery behind a live SSH master never retires it and names only the master", async () => {
+  const world = await pendingBehindStandingMaster(standingMaster({ platform: "linux" }))
+  try {
+    await expect(world.machine.deployDaemon(() => {})).rejects.toThrow(MachineUnavailable)
+    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`])
+    world.refusal("A live SSH master (pid 4242) already holds this machine's control path.")
+  } finally { await world.close() }
+})
+
+test.each([
+  ["fails", { exitCode: 255, stdout: "", stderr: "Control socket connect: Connection refused\r\n" }],
+  ["answers without a pid", { exitCode: 0, stdout: "", stderr: "Master running\r\n" }],
+  ["answers garbage", { exitCode: 0, stdout: "", stderr: "Master running (pid=0x10)\r\n" }],
+] as const)("a pending phone recovery behind a live SSH master whose check %s leaves it alone", async (_case, answer) => {
+  const world = await pendingBehindStandingMaster(standingMaster({ check: () => answer }))
+  try {
+    await expect(world.machine.deployDaemon(() => {})).rejects.toThrow(MachineUnavailable)
+    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`])
+    world.refusal(`A live SSH master that did not answer a check holds this machine's control path at ${world.controlPath}.`)
+  } finally { await world.close() }
+})
+
+test("a pending phone recovery whose ps finds no such master leaves the live socket alone", async () => {
+  const world = await pendingBehindStandingMaster(standingMaster({ parent: async () => sshAnswer(1) }))
+  try {
+    await expect(world.machine.deployDaemon(() => {})).rejects.toThrow(MachineUnavailable)
+    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "/bin/ps -o ppid= -p 4242"])
+    expect(await (await fetch("http://master/", { unix: world.controlPath })).text()).toBe("an earlier Tend's master")
+  } finally { await world.close() }
+})
+
+test.each(["", "   \n", "1 2\n", "-1\n", "ppid\n"])("a pending phone recovery whose ps answers %j leaves the master alone", async (stdout) => {
+  const world = await pendingBehindStandingMaster(standingMaster({ parent: async () => sshAnswer(0, stdout) }))
+  try {
+    await expect(world.machine.deployDaemon(() => {})).rejects.toThrow(MachineUnavailable)
+    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "/bin/ps -o ppid= -p 4242"])
+    world.refusal("Who started the SSH master (ssh pid 4242) could not be read.")
+  } finally { await world.close() }
+})
+
+test("a pending phone recovery whose ps cannot start leaves the master alone and says why", async () => {
+  const world = await pendingBehindStandingMaster(standingMaster({ parent: async () => { throw new Error("posix_spawn /bin/ps: ENOENT") } }))
+  try {
+    await expect(world.machine.deployDaemon(() => {})).rejects.toThrow(MachineUnavailable)
+    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "/bin/ps -o ppid= -p 4242"])
+    world.refusal("Who started the SSH master (ssh pid 4242) could not be read: posix_spawn /bin/ps: ENOENT")
+  } finally { await world.close() }
+})
+
+test("a pending phone recovery whose master changes before the exit leaves the new one alone", async () => {
+  const checks = [masterRunning(4242), masterRunning(4243)]
+  const world = await pendingBehindStandingMaster(standingMaster({ check: () => checks.shift()! }))
+  try {
+    await expect(world.machine.deployDaemon(() => {})).rejects.toThrow(MachineUnavailable)
+    expect(world.calls).toEqual([
+      `ssh -S ${world.controlPath} -O check -- dev`,
+      "/bin/ps -o ppid= -p 4242",
+      `ssh -S ${world.controlPath} -O check -- dev`,
+    ])
+    world.refusal("The SSH master on this machine's control path changed while it was being checked (ssh pid 4242).")
+  } finally { await world.close() }
+})
+
+test("a pending phone recovery behind an orphaned master that ignores the exit waits on the capped backoff, then says it did not close", async () => {
+  const pauses: number[] = []
+  const world = await pendingBehindStandingMaster(standingMaster({ exitCloses: false, pauses }))
+  try {
+    await expect(world.machine.deployDaemon(() => {})).rejects.toThrow(MachineUnavailable)
+    expect(pauses).toEqual([25, 50, 100, 200, 400, 800, 1_000, 1_000, 1_000, 1_000])
+    expect(world.calls.at(-1)).toBe(`ssh -S ${world.controlPath} -O exit -- dev`)
+    world.refusal("The SSH connection an earlier Tend left open (ssh pid 4242) did not close when asked.")
   } finally { await world.close() }
 })
 
 test("a pending phone recovery refused at boot is dialled again on the ordinary backoff, and goes through once the master's holder is gone", async () => {
   let holder = "70498"
-  const world = await pendingBehindStandingMaster(() => holder)
+  const world = await pendingBehindStandingMaster(standingMaster({ parent: async () => sshAnswer(0, `${holder}\n`) }))
   const waits: Array<{ milliseconds: number; release: () => void }> = []
   const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     merger: createSnapshotMerger({ local: empty }), gateway: world.gateway, collectFiles: async () => [],
@@ -1740,7 +1855,7 @@ test("a pending phone recovery refused at boot is dialled again on the ordinary 
     }) })
   try {
     await expect(coordinator.connectForMachine(world.machineId)).resolves.toBeUndefined()
-    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "ps -o ppid= -p 4242"])
+    expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "/bin/ps -o ppid= -p 4242"])
     await waitUntil(() => waits.length === 1)
     expect(waits[0]!.milliseconds).toBe(100)
     holder = "1"
@@ -1748,7 +1863,8 @@ test("a pending phone recovery refused at boot is dialled again on the ordinary 
     await waitUntil(() => world.calls.includes("spawn ssh -M"))
     expect(world.calls.slice(2)).toEqual([
       `ssh -S ${world.controlPath} -O check -- dev`,
-      "ps -o ppid= -p 4242",
+      "/bin/ps -o ppid= -p 4242",
+      `ssh -S ${world.controlPath} -O check -- dev`,
       `ssh -S ${world.controlPath} -O exit -- dev`,
       "spawn ssh -M",
     ])
