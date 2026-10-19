@@ -1524,6 +1524,26 @@ describe("Reviewing on", () => {
 		expect(posted(tend)).toHaveLength(1);
 	});
 
+	test("PR #4000 replayed: the author pushes mid-review, the reviewer holds its review at the new head, and Post posts it — no second reviewer, no new claim", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+		await tend.tick();
+		const pushed = "7feedface".padEnd(40, "0");
+		const reviewers = started(tend).length;
+		const claimsOf = () => commented(tend).filter((event) => event.body.startsWith("<!-- tend:claim ")).length;
+		const claims = claimsOf();
+		tend.github(7, { head: pushed });
+		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", hold: true, head: pushed, why: "first time reviewing this author" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Post" });
+		await tend.press.post(7);
+		await tend.tick();
+		expect(posted(tend)).toMatchObject([{ pr: 7, head: pushed, event: "APPROVE" }]);
+		expect(posted(tend)).toHaveLength(1);
+		expect(started(tend)).toHaveLength(reviewers);
+		expect(claimsOf()).toBe(claims);
+	});
+
 	test("a public review of an author I hold approvals from waits for Post like any held review, never naming the author", async () => {
 		const tend = await standing({ switches: { reviewing: "on" }, holdApprovalsFrom: ["shaochong"], prs: [asked(7, { author: "shaochong" }), asked(8, { author: "shaochong" }), asked(9)] });
 		await tend.tick();

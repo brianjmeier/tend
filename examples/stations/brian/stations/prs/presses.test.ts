@@ -177,7 +177,7 @@ describe("Review on a PR a session of ours already reviewed", () => {
 });
 
 describe("the draft carries the head the reviewer reviewed", () => {
-	test("a draft at B from assignment A cannot Post until a fresh B assignment reviews it", async () => {
+	test("a draft at B from assignment A posts at B: the reviewer reviewed the head that stands, so Post sends it without a second review", async () => {
 		const tend = await standing({ prs: [theirs()] });
 		await tend.press.review(3462);
 		await tend.tick();
@@ -186,16 +186,10 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
-		await tend.press.post(3462);
-		expect(posted(tend)).toEqual([]);
-		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
-		expect(tend.explain(3462).history.total).toBe(0);
-		expect(spoken(tend).at(-1)).toMatchObject({ session: "sess-1", words: expect.stringContaining(`Review PR #3462 (reviewer-alpha/the-3462 → main) at head ${REVIEWED_HEAD.slice(0, 7)}`) });
-		await tend.reports.review("sess-1", { pr: 3462, head: REVIEWED_HEAD, hold: true });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
+		const said = spoken(tend).length;
 		await tend.press.post(3462);
 		expect(posted(tend)).toMatchObject([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
+		expect(spoken(tend)).toHaveLength(said);
 	});
 
 	test("a push after the review: Post posts nothing stale — it wakes the reviewer to look at the diff since; the draft stays, asking nothing, until the new report replaces it", async () => {

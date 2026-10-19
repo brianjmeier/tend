@@ -3,7 +3,7 @@ import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
-import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
+import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
@@ -737,11 +737,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const drafted = core.draftedOf(n, route.lane, policyRouteOf(n, route.lane))
     if (drafted.kind === "missing") throw new Error(`#${n}'s draft has no matching review assignment to post`)
     if (drafted.kind === "stale") throw new Error(`#${n}'s draft assignment is stale`)
-    if (drafted.assignment.scope !== draft.head) {
-      await core.perform(n, route.lane, (subject, io, handoff, execution) => startReviewer(route, subject, io, reviewBrief(subject, io.settings.me, false), handoff, execution))
-      await core.update(n, (memory) => presses.release(memory, route.lane, draft.head))
-      return
-    }
     await core.effect(n, route.lane, postedReview(pr, route, draft))
     core.quicken()
   }
@@ -768,7 +763,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       const draft = memory.draft
       const drafted = core.draftedOf(n, "review", policyRouteOf(n, "review"))
       if (draft === null || drafted.kind !== "drafted") throw new Error(`#${n}'s interrupted Post no longer matches its drafted execution.`)
-      if (drafted.assignment.id !== claim.assignmentId || drafted.assignment.scope !== draft.head) throw new Error(`#${n}'s interrupted Post no longer matches its drafted assignment.`)
+      if (drafted.assignment.id !== claim.assignmentId) throw new Error(`#${n}'s interrupted Post no longer matches its drafted assignment.`)
       const effectId = manualEffectId(key)
       await core.settle(n, "review", effectId, postedReview(pr, routeOfLane("review"), draft), reviewOnGitHub(source, draft, effectId)
         ? { kind: "verified", result: { kind: "landed", kept: null } }
