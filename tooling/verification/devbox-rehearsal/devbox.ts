@@ -117,6 +117,7 @@ export const startDevbox = async (input: { readonly host: DockerHost; readonly i
     const forwardLog = join(sshDirectory, "relay-forward.log")
     const startRelayForward = async (): Promise<void> => {
       stopRelayForward()
+      await host.docker(["exec", name, "pkill", "-u", DEVBOX_USER, "-x", "sshd"], { timeoutMs: 30_000 })
       const forward = Bun.spawn(["/usr/bin/ssh", "-F", sshConfigPath, "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15",
         "-R", `127.0.0.1:${input.relayPort}:127.0.0.1:${input.relayPort}`, DEVBOX_HOST_ALIAS],
       { stdin: "ignore", stdout: "ignore", stderr: Bun.file(forwardLog) })
