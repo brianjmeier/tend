@@ -42,7 +42,7 @@ function Parent() {
   const now = useNow()
   return <TendViewProvider runtime={{ station, titleId: "clock-title", now }}>
     <button onClick={() => void clock.advance(MINUTE_MS)}>Advance minute</button>
-    <RegionView station={station} client={client} revision={1} />
+    <RegionView station={station} client={client} revision={1} sessionOwner={() => null} />
   </TendViewProvider>
 }
 createRendererRoot(document.getElementById("root")!, {

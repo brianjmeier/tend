@@ -15,6 +15,8 @@ import { loadView, RegionView, useConversationPresentation, useRegionStart } fro
 import { readViewFailures, resetViewFailures } from "./view-failures"
 import { TendViewProvider } from "../../../kit/src/index"
 
+const noSessionOwner = () => null
+
 afterEach(cleanup)
 afterEach(resetViewFailures)
 
@@ -151,7 +153,7 @@ const renderRegion = (
 ) =>
   render(
     <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-      <RegionView station={station} client={client} revision={revision} />
+      <RegionView sessionOwner={noSessionOwner} station={station} client={client} revision={revision} />
     </TendViewProvider>,
   )
 
@@ -335,7 +337,7 @@ test("new snapshots update an isolated frame without resending its source", asyn
   await waitFor(() => expect(messages[0]?.kind).toBe("load"))
   const updated = { ...station, draw: { value: 2 }, updatedRevision: 2 }
   view.rerender(<TendViewProvider runtime={{ station: updated, titleId: "region-title-0", now: 0 }}>
-    <RegionView station={updated} client={client} revision={2} />
+    <RegionView sessionOwner={noSessionOwner} station={updated} client={client} revision={2} />
   </TendViewProvider>)
   await waitFor(() => expect(messages[1]?.kind).toBe("update"))
   expect(messages[1]).not.toHaveProperty("source")
@@ -361,7 +363,7 @@ test("an isolated frame is told the host's appearance on load and again when it 
     document.documentElement.dataset.appearance = "light"
     const updated = { ...station, draw: { value: 2 }, updatedRevision: 2 }
     view.rerender(<TendViewProvider runtime={{ station: updated, titleId: "region-title-0", now: 0 }}>
-      <RegionView station={updated} client={client} revision={2} />
+      <RegionView sessionOwner={noSessionOwner} station={updated} client={client} revision={2} />
     </TendViewProvider>)
     await waitFor(() => expect(messages.at(-1)).toMatchObject({ kind: "update", appearance: "light" }))
   } finally {
@@ -388,7 +390,7 @@ test("a later same-href reload receives the isolated frame's rendered acknowledg
   const settled: string[] = []
   const updated = { ...station, draw: { new: true }, updatedRevision: 2 }
   view.rerender(<TendViewProvider runtime={{ station: updated, titleId: "region-title-0", now: 0 }}>
-    <RegionView station={updated} client={client} revision={2} onPresentationSettled={fingerprint => settled.push(fingerprint)} />
+    <RegionView sessionOwner={noSessionOwner} station={updated} client={client} revision={2} onPresentationSettled={fingerprint => settled.push(fingerprint)} />
   </TendViewProvider>)
   await waitFor(() => expect(messages).toHaveLength(2))
   visitor!.postMessage({ kind: "rendered" })
@@ -412,7 +414,7 @@ test("a newer snapshot retries an isolated bundle fetch refused at the same href
   await waitFor(() => expect(view.container.querySelector("iframe")).toBeNull())
   const updated = { ...station, updatedRevision: 2 }
   view.rerender(<TendViewProvider runtime={{ station: updated, titleId: "region-title-0", now: 0 }}>
-    <RegionView station={updated} client={client} revision={2} />
+    <RegionView sessionOwner={noSessionOwner} station={updated} client={client} revision={2} />
   </TendViewProvider>)
   await waitFor(() => expect(attempts).toBe(2))
   expect(view.container.querySelector("iframe")).not.toBeNull()
@@ -437,7 +439,7 @@ test("a recovered connection can retry the same isolated href without a new snap
   expect(attempts).toBe(1)
   connected = true
   view.rerender(<TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-    <RegionView station={station} client={client} revision={7} />
+    <RegionView sessionOwner={noSessionOwner} station={station} client={client} revision={7} />
   </TendViewProvider>)
   expect(attempts).toBe(1)
   fireEvent.click(view.getByRole("button", { name: "Retry view" }))
@@ -462,7 +464,7 @@ test("replacing an isolated view retires the previous frame's action port", asyn
   const next = aStation("workers", "second-module")
   await act(async () => {
     view.rerender(<TendViewProvider runtime={{ station: next, titleId: "region-title-0", now: 0 }}>
-      <RegionView station={next} client={client} revision={2} />
+      <RegionView sessionOwner={noSessionOwner} station={next} client={client} revision={2} />
     </TendViewProvider>)
   })
   expect(view.container.querySelector("iframe")).not.toBe(oldFrame)
@@ -542,7 +544,7 @@ describe("RegionView", () => {
       return (
         <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
           <span data-title-actions-for="start-picker" ref={setSlot} />
-          <RegionView station={station} client={client} revision={1} titleActions={slot} addsSessions />
+          <RegionView sessionOwner={noSessionOwner} station={station} client={client} revision={1} titleActions={slot} addsSessions />
         </TendViewProvider>
       )
     }
@@ -599,7 +601,7 @@ describe("RegionView", () => {
       return (
         <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
           <span data-title-actions-for="awaited-start" ref={setSlot} />
-          <RegionView station={station} client={client} revision={1} titleActions={slot} addsSessions />
+          <RegionView sessionOwner={noSessionOwner} station={station} client={client} revision={1} titleActions={slot} addsSessions />
         </TendViewProvider>
       )
     }
@@ -662,7 +664,7 @@ describe("RegionView", () => {
       return (
         <TendViewProvider runtime={{ station: current, titleId: "region-title-0", now: 0 }}>
           <span data-title-actions-for="overlapping-starts" ref={setSlot} />
-          <RegionView station={current} client={client} revision={1} titleActions={slot} addsSessions />
+          <RegionView sessionOwner={noSessionOwner} station={current} client={client} revision={1} titleActions={slot} addsSessions />
         </TendViewProvider>
       )
     }
@@ -740,7 +742,7 @@ describe("RegionView", () => {
       return (
         <TendViewProvider runtime={{ station: current, titleId: "region-title-0", now: 0 }}>
           <span data-title-actions-for="late-arrival" ref={setSlot} />
-          <RegionView station={current} client={client} revision={1} titleActions={slot} addsSessions />
+          <RegionView sessionOwner={noSessionOwner} station={current} client={client} revision={1} titleActions={slot} addsSessions />
         </TendViewProvider>
       )
     }
@@ -802,7 +804,7 @@ describe("RegionView", () => {
       return (
         <TendViewProvider runtime={{ station: current, titleId: "region-title-0", now: 0 }}>
           <span data-title-actions-for="reopened-pending" ref={setSlot} />
-          <RegionView station={current} client={client} revision={1} titleActions={slot} addsSessions />
+          <RegionView sessionOwner={noSessionOwner} station={current} client={client} revision={1} titleActions={slot} addsSessions />
         </TendViewProvider>
       )
     }
@@ -926,7 +928,7 @@ describe("RegionView", () => {
       return (
         <TendViewProvider runtime={{ station: current, titleId: "region-title-0", now: 0 }}>
           <span data-title-actions-for="removed-intake" ref={setSlot} />
-          <RegionView station={current} client={client} revision={1} titleActions={slot} addsSessions />
+          <RegionView sessionOwner={noSessionOwner} station={current} client={client} revision={1} titleActions={slot} addsSessions />
         </TendViewProvider>
       )
     }
@@ -983,7 +985,7 @@ describe("RegionView", () => {
       return (
         <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
           <span data-title-actions-for="scoped-start" ref={setSlot} />
-          <RegionView station={station} client={client} revision={1} titleActions={slot} addsSessions />
+          <RegionView sessionOwner={noSessionOwner} station={station} client={client} revision={1} titleActions={slot} addsSessions />
         </TendViewProvider>
       )
     }
@@ -1028,7 +1030,7 @@ describe("RegionView", () => {
     const station = aStation("station-configuration-runtime", "fp1")
     const view = render(
       <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={station} client={world.client} revision={1} applyStationConfiguration={applyStationConfiguration} />
+        <RegionView sessionOwner={noSessionOwner} station={station} client={world.client} revision={1} applyStationConfiguration={applyStationConfiguration} />
       </TendViewProvider>,
     )
     await waitFor(() => expect(view.container.querySelector("[data-station-configuration]")?.textContent).toBe("function"))
@@ -1334,14 +1336,14 @@ describe("RegionView", () => {
     )
     view.rerender(
       <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={station} client={world.client} revision={7} />
+        <RegionView sessionOwner={noSessionOwner} station={station} client={world.client} revision={7} />
       </TendViewProvider>,
     )
     expect(world.fetched).toEqual(["/v1/views/retrying/fp1"])
 
     view.rerender(
       <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={station} client={world.client} revision={8} />
+        <RegionView sessionOwner={noSessionOwner} station={station} client={world.client} revision={8} />
       </TendViewProvider>,
     )
     await waitFor(() => expect(view.getByText("caught up")).toBeDefined())
@@ -1363,7 +1365,7 @@ describe("RegionView", () => {
     const view = render(
       <StrictMode>
         <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-          <RegionView station={station} client={world.client} revision={1} />
+          <RegionView sessionOwner={noSessionOwner} station={station} client={world.client} revision={1} />
         </TendViewProvider>
       </StrictMode>,
     )
@@ -1397,7 +1399,7 @@ describe("RegionView", () => {
 
     view.rerender(
       <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={station} client={world.client} revision={11} />
+        <RegionView sessionOwner={noSessionOwner} station={station} client={world.client} revision={11} />
       </TendViewProvider>,
     )
     await waitFor(() => expect(view.getByText("bridge returned")).toBeDefined())
@@ -1423,7 +1425,7 @@ describe("RegionView", () => {
     const good = aStation("recovering-crash", "fp1", { draw: { ready: true } })
     view.rerender(
       <TendViewProvider runtime={{ station: good, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={good} client={world.client} revision={21} />
+        <RegionView sessionOwner={noSessionOwner} station={good} client={world.client} revision={21} />
       </TendViewProvider>,
     )
     await waitFor(() => expect(view.getByText("healthy draw")).toBeDefined())
@@ -1511,7 +1513,7 @@ describe("RegionView", () => {
     })
     view.rerender(
       <TendViewProvider runtime={{ station: second, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={second} client={world.client} revision={41} />
+        <RegionView sessionOwner={noSessionOwner} station={second} client={world.client} revision={41} />
       </TendViewProvider>,
     )
 
@@ -1544,7 +1546,7 @@ describe("RegionView", () => {
 
     view.rerender(
       <TendViewProvider runtime={{ station: first, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={first} client={world.client} revision={2} />
+        <RegionView sessionOwner={noSessionOwner} station={first} client={world.client} revision={2} />
       </TendViewProvider>,
     )
     await waitFor(() => expect(view.getByText("first view")).toBeDefined())
@@ -1555,7 +1557,7 @@ describe("RegionView", () => {
       <TendViewProvider
         runtime={{ station: second, titleId: "region-title-0", now: 0 }}
       >
-        <RegionView station={second} client={world.client} revision={3} />
+        <RegionView sessionOwner={noSessionOwner} station={second} client={world.client} revision={3} />
       </TendViewProvider>,
     )
     expect(view.getByText("first view")).toBeDefined()
@@ -1589,7 +1591,7 @@ describe("RegionView", () => {
     const second = aStation("remounting", "fp2")
     view.rerender(
       <TendViewProvider runtime={{ station: second, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={second} client={world.client} revision={2} />
+        <RegionView sessionOwner={noSessionOwner} station={second} client={world.client} revision={2} />
       </TendViewProvider>,
     )
     await waitFor(() => expect(world.fetched).toEqual(["/v1/views/remounting/fp1", "/v1/views/remounting/fp2"]))
@@ -1627,7 +1629,7 @@ describe("RegionView", () => {
 
     view.rerender(
       <TendViewProvider runtime={{ station: first, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={first} client={world.client} revision={200} />
+        <RegionView sessionOwner={noSessionOwner} station={first} client={world.client} revision={200} />
       </TendViewProvider>,
     )
     await waitFor(() => expect(view.getByText("bounded-0")).toBeDefined())
@@ -1789,7 +1791,7 @@ describe("recovering a failed view", () => {
     const station = aStation("reload-module", "fp1")
     const view = render(
       <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={station} client={world.client} revision={1} reloadStations={reloadStations} />
+        <RegionView sessionOwner={noSessionOwner} station={station} client={world.client} revision={1} reloadStations={reloadStations} />
       </TendViewProvider>,
     )
     await waitFor(() =>
@@ -1832,7 +1834,7 @@ describe("recovering a failed view", () => {
     const second = aStation("settle-default", "fp2", { sessions: [aSession("sess-a", "PR #15")] })
     view.rerender(
       <TendViewProvider runtime={{ station: second, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={second} client={world.client} revision={2} />
+        <RegionView sessionOwner={noSessionOwner} station={second} client={world.client} revision={2} />
       </TendViewProvider>,
     )
     await waitFor(() => expect(view.getByText("second version")).toBeDefined())
@@ -1850,7 +1852,7 @@ describe("recovering a failed view", () => {
     const view = render(
       <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
         <h2 id="region-title-0">focus-home</h2>
-        <RegionView station={station} client={world.client} revision={1} titleId="region-title-0" />
+        <RegionView sessionOwner={noSessionOwner} station={station} client={world.client} revision={1} titleId="region-title-0" />
       </TendViewProvider>,
     )
     await waitFor(() => expect(failureOf(view.container)?.kind).toBe("fetch"))
@@ -1873,7 +1875,7 @@ describe("recovering a failed view", () => {
     })
     const region = (station: TendBoardStation, revision: number) => (
       <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={station} client={world.client} revision={revision} titleActions={host} />
+        <RegionView sessionOwner={noSessionOwner} station={station} client={world.client} revision={revision} titleActions={host} />
       </TendViewProvider>
     )
     const view = render(region(framed, 1))
@@ -1909,7 +1911,7 @@ describe("recovering a failed view", () => {
     await act(async () => {
       view.rerender(
         <TendViewProvider runtime={{ station: updated, titleId: "region-title-0", now: 0 }}>
-          <RegionView station={updated} client={world.client} revision={2} />
+          <RegionView sessionOwner={noSessionOwner} station={updated} client={world.client} revision={2} />
         </TendViewProvider>,
       )
       await loadView(first.view!.href, world.client.fetchViewBundle)
@@ -1923,7 +1925,7 @@ describe("recovering a failed view", () => {
     const next = aStation(first.id, "fp2", { draw: { ready: true } })
     view.rerender(
       <TendViewProvider runtime={{ station: next, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={next} client={world.client} revision={3} />
+        <RegionView sessionOwner={noSessionOwner} station={next} client={world.client} revision={3} />
       </TendViewProvider>,
     )
     expect(view.getByText("Updated session")).toBeDefined()
@@ -1940,7 +1942,7 @@ describe("recovering a failed view", () => {
     const station = aStation("lent-slot", "fp1", { sessions: [aSession("sess-a", "PR #15")] })
     const view = render(
       <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-        <RegionView station={station} client={world.client} revision={1} titleActions={host} />
+        <RegionView sessionOwner={noSessionOwner} station={station} client={world.client} revision={1} titleActions={host} />
       </TendViewProvider>,
     )
 
@@ -2047,7 +2049,7 @@ describe("a view with no Desk on the shell's stage (DK-09)", () => {
     try {
       const view = render(
         <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
-          <RegionView station={station} client={world.client} revision={1} stage={{ key: null, open: (key, how) => opened.push([key, how]), close: () => {} }} />
+          <RegionView sessionOwner={noSessionOwner} station={station} client={world.client} revision={1} stage={{ key: null, open: (key, how) => opened.push([key, how]), close: () => {} }} />
         </TendViewProvider>,
       )
       await waitFor(() => expect(view.container.querySelector("[data-deskless-view]")).not.toBeNull())

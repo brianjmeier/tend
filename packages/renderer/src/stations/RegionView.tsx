@@ -654,7 +654,7 @@ function OrdinaryRegionView({
   )
 }
 
-type RegionViewProps = Parameters<typeof OrdinaryRegionView>[0]
+type RegionViewProps = Parameters<typeof OrdinaryRegionView>[0] & { readonly sessionOwner: (sessionId: string) => string | null }
 
 const MEBIBYTE = 1024 * 1024
 const mebibytes = (bytes: number): string => (bytes / MEBIBYTE).toFixed(1)
@@ -667,10 +667,11 @@ const moveOnStage = (stage: RegionStage, stationId: string, move: StageMove): vo
   else console.warn(`The view for "${stationId}" runs in an isolated frame and has no Desk here; nothing opens for "${move.key}".`)
 }
 
-function IsolatedRegionView({ station, client, revision, onPresentationSettled, stage = noStage }: RegionViewProps) {
+function IsolatedRegionView({ station, client, revision, onPresentationSettled, stage = noStage, sessionOwner }: RegionViewProps) {
   const isolated = client.isolatedViews!
-  const shellStage = useRef(stage)
-  shellStage.current = stage
+  const timers = useTimers()
+  const shell = useRef({ stage, sessionOwner })
+  shell.current = { stage, sessionOwner }
   const now = useNow()
   const appearanceChanged = useAppearanceMark()
   const frame = useRef<HTMLIFrameElement | null>(null)
@@ -760,7 +761,11 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled, 
           }
           if (frame.current === null) return
           try {
-            channel.current = openIsolatedViewChannel(frame.current, station.id, client.dispatchAction, isolated.sharesMachine, isolated.postFrame, move => moveOnStage(shellStage.current, station.id, move), status => {
+            channel.current = openIsolatedViewChannel(frame.current, station.id, client.dispatchAction, isolated.sharesMachine, isolated.postFrame, {
+              sessionOwner: sessionId => shell.current.sessionOwner(sessionId),
+              move: move => moveOnStage(shell.current.stage, station.id, move),
+              now: timers.now,
+            }, status => {
               if (status.kind === "error") retire(status.message)
               else { setError(null); if (station.view !== null) settled.current?.(station.view.fingerprint) }
             })

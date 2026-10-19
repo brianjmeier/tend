@@ -1,5 +1,6 @@
 import type { TendClientPort } from "../../../protocol/src/client"
 import type { SessionOpening } from "../../../kit/src/view"
+import { sessionOfKey } from "../../../kit/src/session-key"
 import { isStationId } from "../../../protocol/src/wire-vocabulary"
 
 export const MAX_VIEW_SOURCE_BYTES = 4 * 1024 * 1024
@@ -41,6 +42,8 @@ export type StageMove =
 
 const OPENINGS: readonly unknown[] = ["replace", "beside", "tab"] satisfies readonly SessionOpening[]
 const MAX_STAGE_KEY_LENGTH = 1024
+export const MAX_STAGE_MOVES_PER_WINDOW = 4
+export const STAGE_MOVE_WINDOW_MS = 1_000
 
 const stageKey = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= MAX_STAGE_KEY_LENGTH
@@ -51,11 +54,24 @@ export const decodeStageMove = (value: unknown): StageMove | null => {
   if (!record(value)) return null
   const keys = Object.keys(value).sort().join(",")
   if (keys === "kind" && value.kind === "close") return { kind: "close" }
-  if (keys === "how,key,kind" && value.kind === "open" && stageKey(value.key) && (value.how === null || opening(value.how)))
+  if (keys === "how,key,kind" && value.kind === "open" && stageKey(value.key) && sessionOfKey(value.key) !== "" &&
+      (value.how === null || opening(value.how)))
     return { kind: "open", key: value.key, how: value.how }
   if (keys === "how,kind,sessionId" && value.kind === "open-session" && stageKey(value.sessionId) && opening(value.how))
     return { kind: "open-session", sessionId: value.sessionId, how: value.how }
   return null
+}
+
+const sessionOfMove = (move: StageMove): string | null => {
+  if (move.kind === "open-session") return move.sessionId
+  if (move.kind === "open") return sessionOfKey(move.key)
+  return null
+}
+
+export type IsolatedStage = {
+  readonly sessionOwner: (sessionId: string) => string | null
+  readonly move: (move: StageMove) => void
+  readonly now: () => number
 }
 
 export const viewSourceBytes = (source: string): number => encoder.encode(source).byteLength
@@ -75,13 +91,24 @@ export const openIsolatedViewChannel = (
   dispatch: (stationId: string, action: string, input: object) => Promise<object>,
   sharesMachine: IsolatedSharesMachine,
   postFrame: IsolatedFramePost,
-  move: (move: StageMove) => void,
+  stage: IsolatedStage,
   onStatus?: (status: { readonly kind: "rendered" } | { readonly kind: "error"; readonly message: string }) => void,
 ): { readonly port: MessagePort; readonly close: () => void } => {
   if (frame.sandbox.value !== "allow-scripts") throw new Error("The authored view frame must have an opaque origin.")
   const channel = new MessageChannel()
   const pending = new Set<number>()
   const seen = new Set<number>()
+  let moved: readonly number[] = []
+  const admitsMove = (move: StageMove): boolean => {
+    const sessionId = sessionOfMove(move)
+    const owner = sessionId === null ? null : stage.sessionOwner(sessionId)
+    if (sessionId !== null && (owner === null || !sharesMachine(stationId, owner))) return false
+    const at = stage.now()
+    moved = moved.filter(time => at - time < STAGE_MOVE_WINDOW_MS)
+    if (moved.length >= MAX_STAGE_MOVES_PER_WINDOW) return false
+    moved = [...moved, at]
+    return true
+  }
   channel.port1.onmessage = (event: MessageEvent<unknown>) => {
     if (record(event.data) && Object.keys(event.data).join(",") === "kind" && event.data.kind === "rendered") {
       onStatus?.({ kind: "rendered" }); return
@@ -94,7 +121,10 @@ export const openIsolatedViewChannel = (
       pending.delete(event.data.id); return
     }
     const staged = decodeStageMove(event.data)
-    if (staged !== null) { move(staged); return }
+    if (staged !== null) {
+      if (admitsMove(staged)) stage.move(staged)
+      return
+    }
     const action = decodeViewAction(event.data)
     if (action === null || pending.size >= MAX_PENDING_ACTIONS || seen.size >= MAX_ACTIONS_PER_FRAME || seen.has(action.id)) return
     seen.add(action.id)

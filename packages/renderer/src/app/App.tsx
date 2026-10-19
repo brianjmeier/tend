@@ -185,6 +185,7 @@ function StationRegion({
   reloadTarget,
   onReloadPresented,
   stage,
+  sessionOwner,
   titleActionsHost,
   reloadStations,
   applyStationConfiguration,
@@ -201,6 +202,7 @@ function StationRegion({
   readonly reloadTarget?: TendReloadReceipt
   readonly onReloadPresented: (stationId: string, fingerprint: string) => void
   readonly stage: RegionStage
+  readonly sessionOwner: (sessionId: string) => string | null
   readonly titleActionsHost?: HTMLElement | null
   readonly reloadStations?: (stationIds: readonly string[]) => Promise<void>
   readonly applyStationConfiguration?: (targets: readonly { readonly stationId: string; readonly key: string }[]) => Promise<void>
@@ -298,6 +300,7 @@ function StationRegion({
               addsSessions={runtime.addsSessions ?? true}
               onPresentationSettled={reloadTarget === undefined ? undefined : presentationSettled}
               stage={stage}
+              sessionOwner={sessionOwner}
               reloadStations={reloadStations}
               applyStationConfiguration={applyStationConfiguration}
             />
@@ -1125,6 +1128,9 @@ export function TendApp({
     failureFor: (session) => sessionFailures[session.id],
   })
 
+  const sessionOwnerOf = (sessionId: string): string | null =>
+    snapshot?.stations.find((candidate) => candidate.sessions.some((session) => session.id === sessionId))?.id ?? null
+
   const renderWorkspaceStation = (
     stationId: string,
     titleActionsHost: HTMLElement | null,
@@ -1156,6 +1162,7 @@ export function TendApp({
         reloadTarget={reloadTargets.get(station.id)}
         onReloadPresented={completeReloadPresentation}
         stage={stage}
+        sessionOwner={sessionOwnerOf}
         titleActionsHost={titleActionsHost}
         reloadStations={reloadStations}
         applyStationConfiguration={applyStationConfiguration}

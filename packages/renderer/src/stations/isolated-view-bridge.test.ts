@@ -1,9 +1,12 @@
 import "../../test-support/test-dom"
 import { expect, test } from "bun:test"
 
-import { decodeStageMove, decodeViewAction, openIsolatedViewChannel, postIsolatedViewPort, type StageMove } from "./isolated-view-bridge"
+import {
+  decodeStageMove, decodeViewAction, MAX_STAGE_MOVES_PER_WINDOW, openIsolatedViewChannel, postIsolatedViewPort, STAGE_MOVE_WINDOW_MS,
+  type IsolatedStage, type StageMove,
+} from "./isolated-view-bridge"
 
-const ignoreMoves = () => {}
+const ignoreMoves: IsolatedStage = { sessionOwner: () => "workers", move: () => {}, now: () => 0 }
 
 test("the real frame poster refuses a frame with no receiving window", () => {
   const frame = document.createElement("iframe")
@@ -155,28 +158,86 @@ test("a frame's stage move is bounded: open a key, open a session, or close", ()
   expect(decodeStageMove({ kind: "open-session", sessionId: "lead", how: null })).toBeNull()
   expect(decodeStageMove({ kind: "open", key: "42", how: null, href: "https://elsewhere" })).toBeNull()
   expect(decodeStageMove({ kind: "close", key: "42" })).toBeNull()
+  expect(decodeStageMove({ kind: "open", key: "session:", how: "tab" })).toBeNull()
+  expect(decodeStageMove({ kind: "open-session", sessionId: "", how: "tab" })).toBeNull()
 })
 
-test("a frame's stage moves reach the shell and never dispatch an action", async () => {
+const framedMoves = (stage: Omit<IsolatedStage, "move">, sharesMachine: (left: string, right: string) => boolean) => {
   let visitor: MessagePort | undefined
   const frame = document.createElement("iframe")
   frame.setAttribute("sandbox", "allow-scripts")
   const moves: StageMove[] = []
-  const third = Promise.withResolvers<void>()
-  const calls: string[] = []
-  const channel = openIsolatedViewChannel(frame, "workers", async (station) => { calls.push(station); return {} }, () => true,
-    (_frame, port) => { visitor = port },
-    move => { moves.push(move); if (moves.length === 3) third.resolve() })
-  visitor!.postMessage({ kind: "open", key: "session:w1", how: "tab" })
-  visitor!.postMessage({ kind: "open", key: "bad", how: "window" })
-  visitor!.postMessage({ kind: "open-session", sessionId: "lead", how: "beside" })
-  visitor!.postMessage({ kind: "close" })
-  await third.promise
-  expect(moves).toEqual([
+  const pressed: string[] = []
+  const probes = new Map<number, () => void>()
+  let probeId = 0
+  const channel = openIsolatedViewChannel(frame, "workers", async (_station, action, input) => {
+    if (action === "probe") probes.get((input as { probe: number }).probe)?.()
+    else pressed.push(action)
+    return {}
+  }, sharesMachine, (_frame, port) => { visitor = port }, { ...stage, move: move => { moves.push(move) } })
+  const settle = async () => {
+    probeId += 1
+    const reached = Promise.withResolvers<void>()
+    probes.set(probeId, reached.resolve)
+    visitor!.postMessage({ kind: "action", id: probeId, name: "probe", input: { probe: probeId } })
+    await reached.promise
+  }
+  return { post: (message: unknown) => visitor!.postMessage(message), moves, pressed, settle, close: channel.close }
+}
+
+const ticking = () => {
+  let at = 0
+  return () => { at += STAGE_MOVE_WINDOW_MS; return at }
+}
+
+test("a frame's stage moves reach the shell and never dispatch an action", async () => {
+  const framed = framedMoves({ sessionOwner: () => "workers", now: ticking() }, () => true)
+  framed.post({ kind: "open", key: "session:w1", how: "tab" })
+  framed.post({ kind: "open", key: "bad", how: "window" })
+  framed.post({ kind: "open", key: "session:", how: "tab" })
+  framed.post({ kind: "open-session", sessionId: "lead", how: "beside" })
+  framed.post({ kind: "close" })
+  await framed.settle()
+  expect(framed.moves).toEqual([
     { kind: "open", key: "session:w1", how: "tab" },
     { kind: "open-session", sessionId: "lead", how: "beside" },
     { kind: "close" },
   ])
-  expect(calls).toEqual([])
-  channel.close()
+  expect(framed.pressed).toEqual([])
+  framed.close()
+})
+
+test("a frame opens only sessions whose station shares its machine", async () => {
+  const owners = new Map([["w1", "workers"], ["lead", "prs"], ["tunnel", "tunnels"]])
+  const machines = new Map([["workers", "brian@peer"], ["prs", "brian@peer"], ["tunnels", "local"]])
+  const framed = framedMoves(
+    { sessionOwner: id => owners.get(id) ?? null, now: ticking() },
+    (left, right) => machines.get(left) !== undefined && machines.get(left) === machines.get(right),
+  )
+  framed.post({ kind: "open", key: "session:tunnel", how: null })
+  framed.post({ kind: "open-session", sessionId: "tunnel", how: "tab" })
+  framed.post({ kind: "open-session", sessionId: "unknown", how: "tab" })
+  framed.post({ kind: "open", key: "session:w1", how: null })
+  framed.post({ kind: "open-session", sessionId: "lead", how: "beside" })
+  await framed.settle()
+  expect(framed.moves).toEqual([
+    { kind: "open", key: "session:w1", how: null },
+    { kind: "open-session", sessionId: "lead", how: "beside" },
+  ])
+  framed.close()
+})
+
+test("a frame's stage moves are held to a few per window on the injected clock, and the window reopens", async () => {
+  let at = 0
+  const framed = framedMoves({ sessionOwner: () => "workers", now: () => at }, () => true)
+  for (let index = 0; index < MAX_STAGE_MOVES_PER_WINDOW + 3; index += 1) framed.post({ kind: "open", key: `session:w${index}`, how: "tab" })
+  framed.post({ kind: "close" })
+  await framed.settle()
+  expect(framed.moves).toEqual(Array.from({ length: MAX_STAGE_MOVES_PER_WINDOW }, (_, index) => ({ kind: "open", key: `session:w${index}`, how: "tab" })))
+  at += STAGE_MOVE_WINDOW_MS
+  framed.post({ kind: "open", key: "session:later", how: "tab" })
+  await framed.settle()
+  expect(framed.moves.at(-1)).toEqual({ kind: "open", key: "session:later", how: "tab" })
+  expect(framed.moves).toHaveLength(MAX_STAGE_MOVES_PER_WINDOW + 1)
+  framed.close()
 })

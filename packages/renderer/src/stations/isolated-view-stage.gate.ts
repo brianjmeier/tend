@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test"
-import { chromium } from "playwright"
+import { afterAll, beforeAll, expect, test } from "bun:test"
+import { chromium, webkit, type BrowserType } from "playwright"
 import { basename } from "node:path"
 import { compile } from "tailwindcss"
 import themeCss from "tailwindcss/theme.css" with { type: "text" }
@@ -58,7 +58,7 @@ function Parent() {
     <output data-moves="">{moves.join("|")}</output>
     <div style={{ display: "flex", flexDirection: "column", height: "${PANE}px", overflowY: "auto" }} data-pane="">
       <div className="flex min-h-0 flex-1 flex-col">
-        <RegionView station={station} client={client} revision={1} stage={stage} />
+        <RegionView station={station} client={client} revision={1} stage={stage} sessionOwner={() => "workers"} />
       </div>
     </div>
   </TendViewProvider>
@@ -87,7 +87,9 @@ const sheet = async (): Promise<string> => {
   return compiler.build([...tailwindCandidatesFrom(sources).keys(), "flex", "min-h-0", "flex-1", "flex-col"])
 }
 
-test("a machine view fills its pane, scrolls to its last row, and its presses open sessions in the shell", async () => {
+let server: ReturnType<typeof Bun.serve> | null = null
+
+beforeAll(async () => {
   const built = await Bun.build({
     entrypoints: ["isolated-stage-parent", new URL("./isolated-frame/isolated-view.tsx", import.meta.url).pathname],
     target: "browser",
@@ -105,7 +107,7 @@ test("a machine view fills its pane, scrolls to its last row, and its presses op
   const artifacts = new Map<string, string>(await Promise.all(built.outputs.map(async output => [`/${basename(output.path)}`, await output.text()] as const)))
   const css = await sheet()
   const html = (entry: string) => `<!doctype html><html><head><style>${css}</style></head><body><div id="root"></div><script type="module" src="/${entry}.js"></script></body></html>`
-  const server = Bun.serve({
+  server = Bun.serve({
     hostname: "127.0.0.1", port: 0,
     fetch(request) {
       const path = new URL(request.url).pathname
@@ -116,11 +118,20 @@ test("a machine view fills its pane, scrolls to its last row, and its presses op
       return new Response(body, { headers: { "content-type": "text/javascript", "access-control-allow-origin": "*" } })
     },
   })
-  try {
-    const browser = await chromium.launch()
+}, 30_000)
+
+afterAll(() => { server?.stop(true) })
+
+const engines: readonly (readonly [string, BrowserType])[] = [["Chromium", chromium], ["WebKit", webkit]]
+
+for (const [name, engine] of engines) {
+  test(`${name}: a machine view fills its pane, scrolls to its last row, and its presses open sessions in the shell`, async () => {
+    const browser = await engine.launch()
     try {
       const page = await browser.newPage({ viewport: { width: 1200, height: 1100 } })
-      await page.goto(server.url.toString())
+      const warnings: string[] = []
+      page.on("console", message => { if (message.type() === "warning") warnings.push(message.text()) })
+      await page.goto(server!.url.toString())
       const view = page.frameLocator('iframe[title="Workers isolated view"]')
       await view.getByRole("button", { name: "Worker 0", exact: true }).waitFor({ timeout: 5_000 })
 
@@ -140,12 +151,12 @@ test("a machine view fills its pane, scrolls to its last row, and its presses op
       await last.click()
       await view.getByRole("button", { name: "Open lead" }).click()
       await view.getByRole("button", { name: "Open desk" }).click()
-      await page.locator("[data-moves]").filter({ hasText: "session lead beside" }).waitFor({ timeout: 5_000 })
-      expect(await page.locator("[data-moves]").textContent()).toBe(`open session:w${ROWS - 1} tab|session lead beside`)
+      await view.getByRole("button", { name: "Worker 0", exact: true }).click()
+      await page.locator("[data-moves]").filter({ hasText: "open session:w0 tab" }).waitFor({ timeout: 5_000 })
+      expect(await page.locator("[data-moves]").textContent()).toBe(`open session:w${ROWS - 1} tab|session lead beside|open session:w0 tab`)
+      expect(warnings.some(text => text.includes('nothing opens for "pr-42"'))).toBe(true)
     } finally {
       await browser.close()
     }
-  } finally {
-    server.stop(true)
-  }
-}, 30_000)
+  }, 30_000)
+}
