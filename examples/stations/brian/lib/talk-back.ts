@@ -15,9 +15,14 @@ type Relayed = RosterEntry & { sessionId: string; owed: readonly Owed[] };
 
 type Heard = { slot: string; heard: NonNullable<RosterEntry["heard"]>; asked: readonly Owed[] };
 
-type Carry = { slot: string; relay: Owed; sessionId: string; title: string; ended: "rested" | "was archived"; reply: string | null };
+type Carry = { noun: Noun; slot: string; relay: Owed; sessionId: string; title: string; ended: "rested" | "was archived"; reply: string | null };
 
 export const TALK_BACK_TAG = "talk-back";
+
+/** The sessions a reply may be carried to. */
+export type Reach = { has(sessionId: string): boolean };
+
+export type Noun = "Worker" | "Lead";
 
 const isOnBoard = (entry: RosterEntry, sessions: Seen): entry is RosterEntry & { sessionId: string } =>
 	entry.sessionId !== undefined && entry.archived !== true && entry.departed !== true && sessions.has(entry.sessionId);
@@ -34,14 +39,14 @@ const kinOf = (entry: RosterEntry, entries: readonly RosterEntry[]): Set<string 
  *  peer is another session standing on this station's board. When
  *  `sessions.peers` lands (feat/projects), this is the one place that widens
  *  to the Worker's project peers. */
-export const mayHearReply = (sender: string, worker: RosterEntry, peers: Seen): boolean =>
-	sender !== worker.sessionId && peers.has(sender);
+export const mayHearReply = (sender: string, worker: RosterEntry, reach: Reach): boolean =>
+	sender !== worker.sessionId && reach.has(sender);
 
 /** Mail that asks for a reply: from an agent within reach, not from the
  *  Worker's kin, and never a talk-back reply itself. */
-const asksAReply = (worker: RosterEntry, kin: Set<string | null | undefined>, peers: Seen) => (message: Mail): message is AgentMail =>
+const asksAReply = (worker: RosterEntry, kin: Set<string | null | undefined>, reach: Reach) => (message: Mail): message is AgentMail =>
 	message.from.kind === "agent" &&
-	mayHearReply(message.from.sessionId, worker, peers) &&
+	mayHearReply(message.from.sessionId, worker, reach) &&
 	!kin.has(message.from.sessionId) &&
 	!(message.meta?.tags ?? []).includes(TALK_BACK_TAG);
 
@@ -86,7 +91,7 @@ const replyOf = (relay: Owed, snapshot: WorkerTranscript): string | null => {
 };
 
 const bodyOf = (carry: Carry): string => {
-	const lane = `Worker "${carry.title}" (${carry.slot}; session ${carry.sessionId})`;
+	const lane = `${carry.noun} "${carry.title}" (${carry.slot}; session ${carry.sessionId})`;
 	if (carry.reply === null) return `${lane} ${carry.ended} after your message ${carry.relay.mail}, with no reply to read.`;
 	return `${lane} ${carry.ended} after your message ${carry.relay.mail}. Its last message:\n\n${carry.reply}`;
 };
@@ -100,30 +105,30 @@ const bodyOf = (carry: Carry): string => {
  *  Worker talk-back has never read — one from before an upgrade, or one that
  *  moved in — is first read up to its mailbox's current end and owes nobody,
  *  so only mail after that asks for a reply. */
-export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () => string }) => {
-	const hear = async (tend: WorkerTend, sessions: Seen, entries: readonly RosterEntry[]): Promise<Heard[]> => {
+export const createTalkBack = ({ roster, now, noun }: { roster: WorkerRoster; now: () => string; noun: Noun }) => {
+	const hear = async (tend: WorkerTend, sessions: Seen, entries: readonly RosterEntry[], reach: Reach): Promise<Heard[]> => {
 		const heard: Heard[] = [];
 		for (const entry of entries.filter((candidate) => hasNewInput(candidate, sessions))) {
 			const session = sessions.get(entry.sessionId);
 			const mailbox = await mailboxAfter(tend, entry.sessionId, entry.heard?.mail ?? 0);
 			const revision = session?.conversation?.revision ?? 0;
-			const asked = entry.heard === undefined ? [] : mailbox.messages.filter(asksAReply(entry, kinOf(entry, entries), sessions))
+			const asked = entry.heard === undefined ? [] : mailbox.messages.filter(asksAReply(entry, kinOf(entry, entries), reach))
 				.map((message): Owed => ({ from: message.from.sessionId, mail: message.revision, revision, at: now() }));
 			heard.push({ slot: entry.slot, heard: { input: session?.inputRevision ?? 0, mail: mailbox.revision }, asked });
 		}
 		return heard;
 	};
 
-	const hasGoneSender = (entry: RosterEntry, sessions: Seen): boolean =>
-		(entry.owed ?? []).some((relay) => !mayHearReply(relay.from, entry, sessions));
+	const hasGoneSender = (entry: RosterEntry, reach: Reach): boolean =>
+		(entry.owed ?? []).some((relay) => !mayHearReply(relay.from, entry, reach));
 
-	const record = async (heard: readonly Heard[], sessions: Seen, entries: readonly RosterEntry[]): Promise<void> => {
-		if (heard.length === 0 && !entries.some((entry) => hasGoneSender(entry, sessions))) return;
+	const record = async (heard: readonly Heard[], reach: Reach, entries: readonly RosterEntry[]): Promise<void> => {
+		if (heard.length === 0 && !entries.some((entry) => hasGoneSender(entry, reach))) return;
 		const bySlot = new Map(heard.map((each) => [each.slot, each]));
 		return roster.mutate((current) => ({
 			entries: current.map((entry) => {
 				const each = bySlot.get(entry.slot);
-				const owed = owedAfter((entry.owed ?? []).filter((relay) => mayHearReply(relay.from, entry, sessions)), each?.asked ?? []);
+				const owed = owedAfter((entry.owed ?? []).filter((relay) => mayHearReply(relay.from, entry, reach)), each?.asked ?? []);
 				const kept = withOwed(entry, owed);
 				return each === undefined ? kept : { ...kept, heard: each.heard };
 			}),
@@ -146,7 +151,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 			const isArchived = entry.archived === true;
 			for (const relay of entry.owed) {
 				const reply = snapshot === null ? null : replyOf(relay, snapshot);
-				if (isArchived || reply !== null) carries.push({ slot: entry.slot, relay, sessionId: entry.sessionId, title: laneTitleOf(entry, sessions), ended: isArchived ? "was archived" : "rested", reply });
+				if (isArchived || reply !== null) carries.push({ noun, slot: entry.slot, relay, sessionId: entry.sessionId, title: laneTitleOf(entry, sessions), ended: isArchived ? "was archived" : "rested", reply });
 			}
 		}
 		return carries;
@@ -175,12 +180,12 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 
 	/** Sends every claimed reply under its key, so a send repeated after a
 	 *  crash is the same send. One whose sender left reach is let go. */
-	const answer = async (tend: WorkerTend, sessions: Seen): Promise<TalkBackFailure[]> => {
+	const answer = async (tend: WorkerTend, reach: Reach): Promise<TalkBackFailure[]> => {
 		const failures: TalkBackFailure[] = [];
 		for (const entry of await roster.entries()) {
 			for (const claimed of entry.answering ?? []) {
 				try {
-					if (mayHearReply(claimed.from, entry, sessions)) await tend.sessions.send({ id: claimed.from, body: claimed.body, delivery: "queue", when: "now", requestId: claimed.key, tags: [TALK_BACK_TAG] });
+					if (mayHearReply(claimed.from, entry, reach)) await tend.sessions.send({ id: claimed.from, body: claimed.body, delivery: "queue", when: "now", requestId: claimed.key, tags: [TALK_BACK_TAG] });
 					await sent(entry.slot, claimed.key);
 				} catch (error) {
 					failures.push({ slot: entry.slot, message: messageOf(error) });
@@ -194,10 +199,10 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 		/** One pass: hear the agent mail each Worker on the board received, then
 		 *  answer every sender whose Worker has replied and rested, or was
 		 *  archived. */
-		pass: async (tend: WorkerTend, sessions: Seen, entries: readonly RosterEntry[]): Promise<TalkBackFailure[]> => {
-			await record(await hear(tend, sessions, entries), sessions, entries);
+		pass: async (tend: WorkerTend, sessions: Seen, entries: readonly RosterEntry[], reach: Reach): Promise<TalkBackFailure[]> => {
+			await record(await hear(tend, sessions, entries, reach), reach, entries);
 			await claim(await carriesOf(tend, sessions));
-			return answer(tend, sessions);
+			return answer(tend, reach);
 		},
 	};
 };

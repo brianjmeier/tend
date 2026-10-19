@@ -22,8 +22,8 @@ const standing = async (prs: WorldPull[]): Promise<Tend> => {
 const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(prSubject({ ...pr, callsigns: [] }), [word]);
 
 describe("the PRs lead", () => {
-	test("keeps the ref it shipped with, and holds every PR press and the three reads, never a worker's report or babysit", () => {
-		expect(prsLead("prs", WATCH).refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
+	test("keeps the ref it shipped with and wears the shared leads ref, and holds every PR press and the three reads, never a worker's report or babysit", () => {
+		expect(prsLead("prs", WATCH).refs()).toEqual([{ kind: "prs-lead", id: "lead" }, { kind: "station-leads", id: "lead" }]);
 		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "close", "discard", "explain", "fix", "fixing", "followups", "inspectPr", "mute", "overview", "post", "push", "rebase", "reconcile", "refile", "refresh", "review", "reviewing", "send", "set-draft", "squash", "stop", "to-workers", "unmute", "verdict"]);
 		expect(prsLead("prs", WATCH).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
 	});

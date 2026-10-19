@@ -248,6 +248,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests"));
 				await quietly(lead.tick(tend, ctx.sessions));
 				await lead.passWatches(tend, ctx.sessions);
+				await quietly(lead.passTalkBack(tend, ctx.sessions));
 				const { monitor: reading } = await tickStation(standing, monitor, now());
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);

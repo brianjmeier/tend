@@ -83,7 +83,7 @@ export const createWorkerDelegation = ({
 		now,
 	});
 	const { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now, monitors });
-	const talkBack = createTalkBack({ roster, now });
+	const talkBack = createTalkBack({ roster, now, noun: "Worker" });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });
 	const catalog = createModelCatalog(admission);
 	const launches = createWorkerLaunches({
@@ -154,7 +154,7 @@ export const createWorkerDelegation = ({
 		const scans = await scanRests(tend, sessions, repairedAtStart);
 		const claimed = await claimRests(ctx, sessions, scans);
 		const notificationFailures = await mailCompletions(tend, sessions, claimed);
-		const talkBackFailures = await talkBack.pass(tend, sessions, repairedAtStart);
+		const talkBackFailures = await talkBack.pass(tend, sessions, repairedAtStart, sessions);
 		const entries = await roster.entries();
 		await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
 		const projection = projectionOf(entries, ctx);

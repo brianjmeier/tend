@@ -617,6 +617,7 @@ export const createWorkersStation = (
 				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx) : []), ...handoffs]));
 				await publishWith(tend, ctx, projection, index);
 				await lead.passWatches(tend, ctx.sessions);
+				await quietly(lead.passTalkBack(tend, ctx.sessions));
 			},
 		},
 		prompted: {

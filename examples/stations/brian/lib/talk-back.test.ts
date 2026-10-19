@@ -76,12 +76,12 @@ const daemon = (entries: RosterEntry[]) => {
       roster = roster.map((entry) => (entry.slot === slot ? change(entry) : entry))
     },
   }
-  const talkBack = createTalkBack({ roster: rosterStore as never, now: () => CLOCK })
+  const talkBack = createTalkBack({ roster: rosterStore as never, now: () => CLOCK, noun: "Worker" })
   const session = (id: string, at: "running" | "idle", revision: number) =>
     glances.set(id, { id, displayName: `worker:${id} · Do it`, alive: true, conversation: { program: "pi", status: at, revision, epoch: 1, pendingRequests: 0 } } as WorkerSession)
   const shows = (id: string, revision: number, rows: Row[]) => transcripts.set(id, { revision, rows })
   const leaves = (id: string) => glances.delete(id)
-  const pass = () => talkBack.pass(tend, new Map([...glances].map(([id, glance]) => [id, { ...glance, inputRevision: inputs.get(id) ?? 0 }])), roster)
+  const pass = () => talkBack.pass(tend, new Map([...glances].map(([id, glance]) => [id, { ...glance, inputRevision: inputs.get(id) ?? 0 }])), roster, glances)
   const toward = (id: string) => sent.filter((each) => each.id === id && each.tags?.includes(TALK_BACK_TAG))
   return { mail, session, leaves, shows, pass, toward, read: () => roster, crashes: (at: "before" | "after" | null) => { crash = at; dead = false } }
 }

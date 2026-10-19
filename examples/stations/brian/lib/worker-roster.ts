@@ -63,16 +63,18 @@ export const createPrivateList = <T>({
 	shapeError?: string;
 }): PrivateList<T> => privateListOf({ ...list, stateError, shapeError });
 
-export const createWorkerRoster = ({
+export const createRosterFile = ({
 	root,
+	name,
 	catalog,
 }: {
 	root: string;
+	name: string;
 	catalog: ManagedRepositories;
 }): WorkerRoster => {
 	const list = createPrivateList({
 		root,
-		name: ROSTER_FILE,
+		name,
 		key: "entries",
 		decode: exactRoster(catalog),
 		item: (value) => exactEntry(value, catalog),
@@ -92,6 +94,9 @@ export const createWorkerRoster = ({
 			})),
 	};
 };
+
+export const createWorkerRoster = ({ root, catalog }: { root: string; catalog: ManagedRepositories }): WorkerRoster =>
+	createRosterFile({ root, name: ROSTER_FILE, catalog });
 
 export const createCleanupQueue = ({ root }: { root: string }): CleanupQueue => {
 	const list = createPrivateList({

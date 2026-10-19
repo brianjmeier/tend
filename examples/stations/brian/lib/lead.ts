@@ -1,8 +1,13 @@
 import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, Tend } from "tend";
 
 import { findOrCreateSession } from "./find-or-create-session";
-import { leadRefOf } from "./lead-ref";
+import { leadRefOf, STATION_LEADS_KIND } from "./lead-ref";
 import { createLeadWatches, factLinesOf, WATCH_ACTIONS, type LeadWatchConfig } from "./lead-watch";
+import type { RosterEntry } from "./roster-entry";
+import { renameSession, wearing } from "./session-identity";
+import { createTalkBack } from "./talk-back";
+import { createRosterFile } from "./worker-roster";
+import type { WorkerSession, WorkerTend } from "./worker-tend";
 
 export type { LeadWatchConfig };
 
@@ -93,6 +98,10 @@ const fingerprintOf = (text: string): string => {
 
 type LeadTend = Pick<Tend, "sessions" | "grants">;
 
+type TalkBackTend = WorkerTend & { sessions: Pick<Tend["sessions"], "peers"> };
+
+const TALK_BACK_FILE = "lead-talk-back.json";
+
 export const createLead = (spec: LeadConfig) => {
 	const skill = leadSkillOf({ ref: spec.ref, station: spec.station, name: spec.name, ...spec.skill, waits: { subject: spec.watch.facts.subject, facts: factLinesOf(spec.watch.facts) } });
 	const isLead = (session: Worn): boolean => session.refs?.some((ref) => ref.kind === spec.ref) ?? false;
@@ -114,8 +123,14 @@ export const createLead = (spec: LeadConfig) => {
 		await tend.grants.mint(userGrant(sessionId));
 		authorized.add(sessionId);
 	};
+	const refs = () => [leadRefOf(spec.ref), leadRefOf(STATION_LEADS_KIND)];
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
-		tend.sessions.spawn({ displayName: spec.name, refs: [leadRefOf(spec.ref)], conversation: { keepAlive: false, cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
+		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
+	const talkBackRoster = createRosterFile({ root: spec.watch.root, name: TALK_BACK_FILE, catalog: {} });
+	const talkBack = createTalkBack({ roster: talkBackRoster, now: spec.watch.now, noun: "Lead" });
+	const standingEntryOf = (session: Worn): RosterEntry => ({
+		slot: spec.ref, role: "frontline", origin: { kind: "station", stationId: spec.station, goal: spec.name }, supervisor: null, root: spec.ref, goal: spec.name, sessionId: session.id, workspace: { mode: "foreign" },
+	});
 	const watches = createLeadWatches({ ...spec.watch, leadOf });
 	return {
 		spec,
@@ -126,11 +141,18 @@ export const createLead = (spec: LeadConfig) => {
 		passWatches: async (tend: Pick<Tend, "sessions">, sessions: readonly { id: string }[]): Promise<void> => {
 			for (const failure of await watches.pass((input) => tend.sessions.send(input), sessions)) console.warn(`[${spec.station}] ${spec.name}'s watch ${failure.id} could not mail: ${failure.message}`);
 		},
+		passTalkBack: async (tend: TalkBackTend, sessions: readonly WorkerSession[]): Promise<void> => {
+			const lead = sessions.find(isLead);
+			if (lead === undefined) return;
+			if ((await talkBackRoster.entries()).find((entry) => entry.slot === spec.ref)?.sessionId !== lead.id) await talkBackRoster.mutate((entries) => ({ entries: [...entries.filter((entry) => entry.slot !== spec.ref), standingEntryOf(lead)], result: undefined }));
+			const reach = new Set((await tend.sessions.peers(leadRefOf(STATION_LEADS_KIND))).sessions.filter((peer) => !peer.archived).map((peer) => peer.id));
+			for (const failure of await talkBack.pass(tend, new Map(sessions.map((session) => [session.id, session])), await talkBackRoster.entries(), reach)) console.warn(`[${spec.station}] ${spec.name}'s talk-back could not mail: ${failure.message}`);
+		},
 		isLead,
 		leadOf,
 		policed: <Region, Card>(actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> =>
 			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: { callerRef: spec.ref, words: leadPolicyOf(spec.name) } } : action])),
-		refs: () => [leadRefOf(spec.ref)],
+		refs,
 		grants: (sessionId: string) => [
 			{ operations: [...spec.actions, ...WATCH_ACTIONS, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`).concat([...spec.extraActions]), resources: ["@action"] },
 			{ operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
@@ -154,8 +176,11 @@ export const createLead = (spec: LeadConfig) => {
 			run(tend, input, leadOf(ctx.caller, ctx.sessions) === null ? ctx : asPersonCtx(ctx)),
 		userGrant,
 		authorize,
-		tick: async (tend: Pick<Tend, "grants">, onBoard: readonly Worn[]): Promise<void> => {
-			for (const session of onBoard.filter(isLead)) await authorize(tend, session.id);
+		tick: async (tend: LeadTend, onBoard: readonly Worn[]): Promise<void> => {
+			for (const session of onBoard.filter(isLead)) {
+				await authorize(tend, session.id);
+				if (!session.refs?.some((ref) => ref.kind === STATION_LEADS_KIND)) await renameSession(tend.sessions, session.id, wearing(leadRefOf(STATION_LEADS_KIND)));
+			}
 		},
 		open: async (tend: LeadTend, onBoard: readonly Worn[], cloneOf: () => Promise<string>): Promise<{ sessionId: string }> => {
 			const standing = onBoard.find(isLead);
@@ -221,6 +246,10 @@ export const leadSkillOf = (parts: SkillParts): string => [
 	"",
 	"## Speak to a Worker yourself",
 	"Words of your own to a Worker are ordinary mail: `sessions.send` with `{id, body, delivery: \"queue\", when: \"now\", requestId}`, a fresh requestId per message (reuse it only to retry that message). Tend stamps you as the sender, as it does any agent, and a resting Worker is revived to read it. Mail is you speaking, not his hand, so it needs no word from Brian. When that Worker next rests, Tend mails you its last message (tagged `talk-back`): wait for that mail instead of reading its transcript.",
+	"",
+	"## Talk to the other leads",
+	`The other stations' leads are sessions you can mail. Find them with \`sessions.peers\` \`{kind: "${STATION_LEADS_KIND}", id: "lead"}\`: each answer is a lead's callsign, its \`displayName\` and the station it stands on. Read it when you need one, never from memory: a lead's callsign changes when its session is recreated. To ask or tell another lead something, send it ordinary mail as you do a Worker: \`sessions.send\` with \`{id: <callsign>, body, delivery: "queue", when: "now", requestId}\`. When that lead next rests, Tend mails you its last message (tagged \`talk-back\`): wait for that mail instead of reading its transcript.`,
+	"To reach a Worker on another station, answer the mail that Worker sent you, or ask that station's lead which session holds the thing (\"which Worker has PR #3958?\") and mail the callsign it gives you. Each lead stays the one who knows its own station.",
 	"",
 	"## Wait without polling",
 	`To wait for something on ${parts.station} — a worker to finish, a ${parts.waits.subject} to reach a state — arm a watch: \`actions.${parts.station}.watch\` with \`{subjects, when: [{fact, in}]}\`. A ${parts.waits.subject} is met when any one clause holds for it; the watch mails you once (tagged \`watch\`) when every ${parts.waits.subject} you named is met, then it is gone. Never poll, never re-read in a loop, and never hand the waiting back to Brian: arm the watch, end your turn, and act on the mail. Drop a watch you no longer need with \`actions.${parts.station}.unwatch\` \`{id}\`. The facts you can watch:`,
