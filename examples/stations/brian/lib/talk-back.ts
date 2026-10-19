@@ -35,10 +35,9 @@ type AgentMail = Mail & { from: { kind: "agent"; sessionId: string } };
 const kinOf = (entry: RosterEntry, entries: readonly RosterEntry[]): Set<string | null | undefined> =>
 	new Set([entry.sessionId, entry.supervisor, ...entries.filter((candidate) => candidate.supervisor === entry.sessionId).map((child) => child.sessionId)]);
 
-/** Talk-back's reach: whether a sender may hear this Worker's reply. Today a
- *  peer is another session standing on this station's board. When
- *  `sessions.peers` lands (feat/projects), this is the one place that widens
- *  to the Worker's project peers. */
+/** Talk-back's reach: whether a sender may hear this session's reply. The
+ *  caller names who is in reach: a Worker's station its own board, a lead
+ *  the other station leads. */
 export const mayHearReply = (sender: string, worker: RosterEntry, reach: Reach): boolean =>
 	sender !== worker.sessionId && reach.has(sender);
 

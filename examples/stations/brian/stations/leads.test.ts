@@ -35,6 +35,7 @@ for (const configured of CONFIGURED) describe(`the ${configured.station} lead is
     expect(configured.lead.skill).toContain('`sessions.peers` `{kind: "station-leads", id: "lead"}`')
     expect(configured.lead.skill).toContain("which Worker has PR #3958?")
     expect(configured.lead.skill).toContain("When that lead next rests, Tend mails you its last message (tagged `talk-back`)")
+    expect(configured.lead.skill).toContain("Tend carries that reply back to it, so never mail it an answer")
   })
 
   test("it waits by arming a watch on the facts its station publishes, never by polling, and holds the watch actions", () => {
