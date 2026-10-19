@@ -321,6 +321,23 @@ describe("the column", () => {
     expect(seen.at(-1)?.tucked).toEqual(["chat"])
   })
 
+  test("a release the row never hears (over a board's frame) still ends the drag: losing the captured pointer lets go, once", () => {
+    const seen: RegionLayout[] = []
+    const view = render(<RegionRow regions={tall} layout={EMPTY_REGION_LAYOUT} onLayout={(next) => seen.push(next)} />)
+    boxIs(500, 800)
+    heights(view, 400)
+    const divider = view.container.querySelector("[data-region-divider='file']") as HTMLElement
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 6, clientX: 400, clientY: 400 })
+    fireEvent.pointerMove(window, { pointerId: 6, clientX: 400, clientY: 450 })
+    expect(divider.hasAttribute("data-held")).toBe(true)
+    fireEvent.lostPointerCapture(divider, { pointerId: 6 })
+    expect(divider.hasAttribute("data-held")).toBe(false)
+    expect(seen).toHaveLength(1)
+    fireEvent.pointerMove(window, { pointerId: 6, clientX: 400, clientY: 700 })
+    fireEvent.pointerUp(window, { pointerId: 6, clientX: 400, clientY: 700 })
+    expect(seen).toHaveLength(1)
+  })
+
   test("a horizontal drag moves nothing down the column: the axis is the one the row runs", () => {
     const seen: RegionLayout[] = []
     const view = render(<RegionRow regions={tall} layout={EMPTY_REGION_LAYOUT} onLayout={(next) => seen.push(next)} />)

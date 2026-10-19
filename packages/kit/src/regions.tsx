@@ -261,7 +261,9 @@ export function RegionRow({
     const share = shares.reduce((sum, one) => sum + one, 0)
     const from = at(event)
     const pointer = event.pointerId
+    const handle = event.currentTarget
     event.preventDefault()
+    handle.setPointerCapture?.(pointer)
     setDragging(openKeys[index] ?? null)
 
     let live: readonly number[] = widths
@@ -285,7 +287,11 @@ export function RegionRow({
       if (frame === 0 && typeof requestAnimationFrame === "function") frame = requestAnimationFrame(paint)
       else if (typeof requestAnimationFrame !== "function") paint()
     }
+    let finished = false
     const finish = (commit: boolean) => {
+      if (finished) return
+      finished = true
+      handle.removeEventListener("lostpointercapture", lost)
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", up)
       window.removeEventListener("pointercancel", stop)
@@ -310,9 +316,11 @@ export function RegionRow({
       if (ended.pointerId === pointer) finish(true)
     }
     const stop = () => finish(false)
+    const lost = () => finish(true)
     const escape = (key: KeyboardEvent) => {
       if (key.key === "Escape") finish(false)
     }
+    handle.addEventListener("lostpointercapture", lost)
     window.addEventListener("pointermove", move, { passive: false })
     window.addEventListener("pointerup", up)
     window.addEventListener("pointercancel", stop)
