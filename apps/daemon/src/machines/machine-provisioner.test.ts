@@ -873,7 +873,7 @@ test("a transient failure while preparing the persistent fence keeps its own wor
   expect(String(failureDetail(refused))).not.toContain("Leftover files")
 })
 
-test("a refused fence step keeps its own words first and names the leftovers in their directory as context", async () => {
+test("a refused fence step keeps its own words first and names the leftovers in their directory after them", async () => {
   const refused = await persistentWithLeftovers("tend-user-service-retired-fence", () => result(1))
   expect(refused).toBeInstanceOf(MachineUnavailable)
   const detail = String(failureDetail(refused))
