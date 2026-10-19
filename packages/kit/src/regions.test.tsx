@@ -245,6 +245,17 @@ describe("the row", () => {
     expect(seen).toHaveLength(1)
   })
 
+  test("a stub let go where the rail never hears it (over a board's frame) stops listening: a later pull restores nothing", () => {
+    const seen: RegionLayout[] = []
+    const view = render(<RegionRow regions={three} layout={{ sizes: { chat: 3, file: 1 }, tucked: ["board"] }} onLayout={(next) => seen.push(next)} />)
+    boxIs(1200, 800)
+    const stub = view.container.querySelector("[data-region-stub='board']") as HTMLElement
+    fireEvent.pointerDown(stub, { button: 0, pointerId: 11, clientX: 1180, clientY: 300 })
+    fireEvent.lostPointerCapture(stub, { pointerId: 11 })
+    fireEvent.pointerMove(window, { pointerId: 11, clientX: 900, clientY: 300 })
+    expect(seen).toEqual([])
+  })
+
   test("a stub pulled along the OTHER axis stays on the rail: beside a row, up and down is not out", () => {
     const seen: RegionLayout[] = []
     const view = render(<RegionRow regions={three} layout={{ sizes: {}, tucked: ["board"] }} onLayout={(next) => seen.push(next)} />)
@@ -336,6 +347,33 @@ describe("the column", () => {
     fireEvent.pointerMove(window, { pointerId: 6, clientX: 400, clientY: 700 })
     fireEvent.pointerUp(window, { pointerId: 6, clientX: 400, clientY: 700 })
     expect(seen).toHaveLength(1)
+  })
+
+  test("a release the row hears, then the capture's loss, commits once", () => {
+    const seen: RegionLayout[] = []
+    const view = render(<RegionRow regions={tall} layout={EMPTY_REGION_LAYOUT} onLayout={(next) => seen.push(next)} />)
+    boxIs(500, 800)
+    heights(view, 400)
+    const divider = view.container.querySelector("[data-region-divider='file']") as HTMLElement
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 9, clientX: 400, clientY: 400 })
+    fireEvent.pointerMove(window, { pointerId: 9, clientX: 400, clientY: 450 })
+    fireEvent.pointerUp(window, { pointerId: 9, clientX: 400, clientY: 450 })
+    fireEvent.lostPointerCapture(divider, { pointerId: 9 })
+    expect(seen).toHaveLength(1)
+  })
+
+  test("Escape cancels the drag, and the capture's later loss commits nothing", () => {
+    const seen: RegionLayout[] = []
+    const view = render(<RegionRow regions={tall} layout={EMPTY_REGION_LAYOUT} onLayout={(next) => seen.push(next)} />)
+    boxIs(500, 800)
+    heights(view, 400)
+    const divider = view.container.querySelector("[data-region-divider='file']") as HTMLElement
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 10, clientX: 400, clientY: 400 })
+    fireEvent.pointerMove(window, { pointerId: 10, clientX: 400, clientY: 450 })
+    fireEvent.keyDown(window, { key: "Escape" })
+    fireEvent.lostPointerCapture(divider, { pointerId: 10 })
+    expect(divider.hasAttribute("data-held")).toBe(false)
+    expect(seen).toEqual([])
   })
 
   test("a horizontal drag moves nothing down the column: the axis is the one the row runs", () => {

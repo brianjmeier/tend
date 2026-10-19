@@ -420,7 +420,10 @@ export function RegionRow({
                 onPointerDown={(event) => {
                   const from = at(event)
                   const pointer = event.pointerId
+                  const handle = event.currentTarget
+                  handle.setPointerCapture?.(pointer)
                   const done = () => {
+                    handle.removeEventListener("lostpointercapture", done)
                     window.removeEventListener("pointermove", out)
                     window.removeEventListener("pointerup", done)
                     window.removeEventListener("pointercancel", done)
@@ -430,6 +433,7 @@ export function RegionRow({
                     done()
                     settle(restoreRegion(layoutRef.current, key, keys))
                   }
+                  handle.addEventListener("lostpointercapture", done)
                   window.addEventListener("pointermove", out)
                   window.addEventListener("pointerup", done)
                   window.addEventListener("pointercancel", done)

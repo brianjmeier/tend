@@ -191,6 +191,8 @@ function Divider({
         if (across === undefined || across <= 0) return
         let last = row ? event.clientX : event.clientY
         const pointerId = event.pointerId
+        const handle = event.currentTarget
+        handle.setPointerCapture?.(pointerId)
         setHeld(true)
         const move = (moveEvent: globalThis.PointerEvent) => {
           if (moveEvent.pointerId !== pointerId) return
@@ -199,13 +201,17 @@ function Divider({
           onDrag(now - last, across)
           last = now
         }
-        const finish = (finishEvent: globalThis.PointerEvent) => {
-          if (finishEvent.pointerId !== pointerId) return
+        const release = () => {
           setHeld(false)
+          handle.removeEventListener("lostpointercapture", release)
           window.removeEventListener("pointermove", move)
           window.removeEventListener("pointerup", finish)
           window.removeEventListener("pointercancel", finish)
         }
+        const finish = (finishEvent: globalThis.PointerEvent) => {
+          if (finishEvent.pointerId === pointerId) release()
+        }
+        handle.addEventListener("lostpointercapture", release)
         window.addEventListener("pointermove", move, { passive: false })
         window.addEventListener("pointerup", finish)
         window.addEventListener("pointercancel", finish)

@@ -63,6 +63,16 @@ describe("the split divider", () => {
     expect(adjusted).toEqual([0.2])
   })
 
+  test("a release the split never hears (over a board's frame) still lets go when the divider loses the pointer", () => {
+    const adjusted: number[] = []
+    const divider = mount("row", { onAdjust: (_path, _index, delta) => adjusted.push(delta) })
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 3, clientX: 500, clientY: 400 })
+    fireEvent.lostPointerCapture(divider, { pointerId: 3 })
+    expect(divider.hasAttribute("data-held")).toBe(false)
+    fireEvent.pointerMove(window, { pointerId: 3, clientX: 600, clientY: 400 })
+    expect(adjusted).toEqual([])
+  })
+
   test("a double-click evens the split", () => {
     const evened: (readonly number[])[] = []
     const divider = mount("row", { onEqualize: (path) => evened.push(path) })
