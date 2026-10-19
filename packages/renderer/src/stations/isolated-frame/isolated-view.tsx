@@ -10,6 +10,7 @@ import { createIsolatedViewActions, ISOLATED_ACTION_TIMEOUT_MS } from "./isolate
 
 const rootElement = document.querySelector("#root")
 if (!(rootElement instanceof HTMLElement)) throw new Error("The isolated view has no root.")
+document.body.style.overflowY = "auto"
 const io = browserRendererIO()
 const root = createRendererRoot(rootElement, io)
 let port: MessagePort | null = null
@@ -18,7 +19,13 @@ const actions = createIsolatedViewActions({
   timers: io.timers,
   timeoutMs: ISOLATED_ACTION_TIMEOUT_MS,
 })
-const stage: RegionStage = { key: null, open: () => {}, close: () => {}, dispatchStation: actions.dispatchStation }
+const stage: RegionStage = {
+  key: null,
+  open: (key, how) => port?.postMessage({ kind: "open", key, how: how ?? null }),
+  openSession: (sessionId, how) => port?.postMessage({ kind: "open-session", sessionId, how }),
+  close: () => port?.postMessage({ kind: "close" }),
+  dispatchStation: actions.dispatchStation,
+}
 const dispatch: RegionProps["dispatch"] = actions.dispatch
 let generation = 0
 let activeHref: string | null = null

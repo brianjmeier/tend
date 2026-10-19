@@ -19,11 +19,11 @@ import type { AgentOverride } from "../../../tend/src/index"
 import { openExternalHref } from "../platform/external-links"
 import { DefaultStationView } from "../shell/DefaultStationView"
 import { useNow } from "../shell/clock"
-import { HeaderState, TendViewProvider, sessionOfKey, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type RegionStart, type SessionAffordances } from "../../../kit/src/index"
+import { HeaderState, TendViewProvider, sessionKey, sessionOfKey, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type RegionStart, type SessionAffordances } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
 import { useTimers } from "../../../kit/src/clock"
 import { publishStationViewRuntime } from "./tend-view-runtime"
-import { MAX_VIEW_SOURCE_BYTES, openIsolatedViewChannel, viewSourceBytes } from "./isolated-view-bridge"
+import { MAX_VIEW_SOURCE_BYTES, openIsolatedViewChannel, viewSourceBytes, type StageMove } from "./isolated-view-bridge"
 import { useReportViewFailure, VIEW_FAILURE_WORD, type ViewFailureKind } from "./view-failures"
 import { isMachineAway } from "../shell/machine-reach"
 import { appearanceMarkOf, useAppearanceMark } from "../boards/diagram-appearance"
@@ -659,8 +659,18 @@ type RegionViewProps = Parameters<typeof OrdinaryRegionView>[0]
 const MEBIBYTE = 1024 * 1024
 const mebibytes = (bytes: number): string => (bytes / MEBIBYTE).toFixed(1)
 
-function IsolatedRegionView({ station, client, revision, onPresentationSettled }: RegionViewProps) {
+const moveOnStage = (stage: RegionStage, stationId: string, move: StageMove): void => {
+  if (move.kind === "close") stage.close()
+  else if (move.kind === "open-session" && stage.openSession !== undefined) stage.openSession(move.sessionId, move.how)
+  else if (move.kind === "open-session") stage.open(sessionKey(move.sessionId), move.how)
+  else if (sessionOfKey(move.key) !== null) stage.open(move.key, move.how ?? undefined)
+  else console.warn(`The view for "${stationId}" runs in an isolated frame and has no Desk here; nothing opens for "${move.key}".`)
+}
+
+function IsolatedRegionView({ station, client, revision, onPresentationSettled, stage = noStage }: RegionViewProps) {
   const isolated = client.isolatedViews!
+  const shellStage = useRef(stage)
+  shellStage.current = stage
   const now = useNow()
   const appearanceChanged = useAppearanceMark()
   const frame = useRef<HTMLIFrameElement | null>(null)
@@ -741,7 +751,7 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
         src={isolated.frameUrl}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
-        className="min-h-[480px] w-full border-0"
+        className="min-h-0 w-full flex-1 border-0"
         onError={() => retire("The trusted isolated frame could not load.")}
         onLoad={() => {
           if (channel.current !== null) {
@@ -750,7 +760,7 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
           }
           if (frame.current === null) return
           try {
-            channel.current = openIsolatedViewChannel(frame.current, station.id, client.dispatchAction, isolated.sharesMachine, isolated.postFrame, status => {
+            channel.current = openIsolatedViewChannel(frame.current, station.id, client.dispatchAction, isolated.sharesMachine, isolated.postFrame, move => moveOnStage(shellStage.current, station.id, move), status => {
               if (status.kind === "error") retire(status.message)
               else { setError(null); if (station.view !== null) settled.current?.(station.view.fingerprint) }
             })

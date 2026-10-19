@@ -1,7 +1,9 @@
 import "../../test-support/test-dom"
 import { expect, test } from "bun:test"
 
-import { decodeViewAction, openIsolatedViewChannel, postIsolatedViewPort } from "./isolated-view-bridge"
+import { decodeStageMove, decodeViewAction, openIsolatedViewChannel, postIsolatedViewPort, type StageMove } from "./isolated-view-bridge"
+
+const ignoreMoves = () => {}
 
 test("the real frame poster refuses a frame with no receiving window", () => {
   const frame = document.createElement("iframe")
@@ -33,7 +35,7 @@ test("an action without a station keeps pressing its own station", async () => {
   const calls: unknown[] = []
   const channel = openIsolatedViewChannel(frame, "workers", async (station, action, input) => {
     calls.push({ station, action, input }); release(); return { accepted: true }
-  }, () => true, (_frame, port) => { visitor = port })
+  }, () => true, (_frame, port) => { visitor = port }, ignoreMoves)
   visitor!.postMessage({ kind: "sign", audience: "home.home-seal" })
   visitor!.postMessage({ kind: "action", id: 1, name: "fix", input: { pr: 42 } })
   await acted
@@ -51,7 +53,7 @@ test("an action may name the station it presses, so a peer view reaches another 
   const calls: unknown[] = []
   const channel = openIsolatedViewChannel(frame, "workers", async (station, action, input) => {
     calls.push({ station, action, input }); release(); return { accepted: true }
-  }, () => true, (_frame, port) => { visitor = port })
+  }, () => true, (_frame, port) => { visitor = port }, ignoreMoves)
   visitor!.postMessage({ kind: "action", id: 2, name: "fix", stationId: "prs", input: { pr: 42 } })
   await acted
   expect(calls).toEqual([{ station: "prs", action: "fix", input: { pr: 42 } }])
@@ -86,7 +88,7 @@ test("a refused station answers the frame with the parent's refusal and the port
       if (data.kind === "action-error") errorSeen.resolve(data)
       if (data.kind === "action-result") resultSeen.resolve(data)
     }
-  })
+  }, ignoreMoves)
   visitor!.postMessage({ kind: "action", id: 9, name: "run", stationId: "vanished", input: {} })
   expect(await errorSeen.promise).toEqual({ kind: "action-error", id: 9, message: 'The station "vanished" has no known owner.' })
   visitor!.postMessage({ kind: "action", id: 10, name: "run", stationId: "workers", input: { pr: 7 } })
@@ -105,7 +107,7 @@ test("a press the frame abandoned frees its host slot while the dispatch is stil
     if (dispatched.length === 8) eighth.resolve()
     if (dispatched.length === 9) ninth.resolve()
     return new Promise<object>(() => {})
-  }, () => true, (_frame, port) => { visitor = port })
+  }, () => true, (_frame, port) => { visitor = port }, ignoreMoves)
   for (let index = 1; index <= 9; index += 1) visitor!.postMessage({ kind: "action", id: index, name: "run", input: { index } })
   await eighth.promise
   visitor!.postMessage({ kind: "action-abandoned", id: 1 })
@@ -133,11 +135,48 @@ test("an action naming a station on another machine than the frame's is refused 
         if (data.kind === "action-error") errorSeen.resolve(data)
         if (data.kind === "action-result") resultSeen.resolve(data)
       }
-    })
+    }, ignoreMoves)
   visitor!.postMessage({ kind: "action", id: 1, name: "open", stationId: "tunnels", input: {} })
   expect(await errorSeen.promise).toEqual({ kind: "action-error", id: 1, message: 'The station "tunnels" is not on this view\'s machine.' })
   visitor!.postMessage({ kind: "action", id: 2, name: "fix", stationId: "prs", input: {} })
   expect(await resultSeen.promise).toEqual({ kind: "action-result", id: 2, result: {} })
   expect(calls).toEqual(["prs"])
+  channel.close()
+})
+
+test("a frame's stage move is bounded: open a key, open a session, or close", () => {
+  expect(decodeStageMove({ kind: "open", key: "session:w1", how: "tab" })).toEqual({ kind: "open", key: "session:w1", how: "tab" })
+  expect(decodeStageMove({ kind: "open", key: "42", how: null })).toEqual({ kind: "open", key: "42", how: null })
+  expect(decodeStageMove({ kind: "open-session", sessionId: "lead", how: "beside" })).toEqual({ kind: "open-session", sessionId: "lead", how: "beside" })
+  expect(decodeStageMove({ kind: "close" })).toEqual({ kind: "close" })
+  expect(decodeStageMove({ kind: "open", key: "42", how: "window" })).toBeNull()
+  expect(decodeStageMove({ kind: "open", key: "", how: null })).toBeNull()
+  expect(decodeStageMove({ kind: "open", key: "k".repeat(1025), how: null })).toBeNull()
+  expect(decodeStageMove({ kind: "open-session", sessionId: "lead", how: null })).toBeNull()
+  expect(decodeStageMove({ kind: "open", key: "42", how: null, href: "https://elsewhere" })).toBeNull()
+  expect(decodeStageMove({ kind: "close", key: "42" })).toBeNull()
+})
+
+test("a frame's stage moves reach the shell and never dispatch an action", async () => {
+  let visitor: MessagePort | undefined
+  const frame = document.createElement("iframe")
+  frame.setAttribute("sandbox", "allow-scripts")
+  const moves: StageMove[] = []
+  const third = Promise.withResolvers<void>()
+  const calls: string[] = []
+  const channel = openIsolatedViewChannel(frame, "workers", async (station) => { calls.push(station); return {} }, () => true,
+    (_frame, port) => { visitor = port },
+    move => { moves.push(move); if (moves.length === 3) third.resolve() })
+  visitor!.postMessage({ kind: "open", key: "session:w1", how: "tab" })
+  visitor!.postMessage({ kind: "open", key: "bad", how: "window" })
+  visitor!.postMessage({ kind: "open-session", sessionId: "lead", how: "beside" })
+  visitor!.postMessage({ kind: "close" })
+  await third.promise
+  expect(moves).toEqual([
+    { kind: "open", key: "session:w1", how: "tab" },
+    { kind: "open-session", sessionId: "lead", how: "beside" },
+    { kind: "close" },
+  ])
+  expect(calls).toEqual([])
   channel.close()
 })

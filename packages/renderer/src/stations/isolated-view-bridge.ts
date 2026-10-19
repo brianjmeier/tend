@@ -1,4 +1,5 @@
 import type { TendClientPort } from "../../../protocol/src/client"
+import type { SessionOpening } from "../../../kit/src/view"
 import { isStationId } from "../../../protocol/src/wire-vocabulary"
 
 export const MAX_VIEW_SOURCE_BYTES = 4 * 1024 * 1024
@@ -33,6 +34,30 @@ export const decodeViewAction = (value: unknown): ViewAction | null => {
   return { id: value.id as number, name: value.name, input: value.input }
 }
 
+export type StageMove =
+  | { readonly kind: "open"; readonly key: string; readonly how: SessionOpening | null }
+  | { readonly kind: "open-session"; readonly sessionId: string; readonly how: SessionOpening }
+  | { readonly kind: "close" }
+
+const OPENINGS: readonly unknown[] = ["replace", "beside", "tab"] satisfies readonly SessionOpening[]
+const MAX_STAGE_KEY_LENGTH = 1024
+
+const stageKey = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= MAX_STAGE_KEY_LENGTH
+
+const opening = (value: unknown): value is SessionOpening => OPENINGS.includes(value)
+
+export const decodeStageMove = (value: unknown): StageMove | null => {
+  if (!record(value)) return null
+  const keys = Object.keys(value).sort().join(",")
+  if (keys === "kind" && value.kind === "close") return { kind: "close" }
+  if (keys === "how,key,kind" && value.kind === "open" && stageKey(value.key) && (value.how === null || opening(value.how)))
+    return { kind: "open", key: value.key, how: value.how }
+  if (keys === "how,kind,sessionId" && value.kind === "open-session" && stageKey(value.sessionId) && opening(value.how))
+    return { kind: "open-session", sessionId: value.sessionId, how: value.how }
+  return null
+}
+
 export const viewSourceBytes = (source: string): number => encoder.encode(source).byteLength
 
 type IsolatedFramePost = NonNullable<TendClientPort["isolatedViews"]>["postFrame"]
@@ -50,6 +75,7 @@ export const openIsolatedViewChannel = (
   dispatch: (stationId: string, action: string, input: object) => Promise<object>,
   sharesMachine: IsolatedSharesMachine,
   postFrame: IsolatedFramePost,
+  move: (move: StageMove) => void,
   onStatus?: (status: { readonly kind: "rendered" } | { readonly kind: "error"; readonly message: string }) => void,
 ): { readonly port: MessagePort; readonly close: () => void } => {
   if (frame.sandbox.value !== "allow-scripts") throw new Error("The authored view frame must have an opaque origin.")
@@ -67,6 +93,8 @@ export const openIsolatedViewChannel = (
         typeof event.data.id === "number") {
       pending.delete(event.data.id); return
     }
+    const staged = decodeStageMove(event.data)
+    if (staged !== null) { move(staged); return }
     const action = decodeViewAction(event.data)
     if (action === null || pending.size >= MAX_PENDING_ACTIONS || seen.size >= MAX_ACTIONS_PER_FRAME || seen.has(action.id)) return
     seen.add(action.id)
