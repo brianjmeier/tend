@@ -421,6 +421,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     revisions: {
       open: async (id, revision) => { revisionRequests.set(id, { id, revision, state: "pending" }); happened.push({ kind: "revisionHanded", id, ...revision }) },
+      unmoved: async (id) => { happened.push({ kind: "revisionUnmoved", id }) },
       standing: async () => [...revisionRequests.values()],
       forget: async (id) => { revisionRequests.delete(id) },
     },

@@ -2394,6 +2394,16 @@ describe("self review runs to completion on its own", () => {
 		expect(started(tend).map((event) => event.pr)).toEqual([10, 9]);
 	});
 
+	test("a self-review already in flight is not throttled: its retry and a fresh start go in the same tick", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true, headAgeMinutes: 5 }), mine(10, { isDraft: true, headAgeMinutes: 500 })] });
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([10]);
+		tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([10, 9]);
+		expect(spoken(tend).filter((event) => event.session === "sess-1")).toHaveLength(1);
+	});
+
 	test("only one new self-review round starts per tick, the PR whose head is oldest first", async () => {
 		const tend = await standing({ prs: [mine(9, { isDraft: true, headAgeMinutes: 5 }), mine(10, { isDraft: true, headAgeMinutes: 500 }), mine(11, { isDraft: true, headAgeMinutes: 50 })] });
 		await tend.tick();

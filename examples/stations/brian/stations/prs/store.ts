@@ -656,7 +656,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return request.answer.reply === "" ? "It finished its turn without a word." : request.answer.reply
   }
   const settleRevisions = async (): Promise<void> => {
-    const finished = (await outer.revisions.standing()).filter((request) => request.state !== "pending")
+    const standing = await outer.revisions.standing()
+    const stranded = standing.filter((request) => request.state === "pending" && request.revision.movingSession !== null && departures.get(request.revision.pr)?.sessionId !== request.revision.movingSession)
+    for (const request of stranded) await outer.revisions.unmoved(request.id)
+    const finished = standing.filter((request) => request.state !== "pending")
     for (const request of finished) {
       const { revision } = request
       const pr = core.subjectOf(revision.pr)

@@ -35,7 +35,7 @@ import { DELEGATE, launchRequested, refsAsked } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { REPOSITORY_NOT_CONFIGURED } from "./lib/workflow-settings";
-import { createRevising, decodeProgresses, decodeRevision, REVISE } from "./lib/revise-requests";
+import { createRevising, decodeProgresses, decodeRevision, REVISE, REVISE_UNMOVED } from "./lib/revise-requests";
 import { join } from "node:path";
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file";
 import { messageOf } from "./lib/errors";
@@ -138,7 +138,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 
 export type { WorkerRegion } from "./controller";
 
-const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, REVISE, CARRY_CONFLICT, DATABASE_CONFIGURE] : [DELEGATE, REVISE, CARRY_CONFLICT]);
+const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, REVISE, REVISE_UNMOVED, CARRY_CONFLICT, DATABASE_CONFIGURE] : [DELEGATE, REVISE, REVISE_UNMOVED, CARRY_CONFLICT]);
 export const MESSAGE_GONE =
 	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery, when, requestId } — it reaches any session on this daemon, and a background Worker's last message is carried to its supervisor when it rests.";
 

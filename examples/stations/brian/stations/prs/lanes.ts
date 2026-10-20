@@ -30,7 +30,7 @@ export type Io = LaneIo<Report> & {
   /** What Backlog last published: its ticket → project index and its builders' PRs. */
   backlog: () => Promise<Items>
   /** Hands a PR and what its self-review found to Workers, which resolves who works it. */
-  revisions: { open: (id: string, revision: Revision) => Promise<void>; standing: () => Promise<readonly RevisionRequest[]>; forget: (id: string) => Promise<void> }
+  revisions: { open: (id: string, revision: Revision) => Promise<void>; unmoved: (requestId: string) => Promise<void>; standing: () => Promise<readonly RevisionRequest[]>; forget: (id: string) => Promise<void> }
   /** Asks Backlog to file a ticket and spec it, under the caller's own request id. */
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
   /** Backlog's station id: the desk a PR's project ref opens. */

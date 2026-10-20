@@ -172,6 +172,7 @@ export type Happened =
 	| { kind: "setDraft"; pr: number; draft: boolean }
 	| { kind: "autoMerge"; pr: number; on: boolean }
 	| { kind: "ticketFiled"; id: string; input: FileAndSpec }
+	| { kind: "revisionUnmoved"; id: string }
 	| { kind: "revisionHanded"; id: string; pr: number; head: string; branch: string; brief: string }
 	| { kind: "closed"; pr: number }
 	| { kind: "rebased"; pr: number }

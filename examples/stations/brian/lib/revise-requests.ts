@@ -4,12 +4,14 @@ import { isRecord } from "./decode";
 import { isStillPending, settleOnce, type RequestPass } from "./request-pass";
 
 export const REVISE = "revise";
+export const REVISE_UNMOVED = "revise-unmoved";
 
 export type Revision = { pr: number; head: string; branch: string; brief: string; movingSession: string | null };
 export type Answered = { sessionId: string; reply: string };
 
 export const LEAD_PASSES_AT_MOST = 20;
 export const WAKE_PASSES_AT_MOST = 4;
+export const MOVE_PASSES_AT_MOST = 40;
 
 const isPr = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -51,15 +53,15 @@ export type Reach = {
 	isComing: (sessionId: string) => Promise<boolean>;
 };
 
-export type Progress = { passes: number; leaded: boolean; foundAt: number | null; sawRunning: boolean };
+export type Progress = { passes: number; leaded: boolean; leadedAt: number; foundAt: number | null; sawRunning: boolean; unmoved: boolean };
 export type Progresses = Record<string, Progress>;
 export type Persist = { read: () => Promise<Progresses>; write: (all: Progresses) => Promise<void> };
 
 export const decodeProgresses = (raw: unknown): Progresses => {
 	if (!isRecord(raw)) throw new Error("Invalid revision progress file.");
 	return Object.fromEntries(Object.entries(raw).flatMap(([id, value]) =>
-		isRecord(value) && typeof value.passes === "number" && typeof value.leaded === "boolean" && (value.foundAt === null || typeof value.foundAt === "number") && typeof value.sawRunning === "boolean"
-			? [[id, { passes: value.passes, leaded: value.leaded, foundAt: value.foundAt, sawRunning: value.sawRunning }]]
+		isRecord(value) && typeof value.passes === "number" && typeof value.leaded === "boolean" && typeof value.leadedAt === "number" && (value.foundAt === null || typeof value.foundAt === "number") && typeof value.sawRunning === "boolean" && typeof value.unmoved === "boolean"
+			? [[id, { passes: value.passes, leaded: value.leaded, leadedAt: value.leadedAt, foundAt: value.foundAt, sawRunning: value.sawRunning, unmoved: value.unmoved }]]
 			: []));
 };
 
@@ -74,6 +76,14 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 
 class ReachFailed extends Error {}
 
+export const unmovedAsked = (requests: readonly StationRequest[]): StationRequest[] =>
+	requests.filter((request) => request.kind === REVISE_UNMOVED && request.outcome.state === "pending");
+
+const quietlySettled = async (pass: RequestPass, id: string, refusal: string): Promise<void> => {
+	try { await settleOnce(pass.tend.requests, id, { refusal }); }
+	catch (error) { console.warn(`[workers] the refusal of ${id} could not be saved: ${messageOf(error)}`); }
+};
+
 const via = async <T>(run: () => Promise<T>): Promise<T> => {
 	try { return await run(); }
 	catch (error) { throw new ReachFailed(messageOf(error)); }
@@ -82,7 +92,7 @@ const via = async <T>(run: () => Promise<T>): Promise<T> => {
 export const createRevising = (persist: Persist) => {
 	const advance = async (pass: RequestPass, reach: Reach, all: Progresses, request: StationRequest): Promise<void> => {
 		const revision = decodeRevision(request.input);
-		const state = all[request.id] ?? { passes: 0, leaded: false, foundAt: null, sawRunning: false };
+		const state = all[request.id] ?? { passes: 0, leaded: false, leadedAt: 0, foundAt: null, sawRunning: false, unmoved: false };
 		all[request.id] = state;
 		state.passes += 1;
 		const settle = async (answer: Parameters<typeof settleOnce>[2]) => {
@@ -91,11 +101,12 @@ export const createRevising = (persist: Persist) => {
 		};
 		const owner = reach.ownerOf(revision.pr);
 		if (owner === null) {
-			const isComing = revision.movingSession !== null && (await via(() => reach.isComing(revision.movingSession!)));
+			const isComing = revision.movingSession !== null && !state.unmoved && state.passes <= MOVE_PASSES_AT_MOST && (await via(() => reach.isComing(revision.movingSession!)));
 			if (!state.leaded && !isComing) {
 				await via(async () => reach.send(await reach.lead(), leadBriefOf(reach.station, request.id, revision), `lead-${request.id}`));
 				state.leaded = true;
-			} else if (state.passes > LEAD_PASSES_AT_MOST && !isComing) await settle({ refusal: "No Worker took the findings." });
+				state.leadedAt = state.passes;
+			} else if (state.leaded && state.passes - state.leadedAt > LEAD_PASSES_AT_MOST) await settle({ refusal: "No Worker took the findings." });
 			return;
 		}
 		state.foundAt ??= state.passes;
@@ -113,12 +124,17 @@ export const createRevising = (persist: Persist) => {
 			const before = JSON.stringify(all);
 			const waiting = await Promise.all(revisionsAsked(pass.ctx.requests).map(async (request) => ({ request, isPending: await isStillPending(pass.tend.requests, request.id) })));
 			const open = waiting.filter((entry) => entry.isPending).map((entry) => entry.request);
+			for (const word of unmovedAsked(pass.ctx.requests)) {
+				const target = isRecord(word.input) && isWord(word.input.request) ? word.input.request : null;
+				if (target !== null && all[target] !== undefined) all[target]!.unmoved = true;
+				await settleOnce(pass.tend.requests, word.id, { result: { noted: target !== null } });
+			}
 			for (const request of open) {
 				try { await advance(pass, reach, all, request); }
 				catch (error) {
-					if (!(error instanceof ReachFailed)) throw error;
+					console.warn(`[workers] the revision request ${request.id} was refused: ${messageOf(error)}`);
 					delete all[request.id];
-					await settleOnce(pass.tend.requests, request.id, { refusal: error.message });
+					await quietlySettled(pass, request.id, messageOf(error));
 				}
 			}
 			const openIds = new Set(open.map((request) => request.id));

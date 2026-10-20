@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { requestTestKit } from "tend/testing"
 
-import { createRevising, decodeProgresses, LEAD_PASSES_AT_MOST, type Persist, type Progresses, type Reach, type Standing } from "./revise-requests"
+import { createRevising, decodeProgresses, LEAD_PASSES_AT_MOST, MOVE_PASSES_AT_MOST, type Persist, type Progresses, type Reach, type Standing } from "./revise-requests"
 
 const input = { pr: 212, head: "a".repeat(40), branch: "brian/the-1", movingSession: null, brief: "the findings" }
 
@@ -24,7 +24,7 @@ const world = () => {
   const pass = () => ({ tend: { requests: requests.handle("workers") }, ctx: { id: "workers", ...requests.props("workers") } })
   const open = (id: string, movingSession: string | null = null) => requests.handle("prs").open({ to: "workers", kind: "revise", id, input: { ...input, movingSession } })
   const outcome = (id: string) => requests.props("prs").asked.find((request) => request.id === id)!.outcome
-  return { persist, mail, reach, pass, open, outcome, setOwner: (id: string | null) => { owner = id }, setComing: (is: boolean) => { coming = is }, setStanding: (next: Standing) => { standing = next } }
+  return { requests, persist, mail, reach, pass, open, outcome, setOwner: (id: string | null) => { owner = id }, setComing: (is: boolean) => { coming = is }, setStanding: (next: Standing) => { standing = next } }
 }
 
 test("a restart mid-request neither mails the Lead twice nor forgets that the Worker ran", async () => {
@@ -64,7 +64,7 @@ test("a Worker still asking the person keeps the request pending", async () => {
 test("a request no Worker resolves is refused after the bound, and the bound survives a restart", async () => {
   const w = world()
   await w.open("r1")
-  for (let pass = 0; pass < LEAD_PASSES_AT_MOST + 1; pass += 1) await createRevising(w.persist).pass(w.pass(), w.reach)
+  for (let pass = 0; pass < LEAD_PASSES_AT_MOST + 2; pass += 1) await createRevising(w.persist).pass(w.pass(), w.reach)
   expect(w.outcome("r1")).toMatchObject({ state: "refused", refusal: "No Worker took the findings." })
 })
 
@@ -104,4 +104,41 @@ test("progress of requests no longer open is dropped", async () => {
   w.setStanding({ isRunning: false, isAsking: false, hasDone: true, reply: "" })
   await createRevising(w.persist).pass(w.pass(), w.reach)
   expect(await w.persist.read()).toEqual({})
+})
+
+test("a departure PRs dropped frees the request at once: the Lead is mailed on the next pass", async () => {
+  const w = world()
+  await w.open("r1", "author")
+  w.setComing(true)
+  const revising = createRevising(w.persist)
+  await revising.pass(w.pass(), w.reach)
+  expect(w.mail).toEqual([])
+  await w.requests.handle("prs").open({ to: "workers", kind: "revise-unmoved", id: "unmoved-r1", input: { request: "r1" } })
+  await revising.pass(w.pass(), w.reach)
+  expect(w.mail.map((mail) => mail.to)).toEqual(["lead"])
+})
+
+test("an author stuck in its turn for more than the bound gets the Lead mailed once; arriving later it still gets the findings once, not a second Worker's", async () => {
+  const w = world()
+  await w.open("r1", "author")
+  w.setComing(true)
+  const revising = createRevising(w.persist)
+  for (let pass = 0; pass < MOVE_PASSES_AT_MOST + 3; pass += 1) await revising.pass(w.pass(), w.reach)
+  expect(w.mail.filter((mail) => mail.to === "lead")).toHaveLength(1)
+  w.setOwner("author")
+  await revising.pass(w.pass(), w.reach)
+  await revising.pass(w.pass(), w.reach)
+  expect([...new Set(w.mail.filter((mail) => mail.to === "author").map((mail) => mail.id))]).toEqual(["r1"])
+  expect(w.mail.filter((mail) => mail.to === "lead")).toHaveLength(1)
+})
+
+test("a malformed request is refused with its reason and the others go on", async () => {
+  const w = world()
+  await w.requests.handle("prs").open({ to: "workers", kind: "revise", id: "bad", input: { pr: "nope" } })
+  await w.open("r2")
+  w.setOwner("worker")
+  w.setStanding({ isRunning: false, isAsking: false, hasDone: true, reply: "fine" })
+  await createRevising(w.persist).pass(w.pass(), w.reach)
+  expect(w.outcome("bad")).toMatchObject({ state: "refused", refusal: "Invalid PR revision request." })
+  expect(w.outcome("r2")).toMatchObject({ state: "settled", result: { reply: "fine" } })
 })

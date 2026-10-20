@@ -8,7 +8,7 @@ import type { StationProps, StationRequest, StationRequestOutcome, Tend } from "
 import type { TicketRequest, TicketRequestOutcome } from "./filings";
 
 import { appendLedger, ledgerPath } from "./lib/ledger";
-import { REVISE, revisionRequestOf } from "./lib/revise-requests";
+import { REVISE, REVISE_UNMOVED, revisionRequestOf } from "./lib/revise-requests";
 import { FILE_AND_SPEC, fileAndSpecOf, readBacklogItems } from "./lib/published-items";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
@@ -110,8 +110,17 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		},
 		revisions: {
 			open: async (id, revision) => { await current().tend.requests.open({ to: world.workersStationId, kind: REVISE, input: revision, id }); },
+			unmoved: async (requestId) => {
+				const { tend, ctx } = current();
+				const id = `unmoved-${requestId}`;
+				if (!ctx.asked.some((request) => request.id === id)) await tend.requests.open({ to: world.workersStationId, kind: REVISE_UNMOVED, input: { request: requestId }, id });
+			},
 			standing: async () => current().ctx.asked.filter((request) => request.to === world.workersStationId && request.kind === REVISE).flatMap((request) => revisionRequestOf(request)),
-			forget: async (id) => { await current().tend.requests.forget({ id }); },
+			forget: async (id) => {
+				const { tend } = current();
+				await tend.requests.forget({ id });
+				await tend.requests.forget({ id: `unmoved-${id}` }).catch(() => {});
+			},
 		},
 		backlogStation: world.backlogStationId,
 		sessions: {
@@ -141,8 +150,8 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				return { head: result.headRefOid, isDraft: result.isDraft, baseRef: result.baseRefName };
 			},
 			hasComment: async (number, marker) => {
-				const result = JSON.parse(await gh(current(), ["pr", "view", String(number), "--repo", repository, "--json", "comments"])) as { comments?: { body?: unknown }[] };
-				return (result.comments ?? []).some((comment) => typeof comment.body === "string" && comment.body.includes(marker));
+				const listed = await gh(current(), ["api", "--paginate", `repos/${repository}/issues/${number}/comments`, "--jq", ".[] | .body | @json"]);
+				return listed.split("\n").filter((line) => line !== "").some((line) => (JSON.parse(line) as string).includes(marker));
 			},
 			post: async (number, review, at, verdict) => {
 				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");

@@ -1845,7 +1845,7 @@ test("a request no Worker resolves is refused after a bounded number of passes, 
   await leadOf(f)
   const revising = await revisionFrom(f)
   await revising.hand("revise-1")
-  await revising.run(LEAD_PASSES_AT_MOST + 1)
+  await revising.run(LEAD_PASSES_AT_MOST + 2)
   expect(revising.outcome("revise-1")).toMatchObject({ state: "refused", refusal: "No Worker took the findings." })
 })
 
