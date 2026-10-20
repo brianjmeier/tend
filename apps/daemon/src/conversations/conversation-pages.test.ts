@@ -11,6 +11,18 @@ const state = (count: number) => withItems(initialConversationState(1), rowsOf(A
 const withRows = (base: ReturnType<typeof state>, items: readonly ConversationItem[]) => withItems(base, rowsOf(items))
 
 describe("bounded conversation pages", () => {
+  test("a program whose raw detail overflows the control budget still offers its declared commands", () => {
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
+    const models = Array.from({ length: 2_000 }, (_, n) => ({ provider: "litellm", id: `model-${n}`, name: `Model ${n} `.repeat(8) }))
+    const program = {
+      label: "pi", settings: [], chips: [],
+      commands: [{ id: "reload", label: "/reload", description: "Reload Pi" }],
+      detail: { models: { models } },
+    }
+    const page = pager.snapshot("s", { ...state(1), program })
+    expect(page.program.commands).toEqual(program.commands)
+    expect(page.program.label).toBe("pi")
+  })
   test("pages beyond 500 rows without gaps and keeps cursors on append", () => {
     const pager = createConversationPager({ incarnation: "fixture-incarnation" }); const source = state(650)
     let page = pager.snapshot("s", source); const seen = [...page.page.entries]

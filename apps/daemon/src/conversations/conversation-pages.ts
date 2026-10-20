@@ -26,7 +26,7 @@ import {
   type ConversationTranscriptRow,
 } from "../../../../packages/protocol/src/conversation-wire"
 import type { ConversationItem, ConversationPart } from "../../../../packages/tend/src/index"
-import { EMPTY_PROGRAM_DESCRIPTION, type ConversationState } from "./conversation-state"
+import type { ConversationState } from "./conversation-state"
 
 
 const INDEX_BYTES = 16 * 1024 * 1024
@@ -198,12 +198,15 @@ export const previewOf = (
   return { item: shaped, preview: previewFacts(item, shaped, lines(whole), whole) }
 }
 
-const placeholderOf = (field: ControlField): unknown => {
+const placeholderOf = (field: ControlField, value: unknown): unknown => {
   switch (field) {
     case "draft": return ""
     case "statusLine": return null
     case "exit": return null
-    case "program": return EMPTY_PROGRAM_DESCRIPTION
+    case "program": {
+      const { detail: _detail, ...described } = (value as ConversationState["program"])
+      return described
+    }
     default: return []
   }
 }
@@ -338,7 +341,7 @@ export const createConversationPager = (
       const fieldBytes = byteLen(value)
       if (controlBytes + fieldBytes > CONTROL_BYTES) {
         details.push({ field, content: reference(index, value, { field }) })
-        ;(projected as unknown as Record<string, unknown>)[field] = placeholderOf(field)
+        ;(projected as unknown as Record<string, unknown>)[field] = placeholderOf(field, value)
       } else {
         controlBytes += fieldBytes
       }
