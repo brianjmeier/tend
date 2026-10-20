@@ -1,6 +1,7 @@
 import { stationIoFixture } from "../testing/station-io";
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +10,8 @@ import type { ActionProps, Tend } from "tend";
 
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../example-settings";
 import { createProfileWorkers } from "./profile-workers";
-import { SETTLE_REFUSAL } from "./pending-programs";
-import { switchOnOtherStations, type Reach, type SwitchProgramInput } from "./switch-program";
+import { memoryPendingPrograms, SETTLE_REFUSAL, type PendingPrograms } from "./pending-programs";
+import { switchOnOtherStations, switchPrograms, type Reach, type SwitchProgramInput } from "./switch-program";
 import { createWorkflowProfile } from "./workflow-profile";
 
 let scratch = "";
@@ -53,9 +54,9 @@ test("only the stations that offer switchProgram are reached, never the caller's
 	const invoked: string[] = [];
 	const answers = await switchOnOtherStations(reaching({
 		listing: async () => [
-			{ station: "workers", action: "switchProgram", operation: "actions.workers.switchProgram" },
-			{ station: "prs", action: "switchProgram", operation: "actions.prs.switchProgram" },
-			{ station: "tunnels", action: "open", operation: "actions.tunnels.open" },
+			{ station: "workers", action: "switchProgram", operation: "actions.workers.switchProgram", runsOn: "here" as const },
+			{ station: "prs", action: "switchProgram", operation: "actions.prs.switchProgram", runsOn: "here" as const },
+			{ station: "tunnels", action: "open", operation: "actions.tunnels.open", runsOn: "here" as const },
 		],
 		invoke: async (operation) => { invoked.push(operation); return { switched: ["s-1"], pending: [], skipped: [], failed: [] }; },
 	}), "workers", ASK);
@@ -65,7 +66,7 @@ test("only the stations that offer switchProgram are reached, never the caller's
 
 test("a station that refuses lands in failed while the rest go on", async () => {
 	const answers = await switchOnOtherStations(reaching({
-		listing: async () => ["prs", "backlog", "upkeep"].map((station) => ({ station, action: "switchProgram", operation: `actions.${station}.switchProgram` })),
+		listing: async () => ["prs", "backlog", "upkeep"].map((station) => ({ station, action: "switchProgram", operation: `actions.${station}.switchProgram`, runsOn: "here" as const })),
 		invoke: async (operation) => {
 			if (operation === "actions.backlog.switchProgram") throw new Error("Backlog refuses.");
 			return { switched: [operation], pending: [], skipped: [], failed: [] };
@@ -80,7 +81,7 @@ test("a station that refuses lands in failed while the rest go on", async () => 
 
 test("when the grant cannot be held, every offering station answers failed with why", async () => {
 	const answers = await switchOnOtherStations(reaching({
-		listing: async () => ["prs", "backlog"].map((station) => ({ station, action: "switchProgram", operation: `actions.${station}.switchProgram` })),
+		listing: async () => ["prs", "backlog"].map((station) => ({ station, action: "switchProgram", operation: `actions.${station}.switchProgram`, runsOn: "here" as const })),
 		grant: async () => { throw new Error("No Lead Worker stands to reach this station: open it first."); },
 		invoke: async () => { throw new Error("never called"); },
 	}), "workers", ASK);
@@ -90,30 +91,39 @@ test("when the grant cannot be held, every offering station answers failed with 
 	]);
 });
 
-const busyWorld = async (withLead = false) => {
+const busyWorld = async (leadRefs: { kind: string; id: string }[] | null = null, namespace: "prs" | "backlog" = "prs") => {
 	const kit = conversationTestKit();
-	const { delegation, roster } = createProfileWorkers(profile(), { namespace: "prs", environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0 });
-	const worker = await kit.sessions.spawn({ displayName: "worker:slot-1 · Review it", conversation: { keepAlive: false } });
+	const { delegation, roster } = createProfileWorkers(profile(), { namespace, environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0 });
+	const worker = await kit.sessions.spawn({ displayName: "worker:slot-1 · Review it", conversation: { keepAlive: false, prompt: "Review it" } });
+	kit.settle(worker.id);
 	await roster.mutate(() => ({ entries: [entry("slot-1", worker.id)], result: undefined }));
-	const lead = withLead ? await kit.sessions.spawn({ displayName: "Lead", refs: [{ kind: "leads", id: "lead" }], conversation: { keepAlive: false } }) : null;
+	const lead = leadRefs === null ? null : await kit.sessions.spawn({ displayName: "Lead", refs: leadRefs, conversation: { keepAlive: false } });
 	const program = profile().execution.machine().agent!.id;
-	const world = { mailRefused: false, mail: [] as { id: string; body: string; delivery: string }[], busy: true, failure: null as string | null, onProgram: "elsewhere", configured: [] as { id: string; setting: string; value: string | null; targetModel?: { value: string } }[] };
+	const world = { during: null as (() => unknown) | null, reads: 0, mailRefused: false, mail: [] as { id: string; body: string; delivery: string }[], busy: true, failure: null as string | null, onProgram: "elsewhere", configured: [] as { id: string; setting: string; value: string | null; targetModel?: { value: string } }[] };
 	const tend = { sessions: { ...kit.sessions,
 		send: async (input: { id: string; body: string; delivery: string }) => {
 			if (world.mailRefused) throw new Error("The Lead is gone.");
 			world.mail.push(input);
 		},
-		programs: async () => ({ currentProgram: world.onProgram, programs: [] }),
+		programs: async () => { world.reads += 1; return { currentProgram: world.onProgram, programs: [] }; },
 		configure: async (input: { id: string; setting: string; value: string | null; targetModel?: { value: string } }) => {
 			if (world.failure !== null) throw new Error(world.failure);
 			if (world.busy) throw new Error(SETTLE_REFUSAL);
+			const during = world.during;
+			world.during = null;
+			if (during !== null) {
+				world.busy = true;
+				await during();
+				world.busy = false;
+			}
 			world.configured.push(input);
 		},
 	} } as unknown as Tend<unknown, unknown>;
-	const ctx = { sessions: kit.props() } as unknown as ActionProps;
-	const call = (over: Partial<SwitchProgramInput> = {}) => delegation.switchProgram<unknown, unknown>().run(tend, { program, model: "", scope: "all", ids: [], ...over } as never, ctx);
-	const pass = () => delegation.applyPending(tend, ctx);
-	return { worker, lead, program, world, call, pass };
+	const ctx = () => ({ sessions: kit.props() }) as unknown as ActionProps;
+	const call = (over: Partial<SwitchProgramInput> = {}) => delegation.switchProgram<unknown, unknown>().run(tend, { program, model: "", scope: "all", ids: [], ...over } as never, ctx());
+	const pass = () => delegation.applyPending(tend, ctx());
+	const running = () => { kit.get(worker.id).glance.status = "running"; };
+	return { worker, lead, program, world, call, pass, running };
 };
 
 test("a busy Worker is listed pending, then switched on the first pass after it settles", async () => {
@@ -174,7 +184,7 @@ test("a switch to the program the Worker is already on clears the pending one", 
 });
 
 test("a failed pending switch is mailed once to the Lead, steering, and is not kept for the next answer", async () => {
-	const { lead, program, world, call, pass } = await busyWorld(true);
+	const { lead, program, world, call, pass } = await busyWorld([{ kind: "prs-lead", id: "lead" }]);
 	await call();
 	world.failure = "The program is not installed.";
 	await pass();
@@ -184,7 +194,7 @@ test("a failed pending switch is mailed once to the Lead, steering, and is not k
 });
 
 test("when the Lead cannot be mailed the failure is kept, and mailed on a later pass once it can", async () => {
-	const { lead, program, world, call, pass } = await busyWorld(true);
+	const { lead, program, world, call, pass } = await busyWorld([{ kind: "prs-lead", id: "lead" }]);
 	await call();
 	world.failure = "The program is not installed.";
 	world.mailRefused = true;
@@ -194,4 +204,72 @@ test("when the Lead cannot be mailed the failure is kept, and mailed on a later 
 	await pass();
 	expect(world.mail).toEqual([expect.objectContaining({ id: lead!.id, body: `worker:slot-1 · Review it could not move to ${program}: The program is not installed.` })]);
 	expect((await call({ scope: "named", ids: ["other"] }) as { failed: unknown[] }).failed).toEqual([]);
+});
+
+test("a Worker whose turn is running is never asked about its program, so no switching window opens on it", async () => {
+	const { world, call, pass, running } = await busyWorld();
+	await call();
+	const reads = world.reads;
+	running();
+	await pass();
+	expect(world.reads).toBe(reads);
+	expect(world.configured).toEqual([]);
+});
+
+test("the failure mail goes to the station's own lead, never a project lead", async () => {
+	const { world, call, pass } = await busyWorld([{ kind: "project-lead", id: "p-1" }, { kind: "leads", id: "lead" }], "backlog");
+	await call();
+	world.failure = "The program is not installed.";
+	await pass();
+	expect(world.mail).toEqual([]);
+	expect((await call({ scope: "named", ids: ["other"] }) as { failed: unknown[] }).failed).toHaveLength(1);
+});
+
+test("a switch that lands does not erase a newer request set while it ran", async () => {
+	const { worker, program, world, call, pass } = await busyWorld();
+	await call({ model: "m-1" });
+	world.busy = false;
+	world.during = () => call({ model: "m-2" });
+	await pass();
+	expect(world.configured).toEqual([{ id: worker.id, setting: "program", value: program, targetModel: { value: "m-1" } }]);
+	world.busy = false;
+	await pass();
+	expect(world.configured.map((applied) => applied.targetModel?.value)).toEqual(["m-1", "m-2"]);
+});
+
+test("the settle refusal is the words the daemon speaks", () => {
+	const daemon = readFileSync(join(import.meta.dir, "../../../../apps/daemon/src/conversations/conversation-host.ts"), "utf8");
+	expect(daemon).toContain(`speakably("${SETTLE_REFUSAL}")`);
+});
+
+const counting = (): { store: PendingPrograms; writes: () => number } => {
+	const inner = memoryPendingPrograms();
+	let writes = 0;
+	return { store: { all: inner.all, change: (edit) => inner.change((all) => { const next = edit(all); if (next !== null) writes += 1; return next; }) }, writes: () => writes };
+};
+
+test("a call writes the pending file once at most, and not at all when nothing changed", async () => {
+	const { store, writes } = counting();
+	const sessions = { programs: async () => ({ currentProgram: "elsewhere", programs: [] }), configure: async () => { throw new Error(SETTLE_REFUSAL); } } as unknown as Tend["sessions"];
+	const ask: SwitchProgramInput = { program: "claude-code", model: "", scope: "all", ids: [] };
+	await switchPrograms(sessions, ["claude-code"], ask, ["a", "b"], store);
+	expect(writes()).toBe(1);
+	await switchPrograms(sessions, ["claude-code"], ask, ["a", "b"], store);
+	expect(writes()).toBe(1);
+	const idle = { programs: async () => ({ currentProgram: "claude-code", programs: [] }), configure: async () => {} } as unknown as Tend["sessions"];
+	await switchPrograms(idle, ["claude-code"], ask, ["c"], store);
+	expect(writes()).toBe(1);
+});
+
+test("a station another daemon hosts is not reached", async () => {
+	const invoked: string[] = [];
+	const answers = await switchOnOtherStations(reaching({
+		listing: async () => [
+			{ station: "prs", action: "switchProgram", operation: "actions.prs.switchProgram", runsOn: "here" as const },
+			{ station: "far", action: "switchProgram", operation: "actions.far.switchProgram", runsOn: { host: "other-machine" } },
+		],
+		invoke: async (operation) => { invoked.push(operation); return { switched: [], pending: [], skipped: [], failed: [] }; },
+	}), "workers", ASK);
+	expect(invoked).toEqual(["actions.prs.switchProgram"]);
+	expect(answers.map((answer) => answer.station)).toEqual(["prs"]);
 });

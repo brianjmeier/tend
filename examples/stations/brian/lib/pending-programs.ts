@@ -4,10 +4,11 @@ export const SETTLE_REFUSAL = "Wait for the conversation to settle before switch
 
 export type PendingProgram = { program: string; model: string; failure: string | null };
 
+export type PendingEntries = Readonly<Record<string, PendingProgram>>;
+
 export type PendingPrograms = {
-	all(): Promise<Readonly<Record<string, PendingProgram>>>;
-	set(sessionId: string, pending: PendingProgram): Promise<void>;
-	clear(sessionId: string): Promise<void>;
+	all(): Promise<PendingEntries>;
+	change(edit: (all: PendingEntries) => PendingEntries | null): Promise<void>;
 };
 
 const decodePending = (value: unknown): Record<string, PendingProgram> => {
@@ -21,38 +22,35 @@ const decodePending = (value: unknown): Record<string, PendingProgram> => {
 	}));
 };
 
-const withEntry = (all: Readonly<Record<string, PendingProgram>>, sessionId: string, pending: PendingProgram | null): Record<string, PendingProgram> => {
-	const { [sessionId]: _replaced, ...rest } = all;
-	return pending === null ? rest : { ...rest, [sessionId]: pending };
-};
-
 export const memoryPendingPrograms = (): PendingPrograms => {
-	let held: Record<string, PendingProgram> = {};
+	let held: PendingEntries = {};
 	return {
 		all: async () => held,
-		set: async (sessionId, pending) => { held = withEntry(held, sessionId, pending); },
-		clear: async (sessionId) => { held = withEntry(held, sessionId, null); },
+		change: async (edit) => {
+			held = edit(held) ?? held;
+		},
 	};
 };
 
 export const filePendingPrograms = (path: string): PendingPrograms => {
 	let turn: Promise<unknown> = Promise.resolve();
-	const read = async (): Promise<Record<string, PendingProgram>> => {
+	const read = async (): Promise<PendingEntries> => {
 		const loaded = await loadDurableFile(path, { decode: decodePending, missing: () => ({}) });
 		if (!loaded.ok) throw new Error(`The pending programs file could not be read: ${loaded.error}`);
 		return loaded.value;
-	};
-	const change = (pending: (all: Readonly<Record<string, PendingProgram>>) => Record<string, PendingProgram>): Promise<void> => {
-		const next = turn.then(async () => saveDurableFile(path, pending(await read())));
-		turn = next.catch(() => undefined);
-		return next;
 	};
 	return {
 		all: async () => {
 			await turn;
 			return read();
 		},
-		set: (sessionId, pending) => change((all) => withEntry(all, sessionId, pending)),
-		clear: (sessionId) => change((all) => withEntry(all, sessionId, null)),
+		change: (edit) => {
+			const next = turn.then(async () => {
+				const changed = edit(await read());
+				if (changed !== null) await saveDurableFile(path, changed);
+			});
+			turn = next.catch(() => undefined);
+			return next;
+		},
 	};
 };

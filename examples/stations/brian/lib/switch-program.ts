@@ -1,8 +1,8 @@
-import type { Tend } from "tend";
+import type { StationActionListing, Tend } from "tend";
 
 import { messageOf } from "./errors";
 import { isAmongLeads, isLeadRef } from "./lead-ref";
-import { SETTLE_REFUSAL, type PendingPrograms } from "./pending-programs";
+import { SETTLE_REFUSAL, type PendingEntries, type PendingProgram, type PendingPrograms } from "./pending-programs";
 
 export const switchProgramInput = {
 	program: { type: "string", description: "The program id to move the Workers onto, such as claude-code." },
@@ -41,6 +41,18 @@ export const heldWorkersOf = (workers: readonly { sessionId: string | null; stat
 	return workers.flatMap((worker) => (worker.sessionId === null || isGoneState(worker.state) || leads.has(worker.sessionId) ? [] : [worker.sessionId]));
 };
 
+export const idleWorkersOf = (workers: readonly { sessionId: string | null; state: string }[], sessions: readonly Wearing[]): string[] =>
+	heldWorkersOf(workers.filter((worker) => worker.state !== "running"), sessions);
+
+export const stationLeadOf = (sessions: readonly Wearing[], leadRef: string): string | null =>
+	sessions.find((session) => (session.refs ?? []).some((ref) => ref.kind === leadRef))?.id ?? null;
+
+const same = (current: PendingProgram | undefined, expected: PendingProgram): boolean =>
+	current !== undefined && current.program === expected.program && current.model === expected.model;
+
+const without = (all: PendingEntries, ids: readonly string[]): PendingEntries =>
+	Object.fromEntries(Object.entries(all).filter(([id]) => !ids.includes(id)));
+
 const configurationOf = (id: string, program: string, model: string) => ({
 	id,
 	setting: "program",
@@ -71,47 +83,59 @@ export const switchPrograms = async (
 	const result: ProgramSwitch = { switched: [], pending: [], skipped: [], failed: [] };
 	for (const id of named) {
 		const outcome = held.includes(id) ? await attempt(sessions, id, input.program, input.model) : { kind: "skipped" as const, reason: "not a Worker here" };
-		if (outcome.kind === "pending") await pending.set(id, { program: input.program, model: input.model, failure: null });
-		if (outcome.kind !== "pending") await pending.clear(id);
 		if (outcome.kind === "switched") result.switched.push(id);
 		if (outcome.kind === "pending") result.pending.push(id);
 		if (outcome.kind === "skipped") result.skipped.push({ id, reason: outcome.reason });
 		if (outcome.kind === "failed") result.failed.push({ id, message: outcome.message });
 	}
-	for (const [id, wanted] of Object.entries(await pending.all())) {
-		if (wanted.failure !== null && held.includes(id) && !named.includes(id)) result.failed.push({ id, message: wanted.failure });
-		if (wanted.failure !== null && held.includes(id) && !named.includes(id)) await pending.clear(id);
-	}
+	const unreported = Object.entries(await pending.all()).flatMap(([id, wanted]) => (wanted.failure !== null && held.includes(id) && !named.includes(id) ? [{ id, message: wanted.failure }] : []));
+	result.failed.push(...unreported);
+	const settled = [...named.filter((id) => !result.pending.includes(id)), ...unreported.map((failure) => failure.id)];
+	const wanted: PendingEntries = Object.fromEntries(result.pending.map((id) => [id, { program: input.program, model: input.model, failure: null }]));
+	await pending.change((all) => {
+		const next = { ...without(all, settled), ...wanted };
+		return JSON.stringify(next) === JSON.stringify(all) ? null : next;
+	});
 	return result;
 };
 
-export const leadOf = (sessions: readonly Wearing[]): string | null => sessions.find(isLead)?.id ?? null;
-
 export type Telling = { tell: ((body: string) => Promise<void>) | null; titleOf: (sessionId: string) => string };
+
+type Edit = { id: string; expected: PendingProgram; next: PendingProgram | null };
+
+const applied = (all: PendingEntries, edits: readonly Edit[]): PendingEntries | null => {
+	const next = edits.reduce<PendingEntries>((acc, edit) => {
+		if (!same(acc[edit.id], edit.expected)) return acc;
+		return edit.next === null ? without(acc, [edit.id]) : { ...acc, [edit.id]: edit.next };
+	}, all);
+	return next === all ? null : next;
+};
 
 export const applyPendingPrograms = async (
 	sessions: Switching,
 	pending: PendingPrograms,
-	held: readonly string[],
+	standing: { held: readonly string[]; idle: readonly string[] },
 	telling: Telling,
 	warn: (line: string) => void,
 ): Promise<void> => {
+	const edits: Edit[] = [];
 	for (const [id, wanted] of Object.entries(await pending.all())) {
-		const standing = held.includes(id);
-		const outcome = standing && wanted.failure === null ? await attempt(sessions, id, wanted.program, wanted.model) : null;
+		const held = standing.held.includes(id);
+		const outcome = standing.idle.includes(id) && wanted.failure === null ? await attempt(sessions, id, wanted.program, wanted.model) : null;
 		const failure = outcome?.kind === "failed" ? outcome.message : wanted.failure;
-		if (!standing || outcome?.kind === "switched" || outcome?.kind === "skipped") await pending.clear(id);
 		if (outcome?.kind === "failed") warn(`The pending switch of ${id} to ${wanted.program} failed: ${outcome.message}`);
-		if (standing && failure !== null) {
-			const told = telling.tell === null ? false : await telling.tell(`${telling.titleOf(id)} could not move to ${wanted.program}: ${failure}`).then(() => true, () => false);
-			if (told) await pending.clear(id);
-			if (!told) await pending.set(id, { ...wanted, failure });
-		}
+		const told = held && failure !== null && telling.tell !== null
+			? await telling.tell(`${telling.titleOf(id)} could not move to ${wanted.program}: ${failure}`).then(() => true, () => false)
+			: false;
+		const done = !held || told || outcome?.kind === "switched" || outcome?.kind === "skipped";
+		if (done) edits.push({ id, expected: wanted, next: null });
+		if (!done && failure !== wanted.failure) edits.push({ id, expected: wanted, next: { ...wanted, failure } });
 	}
+	if (edits.length > 0) await pending.change((all) => applied(all, edits));
 };
 
 export type Reach = {
-	listing: () => Promise<readonly { station: string; action: string; operation: string }[]>;
+	listing: () => Promise<readonly Pick<StationActionListing, "station" | "action" | "operation" | "runsOn">[]>;
 	grant: (operations: readonly string[]) => Promise<void>;
 	invoke: (operation: string, input: SwitchProgramInput) => Promise<unknown>;
 };
@@ -125,7 +149,7 @@ const refusedBy = (station: string, error: unknown): StationSwitch => ({
 });
 
 export const switchOnOtherStations = async (reach: Reach, own: string, input: SwitchProgramInput): Promise<StationSwitch[]> => {
-	const offering = (await reach.listing()).filter((listed) => listed.action === SWITCH_PROGRAM && listed.station !== own);
+	const offering = (await reach.listing()).filter((listed) => listed.action === SWITCH_PROGRAM && listed.station !== own && listed.runsOn === "here");
 	const granted = await reach.grant(offering.map((listed) => listed.operation)).then(() => null, (error: unknown) => error);
 	const answers: StationSwitch[] = [];
 	for (const listed of offering) {

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { quietly } from "./errors";
+import { messageOf } from "./errors";
 import { filePendingPrograms } from "./pending-programs";
 import { defineStation, type StationConfig, type StationProps, type Tend } from "tend";
 
@@ -46,15 +46,18 @@ export type ProfileWorkers = {
 export const defineWorkerStation = <Region, Card>(
 	delegation: WorkerDelegation,
 	config: StationConfig<Region, Card>,
-): StationConfig<Region, Card> => defineStation({
-	...config,
-	actions: { switchProgram: delegation.switchProgram<Region, Card>(), ...config.actions },
-	...(config.loop === undefined ? {} : { loop: { ...config.loop, run: async (tend: Tend<Region, Card>, ctx: StationProps) => {
-		await quietly(delegation.applyPending(tend, ctx));
-		await config.loop!.run(tend, ctx);
-	} } }),
-	sessionCapabilities: config.sessionCapabilities ?? { forSession: delegation.capabilitiesFor },
-});
+): StationConfig<Region, Card> => {
+	const { loop } = config;
+	return defineStation({
+		...config,
+		actions: { switchProgram: delegation.switchProgram<Region, Card>(), ...config.actions },
+		...(loop === undefined ? {} : { loop: { ...loop, run: async (tend: Tend<Region, Card>, ctx: StationProps) => {
+			await delegation.applyPending(tend, ctx).catch((error: unknown) => console.warn(`[${config.id}] pending program switches could not be applied: ${messageOf(error)}`));
+			await loop.run(tend, ctx);
+		} } }),
+		sessionCapabilities: config.sessionCapabilities ?? { forSession: delegation.capabilitiesFor },
+	});
+};
 
 export type ProfileWorkersOptions = {
 	namespace: Parameters<WorkflowProfile["state"]["stationId"]>[0];

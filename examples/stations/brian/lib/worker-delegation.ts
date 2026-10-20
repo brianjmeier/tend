@@ -3,7 +3,7 @@ import type { ConversationNamer } from "./conversation-naming";
 import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
 import { messageOf, quietly } from "./errors";
 import type { PendingPrograms } from "./pending-programs";
-import { applyPendingPrograms, heldWorkersOf, leadOf, switchProgramInput, switchPrograms, type SwitchProgramInput, type Telling } from "./switch-program";
+import { applyPendingPrograms, heldWorkersOf, idleWorkersOf, stationLeadOf, switchProgramInput, switchPrograms, type SwitchProgramInput, type Telling } from "./switch-program";
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
@@ -230,14 +230,17 @@ export const createWorkerDelegation = ({
 	});
 
 	const tellingOf = <Region, Card>(tend: Tend<Region, Card>, ctx: StationProps): Telling => {
-		const lead = leadOf(ctx.sessions);
+		const lead = stationLeadOf(ctx.sessions, `${ownerStationId}-lead`);
 		return {
 			tell: lead === null ? null : (body) => tend.sessions.send({ id: lead, body, delivery: "steer", when: "now", tags: ["program-switch"], requestId: `program-switch-${Date.parse(now())}-${createSlot()}` }).then(() => undefined),
 			titleOf: (sessionId) => ctx.sessions.find((session) => session.id === sessionId)?.displayName ?? sessionId,
 		};
 	};
 	const applyPending = async <Region, Card>(tend: Tend<Region, Card>, ctx: StationProps): Promise<void> =>
-		applyPendingPrograms(tend.sessions, pending, heldWorkersOf((await standingProjection(ctx)).workers, ctx.sessions), tellingOf(tend, ctx), warn);
+		{
+		const { workers } = await standingProjection(ctx);
+		return applyPendingPrograms(tend.sessions, pending, { held: heldWorkersOf(workers, ctx.sessions), idle: idleWorkersOf(workers, ctx.sessions) }, tellingOf(tend, ctx), warn);
+	};
 
 	return {
 		delegate: launches.delegate,

@@ -757,7 +757,7 @@ test("the Lead Worker organizes without a name in Brian's message: it renames a 
 
 const OTHERS = ["prs", "backlog", "retrospective", "upkeep"]
 
-const listed = (station: string, action: string) => ({ station, stationTitle: station, action, operation: `actions.${station}.${action}`, description: "", access: "user", delegable: true })
+const listed = (station: string, action: string) => ({ station, stationTitle: station, action, operation: `actions.${station}.${action}`, description: "", access: "user", delegable: true, runsOn: "here" })
 
 const switching = (f: Awaited<ReturnType<typeof fixture>>, onProgram: Map<string, string>, refused: readonly string[] = []) => {
   const configured: { id: string; setting: string; value: string | null; targetModel?: { value: string } }[] = []
