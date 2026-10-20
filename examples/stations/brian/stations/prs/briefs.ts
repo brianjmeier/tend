@@ -5,7 +5,10 @@ import { isRebaseRefused } from "./obligations"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, type Said } from "./lib/lanes/lane"
 import { clip } from "./lib/text"
+import { earlierRoundWords, needsChangesLine, reviseOrAsk, type LoopNouns } from "./lib/revision-loop"
 import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Report, type Review } from "./memory"
+
+const SELF_REVIEW_NOUNS: LoopNouns = { subject: "PR", review: "self-review" }
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
@@ -196,11 +199,11 @@ const standingOf = (pr: PullRequest, me: string) => {
   return `a draft of @${me}'s, shown to the world only when your review lands it`
 }
 
-const earlierRound = (earlier: Review, head: string) => lines([
+const earlierRound = (earlier: Review, head: string) => earlierRoundWords(
   `The last self-review, at head ${short(earlier.head)}, asked for these changes; check each one at this head:`,
-  ...earlier.findings.map((finding) => `- ${finding}`),
-  earlier.workerReply !== undefined && earlier.head === head && `Since that review, with the head unchanged: ${earlier.workerReply.text}`,
-])
+  earlier.findings,
+  earlier.workerReply !== undefined && earlier.head === head ? `Since that review, with the head unchanged: ${earlier.workerReply.text}` : null,
+)
 
 export const selfReviewBrief = (pr: PullRequest, me: string, earlier: Review | null) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — ${standingOf(pr, me)}.`,
@@ -217,11 +220,11 @@ export const reviseBrief = (pr: PullRequest, review: Review) => lines([
   `Self-review of PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(review.head)} asked for changes. This is the PR you built; work in its checkout and start with \`git status\`.`,
   reviewForAuthor(pr, review),
   "Treat every finding as a hypothesis; address the ones that hold, test and typecheck the touched scope, commit only this PR's branch and push without force. If you disagree with a finding, finish with your reasons instead of a change.",
-  "If addressing the findings would change the scope or design of the solution drastically, do not do it: ask the person one concrete question with the choices, and wait for the answer.",
+  reviseOrAsk("ask the person one concrete question with the choices, and wait for the answer"),
 ])
 
 export const reviewForAuthor = (pr: PullRequest, report: Review): string => lines([
-  report.land ? `Self-review of PR #${pr.gh.number} at head ${short(report.head)} landed — ${pr.gh.isDraft && isStacked(pr.gh) ? "it stays a draft until its stack is rebased onto main" : "the PR is ready for review with auto-merge on"}:` : `Self-review of PR #${pr.gh.number} at head ${short(report.head)} needs changes:`,
+  report.land ? `Self-review of PR #${pr.gh.number} at head ${short(report.head)} landed — ${pr.gh.isDraft && isStacked(pr.gh) ? "it stays a draft until its stack is rebased onto main" : "the PR is ready for review with auto-merge on"}:` : needsChangesLine(SELF_REVIEW_NOUNS, `#${pr.gh.number} at head ${short(report.head)}`),
   report.summary === "" ? false : report.summary,
   report.simplification === undefined ? false : `Simplification: ${report.simplification}`,
   ...report.findings.map((finding) => `- ${finding}`),
