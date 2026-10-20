@@ -1,7 +1,7 @@
 
 import { dirname, join } from "node:path"
 
-import { defineStation, isRefOutOfReach, isRunningNeedsSteer, isSessionNotFound, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
+import { isRefOutOfReach, isRunningNeedsSteer, isSessionNotFound, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
@@ -28,7 +28,7 @@ import { findOrCreateSession, isOnBoard } from "./lib/find-or-create-session"
 import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
-import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
+import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { PROJECT_REF_KIND, projectIndexOf, projectLeadAmongPeers, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
 import { BY_TICKET_REF, stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp"
 import { amongLeads } from "./lib/among-leads"
@@ -539,7 +539,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }),
   })
 
-  return defineStation<BacklogDraw, WorkerCard>({
+  return defineWorkerStation<BacklogDraw, WorkerCard>(delegation, {
     id: stationId,
     title: "Backlog",
     icon: "list",

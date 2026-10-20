@@ -635,4 +635,4 @@ only: it never changes the Worker's HEAD, branch, index, or files. Fetch and
 warm failures reach the station's diagnostics. Shared workspaces do not
 maintain a second spare pool. The PR station disables spare cloning entirely.
 
-`switchProgram` moves Workers onto another offered program (`{program, model, sessions}`, `["all"]` for every Worker not archived and not already there), one session at a time through `sessions.configure`, and answers what switched, was skipped, or failed; the Lead Worker holds it.
+`switchProgram` moves Workers onto another offered program (`{program, model, sessions}`, `["all"]` for every Worker on every station not archived and not already there), one session at a time through `sessions.configure`; every Worker station serves the same action over its own roster, and Workers' `["all"]` reaches the others as the Lead Worker, answering per station what switched, was skipped, or failed. Lead sessions are never moved.

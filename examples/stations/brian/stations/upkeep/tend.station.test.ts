@@ -171,7 +171,7 @@ test("Upkeep stands on this Mac; Brian's presses are his, the uplifter's words a
   const f = fixture()
   expect(f.station.machine.transport).toBe("local")
   expect(Object.fromEntries(Object.entries(f.station.actions ?? {}).map(([name, action]) => [name, [action.access ?? "station", action.delegable === true]]))).toEqual({
-    report: ["user", true], writeSpec: ["station", false], notTend: ["station", false], goAhead: ["user", false], dismiss: ["user", false],
+    switchProgram: ["user", true], report: ["user", true], writeSpec: ["station", false], notTend: ["station", false], goAhead: ["user", false], dismiss: ["user", false],
     landed: ["station", false], installed: ["user", false], uplifters: ["user", true], watcherModel: ["user", true], fix: ["user", false], landFix: ["station", false],
     cannotFix: ["station", false], letGo: ["user", true], watch: ["user", true],
   })

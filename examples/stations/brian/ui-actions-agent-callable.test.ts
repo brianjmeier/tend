@@ -173,6 +173,7 @@ const LEADS = {
 	prs: { ref: "prs-lead", exempt: {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",
 		models: "a PR worker's own model catalogue, not a press", wait: "a sub-Worker's rest read, not a press",
+		switchProgram: "the Workers lead moves every station's Workers in one call and reaches this one through its own grant",
 	} as Reasons },
 	workers: { ref: "workers-lead", exempt: {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",

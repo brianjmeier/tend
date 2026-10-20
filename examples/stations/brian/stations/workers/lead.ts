@@ -1,5 +1,6 @@
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
 import type { WorkerSummary } from "./lib/worker-projection";
+import { SWITCH_PROGRAM_OPERATIONS } from "./lib/switch-program";
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { attentionOf, type WorkerRow } from "./view-model-rows";
 
@@ -82,7 +83,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 });
 
-export const workersLead = (station: string, watch: LeadWatchConfig) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), watch });
+export const workersLead = (station: string, watch: LeadWatchConfig) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE, ...SWITCH_PROGRAM_OPERATIONS], skill: leadSkill(station), watch });
 
 /** What the Lead Worker may watch on a Worker, by its session id, slot or callsign. */
 export const WORKER_FACTS = {

@@ -88,7 +88,7 @@ import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
 import { GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead } from "./lead";
 import type { Subject } from "./lib/lead";
-import { switchProgramInput, switchPrograms } from "./switch-program";
+import { ALL_WORKERS, OTHER_PROGRAM_STATIONS, switchOnOtherStations, switchProgramInput, switchPrograms } from "./lib/switch-program";
 import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
@@ -989,13 +989,18 @@ export const createWorkersStation = (
 				},
 			},
 			switchProgram: {
-				description: "Move Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. Name the session ids, or [\"all\"] for every Worker that is not archived and not already there. Answers which switched, which were skipped and why, and which failed, so one refusal never stops the rest.",
+				title: "Move Workers to another program",
+				description: "Move Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. Name the session ids, or [\"all\"] for every Worker on every station that is not archived and not already there. Answers per station which switched, which were skipped and why, and which failed, so one refusal never stops the rest. Lead sessions are never moved.",
 				input: switchProgramInput,
 				access: "user",
 				delegable: true,
 				run: async (tend: Handle, input: InferActionInput<typeof switchProgramInput>, ctx: ActionProps) => {
 					const held = (await projectionNow(ctx)).workers.flatMap((worker) => worker.sessionId === null || GONE_STATES.includes(worker.state) || isLeadSession(ctx, worker.sessionId) ? [] : [worker.sessionId]);
-					return switchPrograms(tend.sessions, admissionPolicyOf(profile, machine).offeredPrograms, input, held);
+					const here = await switchPrograms(tend.sessions, admissionPolicyOf(profile, machine).offeredPrograms, input, held);
+					const everywhere = input.sessions.length === 1 && input.sessions[0] === ALL_WORKERS;
+					const leadId = ctx.sessions.find((session) => lead.isLead(session))?.id ?? null;
+					const elsewhere = everywhere ? await switchOnOtherStations(tend, leadId, input, OTHER_PROGRAM_STATIONS.map((name) => profile.state.stationId(name))) : [];
+					return { stations: [{ station: id, ...here }, ...elsewhere] };
 				},
 			},
 			readWorkerBoards: {

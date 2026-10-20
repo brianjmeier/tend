@@ -1,5 +1,9 @@
 import type { Tend } from "tend";
 
+export const OTHER_PROGRAM_STATIONS = ["prs", "backlog", "retrospective", "upkeep"] as const;
+
+export const SWITCH_PROGRAM_OPERATIONS = OTHER_PROGRAM_STATIONS.map((station) => `actions.${station}.switchProgram`);
+
 export const switchProgramInput = {
 	program: { type: "string", description: "The program id to move the Workers onto, such as claude-code." },
 	model: { type: "string", description: "The exact model value the program should run; an empty string keeps the program's own model." },
@@ -16,7 +20,7 @@ type Switching = Pick<Tend["sessions"], "configure" | "programs">;
 
 type Switched = { kind: "switched" } | { kind: "skipped"; reason: string } | { kind: "failed"; message: string };
 
-const ALL = "all";
+export const ALL_WORKERS = "all";
 
 const configurationOf = (id: string, program: string, model: string) => ({
 	id,
@@ -42,7 +46,7 @@ export const switchPrograms = async (
 	held: readonly string[],
 ): Promise<ProgramSwitch> => {
 	if (!offered.includes(input.program)) throw new Error(`Workers does not offer the program "${input.program}". Choose one of: ${offered.join(", ")}.`);
-	const everyone = input.sessions.length === 1 && input.sessions[0] === ALL;
+	const everyone = input.sessions.length === 1 && input.sessions[0] === ALL_WORKERS;
 	const named = everyone ? held : input.sessions;
 	const result: ProgramSwitch = { switched: [], skipped: [], failed: [] };
 	for (const id of named) {
@@ -52,4 +56,34 @@ export const switchPrograms = async (
 		if (outcome.kind === "failed") result.failed.push({ id, message: outcome.message });
 	}
 	return result;
+};
+
+export type StationSwitch = { station: string } & ProgramSwitch;
+
+type Reaching = Pick<Tend["actions"], "invoke">;
+
+const refusedBy = (station: string, error: unknown): StationSwitch => ({
+	station,
+	switched: [],
+	skipped: [],
+	failed: [{ id: station, message: error instanceof Error ? error.message : String(error) }],
+});
+
+export const switchOnOtherStations = async (
+	tend: { actions: Reaching },
+	lead: string | null,
+	input: { program: string; model: string; sessions: string[] },
+	stations: readonly string[],
+): Promise<StationSwitch[]> => {
+	const answers: StationSwitch[] = [];
+	for (const station of stations) {
+		try {
+			if (lead === null) throw new Error("No Lead Worker stands to reach this station: open it first.");
+			const answer = await tend.actions.invoke({ as: lead, operation: `actions.${station}.switchProgram`, input });
+			answers.push({ station, ...(answer as ProgramSwitch) });
+		} catch (error) {
+			answers.push(refusedBy(station, error));
+		}
+	}
+	return answers;
 };
