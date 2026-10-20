@@ -5,7 +5,7 @@ import { defineStation, isRefOutOfReach, isRunningNeedsSteer, isSessionNotFound,
 
 import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
-import { ticketAdapter } from "./asks"
+import { slackAdapter, ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
 import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, isSpecConversation, wearingTicket, withConversations, type ConversationTicket, type Seed } from "./conversation"
 import { backlogDrawOf } from "./draw"
@@ -489,7 +489,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
     record: asks,
     newId: profile.execution.newId,
-    adapters: { ticket: ticketAdapter((id, text) => store.io.tickets.comment(id, text)) },
+    adapters: {
+      ticket: ticketAdapter((id, text) => store.io.tickets.comment(id, text)),
+      slack: slackAdapter((id, text) => store.io.tickets.comment(id, text)),
+    },
     otherwise: async (tend, input) => {
       await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) })
       return {}

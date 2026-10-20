@@ -7,22 +7,22 @@ import { ASK_KINDS, OPTIONS_AT_MOST, OPTION_CHARS, QUESTION_CHARS, answerText, c
 import type { AsksRecord } from "./asks-record";
 import { isRecord, opt } from "./decode";
 import { messageOf } from "./errors";
+import { slackThreadOf } from "./slack-link";
 
-export type AskAdapter = { deliver: (ask: Ask, words: { asker: string }) => Promise<Party | void> };
+export type AskAdapter = { deliver: (ask: Ask, words: { asker: string; link: string | null }) => Promise<Party | void> };
 
-export type AskAdapters = Partial<Record<"ticket", AskAdapter>>;
+export type AskAdapters = Partial<Record<"ticket" | "slack", AskAdapter>>;
 
 export type Mail = { send: (input: { id: string; body: string; delivery: "queue"; when: "now"; tags: string[]; requestId: string; advanceInputRevision?: true }) => Promise<unknown> };
 
 export const askInput = {
 	to: {
 		type: "object",
-		description: 'Whom you ask: {kind: "you"} for the person (answered on your row, delivered to you as mail); {kind: "ticket", id} to post the question on a ticket and hear its next comment; {kind: "slack", channel, thread} to record a question you already posted in a thread through your own Slack tool.',
+		description: 'Whom you ask: {kind: "you"} for the person (answered on your row, delivered to you as mail); {kind: "ticket", id} to post the question on a ticket and hear its next comment; {kind: "slack", link} to record a question you already posted in Slack through your own tool, naming its message link.',
 		properties: {
 			kind: { type: "string", enum: ["you", "ticket", "slack"] },
 			id: { type: "string", optional: true, description: "The ticket's id, for a ticket." },
-			channel: { type: "string", optional: true, description: "The Slack channel you posted in." },
-			thread: { type: "string", optional: true, description: "The thread's timestamp, so you can watch it." },
+			link: { type: "string", optional: true, description: "The link to the Slack message you posted, for slack." },
 		},
 	},
 	question: { type: "string", description: "The question, in your own words, one paragraph at most." },
@@ -154,30 +154,34 @@ export const settleAndDeliver = async (
 
 type Delivered = { words: string; to: Party };
 
-type World = { adapters: AskAdapters; asker: string; station: string };
+type World = { adapters: AskAdapters; asker: string; station: string; link: string | null };
+
+const SLACK_RECORDED = "Recorded with the thread you posted. Add a monitor that watches the thread and mails you its reply; the person can also paste the reply on your row.";
 
 const DELIVERY = ofParty<(ask: Ask, world: World) => Promise<Delivered>>({
 	you: () => async (ask) => ({ to: ask.to, words: "Recorded. The person answers it on your row; the answer reaches you as mail. End your turn and wait for it." }),
 	ticket: (to) => async (ask, world) => {
 		const adapter = world.adapters.ticket;
 		if (adapter === undefined) throw new Error(`${world.station} delivers no ask to a ticket; ask through the station that owns the ticket.`);
-		const delivered = await adapter.deliver(ask, { asker: world.asker });
+		const delivered = await adapter.deliver(ask, { asker: world.asker, link: null });
 		return { to: delivered ?? ask.to, words: `Posted on ${to.id}. The next comment on it answers it and reaches you as mail. End your turn and wait for it.` };
 	},
-	slack: () => async (ask) => ({ to: ask.to, words: "Recorded with the thread you posted. Add a monitor that watches the thread and mails you its reply; the person can also paste the reply on your row." }),
+	slack: () => async (ask, world) => {
+		await world.adapters.slack?.deliver(ask, { asker: world.asker, link: world.link });
+		return { to: ask.to, words: SLACK_RECORDED };
+	},
 	session: (to) => async () => { throw new Error(`Nothing delivers an ask to ${to.kind}.`); },
 });
 
-const recipientOf = (to: AskInput["to"]): Party => {
-	if (to.kind === "you") return { kind: "you" };
-	if (to.kind === "ticket") {
-		if (to.id === undefined) throw new Error("Name the ticket: {kind: \"ticket\", id}.");
-		return decodeParty({ kind: "ticket", id: to.id }, "recipient");
+const recipientOf = (input: AskInput["to"]): { to: Party; link: string | null } => {
+	if (input.kind === "you") return { to: { kind: "you" }, link: null };
+	if (input.kind === "ticket") {
+		if (input.id === undefined) throw new Error("Name the ticket: {kind: \"ticket\", id}.");
+		return { to: decodeParty({ kind: "ticket", id: input.id }, "recipient"), link: null };
 	}
-	if (to.channel === undefined || to.thread === undefined) throw new Error("Name the thread you posted: {kind: \"slack\", channel, thread}.");
-	return decodeParty({ kind: "slack", channel: to.channel, thread: to.thread }, "recipient");
+	if (input.link === undefined) throw new Error("Name the message you posted: {kind: \"slack\", link}.");
+	return { to: decodeParty({ kind: "slack", ...slackThreadOf(input.link) }, "recipient"), link: input.link };
 };
-
 const optionsOf = (kind: Ask["kind"], options: readonly string[] | undefined): readonly string[] => {
 	if (kind !== "select") return [];
 	if (options === undefined || options.length < 2) throw new Error("A select needs at least two options.");
@@ -258,7 +262,7 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, aud
 		run: async (_tend, input: AskInput, ctx) => {
 			const asker = askerOf(callerOf(ctx.caller), ctx.sessions);
 			const kind = input.kind ?? "text";
-			const to = recipientOf(input.to);
+			const { to, link } = recipientOf(input.to);
 			const draft: Ask = {
 				id: `ask:${newId()}`,
 				from: asker.from,
@@ -270,7 +274,7 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, aud
 				askedAt: now(),
 				answer: null,
 			};
-			const delivered = await DELIVERY(to)(draft, { adapters, asker: asker.name, station: ctx.title });
+			const delivered = await DELIVERY(to)(draft, { adapters, asker: asker.name, station: ctx.title, link });
 			const opened = record.open({ ...draft, to: delivered.to });
 			return { id: opened.id, to: opened.to, words: delivered.words };
 		},

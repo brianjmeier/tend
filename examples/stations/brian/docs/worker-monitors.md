@@ -147,7 +147,7 @@ only when it changed since the last tick.
 
 ## Slack conversations (watchSlack)
 
-`watchSlack { name, channel, thread?, everyMinutes?, label? }` writes the
+`watchSlack { name, link, everyMinutes?, label? }` writes the
 monitor for the commonest human wait — a person's reply in Slack — so a Worker
 on any program gets it without authoring a check
 (`stations/workers/monitors/slack-watch.ts`). It goes through `addMonitor`

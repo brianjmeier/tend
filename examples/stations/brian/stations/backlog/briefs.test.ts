@@ -44,7 +44,7 @@ describe("the spec brief", () => {
     expect(brief).toContain('to: {kind: "ticket", id: "THE-1"}')
     expect(brief).toContain("#product")
     expect(brief).toContain("asks a person's permission")
-    expect(brief).toContain('to: {kind: "slack", channel: "#product", thread}')
+    expect(brief).toContain('to: {kind: "slack", link}')
     expect(brief).toContain("report `failed` with the reason rather than skipping the thread")
     expect(brief).toContain("Never write code")
     expect(brief).toContain("kind `spec` with `body`, `land` and `why`")

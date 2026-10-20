@@ -275,10 +275,10 @@ describe("the verbs", () => {
 
 	test("a Slack ask is recorded after the worker posted, with the thread to watch, and tells the worker to watch it; a select needs its options", async () => {
 		const w = world();
-		const asked = await w.askAs(builder, { to: { kind: "slack", channel: "#product", thread: "1726400000.000100" }, question: "Which export format do you want?" });
+		const asked = await w.askAs(builder, { to: { kind: "slack", link: "https://acme.slack.com/archives/C0123456789/p1726400000000100" }, question: "Which export format do you want?" });
 		expect(asked.words).toContain("monitor");
-		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asked #product", needsYou: false });
-		await expect(w.askAs(builder, { to: { kind: "slack", channel: "#product" }, question: "?" })).rejects.toThrow("Name the thread");
+		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asked #C0123456789", needsYou: false });
+		await expect(w.askAs(builder, { to: { kind: "slack" }, question: "?" })).rejects.toThrow("Name the message");
 		await expect(w.askAs(builder, { to: { kind: "you" }, question: "?", kind: "select", options: ["Only one"] })).rejects.toThrow("at least two options");
 		await expect(w.askAs(builder, { to: { kind: "you" }, question: "   " })).rejects.toThrow("between 1 and");
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "CSV, they said." } });

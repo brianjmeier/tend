@@ -25,7 +25,7 @@ layout is ambiguous"), and this lib rides `decode`, `durable-file`,
 `Ask = {id, from, about, to, question, kind, options, askedAt, answer}`.
 
 - `from` and `to` are the same `Party` — `{kind: "you"}`, `{kind: "session",
-  id}`, `{kind: "ticket", id, comment?}`, `{kind: "slack", channel, thread}`.
+  id}`, `{kind: "ticket", id, comment?}`, `{kind: "slack", link}`.
   In this lane `to` takes you, a ticket or a Slack thread; a session recipient
   is the messaging lane's (L7), and adding it changes no other field. Only a
   session or you asks.

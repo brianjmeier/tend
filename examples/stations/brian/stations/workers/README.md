@@ -491,7 +491,7 @@ each one on the asking session's row with the row's Reply.
 An ask on a ticket is the backlog station's (`actions.backlog.ask`): Workers
 delivers to no ticket and says so. A Slack question is posted by the Worker
 through its own Slack tool first, behind the permission, then recorded with
-`{kind: "slack", channel, thread}`; the Worker's own monitor watches the
+`{kind: "slack", link}`; the Worker's own monitor watches the
 thread, and the person's paste on the row (`Asked #product`, no dot) is the
 fallback.
 

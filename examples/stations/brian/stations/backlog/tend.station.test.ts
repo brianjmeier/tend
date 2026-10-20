@@ -489,6 +489,17 @@ test("a session's ask on a ticket goes onto it as a comment in the session's nam
   expect(f.lastDraw().rows[0]).toMatchObject({ wait: null })
 })
 
+test("a session's Slack ask names the message link: the station records the parsed thread and comments the link onto the ticket once", async () => {
+  const f = await fixture()
+  await f.loop()
+  const link = "https://acme.slack.com/archives/C0123456789/p1700000000123456"
+  const asked = (await f.invoke("ask", { to: { kind: "slack", link }, question: "Which export format?", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))) as { id: string; to: unknown }
+  expect(asked.to).toEqual({ kind: "slack", channel: "C0123456789", thread: "1700000000.123456" })
+  expect(f.happened).toEqual([{ kind: "commented", ticket: "THE-1", body: `Asked in Slack: ${link}` }])
+  await expect(f.invoke("ask", { to: { kind: "slack", link: "https://acme.slack.com/archives/C0123456789" }, question: "Which export format?", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))).rejects.toThrow("Pass the message link")
+  expect(f.happened).toHaveLength(1)
+})
+
 test("a session's ask to Brian stands on the ticket's row as Asks you, with the row's answer; his answer settles it and reaches the session as mail", async () => {
   const f = await fixture()
   await f.loop()

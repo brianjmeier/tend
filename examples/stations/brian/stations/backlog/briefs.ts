@@ -15,7 +15,7 @@ const asking = (settings: Settings, subject: Subject) => lines([
   `Ask, don't assume — \`actions.backlog.ask\` with \`${aboutOf(subject)}\` on every ask, then end your turn; the answer reaches you as mail:`,
   "- `to: {kind: \"you\"}` when only a person can decide.",
   `- \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` to ask the reporter on the ticket; the next comment answers.`,
-  `- The product channel, ${channelOf(settings)}, for a product question: post the thread through your own Slack tool first — every post asks a person's permission on your own dialog; accept the dialog and never work around it — then record it with \`to: {kind: "slack", channel: "${channelOf(settings)}", thread}\` and \`actions.backlog.comment\` the thread's link onto the ticket. If the Slack tool refuses or the post fails, report \`failed\` with the reason rather than skipping the thread.`,
+  `- The product channel, ${channelOf(settings)}, for a product question: post the thread through your own Slack tool first — every post asks a person's permission on your own dialog; accept the dialog and never work around it — then record it with \`to: {kind: "slack", link}\`, the link to your message. If the Slack tool refuses or the post fails, report \`failed\` with the reason rather than skipping the thread.`,
 ])
 
 const SPEC_LANDING = "Landing here is the spec being commented on the ticket as you filed it: file `spec` with `land: true`. Holding is filing `spec` with `land: false`: the spec waits as a draft for a person to read and post."

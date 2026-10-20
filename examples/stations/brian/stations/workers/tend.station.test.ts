@@ -140,6 +140,11 @@ test("a new folder keeps the profile's identity after a station reload", async (
   expect(await reloaded.actions!.folders!.run(f.tend, {} as never, ctx)).toMatchObject({ folders: [{ id: "folder-owned-id", label: "Fixes" }] })
 })
 
+test("watchSlack refuses a link that is not a Slack message link, in plain words", async () => {
+  const f = await fixture()
+  await expect(f.invoke("watchSlack", { name: "bad-link", link: "https://acme.slack.com/archives/C0123456789" }, agentCaller(f.isolated.id))).rejects.toThrow("Pass the message link")
+})
+
 test("a monitor's returned identity names the persisted monitor", async () => {
   const base = work()
   const profile: WorkflowProfile = { ...base, execution: { ...base.execution, newId: () => "monitor-owned-id" } }

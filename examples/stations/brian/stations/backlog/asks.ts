@@ -21,6 +21,13 @@ export const ticketAdapter = (post: (id: string, text: string) => Promise<string
   },
 })
 
+export const slackAdapter = (post: (id: string, text: string) => Promise<string | void>): AskAdapter => ({
+  deliver: async (ask, words) => {
+    if (ask.about?.kind !== "ticket" || words.link === null) return
+    await post(ask.about.id, `Asked in Slack: ${words.link}`)
+  },
+})
+
 const isAfter = (comment: TicketComment, ask: Ask): boolean => comment.at > ask.askedAt
 const isNotTheQuestion = (comment: TicketComment, ask: Ask): boolean => ask.to.kind !== "ticket" || ask.to.comment !== comment.id
 

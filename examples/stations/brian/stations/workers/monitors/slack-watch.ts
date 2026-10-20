@@ -3,6 +3,9 @@
 // login from where Pi keeps it and sends it only to slack.com; the token
 // never enters the monitor's source, summary, data or log.
 
+import { opt } from "../lib/decode";
+import { slackThreadOf } from "../lib/slack-link";
+
 export type SlackWatch = {
 	/** Channel id, e.g. C0123456789. */
 	channel: string;
@@ -35,6 +38,9 @@ export const slackWatchOf = (input: { channel: string; thread?: string; everyMin
 	const label = (input.label ?? `Slack ${input.channel}`).replace(/\s+/g, " ").trim().slice(0, 80);
 	return { channel: input.channel, ...(input.thread === undefined ? {} : { thread: input.thread }), everyMinutes, label };
 };
+
+export const slackWatchOfLink = (input: { link: string; everyMinutes?: number; label?: string }): SlackWatch =>
+	slackWatchOf({ ...slackThreadOf(input.link), ...opt("everyMinutes", input.everyMinutes), ...opt("label", input.label) });
 
 // The check, as monitor source. `W` is the watch; everything else is the
 // monitor api. Between reads it repeats the last read as ok, so one change

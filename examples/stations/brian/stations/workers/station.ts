@@ -47,7 +47,7 @@ import { quietly } from "./lib/errors";
 
 import { recoverGitHubRequests } from "./lib/github-requests";
 import { createMonitorActions } from "./monitors/monitor-actions";
-import { slackWatchDescription, slackWatchOf, slackWatchSource } from "./monitors/slack-watch";
+import { slackWatchDescription, slackWatchOfLink, slackWatchSource } from "./monitors/slack-watch";
 import { monitorsChip, type MonitorFacts } from "./monitors/monitor-facts";
 import { createMonitorRunner } from "./monitors/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
@@ -918,7 +918,7 @@ export const createWorkersStation = (
 				access: "station",
 				input: watchSlackInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof watchSlackInput>, ctx: ActionProps) => {
-					const watch = slackWatchOf(input);
+					const watch = slackWatchOfLink(input);
 					return monitorActions.add(tend, {
 						name: input.name,
 						description: slackWatchDescription(watch),

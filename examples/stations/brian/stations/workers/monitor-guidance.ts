@@ -25,10 +25,8 @@ monitor and mails you the reason; a successful one mails nothing.
 
 You asked someone something in Slack and your next step depends on the
 answer. Call the Workers \`watchSlack\` action instead of writing a monitor.
-Give it the conversation from the message link:
-\`…/archives/C0123456789/p1700000000123456\` is channel \`C0123456789\` and
-thread \`1700000000.123456\` (a dot six digits from the end). If you posted
-the message yourself, the send result already gives you both.
+Post in Slack with your own tool, then pass the message link as \`link\`;
+Workers works out the conversation from it.
 
 It reads the thread and every channel message after it, because people
 answer in either place, every 15 minutes unless you pass \`everyMinutes\`.
