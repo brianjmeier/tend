@@ -67,7 +67,7 @@ const standing = async () => {
   const open = () => createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
   const pass = (station: ReturnType<typeof open>) => station.loop!.run(tend, ctx({ kind: "user" }))
   const carried = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("talk-back"))
-  return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy, roster, requests }
+  return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy, roster }
 }
 
 test("a PR worker the PRs lead mailed through a press answers the lead once, when it rests", async () => {
