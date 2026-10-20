@@ -67,7 +67,7 @@ const standing = async () => {
   const open = () => createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
   const pass = (station: ReturnType<typeof open>) => station.loop!.run(tend, ctx({ kind: "user" }))
   const carried = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("talk-back"))
-  return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy }
+  return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy, roster, requests }
 }
 
 test("a PR worker the PRs lead mailed through a press answers the lead once, when it rests", async () => {
@@ -111,4 +111,19 @@ test("mail the PRs lead sent before a restart is still answered when the worker 
   await s.pass(after)
   expect(s.carried()).toHaveLength(1)
   expect(s.carried()[0]!.body).toContain(LAST_WORDS)
+})
+
+test("a PR babysitter whose roster record is gone gets it back on the next pass, standing in its clone and granted the report action", async () => {
+  const s = await standing()
+  const station = s.open()
+  const babysitter = await s.kit.sessions.spawn({ displayName: "worker:w1 · Babysit PR #1", conversation: { keepAlive: false } })
+  const clone = { namespace: "prs-workers", slot: "w1", cwd: "/clones/w1", repository: "a/b", branch: "brian/the-1" }
+  await s.tend.requests.open({ to: "prs", kind: "babysitting", input: { pr: 1, sessionId: babysitter.id, slot: "w1", checkout: clone.cwd, clones: [clone], source: "workers" } })
+  expect((await s.roster.entries()).some((entry) => entry.sessionId === babysitter.id)).toBe(false)
+  await s.pass(station)
+  const record = (await s.roster.entries()).find((entry) => entry.sessionId === babysitter.id)
+  expect(record?.workspace).toEqual({ mode: "inherited", cwd: clone.cwd, repository: clone.repository, branch: clone.branch, clone: { namespace: clone.namespace, slot: clone.slot } })
+  const held = s.ctx({ kind: "user" })
+  const granted = await station.sessionCapabilities!.forSession(held.sessions.find((session) => session.id === babysitter.id)!, held)
+  expect(granted.flatMap((grant) => grant.operations)).toContain("actions.prs.report")
 })
