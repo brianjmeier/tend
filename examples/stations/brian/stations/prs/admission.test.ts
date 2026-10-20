@@ -76,12 +76,16 @@ test("Post on a draft whose head moved to one nobody asks for a review of says s
 })
 
 test("Post on a draft whose head moved while CI is red still starts the reviewer", async () => {
-  const { tend } = await heldReviewer()
-  tend.github(n, { head: "b".repeat(40), ci: "failing" })
+  const { tend, assignment: held } = await heldReviewer()
+  const nextHead = "b".repeat(40)
+  tend.github(n, { head: nextHead, ci: "failing" })
   await tend.refresh()
   const wordsBefore = tend.happened.filter((event) => event.kind === "spoken").length
   await tend.press.post(n)
   expect(tend.happened.filter((event) => event.kind === "spoken")).toHaveLength(wordsBefore + 1)
+  const assigned = tend.explain(n).lanes.review.assigned.find((entry) => entry.id === `review-head:${nextHead}`)
+  expect(assigned?.assignmentIds).toHaveLength(1)
+  expect(assigned?.assignmentIds).not.toContain(held)
   expect(posted(tend)).toEqual([])
 })
 
