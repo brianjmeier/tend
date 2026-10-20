@@ -1616,6 +1616,7 @@ describe("RegionView", () => {
       view.rerender(
         <TendViewProvider runtime={{ station, titleId: "region-title-0", now: 0 }}>
           <RegionView
+            sessionOwner={noSessionOwner}
             station={station}
             client={world.client}
             revision={100 + version}
