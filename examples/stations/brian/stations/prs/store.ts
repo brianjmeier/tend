@@ -811,10 +811,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const verifyInterrupted = async () => {
     const owed = [...core.read().memories.keys()].filter((n) => verifiable(n) !== null)
     if (owed.length > 0) {
-      const facts = await readAllPages().catch(() => null)
+      const facts = await readAllPages().catch((error: unknown) => {
+        console.warn(`[prs] could not read GitHub to check interrupted posts on ${owed.map((n) => `#${n}`).join(", ")}: ${messageOf(error)}`)
+        return null
+      })
       for (const n of facts === null ? [] : owed) {
         const source = facts?.find((entry) => entry.number === n)
-        if (source !== undefined) {
+        if (source === undefined) console.warn(`[prs] #${n} is missing from the GitHub read, so its interrupted post waits.`)
+        else {
           try { await verify(n, source) }
           catch (error) {
             if (uncertainReview(n) !== null) await noteCheckFailed(n, messageOf(error))
