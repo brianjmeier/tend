@@ -108,6 +108,12 @@ of the solution. Everything that makes the flow work stays in the stations.
   reaches the Lead once, the next round skips the Lead, and no brief or report
   carries a routing identity.
 
+**Recipe: a review loop.** A produce-then-review flow with rounds is
+`lib/revision-loop`, not a new lane pair's own counting: count rounds with
+`roundsIn`, read the stage with `stageOf`, say it with `loopHeadline` over your
+nouns, and write the revise brief with `reviseOrAsk`. The producer is handed
+the findings by role; the station keeps the routing.
+
 ## Registries: plates and presses
 
 PRs keeps one registry each in `stations/prs/view-presentation.ts`:

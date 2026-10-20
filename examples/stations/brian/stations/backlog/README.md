@@ -54,7 +54,7 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   why} · done{summary, pr?, why} · ready{summary, branch, why} · nothing ·
   failed · unclear` (a question for Brian goes through `lib/asks`, never a
   report; `done` is a build landed, `ready` one held — the branch pushed,
-  the PR not opened), lanes `spec · start · cleanup`, switches `speccing ·
+  the PR not opened), lanes `spec · spec-review · start · cleanup`, switches `speccing ·
   starting` (`off · on`). `backlog.json` is version 5 and carries the rules
   ledger (`engine`). A file without one was written by an older Tend: it is
   refused, and the board shows the sentence that says to stop its workers in
@@ -114,6 +114,16 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   the lane gives up at that text. Manual Start may
   override a completed ticket. Cleanup remains an identity-only lifecycle
   lane, never an engine obligation.
+- **loop.ts / spec review** — a spec the worker files is not settled at once
+  unless the ticket is simple (`isSimpleTicket`: title and body at most
+  `SIMPLE_TICKET_CHARS`). Otherwise it is kept as a `SpecReview` and the
+  `spec-review` lane (on the Speccing switch) runs a fresh reviewer per round
+  on `lib/revision-loop`; `changes` owe the spec worker a revision with the
+  findings in its brief (a new spec worker when it is gone), three rounds at
+  most, then the spec lands with its open findings under `Open findings`. The
+  brief's escape hatch says to `actions.backlog.ask` when a finding would change
+  scope or design drastically. Rows say `spec review · round k of 3`; the desk
+  lists open findings and each open question with its options.
 - **lanes.ts** — Spec picks any listed, unmuted, unspecced ticket while its
   switch is on, or pressed. Start requires Now, mine, unblocked and specced
   (a press bypasses specced; a press on a Next or Later ticket writes
