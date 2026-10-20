@@ -2,8 +2,7 @@
 import type { ConversationNamer } from "./conversation-naming";
 import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
 import { messageOf, quietly } from "./errors";
-import { isAmongLeads, isLeadRef } from "./lead-ref";
-import { switchProgramInput, switchPrograms } from "./switch-program";
+import { heldWorkersOf, switchProgramInput, switchPrograms, type SwitchProgramInput } from "./switch-program";
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
@@ -18,7 +17,7 @@ import { createWorkerDrafts } from "./worker-drafts";
 import { createWorkerRecovery } from "./worker-recovery";
 import { createWorkerRetirement } from "./worker-retirement";
 import { slotFromDisplayName, type CleanupQueue, type RosterEntry, type WorkerRoster } from "./worker-roster";
-import type { Tend } from "tend";
+import type { ActionProps, ActionSection, Tend } from "tend";
 import type { Seen, WorkerStation, WorkerTend } from "./worker-tend";
 
 
@@ -216,25 +215,19 @@ export const createWorkerDelegation = ({
 	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => discardPending(tend as unknown as WorkerTend, slot) });
 	const retirement = createWorkerRetirement({ roster, now, end, projectionFor, recovery });
 
-	const GONE_WORKER_STATES: readonly string[] = ["archived", "departed", "leaving"];
-	const heldWorkers = async (ctx: WorkerStation): Promise<string[]> => {
-		const leads = new Set(ctx.sessions.filter((session) => isAmongLeads(session.refs ?? []) || (session.refs ?? []).some(isLeadRef)).map((session) => session.id));
-		return (await standingProjection(ctx)).workers.flatMap((worker) => worker.sessionId === null || GONE_WORKER_STATES.includes(worker.state) || leads.has(worker.sessionId) ? [] : [worker.sessionId]);
-	};
-	const switchProgram = {
+	const switchProgram = <Region, Card>(): ActionSection<Region, Card> => ({
 		title: "Move Workers to another program",
-		description: "Move this station's Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. Name the session ids, or [\"all\"] for every Worker here that is not archived and not already there. Answers which switched, which were skipped and why, and which failed, so one refusal never stops the rest.",
+		description: "Move this station's Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. scope all moves every Worker here that is not archived and not already there; scope named moves the sessions in ids. Answers which switched, which were skipped and why, and which failed, so one refusal never stops the rest. Lead sessions are never moved.",
 		input: switchProgramInput,
-		access: "user" as const,
-		delegable: true as const,
-		run: async (tend: unknown, input: { program: string; model: string; sessions: string[] }, ctx: WorkerStation) =>
-			switchPrograms((tend as Tend).sessions, policy.offeredPrograms, input, await heldWorkers(ctx)),
-	};
+		access: "user",
+		delegable: true,
+		run: async (tend: Tend<Region, Card>, input: SwitchProgramInput, ctx: ActionProps) =>
+			switchPrograms(tend.sessions, policy.offeredPrograms, input, heldWorkersOf((await standingProjection(ctx)).workers, ctx.sessions)),
+	});
 
 	return {
 		delegate: launches.delegate,
 		switchProgram,
-		heldWorkers,
 		validateSelection: launches.validateSelection,
 		policySelection: launches.policySelection,
 		adopt: launches.adopt,

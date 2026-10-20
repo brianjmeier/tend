@@ -1,6 +1,5 @@
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
 import type { WorkerSummary } from "./lib/worker-projection";
-import { SWITCH_PROGRAM_OPERATIONS } from "./lib/switch-program";
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { attentionOf, type WorkerRow } from "./view-model-rows";
 
@@ -78,12 +77,12 @@ export const leadSkill = (station: string): LeadSkill => ({
 	rules: [
 		STATION_LEAD_ON_PROJECTS,
 		"Brian names a Worker by its callsign (he may write @callsign), by the ticket it works on (THE-123, or just its number), or by its PR number. When he describes one in other words, find it in the overview, say which callsign you mean and what it is doing, and ask him to confirm.",
-		`Move Workers to another program when the person asks ("move all running workers to Claude Code"): \`actions.${station}.switchProgram\` \`{program, model, sessions}\` with \`sessions: ["all"]\` or session ids and \`model: ""\` for the program's own model; it answers what switched, was skipped, or failed.`,
+		`Move Workers to another program when the person asks ("move all running workers to Claude Code"): \`actions.${station}.switchProgram\` \`{program, model, scope, ids}\` with \`scope: "all"\` (every Worker on every station, \`ids: []\`) or \`scope: "named"\` and session ids on this station, and \`model: ""\` for the program's own model; it answers what switched, was skipped, or failed.`,
 		`Organize when he asks: \`actions.${station}.rename\` \`{workerId, name}\`, and the folder actions \`actions.${station}.folders\`, \`actions.${station}.groupWorkers\`, \`actions.${station}.fileWorkers\`, \`actions.${station}.newFolders\`, \`actions.${station}.renameFolder\`, \`actions.${station}.removeFolder\`, \`actions.${station}.orderFolders\`, \`actions.${station}.sortFolder\`. Use the plural folder actions when changing more than one row or folder. These need no name in his message, but still wait for him to ask; say what you moved.`,
 	],
 });
 
-export const workersLead = (station: string, watch: LeadWatchConfig) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE, ...SWITCH_PROGRAM_OPERATIONS], skill: leadSkill(station), watch });
+export const workersLead = (station: string, watch: LeadWatchConfig) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), watch });
 
 /** What the Lead Worker may watch on a Worker, by its session id, slot or callsign. */
 export const WORKER_FACTS = {

@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { defineStation, type ActionSection, type StationConfig } from "tend";
+import { defineStation, type StationConfig } from "tend";
 
 import { type ManagedCommandRunner } from "./managed-command";
 import {
@@ -45,7 +45,7 @@ export const defineWorkerStation = <Region, Card>(
 	config: StationConfig<Region, Card>,
 ): StationConfig<Region, Card> => defineStation({
 	...config,
-	actions: { switchProgram: delegation.switchProgram as unknown as ActionSection<Region, Card>, ...config.actions },
+	actions: { switchProgram: delegation.switchProgram<Region, Card>(), ...config.actions },
 	sessionCapabilities: config.sessionCapabilities ?? { forSession: delegation.capabilitiesFor },
 });
 

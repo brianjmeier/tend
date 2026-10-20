@@ -88,7 +88,7 @@ import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
 import { GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead } from "./lead";
 import type { Subject } from "./lib/lead";
-import { ALL_WORKERS, OTHER_PROGRAM_STATIONS, switchOnOtherStations, switchProgramInput, switchPrograms } from "./lib/switch-program";
+import { heldWorkersOf, isGoneState, switchOnOtherStations, switchProgramInput, switchPrograms, type Reach } from "./lib/switch-program";
 import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
@@ -287,10 +287,9 @@ export const createWorkersStation = (
 		workerController.enqueue(tend, ctx, await withTicketProject(input), selected);
 	const launchWorker = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput) =>
 		enqueue(tend, ctx, input, await workerController.validateSelection(tend, ctx, { program: input.program, model: input.model, thinkingLevel: input.thinkingLevel }));
-	const GONE_STATES: readonly string[] = ["archived", "departed", "leaving"];
 	const wearsPr = (session: { refs?: readonly { kind: string; id: string }[] }, pr: number) => (session.refs ?? []).some((ref) => ref.kind === PR_REF_KIND && ref.id === `#${pr}`);
 	const workerOnPr = (sessions: readonly { id: string; refs?: readonly { kind: string; id: string }[] }[], workers: readonly WorkerSummary[], pr: number): string | null =>
-		workers.find((worker) => worker.sessionId !== null && !GONE_STATES.includes(worker.state) && sessions.some((session) => session.id === worker.sessionId && !lead.isLead(session) && wearsPr(session, pr)))?.sessionId ?? null;
+		workers.find((worker) => worker.sessionId !== null && !isGoneState(worker.state) && sessions.some((session) => session.id === worker.sessionId && !lead.isLead(session) && wearsPr(session, pr)))?.sessionId ?? null;
 	const reviseProgressPath = join(workersRoot, "revise-progress.json");
 	const revising = createRevising({
 		read: async () => {
@@ -574,6 +573,17 @@ export const createWorkersStation = (
 	const leadClone = (tend: Handle) => async () => {
 		if (leadRepository === undefined) throw new Error("The Lead Worker has no repository to clone: set Workers' default repository.");
 		return cloneFor(tend, deterministicSlot(`${id}:lead`), leadRepository);
+	};
+	const reachFor = (tend: Handle, leadId: string | null): Reach => {
+		const standing = (): string => {
+			if (leadId === null) throw new Error("No Lead Worker stands to reach this station: open it first.");
+			return leadId;
+		};
+		return {
+			listing: () => tend.stations.actions(),
+			grant: async (operations) => lead.reach(tend, standing(), operations),
+			invoke: (operation, input) => tend.actions.invoke({ as: standing(), operation, input }),
+		};
 	};
 	const isLeadSession = (ctx: StationProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && lead.isLead(session));
 	const projectionNow = async (ctx: StationProps): Promise<WorkersProjection> => standing ?? projectWorkers(await roster.entries(), ctx.sessions);
@@ -990,16 +1000,15 @@ export const createWorkersStation = (
 			},
 			switchProgram: {
 				title: "Move Workers to another program",
-				description: "Move Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. Name the session ids, or [\"all\"] for every Worker on every station that is not archived and not already there. Answers per station which switched, which were skipped and why, and which failed, so one refusal never stops the rest. Lead sessions are never moved.",
+				description: "Move Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. scope all moves every Worker on every station that is not archived and not already there; scope named moves the sessions in ids on this station. Answers per station which switched, which were skipped and why, and which failed, so one refusal never stops the rest. Lead sessions are never moved.",
 				input: switchProgramInput,
 				access: "user",
 				delegable: true,
 				run: async (tend: Handle, input: InferActionInput<typeof switchProgramInput>, ctx: ActionProps) => {
-					const held = (await projectionNow(ctx)).workers.flatMap((worker) => worker.sessionId === null || GONE_STATES.includes(worker.state) || isLeadSession(ctx, worker.sessionId) ? [] : [worker.sessionId]);
+					const held = heldWorkersOf((await projectionNow(ctx)).workers, ctx.sessions);
 					const here = await switchPrograms(tend.sessions, admissionPolicyOf(profile, machine).offeredPrograms, input, held);
-					const everywhere = input.sessions.length === 1 && input.sessions[0] === ALL_WORKERS;
 					const leadId = ctx.sessions.find((session) => lead.isLead(session))?.id ?? null;
-					const elsewhere = everywhere ? await switchOnOtherStations(tend, leadId, input, OTHER_PROGRAM_STATIONS.map((name) => profile.state.stationId(name))) : [];
+					const elsewhere = input.scope === "all" ? await switchOnOtherStations(reachFor(tend, leadId), id, input) : [];
 					return { stations: [{ station: id, ...here }, ...elsewhere] };
 				},
 			},

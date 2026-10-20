@@ -15,7 +15,6 @@ import { nodeStationId, UNDRAWN, workflowRecords } from "./workflows/workflow-re
 import { createWorkersStation, MESSAGE_GONE, type WorkerRegion, type WorkerSeams } from "./station"
 import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { WorkerCard } from "./controller"
-import { OTHER_PROGRAM_STATIONS } from "./lib/switch-program"
 import { LEAD_PASSES_AT_MOST } from "./lib/revise-requests"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import { BACKGROUND_DONE_REFUSAL } from "./lib/worker-retirement"
@@ -704,7 +703,7 @@ test("the Lead Worker holds its own grants, and every Worker keeps its own", asy
   const forSession = f.station.sessionCapabilities!.forSession
   const props = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props(), requests: [], asked: [], fallback: null, signal: new AbortController().signal }
   const leadGrants = await forSession({ id: lead.id, displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }], alive: true }, props)
-  expect(leadGrants[0]!.operations).toEqual(expect.arrayContaining(["actions.workers.delegate", "actions.workers.overview", "actions.workers.rename", "actions.workers.switchProgram", "actions.prs.switchProgram", "actions.backlog.switchProgram", "actions.retrospective.switchProgram", "actions.upkeep.switchProgram", "actions.workers.fileWorker", "actions.workers.boardTable", "actions.backlog.collaborate"]))
+  expect(leadGrants[0]!.operations).toEqual(expect.arrayContaining(["actions.workers.delegate", "actions.workers.overview", "actions.workers.rename", "actions.workers.switchProgram", "actions.workers.fileWorker", "actions.workers.boardTable", "actions.backlog.collaborate"]))
   const workerGrants = await forSession({ id: f.isolated.id, displayName: "worker:iso · Fix the thing", alive: true }, props)
   expect(workerGrants.flatMap((grant) => grant.operations)).toContain("actions.backlog.collaborate")
   expect(workerGrants.flatMap((grant) => grant.operations)).not.toContain("actions.workers.replyToWorker")
@@ -756,6 +755,10 @@ test("the Lead Worker organizes without a name in Brian's message: it renames a 
   await expect(f.invoke("rename", { workerId: "iso", name: "Nope" }, agentCaller(f.shared.id))).rejects.toThrow("Only the person renames")
 })
 
+const OTHERS = ["prs", "backlog", "retrospective", "upkeep"]
+
+const listed = (station: string, action: string) => ({ station, stationTitle: station, action, operation: `actions.${station}.${action}`, description: "", access: "user", delegable: true })
+
 const switching = (f: Awaited<ReturnType<typeof fixture>>, onProgram: Map<string, string>, refused: readonly string[] = []) => {
   const configured: { id: string; setting: string; value: string | null; targetModel?: { value: string } }[] = []
   const sessions = {
@@ -767,7 +770,10 @@ const switching = (f: Awaited<ReturnType<typeof fixture>>, onProgram: Map<string
       onProgram.set(input.id, String(input.value))
     },
   }
-  return { configured, tend: { ...f.tend, sessions } as unknown as Tend<WorkerRegion, WorkerCard> }
+  const minted: { sessionId: string; operations: string[] }[] = []
+  const stations = { actions: async () => [listed("workers", "switchProgram"), listed("workers", "rename"), ...OTHERS.map((station) => listed(station, "switchProgram")), listed("tunnels", "open")] }
+  const grants = { mint: async (input: { sessionId: string; operations: string[] }) => { minted.push(input) } }
+  return { configured, minted, tend: { ...f.tend, sessions, stations, grants } as unknown as Tend<WorkerRegion, WorkerCard> }
 }
 
 const runSwitch = (f: Awaited<ReturnType<typeof fixture>>, tend: Tend<WorkerRegion, WorkerCard>, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
@@ -783,8 +789,8 @@ test("switchProgram all moves only the Workers that are not archived and not alr
   await f.kit.sessions.archive(f.foreign.id)
   const program = offeredProgram(f)
   const { configured, tend } = switching(f, new Map([[f.shared.id, program]]))
-  const answer = await runSwitch(f, tend, { program, model: "", sessions: ["all"] })
-  expect(answer).toEqual({ stations: [{ station: "workers", switched: [f.isolated.id], skipped: [{ id: f.shared.id, reason: `already on ${program}` }], failed: [] }, ...OTHER_PROGRAM_STATIONS.map((station) => ({ station, switched: [], skipped: [], failed: [{ id: station, message: "No Lead Worker stands to reach this station: open it first." }] }))] })
+  const answer = await runSwitch(f, tend, { program, model: "", scope: "all", ids: [] })
+  expect(answer).toEqual({ stations: [{ station: "workers", switched: [f.isolated.id], skipped: [{ id: f.shared.id, reason: `already on ${program}` }], failed: [] }, ...OTHERS.map((station) => ({ station, switched: [], skipped: [], failed: [{ id: station, message: "No Lead Worker stands to reach this station: open it first." }] }))] })
   expect(configured).toEqual([{ id: f.isolated.id, setting: "program", value: program }])
 })
 
@@ -792,7 +798,7 @@ test("switchProgram carries the chosen model with the program change", async () 
   const f = await fixture()
   const program = offeredProgram(f)
   const { configured, tend } = switching(f, new Map())
-  await runSwitch(f, tend, { program, model: "opus", sessions: [f.isolated.id] })
+  await runSwitch(f, tend, { program, model: "opus", scope: "named", ids: [f.isolated.id] })
   expect(configured).toEqual([{ id: f.isolated.id, setting: "program", value: program, targetModel: { value: "opus" } }])
 })
 
@@ -800,7 +806,7 @@ test("switchProgram reports a session whose change throws and still moves the re
   const f = await fixture()
   const program = offeredProgram(f)
   const { configured, tend } = switching(f, new Map(), [f.isolated.id])
-  const answer = await runSwitch(f, tend, { program, model: "", sessions: ["all"] })
+  const answer = await runSwitch(f, tend, { program, model: "", scope: "all", ids: [] })
   expect(answer).toMatchObject({ stations: [{ station: "workers", switched: [f.shared.id, f.foreign.id], skipped: [], failed: [{ id: f.isolated.id, message: "That conversation cannot change program." }] }, expect.anything(), expect.anything(), expect.anything(), expect.anything()] })
   expect(configured.map((call) => call.id)).toEqual([f.shared.id, f.foreign.id])
 })
@@ -808,23 +814,40 @@ test("switchProgram reports a session whose change throws and still moves the re
 test("switchProgram refuses a program Workers does not offer and lists the ones it does", async () => {
   const f = await fixture()
   const { configured, tend } = switching(f, new Map())
-  await expect(runSwitch(f, tend, { program: "nowhere", model: "", sessions: ["all"] })).rejects.toThrow(`Workers does not offer the program "nowhere". Choose one of: ${offeredProgram(f)}`)
+  await expect(runSwitch(f, tend, { program: "nowhere", model: "", scope: "all", ids: [] })).rejects.toThrow(`Workers does not offer the program "nowhere". Choose one of: ${offeredProgram(f)}`)
   expect(configured).toEqual([])
 })
 
-test("switchProgram all reaches the other stations as the Lead Worker and names each station's answer", async () => {
+test("switchProgram all discovers the stations offering it, grants the Lead Worker those operations, and names each station's answer", async () => {
   const f = await fixture()
   const lead = await leadOf(f)
   const program = offeredProgram(f)
-  const { tend } = switching(f, new Map())
-  const reached: { as: string; operation: string }[] = []
-  const reaching = { ...tend, actions: { ...tend.actions, invoke: async (call: { as: string; operation: string }) => { reached.push(call); return { switched: [`${call.operation}:1`], skipped: [], failed: [] } } } } as unknown as Tend<WorkerRegion, WorkerCard>
-  const sessions = f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine }))
-  const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions, requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: { kind: "user" }, checked: null, agentChoice: noAgentChoice }
-  const answer = await f.station.actions!.switchProgram!.run(reaching, { program, model: "", sessions: ["all"] } as never, ctx) as { stations: { station: string; switched: string[] }[] }
-  expect(reached).toEqual(OTHER_PROGRAM_STATIONS.map((station) => ({ as: lead.id, operation: `actions.${station}.switchProgram`, input: { program, model: "", sessions: ["all"] } })))
-  expect(answer.stations.map((entry) => entry.station)).toEqual(["workers", ...OTHER_PROGRAM_STATIONS])
+  const { tend, minted } = switching(f, new Map())
+  const reached: { as: string; operation: string; input: unknown }[] = []
+  const reaching = { ...tend, actions: { ...tend.actions, invoke: async (call: { as: string; operation: string; input: unknown }) => { reached.push(call); if (call.operation === "actions.backlog.switchProgram") throw new Error("Backlog refuses."); return { switched: [`${call.operation}:1`], skipped: [], failed: [] } } } } as unknown as Tend<WorkerRegion, WorkerCard>
+  const answer = await runSwitch(f, reaching, { program, model: "", scope: "all", ids: [] }) as { stations: { station: string; switched: string[]; failed: { id: string; message: string }[] }[] }
+  expect(minted).toEqual([expect.objectContaining({ sessionId: lead.id, operations: OTHERS.map((station) => `actions.${station}.switchProgram`) })])
+  expect(reached.map((call) => call.operation)).toEqual(OTHERS.map((station) => `actions.${station}.switchProgram`))
+  expect(reached.every((call) => call.as === lead.id)).toBe(true)
+  expect(answer.stations.map((entry) => entry.station)).toEqual(["workers", ...OTHERS])
   expect(answer.stations.find((entry) => entry.station === "prs")?.switched).toEqual(["actions.prs.switchProgram:1"])
+  expect(answer.stations.find((entry) => entry.station === "backlog")?.failed).toEqual([{ id: "backlog", message: "Backlog refuses." }])
+  expect(answer.stations.find((entry) => entry.station === "upkeep")?.switched).toEqual(["actions.upkeep.switchProgram:1"])
+})
+
+test("switchProgram named stays on Workers' own Workers and reaches no other station", async () => {
+  const f = await fixture()
+  const program = offeredProgram(f)
+  const { tend, minted } = switching(f, new Map())
+  const answer = await runSwitch(f, tend, { program, model: "", scope: "named", ids: [f.isolated.id] }) as { stations: unknown[] }
+  expect(answer.stations).toHaveLength(1)
+  expect(minted).toEqual([])
+})
+
+test("switchProgram named with no ids is refused in plain words", async () => {
+  const f = await fixture()
+  const { tend } = switching(f, new Map())
+  await expect(runSwitch(f, tend, { program: offeredProgram(f), model: "", scope: "named", ids: [] })).rejects.toThrow("Name at least one Worker session")
 })
 
 test("the Lead Worker may switch programs as the person", async () => {
@@ -832,7 +855,7 @@ test("the Lead Worker may switch programs as the person", async () => {
   const lead = await leadOf(f)
   const program = offeredProgram(f)
   const { tend } = switching(f, new Map())
-  const answer = await runSwitch(f, tend, { program, model: "", sessions: [f.isolated.id] }, lead.caller)
+  const answer = await runSwitch(f, tend, { program, model: "", scope: "named", ids: [f.isolated.id] }, lead.caller)
   expect(answer).toMatchObject({ stations: [{ station: "workers", switched: [f.isolated.id] }] })
 })
 

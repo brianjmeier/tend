@@ -120,6 +120,13 @@ export const createLead = (spec: LeadConfig) => {
 		await tend.grants.mint(userGrant(sessionId));
 		authorized.add(sessionId);
 	};
+	const reached = new Set<string>();
+	const reach = async (tend: Pick<Tend, "grants">, sessionId: string, reachable: readonly string[]): Promise<void> => {
+		const epoch = `reach-${fingerprintOf(reachable.join(","))}`;
+		if (reachable.length === 0 || reached.has(`${sessionId}:${epoch}`)) return;
+		await tend.grants.mint({ sessionId, for: "user", resources: ["@action"], operations: [...reachable], epoch });
+		reached.add(`${sessionId}:${epoch}`);
+	};
 	const refs = () => [leadRefOf(spec.ref), leadRefOf(LEADS_KIND)];
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
 		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
@@ -167,6 +174,7 @@ export const createLead = (spec: LeadConfig) => {
 			run(tend, input, leadOf(ctx.caller, ctx.sessions) === null ? ctx : asPersonCtx(ctx)),
 		userGrant,
 		authorize,
+		reach,
 		tick: async (tend: LeadTend, onBoard: readonly Worn[]): Promise<void> => {
 			for (const session of onBoard.filter(isLead)) {
 				await authorize(tend, session.id);
