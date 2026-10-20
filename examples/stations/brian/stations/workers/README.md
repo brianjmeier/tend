@@ -371,7 +371,8 @@ always is. With a PR, `done` hands this very session to the PRs station
 itself — the open PR on the Worker's checkout branch decides, not anything the
 agent says — compacted, moved, watching the PR from the same checkout, through
 the `babysit` handoff; a failed hand-off is logged and `done` still succeeds.
-`to-prs` stays as the person's and the Lead's press for the same hand-off. The PR a Worker opens is a **draft**, and it hands it over
+`to-prs` stays as the person's and the Lead's press for the same hand-off.
+The PR a Worker opens is a **draft**, and it hands it over
 as one (WC-05, `backlog/workers-collaboration/issues/05-self-review-before-undraft.md`):
 PRs' self-review lane reviews it and flips it ready; the Worker never runs
 `gh pr ready` or marks its own PR ready. The `done` description

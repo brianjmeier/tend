@@ -14,6 +14,7 @@ const requestIo = () => {
 const policy = { workers: "workers", repository: "brian/tend" };
 const view = ["gh", "pr", "view", "42", "--repo", "brian/tend", "--json", "number,headRefName,author,state"];
 const checks = ["gh", "pr", "checks", "42", "--json", "name,state"];
+const list = ["gh", "pr", "list", "--repo", "brian/tend", "--head", "brian/the-1", "--state", "open", "--json", "number,author,headRepositoryOwner"];
 const gate = () => {
 	let release!: () => void;
 	const promise = new Promise<void>((resolve) => { release = resolve; });
@@ -172,6 +173,15 @@ describe("Workers' GitHub request to PRs", () => {
 		expect(executions).toBe(0);
 	});
 
+	test("PRs answers the one gh pr list form Workers uses to find a branch's open PR", async () => {
+		const kit = requestTestKit({ stations: ["workers", "prs"] });
+		await kit.handle("workers").open({ to: "prs", kind: "github", input: { argv: list } });
+		const executed: string[][] = [];
+		await answerGitHubRequests(kit.handle("prs"), kit.props("prs").requests, { run: async (argv) => { executed.push([...argv]); return { exitCode: 0, stdout: "[]", stderr: "" }; } }, policy);
+		expect(executed).toEqual([list]);
+		expect(kit.standing.map((request) => request.outcome)).toMatchObject([{ state: "settled" }]);
+	});
+
 	test("PRs refuses token access, writes, flag injection and foreign repositories", async () => {
 		const kit = requestTestKit({ stations: ["workers", "prs"] });
 		await expect(routedGitHubRunner(kit.handle("workers"), "prs", { run: async () => { throw new Error("local gh ran"); } }, requestIo()).run(["gh", "pr", "comment", "42"])).rejects.toThrow("only for GitHub reads");
@@ -184,6 +194,9 @@ describe("Workers' GitHub request to PRs", () => {
 			["gh", "pr", "checks", "42", "--repo", "somebody/private", "--json", "name,state"],
 			[...view, "--jq", "."],
 			["gh", "pr", "view", "42", "--repo", "brian/tend", "--json", "number,headRefName,author,state,body"],
+			[...list.slice(0, 4), "somebody/private", ...list.slice(5)],
+			[...list.slice(0, 10), "number,author,body"],
+			[...list, "--limit", "1000"],
 		];
 		for (const argv of forbidden) await kit.handle("workers").open({ to: "prs", kind: "github", input: { argv } });
 		let executions = 0;

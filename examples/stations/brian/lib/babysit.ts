@@ -5,6 +5,7 @@ import { messageOf } from "./errors";
 import { currentBranch } from "./git-branch";
 import { runChecked, type ManagedCommandHost } from "./managed-command";
 import type { ManagedRepositories } from "./managed-workspaces";
+import { managedDefaultBranch } from "./managed-repositories";
 import type { StationRequest } from "tend";
 
 import { isRecord } from "./decode";
@@ -293,9 +294,10 @@ export const babysittingOf = (settings: Settings, stations: Stations, catalog: M
 			const { checkout } = await recordedCheckout(sessionId, stations.me, catalog, environment);
 			const runner = commands(tend, stations.me === stations.prs ? {} : { githubRequests: { to: stations.prs } });
 			const branch = await currentBranch(runner, checkout);
-			if (branch === null) return null;
-			const listed = JSON.parse(await runChecked(runner, ["gh", "pr", "list", "--repo", `${settings.owner}/${settings.repo}`, "--head", branch, "--state", "open", "--json", "number,author"])) as { number: number; author: { login: string } }[];
-			return listed.find((item) => item.author.login.toLowerCase() === settings.me.toLowerCase())?.number ?? null;
+			if (branch === null || settings.workspaceRepo === "" || branch === managedDefaultBranch(settings.workspaceRepo, catalog)) return null;
+			const listed = JSON.parse(await runChecked(runner, ["gh", "pr", "list", "--repo", `${settings.owner}/${settings.repo}`, "--head", branch, "--state", "open", "--json", "number,author,headRepositoryOwner"])) as { number: number; author: { login: string }; headRepositoryOwner: { login: string } }[];
+			const isMine = (item: (typeof listed)[number]) => item.author.login.toLowerCase() === settings.me.toLowerCase() && item.headRepositoryOwner.login.toLowerCase() === settings.owner.toLowerCase();
+			return listed.find(isMine)?.number ?? null;
 		},
 		withdraw: (pass: RequestPass, sessionId: string) => handoff.withdraw(pass, sessionId),
 		advance: async (input: Omit<Advance, "stationId" | "destination">) => {

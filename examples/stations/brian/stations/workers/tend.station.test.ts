@@ -1804,6 +1804,74 @@ test("a Worker that says done gives its database back without being asked", asyn
   expect(requests.props("pantry").requests.filter((request) => request.kind === PANTRY_RELEASE).map((request) => (request.input as { holder: string }).holder)).toEqual([f.isolated.id])
 })
 
+const branchRunner = (listed: unknown, branch = "brian/the-1", viewFails = false): ManagedCommandRunner => ({
+  run: async (argv) => {
+    if (argv[0] !== "gh") return { exitCode: 0, stderr: "", stdout: `${branch}\n` }
+    if (argv[2] === "list") {
+      if (listed instanceof Error) throw listed
+      return { exitCode: 0, stderr: "", stdout: JSON.stringify(listed) }
+    }
+    if (viewFails) return { exitCode: 1, stderr: "gh view failed", stdout: "" }
+    return { exitCode: 0, stderr: "", stdout: JSON.stringify({ number: Number(argv[3]), headRefName: branch, author: { login: "brian" }, state: "OPEN" }) }
+  },
+})
+const mine = (number: number, owner = "acme") => ({ number, author: { login: "Brian" }, headRepositoryOwner: { login: owner } })
+const doneFixture = async (runner: ManagedCommandRunner) => {
+  environment = { ...environment, PRS_REPOSITORY: "acme/repo" }
+  const base = work()
+  const f = await fixture({ ...base, identity: { login: "brian" }, execution: { ...base.execution, commands: () => runner } })
+  Object.assign(f.tend, { requests: requestTestKit({ stations: ["workers", "prs"] }).handle("workers") })
+  return f
+}
+const prRef = (pr: number) => ({ kind: "pr", id: `#${pr}`, url: `https://github.com/acme/repo/pull/${pr}`, target: { station: "prs", desk: String(pr) } })
+const logged = async (run: () => Promise<unknown>): Promise<string[]> => {
+  const lines: string[] = []
+  const original = console.error
+  console.error = (...parts: unknown[]) => { lines.push(parts.join(" ")) }
+  try { await run() } finally { console.error = original }
+  return lines
+}
+
+test("a Worker that says done with its own open PR on its branch is handed to PRs, wearing the PR, without any to-prs call", async () => {
+  const f = await doneFixture(branchRunner([mine(212)]))
+  await f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 212 }, agentCaller(f.isolated.id))
+  expect(f.kit.get(f.isolated.id).refs).toContainEqual(prRef(212))
+})
+
+test("the PR on the branch wins over a different pr in done", async () => {
+  const f = await doneFixture(branchRunner([mine(212)]))
+  await f.invoke("done", { summary: "Pushed the fix.", pr: 99 }, agentCaller(f.isolated.id))
+  expect(f.kit.get(f.isolated.id).refs).toContainEqual(prRef(212))
+  expect(f.kit.get(f.isolated.id).refs).not.toContainEqual(prRef(99))
+})
+
+test("done with no PR of its own on the branch, or only a fork's or someone else's, hands nothing over and is unchanged", async () => {
+  for (const listed of [[], [{ number: 7, author: { login: "someone-else" }, headRepositoryOwner: { login: "acme" } }], [mine(8, "a-fork")]]) {
+    const f = await doneFixture(branchRunner(listed))
+    await f.invoke("done", { summary: "Nothing to push.", pr: 7 }, agentCaller(f.isolated.id))
+    expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([])
+    expect((await f.roster.entries()).find((entry) => entry.slot === "iso")!.done).toMatchObject({ summary: "Nothing to push.", pr: 7 })
+  }
+})
+
+test("done on the repository's default branch hands nothing over, whatever PR GitHub lists", async () => {
+  const f = await doneFixture(branchRunner([mine(212)], "main"))
+  await f.invoke("done", { summary: "Merged directly." }, agentCaller(f.isolated.id))
+  expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([])
+})
+
+test("a failing gh read, and a failing hand-off, are logged and done still succeeds", async () => {
+  const unreadable = await doneFixture(branchRunner(new Error("gh is down")))
+  const readLines = await logged(() => unreadable.invoke("done", { summary: "Pushed." }, agentCaller(unreadable.isolated.id)))
+  expect(readLines.join("\n")).toContain("could not read the branch's PR: gh is down")
+  expect((await unreadable.roster.entries()).find((entry) => entry.slot === "iso")!.done).toMatchObject({ summary: "Pushed." })
+  const refused = await doneFixture(branchRunner([mine(212)], "brian/the-1", true))
+  const handLines = await logged(() => refused.invoke("done", { summary: "Pushed." }, agentCaller(refused.isolated.id)))
+  expect(handLines.join("\n")).toContain("could not hand #212 to PRs")
+  expect((await refused.roster.entries()).find((entry) => entry.slot === "iso")!.done).toMatchObject({ summary: "Pushed." })
+  expect(refused.kit.get(refused.isolated.id).refs ?? []).toEqual([])
+})
+
 const revisionFrom = async (f: Awaited<ReturnType<typeof fixture>>) => {
   const requests = requestTestKit({ stations: ["prs", "workers"] })
   Object.assign(f.tend, { requests: requests.handle("workers") })
