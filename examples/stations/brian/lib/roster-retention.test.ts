@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -27,7 +27,7 @@ const lane = {
 const archivedAt = (n: number, extra: Record<string, unknown> = {}) => ({
   ...lane,
   slot: `old-${n}`,
-  sessionId: undefined,
+  sessionId: `sess-${n}`,
   archived: true,
   goal: `g${n}`,
   ...extra,
@@ -43,73 +43,79 @@ const rosterHolding = (entries: Record<string, unknown>[], padding: number): str
   return root
 }
 
+const archiveOf = (root: string): { slot: string; sessionId: string | null; goal: string }[] =>
+  readFileSync(join(root, "roster.archived.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line))
+
+const touch = (roster: ReturnType<typeof createWorkerRoster>) => roster.mutate((entries) => ({ entries, result: undefined }))
+
 test("a roster over the limit names the file, its size and the limit, not ownership", async () => {
   const root = rosterHolding([lane], 5 * 1_024 * 1_024)
 
-  const read = createWorkerRoster({ root, catalog }).entries()
-
-  await expect(read).rejects.toThrow(/roster\.json is \d+ bytes; the limit is 4194304 bytes/)
+  await expect(createWorkerRoster({ root, catalog }).entries()).rejects.toThrow(/roster\.json is \d+ bytes; the limit is 4194304 bytes/)
 })
 
-test("an over-limit roster of old archived records recovers on read, live records untouched", async () => {
-  const live = { ...lane, slot: "live-1" }
-  const root = rosterHolding([live, ...Array.from({ length: 300 }, (_, n) => archivedAt(n))], 16 * 1_024)
-
-  const entries = await createWorkerRoster({ root, catalog }).entries()
-
-  expect(entries.filter((entry) => entry.archived !== true).map((entry) => entry.slot)).toEqual(["live-1"])
-  expect(entries.filter((entry) => entry.archived === true)).toHaveLength(200)
-  expect(entries.some((entry) => entry.slot === "old-299")).toBe(true)
-  expect(entries.some((entry) => entry.slot === "old-0")).toBe(false)
-  expect(await createWorkerRoster({ root, catalog }).entries()).toHaveLength(201)
-})
-
-test("a write keeps the newest archived records and drops the old ones", async () => {
-  const root = rosterHolding(Array.from({ length: 205 }, (_, n) => archivedAt(n)), 0)
+test("an archived goal over the bound is cut to its first line and the full goal is appended once", async () => {
+  const long = `Take THE-1 end to end.\n${"Reproduce it, fix it, open the PR. ".repeat(100)}`
+  const root = rosterHolding([archivedAt(1, { goal: long }), { ...lane, goal: long }], 0)
   const roster = createWorkerRoster({ root, catalog })
 
-  await roster.mutate((entries) => ({ entries, result: undefined }))
+  await touch(roster)
+  await touch(roster)
 
-  const slots = (await roster.entries()).map((entry) => entry.slot)
-  expect(slots).toHaveLength(200)
-  expect(slots[0]).toBe("old-5")
-  expect(slots.at(-1)).toBe("old-204")
+  const entries = await roster.entries()
+  expect(entries.find((entry) => entry.slot === "old-1")?.goal).toBe("Take THE-1 end to end.")
+  expect(entries.find((entry) => entry.slot === "worker-1")?.goal).toBe(long)
+  expect(archiveOf(root)).toEqual([{ slot: "old-1", sessionId: "sess-1", goal: long }])
+  expect(await roster.archivedGoalOf("old-1")).toBe(long)
+  expect(statSync(join(root, "roster.archived.jsonl")).mode & 0o077).toBe(0)
 })
 
-test("an archived record whose clone is kept or awaits cleanup survives retention", async () => {
-  const kept = archivedAt(0, { cloneRetention: { at: "2026-09-01T00:00:00.000Z", reason: "unpushed work" } })
-  const root = rosterHolding([kept, archivedAt(1), ...Array.from({ length: 250 }, (_, n) => archivedAt(n + 2))], 0)
-  const intent = { slot: "old-1", reason: "archive", cwd: "/tmp/clone", at: "2026-09-01T00:00:00.000Z" }
-  writeFileSync(join(root, "cleanup.json"), JSON.stringify({ version: 1, intents: [intent] }), { mode: 0o600 })
+test("an oversize roster recovers by trimming archived goals, live records untouched, none removed", async () => {
+  const long = `Brief one-liner.\n${"y".repeat(16 * 1_024)}`
+  const live = { ...lane, slot: "live-1", goal: long }
+  const root = rosterHolding([live, ...Array.from({ length: 300 }, (_, n) => archivedAt(n, { goal: long }))], 0)
   const roster = createWorkerRoster({ root, catalog })
 
-  await roster.mutate((entries) => ({ entries, result: undefined }))
+  const entries = await roster.entries()
 
-  const slots = (await roster.entries()).map((entry) => entry.slot)
-  expect(slots).toContain("old-0")
-  expect(slots).toContain("old-1")
-  expect(slots).not.toContain("old-2")
-  expect(slots).toHaveLength(202)
+  expect(entries).toHaveLength(301)
+  expect(entries.find((entry) => entry.slot === "live-1")?.goal).toBe(long)
+  expect(entries.filter((entry) => entry.archived === true).every((entry) => entry.goal === "Brief one-liner.")).toBe(true)
+  expect(archiveOf(root)).toHaveLength(300)
+  expect(await createWorkerRoster({ root, catalog }).entries()).toHaveLength(301)
 })
 
-test("pruned records land in the private archive file, one per line, before they leave the roster", async () => {
-  const root = rosterHolding(Array.from({ length: 205 }, (_, n) => archivedAt(n)), 0)
+test("a roster still over the limit after trimming says so and appends nothing", async () => {
+  const long = `Brief.\n${"y".repeat(2_000)}`
+  const root = rosterHolding([{ ...lane, slot: "live-1" }, archivedAt(1, { goal: long })], 0)
+  const big = JSON.parse(readFileSync(join(root, "roster.json"), "utf8")) as { entries: { slot: string; goal: string }[] }
+  big.entries[0]!.goal = "z".repeat(5 * 1_024 * 1_024)
+  writeFileSync(join(root, "roster.json"), JSON.stringify(big), { mode: 0o600 })
 
-  await createWorkerRoster({ root, catalog }).mutate((entries) => ({ entries, result: undefined }))
+  await expect(createWorkerRoster({ root, catalog }).entries()).rejects.toThrow(/the limit is 4194304 bytes/)
 
-  const file = join(root, "roster.archived.jsonl")
-  const lines = readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { slot: string })
-  expect(lines.map((line) => line.slot)).toEqual(["old-0", "old-1", "old-2", "old-3", "old-4"])
-  expect(statSync(file).mode & 0o077).toBe(0)
+  expect(existsSync(join(root, "roster.archived.jsonl"))).toBe(false)
 })
 
-test("when the archive cannot be written the pruned records stay in the roster and the error surfaces", async () => {
-  const root = rosterHolding(Array.from({ length: 205 }, (_, n) => archivedAt(n)), 0)
+test("when the archive cannot be written the goals stay whole in the roster and the error surfaces", async () => {
+  const long = `Brief.\n${"y".repeat(2_000)}`
+  const root = rosterHolding([archivedAt(1, { goal: long })], 0)
   writeFileSync(join(root, "roster.archived.jsonl"), "", { mode: 0o644 })
+
+  await expect(touch(createWorkerRoster({ root, catalog }))).rejects.toThrow()
+
+  const stored = JSON.parse(readFileSync(join(root, "roster.json"), "utf8")) as { entries: { goal: string }[] }
+  expect(stored.entries[0]!.goal).toBe(long)
+})
+
+test("an archived record that owes supervisor mail is still in the roster after writes", async () => {
+  const owing = archivedAt(0, { owed: [{ from: "sess-supervisor", mail: 1, revision: 1, at: "2026-09-01T00:00:00.000Z" }] })
+  const root = rosterHolding([owing, ...Array.from({ length: 300 }, (_, n) => archivedAt(n + 1))], 0)
   const roster = createWorkerRoster({ root, catalog })
 
-  await expect(roster.mutate((entries) => ({ entries, result: undefined }))).rejects.toThrow()
+  await touch(roster)
 
-  const stored = JSON.parse(readFileSync(join(root, "roster.json"), "utf8")) as { entries: unknown[] }
-  expect(stored.entries).toHaveLength(205)
+  const entries = await roster.entries()
+  expect(entries).toHaveLength(301)
+  expect(entries[0]).toEqual(expect.objectContaining({ slot: "old-0", archived: true, owed: expect.any(Array) }))
 })

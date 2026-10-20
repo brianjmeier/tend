@@ -1,5 +1,5 @@
 import { exactKeys, isRecord, isStringArray, isTimestamp, opt } from "./decode";
-import { keepAll, listShapeOf } from "./private-list";
+import { keepAll, shelveNothing, listShapeOf } from "./private-list";
 import { createPrivateList } from "./worker-roster";
 import type { MonitorPrevious, MonitorRun, MonitorStatus } from "./monitor-runtime";
 
@@ -222,6 +222,7 @@ export const createMonitorStore = ({ root }: { root: string }): MonitorStore => 
 		decode: exactMonitors,
 		item: exactMonitor,
 		shrink: keepAll,
+		shelve: shelveNothing,
 		stateError: STATE_ERROR,
 		shapeError: SHAPE_ERROR,
 	});

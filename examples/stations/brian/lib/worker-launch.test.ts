@@ -44,6 +44,7 @@ const harness = (initial: RosterEntry[], options: HarnessOptions) => {
 		roster: {
 			entries: async () => entries,
 			mutate: async (change) => { const next = change(entries); entries = next.entries; return next.result; },
+			archivedGoalOf: async () => undefined,
 			patch: async (slot, change) => { entries = entries.map((row) => row.slot === slot ? change(row) : row); },
 		},
 		admission,

@@ -29,6 +29,7 @@ const world = (seed: RosterEntry[], heard: Record<string, string> = {}) => {
 		roster: {
 			entries: async () => entries,
 			mutate: async (change) => { const next = change(entries); entries = next.entries; return next.result; },
+			archivedGoalOf: async () => undefined,
 			patch: async (slot, change) => { entries = entries.map((row) => (row.slot === slot ? change(row) : row)); },
 		},
 		discardPending: async (_tend, slot) => { discardedPending.push(slot); },

@@ -352,6 +352,7 @@ export const createWorkerRecovery = ({
 			throw new Error(
 				"This legacy or attached Worker has no safely replayable recipe. Delegate explicitly.",
 			);
+		const goal = entry.archived === true ? (await roster.archivedGoalOf(entry.slot)) ?? entry.goal : entry.goal;
 		const model = input.model ?? recipe.model;
 		const level = input.thinkingLevel ?? recipe.thinkingLevel;
 		const accepted = await admitted(
@@ -359,7 +360,7 @@ export const createWorkerRecovery = ({
 			ctx,
 			{
 				role: entry.role,
-				goal: entry.goal,
+				goal,
 				origin: entry.origin,
 				workspace: recipe.workspace,
 				...(recipe.program === undefined ? {} : { program: recipe.program }),

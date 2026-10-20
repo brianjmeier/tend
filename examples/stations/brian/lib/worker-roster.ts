@@ -1,5 +1,7 @@
-import { keepAll, listShapeOf, privateListOf, type PrivateList } from "./private-list";
+import { keepAll, listShapeOf, privateListOf, shelveNothing, type PrivateList } from "./private-list";
 import { appendPrivateLines, ensurePrivateDirectory, stateRoot } from "./private-state";
+import { readPrivateText } from "./private-text";
+import { join } from "node:path";
 import type { ManagedRepositories } from "./managed-repositories";
 import type { CleanupIntent, RosterEntry } from "./roster-entry";
 import { exactEntry, exactIntent, ROSTER_SHAPE_ERROR } from "./roster-shape";
@@ -9,6 +11,7 @@ export interface WorkerRoster {
 	entries(): Promise<RosterEntry[]>;
 	mutate<T>(change: (entries: RosterEntry[]) => { entries: RosterEntry[]; result: T }): Promise<T>;
 	patch(slot: string, change: (entry: RosterEntry) => RosterEntry): Promise<void>;
+	archivedGoalOf(slot: string): Promise<string | undefined>;
 }
 
 export interface CleanupQueue {
@@ -18,11 +21,12 @@ export interface CleanupQueue {
 	): Promise<T>;
 }
 
-const STATE_ERROR = "The Workers roster is not private owned state.";
 const ROSTER_FILE = "roster.json";
-const archiveNameOf = (name: string): string => name.replace(/\.json$/, ".archived.jsonl");
 const CLEANUP_FILE = "cleanup.json";
-export const MAX_ARCHIVED_RECORDS = 200;
+export const ARCHIVED_GOAL_BOUND = 280;
+const MAX_ARCHIVE_BYTES = 256 * 1_024 * 1_024;
+const archiveNameOf = (name: string): string => name.replace(/\.json$/, ".archived.jsonl");
+const stateErrorOf = (root: string): string => `The roster at ${root} is not private owned state.`;
 
 export { slotFromDisplayName, workerIdentity } from "./worker-identity";
 export { isRetired } from "./roster-entry";
@@ -52,7 +56,6 @@ export const defaultRosterRoot = (
 ): string => stateRoot(environment, namespace);
 
 export const createPrivateList = <T>({
-	stateError = STATE_ERROR,
 	shapeError = ROSTER_SHAPE_ERROR,
 	...list
 }: {
@@ -61,16 +64,23 @@ export const createPrivateList = <T>({
 	key: string;
 	decode: (value: unknown) => T[];
 	item: (value: unknown) => T;
-	shrink: (items: T[]) => Promise<T[]>;
-	stateError?: string;
+	shrink: (items: T[]) => { items: T[]; shelved: unknown[] };
+	shelve: (records: unknown[]) => Promise<void>;
+	stateError: string;
 	shapeError?: string;
-}): PrivateList<T> => privateListOf({ ...list, stateError, shapeError });
+}): PrivateList<T> => privateListOf({ ...list, shapeError });
 
-const oldArchivedOf = (entries: RosterEntry[], awaitingCleanup: ReadonlySet<string>): RosterEntry[] => {
-	const isKept = (entry: RosterEntry): boolean =>
-		entry.archived !== true || entry.cloneRetention !== undefined || awaitingCleanup.has(entry.slot);
-	const archived = entries.filter((entry) => !isKept(entry));
-	return archived.slice(0, Math.max(0, archived.length - MAX_ARCHIVED_RECORDS));
+const firstLineWithin = (goal: string): string => {
+	const line = goal.split("\n").find((each) => each.trim() !== "") ?? goal.trim();
+	return line.length <= ARCHIVED_GOAL_BOUND ? line : `${line.slice(0, ARCHIVED_GOAL_BOUND - 1)}…`;
+};
+
+const withTrimmedGoals = (entries: RosterEntry[]): { items: RosterEntry[]; shelved: unknown[] } => {
+	const isCut = (entry: RosterEntry): boolean => entry.archived === true && entry.goal.length > ARCHIVED_GOAL_BOUND;
+	return {
+		items: entries.map((entry) => (isCut(entry) ? { ...entry, goal: firstLineWithin(entry.goal) } : entry)),
+		shelved: entries.filter(isCut).map((entry) => ({ slot: entry.slot, sessionId: entry.sessionId ?? null, goal: entry.goal })),
+	};
 };
 
 export const createRosterFile = ({
@@ -82,20 +92,19 @@ export const createRosterFile = ({
 	name: string;
 	catalog: ManagedRepositories;
 }): WorkerRoster => {
-	const cleanup = createCleanupQueue({ root });
+	const stateError = stateErrorOf(root);
+	const archive = archiveNameOf(name);
 	const list = createPrivateList({
 		root,
 		name,
 		key: "entries",
 		decode: exactRoster(catalog),
 		item: (value) => exactEntry(value, catalog),
-		shrink: async (entries) => {
-			const old = oldArchivedOf(entries, new Set((await cleanup.intents()).map((intent) => intent.slot)));
-			if (old.length === 0) return entries;
-			await appendPrivateLines(await ensurePrivateDirectory(root, STATE_ERROR), archiveNameOf(name), old, STATE_ERROR);
-			const dropped = new Set(old.map((entry) => entry.slot));
-			return entries.filter((entry) => !dropped.has(entry.slot));
+		shrink: withTrimmedGoals,
+		shelve: async (records) => {
+			if (records.length > 0) await appendPrivateLines(await ensurePrivateDirectory(root, stateError), archive, records, stateError);
 		},
+		stateError,
 	});
 	const mutate: WorkerRoster["mutate"] = (change) =>
 		list.mutate((entries) => {
@@ -110,6 +119,11 @@ export const createRosterFile = ({
 				entries: entries.map((entry) => (entry.slot === slot ? change(entry) : entry)),
 				result: undefined,
 			})),
+		archivedGoalOf: async (slot) => {
+			const text = await readPrivateText(join(root, archive), { maxBytes: MAX_ARCHIVE_BYTES, stateError });
+			const goals = text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { slot: string; goal: string });
+			return goals.filter((record) => record.slot === slot).at(-1)?.goal;
+		},
 	};
 };
 
@@ -124,6 +138,8 @@ export const createCleanupQueue = ({ root }: { root: string }): CleanupQueue => 
 		decode: exactCleanup,
 		item: exactIntent,
 		shrink: keepAll,
+		shelve: shelveNothing,
+		stateError: stateErrorOf(root),
 	});
 	return {
 		intents: list.read,

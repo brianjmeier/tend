@@ -132,6 +132,7 @@ export const appendPrivateLines = async (
 	records: readonly unknown[],
 	stateError: string,
 ): Promise<void> => {
+	const existed = await lstat(join(directory, name)).then(() => true, () => false);
 	const handle = await open(
 		join(directory, name),
 		constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
@@ -144,6 +145,7 @@ export const appendPrivateLines = async (
 	} finally {
 		await handle.close();
 	}
+	if (!existed) await syncPrivateDirectory(directory, stateError);
 };
 
 export const writePrivateJson = async (

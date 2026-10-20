@@ -2,7 +2,7 @@ import type { ActionCaller } from "tend";
 
 import { exactKeys, isRecord, isStringArray, isTimestamp } from "./decode";
 import { messageOf } from "./errors";
-import { keepAll, listShapeOf, privateListOf } from "./private-list";
+import { keepAll, shelveNothing, listShapeOf, privateListOf } from "./private-list";
 
 /** One fact a station lets its lead watch, the values it takes, and what it
  *  means in the station's own words. */
@@ -112,6 +112,7 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: LeadWatch
 		decode: listShapeOf("watches", exactWatch, (watch) => watch.id, SHAPE_ERROR),
 		item: exactWatch,
 		shrink: keepAll,
+		shelve: shelveNothing,
 		stateError: STATE_ERROR,
 		shapeError: SHAPE_ERROR,
 	});

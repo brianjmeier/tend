@@ -21,7 +21,9 @@ export const listShapeOf =
 		return items;
 	};
 
-export const keepAll = async <T>(items: T[]): Promise<T[]> => items;
+export const keepAll = <T>(items: T[]): { items: T[]; shelved: unknown[] } => ({ items, shelved: [] });
+
+export const shelveNothing = async (): Promise<void> => {};
 
 export type PrivateList<T> = {
 	read(): Promise<T[]>;
@@ -44,6 +46,7 @@ export const privateListOf = <T>({
 	decode,
 	item,
 	shrink,
+	shelve,
 	stateError,
 	shapeError,
 }: {
@@ -52,7 +55,8 @@ export const privateListOf = <T>({
 	key: string;
 	decode: (value: unknown) => T[];
 	item: (value: unknown) => T;
-	shrink: (items: T[]) => Promise<T[]>;
+	shrink: (items: T[]) => { items: T[]; shelved: unknown[] };
+	shelve: (records: unknown[]) => Promise<void>;
 	stateError: string;
 	shapeError: string;
 }): PrivateList<T> => {
@@ -74,9 +78,10 @@ export const privateListOf = <T>({
 		} catch (error) {
 			if (!(error instanceof PrivateFileTooLarge)) throw error;
 			const oversized = decode(await readPrivateJson(path, { maxBytes: RECOVERY_LIST_BYTES, stateError, shapeError }));
-			const shrunk = (await shrink(oversized)).map(item);
-			const published = { version: 1, [key]: shrunk };
+			const { items: shrunk, shelved } = shrink(oversized);
+			const published = { version: 1, [key]: shrunk.map(item) };
 			if (Buffer.byteLength(JSON.stringify(published)) > MAX_LIST_BYTES) throw error;
+			await shelve(shelved);
 			await writePrivateJson(directory, name, published);
 			return published;
 		}
@@ -100,9 +105,11 @@ export const privateListOf = <T>({
 				const directory = await ensurePrivateDirectory(root, stateError);
 				const current = await readList(directory);
 				const { items, result } = change(current);
-				const published = (await shrink(items)).map(item);
+				const shrunk = shrink(items);
+				const published = shrunk.items.map(item);
 				if (JSON.stringify(published) !== JSON.stringify(current)) {
 					decoded = undefined;
+					await shelve(shrunk.shelved);
 					await writePrivateJson(directory, name, { version: 1, [key]: published });
 				}
 				return result;
