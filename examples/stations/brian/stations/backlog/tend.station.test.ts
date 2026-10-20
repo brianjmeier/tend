@@ -65,6 +65,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   let refusedPrompts = 0
   let readFailure: Error | null = null
   let duringRead: (() => unknown) | null = null
+  let commentFailure: string | null = null
   const happened: ({ kind: "created"; id: string; draft: Draft } | { kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
@@ -102,6 +103,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       facets: async () => ({ members: [{ id: "u-me", name: "Brian", isMe: true }, { id: "u-alan", name: "Alan", isMe: false }], projects: [{ id: "p1", name: "Deadlines" }], cycles: [{ number: 42, name: "Cycle 42", startsAt: "2026-09-08", endsAt: "2026-09-21", isCurrent: true, isNext: false, isPrevious: false }] }),
       index: async () => INDEX,
       comment: async (id, body) => {
+        if (commentFailure !== null) throw new Error(commentFailure)
         happened.push({ kind: "commented", ticket: id, body })
         const comment: TicketComment = { id: `c${happened.length}`, body, at: new Date(clock).toISOString() }
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${body}`, comments: [...(candidate.comments ?? []), comment] } : candidate))
@@ -221,6 +223,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     linearSet: (id: string, change: Partial<Ticket>) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...change } : candidate)) },
     linearDelete: (id: string) => { trashed.add(id) },
     linearFilterOut: (id: string) => { filteredOut.add(id) },
+    failComments: (reason: string) => { commentFailure = reason },
     linearPurge: (id: string) => { listed = listed.filter((candidate) => candidate.id !== id) },
     linearUnreadable: (id: string, isUnreadable: boolean) => { if (isUnreadable) unreadable.add(id); else unreadable.delete(id) },
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
@@ -498,6 +501,23 @@ test("a session's Slack ask names the message link: the station records the pars
   expect(f.happened).toEqual([{ kind: "commented", ticket: "THE-1", body: `Asked in Slack: ${link}` }])
   await expect(f.invoke("ask", { to: { kind: "slack", link: "https://acme.slack.com/archives/C0123456789" }, question: "Which export format?", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))).rejects.toThrow("not to a channel")
   expect(f.happened).toHaveLength(1)
+})
+
+test("a Slack ask whose ticket comment fails still stands: the ask is recorded and the failure is logged, not thrown", async () => {
+  const f = await fixture()
+  await f.loop()
+  f.failComments("Linear is down")
+  const link = "https://acme.slack.com/archives/C0123456789/p1700000000123456"
+  const lines: string[] = []
+  const original = console.error
+  console.error = (...parts: unknown[]) => { lines.push(parts.join(" ")) }
+  try {
+    const asked = (await f.invoke("ask", { to: { kind: "slack", link }, question: "Which export format?", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))) as { id: string }
+    expect(asked.id).toMatch(/^ask:/)
+  } finally { console.error = original }
+  expect(lines.join("\n")).toContain("Linear is down")
+  const aboutNothing = (await f.invoke("ask", { to: { kind: "slack", link }, question: "And the colour?" }, agentCaller(f.worker.id))) as { id: string }
+  expect(aboutNothing.id).toMatch(/^ask:/)
 })
 
 test("a session's ask to Brian stands on the ticket's row as Asks you, with the row's answer; his answer settles it and reaches the session as mail", async () => {

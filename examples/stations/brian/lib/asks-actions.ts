@@ -166,10 +166,7 @@ const DELIVERY = ofParty<(ask: Ask, world: World) => Promise<Delivered>>({
 		const delivered = await adapter.deliver(ask, { asker: world.asker, link: null });
 		return { to: delivered ?? ask.to, words: `Posted on ${to.id}. The next comment on it answers it and reaches you as mail. End your turn and wait for it.` };
 	},
-	slack: () => async (ask, world) => {
-		await world.adapters.slack?.deliver(ask, { asker: world.asker, link: world.link });
-		return { to: ask.to, words: SLACK_RECORDED };
-	},
+	slack: () => async (ask) => ({ to: ask.to, words: SLACK_RECORDED }),
 	session: (to) => async () => { throw new Error(`Nothing delivers an ask to ${to.kind}.`); },
 });
 
@@ -278,6 +275,11 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, aud
 			};
 			const delivered = await DELIVERY(to)(draft, { adapters, asker: asker.name, station: ctx.title, link });
 			const opened = record.open({ ...draft, to: delivered.to });
+			if (to.kind === "slack") {
+				await adapters.slack?.deliver(opened, { asker: asker.name, link }).catch((error: unknown) => {
+					console.error(`[${ctx.title}] could not tell the ticket about ${opened.id}'s Slack thread: ${messageOf(error)}`);
+				});
+			}
 			return { id: opened.id, to: opened.to, words: delivered.words };
 		},
 	};
