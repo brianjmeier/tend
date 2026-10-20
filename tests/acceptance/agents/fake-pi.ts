@@ -157,13 +157,16 @@ const declarePrompt = (message: string): void => {
 const settle = (assistant: Json): void => {
   emit({ type: "message_end", message: assistant })
   appendMessage(assistant)
+  const isCut = assistant.stopReason === "aborted" || assistant.stopReason === "error"
+  const next = isCut ? undefined : queued.shift()
+  if (next) {
+    queueUpdate()
+    emit({ type: "message_end", message: { role: "user", content: userContent(next.message, next.images) } })
+  }
   emit({ type: "agent_end" })
   streaming = false
   if (!oldPi) emit({ type: "agent_settled" })
-  if (assistant.stopReason === "aborted" || assistant.stopReason === "error") return
-  const next = queued.shift()
   if (next) {
-    queueUpdate()
     declarePrompt(next.message)
     appendMessage({ role: "user", content: userContent(next.message, next.images) })
     playTurn(next.message)

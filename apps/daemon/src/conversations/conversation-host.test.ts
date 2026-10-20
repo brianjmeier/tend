@@ -3735,6 +3735,32 @@ describe("the second program through the same host", () => {
     })
   })
 
+  describe("a steer the program never read when its turn settles", () => {
+    const steeredInto = async (settleBy: "stop" | "plain") => {
+      const child = controlledPiChild("prompt")
+      child.release()
+      const { host } = await world({ spawnProcess: () => child.process as never })
+      const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Unread", program: fakeProgram })
+      child.speak({ type: "agent_start" })
+      await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
+      const mail = await host.deliverMail(id, "mail steered but never read", "steer", "now")
+      const outcome = mail.spoken.then(() => "spoken", () => "dropped")
+      const stopped = settleBy === "stop" ? host.abort(id, "person") : Promise.resolve()
+      if (settleBy === "stop") await until(() => child.written.some(frame => frame.type === "abort") ? true : undefined, "the stop")
+      child.speak({ type: "agent_settled" })
+      await stopped
+      return outcome
+    }
+
+    test("after a stop it is dropped, so the mail goes again", async () => {
+      expect(await steeredInto("stop")).toBe("dropped")
+    })
+
+    test("without a stop it is dropped too, because the program echoes what it reads", async () => {
+      expect(await steeredInto("plain")).toBe("dropped")
+    })
+  })
+
   test("a steered mail the program reads is spoken", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Reads it", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })

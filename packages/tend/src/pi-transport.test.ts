@@ -920,7 +920,7 @@ describe("fake-pi at truth", () => {
     expect(events.filter(event => event.kind === "refused")).toEqual([])
     expect(events.flatMap(event => event.kind === "accepted" && "disposition" in event ? [event.disposition] : [])).toEqual(["started", "started", "queued"])
     const items = events.filter((event): event is Extract<ConversationEvent, { kind: "item" }> => event.kind === "item")
-    expect(items.map(event => event.item.role)).toEqual(["agent", "agent", "agent"])
+    expect(items.map(event => event.item.role)).toEqual(["agent", "agent", "user", "agent"])
     expect(items[0]!.item.parts[1]).toMatchObject({ kind: "tool", callId: "call_fake_1", state: "done" })
     expect(events.find(event => event.kind === "delta" && event.delta.op === "close")).toMatchObject({ delta: { body: { callId: "call_fake_1", state: "done", detail: EDIT_DETAILS } } })
     expect(events.find(event => event.kind === "queue")).toEqual({ kind: "queue", queued: [{ delivery: "steer", message: "later" }] })

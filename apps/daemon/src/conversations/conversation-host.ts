@@ -3181,7 +3181,11 @@ export const createConversationHost = (options: {
   const consumedAtSettle = (entry: Running): void => {
     const standing = steered.get(entry.sessionId) ?? []
     steered.delete(entry.sessionId)
-    for (const prompt of standing) prompt.told.spoken()
+    const isRead = entry.transport.liveHistory === "events" && !entry.reasoning.wasTurnStopped
+    for (const prompt of standing) {
+      if (isRead) prompt.told.spoken()
+      else prompt.told.dropped({ kind: "failed", why: "the turn ended before the program read it" })
+    }
   }
 
   const letGo = (id: string, dropped: readonly HeldPrompt[], dropping: Dropping): void => {
