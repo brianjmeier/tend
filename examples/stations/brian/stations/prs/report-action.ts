@@ -30,10 +30,12 @@ export const reportAction = <T extends ReportTend, C extends ReportCalled>({ sto
 		}
 		const { pr, lane } = subject;
 		if (input.pr !== undefined && input.pr !== pr) throw new Error(`This session works on #${pr}.`);
-		const report = await reportOnto(standing, pr, input, lane, { canGuide: standing.canGuide, askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId) }).catch(async (error: unknown) => {
+		const current = standing.assignmentOfSession(caller.sessionId);
+		const filed = await reportOnto(standing, pr, input, lane, { canGuide: standing.canGuide, askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId) }).catch(async (error: unknown) => {
 			await tend.draw(drawOf(standing));
 			throw error;
 		});
+		const report: Report = current === null ? filed : { ...filed, assignmentId: current.assignmentId, ...(current.isHeld ? { phase: "continuation" as const } : {}) };
 		const admission = standing.reportAdmission(caller.sessionId, report);
 		if (admission.kind === "unknown" || admission.kind === "stale" || admission.kind === "refused") {
 			const refusal = admissionRefusal(pr, admission);

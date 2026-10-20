@@ -736,9 +736,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         run: (tend, input: ReportInput, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, async () => {
           const caller = callerOf(ctx.caller)
           if (caller.kind !== "agent") throw new Error("Only a worker files a report.")
-          const report = reportOf(input)
           const standing = await storeOf()
-          standing.validateReport(caller.sessionId, report)
+          const report = standing.validateReport(caller.sessionId, reportOf(input))
           await reports.file(caller.sessionId, report)
           return { accepted: true }
         }),

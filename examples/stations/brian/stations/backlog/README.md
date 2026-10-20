@@ -74,8 +74,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   build's pull request opened, or its branch pushed and `ready` filed until
   `Open the pull request.` — `hold: <why>` on any write on the way, the
   branch, `unclear` when the scope is not pinned, `done` when
-  the PR is open, `update {status: "done"}` on merge, the report as the
-  completion boundary with its captured assignment ID. No brief carries a
+  the PR is open, the report as the
+  completion boundary. No brief carries a
   name: it says "a person". The brief is the station's turn; Brian's own
   words on a Spec or Start press are not in it — the spec worker hears them
   after the brief as his own turn (relayed with their recall), and a
@@ -85,8 +85,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **report.ts** — `reportInput` and `reportOf`: `spec{body, land, why} ·
   done{summary, pr?, why} · ready{summary, branch, why} · nothing{reason} ·
   failed{reason} · unclear{questions}`; a missing field is refused by name.
-  Every report carries the assignment ID in the brief; one without it
-  belongs to no assignment and is refused. `spec` reports belong to Spec, while
+  The station finds the report's assignment from the calling session; a
+  session with no current assignment is refused. `spec` reports belong to Spec, while
   `done`, `ready` and `unclear` belong to Start; both lanes accept `nothing`
   and `failed`. Filing and settlement enforce the same boundary.
 - **rules.ts** — the stamp is `sha256(text)` (never import from a view

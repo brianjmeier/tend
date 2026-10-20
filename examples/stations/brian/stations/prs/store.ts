@@ -1199,7 +1199,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
     await core.load()
   }
-  return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, reportAdmission, actions }
+  return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, actions }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

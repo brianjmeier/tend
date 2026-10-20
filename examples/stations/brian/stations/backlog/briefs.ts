@@ -25,11 +25,8 @@ const HOLDING_A_WRITE = "The same judgment holds for every write you make on the
 
 const peersOf = (subject: Subject) => subject.ticket.project !== null && `\n${projectPeerGuidance("backlog")}\n`
 
-export const assignmentWords = (assignmentId: string) => `Assignment ID: ${assignmentId}. Include \`assignmentId: "${assignmentId}"\` in every \`actions.backlog.report\`.`
-
-export const specBrief = (subject: Subject, settings: Settings, assignmentId: string) => lines([
+export const specBrief = (subject: Subject, settings: Settings) => lines([
   `Spec ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
-  assignmentWords(assignmentId),
   subject.ticket.body.length > 0 && `\n${subject.ticket.body}\n`,
   "Read the ticket, its comments (`actions.backlog.read`) and the code it names. Write the spec a builder can start from: what it is, where in the code it lives, the approach, the risks, what it duplicates or depends on.",
   "- `actions.backlog.search` for duplicates before you spec — a duplicate is usually Done; name it in the spec.",
@@ -69,9 +66,8 @@ const longestHead = (text: string, fits: (head: string) => boolean): string => {
 const BODY_CUT = "…\n\nThe ticket's body runs on past what a brief can carry: read it whole with `actions.backlog.read`."
 const INSTRUCTION_CUT = "…\n\n(These words ran past what a brief can carry and were cut here.)"
 
-const buildBriefOf = (subject: Subject, settings: Settings, body: string, instruction: string | null, assignmentId: string) => lines([
+const buildBriefOf = (subject: Subject, settings: Settings, body: string, instruction: string | null) => lines([
   `Build ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
-  assignmentWords(assignmentId),
   body.length > 0 && `\n${body}\n`,
   "The plan is the ticket's last spec comment: read it with `actions.backlog.read` before anything else. When the scope is not pinned, file `actions.backlog.report` with kind `unclear` and concrete `questions` — the ticket goes back to Spec with them — and end your turn; do not guess. For a small thing, ask instead:",
   `- \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "you"}\` when only a person can decide, or \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` for the reporter; end your turn and the answer reaches you as mail.`,
@@ -94,13 +90,13 @@ const buildBriefOf = (subject: Subject, settings: Settings, body: string, instru
  *  the builder, said after it as their own turn (null when there are none). */
 export type Briefing = { goal: string; instruction: string | null }
 
-export const buildBrief = (subject: Subject, settings: Settings, assignmentId: string): Briefing => {
+export const buildBrief = (subject: Subject, settings: Settings): Briefing => {
   const { body } = subject.ticket
   const said = subject.memory.instruction
   const instruction = said === null ? null : said.text
   const briefingOf = (bodyText: string, words: string | null): Briefing => personsWords(said) !== null
-    ? { goal: buildBriefOf(subject, settings, bodyText, null, assignmentId), instruction: words }
-    : { goal: buildBriefOf(subject, settings, bodyText, words, assignmentId), instruction: null }
+    ? { goal: buildBriefOf(subject, settings, bodyText, null), instruction: words }
+    : { goal: buildBriefOf(subject, settings, bodyText, words), instruction: null }
   const fits = (briefing: Briefing) => jsonBytes(briefing.goal) + (briefing.instruction === null ? 0 : jsonBytes(briefing.instruction)) <= BUILD_BRIEF_MAX_BYTES
   const whole = briefingOf(body, instruction)
   if (fits(whole)) return whole

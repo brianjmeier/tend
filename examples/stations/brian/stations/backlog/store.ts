@@ -1,5 +1,4 @@
 
-import { assignmentWords } from "./briefs"
 import { withAsks } from "./asks"
 import { withConversations } from "./conversation"
 import { lanes, settle, type Io } from "./lanes"
@@ -213,12 +212,16 @@ export const makeStore = (outer: Io) => {
     }
   }
 
-  const validateReport = (sessionId: string, report: Report) => {
+  const validateReport = (sessionId: string, filed: Report): Report => {
+    const current = core.assignmentOfSession(sessionId)
+    if (current === null) throw new Error("No current Backlog assignment belongs to this session.")
+    const report: Report = { ...filed, assignmentId: current.assignmentId }
     const owning = core.reportOfSession(sessionId, report)
     if (owning.kind === "unknown") throw new Error("No current Backlog assignment belongs to this session.")
     const refusal = reportRefusalOf(owning.lane, report)
     if (refusal !== null) throw new Error(refusal)
     if (owning.admission.kind !== "accepted") throw new Error(`This report cannot complete the session's current assignment (${owning.admission.kind}).`)
+    return report
   }
 
   const uncertainClaim = (id: string) => {
@@ -319,7 +322,6 @@ export const makeStore = (outer: Io) => {
       return core.actions.press(id, "spec", said, { undoes: true, reopen: {
         route: routeOf(subject, "spec"),
         relay: async (session, words, assignment, io) => {
-          await io.workers.send(session, assignmentWords(assignment.id), ["brief"], `assignment-${session.id}-${assignment.id}`)
           await io.workers.relay(session, words)
         },
       } })

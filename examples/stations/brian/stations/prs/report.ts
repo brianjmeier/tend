@@ -11,8 +11,6 @@ import type { Store } from "./store";
 export const reportInput = {
 	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed", "ejection", "followups"], description: `ejection (why the merge queue ejected the PR: isFlaky, check, why), followups (the work an approval asks for beyond the PR: followups), pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; the line is one glance at the decision and the depth is the board's \`${HELD_SECTION.ask}\` section you drew; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed.` },
 	pr: { type: "number", optional: true, description: "The pull request this session works on; a report naming another is refused." },
-	assignmentId: { type: "string", optional: true, description: "The assignment ID given in your brief. Required for work started after migration; keep the same ID when filing pushed after ready." },
-	phase: { type: "string", enum: ["initial", "continuation"], optional: true, description: "Use continuation when reporting again after a person pressed Push or when revising a held review at the same head; keep the original assignment ID." },
 	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed, prepared or reviewed. Required for pushed, ready (the local commit you prepared and did not push) and reviewed; on a question, the commit or review a `push`, `approve` or `request-changes` option acts on." },
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
 	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"], optional: true, description: "Required for reviewed, and for a question with an `approve` or `request-changes` option: the verdict you lean to." },
@@ -60,17 +58,17 @@ export class ReportRefused extends Error {
 
 export type RefusedAdmission = { kind: "unknown" } | { kind: "stale"; assignmentId: string; staleness: Staleness } | { kind: "refused"; why: string };
 const explainOf = (pr: number): string => `actions.prs.explain shows what #${pr} owes now`;
-const staleWhy = (pr: number, id: string, staleness: Staleness): string => {
-	if (staleness.why === "settled") return `names assignment ${id}, which an earlier report from this session already settled: it was recorded, even if the call that filed it timed out. Nothing more is owed under it; ${explainOf(pr)}`;
-	if (staleness.why === "replaced") return `names assignment ${id}, and this session now works on assignment ${staleness.by}: file under ${staleness.by} only the work its brief asks for`;
-	if (staleness.why === "reopened") return `names assignment ${id}, and its lane has reopened since: that work is owed again under a new assignment a new brief names; ${explainOf(pr)}`;
-	if (staleness.why === "not-held") return `names assignment ${id} as a continuation, and nothing is held for one: file it without \`phase: "continuation"\`; ${explainOf(pr)}`;
-	return `names assignment ${id}, which the station closed before this report came: a person stopped it, the pull request moved on, or its program kept failing until the station gave up. Nothing filed under it reaches the board; ${explainOf(pr)}, and a person's press on that row starts a fresh assignment that a new brief names`;
+const staleWhy = (pr: number, staleness: Staleness): string => {
+	if (staleness.why === "settled") return `comes after an earlier report from this session already settled its assignment: it was recorded, even if the call that filed it timed out. Nothing more is owed; ${explainOf(pr)}`;
+	if (staleness.why === "replaced") return `is for an assignment this session no longer works: file only the work its latest brief asks for`;
+	if (staleness.why === "reopened") return `comes after the lane reopened: that work is owed again under a new assignment a new brief names; ${explainOf(pr)}`;
+	if (staleness.why === "not-held") return `continues a report nothing holds; ${explainOf(pr)}`;
+	return `comes after the station closed this session's assignment: a person stopped it, the pull request moved on, or its program kept failing until the station gave up. Nothing filed reaches the board; ${explainOf(pr)}, and a person's press on that row starts a fresh assignment that a new brief names`;
 };
 export const admissionRefusal = (pr: number, admission: RefusedAdmission): { why: string; marksPr: boolean } => {
-	if (admission.kind === "stale") return { why: staleWhy(pr, admission.assignmentId, admission.staleness), marksPr: false };
+	if (admission.kind === "stale") return { why: staleWhy(pr, admission.staleness), marksPr: false };
 	if (admission.kind === "refused") return { why: admission.why, marksPr: true };
-	return { why: "needs a known assignment", marksPr: false };
+	return { why: `comes from a session with no current assignment on #${pr}; ${explainOf(pr)}`, marksPr: false };
 };
 const required = (value: string | undefined, field: string): string => {
 	if (value === undefined || value === "") throw new ReportRefused(`needs \`${field}\``);
@@ -133,26 +131,25 @@ const preparedOf = (input: InferActionInput<typeof reportInput>, options: readon
 };
 
 export const reportOf = (input: InferActionInput<typeof reportInput>, lane: LaneName | null): Report => {
-	const identity = { ...(input.assignmentId === undefined ? {} : { assignmentId: required(input.assignmentId, "assignmentId") }), ...(input.phase === undefined ? {} : { phase: input.phase }) };
 	const isSelfReview = lane === "self-review";
 	switch (input.kind) {
-		case "pushed": return { ...identity, kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why") };
-		case "ready": return { ...identity, kind: "ready", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
+		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why") };
+		case "ready": return { kind: "ready", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
 		case "reviewed": {
 			const land = requiredFlag(input.land, "land");
-			return { ...identity, kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land, why: required(input.why, "why"), heldFor: isSelfReview ? [] : heldForOf(land, input.heldFor), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };
+			return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land, why: required(input.why, "why"), heldFor: isSelfReview ? [] : heldForOf(land, input.heldFor), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };
 		}
 		case "question": {
 			const options = optionsOf(input.options);
 			const question = required(input.question, "question");
 			const refusal = askRefusalOf(question, options);
 			if (refusal !== null) throw new ReportRefused(refusal);
-			return { ...identity, kind: "question", question, options, prepared: preparedOf(input, options, lane) };
+			return { kind: "question", question, options, prepared: preparedOf(input, options, lane) };
 		}
-		case "nothing": return { ...identity, kind: "nothing", reason: input.reason ?? "" };
-		case "failed": return { ...identity, kind: "failed", reason: input.reason ?? "" };
-		case "ejection": return { ...identity, kind: "ejection", isFlaky: requiredFlag(input.isFlaky, "isFlaky"), check: required(input.check, "check"), why: required(input.why, "why") };
-		case "followups": return { ...identity, kind: "followups", followups: followupsOf(input.followups) };
+		case "nothing": return { kind: "nothing", reason: input.reason ?? "" };
+		case "failed": return { kind: "failed", reason: input.reason ?? "" };
+		case "ejection": return { kind: "ejection", isFlaky: requiredFlag(input.isFlaky, "isFlaky"), check: required(input.check, "check"), why: required(input.why, "why") };
+		case "followups": return { kind: "followups", followups: followupsOf(input.followups) };
 	}
 };
 

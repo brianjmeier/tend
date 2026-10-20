@@ -126,7 +126,7 @@ describe("Review on a PR a session of ours already reviewed", () => {
 		await tend.press.review(3462);
 		await tend.tick();
 		const first = tend.explain(3462).lanes.review.assigned[0]!.assignmentIds[0]!;
-		await tend.reports.review("sess-1", { pr: 3462, assignmentId: first });
+		await tend.reports.review("sess-1", { pr: 3462 });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(posted(tend)).toHaveLength(1);
@@ -144,7 +144,7 @@ describe("Review on a PR a session of ours already reviewed", () => {
 			{ session: "sess-1", from: "user", words },
 		]);
 
-		await tend.reports.review("sess-1", { pr: 3462, assignmentId: second });
+		await tend.reports.review("sess-1", { pr: 3462 });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(posted(tend)).toHaveLength(2);
@@ -156,7 +156,7 @@ describe("Review on a PR a session of ours already reviewed", () => {
 		await tend.press.review(3462);
 		await tend.tick();
 		const assignment = tend.explain(3462).lanes.review.assigned[0]!.assignmentIds[0]!;
-		await tend.reports.review("sess-1", { pr: 3462, assignmentId: assignment });
+		await tend.reports.review("sess-1", { pr: 3462 });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(posted(tend)).toHaveLength(1);
@@ -286,7 +286,7 @@ describe("what Brian types reaches the worker", () => {
 		await tend.tick();
 		const worker = started(tend)[0]!.session;
 		const first = tend.explain(3462).lanes.fix.assigned[0]!.assignmentIds[0]!;
-		await tend.reports.fix(worker, { pr: 3462, verdict: "already-fixed", assignmentId: first });
+		await tend.reports.fix(worker, { pr: 3462, verdict: "already-fixed" });
 		tend.worker(worker, "resting");
 		await tend.tick();
 		tend.github(3462, { threads: [{ by: "reviewer-alpha", in: "COMMENTED" }] });
@@ -299,7 +299,7 @@ describe("what Brian types reaches the worker", () => {
 		expect(after.map((event) => event.kind === "spoken" && event.from)).toEqual(["station", "user"]);
 		expect(after[1]).toMatchObject({ session: worker, words: "also answer reviewer-alpha's thread" });
 		const told = after[0]!.kind === "spoken" ? after[0]!.words : "";
-		expect(told).toContain(`assignmentId: "${second}"`);
+		expect(told).toContain("actions.prs.report({ pr: 3462, kind, ...fields })");
 		expect(told).not.toContain("also answer");
 		expect(told.length).toBeLessThan(600);
 	});
@@ -675,7 +675,7 @@ describe("Rebase and Squash from the PR's menu", () => {
 		await tend.tick();
 		const worker = started(tend)[0]!.session;
 		const first = tend.explain(3462).lanes.fix.assigned[0]!.assignmentIds[0]!;
-		await tend.reports.fix(worker, { pr: 3462, verdict: "already-fixed", assignmentId: first });
+		await tend.reports.fix(worker, { pr: 3462, verdict: "already-fixed" });
 		tend.worker(worker, "resting");
 		await tend.tick();
 		tend.github(3462, { hasConflicts: true });
@@ -691,17 +691,16 @@ describe("Rebase and Squash from the PR's menu", () => {
 		const words = told.map((event) => (event.kind === "spoken" ? event.words : ""));
 		expect(words).toHaveLength(1);
 		expect(words[0]).toStartWith("Squash #3462: soft-reset the branch to its merge base with origin/main");
-		expect(words[0]).toContain(`assignmentId: "${second}"`);
-		expect(words[0]!.length).toBeLessThan(600);
-		expect(words[0]).toEndWith(`actions.prs.report({ pr: 3462, assignmentId: "${second}", kind, ...fields })`);
+				expect(words[0]!.length).toBeLessThan(600);
+		expect(words[0]).toEndWith(`actions.prs.report({ pr: 3462, kind, ...fields })`);
 	});
 
-	test("every brief ends with the literal report call, its PR and assignment filled in", async () => {
+	test("every brief ends with the literal report call, its PR filled in", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing" })] });
 		await tend.press.fix(3462);
 		await tend.tick();
 		const assignment = tend.explain(3462).lanes.fix.assigned[0]!.assignmentIds[0]!;
-		expect(started(tend)[0]!.goal).toEndWith(`actions.prs.report({ pr: 3462, assignmentId: "${assignment}", kind, ...fields })`);
+		expect(started(tend)[0]!.goal).toEndWith(`actions.prs.report({ pr: 3462, kind, ...fields })`);
 	});
 
 	test("a rebase that conflicts where GitHub's merge would not starts a fixer for the lead's Rebase and Squash too", async () => {

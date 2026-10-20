@@ -12,7 +12,7 @@ const heldReviewer = async () => {
   const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] })
   await tend.tick()
   const assignment = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, hold: true })
+  await tend.reports.review("sess-1", { pr: n, hold: true })
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect((await tend.remembered(n)).draft?.head).toBe(head)
@@ -24,7 +24,7 @@ test("a Fix assignment cannot file a GitHub review or claim review credit", asyn
   await tend.press.fix(n)
   await tend.tick()
   const assignment = tend.explain(n).lanes.fix.assigned[0]!.assignmentIds[0]!
-  await expect(tend.reports.review("sess-1", { pr: n, assignmentId: assignment })).rejects.toThrow("cannot file reviewed from the fix assignment")
+  await expect(tend.reports.review("sess-1", { pr: n })).rejects.toThrow("cannot file reviewed from the fix assignment")
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect(posted(tend)).toEqual([])
@@ -34,55 +34,18 @@ test("a Fix assignment cannot file a GitHub review or claim review credit", asyn
 
 test("a held reviewer cannot bypass the person's Post by filing a landing continuation", async () => {
   const { tend, assignment } = await heldReviewer()
-  await expect(tend.reports.review("sess-1", { pr: n, assignmentId: assignment, phase: "continuation" })).rejects.toThrow("only the person's Post")
+  await expect(tend.reports.review("sess-1", { pr: n })).rejects.toThrow("only the person's Post")
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect(posted(tend)).toEqual([])
   expect((await tend.remembered(n)).draft?.head).toBe(head)
   await tend.press.post(n)
   expect(posted(tend)).toHaveLength(1)
-})
-
-test("held A cannot publish a moved-head continuation while newer B is working", async () => {
-  const { tend, assignment: held } = await heldReviewer()
-  const nextHead = "b".repeat(40)
-  tend.github(n, { head: nextHead })
-  await tend.tick()
-  const newer = tend.explain(n).lanes.review.assigned.find((entry) => entry.assignmentIds.some((id) => id !== held))?.assignmentIds[0]
-  expect(newer).toBeDefined()
-  await expect(tend.reports.review("sess-1", { pr: n, assignmentId: held, phase: "continuation", head: nextHead })).rejects.toThrow("only the person's Post")
-  tend.worker("sess-1", "resting")
-  await tend.tick()
-  expect(posted(tend)).toEqual([])
-  expect((await tend.remembered(n)).draft?.head).toBe(head)
-  expect(tend.explain(n).lanes.review.assigned.some((item) => item.assignmentIds.some((id) => id !== held))).toBe(true)
-})
-
-test("moved-head Post captures B, whose initial reviewed report may land without spending held A", async () => {
-  const tend = await tendOf({ prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] })
-  await tend.press.review(n)
-  await tend.tick()
-  const held = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!
-  await tend.reports.review("sess-1", { pr: n, assignmentId: held, hold: true })
-  tend.worker("sess-1", "resting")
-  await tend.tick()
-  const nextHead = "b".repeat(40)
-  tend.github(n, { head: nextHead })
-  await tend.refresh()
-  await tend.press.post(n)
-  const newer = tend.explain(n).lanes.review.assigned.find((entry) => entry.assignmentIds.some((id) => id !== held))?.assignmentIds[0]
-  expect(newer).toBeDefined()
-  await tend.reports.review("sess-1", { pr: n, assignmentId: newer!, head: nextHead })
-  tend.worker("sess-1", "resting")
-  await tend.tick()
-  expect(posted(tend)).toHaveLength(1)
-  expect(posted(tend)[0]).toMatchObject({ head: nextHead })
-  expect(tend.explain(n).history.recent.some((entry) => entry.assignmentId === newer && entry.scope === nextHead)).toBe(true)
 })
 
 test("a held reviewer can revise the same draft without publishing it", async () => {
   const { tend, assignment } = await heldReviewer()
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, phase: "continuation", hold: true, why: "the updated finding needs a decision" })
+  await tend.reports.review("sess-1", { pr: n, hold: true, why: "the updated finding needs a decision" })
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect(posted(tend)).toEqual([])

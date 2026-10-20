@@ -20,7 +20,7 @@ const reviewing = async () => {
 
 const held = async () => {
   const { tend, assignment } = await reviewing()
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, hold: true })
+  await tend.reports.review("sess-1", { pr: n, hold: true })
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect((await tend.remembered(n)).draft?.head).toBe(head)
@@ -30,7 +30,7 @@ const held = async () => {
 const interruptedReview = async (options: { findings?: string[]; hold?: boolean } = {}) => {
   const { tend, assignment } = await reviewing()
   tend.githubRefusesPostAfterEffectOnce("response lost")
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, ...options })
+  await tend.reports.review("sess-1", { pr: n, ...options })
   tend.worker("sess-1", "resting")
   await expect(tend.tick()).rejects.toThrow("response lost")
   return { tend, assignment }
@@ -91,7 +91,7 @@ test("a different author does not clear an uncertain public review, which posts 
 const heldNoticeInterrupted = async () => {
   const { tend, assignment } = await reviewing()
   tend.fileRefusesIn(3, "disk full after held notice")
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, hold: true })
+  await tend.reports.review("sess-1", { pr: n, hold: true })
   tend.worker("sess-1", "resting")
   await expect(tend.tick()).rejects.toThrow("disk full after held notice")
   const comments = () => tend.happened.filter((event) => event.kind === "commented" && event.body.includes(":held head="))
@@ -229,7 +229,7 @@ test("one PR whose check finds a mismatch does not stop another PR's freed revie
   for (const pr of [n, other]) {
     tend.githubRefusesPostAfterEffectOnce("response lost")
     const session = (await tend.remembered(pr)).session!
-    await tend.reports.review(session, { pr, assignmentId: assignmentOf(pr) })
+    await tend.reports.review(session, { pr })
     tend.worker(session, "resting")
     await expect(tend.tick()).rejects.toThrow("response lost")
   }

@@ -156,7 +156,7 @@ describe("a worker's report", () => {
 	});
 
 describe("assignment identity in filed reports", () => {
-	test("every report kind preserves its known assignment and rejects a blank identity", () => {
+	test("no report kind carries an assignment from the agent", () => {
 		const kinds: Parameters<typeof reportOf>[0][] = [
 			{ kind: "pushed", head: HEAD, why: "fixed" },
 			{ kind: "ready", head: HEAD, why: "held", heldFor: ["first-time"] },
@@ -165,8 +165,7 @@ describe("assignment identity in filed reports", () => {
 			{ kind: "nothing", reason: "none" },
 			{ kind: "failed", reason: "failed" },
 		];
-		for (const entry of kinds) expect(reportOf({ ...entry, assignmentId: "assignment-12" }, "fix")).toHaveProperty("assignmentId", "assignment-12");
-		expect(() => reportOf({ kind: "failed", reason: "failed", assignmentId: "" }, "fix")).toThrow("needs `assignmentId`");
+		for (const entry of kinds) expect(reportOf(entry, "fix")).not.toHaveProperty("assignmentId");
 	});
 });
 
@@ -211,18 +210,19 @@ describe("a report the station refuses", () => {
 	test("a stale or unknown-assignment report goes back to its worker alone; only a malformed one marks the pull request", () => {
 		expect(admissionRefusal(3580, { kind: "stale", assignmentId: "588", staleness: { why: "closed" } })).toMatchObject({ marksPr: false });
 		expect(admissionRefusal(3580, { kind: "refused", why: "needs `land`" })).toEqual({ why: "needs `land`", marksPr: true });
-		expect(admissionRefusal(3580, { kind: "unknown" })).toEqual({ why: "needs a known assignment", marksPr: false });
+		expect(admissionRefusal(3580, { kind: "unknown" })).toEqual({ why: "comes from a session with no current assignment on #3580; actions.prs.explain shows what #3580 owes now", marksPr: false });
+		expect(admissionRefusal(3580, { kind: "unknown" }).why).not.toMatch(/\bID\b|assignmentId/);
 	});
 
 	test.each([
-		[{ why: "settled" } as const, "already settled"],
-		[{ why: "replaced", by: "612" } as const, "this session now works on assignment 612"],
-		[{ why: "closed" } as const, "the station closed before this report came"],
-		[{ why: "reopened" } as const, "its lane has reopened since"],
-		[{ why: "not-held" } as const, "nothing is held for one"],
-	])("a stale report names its assignment, why it no longer counts and where to look next (%o)", (staleness, says) => {
+		[{ why: "settled" } as const, "already settled its assignment"],
+		[{ why: "replaced", by: "612" } as const, "for an assignment this session no longer works"],
+		[{ why: "closed" } as const, "the station closed this session's assignment"],
+		[{ why: "reopened" } as const, "the lane reopened"],
+		[{ why: "not-held" } as const, "continues a report nothing holds"],
+	])("a stale report says why it no longer counts and where to look next (%o)", (staleness, says) => {
 		const { why } = admissionRefusal(3580, { kind: "stale", assignmentId: "588", staleness });
-		expect(why).toContain("names assignment 588");
+		expect(why).not.toMatch(/assignmentId|\bID\b/);
 		expect(why).toContain(says);
 		expect(why).not.toContain("stale");
 		if (staleness.why !== "replaced") expect(why).toContain("actions.prs.explain shows what #3580 owes now");

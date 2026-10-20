@@ -119,6 +119,15 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     for (const [key, memory] of state.memories) for (const [lane, session] of sessionsOf(memory)) if (session.id === sessionId) return { key, lane, session }
     return null
   }
+  const assignmentOfSession = (sessionId: string): { assignmentId: string; isHeld: boolean } | null => {
+    const owner = sessionOwnerOf(sessionId)
+    if (owner === null) return null
+    const memory = memoryOf(owner.key)
+    const binding = memory.bindings[owner.lane]
+    if (binding?.sessionId === sessionId) return { assignmentId: binding.assignmentId, isHeld: binding.phase === "ready" || binding.phase === "drafted" }
+    const held = memory.heldBindings[owner.lane]
+    return held?.sessionId === sessionId ? { assignmentId: held.assignmentId, isHeld: true } : null
+  }
   const reportOfSession = (sessionId: string, report: R) => {
     const owner = sessionOwnerOf(sessionId)
     const subject = owner === null ? undefined : subjectOf(owner.key)
@@ -1012,5 +1021,5 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, reportOfSession, perform, effect, settle, retract, isOccupied: (key: K) => inFlight.has(key), holdLanes, reconcileReport, actions }
+  return { io, read, load, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, reportOfSession, perform, effect, settle, retract, isOccupied: (key: K) => inFlight.has(key), holdLanes, reconcileReport, actions }
 }

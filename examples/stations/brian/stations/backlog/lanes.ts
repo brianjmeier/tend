@@ -47,7 +47,7 @@ const assignmentIdOf = (execution: Execution): string => {
 
 const delegateBuilder: Lane["work"] = async (subject, io, _handoff, execution) => {
   const assignmentId = assignmentIdOf(execution)
-  const { goal, instruction } = buildBrief(subject, io.settings, assignmentId)
+  const { goal, instruction } = buildBrief(subject, io.settings)
   const session = await io.builders.delegate({ ticket: subject.ticket.id, goal, instruction, refs: refsOf(subject, io), assignmentId })
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, stamp: stampOf(subject), relayed: null }
@@ -62,7 +62,7 @@ export const specLane: Lane = {
   needsWorker: true,
   rebrief: null,
   rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowedOrBuilding],
-  work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: refsOf(subject, io) }),
+  work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: refsOf(subject, io) }),
 }
 
 export const startLane: Lane = {

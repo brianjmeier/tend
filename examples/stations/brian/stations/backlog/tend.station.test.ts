@@ -248,12 +248,6 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     withdrawn,
     trim: (id: string) => { for (const held of mail.filter((each) => each.id === id).slice(0, spokenThrough.get(id) ?? 0)) trimmed.add(held) },
     lastDraw: () => draws.at(-1)!,
-    assignmentId: (sessionId: string) => {
-      const prompt = mail.filter((entry) => entry.id === sessionId && entry.body.includes("Assignment ID:")).at(-1)?.body ?? kit.conversations.find((conversation) => conversation.id === sessionId)?.details.prompt
-      const id = /Assignment ID: ([1-9]\d*)\./.exec(String(prompt))?.[1]
-      if (id === undefined) throw new Error(`No assignment in ${sessionId}'s brief`)
-      return id
-    },
   }
 }
 
@@ -311,19 +305,18 @@ test("a Backlog collaboration can leave Starting off when the caller asks for a 
   expect(f.lastDraw().switches).toEqual({ speccing: "off", starting: "off" })
 })
 
-test("only the active assignment's worker can file a report; omitted and stale modern IDs are refused", async () => {
+test("only the active assignment's worker can file a report; a session with none is refused without asking for an id", async () => {
   const f = await fixture()
   await expect(f.invoke("report", { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" }, agentCaller(f.worker.id))).rejects.toThrow("No current Backlog assignment")
+  await expect(f.invoke("report", { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" }, agentCaller(f.worker.id))).rejects.not.toThrow(/\bID\b|assignmentId/)
   await f.loop()
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
   const valid = { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" }
-  await expect(f.invoke("report", { kind: "done", summary: "A PR", why: "built", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))).rejects.toThrow("cannot file done from the spec assignment")
-  await expect(f.invoke("report", { kind: "unclear", questions: ["what scope?"], assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))).rejects.toThrow("cannot file unclear from the spec assignment")
-  await expect(f.invoke("report", valid, agentCaller(spec.id))).rejects.toThrow("unknown")
-  await expect(f.invoke("report", { ...valid, assignmentId: "999" }, agentCaller(spec.id))).rejects.toThrow("unknown")
-  expect(await f.invoke("report", { ...valid, assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))).toEqual({ accepted: true })
+  await expect(f.invoke("report", { kind: "done", summary: "A PR", why: "built" }, agentCaller(spec.id))).rejects.toThrow("cannot file done from the spec assignment")
+  await expect(f.invoke("report", { kind: "unclear", questions: ["what scope?"] }, agentCaller(spec.id))).rejects.toThrow("cannot file unclear from the spec assignment")
+  expect(await f.invoke("report", { ...valid }, agentCaller(spec.id))).toEqual({ accepted: true })
   await expect(f.invoke("report", valid)).rejects.toThrow("Only a worker files a report.")
   await expect(f.invoke("report", { kind: "done" }, agentCaller(spec.id))).rejects.toThrow("needs `summary`")
   await expect(f.invoke("report", { kind: "spec", body: "## What…" }, agentCaller(spec.id))).rejects.toThrow("needs `land`")
@@ -456,7 +449,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
-  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket names the file", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket names the file" }, agentCaller(spec.id))
   f.kit.rest(spec.id)
   let listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
   const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW,
@@ -580,11 +573,11 @@ test("a spec worker that gave up needs Brian only once it has failed four times,
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
-  await f.invoke("report", { kind: "failed", reason: "no access to the repo", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+  await f.invoke("report", { kind: "failed", reason: "no access to the repo" }, agentCaller(spec.id))
   await f.loop()
   expect(f.lastDraw().rows[0]).toMatchObject({ headline: "Speccing", state: "working" })
   for (let failures = 2; failures <= 4; failures += 1) {
-    await f.invoke("report", { kind: "failed", reason: "still no access", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+    await f.invoke("report", { kind: "failed", reason: "still no access" }, agentCaller(spec.id))
     await f.loop()
   }
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed 4 times", state: "needs" })
@@ -596,7 +589,7 @@ test("Spec stands is an action of the station: a ticket changed since its spec i
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
-  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket is one file", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket is one file" }, agentCaller(spec.id))
   f.kit.rest(spec.id)
   f.pass(2)
   await f.loop()
@@ -622,7 +615,7 @@ test("the draw carries what the desk reads off the ticket: its description and c
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
   f.pass(5)
-  await f.invoke("report", { kind: "spec", body: "## The spec\nOne file.", land: true, why: "the ticket is one file", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+  await f.invoke("report", { kind: "spec", body: "## The spec\nOne file.", land: true, why: "the ticket is one file" }, agentCaller(spec.id))
   f.kit.rest(spec.id)
   await f.loop()
   const posted = { body: "## The spec\nOne file.", at: new Date(NOW + 5 * 60_000).toISOString() }
@@ -1023,7 +1016,7 @@ test("an automated file-and-spec builds itself: an agent specs the ticket in its
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-100"))!
   expect(spec).toBeDefined()
-  await f.invoke("report", { kind: "spec", body: "## Make checkout.spec.ts reliable", land: true, why: "the run names the test", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+  await f.invoke("report", { kind: "spec", body: "## Make checkout.spec.ts reliable", land: true, why: "the run names the test" }, agentCaller(spec.id))
   f.kit.rest(spec.id)
   for (let passes = 0; passes < 3; passes += 1) {
     f.pass(1)
@@ -1153,7 +1146,7 @@ test("a build intent outlives a builder that failed: Workers refusing the builde
   f.pass(1)
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-100"))!
-  await f.invoke("report", { kind: "spec", body: "## Make e2e reliable", land: true, why: "the run names the test", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+  await f.invoke("report", { kind: "spec", body: "## Make e2e reliable", land: true, why: "the run names the test" }, agentCaller(spec.id))
   f.kit.rest(spec.id)
   for (let passes = 0; passes < 3; passes += 1) {
     f.pass(1)
@@ -1274,7 +1267,7 @@ test("Retry on a spec that did not start resumes the build flow: the ticket goes
   expect(f.happened.filter((event) => event.kind === "updated").map((event) => event.kind === "updated" && event.patch)).toContainEqual(expect.objectContaining({ status: "inProgress" }))
   expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ buildsOnceSpecced: true })
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-100"))!
-  await f.invoke("report", { kind: "spec", body: "## Make e2e reliable", land: true, why: "the run names the test", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+  await f.invoke("report", { kind: "spec", body: "## Make e2e reliable", land: true, why: "the run names the test" }, agentCaller(spec.id))
   f.kit.rest(spec.id)
   for (let passes = 0; passes < 3; passes += 1) {
     f.pass(1)
