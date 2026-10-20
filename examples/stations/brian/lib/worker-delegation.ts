@@ -51,6 +51,7 @@ export const createWorkerDelegation = ({
 	namerFor,
 	policy,
 	monitors,
+	warn,
 	workspacesAt,
 	settleHandovers,
 	ownerStationId = "workers",
@@ -72,6 +73,7 @@ export const createWorkerDelegation = ({
 	thinkingLevel?: string;
 	policy: WorkerAdmissionPolicy;
 	monitors: () => Promise<readonly WaitingMonitor[]>;
+	warn: (line: string) => void;
 }) => {
 	const admission = admissionOf(policy);
 	const lifecycle = createWorkerLifecycle<WorkerTend>({
@@ -182,25 +184,21 @@ export const createWorkerDelegation = ({
 	};
 
 	let naming: Promise<void> | null = null;
-	let namingFailure: string | undefined;
 	const nameBeside = (tend: WorkerTend, ctx: WorkerStation) => {
 		if (naming !== null) return;
 		const sessions: Seen = new Map(ctx.sessions.map((session) => [session.id, session]));
 		naming = roster.entries()
 			.then((entries) => nameOneLane(tend, sessions, entries))
 			.then(
-				(failure) => { namingFailure = failure; },
-				(error) => { namingFailure = `Worker naming failed: ${messageOf(error)}`; },
+				(failure) => { if (failure !== undefined) warn(failure); },
+				(error) => { warn(`Worker naming failed: ${messageOf(error)}`); },
 			)
 			.finally(() => { naming = null; });
 	};
 	const reconcile = async (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {
 		const projection = await settle(tend, ctx);
 		if (projection.summary.leaving > 0) retirement.startDraining(tend, ctx);
-		const failure = namingFailure;
-		namingFailure = undefined;
 		nameBeside(tend, ctx);
-		if (failure !== undefined) throw new Error(failure);
 		return projection;
 	};
 

@@ -130,6 +130,7 @@ export const createProfileWorkers = (
 		cloneFor: async (tend, slot, repository, branch) => (await createWorkspaces(tend, cloneNamespace).prepare({ slot, repository, ...(branch === undefined ? {} : { branch }), warmSpare: true })).checkout,
 		delegation: createWorkerDelegation({
 			monitors: monitors.list,
+			warn: (line) => console.warn(`[${namespace}] ${line}`),
 			createSlot: profile.execution.newId,			ownerStationId: profile.state.stationId(namespace),
 			workersStationId: profile.state.stationId("workers"),
 			actionStationIds: {
