@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -90,4 +90,26 @@ test("an archived record whose clone is kept or awaits cleanup survives retentio
   expect(slots).toContain("old-1")
   expect(slots).not.toContain("old-2")
   expect(slots).toHaveLength(202)
+})
+
+test("pruned records land in the private archive file, one per line, before they leave the roster", async () => {
+  const root = rosterHolding(Array.from({ length: 205 }, (_, n) => archivedAt(n)), 0)
+
+  await createWorkerRoster({ root, catalog }).mutate((entries) => ({ entries, result: undefined }))
+
+  const file = join(root, "roster.archived.jsonl")
+  const lines = readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { slot: string })
+  expect(lines.map((line) => line.slot)).toEqual(["old-0", "old-1", "old-2", "old-3", "old-4"])
+  expect(statSync(file).mode & 0o077).toBe(0)
+})
+
+test("when the archive cannot be written the pruned records stay in the roster and the error surfaces", async () => {
+  const root = rosterHolding(Array.from({ length: 205 }, (_, n) => archivedAt(n)), 0)
+  writeFileSync(join(root, "roster.archived.jsonl"), "", { mode: 0o644 })
+  const roster = createWorkerRoster({ root, catalog })
+
+  await expect(roster.mutate((entries) => ({ entries, result: undefined }))).rejects.toThrow()
+
+  const stored = JSON.parse(readFileSync(join(root, "roster.json"), "utf8")) as { entries: unknown[] }
+  expect(stored.entries).toHaveLength(205)
 })

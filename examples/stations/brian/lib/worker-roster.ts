@@ -1,5 +1,5 @@
 import { keepAll, listShapeOf, privateListOf, type PrivateList } from "./private-list";
-import { stateRoot } from "./private-state";
+import { appendPrivateLines, ensurePrivateDirectory, stateRoot } from "./private-state";
 import type { ManagedRepositories } from "./managed-repositories";
 import type { CleanupIntent, RosterEntry } from "./roster-entry";
 import { exactEntry, exactIntent, ROSTER_SHAPE_ERROR } from "./roster-shape";
@@ -20,6 +20,7 @@ export interface CleanupQueue {
 
 const STATE_ERROR = "The Workers roster is not private owned state.";
 const ROSTER_FILE = "roster.json";
+const archiveNameOf = (name: string): string => name.replace(/\.json$/, ".archived.jsonl");
 const CLEANUP_FILE = "cleanup.json";
 export const MAX_ARCHIVED_RECORDS = 200;
 
@@ -65,12 +66,11 @@ export const createPrivateList = <T>({
 	shapeError?: string;
 }): PrivateList<T> => privateListOf({ ...list, stateError, shapeError });
 
-const withoutOldArchived = (entries: RosterEntry[], awaitingCleanup: ReadonlySet<string>): RosterEntry[] => {
+const oldArchivedOf = (entries: RosterEntry[], awaitingCleanup: ReadonlySet<string>): RosterEntry[] => {
 	const isKept = (entry: RosterEntry): boolean =>
 		entry.archived !== true || entry.cloneRetention !== undefined || awaitingCleanup.has(entry.slot);
 	const archived = entries.filter((entry) => !isKept(entry));
-	const dropped = new Set(archived.slice(0, Math.max(0, archived.length - MAX_ARCHIVED_RECORDS)).map((entry) => entry.slot));
-	return entries.filter((entry) => !dropped.has(entry.slot));
+	return archived.slice(0, Math.max(0, archived.length - MAX_ARCHIVED_RECORDS));
 };
 
 export const createRosterFile = ({
@@ -89,7 +89,13 @@ export const createRosterFile = ({
 		key: "entries",
 		decode: exactRoster(catalog),
 		item: (value) => exactEntry(value, catalog),
-		shrink: async (entries) => withoutOldArchived(entries, new Set((await cleanup.intents()).map((intent) => intent.slot))),
+		shrink: async (entries) => {
+			const old = oldArchivedOf(entries, new Set((await cleanup.intents()).map((intent) => intent.slot)));
+			if (old.length === 0) return entries;
+			await appendPrivateLines(await ensurePrivateDirectory(root, STATE_ERROR), archiveNameOf(name), old, STATE_ERROR);
+			const dropped = new Set(old.map((entry) => entry.slot));
+			return entries.filter((entry) => !dropped.has(entry.slot));
+		},
 	});
 	const mutate: WorkerRoster["mutate"] = (change) =>
 		list.mutate((entries) => {

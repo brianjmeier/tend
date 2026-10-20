@@ -126,6 +126,26 @@ export const readPrivateJson = async (
 	}
 };
 
+export const appendPrivateLines = async (
+	directory: string,
+	name: string,
+	records: readonly unknown[],
+	stateError: string,
+): Promise<void> => {
+	const handle = await open(
+		join(directory, name),
+		constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
+		0o600,
+	);
+	try {
+		if (!privateReadableFile(await handle.stat(), Number.MAX_SAFE_INTEGER)) throw new Error(stateError);
+		await handle.writeFile(records.map((record) => `${JSON.stringify(record)}\n`).join(""));
+		await handle.sync();
+	} finally {
+		await handle.close();
+	}
+};
+
 export const writePrivateJson = async (
 	directory: string,
 	name: string,
