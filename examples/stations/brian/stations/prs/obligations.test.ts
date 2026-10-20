@@ -223,6 +223,28 @@ test("Push continues the held assignment and credits only its original IDs at th
   expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual(["thread:thread-1:comment-new"])
 })
 
+test("held A continued by Push while newer B is open on the same session: the moved-head pushed report is B's initial report, B is credited and A is not", async () => {
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
+  await tend.tick()
+  const original = idsOf(tend).assigned[0]!.assignmentIds[0]!
+  await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  tend.github(n, { threads: thread("comment-B") })
+  await tend.tick()
+  const newer = idsOf(tend).assigned.find((entry) => entry.id === "thread:thread-1:comment-B")!.assignmentIds[0]!
+  tend.gitRefusesPushOnce("the prepared commit is not in the fixer's clone")
+  await tend.press.push(n)
+  tend.github(n, { head: nextHead, ci: "running" })
+  await tend.reports.fix("sess-1", { pr: n, verdict: "fixed", pushed: nextHead })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  const atNextHead = tend.explain(n).history.recent.filter((receipt) => receipt.scope === nextHead)
+  expect(atNextHead.map((receipt) => receipt.assignmentId)).toEqual([newer])
+  expect(atNextHead.map((receipt) => receipt.id)).toEqual(["thread:thread-1:comment-B"])
+  expect(tend.explain(n).history.recent.filter((receipt) => receipt.assignmentId === original).map((receipt) => receipt.scope)).toEqual([head])
+})
+
 test("ADR approval for A survives B's nothing report and credits only A's Push", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, isAdr: true, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.press.fix(n)

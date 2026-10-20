@@ -273,6 +273,14 @@ export const reasonsBySession = (reported: readonly { pr: number; error: string 
 		return sessionId === undefined ? [] : [[sessionId, `waiting for Pull Requests: ${error}`] as const];
 	}));
 
+const loginOf = (account: unknown): string | null => (isRecord(account) && typeof account.login === "string" ? account.login.toLowerCase() : null);
+
+const ownPrOf = (settings: Settings) => (item: unknown): number[] => {
+	if (!isRecord(item) || !isPr(item.number)) return [];
+	const isMine = loginOf(item.author) === settings.me.toLowerCase() && loginOf(item.headRepositoryOwner) === settings.owner.toLowerCase();
+	return isMine ? [item.number] : [];
+};
+
 export const babysittingOf = (settings: Settings, stations: Stations, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"]) => {
 	const handoff = createPrBabysitting(stations.prs);
 	let lastReported = new Map<number, string>();
@@ -295,9 +303,8 @@ export const babysittingOf = (settings: Settings, stations: Stations, catalog: M
 			const runner = commands(tend, stations.me === stations.prs ? {} : { githubRequests: { to: stations.prs } });
 			const branch = await currentBranch(runner, checkout);
 			if (branch === null || settings.workspaceRepo === "" || branch === managedDefaultBranch(settings.workspaceRepo, catalog)) return null;
-			const listed = JSON.parse(await runChecked(runner, ["gh", "pr", "list", "--repo", `${settings.owner}/${settings.repo}`, "--head", branch, "--state", "open", "--json", "number,author,headRepositoryOwner"])) as { number: number; author: { login: string }; headRepositoryOwner: { login: string } }[];
-			const isMine = (item: (typeof listed)[number]) => item.author.login.toLowerCase() === settings.me.toLowerCase() && item.headRepositoryOwner.login.toLowerCase() === settings.owner.toLowerCase();
-			return listed.find(isMine)?.number ?? null;
+			const listed = JSON.parse(await runChecked(runner, ["gh", "pr", "list", "--repo", `${settings.owner}/${settings.repo}`, "--head", branch, "--state", "open", "--json", "number,author,headRepositoryOwner"])) as unknown[];
+			return listed.flatMap(ownPrOf(settings))[0] ?? null;
 		},
 		withdraw: (pass: RequestPass, sessionId: string) => handoff.withdraw(pass, sessionId),
 		advance: async (input: Omit<Advance, "stationId" | "destination">) => {

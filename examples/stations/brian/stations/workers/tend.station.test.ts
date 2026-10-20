@@ -1845,8 +1845,8 @@ test("the PR on the branch wins over a different pr in done", async () => {
   expect(f.kit.get(f.isolated.id).refs).not.toContainEqual(prRef(99))
 })
 
-test("done with no PR of its own on the branch, or only a fork's or someone else's, hands nothing over and is unchanged", async () => {
-  for (const listed of [[], [{ number: 7, author: { login: "someone-else" }, headRepositoryOwner: { login: "acme" } }], [mine(8, "a-fork")]]) {
+test("done with no PR of its own on the branch, or only a fork's (deleted forks included) or someone else's, hands nothing over and is unchanged", async () => {
+  for (const listed of [[], [{ number: 7, author: { login: "someone-else" }, headRepositoryOwner: { login: "acme" } }], [mine(8, "a-fork")], [{ number: 9, author: { login: "Brian" }, headRepositoryOwner: null }]]) {
     const f = await doneFixture(branchRunner(listed))
     await f.invoke("done", { summary: "Nothing to push.", pr: 7 }, agentCaller(f.isolated.id))
     expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([])
