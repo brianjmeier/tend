@@ -724,6 +724,20 @@ test("every prompt that starts a turn on a settled conversation tells the host a
   expect(turns).toEqual([id, id])
 })
 
+test("a person's steer into a running turn tells the host a turn began; a queued message, mail and a station's steer do not", async () => {
+  const { host, turns } = await world()
+  const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Steered", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+  const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+  expect(turns).toEqual([id])
+  await host.prompt(id, { recall: null, message: "queued words", delivery: "queue" }, PERSON)
+  await host.deliverMail(id, "from an agent", "steer", "now")
+  await host.prompt(id, { recall: null, message: "station words", delivery: "steer" }, spokenByStation("workers"))
+  expect(turns).toEqual([id])
+  await host.prompt(id, { recall: null, message: "person words", delivery: "steer" }, PERSON)
+  expect(turns).toEqual([id, id])
+  await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+})
+
 test("a turn the program starts on its own tells the host a turn began too", async () => {
   const child = controlledPiChild()
   const { host, turns } = await world({ spawnProcess: () => child.process as never })

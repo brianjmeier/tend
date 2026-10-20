@@ -3392,6 +3392,7 @@ export const createConversationHost = (options: {
       if (hasStartedTurn(outcome) || ("disposition" in outcome && outcome.disposition === "queued")) consumeStoppedTurnIfCurrent(entry, stopped)
       if (voice.kind === "person") {
         options.personPrompted(entry.sessionId, request.message)
+        if (request.delivery === "steer" && !hasStartedTurn(outcome)) options.turnBegan(entry.sessionId)
         void writer.writeIfChanged(document => {
           const { document: next, changed } = mapRecord(document, entry.sessionId, session => ({ ...session, lastPromptAt: new Date(now()).toISOString() }))
           return changed ? next : undefined

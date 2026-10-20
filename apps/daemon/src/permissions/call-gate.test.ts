@@ -103,6 +103,15 @@ describe("a checker's answer", () => {
     )
   })
 
+  test("the same call after a new turn begins goes to the checker again and its refusal count restarts", async () => {
+    const { gate, asked } = world({ check: refusing })
+    await gate.judge(callOf("git push origin main"))
+    gate.turnBegan("worker-1")
+    const again = await gate.judge(callOf("git push origin main"))
+    expect(again.verdict === "refused" && again.text).toContain("refusal 1 this turn")
+    expect(asked).toHaveLength(2)
+  })
+
   test("the same call refused again this turn is refused without asking", async () => {
     const { gate, asked } = world({ check: refusing })
     await gate.judge(callOf("git push origin main"))
