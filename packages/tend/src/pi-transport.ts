@@ -129,8 +129,6 @@ const DESCRIBE_READS = Object.freeze([
 
 type ReadVerb = "describe" | "configure" | "respond" | "probe"
 
-const STEERING_MODE_ALL = { type: "set_steering_mode", mode: "all" }
-
 const lone = (commandId: string, frame: Record<string, unknown>): readonly unknown[] => [{ ...frame, id: commandId }]
 
 const fanned = (commandId: string, verb: ReadVerb, frames: readonly Record<string, unknown>[]): readonly unknown[] =>
@@ -226,7 +224,7 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
       return lone(commandId, encodeHistory(request))
     case "probe":
       return request.probe.kind === "describe"
-        ? fanned(commandId, "describe", [STEERING_MODE_ALL, ...DESCRIBE_READS.map(type => ({ type }))])
+        ? encode(request.probe, { commandId })
         : fanned(commandId, "probe", [encodeHistory(request.probe)])
   }
 }
@@ -841,7 +839,7 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
   const { commandId, verb, total } = parseCommandId(id)
   const command = stringOf(frame.command) ?? ""
   const vetoed = command === "fork" && isRecord(frame.data) && frame.data.cancelled === true
-  const success = (frame.success === true || command === "set_steering_mode") && !vetoed
+  const success = frame.success === true && !vetoed
   const events: ConversationEvent[] = []
   let next = memo
   if (frame.success === true && command === "get_state" && isRecord(frame.data) && typeof frame.data.sessionFile === "string") {

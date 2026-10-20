@@ -715,8 +715,8 @@ only a single over-long message becomes a text attachment
 into letters. Only a steer reaches a running program, where its transport
 declares one, and steer is the delivery Tend chooses by default: the
 composer's Send, the daemon's own mail and every station notice steer. pi's
-steering mode is set to `all` once per child, at its probe, so queued steers
-enter together. `sessions.steer` moves a held message into the running turn
+steering mode is the user's own pi setting: Tend steers each message and pi
+drains them per its own mode. `sessions.steer` moves a held message into the running turn
 now, keeping its author. A steer counts as spoken only once the program reads
 it back as a user item; a settle or exit before that drops it so its mail goes
 again on the retry ladder. When a turn ends with only reasoning (no text, no
