@@ -10,7 +10,7 @@ import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
 
 import { nodeRollbackIo, runTendRollback } from "./rollback"
-import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, kindOf, openTendApi, refusalLine, refusalOf, sessionSpeaker, USER, type MalformedCredential, type Speaker, type UnixFetch } from "./tend-api"
+import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, kindOf, openTendApi, refusalLine, refusalOf, sessionSpeaker, STATUS_READ_MS, USER, type MalformedCredential, type Speaker, type UnixFetch } from "./tend-api"
 
 export type CliIo = {
   readonly stdout: (text: string) => void
@@ -394,7 +394,7 @@ export const runTendCli = async (
     let daemonProblem: string | undefined
     try {
       await health()
-      daemon = await api.read("diagnostics.read", {})
+      daemon = await api.read("diagnostics.read", {}, STATUS_READ_MS)
     } catch (error) {
       const refusal = refusalOf(error, socketPath)
       daemonProblem = refusal.isUnreachable ? `no daemon at ${socketPath}` : refusal.sentence
@@ -555,12 +555,12 @@ export const runTendCli = async (
       case "update": {
         const [what] = need(parsed, 1, "tend update status")
         if (what !== "status") throw new UsageError("tend update status")
-        io.stdout(`${updateLineOf(await api.read("updates.status", {}))}\n`)
+        io.stdout(`${updateLineOf(await api.read("updates.status", {}, STATUS_READ_MS))}\n`)
         return EXIT_OK
       }
       case "gateway": {
 
-        print(await api.read("gateway.status", {}))
+        print(await api.read("gateway.status", {}, STATUS_READ_MS))
         return EXIT_OK
       }
       case "draw": {

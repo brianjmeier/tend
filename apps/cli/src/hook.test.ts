@@ -11,6 +11,7 @@ const world = (options: { answer?: () => Promise<Response>; env?: Record<string,
   const err: string[] = []
   const asked: { url: string; body: unknown; authorization: string | null }[] = []
   const timers: (() => void)[] = []
+  const sooner: (() => void)[] = []
   const fetch: UnixFetch = async (input, init) => {
     asked.push({ url: String(input), body: JSON.parse(String(init.body)), authorization: new Headers(init.headers).get("authorization") })
     return options.answer === undefined ? Response.json({ verdict: "allowed", reason: "Matched git *", text: "" }) : options.answer()
@@ -22,10 +23,10 @@ const world = (options: { answer?: () => Promise<Response>; env?: Record<string,
     stdin: async () => options.stdin ?? HOOK_INPUT,
     stdout: (text) => { out.push(text) },
     stderr: (text) => { err.push(text) },
-    startTimer: (ms, onDue) => { if (ms === HOOK_PATIENCE_MS) timers.push(onDue); return () => {} },
+    startTimer: (ms, onDue) => { (ms === HOOK_PATIENCE_MS ? timers : sooner).push(onDue); return () => {} },
     now: () => 0,
   }
-  return { io, out, err, asked, timers }
+  return { io, out, err, asked, timers, sooner }
 }
 
 describe("tend hook claude-code", () => {
@@ -76,6 +77,17 @@ describe("tend hook claude-code", () => {
     expect(await runTendHook(["claude-code"], nonsense.io)).toBe(2)
     const unknown = world()
     expect(await runTendHook(["cursor"], unknown.io)).toBe(2)
+  })
+
+  test("a checker slower than an ordinary read still answers the call: nothing short of the hook's patience cuts it off", async () => {
+    const verdict = Promise.withResolvers<Response>()
+    const { io, out, asked, sooner } = world({ answer: () => verdict.promise })
+    const running = runTendHook(["claude-code"], io)
+    while (asked.length === 0) await new Promise((resolve) => setImmediate(resolve))
+    for (const due of sooner) due()
+    verdict.resolve(Response.json({ verdict: "allowed", reason: "Matched git *", text: "" }))
+    expect(await running).toBe(0)
+    expect(out).toEqual([])
   })
 
   test("a gate that does not answer in time blocks the call before Claude Code's own hook timeout would let it run", async () => {

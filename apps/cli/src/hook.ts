@@ -56,7 +56,7 @@ export const runTendHook = async (argv: readonly string[], io: HookIo): Promise<
       stop = io.startTimer(HOOK_PATIENCE_MS, () => reject(new Error(`the gate did not answer within ${String(HOOK_PATIENCE_MS / 1000)} seconds.`)))
     })
     try {
-      judgment = judgmentOf(await Promise.race([api.read("permissions.judge", { door, ...call }), late]))
+      judgment = judgmentOf(await Promise.race([api.read("permissions.judge", { door, ...call }, HOOK_PATIENCE_MS), late]))
     } finally {
       stop()
     }

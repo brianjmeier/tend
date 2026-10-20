@@ -87,7 +87,7 @@ export type TendApi = {
     options: { readonly mint: () => string; readonly deadlineMs: number; readonly signal: AbortSignal | undefined },
   ): Call
   /** A daemon read outside the catalogue (health's companions), unstamped. */
-  read(name: string, input: Record<string, unknown>): Promise<unknown>
+  read(name: string, input: Record<string, unknown>, deadlineMs: number): Promise<unknown>
 }
 
 export const openTendApi = (options: {
@@ -132,9 +132,11 @@ export const openTendApi = (options: {
         answer: client.rpc(name, stamped, { deadlineMs, ...(signal === undefined ? {} : { signal }) }),
       }
     },
-    read: (name, input) => client.rpc(name, input),
+    read: (name, input, deadlineMs) => client.rpc(name, input, { deadlineMs }),
   }
 }
+
+export const STATUS_READ_MS = 5_000
 
 export type Refusal = { readonly sentence: string; readonly isUnreachable: boolean; readonly code: string | null }
 
