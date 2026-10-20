@@ -86,6 +86,28 @@ tool is the model (`stations/workers/workflows/README.md`): the agent calls
 by hand and says so. Nothing refuses the agent's own edits, and guidance says
 "use X's tool; it does Y for you", never "draw this yourself".
 
+## Agents see work, not routing
+
+If code can decide it, code decides it. An agent is asked only what needs
+judgment: the work itself, and whether a finding changes the scope or design
+of the solution. Everything that makes the flow work stays in the stations.
+
+- **Hand off to a role, never to an agent.** A self-reviewer hands its review
+  "back to Workers"; a Worker hands its change back "for self-review". Neither
+  knows or picks who receives it.
+- **The receiving station resolves it.** Workers finds the Worker bound to the
+  subject. With none, it hands the work to the Lead Worker, which finds or
+  starts one, and Workers records the binding, so the next round resolves
+  directly. The same holds for every station-to-station hand-off.
+- **Routing state lives in station state.** Bindings, rounds, who-owes-what:
+  in the station's ledger or roster, never in a brief, a skill, or an agent's
+  memory. Nothing works only because an agent remembered something.
+- **The agent never sees the plumbing.** A brief carries the work and the way
+  to hand it back by role. It names no session, no lane and no fallback.
+- **Test it from both ends.** The work reaches the right agent, the fallback
+  reaches the Lead once, the next round skips the Lead, and no brief or report
+  carries a routing identity.
+
 ## Registries: plates and presses
 
 PRs keeps one registry each in `stations/prs/view-presentation.ts`:

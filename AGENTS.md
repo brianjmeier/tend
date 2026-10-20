@@ -55,6 +55,13 @@ cross-feature scenarios. The implementation ledger is
 - Tauri is limited to window, attachment, settings, and daemon lifecycle.
 - Zellij is the first session transport.
 - Station-specific behavior belongs in trusted station code, never Tend core.
+- Agents do the work; stations make the flow work. If code can decide it,
+  code decides it. An agent never picks, finds or remembers who receives its
+  output or where the next step runs: it hands work to a role ("back to
+  Workers", "for self-review") and the stations resolve the rest, including
+  the case where no one holds it yet. Routing state lives in station state,
+  never in an agent's memory or brief. See `docs/agents/station-rules.md`
+  ("Agents see work, not routing") and the `tend-flows-in-code` skill.
 - Stations assist agents; they never take control of what an agent owns. When
   a station must keep invariants on an agent's own space (its board, its files),
   it offers a tool the agent chooses to delegate to: the agent lends control and
