@@ -665,11 +665,8 @@ function Connected({
     textarea.current?.focus()
   }
 
-  const askStatus = ask !== undefined
-    ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p>
-    : awaitingFreeform === null
-      ? null
-      : <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div>
+  const answeringStatus = ask === undefined ? null : <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p>
+  const keptDraftStatus = ask !== undefined || awaitingFreeform === null ? null : <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div>
   const sendsWhileAsked = pendingAsks.length > 0 && draft.trim() !== ""
 
   const send = (mode: "send" | "follow-up") => {
@@ -1546,7 +1543,8 @@ function Connected({
           </section> : null}
           {upperStrip}
           {leaf === null ? null : strip(leaf)}
-          {askStatus}
+          {answeringStatus}
+          {keptDraftStatus}
           {isLongMessage(draft.trim()) ? <p className="px-3 text-meta text-muted" role="status">This will be sent as an attachment.</p> : null}
           {providerLine}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <LinkButton className="ml-3" onClick={abortRun}>Stop</LinkButton> : null}</div> : <Composer
@@ -1568,10 +1566,12 @@ function Connected({
             {...(provider === undefined ? {} : { provider })}
             {...(modelLabel === undefined ? {} : { modelLabel })}
             {...(levelLabel === undefined ? {} : { levelLabel })}
-            running={running && !sendsWhileAsked}
+            running={running}
             facts={facts}
             above={drawer === undefined ? selectionChip : null}
             chips={
+              <>
+              {sendsWhileAsked ? <Press kind="primary" size="sm" icon="send" label="Send" onClick={() => send("send")}>Send</Press> : null}
               <ComposerChips
                 attachments={attachments}
                 uploading={uploading}
@@ -1584,6 +1584,7 @@ function Connected({
                 }}
                 onForget={(index) => setStash(stash.filter((_, at) => at !== index))}
               />
+              </>
             }
             float={float}
             modelOpen={popover === "model"}
