@@ -88,6 +88,7 @@ import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
 import { GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead } from "./lead";
 import type { Subject } from "./lib/lead";
+import { switchProgramInput, switchPrograms } from "./switch-program";
 import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
@@ -110,6 +111,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	overview: "Read every Worker",
 	readWorkerBoards: "Read a Worker's boards",
 	rename: "Rename a Worker",
+	switchProgram: "Move Workers to another program",
 	"to-prs": "Send the Worker to Pull Requests",
 	resolveRevision: "Give a PR's revision to its Worker",
 	closeDone: "Close a Worker's done banner",
@@ -984,6 +986,16 @@ export const createWorkersStation = (
 					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
 					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
 					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId)) };
+				},
+			},
+			switchProgram: {
+				description: "Move Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. Name the session ids, or [\"all\"] for every Worker that is not archived and not already there. Answers which switched, which were skipped and why, and which failed, so one refusal never stops the rest.",
+				input: switchProgramInput,
+				access: "user",
+				delegable: true,
+				run: async (tend: Handle, input: InferActionInput<typeof switchProgramInput>, ctx: ActionProps) => {
+					const held = (await projectionNow(ctx)).workers.flatMap((worker) => worker.sessionId === null || GONE_STATES.includes(worker.state) || isLeadSession(ctx, worker.sessionId) ? [] : [worker.sessionId]);
+					return switchPrograms(tend.sessions, admissionPolicyOf(profile, machine).offeredPrograms, input, held);
 				},
 			},
 			readWorkerBoards: {

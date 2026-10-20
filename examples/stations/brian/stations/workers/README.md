@@ -634,3 +634,5 @@ After custody transfers, the background catch-up fetches remote-tracking refs
 only: it never changes the Worker's HEAD, branch, index, or files. Fetch and
 warm failures reach the station's diagnostics. Shared workspaces do not
 maintain a second spare pool. The PR station disables spare cloning entirely.
+
+`switchProgram` moves Workers onto another offered program (`{program, model, sessions}`, `["all"]` for every Worker not archived and not already there), one session at a time through `sessions.configure`, and answers what switched, was skipped, or failed; the Lead Worker holds it.
