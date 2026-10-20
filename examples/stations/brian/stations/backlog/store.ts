@@ -224,17 +224,19 @@ export const makeStore = (outer: Io) => {
   const uncertainClaim = (id: string) => {
     const claims = Object.entries(core.memoryOf(id).uncertainEffects).filter(([, effect]) => isUnresolvedEffect(effect))
     const only = claims.length === 1 ? claims[0]! : null
-    return only !== null && only[1].status === "uncertain" && !core.isOccupied(id) ? { key: only[0], claim: only[1] } : null
+    return only !== null && only[1].status === "uncertain" ? { key: only[0], claim: only[1] } : null
   }
+  const verifiable = (id: string) => (core.isOccupied(id) ? null : uncertainClaim(id))
 
   const verify = async (id: string): Promise<void> => {
     const subject = core.subjectOf(id)
-    const found = uncertainClaim(id)
+    const found = verifiable(id)
     if (subject === undefined || found === null) return
     const { key, claim } = found
     const memory = core.memoryOf(id)
     if (claim.kind === "manual" && claim.lane === "start") {
       const ticket = await io.tickets.read(id)
+      if (verifiable(id) === null) return
       const effectId = manualEffectId(key)
       if (ticket.id !== id || ticket.isGone || ticket.status !== "inProgress") {
         await core.retract(id, "start", effectId)
@@ -251,6 +253,7 @@ export const makeStore = (outer: Io) => {
       const effectId = manualEffectId(key)
       const posted = postSpec(subject, specBodyOf(claim.intent.payload), before, null)
       const ticket = await io.tickets.read(id)
+      if (verifiable(id) === null) return
       const comment = ticket.id === id && !ticket.isGone ? matchingSpecCommentOf(ticket, effectId) : null
       if (comment === null || comment.body !== posted.intent(effectId).payload) await core.retract(id, "spec", effectId)
       else await core.settle(id, "spec", effectId, posted, { kind: "verified", result: { commentId: comment.id, stamp: stampThrough(ticket, ticket.comments!.indexOf(comment) + 1) } })
@@ -263,6 +266,7 @@ export const makeStore = (outer: Io) => {
       if (session === undefined || pending?.id !== key || reportRefusalOf(claim.lane, pending.report) !== null || claim.assignmentId === null || pending.report.assignmentId !== claim.assignmentId) throw new Error("the interrupted report no longer matches its worker.")
       if (claim.lane === "spec" && pending.report.kind === "spec" && pending.report.land) {
         const ticket = await io.tickets.read(id)
+        if (verifiable(id) === null) return
         const effectId = `report:${id}:${claim.assignmentId}`
         const comment = ticket.id === id && !ticket.isGone ? matchingSpecCommentOf(ticket, effectId) : null
         if (comment === null || !comment.body.startsWith(`${pending.report.body}\n\n`)) await core.reconcileReport(id, "spec", key, { kind: "retry-if-uncertain" })
@@ -294,7 +298,7 @@ export const makeStore = (outer: Io) => {
   }
 
   const verifyInterrupted = async () => {
-    for (const id of [...core.read().memories.keys()].filter((each) => uncertainClaim(each) !== null)) {
+    for (const id of [...core.read().memories.keys()].filter((each) => verifiable(each) !== null)) {
       try { await verify(id) }
       catch (error) {
         if (uncertainClaim(id) !== null) await noteCheckFailed(id, error instanceof Error ? error.message : String(error))

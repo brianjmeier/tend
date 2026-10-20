@@ -753,12 +753,13 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const uncertainReview = (n: number) => {
     const claims = Object.entries(core.memoryOf(n).uncertainEffects).filter(([, effect]) => isUnresolvedEffect(effect))
     const only = claims.length === 1 ? claims[0]! : null
-    return only !== null && only[1].lane === "review" && only[1].status === "uncertain" && !core.isOccupied(n) ? { key: only[0], claim: only[1] } : null
+    return only !== null && only[1].lane === "review" && only[1].status === "uncertain" ? { key: only[0], claim: only[1] } : null
   }
+  const verifiable = (n: number) => (core.isOccupied(n) ? null : uncertainReview(n))
 
   const verify = async (n: number, source: GitHubFacts): Promise<void> => {
     const pr = core.subjectOf(n)
-    const found = uncertainReview(n)
+    const found = verifiable(n)
     if (pr === undefined || found === null) return
     const { key, claim } = found
     const memory = core.memoryOf(n)
@@ -808,7 +809,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const verifyInterrupted = async () => {
-    const owed = [...core.read().memories.keys()].filter((n) => uncertainReview(n) !== null)
+    const owed = [...core.read().memories.keys()].filter((n) => verifiable(n) !== null)
     if (owed.length > 0) {
       const facts = await readAllPages().catch(() => null)
       for (const n of facts === null ? [] : owed) {
