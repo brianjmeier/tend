@@ -295,6 +295,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const shelved = new Set<string>()
   const arrived = new Set<string>()
   const ledger: LedgerRecord[] = []
+  const warnings: string[] = []
   const said = new Map<number, { id: string; body: string; at: string }[]>()
   let commentSequence = 0
   const githubQueries: { query: string; variables: Record<string, unknown> }[] = []
@@ -684,6 +685,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       if (ledgerRefusal !== null) throw new Error(ledgerRefusal)
       ledger.push(record)
     } },
+    warn: (line) => { warnings.push(line) },
   }
 
   let store = makeStore(io)
@@ -895,6 +897,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       files.set(statePath, JSON.stringify(state));
     },
     store: () => store,
+    warnings: () => warnings,
     explain: (pr: number) => store.explain(pr),
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)

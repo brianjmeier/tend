@@ -54,6 +54,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   let settleRefusal: Error | null = null
   let afterSettleError: Error | null = null
   let followUps = 0
+  const warnings: string[] = []
   let started = 0
   const reports: { id: string; session: string; report: Report }[] = []
   const io: LaneIo<Report> = {
@@ -85,7 +86,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       peek: async (worker) => reports.find((entry) => entry.session === worker.id) ?? null,
       ack: async (id) => { const index = reports.findIndex((entry) => entry.id === id); if (index >= 0) reports.splice(index, 1) },
     },
-    ledger: { append: async () => {} },
+    ledger: { append: async () => {} }, warn: (line) => { warnings.push(line) },
   }
   const source = {
     read: async () => {
@@ -164,6 +165,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     failAfterSettle: (error: Error | null) => { afterSettleError = error },
     failSettlement: (error: Error | null) => { settleRefusal = error },
     starts: () => started,
+    warnings: () => [...warnings],
     now: (value: number) => { now = value },
   }
 }
@@ -1367,5 +1369,48 @@ describe("lane runtime commits and assignments", () => {
     await restarted.load()
     expect(restarted.read().engine.receipts).toHaveLength(1)
     expect(restarted.read().engine.generations["one:fix"]).toBe(1)
+  })
+})
+
+describe("a tick judges each subject once, from the view its lane reads", () => {
+  test("a subject no longer owed when its start runs is skipped with one line while the others start", async () => {
+    if (defaultAccounting.kind !== "obligations") throw new Error("Expected obligation accounting")
+    let readsOfOne = 0
+    const setup = fixture({ ...defaultAccounting, assignment: (subject, lane, engine, use) => {
+      const result = defaultAccounting.assignment(subject, lane, engine, use)
+      if (subject.id !== "one") return result
+      readsOfOne += 1
+      return readsOfOne === 1 ? result : null
+    } })
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A"] }, { id: "two", scope: "head-a", ids: ["B"] }])
+    const store = setup.create()
+    await store.refresh()
+    await store.actions.setSwitch("working", "on")
+    await store.tick()
+    expect(setup.starts()).toBe(1)
+    expect(store.memoryOf("two").bindings.fix).toBeDefined()
+    expect(store.memoryOf("one").bindings.fix).toBeUndefined()
+    expect(setup.warnings()).toEqual(["No assignment is owed for one's fix lane"])
+  })
+
+  test("a direct start for a subject that is not owed keeps its refusal", async () => {
+    if (defaultAccounting.kind !== "obligations") throw new Error("Expected obligation accounting")
+    const setup = fixture({ ...defaultAccounting, assignment: () => null })
+    const store = setup.create()
+    await store.refresh()
+    await expect(store.perform("one", "fix", setup.lane.work)).rejects.toThrow("No assignment is owed for one's fix lane")
+    expect(setup.warnings()).toEqual([])
+  })
+
+  test("the start reads the subject as the tick did, hiding a press made for another lane", async () => {
+    if (defaultAccounting.kind !== "obligations") throw new Error("Expected obligation accounting")
+    const setup = fixture({ ...defaultAccounting, assignment: (subject, lane, engine, use) => subject.memory.pressed ? null : defaultAccounting.assignment(subject, lane, engine, use) })
+    const store = setup.create()
+    await store.refresh()
+    await store.actions.setSwitch("working", "on")
+    await store.update("one", (memory) => ({ ...memory, pressed: true, pressedFor: "cleanup" }))
+    await store.tick()
+    expect(setup.starts()).toBe(1)
+    expect(setup.warnings()).toEqual([])
   })
 })

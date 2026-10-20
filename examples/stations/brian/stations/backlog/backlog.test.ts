@@ -86,6 +86,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     conversations: () => new Map(),
     stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
     ledger: { append: async (record) => { ledger.push(record) } },
+    warn: () => {},
     tickets: {
       name: "Linear · THE",
       list: async () => { reads += 1; return listed },

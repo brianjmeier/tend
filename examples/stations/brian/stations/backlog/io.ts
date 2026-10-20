@@ -186,5 +186,6 @@ export const backlogIo = (world: IoWorld): Io => {
       ack: (id) => id.startsWith("builder:") ? builders.ack(id) : reports.ack(id),
     },
     ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "backlog"), record) },
+    warn: (line) => console.warn(`[backlog] ${line}`),
   }
 }

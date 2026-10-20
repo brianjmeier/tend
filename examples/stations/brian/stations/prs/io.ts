@@ -277,5 +277,6 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		},
 		reports: { take: (session) => mailbox.take(session.id), peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },
 		ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "prs"), record) },
+		warn: (line) => console.warn(`[prs] ${line}`),
 	};
 };

@@ -38,6 +38,7 @@ export type LaneIo<R> = {
     ack?: (id: string) => Promise<void>
   }
   ledger: { append: (record: LedgerRecord) => Promise<void> }
+  warn: (line: string) => void
 }
 
 export type Handoff<S, L extends string> = (from: L, to: L, subject: S) => Session | null

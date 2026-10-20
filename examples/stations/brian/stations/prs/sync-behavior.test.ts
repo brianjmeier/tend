@@ -67,7 +67,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
     github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
-    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => "sent",
+    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
   const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [] }], refreshedAt: 100 })
@@ -102,7 +102,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
     github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {} },
-    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => "sent",
+    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: {
       findOrCreate: async (_remembered, { branch }) => {
         if (branch === one.headRef) throw new Error("The workspace policy refuses this branch.")
@@ -129,7 +129,7 @@ test("a prs.json an older Tend wrote without a rules ledger is refused with the 
     now: () => 100,
     file: { read: async (path) => path === "prs.json" ? text : null, write: async () => {} },
     github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {} },
-    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => "sent",
+    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   })
   await expect(makeStore(ioOf(JSON.stringify({ version: 3, switches: { fixing: "ask" }, memories: { "7": { ...EMPTY_MEMORY, handled: { fix: "h1" } } } }))).load()).rejects.toThrow("prs.json was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename prs.json away and start this one again.")

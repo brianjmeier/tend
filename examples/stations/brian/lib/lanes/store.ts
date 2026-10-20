@@ -16,6 +16,7 @@ export class UncertainEffect extends Error {
   constructor(readonly key: Key, readonly lane: string, readonly envelopeId: string) { super("An external effect needs reconciliation before it can be retried") }
 }
 export class SettlementNotApplied extends Error {}
+export class NotOwed extends Error {}
 
 export type Source<F, S extends Remembered<D, L, C>, D, L extends string, K extends Key, C extends string = string> = {
   read: () => Promise<F[]>
@@ -678,8 +679,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         if (spec.accounting.kind === "identity") return { next: current, result: { subject, execution: { kind: "identity" } as Execution } }
         const pending = standingAssignment(current.engine, memory.reserved[laneName]) ?? resumable(memory, laneName, current.engine)
         if (pending !== null) return { next: current, result: { subject, execution: { kind: "assignment", assignment: pending } as Execution } }
-        const location = spec.accounting.assignment(subject, laneName, current.engine, "work")
-        if (location === null) throw new Error(`No assignment is owed for ${source.label(key)}'s ${laneName} lane`)
+        const location = spec.accounting.assignment(viewOf(lane, subject), laneName, current.engine, "work")
+        if (location === null) throw new NotOwed(`No assignment is owed for ${source.label(key)}'s ${laneName} lane`)
         if ("kind" in location) return { next: current, result: { subject, execution: { kind: "identity" } as Execution } }
         const begun = captureAssignment(current.engine, location)
         const nextMemory = { ...memory, reserved: { ...memory.reserved, [laneName]: begun.assignment.id } }
@@ -798,6 +799,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
 
   const modeFor = (lane: Lane<S, D, Io, W, L, C>): Mode => (lane.switch === null ? "off" : state.switches[lane.switch])
+  const viewOf = (lane: Lane<S, D, Io, W, L, C>, subject: S): S => asSeenBy(subject, lane.name, modeFor(lane))
 
   const failStoppedPresses = async (lane: Lane<S, D, Io, W, L, C>, subjects: S[]) => {
     for (const subject of subjects.filter((subject) => subject.memory.pending === lane.name && unresolvedEffect(subject.memory) === null)) {
@@ -806,8 +808,17 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     }
   }
 
+  const startOwed = async (subject: S, lane: Lane<S, D, Io, W, L, C>) => {
+    try { return await perform(source.keyOf(subject), lane.name, lane.work) }
+    catch (error) {
+      if (!(error instanceof NotOwed)) throw error
+      io.warn(error.message)
+      return null
+    }
+  }
+
   const tickLane = async (lane: Lane<S, D, Io, W, L, C>) => {
-    const subjects = state.subjects.map((subject) => asSeenBy(subject, lane.name, modeFor(lane)))
+    const subjects = state.subjects.map((subject) => viewOf(lane, subject))
     await failStoppedPresses(lane, subjects)
     const picked = candidates(lane, subjects, io.settings.me, source.order).filter((subject) => {
       if (unresolvedEffect(subject.memory) !== null || stoppedNow.has(source.keyOf(subject))) return false
@@ -821,7 +832,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const throttle = lane.startsPerTick
     const fresh = throttle === undefined ? [] : sized.filter((subject) => !isInFlight(subject)).sort((a, b) => Number(hasFailedToStart(a)) - Number(hasFailedToStart(b)) || throttle.startOrder(a, b)).slice(0, throttle.count)
     const batch = throttle === undefined ? sized : [...sized.filter(isInFlight), ...fresh]
-    await Promise.all(batch.map((subject) => perform(source.keyOf(subject), lane.name, lane.work)))
+    await Promise.all(batch.map((subject) => startOwed(subject, lane)))
   }
 
   const pass = async () => {
