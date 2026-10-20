@@ -33,6 +33,9 @@ const isApproval = (lane: LaneName, outcome: Outcome): boolean => lane === "self
 export const BUDGET_SHARE = 0.5
 export type Budget = { cost: number; remaining: number; limit: number; resetAt: number }
 
+const PULLS_PAGE_SIZE = 25
+const GITHUB_TIMEOUT = /\b(502|504)\b|bad gateway|gateway time-?out|unexpected end of json input|unexpected eof/i
+const isGitHubTimeout = (error: unknown): boolean => error instanceof SyntaxError || (error instanceof Error && !(error instanceof Resting) && GITHUB_TIMEOUT.test(error.message))
 export class GitHubRateLimited extends Resting { constructor(readonly resetAt: number) { super(resetAt) } }
 
 class SourceMovedOn extends Error {}
@@ -444,8 +447,18 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         }
       }
     }
+    let first = PULLS_PAGE_SIZE
+    const readPage = async (cursor: string | null): Promise<Page> => {
+      for (;;) {
+        try { return (await io.github.graphql(PULLS_QUERY, { ...variables, first, after: cursor })) as Page }
+        catch (error) {
+          if (first === 1 || !isGitHubTimeout(error)) throw error
+          first = Math.floor(first / 2)
+        }
+      }
+    }
     do {
-      const page = (await io.github.graphql(PULLS_QUERY, { ...variables, after })) as Page
+      const page = await readPage(after)
       nodes.push(...page.repository.pullRequests.nodes)
       account(page)
       after = page.repository.pullRequests.pageInfo.hasNextPage ? page.repository.pullRequests.pageInfo.endCursor : null

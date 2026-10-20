@@ -160,3 +160,48 @@ test("review pagination continues the latest-review connection without reviving 
   await tend.tick()
   expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
 })
+
+const crowd = (count: number) => Array.from({ length: count }, (_, index) => ({ number: index + 1, author: ME, remembered: { selfReviewedAtHead: true }, ci: "green" as const }))
+const sizesOf = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.githubQueries.filter((entry) => entry.variables.number === undefined).map((entry) => entry.variables.first)
+const TIMEOUT = "gh exited with status 1. gh: HTTP 504"
+
+test("a page that times out is read again at half the size and every PR arrives", async () => {
+  const tend = await tendOf({ prs: crowd(30) })
+  tend.githubFailsOuterReads(TIMEOUT)
+  tend.githubQueries.length = 0
+  await tend.refresh()
+  expect(sizesOf(tend)).toEqual([25, 12, 12, 12])
+  expect(tend.seen()).toHaveLength(30)
+  tend.githubQueries.length = 0
+  await tend.refresh()
+  expect(sizesOf(tend)).toEqual([25, 25])
+})
+
+test("after three timeouts on one page the rest of the read stays at the size that worked", async () => {
+  const tend = await tendOf({ prs: crowd(10) })
+  tend.githubFailsOuterReads("HTTP 502: Bad Gateway", TIMEOUT, "Unexpected end of JSON input")
+  tend.githubQueries.length = 0
+  await tend.refresh()
+  expect(sizesOf(tend)).toEqual([25, 12, 6, 3, 3, 3, 3])
+  expect(tend.seen()).toHaveLength(10)
+})
+
+test("a timeout at size one fails the read as before and the next read starts over", async () => {
+  const tend = await tendOf({ prs: crowd(3) })
+  tend.githubFailsOuterReads(TIMEOUT, TIMEOUT, TIMEOUT, TIMEOUT, TIMEOUT)
+  tend.githubQueries.length = 0
+  await expect(tend.refresh()).rejects.toThrow("HTTP 504")
+  expect(sizesOf(tend)).toEqual([25, 12, 6, 3, 1])
+  tend.githubQueries.length = 0
+  await tend.refresh()
+  expect(sizesOf(tend)).toEqual([25])
+  expect(tend.seen()).toHaveLength(3)
+})
+
+test("a rate limit rests the read instead of halving the page", async () => {
+  const tend = await tendOf({ prs: crowd(3) })
+  tend.githubRefusesFor(10)
+  tend.githubQueries.length = 0
+  await tend.refresh()
+  expect(sizesOf(tend)).toEqual([25])
+})

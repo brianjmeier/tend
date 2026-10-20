@@ -73,10 +73,10 @@ export const myLastReviewOf = (gh: GitHubFacts): MyReview | null => {
 }
 
 export const PULLS_QUERY = `
-  query($owner: String!, $name: String!, $me: String!, $bot: String!, $after: String) {
+  query($owner: String!, $name: String!, $me: String!, $bot: String!, $first: Int!, $after: String) {
     rateLimit { cost remaining limit resetAt }
     repository(owner: $owner, name: $name) {
-      pullRequests(states: OPEN, first: 25, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pullRequests(states: OPEN, first: $first, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
         pageInfo { hasNextPage endCursor }
         nodes {
           number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid baseRef { target { oid } } isDraft isCrossRepository mergeable reviewDecision

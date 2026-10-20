@@ -268,6 +268,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let whileStarting: (() => Promise<void>) | null = null
   let abortHeld: Promise<void> | null = null
   let refusingUntil = 0
+  const outerFailures: string[] = []
   let daemonRefusal: string | null = null
   const startRefusals = new Map<number, string>()
   let commentRefusal: string | null = null
@@ -465,10 +466,12 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           }
           return { repository: { pullRequest: candidate === undefined ? null : { merged: candidate.isMerged ?? false, baseRefName: candidate.base ?? "main", headRefName: candidate.branch ?? `${loginOf(candidate.author ?? "reviewer-alpha", dev)}/the-${candidate.number}`, isCrossRepository: candidate.isCrossRepository ?? false } } }
         }
+        const failure = outerFailures.shift()
+        if (failure !== undefined) throw new Error(failure)
         const meanwhile = whileAnswering
         whileAnswering = null
         if (meanwhile !== null) await meanwhile()
-        const open = firstPage([...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed), variables.after, 25)
+        const open = firstPage([...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed), variables.after, Number(variables.first))
         return { repository: { pullRequests: { pageInfo: open.pageInfo, nodes: open.nodes.map((candidate) => {
           const page = pageNode(reviewNodeForQuery(sourceNode(candidate), query))
           if (nestedCursorFault !== "missing" || !page.comments.pageInfo.hasPreviousPage) return page
@@ -767,6 +770,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       await store.load()
       await store.refresh()
     },
+    githubFailsOuterReads: (...messages: string[]) => { outerFailures.push(...messages) },
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
     daemonHoldsAborts: () => {
       const held = Promise.withResolvers<void>()
