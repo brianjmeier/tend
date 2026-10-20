@@ -13,7 +13,7 @@ import { makeLaneStore, Resting, UNCERTAIN_WORD, type Acting, type Effect, type 
 import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, isSelfReviewApprovedIn, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
-import { reportIdentityOf, reportRefusalOf } from "./report"
+import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
@@ -703,6 +703,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (pr === undefined) return { kind: "unknown" as const }
     const refusal = reportRefusalOf(pr, owner.lane, report)
     if (refusal !== null) return { kind: "refused" as const, why: refusal }
+    if (owner.admission.kind === "accepted" && report.phase === "continuation" && repeatsHeld(pr, owner.lane, report)) return { kind: "duplicate" as const }
     return owner.admission
   }
 

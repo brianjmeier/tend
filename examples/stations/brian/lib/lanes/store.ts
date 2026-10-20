@@ -124,9 +124,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (owner === null) return null
     const memory = memoryOf(owner.key)
     const binding = memory.bindings[owner.lane]
-    if (binding?.sessionId === sessionId) return { assignmentId: binding.assignmentId, isHeld: binding.phase === "ready" || binding.phase === "drafted" }
     const held = memory.heldBindings[owner.lane]
-    return held?.sessionId === sessionId ? { assignmentId: held.assignmentId, isHeld: true } : null
+    const isOpen = binding?.sessionId === sessionId && binding.phase !== "completed"
+    if (isOpen) return { assignmentId: binding.assignmentId, isHeld: binding.phase === "ready" || binding.phase === "drafted" }
+    if (held?.sessionId === sessionId) return { assignmentId: held.assignmentId, isHeld: true }
+    return binding?.sessionId === sessionId ? { assignmentId: binding.assignmentId, isHeld: false } : null
   }
   const reportOfSession = (sessionId: string, report: R) => {
     const owner = sessionOwnerOf(sessionId)

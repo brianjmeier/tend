@@ -43,6 +43,41 @@ test("a held reviewer cannot bypass the person's Post by filing a landing contin
   expect(posted(tend)).toHaveLength(1)
 })
 
+test("moved-head Post captures B, whose initial reviewed report may land without spending held A", async () => {
+  const tend = await tendOf({ prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] })
+  await tend.press.review(n)
+  await tend.tick()
+  const held = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!
+  await tend.reports.review("sess-1", { pr: n, hold: true })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  const nextHead = "b".repeat(40)
+  tend.github(n, { head: nextHead })
+  await tend.refresh()
+  await tend.press.post(n)
+  const newer = tend.explain(n).lanes.review.assigned.find((entry) => entry.assignmentIds.some((id) => id !== held))?.assignmentIds[0]
+  expect(newer).toBeDefined()
+  await tend.reports.review("sess-1", { pr: n, head: nextHead })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  expect(posted(tend)).toHaveLength(1)
+  expect(posted(tend)[0]).toMatchObject({ head: nextHead })
+  expect(tend.explain(n).history.recent.some((entry) => entry.assignmentId === newer && entry.scope === nextHead)).toBe(true)
+})
+
+test("held A keeps its continuation after newer B completes with nothing: A's revision stays held and is never published", async () => {
+  const { tend, assignment: held } = await heldReviewer()
+  tend.github(n, { head: "b".repeat(40) })
+  await tend.tick()
+  const newer = tend.explain(n).lanes.review.assigned.find((entry) => entry.assignmentIds.some((id) => id !== held))?.assignmentIds[0]
+  expect(newer).toBeDefined()
+  await tend.reports.review("sess-1", { pr: n, head: "b".repeat(40), hold: true, why: "the moved head needs a decision" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  expect(posted(tend)).toEqual([])
+  expect((await tend.remembered(n)).landing?.why).toBe("the moved head needs a decision")
+})
+
 test("a held reviewer can revise the same draft without publishing it", async () => {
   const { tend, assignment } = await heldReviewer()
   await tend.reports.review("sess-1", { pr: n, hold: true, why: "the updated finding needs a decision" })

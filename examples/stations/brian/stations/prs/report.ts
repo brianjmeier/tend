@@ -169,6 +169,16 @@ export const reportRefusalOf = (pr: PullRequest, lane: LaneName, report: Report)
 	return null;
 };
 
+const sameWords = (left: readonly string[], right: readonly string[]): boolean => JSON.stringify([...left].sort()) === JSON.stringify([...right].sort());
+
+export const repeatsHeld = (pr: PullRequest, lane: LaneName, report: Report): boolean => {
+	const { landing, draft } = pr.memory;
+	if (report.kind === "ready") return lane === "fix" && landing !== null && landing.by === "fix" && !landing.land && landing.why === report.why && sameWords(landing.heldFor, report.heldFor);
+	if (report.kind !== "reviewed" || draft === null) return false;
+	return !report.land && draft.head === report.head && draft.verdict === report.verdict && draft.why === report.why && draft.summary === report.summary
+		&& sameWords(draft.findings, report.findings) && sameWords(draft.heldFor, report.heldFor);
+};
+
 export const reportIdentityOf = (report: Report): ReportIdentity => report.assignmentId === undefined
 	? { kind: "missing" }
 	: { kind: "assigned", assignmentId: report.assignmentId, phase: report.phase ?? (report.kind === "pushed" ? "either" : "initial") };

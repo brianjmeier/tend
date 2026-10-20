@@ -223,6 +223,96 @@ test("Push continues the held assignment and credits only its original IDs at th
   expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual(["thread:thread-1:comment-new"])
 })
 
+test("ADR approval for A survives B's nothing report and credits only A's Push", async () => {
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, isAdr: true, ci: "failing", reviewBot: "reviewedHead" }] })
+  await tend.press.fix(n)
+  await tend.tick()
+  const original = idsOf(tend).assigned[0]!.assignmentIds[0]!
+  await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  tend.github(n, { threads: thread("comment-B") })
+  await tend.tick()
+  const newer = idsOf(tend).assigned.find((entry) => entry.id === "thread:thread-1:comment-B")!.assignmentIds[0]!
+  await tend.press.push(n)
+  await tend.reboot()
+  await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  await tend.reports.fix("sess-1", { pr: n, verdict: "fixed", pushed: nextHead })
+  tend.worker("sess-1", "resting")
+  tend.github(n, { head: nextHead, ci: "running" })
+  await tend.tick()
+  expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: original }))
+  expect(tend.explain(n).history.recent.filter((receipt) => receipt.scope === nextHead && receipt.assignmentId === newer)).toEqual([])
+})
+
+test("ready A survives newer B's nothing report and restart; Push credits only A at its reported head", async () => {
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
+  await tend.tick()
+  const original = idsOf(tend).assigned[0]!.assignmentIds[0]!
+  await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  tend.github(n, { threads: thread("comment-B") })
+  await tend.tick()
+  const newer = idsOf(tend).assigned.find((entry) => entry.id === "thread:thread-1:comment-B")!.assignmentIds[0]!
+  expect(newer).not.toBe(original)
+  await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  expect(tend.seen()[0]).toMatchObject({ plate: "needsYou", press: "Push" })
+  await tend.reboot()
+  expect(tend.seen()[0]).toMatchObject({ plate: "needsYou", press: "Push" })
+  tend.gitRefusesPushOnce("the prepared commit is not in the fixer's clone")
+  await tend.press.push(n)
+  await tend.reports.fix("sess-1", { pr: n, verdict: "fixed", pushed: nextHead })
+  tend.worker("sess-1", "resting")
+  tend.github(n, { head: nextHead, ci: "running" })
+  await tend.tick()
+  const receipts = tend.explain(n).history.recent
+  expect(receipts).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: original }))
+  expect(receipts).toContainEqual(expect.objectContaining({ scope: head, id: "thread:thread-1:comment-B", assignmentId: newer }))
+  expect(receipts.filter((receipt) => receipt.scope === nextHead && receipt.assignmentId === original).map((receipt) => receipt.id)).toEqual([`ci:${head}`])
+})
+
+test("a ready report filed again, and a reviewed report filed again, acknowledge once without repeating a hold or GitHub review", async () => {
+  const author = await tendOf({ prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
+  await author.press.fix(n)
+  await author.tick()
+  const fixAssignment = idsOf(author).assigned[0]!.assignmentIds[0]!
+  await author.reports.fix("sess-1", { pr: n, verdict: "ready" })
+  author.worker("sess-1", "resting")
+  await author.tick()
+  const held = author.ledger.length
+  await author.reports.fix("sess-1", { pr: n, verdict: "ready" })
+  await author.tick()
+  expect(author.ledger).toHaveLength(held)
+  expect(idsOf(author).satisfied[0]!.assignmentIds).toEqual([fixAssignment])
+  expect(author.explain(n).history.total).toBe(2)
+
+  const reviewer = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] })
+  await reviewer.tick()
+  await reviewer.reports.review("sess-1", { pr: n })
+  reviewer.worker("sess-1", "resting")
+  await reviewer.tick()
+  await reviewer.reports.review("sess-1", { pr: n })
+  await reviewer.tick()
+  expect(reviewer.happened.filter((event) => event.kind === "posted")).toHaveLength(1)
+})
+
+test("a held ready report filed again with different words is a continuation, not a duplicate", async () => {
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
+  await tend.tick()
+  await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  await tend.reports.fix("sess-1", { pr: n, verdict: "ready", why: "the guard moved into the parser" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  expect((await tend.remembered(n)).landing?.why).toBe("the guard moved into the parser")
+})
+
 test("receipts at an earlier head survive movement, return and cleanup without covering a different head", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.tick()
