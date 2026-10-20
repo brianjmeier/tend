@@ -144,3 +144,27 @@ test("Post does not duplicate a GitHub review when durable settlement fails afte
   await expect(tend.press.post(n)).rejects.toThrow()
   expect(posted(tend)).toHaveLength(1)
 })
+
+test("a bound worker's report survives a restart while GitHub is resting and settles once the board is read", async () => {
+  const tend = await tendOf({ prs: [{ number: n, author: ME, ci: "failing", reviewBot: "reviewedHead" }] })
+  await tend.press.fix(n)
+  await tend.tick()
+  tend.githubRefusesFor(10)
+  await tend.reboot().catch(() => {})
+  await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  expect(tend.explain(n).history.total).toBe(0)
+  tend.wait(11)
+  await tend.refresh()
+  await tend.tick()
+  expect(tend.explain(n).history.recent.length).toBeGreaterThan(0)
+})
+
+test("the board keeps the last read PRs across a restart while GitHub is resting", async () => {
+  const tend = await tendOf({ prs: [{ number: n, author: ME, ci: "failing", reviewBot: "reviewedHead" }] })
+  await tend.tick()
+  tend.githubRefusesFor(10)
+  await tend.reboot().catch(() => {})
+  expect(tend.draw().rows.map((row) => row.number)).toContain(n)
+})

@@ -132,9 +132,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
   const reportOfSession = (sessionId: string, report: R) => {
     const owner = sessionOwnerOf(sessionId)
-    const subject = owner === null ? undefined : subjectOf(owner.key)
-    if (owner === null || subject === undefined) return { kind: "unknown" as const }
-    const admission: Admission = spec.accounting.kind === "obligations" ? admitReport(memoryOf(owner.key), state.engine, owner.lane, owner.session, spec.accounting.reportIdentity(report), source.stampOf(subject)) : { kind: "accepted", assignment: null }
+    if (owner === null) return { kind: "unknown" as const }
+    const subject = subjectOf(owner.key)
+    const bound = memoryOf(owner.key).bindings[owner.lane]
+    const scopeNow = subject === undefined ? state.engine.assignments.find((one) => one.id === bound?.assignmentId)?.scope ?? "" : source.stampOf(subject)
+    const admission: Admission = spec.accounting.kind === "obligations" ? admitReport(memoryOf(owner.key), state.engine, owner.lane, owner.session, spec.accounting.reportIdentity(report), scopeNow) : { kind: "accepted", assignment: null }
     return { kind: "owner" as const, ...owner, admission }
   }
   const withMemory = (subject: S, memory: Memory<D, L, C>): S => ({ ...subject, memory })
@@ -350,6 +352,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const readAt = stamp()
     const factsReadAt = io.now()
     const facts = await source.read()
+    isSeededOnly = false
     const roster = await io.roster()
     const observedAt = io.now()
     const quits = await commit((current) => {
@@ -367,6 +370,16 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       return { next: { ...current, subjects, memories, refreshedAt: io.now(), factsReadAt, step, fingerprint }, result: synced.quits, durable: changed }
     })
     for (const { key, lane, stopped } of quits) noteStopped(key, lane, stopped)
+  }
+
+  let isSeededOnly = false
+  const seed = async (facts: F[]) => {
+    await commit((current) => {
+      if (current.factsReadAt !== 0 || current.subjects.length > 0) return { next: current, result: undefined }
+      const subjects = source.build(facts, current.memories).map((subject): S => ({ ...subject, readAt: 0 }))
+      isSeededOnly = true
+      return { next: { ...current, subjects }, result: undefined, durable: false }
+    })
   }
 
   const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= Math.max(CADENCE_MS[state.step], pace.floorMs(io.now()))
@@ -811,6 +824,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const pass = async () => {
     if (isRefreshDue()) await refreshUnlessResting()
     else await syncRoster()
+    if (isSeededOnly) return
     await settleReports()
     await settleQuits()
     await reapStalled()
@@ -1023,5 +1037,5 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, reportOfSession, perform, effect, settle, retract, isOccupied: (key: K) => inFlight.has(key), holdLanes, reconcileReport, actions }
+  return { io, read, load, seed, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, reportOfSession, perform, effect, settle, retract, isOccupied: (key: K) => inFlight.has(key), holdLanes, reconcileReport, actions }
 }

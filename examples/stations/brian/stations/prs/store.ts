@@ -135,6 +135,13 @@ const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
 }`
 type StackWatch = { parent: number; branch: string; merged: boolean; head?: string }
 const stackWatchPath = (statePath: string) => `${statePath}.stacks.json`
+const lastReadPath = (statePath: string) => `${statePath}.last-read.json`
+const readLastRead = (text: string | null): GitHubFacts[] => {
+  if (text === null) return []
+  const value = JSON.parse(text) as { version?: number; facts?: GitHubFacts[] }
+  if (value.version !== 1 || !Array.isArray(value.facts)) throw new Error("Invalid PR last-read file.")
+  return value.facts
+}
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
 type PushApproval = { via: "held-fix" | "answer"; heldHead: string; baseRef: string; sessionId: string; assignmentId: string | null }
 type PreparedPush = { held: string; local: string; sessionId: string }
@@ -259,6 +266,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let budget: Budget | null = initial.budget ?? null
   let filing: PrFiling = NO_FILING
   let stackWatches = new Map<number, StackWatch>()
+  let lastReadText = ""
   let pushApprovals = new Map<number, PushApproval>()
   let preparedPushes = new Map<number, PreparedPush>()
   let guidedRuns = new Map<number, GuidedRun>()
@@ -458,6 +466,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       try {
         const facts = await readOnce()
         budget = spent
+        const text = JSON.stringify({ version: 1, facts })
+        if (text !== lastReadText) {
+          await io.file.write(lastReadPath(io.settings.statePath), text)
+          lastReadText = text
+        }
         return facts
       }
       catch (error) {
@@ -683,7 +696,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
   const explain = (n: number) => {
     const pr = core.subjectOf(n)
-    if (pr === undefined) throw new Error(`#${n} is no longer on the board.`)
+    if (pr === undefined) throw new Error(core.read().factsReadAt === 0 ? `#${n} has not been read from GitHub since the station started.` : `#${n} is no longer on the board.`)
     const state = core.read()
     return { ...explainPr(pr, io.settings.me, state.engine, lanes, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine) }
   }
@@ -700,7 +713,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const owner = core.reportOfSession(sessionId, report)
     if (owner.kind === "unknown") return { kind: "unknown" as const }
     const pr = core.subjectOf(owner.key)
-    if (pr === undefined) return { kind: "unknown" as const }
+    if (pr === undefined) return owner.admission
     const refusal = reportRefusalOf(pr, owner.lane, report)
     if (refusal !== null) return { kind: "refused" as const, why: refusal }
     if (owner.admission.kind === "accepted" && report.phase === "continuation" && repeatsHeld(pr, owner.lane, report)) return { kind: "duplicate" as const }
@@ -837,7 +850,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const verifyInterrupted = async () => {
     const owed = [...core.read().memories.keys()].filter((n) => verifiable(n) !== null)
-    if (owed.length > 0) {
+    if (owed.length > 0 && core.restingUntil() === null) {
       const facts = await readAllPages().catch((error: unknown) => {
         console.warn(`[prs] could not read GitHub to check interrupted posts on ${owed.map((n) => `#${n}`).join(", ")}: ${messageOf(error)}`)
         return null
@@ -1199,6 +1212,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
     await core.load()
+    lastReadText = (await io.file.read(lastReadPath(io.settings.statePath))) ?? ""
+    await core.seed(readLastRead(lastReadText === "" ? null : lastReadText))
   }
   return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, actions }
 }
