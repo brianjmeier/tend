@@ -665,6 +665,13 @@ function Connected({
     textarea.current?.focus()
   }
 
+  const askStatus = ask !== undefined
+    ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p>
+    : awaitingFreeform === null
+      ? null
+      : <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div>
+  const sendsWhileAsked = pendingAsks.length > 0 && draft.trim() !== ""
+
   const send = (mode: "send" | "follow-up") => {
     if (sendingBoardFile.current) return
     const words = draft.trim()
@@ -1539,7 +1546,7 @@ function Connected({
           </section> : null}
           {upperStrip}
           {leaf === null ? null : strip(leaf)}
-          {ask !== undefined ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p> : pendingAsks.length > 0 && freeformAsk === undefined && awaitingFreeform === null && draft.trim() !== "" ? <p className="flex items-center gap-1 px-3 text-meta text-muted" role="status"><Icon name="send" size={11} />Send skips the question</p> : awaitingFreeform !== null ? <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div> : null}
+          {askStatus}
           {isLongMessage(draft.trim()) ? <p className="px-3 text-meta text-muted" role="status">This will be sent as an attachment.</p> : null}
           {providerLine}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <LinkButton className="ml-3" onClick={abortRun}>Stop</LinkButton> : null}</div> : <Composer
@@ -1561,7 +1568,7 @@ function Connected({
             {...(provider === undefined ? {} : { provider })}
             {...(modelLabel === undefined ? {} : { modelLabel })}
             {...(levelLabel === undefined ? {} : { levelLabel })}
-            running={running}
+            running={running && !sendsWhileAsked}
             facts={facts}
             above={drawer === undefined ? selectionChip : null}
             chips={

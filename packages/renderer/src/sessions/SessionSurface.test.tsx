@@ -1157,7 +1157,9 @@ describe("words typed while a questions ask is open", () => {
   test("Send cancels an ask that takes no words, then steers the message", async () => {
     const { view, spoken } = mount({ status: "running", items: [say("Ask both.")], pendingRequests: [two] })
     await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    expect(view.queryByRole("button", { name: "Send" })).toBeNull()
     fireEvent.input(field(view), { target: { value: "never mind, do this instead" } })
+    expect(view.getByRole("button", { name: "Send" })).toBeDefined()
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "never mind, do this instead", delivery: "steer", recall: "never mind, do this instead" }]))
     expect(spoken.responses).toEqual([{ requestId: "g1", answer: { kind: "cancelled" } }])
