@@ -86,7 +86,6 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   update: "Update a ticket",
   read: "Read a ticket",
   explain: "Explain ticket work",
-  verifyOutcome: "Verify outcome",
   search: "Search tickets",
   comment: "Comment on a ticket",
   create: "Create a ticket",
@@ -691,11 +690,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         description: "Show the current Spec and Start checks, what is owed, assigned or completed, and the captured assignment IDs. This does not start work.",
         input: idInput, access: "all",
         run: (tend, input: InferActionInput<typeof idInput>, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => (await storeOf()).explain(input.id)),
-      },
-      verifyOutcome: {
-        description: "Check the ticket source for the specific interrupted Spec comment or Start status change; settle it only when source evidence matches the recorded effect.",
-        input: idInput, access: "user", delegable: true,
-        run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.verifyOutcome(input.id)),
       },
       search: {
         description: "Search the source over every state, for duplicates before a spec — a duplicate is usually Done.",

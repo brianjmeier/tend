@@ -2,7 +2,7 @@
 import { PR_REF_KIND, type Project } from "./lib/projects"
 import { lanes } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
-import { isUnresolvedEffect, isWaitingForMemory } from "./lib/lanes/memory"
+import { isWaitingForMemory } from "./lib/lanes/memory"
 import { pick } from "./lib/rules-engine/rules"
 import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Facts, type Landed, type LaneName, type Memory, type Proposal, type Session, type Subject, type WornRef } from "./memory"
 import { PLATE_OF_STATUS } from "./page"
@@ -32,7 +32,6 @@ export type Row = {
   ageHours: number
   pending: LaneName | null
   actionError: string | null
-  canVerifyOutcome: boolean
   headline: string
   headlineTone: Tone
   press: Press
@@ -113,15 +112,6 @@ export const SITUATIONS: Situation[] = [
   { holds: () => true,                       press: "start",  headline: speccedHeadline,                          tone: "none", state: "resting" },
 ]
 
-const noticeOf = (memory: Memory): { text: string | null; canVerifyOutcome: boolean } => {
-  const claims = Object.values(memory.uncertainEffects).filter(isUnresolvedEffect)
-  const claim = claims.length === 1 ? claims[0] : undefined
-  if (claim === undefined || (claim.lane !== "spec" && claim.lane !== "start")) return { text: memory.actionError, canVerifyOutcome: false }
-  let text = "The builder's report may have taken effect."
-  if (claim.kind === "manual" && claim.lane === "start") text = "The move to In progress may be on Linear."
-  else if (claim.lane === "spec") text = "The spec comment may be on Linear."
-  return { text, canVerifyOutcome: true }
-}
 const stateOf = (situation: Situation, notice: string | null): RowState => (situation.state === "resting" && notice !== null ? "broken" : situation.state)
 
 const plateOf = (s: Subject): Plate => (isMuted(s) ? "notNow" : PLATE_OF_STATUS[s.ticket.status])
@@ -144,16 +134,15 @@ export const rowOf = (subject: Subject, me: string, now: number, ledger: Ledger)
   const refused = (evaluation: typeof evaluatedStart) => evaluation.checks.filter((check) => !check.passed && !check.doesWait).map((check) => check.reason)
   const startRefusals = refused(evaluatedStart)
   const press = situation.press === "start" && startRefusals.length > 0 ? null : situation.press
-  const notice = noticeOf(memory)
   return {
     id: ticket.id, title: ticket.title, url: ticket.url, project: ticket.project, parent: ticket.parent,
     priority: ticket.priority, status: ticket.status,
     plate: plateOf(subject),
-    state: stateOf(situation, notice.text),
+    state: stateOf(situation, memory.actionError),
     refs: memory.refs,
     isMine: ticket.assignee === ME, isMuted: isMuted(subject), isBlocked: ticket.blockedBy.length > 0, blockedBy: ticket.blockedBy,
     ageHours: ageHoursOf(ticket.updatedAt, now),
-    pending: memory.pending, actionError: notice.text, canVerifyOutcome: notice.canVerifyOutcome,
+    pending: memory.pending, actionError: memory.actionError,
     headline: situation.headline(subject, me, ledger), headlineTone: situation.tone, press,
     isSpecced: facts.isSpecced, changedSinceSpec: hasChangedSinceSpec(facts),
     buildsOnceSpecced: subject.buildsOnceSpecced === true,

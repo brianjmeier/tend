@@ -737,7 +737,7 @@ describe("manual spec completion", () => {
     expect(again.read().engine.receipts).toEqual([])
   })
 
-  test("Verify outcome credits a uniquely marked posted spec after a lost response without posting twice", async () => {
+  test("the next pass credits a uniquely marked posted spec after a lost response without posting twice", async () => {
     const tend = await standing([{ id: "THE-1" }])
     tend.loseNextCommentReceipt()
     await expect(tend.store.actions.specced("THE-1", "A signed-off spec")).rejects.toThrow("response was lost")
@@ -747,14 +747,14 @@ describe("manual spec completion", () => {
     const posted = (await tend.io.tickets.read("THE-1")).comments?.at(-1)
     if (posted === undefined) throw new Error("Linear did not list the posted spec")
     expect(posted.body).toMatch(/<!-- tend-backlog-spec:[a-f0-9]{64}:[a-f0-9]{12} -->$/)
-    expect(await again.actions.verifyOutcome("THE-1")).toEqual({ kind: "spec", commentId: posted.id })
+    await again.tick()
     expect(commented(tend)).toHaveLength(1)
     expect(again.explain("THE-1").spec).toMatchObject({ outstanding: [], satisfied: [{ id: "spec:THE-1" }] })
     await again.refresh()
     expect(again.rows()[0]).toMatchObject({ changedSinceSpec: false, spec: { body: "A signed-off spec" } })
   })
 
-  test("Verify outcome settles a worker's interrupted spec report without reposting its comment", async () => {
+  test("the next pass settles a worker's interrupted spec report without reposting its comment", async () => {
     const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
     await tend.tick()
     tend.loseNextCommentReceipt()
@@ -766,24 +766,25 @@ describe("manual spec completion", () => {
     const posted = (await tend.io.tickets.read("THE-1")).comments?.at(-1)
     if (posted === undefined) throw new Error("Linear did not list the posted spec")
     expect(posted.body).toMatch(/<!-- tend-backlog-spec:[a-f0-9]{64}:[a-f0-9]{12} -->$/)
-    expect(await again.actions.verifyOutcome("THE-1")).toEqual({ kind: "spec", commentId: posted.id })
+    await again.tick()
     expect(commented(tend)).toHaveLength(1)
     expect(again.explain("THE-1").spec).toMatchObject({ satisfied: [{ id: "spec:THE-1" }], outstanding: [] })
     await again.tick()
     expect(commented(tend)).toHaveLength(1)
   })
 
-  test("an older identical spec cannot settle an interrupted newer post", async () => {
+  test("an older identical spec does not settle an interrupted newer post, which is freed", async () => {
     const tend = await standing([{ id: "THE-1", comments: [{ id: "older-spec", body: "A signed-off spec", at: "2026-09-15T09:00:00Z" }], text: "Ticket THE-1\n\nA signed-off spec" }])
     tend.refuseNextCommentBeforeWrite()
     await expect(tend.store.actions.specced("THE-1", "A signed-off spec")).rejects.toThrow("did not post")
     const again = makeStore(tend.io)
     await again.load()
     await again.refresh()
-    await expect(again.actions.verifyOutcome("THE-1")).rejects.toThrow("no matching")
+    await again.tick()
     expect(again.read().engine.receipts).toEqual([])
     expect(commented(tend)).toEqual([])
-    await expect(again.actions.specced("THE-1", "A signed-off spec")).rejects.toThrow("already stands")
+    await again.actions.specced("THE-1", "A signed-off spec")
+    expect(commented(tend)).toHaveLength(1)
   })
 
   test("Spec stands over an interrupted spec post is refused by the assignment that stands, and nothing is credited", async () => {
@@ -794,16 +795,18 @@ describe("manual spec completion", () => {
     expect(commented(tend)).toHaveLength(1)
     expect(tend.store.read().engine.receipts).toEqual([])
     expect(tend.store.explain("THE-1").spec).toMatchObject({ satisfied: [] })
+    expect(commented(tend)).toHaveLength(1)
   })
 
-  test("an interrupted spec does not block another ticket's verified completion", async () => {
+  test("an interrupted spec does not block another ticket's completion, and the pass settles it from the source", async () => {
     const tend = await standing([{ id: "THE-1" }, { id: "THE-2" }])
     tend.loseNextCommentReceipt()
     await expect(tend.store.actions.specced("THE-1", "Needs verification")).rejects.toThrow("response was lost")
     await tend.store.actions.keep("THE-2")
     await tend.tick()
     expect(tend.store.explain("THE-2").spec).toMatchObject({ satisfied: [{ id: "spec:THE-2" }], outstanding: [] })
-    expect(tend.store.explain("THE-1").spec).toMatchObject({ satisfied: [] })
+    expect(tend.store.explain("THE-1").spec).toMatchObject({ satisfied: [{ id: "spec:THE-1" }] })
+    expect(commented(tend)).toHaveLength(1)
   })
 
   test("posting a held spec completes its captured assignment rather than leaving automatic debt", async () => {
@@ -991,21 +994,21 @@ describe("starting", () => {
     expect(delegated(tend)).toEqual([])
   })
 
-  test("Verify outcome confirms Start from the source after a lost response, then delegates once", async () => {
+  test("the next pass confirms Start from the source after a lost response, then delegates once", async () => {
     const tend = await standing([{ id: "THE-1", status: "prioritized" }])
     tend.loseNextStatusReceipt()
     await expect((async () => { await tend.store.actions.start("THE-1"); await tend.tick() })()).rejects.toThrow("response was lost")
     const again = makeStore(tend.io)
     await again.load()
     await again.refresh()
-    expect(await again.actions.verifyOutcome("THE-1")).toMatchObject({ kind: "start" })
+    await again.tick()
     await again.tick()
     expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "inProgress" } }])
     expect(delegated(tend)).toHaveLength(1)
     expect(again.explain("THE-1").start).toMatchObject({ outstanding: [], satisfied: [{ id: "start:THE-1" }] })
   })
 
-  test("Start on a Later ticket reaches In progress once across a restart: a second Start waits on the first, Verify outcome confirms it, and one builder is asked for", async () => {
+  test("Start on a Later ticket reaches In progress once across a restart: a second Start waits on the first, the next pass confirms it, and one builder is asked for", async () => {
     const tend = await standing([{ id: "THE-1", status: "backlog" }])
     expect(tend.row("THE-1")).toMatchObject({ plate: "later" })
     tend.loseNextStatusReceipt()
@@ -1014,7 +1017,7 @@ describe("starting", () => {
     await again.load()
     await again.refresh()
     await expect(again.actions.start("THE-1")).rejects.toThrow("needs reconciliation")
-    expect(await again.actions.verifyOutcome("THE-1")).toMatchObject({ kind: "start" })
+    await again.tick()
     await again.tick()
     await again.tick()
     expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "inProgress" } }])

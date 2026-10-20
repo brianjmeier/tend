@@ -343,19 +343,16 @@ test("the same read-only explanation reaches a person and an authorized agent", 
   expect(f.happened).toEqual([])
 })
 
-test("the public Verify outcome action recovers a posted spec with its native comment ID", async () => {
+test("the loop recovers a posted spec with its native comment ID without a press", async () => {
   const f = await fixture()
   await f.loop()
   const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
   f.loseNextCommentReceipt()
   await expect(f.invoke("writeSpec", { id: "THE-1", spec: "## Recovery spec" }, agentCaller(sessionId))).rejects.toThrow("response was lost")
+  expect(f.station.actions?.verifyOutcome).toBeUndefined()
   f.pass(2)
   await f.loop()
-  expect(f.lastDraw().rows[0]).toMatchObject({ canVerifyOutcome: true, actionError: "The spec comment may be on Linear." })
-  expect(f.station.actions?.verifyOutcome).toMatchObject({ access: "user", delegable: true })
-  expect(await f.invoke("verifyOutcome", { id: "THE-1" })).toMatchObject({ kind: "spec", commentId: "c1" })
-  await f.loop()
-  expect(f.lastDraw().rows[0]).toMatchObject({ canVerifyOutcome: false, isSpecced: true, spec: { body: "## Recovery spec" } })
+  expect(f.lastDraw().rows[0]).toMatchObject({ actionError: null, isSpecced: true, spec: { body: "## Recovery spec" } })
   expect(f.happened.filter((event) => event.kind === "commented")).toHaveLength(1)
 })
 

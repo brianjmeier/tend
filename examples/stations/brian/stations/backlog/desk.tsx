@@ -205,17 +205,9 @@ const facts = (row: DrawnRow, children: readonly DrawnRow[]): { readonly label: 
 	{ label: "Assignee", value: row.isMine ? assigneeWord("me") : "Someone else" },
 ];
 
-function OutcomeNotice({ row, controls }: { readonly row: DrawnRow; readonly controls: Controls }) {
+function OutcomeNotice({ row }: { readonly row: DrawnRow }) {
 	if (row.actionError === null) return null;
-	const verify = row.canVerifyOutcome ? verbOn(row, "verifyOutcome", "Verify outcome", "check") : null;
-	const failure = verify === null ? undefined : controls.state(verbKey(verify, row.id)).failure;
-	return (
-		<div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
-			<span role="alert" className="min-w-0 flex-1 text-note text-red">{row.actionError}</span>
-			{verify === null ? null : <VerbPress verb={verify} id={row.id} controls={controls} kind="quiet" />}
-			{failure === undefined ? null : <span role="alert" className="w-full text-note text-red">{failure}</span>}
-		</div>
-	);
+	return <div className="mt-4 flex min-w-0"><span role="alert" className="min-w-0 flex-1 text-note text-red">{row.actionError}</span></div>;
 }
 
 export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<BacklogDrawLike>) {
@@ -277,7 +269,7 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 							</div>
 						))}
 					</dl>
-					<OutcomeNotice row={row} controls={controls} />
+					<OutcomeNotice row={row} />
 					<NextCard row={row} controls={controls} dispatch={dispatch} stage={stage} words={words} onSent={sent} />
 					<DraftCards row={row} controls={controls} />
 					<SubIssues row={row} children={children} controls={controls} stage={stage} />

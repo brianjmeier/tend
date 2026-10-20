@@ -221,3 +221,27 @@ test("a Post claim that opened its own assignment is not freed, and says so", as
   expect(posts(tend)).toHaveLength(1)
   expect((await tend.remembered(n)).draft?.head).toBe(head)
 })
+
+test("one PR whose check finds a mismatch does not stop another PR's freed review from posting once", async () => {
+  const other = 3693
+  const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }, { number: other, requestedReviewers: [ME], ci: "green" }] })
+  await tend.tick()
+  const assignmentOf = (pr: number) => tend.explain(pr).lanes.review.assigned[0]!.assignmentIds[0]!
+  for (const pr of [n, other]) {
+    tend.githubRefusesPostAfterEffectOnce("response lost")
+    const session = (await tend.remembered(pr)).session!
+    await tend.reports.review(session, { pr, assignmentId: assignmentOf(pr) })
+    tend.worker(session, "resting")
+    await expect(tend.tick()).rejects.toThrow("response lost")
+  }
+  await tend.rebootRemembering(n, claimsAs({ sessionId: "someone-else" }))
+  const postsFor = (pr: number) => posts(tend).filter((event) => event.pr === pr)
+  await tend.tick()
+  expect(rowOf(tend)?.refusal).toContain("could not check")
+  expect(postsFor(other)).toHaveLength(1)
+  await tend.tick()
+  expect(postsFor(other)).toHaveLength(2)
+  expect(postsFor(n)).toHaveLength(1)
+  await tend.tick()
+  expect(postsFor(other)).toHaveLength(2)
+})

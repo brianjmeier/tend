@@ -221,57 +221,89 @@ export const makeStore = (outer: Io) => {
     if (owning.admission.kind !== "accepted") throw new Error(`This report cannot complete the session's current assignment (${owning.admission.kind}).`)
   }
 
-  const verifyOutcome = async (id: string) => {
-    const subject = await specSubject(id)
+  const uncertainClaim = (id: string) => {
+    const claims = Object.entries(core.memoryOf(id).uncertainEffects).filter(([, effect]) => isUnresolvedEffect(effect))
+    const only = claims.length === 1 ? claims[0]! : null
+    return only !== null && only[1].status === "uncertain" ? { key: only[0], claim: only[1] } : null
+  }
+
+  const verify = async (id: string): Promise<void> => {
+    const subject = core.subjectOf(id)
+    const found = uncertainClaim(id)
+    if (subject === undefined || found === null) return
+    const { key, claim } = found
     const memory = core.memoryOf(id)
-    const claims = Object.entries(memory.uncertainEffects).filter(([, effect]) => isUnresolvedEffect(effect))
-    if (claims.length !== 1) throw new Error(`${id} needs one interrupted outcome to verify.`)
-    const [key, claim] = claims[0]!
     if (claim.kind === "manual" && claim.lane === "start") {
       const ticket = await io.tickets.read(id)
-      await core.settle(id, "start", manualEffectId(key), startStatus(id, null), ticket.id === id && !ticket.isGone && ticket.status === "inProgress"
-        ? { kind: "verified", result: undefined }
-        : { kind: "absent", why: `${id} has not reached In progress on ${io.tickets.name}; Start remains uncertain.` })
+      const effectId = manualEffectId(key)
+      if (ticket.id !== id || ticket.isGone || ticket.status !== "inProgress") {
+        await core.retract(id, "start", effectId)
+        return
+      }
+      await core.settle(id, "start", effectId, startStatus(id, null), { kind: "verified", result: undefined })
       core.amend(id, (current) => ({ ...current, ticket }))
       await core.actions.press(id, "start")
-      return { kind: "start" as const }
+      return
     }
     if (claim.kind === "manual" && claim.lane === "spec") {
       const before = claim.intent === null ? null : specBeforeOf(claim.intent.payload)
-      if (claim.intent === null || before === null) throw new Error(`${id}'s interrupted spec has no verifiable comment identity.`)
+      if (claim.intent === null || before === null) throw new Error(`the interrupted spec has no verifiable comment identity.`)
       const effectId = manualEffectId(key)
       const posted = postSpec(subject, specBodyOf(claim.intent.payload), before, null)
       const ticket = await io.tickets.read(id)
       const comment = ticket.id === id && !ticket.isGone ? matchingSpecCommentOf(ticket, effectId) : null
-      await core.settle(id, "spec", effectId, posted, comment === null || comment.body !== posted.intent(effectId).payload
-        ? { kind: "absent", why: `${id} has no matching spec comment on ${io.tickets.name}; its post remains uncertain.` }
-        : { kind: "verified", result: { commentId: comment.id, stamp: stampThrough(ticket, ticket.comments!.indexOf(comment) + 1) } })
+      if (comment === null || comment.body !== posted.intent(effectId).payload) await core.retract(id, "spec", effectId)
+      else await core.settle(id, "spec", effectId, posted, { kind: "verified", result: { commentId: comment.id, stamp: stampThrough(ticket, ticket.comments!.indexOf(comment) + 1) } })
       core.quicken()
-      return { kind: "spec" as const, commentId: comment!.id }
+      return
     }
     if (claim.kind === "report") {
       const session = memory.sessions[claim.lane]
       const pending = session === undefined ? null : await io.reports.peek?.(session)
-      if (session === undefined || pending?.id !== key || reportRefusalOf(claim.lane, pending.report) !== null || claim.assignmentId === null || pending.report.assignmentId !== claim.assignmentId) throw new Error(`${id}'s interrupted report no longer matches its worker.`)
+      if (session === undefined || pending?.id !== key || reportRefusalOf(claim.lane, pending.report) !== null || claim.assignmentId === null || pending.report.assignmentId !== claim.assignmentId) throw new Error(`the interrupted report no longer matches its worker.`)
       if (claim.lane === "spec" && pending.report.kind === "spec" && pending.report.land) {
         const ticket = await io.tickets.read(id)
         const effectId = `report:${id}:${claim.assignmentId}`
         const comment = ticket.id === id && !ticket.isGone ? matchingSpecCommentOf(ticket, effectId) : null
-        if (comment === null || !comment.body.startsWith(`${pending.report.body}\n\n`)) throw new Error(`${id} has no matching spec comment on ${io.tickets.name}; its report remains uncertain.`)
-        const index = ticket.comments!.findIndex((entry) => entry.id === comment.id)
-        await core.reconcileReport(id, "spec", key, { kind: "settled", outcome: { kind: "handled", session: { ...session, running: false }, stamp: stampThrough(ticket, index + 1), sourceVersion: comment.id, by: "spec", landing: { land: true, why: pending.report.why, heldFor: [] } } })
+        if (comment === null || !comment.body.startsWith(`${pending.report.body}\n\n`)) await core.reconcileReport(id, "spec", key, { kind: "retry-if-uncertain" })
+        else {
+          const index = ticket.comments!.findIndex((entry) => entry.id === comment.id)
+          await core.reconcileReport(id, "spec", key, { kind: "settled", outcome: { kind: "handled", session: { ...session, running: false }, stamp: stampThrough(ticket, index + 1), sourceVersion: comment.id, by: "spec", landing: { land: true, why: pending.report.why, heldFor: [] } } })
+        }
         core.quicken()
-        return { kind: "spec" as const, commentId: comment.id }
+        return
       }
-      await core.reconcileReport(id, claim.lane, key, { kind: "retry" })
+      await core.reconcileReport(id, claim.lane, key, { kind: "retry-if-uncertain" })
       core.quicken()
-      return { kind: "report" as const }
+      return
     }
-    throw new Error(`${subject.ticket.id}'s interrupted outcome cannot be verified from its source.`)
+    throw new Error(`the interrupted outcome cannot be verified from its source.`)
+  }
+
+  const CHECK_FAILED = "Tend could not check whether this write reached the ticket source: "
+  const noted = async (id: string, error: string | null): Promise<void> => {
+    const current = core.memoryOf(id).actionError ?? null
+    const next = error === null && current !== null && current.startsWith(CHECK_FAILED) ? null : error ?? current
+    if (next !== current) await core.update(id, (memory) => ({ ...memory, actionError: next }))
+  }
+
+  const verifyInterrupted = async () => {
+    for (const id of [...core.read().memories.keys()].filter((each) => uncertainClaim(each) !== null)) {
+      try {
+        await verify(id)
+        await noted(id, null)
+      } catch (error) {
+        if (uncertainClaim(id) !== null) await noted(id, `${CHECK_FAILED}${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+
+  const tick = async () => {
+    await core.tick()
+    await verifyInterrupted()
   }
 
   const actions = {
-    verifyOutcome,
     spec:    (id: string, said: Said | null = null) => {
       const subject = core.subjectOf(id)
       if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
@@ -362,5 +394,5 @@ export const makeStore = (outer: Io) => {
     await io.owedSpecs.remove(io.owedSpecs.tickets().filter(isFinished))
   }
 
-  return { io, read: core.read, rows, listed, pruneIntents, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, restingUntil: core.restingUntil, actions }
+  return { io, read: core.read, rows, listed, pruneIntents, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, actions }
 }

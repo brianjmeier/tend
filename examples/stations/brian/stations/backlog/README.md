@@ -142,9 +142,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   claim are persisted before the external comment; the returned comment ID
   and handled memory are then credited together). Each spec comment carries
   an effect-specific hidden source marker; the desk shows only its authored
-  spec text. `verifyOutcome` reads that marker and the comment's native ID
+  spec text. Each pass reads that marker and the comment's native ID
   before completing a lost-response claim, or checks In progress on the
-  source before confirming Start. Neither route posts or moves a ticket again.
+  source before confirming Start. A match settles it without writing again;
+  when the source shows nothing, the claim is freed so the write happens once more.
   `keep` credits today's spec without an external write.
   `discard` drops a waiting proposal — either way a spec session of ours hears what became
   of it. The read folds the open asks in (`withAsks`). A ticket the filter
@@ -335,8 +336,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   `within` its own activation (`lib/lane-session.ts`), so the Io reads that
   run's `tend` and `ctx` — its sessions and its signal — for everything it
   awaits or starts, never another run's; there is no shared latest one.
-  `verifyOutcome` is a user action delegable to an authorized agent; its
-  source read only resolves the one interrupted claim when evidence matches.
+  Each pass reads the source only for tickets holding one uncertain claim, and
+  resolves it from the evidence found.
 - **io.ts** — the store's Io from Tend's seams: a managed `linear` runner on
   the Mac (one source per activation's `tend`, a comment on an asked ticket
   answering the ask on every read), `createProfileWorkers(profile,
