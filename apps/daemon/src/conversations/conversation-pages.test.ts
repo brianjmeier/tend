@@ -11,6 +11,21 @@ const state = (count: number) => withItems(initialConversationState(1), rowsOf(A
 const withRows = (base: ReturnType<typeof state>, items: readonly ConversationItem[]) => withItems(base, rowsOf(items))
 
 describe("bounded conversation pages", () => {
+  test("a stripped program still counts toward the control budget so later fields defer", () => {
+    const pager = createConversationPager({ incarnation: "fixture-incarnation" })
+    const options = Array.from({ length: 900 }, (_, n) => ({ value: `litellm/model-${n}`, label: `Model ${n} `.repeat(8) }))
+    const program = {
+      label: "pi", chips: [],
+      settings: [{ id: "model", label: "Model", kind: "choice" as const, options }],
+      commands: [{ id: "reload", label: "/reload" }],
+      detail: { models: { models: options } },
+    }
+    const sent = Array.from({ length: 3_000 }, (_, n) => `key-${n}-`.repeat(4))
+    const page = pager.snapshot("s", { ...state(1), program, sent })
+    expect(page.program.commands).toEqual(program.commands)
+    expect(page.program.settings).toEqual(program.settings)
+    expect(page.page.details?.map(detail => detail.field)).toEqual(["program", "sent"])
+  })
   test("a program whose raw detail overflows the control budget still offers its declared commands", () => {
     const pager = createConversationPager({ incarnation: "fixture-incarnation" })
     const models = Array.from({ length: 2_000 }, (_, n) => ({ provider: "litellm", id: `model-${n}`, name: `Model ${n} `.repeat(8) }))

@@ -340,8 +340,10 @@ export const createConversationPager = (
       const value = state[field]
       const fieldBytes = byteLen(value)
       if (controlBytes + fieldBytes > CONTROL_BYTES) {
+        const placeholder = placeholderOf(field, value)
         details.push({ field, content: reference(index, value, { field }) })
-        ;(projected as unknown as Record<string, unknown>)[field] = placeholderOf(field, value)
+        ;(projected as unknown as Record<string, unknown>)[field] = placeholder
+        controlBytes += byteLen(placeholder)
       } else {
         controlBytes += fieldBytes
       }
