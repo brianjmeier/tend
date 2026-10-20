@@ -1815,7 +1815,7 @@ const backlogRow = (over: Partial<DrawnRow> & Pick<DrawnRow, "id" | "title" | "s
   isMine: true, isMuted: false, isBlocked: false, blockedBy: [], ageHours: 5, pending: null, actionError: null,
   headlineTone: "none", press: null, isSpecced: true, changedSinceSpec: false, buildsOnceSpecced: false, canSetBuildOnceSpecced: true, landing: null,
   question: null, draft: null, instruction: null, sessions: {}, session: null, whyNot: { spec: [], start: [] },
-  refs: [], ask: null, wait: null, body: "", cycle: 42, spec: null,
+  refs: [], ask: null, wait: null, body: "", cycle: 42, spec: null, loop: null, isInLoop: false, questions: [],
   ...over,
 })
 const backlogSession = (id: string, running: boolean) => ({ id, running, checkout: "", startedAt: BACKLOG_READ_AT, lastActiveAt: BACKLOG_READ_AT, heldBy: null })
