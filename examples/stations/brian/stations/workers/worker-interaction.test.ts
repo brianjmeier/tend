@@ -17,8 +17,8 @@ describe("Workers reply interaction", () => {
 		const sent: unknown[] = []
 		const tend = { sessions: { prompt: async (input: unknown) => { sent.push(input); return { turn: "handled" } } } } as unknown as Tend<WorkerRegion, WorkerCard>
 		const interaction = workerInteractionFor(station({ kind: "user" }), ports)
-		const answer = await interaction.reply(tend, { workerId: "worker-one", text: "", attachments: [file], delivery: "queue" } as never)
-		expect(sent).toEqual([{ id: "worker-one", message: "", attachments: [file], delivery: "queue", recall: "" }])
+		const answer = await interaction.reply(tend, { workerId: "worker-one", text: "", attachments: [file], delivery: "steer" } as never)
+		expect(sent).toEqual([{ id: "worker-one", message: "", attachments: [file], delivery: "steer", recall: "" }])
 		expect(answer).toEqual({ turn: "handled" })
 	})
 
@@ -27,8 +27,8 @@ describe("Workers reply interaction", () => {
 		const tend = { sessions: { prompt: async (input: unknown) => { sent.push(input) } } } as unknown as Tend<WorkerRegion, WorkerCard>
 		const interaction = workerInteractionFor(station({ kind: "user" }), ports)
 		const words = "A".repeat(4_001)
-		await interaction.reply(tend, { workerId: "worker-one", text: words } as never)
-		expect(sent).toEqual([{ id: "worker-one", message: words, delivery: "queue", recall: words }])
+		await interaction.reply(tend, { workerId: "worker-one", text: words, delivery: "steer" } as never)
+		expect(sent).toEqual([{ id: "worker-one", message: words, delivery: "steer", recall: words }])
 		await expect(interaction.reply(tend, { workerId: "worker-one", text: " " } as never)).rejects.toThrow("A reply needs words or an attachment.")
 	})
 

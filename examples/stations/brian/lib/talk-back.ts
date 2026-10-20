@@ -184,7 +184,7 @@ export const createTalkBack = ({ roster, now, noun }: { roster: WorkerRoster; no
 		for (const entry of await roster.entries()) {
 			for (const claimed of entry.answering ?? []) {
 				try {
-					if (mayHearReply(claimed.from, entry, reach)) await tend.sessions.send({ id: claimed.from, body: claimed.body, delivery: "queue", when: "now", requestId: claimed.key, tags: [TALK_BACK_TAG] });
+					if (mayHearReply(claimed.from, entry, reach)) await tend.sessions.send({ id: claimed.from, body: claimed.body, delivery: "steer", when: "now", requestId: claimed.key, tags: [TALK_BACK_TAG] });
 					await sent(entry.slot, claimed.key);
 				} catch (error) {
 					failures.push({ slot: entry.slot, message: messageOf(error) });

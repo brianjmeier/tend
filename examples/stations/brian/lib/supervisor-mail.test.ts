@@ -100,7 +100,7 @@ test("the same lane with no mail of its own keeps the alarm, tagged a rest notic
   const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
   await mail.mailCompletions(tend, sessions, claimed)
   expect(sent).toHaveLength(1)
-  expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "queue", tags: ["rest-notice"] })
+  expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "steer", tags: ["rest-notice"] })
   expect(sent[0]!.body).toContain("came to rest without reporting")
   expect(sent[0]!.body).not.toContain("reported and returned")
   expect(sent[0]!.body).not.toContain("{")
@@ -120,7 +120,7 @@ test("a lane that rests with a last message mails it to its supervisor as the re
   await mail.mailCompletions(tend, sessions, claimed)
 
   expect(sent).toHaveLength(1)
-  expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "queue", tags: ["rest-notice"] })
+  expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "steer", tags: ["rest-notice"] })
   expect(sent[0]!.body).toContain("finished")
   expect(sent[0]!.body).toContain("Opened draft PR #12")
   expect(sent[0]!.body).not.toContain("came to rest without reporting")
@@ -199,7 +199,7 @@ test("a launch that failed tells the supervisor once, tagged a launch failure", 
   expect(sent).toEqual([{
     id: "sess-boss",
     body: `Worker delegation "Fix the thing." (sub) failed before it started: no such repository. Failure claim ${isoAt(-18 * MINUTE)}.`,
-    delivery: "queue",
+    delivery: "steer",
     when: "now",
     tags: ["launch-failure"],
     requestId: `launch-failure-sub-${Date.parse(isoAt(-18 * MINUTE))}`,
@@ -219,7 +219,7 @@ test("a leaving failure mails the session that asked, once", async () => {
   expect(sent).toEqual([{
     id: "sess-boss",
     body: `Worker "Fix the thing." (sub) could not leave: the clone was busy. Tend retries its archive on every pass and keeps its clone until it goes. Leaving claim ${isoAt(-18 * MINUTE)}.`,
-    delivery: "queue",
+    delivery: "steer",
     when: "now",
     tags: ["leaving-failure"],
     requestId: `leaving-failure-sub-${Date.parse(isoAt(-18 * MINUTE))}`,
@@ -328,7 +328,7 @@ test("a lane archived before it reported tells its supervisor so", async () => {
   await tick(mail, tend, sessionsOf(running("sess-boss")), read())
 
   expect(sent).toHaveLength(1)
-  expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "queue", tags: ["rest-notice"] })
+  expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "steer", tags: ["rest-notice"] })
   expect(sent[0]!.body).toContain("was archived before reporting")
   expect(read()[0]!.completionMailedAt).toBe(CLOCK)
 })

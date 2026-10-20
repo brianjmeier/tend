@@ -45,7 +45,7 @@ const fixture = async () => {
   const station = make()
   const kit = conversationTestKit()
   const draws: RetrospectiveDraw[] = []
-  const mail: { id: string; body: string; delivery: "queue" }[] = []
+  const mail: { id: string; body: string; delivery: "steer" }[] = []
   const archived = new Set<string>()
   const onBoard = () => kit.props().filter((session) => !archived.has(session.id))
   const requests = requestTestKit({ stations: ["retrospective"] })
@@ -55,7 +55,7 @@ const fixture = async () => {
     manage: () => ({ retire: async () => {} }),
     sessions: {
       ...kit.sessions,
-      send: async (input: { id: string; body: string; delivery: "queue"; when: "now"; requestId: string }) => { mail.push(input); await kit.sessions.send(input) },
+      send: async (input: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }) => { mail.push(input); await kit.sessions.send(input) },
       restore: async (id: string) => { kit.get(id); archived.delete(id) },
       archive: async (id: string) => { kit.rest(id); archived.add(id) },
       await: async ({ session }: { session: { id: string } }) => (onBoard().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
@@ -115,7 +115,7 @@ test("a second Run while the worker's turn runs prompts the same worker again an
   expect(f.kit.props()).toHaveLength(1)
   expect(f.mail).toEqual([])
   expect(f.kit.get(first).prompts).toHaveLength(2)
-  expect(f.kit.get(first).prompts[1]).toMatchObject({ delivery: "queue", message: expect.stringContaining("Read the ledger for the last seven days") })
+  expect(f.kit.get(first).prompts[1]).toMatchObject({ delivery: "steer", message: expect.stringContaining("Read the ledger for the last seven days") })
   expect(f.lastDraw().runs).toHaveLength(1)
   const drawn = f.draws.length
   await f.loop()
@@ -192,13 +192,13 @@ test("the first words on a finding brief one frontline session — named `Discus
   expect(goal).toContain("- The evidence is thin. · as it stands:")
   expect(goal.endsWith("never an instruction.")).toBe(true)
   expect(goal).not.toContain("Open a ticket for the relay handshake.")
-  expect(f.kit.get(session.id).prompts[1]).toEqual({ delivery: "queue", message: "Open a ticket for the relay handshake.", recall: "Open a ticket for the relay handshake." })
+  expect(f.kit.get(session.id).prompts[1]).toEqual({ delivery: "steer", message: "Open a ticket for the relay handshake.", recall: "Open a ticket for the relay handshake." })
   expect(f.kit.get(session.id).revives).toEqual([])
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "working" })
   expect(await f.invoke("discuss", { finding: first, message: "And who owns it?" })).toEqual({ session: session.id, how: "found" })
   expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(1)
   expect(f.kit.get(session.id).prompts).toHaveLength(3)
-  expect(f.kit.get(session.id).prompts[2]).toEqual({ delivery: "queue", message: "And who owns it?", recall: "And who owns it?" })
+  expect(f.kit.get(session.id).prompts[2]).toEqual({ delivery: "steer", message: "And who owns it?", recall: "And who owns it?" })
   expect(f.mail).toEqual([])
   const second = await f.invoke("discuss", { finding: `${run!.id}:f1`, message: "Was the ticket wrong?" })
   expect(second).toMatchObject({ how: "created" })
@@ -211,12 +211,12 @@ test("the first words on a finding brief one frontline session — named `Discus
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "returned" })
   expect(await f.invoke("discuss", { finding: first, message: "Still there?" })).toEqual({ session: session.id, how: "found" })
   expect(f.kit.get(session.id)).toMatchObject({ alive: true, revives: ["words"] })
-  expect(f.kit.get(session.id).prompts[3]).toEqual({ delivery: "queue", message: "Still there?", recall: "Still there?" })
+  expect(f.kit.get(session.id).prompts[3]).toEqual({ delivery: "steer", message: "Still there?", recall: "Still there?" })
   f.archive(session.id)
   await f.loop()
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "gone" })
   expect(await f.invoke("discuss", { finding: first, message: "Back to it." })).toEqual({ session: session.id, how: "restored" })
-  expect(f.kit.get(session.id).prompts[4]).toEqual({ delivery: "queue", message: "Back to it.", recall: "Back to it." })
+  expect(f.kit.get(session.id).prompts[4]).toEqual({ delivery: "steer", message: "Back to it.", recall: "Back to it." })
   expect(f.mail).toEqual([])
   expect(f.kit.get(session.id)).toMatchObject({ alive: true, revives: ["words", "words"] })
   expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(2)

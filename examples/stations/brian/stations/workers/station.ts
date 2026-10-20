@@ -651,7 +651,7 @@ export const createWorkersStation = (
 					station: id,
 					ownerOf: (pr) => workerOnPr(ctx.sessions, projection.workers, pr),
 					lead: async () => ctx.sessions.find((session) => lead.isLead(session))?.id ?? (await lead.open(tend, ctx.sessions, leadClone(tend))).sessionId,
-					send: (sessionId, body, requestId) => tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", tags: ["revise"], requestId: `revise-${requestId}` }).then(() => {}),
+					send: (sessionId, body, requestId) => tend.sessions.send({ id: sessionId, body, delivery: "steer", when: "now", tags: ["revise"], requestId: `revise-${requestId}` }).then(() => {}),
 					isComing: async (sessionId) => (await prsRoster.entries()).some((entry) => entry.sessionId === sessionId && entry.archived !== true),
 					standing: async (sessionId, since) => {
 						const worker = projection.workers.find((candidate) => candidate.sessionId === sessionId);
@@ -689,7 +689,7 @@ export const createWorkersStation = (
 				await stampArrival(tend.sessions, session, readIndex, backlogId);
 				const arrived = await quietly(peers().then((siblings) => registerArrival(roster, siblings, session.id)));
 				await workerController.adopt(session);
-				if (arrived != null) await quietly(tend.sessions.send({ id: session.id, body: arrivalBrief({ workers: id, prs: prsId }, arrived.goal), delivery: "queue", when: "now", tags: ["moved-in"], requestId: `moved-in-${session.id}-${now()}` }));
+				if (arrived != null) await quietly(tend.sessions.send({ id: session.id, body: arrivalBrief({ workers: id, prs: prsId }, arrived.goal), delivery: "steer", when: "now", tags: ["moved-in"], requestId: `moved-in-${session.id}-${now()}` }));
 				const projection = await workerController.settle(tend, ctx);
 				const worker = projection.workers.find((candidate) => candidate.sessionId === session.id);
 				await tend.sessions.draw(session.id, workerCard(worker));

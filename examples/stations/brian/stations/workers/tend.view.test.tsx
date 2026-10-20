@@ -1702,7 +1702,7 @@ describe("New worker at the press", () => {
     await act(async () => { d.answer({ status: "accepted", slot: "new-slot" }) })
     const standing = { ...session("w-new", "worker:new-slot · New worker"), unlisted: true as const }
     view.rerender(newWorkerDesk(d, [newest, standing], opened))
-    await waitFor(() => expect(d.calls).toContainEqual({ action: "replyToWorker", input: { workerId: "w-new", text: "Fix the flaky test", requestId: expect.any(String) } }))
+    await waitFor(() => expect(d.calls).toContainEqual({ action: "replyToWorker", input: { workerId: "w-new", text: "Fix the flaky test", requestId: expect.any(String), delivery: "steer" } }))
     await waitFor(() => expect(draftChat(view, "w-new")).not.toBeNull())
     view.rerender(newWorkerDesk(d, [newest, session("w-new", "worker:new-slot · Fix the flaky test")], opened))
     await waitFor(() => expect(opened).toEqual([{ key: sessionKey("w-new"), how: "replace" }]))

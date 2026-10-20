@@ -20,7 +20,7 @@ export const replyToWorkerInput = {
 	text: { type: "string", description: "The reply to the Worker." },
 	requestId: { type: "string", optional: true, description: "The person's stable delivery id; retry the same words with the same id after an uncertain answer." },
 	attachments: { type: "array", optional: true, description: "Files already uploaded by the person's composer.", items: { type: "object", properties: { type: { type: "string", enum: ["file"] as const }, machine: "string", id: "string", name: "string", mimeType: "string", sizeBytes: "number" } } },
-	delivery: { type: "string", enum: ["queue", "steer"] as const, optional: true, description: "How the person's composer meets a running turn: queue after it or steer into it." },
+	delivery: { type: "string", enum: ["queue", "steer"] as const, description: "How the person's composer meets a running turn: queue after it or steer into it." },
 } as const;
 
 export const prestartInput = (profile: WorkflowProfile) => {

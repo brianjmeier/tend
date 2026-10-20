@@ -675,17 +675,17 @@ test("the person reads a Worker's bounded transcript pages; another agent is ref
   await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older" })).rejects.toThrow("needs its cursor")
   await expect(f.invoke("readWorkerTranscript", { workerId: "outside" })).rejects.toThrow("not on Workers' board")
   await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, agentCaller(f.shared.id))).rejects.toThrow("Only the person reads")
-  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Hi." }, agentCaller(f.shared.id))).rejects.toThrow("Only the person replies")
+  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Hi.", delivery: "steer" }, agentCaller(f.shared.id))).rejects.toThrow("Only the person replies")
   expect(f.transcriptReads).toHaveLength(2)
   expect(f.kit.get(f.isolated.id).prompts).toEqual([])
 })
 
 test("the person's reply reaches a Worker as their prompt, a resting one revived for his words, never to continue", async () => {
   const f = await fixture()
-  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
+  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it.", delivery: "steer" })
   expect(f.kit.get(f.isolated.id).prompts.at(-1)).toMatchObject({ message: "Let's discuss it.", recall: "Let's discuss it." })
   f.kit.rest(f.shared.id)
-  await f.invoke("replyToWorker", { workerId: f.shared.id, text: "One more thing." }, { kind: "user" }, f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })))
+  await f.invoke("replyToWorker", { workerId: f.shared.id, text: "One more thing.", delivery: "steer" }, { kind: "user" }, f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })))
   expect(f.kit.get(f.shared.id).revives).toEqual(["words"])
   expect(f.kit.get(f.shared.id).prompts.at(-1)).toMatchObject({ message: "One more thing.", recall: "One more thing." })
   expect(f.mail).toHaveLength(0)
@@ -694,7 +694,7 @@ test("the person's reply reaches a Worker as their prompt, a resting one revived
 test("the reply hands back the daemon's answer for the words: a program that swallowed them answers handled", async () => {
   const f = await fixture()
   Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "handled" }) })
-  expect(await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Park it for me." })).toEqual({ turn: "handled" })
+  expect(await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Park it for me.", delivery: "steer" })).toEqual({ turn: "handled" })
 })
 
 test("the Lead Worker holds its own grants, and every Worker keeps its own", async () => {
@@ -721,7 +721,7 @@ test("the Lead Worker has no message tool of its own: it mails a Worker with ses
 test("the person's own reply records no relay mark", async () => {
   const f = await fixture()
   Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "started" }) })
-  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
+  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it.", delivery: "steer" })
   expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.owed).toBeUndefined()
 })
 
@@ -910,7 +910,7 @@ test("a station's request may carry the person's own words for the Worker: its g
   expect(kit.conversations.find((conversation) => conversation.id === worker!.id)?.details.prompt).toBe("Build ticket THE-1: the thing.")
   expect(kit.get(worker!.id).prompts).toEqual([
     { message: "Build ticket THE-1: the thing.", recall: null },
-    { delivery: "queue", message: "Start on the decoder first.", recall: "Start on the decoder first." },
+    { delivery: "steer", message: "Start on the decoder first.", recall: "Start on the decoder first." },
   ])
 })
 
@@ -1216,11 +1216,11 @@ test("New worker: prestart starts an unlisted, briefless draft off the rows; the
   } }])
   expect(await f.invoke("prestart", { requestId: "draft-1", workspace: { mode: "conversation" } })).toMatchObject({ slot: answer.slot })
 
-  await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the focus ring" })
+  await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the focus ring", delivery: "steer" })
   expect(lane.unlisted).toBeUndefined()
   expect(lane.keepAlive).toBe(false)
   expect(lane.displayName).toBe(`worker:${answer.slot} · Fix the focus ring`)
-  expect(lane.prompts).toEqual([{ message: "Fix the focus ring", delivery: "queue", recall: "Fix the focus ring" }])
+  expect(lane.prompts).toEqual([{ message: "Fix the focus ring", delivery: "steer", recall: "Fix the focus ring" }])
   const locked = (await f.roster.entries()).find((entry) => entry.slot === answer.slot)!
   expect(locked.provisional).toBeUndefined()
   expect(locked.goal).toBe("Fix the focus ring")
@@ -1236,14 +1236,14 @@ test("a refused first message leaves the New worker unlisted and discardable; a 
   const lane = f.kit.conversations.at(-1)!
   const prompt = f.tend.sessions.prompt.bind(f.tend.sessions)
   Object.assign(f.tend.sessions, { prompt: async () => { throw new Error("The Worker could not receive the message.") } })
-  await expect(f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the flaky test" })).rejects.toThrow("The Worker could not receive the message.")
+  await expect(f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the flaky test", delivery: "steer" })).rejects.toThrow("The Worker could not receive the message.")
   expect(lane.unlisted).toBe(true)
   expect(lane.displayName).toBe(`worker:${slot} · New worker`)
   expect((await f.roster.entries()).find((entry) => entry.slot === slot)?.provisional).toBe(true)
   Object.assign(f.tend.sessions, { prompt })
-  await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the flaky test" })
+  await f.invoke("replyToWorker", { workerId: lane.id, text: "Fix the flaky test", delivery: "steer" })
   expect(lane.unlisted).toBeUndefined()
-  expect(lane.prompts).toEqual([{ message: "Fix the flaky test", delivery: "queue", recall: "Fix the flaky test" }])
+  expect(lane.prompts).toEqual([{ message: "Fix the flaky test", delivery: "steer", recall: "Fix the flaky test" }])
 })
 
 test("a first-message refusal still lets the person discard the draft", async () => {
@@ -1254,7 +1254,7 @@ test("a first-message refusal still lets the person discard the draft", async ()
   await launched
   const lane = f.kit.conversations.at(-1)!
   Object.assign(f.tend.sessions, { prompt: async () => { throw new Error("The Worker could not receive the message.") } })
-  await expect(f.invoke("replyToWorker", { workerId: lane.id, text: "Try this" })).rejects.toThrow("The Worker could not receive the message.")
+  await expect(f.invoke("replyToWorker", { workerId: lane.id, text: "Try this", delivery: "steer" })).rejects.toThrow("The Worker could not receive the message.")
   await f.invoke("discardDraft", { slot })
   expect(f.kit.props().some((session) => session.id === lane.id)).toBe(false)
   expect((await f.roster.entries()).some((entry) => entry.slot === slot)).toBe(false)
@@ -1272,12 +1272,12 @@ test("an uncertain first-message answer can be retried without sending the Worke
     await prompt(input)
     throw new Error("The delivery answer was lost.")
   } })
-  const input = { workerId: lane.id, text: "Fix the flaky test", requestId: "first-draft-uncertain" }
+  const input = { workerId: lane.id, text: "Fix the flaky test", requestId: "first-draft-uncertain", delivery: "steer" }
   await expect(f.invoke("replyToWorker", input)).rejects.toThrow("The delivery answer was lost.")
   expect(lane.unlisted).toBeUndefined()
   Object.assign(f.tend.sessions, { prompt })
   await f.invoke("replyToWorker", input)
-  expect(lane.prompts).toEqual([{ message: "Fix the flaky test", delivery: "queue", recall: "Fix the flaky test" }])
+  expect(lane.prompts).toEqual([{ message: "Fix the flaky test", delivery: "steer", recall: "Fix the flaky test" }])
 })
 
 test("words typed during a first send stay in the same Worker's composer after that send lists it", async () => {
@@ -1287,7 +1287,7 @@ test("words typed during a first send stay in the same Worker's composer after t
   await f.invoke("prestart", { requestId: "draft-more", workspace: { mode: "conversation" } })
   await launched
   const lane = f.kit.conversations.at(-1)!
-  await f.invoke("replyToWorker", { workerId: lane.id, text: "First task", requestId: "first-draft-more" })
+  await f.invoke("replyToWorker", { workerId: lane.id, text: "First task", delivery: "steer", requestId: "first-draft-more" })
   await f.invoke("holdDraftWords", { workerId: lane.id, words: "One more detail" })
   expect(lane.draft).toBe("One more detail")
   expect(f.station.actions?.holdDraftWords).toMatchObject({ access: "user", delegable: true, grantResource: "workerId" })
@@ -1460,7 +1460,7 @@ test("New worker after the person spoke in a draft's chat opens a fresh draft; t
   const sent = await f.invoke("prestart", { requestId: "draft-sent", workspace: { mode: "conversation" } }) as { slot: string }
   await launched
   const lane = f.kit.conversations.at(-1)!
-  await f.tend.sessions.prompt({ id: lane.id, message: "Fix the flaky login test", delivery: "queue", recall: "Fix the flaky login test" })
+  await f.tend.sessions.prompt({ id: lane.id, message: "Fix the flaky login test", delivery: "steer", recall: "Fix the flaky login test" })
   const fresh = await f.invoke("newWorker", { requestId: "draft-next", workspace: { mode: "conversation" } }) as { slot: string; sessionId?: string }
   await launched
   expect(fresh.slot).not.toBe(sent.slot)
@@ -1478,7 +1478,7 @@ test("the person's first words in a draft's chat list it under them at once, and
   const { slot } = await f.invoke("prestart", { requestId: "draft-loop", workspace: { mode: "conversation" } }) as { slot: string }
   await launched
   const lane = f.kit.conversations.at(-1)!
-  await f.tend.sessions.prompt({ id: lane.id, message: "Rewrite the worker prompt", delivery: "queue", recall: "Rewrite the worker prompt" })
+  await f.tend.sessions.prompt({ id: lane.id, message: "Rewrite the worker prompt", delivery: "steer", recall: "Rewrite the worker prompt" })
   expect(lane.unlisted).toBeUndefined()
   expect(lane.displayName).toBe(`worker:${slot} · Rewrite the worker prompt`)
   expect((await f.roster.entries()).find((entry) => entry.slot === slot)).toMatchObject({ goal: "Rewrite the worker prompt" })
@@ -1497,7 +1497,7 @@ test("a draft spoken to while Workers was not running is locked under its first 
   const { slot } = await f.invoke("prestart", { requestId: "draft-unheard", workspace: { mode: "conversation" } }) as { slot: string }
   await launched
   const lane = f.kit.conversations.at(-1)!
-  await f.kit.sessions.prompt({ id: lane.id, message: "Rewrite the worker prompt", delivery: "queue", recall: "Rewrite the worker prompt" })
+  await f.kit.sessions.prompt({ id: lane.id, message: "Rewrite the worker prompt", delivery: "steer", recall: "Rewrite the worker prompt" })
   f.heard.set(lane.id, "Rewrite the worker prompt")
   const requests = requestTestKit({ stations: ["workers"] })
   const tend = { ...f.tend, manage: () => Promise.resolve(), requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>

@@ -32,17 +32,17 @@ describe("continueSession", () => {
   test("a resting session hears the words as queued mail carrying the lane's tags; a running one as a follow-up prompt", async () => {
     const resting = recording()
     await continueSession(resting.sessions, { id: "s-1", running: false }, "Pick it up.", ["brief"], "key-1")
-    expect(resting.calls).toEqual([["send", { id: "s-1", body: "Pick it up.", delivery: "queue", when: "now", requestId: expect.stringMatching(/^key-1-/), tags: ["brief"] }]])
+    expect(resting.calls).toEqual([["send", { id: "s-1", body: "Pick it up.", delivery: "steer", when: "now", requestId: expect.stringMatching(/^key-1-/), tags: ["brief"] }]])
 
     const running = recording()
     await continueSession(running.sessions, { id: "s-1", running: true }, "Pick it up.", ["brief"], "key-1")
-    expect(running.calls).toEqual([["prompt", { id: "s-1", message: "Pick it up.", delivery: "queue", recall: null, requestId: expect.stringMatching(/^key-1-/) }]])
+    expect(running.calls).toEqual([["prompt", { id: "s-1", message: "Pick it up.", delivery: "steer", recall: null, requestId: expect.stringMatching(/^key-1-/) }]])
   })
 
   test("words with no tags go untagged", async () => {
     const resting = recording()
     await continueSession(resting.sessions, { id: "s-1", running: false }, "Still there?", [], "key-2")
-    expect(resting.calls).toEqual([["send", { id: "s-1", body: "Still there?", delivery: "queue", when: "now", requestId: expect.stringMatching(/^key-2-/) }]])
+    expect(resting.calls).toEqual([["send", { id: "s-1", body: "Still there?", delivery: "steer", when: "now", requestId: expect.stringMatching(/^key-2-/) }]])
   })
 })
 
@@ -50,23 +50,23 @@ describe("relaySaid", () => {
   test("the person's words are his own prompt, kept in his sent history; a resting session is revived to hear them, not to continue", async () => {
     const resting = recording()
     await relaySaid(resting.sessions, { id: "s-1", isAlive: false }, { text: "keep both", by: "user" }, "key-3")
-    expect(resting.calls).toEqual([["revive", "s-1", "words"], ["prompt", { id: "s-1", message: "keep both", delivery: "queue", recall: "keep both", requestId: "key-3" }]])
+    expect(resting.calls).toEqual([["revive", "s-1", "words"], ["prompt", { id: "s-1", message: "keep both", delivery: "steer", recall: "keep both", requestId: "key-3" }]])
 
     const alive = recording()
     await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "keep both", by: "user" }, "key-3")
-    expect(alive.calls).toEqual([["prompt", { id: "s-1", message: "keep both", delivery: "queue", recall: "keep both", requestId: "key-3" }]])
+    expect(alive.calls).toEqual([["prompt", { id: "s-1", message: "keep both", delivery: "steer", recall: "keep both", requestId: "key-3" }]])
   })
 
   test("an agent's words are mail signed as that agent, never a prompt in the person's voice", async () => {
     const alive = recording()
     await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "keep both", by: "agent", callsign: "amber-otter" }, "key-4")
-    expect(alive.calls).toEqual([["relay", { id: "s-1", body: "keep both", delivery: "queue", when: "now", requestId: "key-4", said: { kind: "agent", session: "amber-otter" } }]])
+    expect(alive.calls).toEqual([["relay", { id: "s-1", body: "keep both", delivery: "steer", when: "now", requestId: "key-4", said: { kind: "agent", session: "amber-otter" } }]])
   })
 
   test("words the station wrote are its own mail", async () => {
     const alive = recording()
     await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "Squash #3902.", by: "station" }, "key-5")
-    expect(alive.calls).toEqual([["send", { id: "s-1", body: "Squash #3902.", delivery: "queue", when: "now", requestId: "key-5" }]])
+    expect(alive.calls).toEqual([["send", { id: "s-1", body: "Squash #3902.", delivery: "steer", when: "now", requestId: "key-5" }]])
   })
 })
 

@@ -323,7 +323,7 @@ test("next moves a Worker along an arrow with what the arrow carries, closes its
 
 	await f.actions.leave.run(f.tend, { outcome: "failed: the wheel still stutters" } as never, props("sess-r"));
 	expect(f.moves.at(-1)).toEqual({ id: "sess-r", to: "workers" });
-	expect(f.mail.at(-1)).toEqual({ id: OWNER, body: 'sess-r left "Build": failed: the wheel still stutters', delivery: "queue", when: "now", tags: ["left"], requestId: expect.stringMatching(/^left-sess-r-/) });
+	expect(f.mail.at(-1)).toEqual({ id: OWNER, body: 'sess-r left "Build": failed: the wheel still stutters', delivery: "steer", when: "now", tags: ["left"], requestId: expect.stringMatching(/^left-sess-r-/) });
 	expect(stageShape(f, "build")?.color).toBe("brick");
 });
 

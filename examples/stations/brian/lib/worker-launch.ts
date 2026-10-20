@@ -429,7 +429,7 @@ export const createWorkerLaunches = ({
 			tend.sessions.draw(session.id, workerCard({ role: entry.role, workspace: provisioned.workspace })),
 		);
 		if (entry.instruction !== undefined) {
-			await tend.sessions.prompt({ id: session.id, message: entry.instruction, delivery: "queue", recall: entry.instruction }).catch((error: unknown) => {
+			await tend.sessions.prompt({ id: session.id, message: entry.instruction, delivery: "steer", recall: entry.instruction }).catch((error: unknown) => {
 				console.error(`[workers] ${slot}'s instruction did not reach its session ${session.id}: ${messageOf(error)}`);
 			});
 		}

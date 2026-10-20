@@ -13,7 +13,7 @@ export type AskAdapter = { deliver: (ask: Ask, words: { asker: string; link: str
 
 export type AskAdapters = Partial<Record<"ticket" | "slack", AskAdapter>>;
 
-export type Mail = { send: (input: { id: string; body: string; delivery: "queue"; when: "now"; tags: string[]; requestId: string; advanceInputRevision?: true }) => Promise<unknown> };
+export type Mail = { send: (input: { id: string; body: string; delivery: "steer"; when: "now"; tags: string[]; requestId: string; advanceInputRevision?: true }) => Promise<unknown> };
 
 export const askInput = {
 	to: {
@@ -139,7 +139,7 @@ export const settleAndDeliver = async (
 		await mail.send({
 			id: settled.from.id,
 			body: answerMail(settled, settled.answer),
-			delivery: "queue",
+			delivery: "steer",
 			when: "now",
 			tags: ["ask-answer"],
 			requestId: answerDeliveryId(settled.id),

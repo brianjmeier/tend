@@ -131,7 +131,7 @@ const land = (draft: PendingDraft, session: Sessions[number], sessions: Sessions
 	if (draft.handoff !== "waiting") return;
 	change(draft.requestId, { handoff: "sending" });
 	let carry: Promise<unknown> = Promise.resolve();
-	if (draft.sent !== null) carry = dispatch("replyToWorker", { workerId: session.id, text: draft.sent, requestId: `first-${draft.requestId}` });
+	if (draft.sent !== null) carry = dispatch("replyToWorker", { workerId: session.id, text: draft.sent, requestId: `first-${draft.requestId}`, delivery: "steer" });
 	else if (draft.words !== "") carry = dispatch("holdDraftWords", { workerId: session.id, words: draft.words });
 	void carry.then(() => {
 		const current = pending;

@@ -58,7 +58,7 @@ export const workerInteractionFor = (ctx: ActionProps, ports: Ports): WorkerInte
       recall: input.text,
       ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
       ...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
-      delivery: input.delivery ?? "queue",
+      delivery: input.delivery,
     })
   },
 })

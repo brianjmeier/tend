@@ -178,7 +178,7 @@ describe("the verbs", () => {
 		expect(standing).toMatchObject({ from: { kind: "session", id: "sess-builder" }, about: { kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }, to: { kind: "you" }, kind: "confirm", answer: null });
 		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asks you", ask: { requestId: asked.id, kind: "select", options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }] } });
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Yes" } });
-		expect(w.mail.sent).toMatchObject([{ id: "sess-builder", body: `Your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes`, delivery: "queue", tags: ["ask-answer"] }]);
+		expect(w.mail.sent).toMatchObject([{ id: "sess-builder", body: `Your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes`, delivery: "steer", tags: ["ask-answer"] }]);
 		expect(w.record.find(asked.id)?.answer).toMatchObject({ by: { kind: "you" }, confirmed: true, deliveredAt: expect.any(String), deliveryError: null });
 		expect(w.record.openAsks()).toEqual([]);
 		expect(w.responded).toEqual([]);

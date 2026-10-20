@@ -566,7 +566,7 @@ test("Brian's words on Spec are not the station's brief: the spec worker is brie
   const brief = String(f.kit.conversations.find((conversation) => conversation.id === spec.id)?.details.prompt)
   expect(brief).toContain("Spec ticket THE-1")
   expect(brief).not.toContain("Prefer the existing queue.")
-  expect(f.kit.get(spec.id).prompts.slice(1)).toEqual([{ delivery: "queue", message: "Prefer the existing queue.", recall: "Prefer the existing queue." }])
+  expect(f.kit.get(spec.id).prompts.slice(1)).toEqual([{ delivery: "steer", message: "Prefer the existing queue.", recall: "Prefer the existing queue." }])
 })
 
 test("Brian's words on Start are not the builder's brief: the delegation carries them beside it, for Workers to say as his own turn", async () => {
@@ -1022,7 +1022,7 @@ test("a file-and-spec request files the ticket as file-ticket does, opens the co
   expect(conversation.refs).toEqual([{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", target: { station: "backlog", desk: "THE-100" } }])
   expect(conversation.details.prompt).toContain("You are speccing a ticket together with the person")
   expect(conversation.details.prompt).not.toContain("The header shouts at me every morning.")
-  expect(f.kit.get(sessionId).prompts.slice(1)).toEqual([{ delivery: "queue", message: "The header shouts at me every morning.", recall: "The header shouts at me every morning." }])
+  expect(f.kit.get(sessionId).prompts.slice(1)).toEqual([{ delivery: "steer", message: "The header shouts at me every morning.", recall: "The header shouts at me every morning." }])
   expect(f.kit.get(sessionId).revives).toEqual([])
   expect(conversation.details.cwd).toBe(CHECKOUT)
 })

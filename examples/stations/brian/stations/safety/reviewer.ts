@@ -41,7 +41,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		if (standing !== null && (standing.reviews < options.maxReviews || isAnswering)) {
 			current = { id: standing.id, reviews: standing.reviews + 1 };
 			const isFound = standing.reviews === 0;
-			await sessions.prompt({ id: standing.id, message: isFound ? `${options.preamble()}\n\n${words}` : words, delivery: "queue", recall: null });
+			await sessions.prompt({ id: standing.id, message: isFound ? `${options.preamble()}\n\n${words}` : words, delivery: "steer", recall: null });
 			return;
 		}
 		const retired = standing;
