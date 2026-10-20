@@ -72,7 +72,6 @@ import {
   type ConversationHandoffRecord,
   type ConversationPrefixRow,
   type ConversationRunRecord,
-  CONVERSATION_RETIRED_MAX,
   programFaceOf,
   programLabelOf,
   TRANSCRIPT_MAX_BYTES,
@@ -354,15 +353,11 @@ const advancePages = (
   seen: ReadonlySet<string>,
   page: TranscriptPage | undefined,
   maxRows: number,
-  tail = false,
 ): PageDecision => {
   if (!isRecord(page) || !Array.isArray(page.items) || (page.next !== undefined && typeof page.next !== "string")) {
     return { kind: "refused", code: "invalid-cursor", message: "Conversation history returned a malformed page" }
   }
   const combined = rows.length + page.items.length
-  if (!tail && (combined > maxRows || (combined === maxRows && page.next !== undefined))) {
-    return { kind: "refused", code: "resource-limit", message: `Conversation history exceeds the ${String(maxRows)}-row budget` }
-  }
   const dropped = Math.max(0, combined - maxRows)
   const kept = dropped === 0 ? [...rows, ...page.items] : [...rows, ...page.items].slice(dropped)
   const counted = dropped === 0 ? {} : { dropped }
@@ -492,11 +487,9 @@ const terminalClose = (stream: Readable | Transform, onFailure: (error: unknown)
     stream.on("close", onClose)
   })
 
-type LineRead = "whole" | "tail" | "tail-mid-line"
+type LineRead = "tail" | "tail-mid-line"
 
 const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[], signal: AbortSignal | undefined, read: LineRead): Promise<number> => {
-  const tail = read !== "whole"
-  let consumed = 0
   const sizes: number[] = []
   let windowBytes = 0
   let start = 0
@@ -504,11 +497,6 @@ const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[]
   let isMidLine = read === "tail-mid-line"
   const counted = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
-      consumed += chunk.length
-      if (!tail && consumed > maxBytes) {
-        callback(refusedHistory(`Conversation history grew beyond its ${String(maxBytes)}-byte source-file budget`))
-        return
-      }
       if (!isMidLine) {
         callback(null, chunk)
         return
@@ -559,7 +547,6 @@ const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[]
         continue
       }
       lines.push(parsed)
-      if (!tail) continue
       const size = Buffer.byteLength(line) + 1
       sizes.push(size)
       windowBytes += size
@@ -601,17 +588,11 @@ const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[]
   )
 }
 
-const lineReadOf = (tail: boolean, from: number): LineRead => {
-  if (!tail) return "whole"
-  return from === 0 ? "tail" : "tail-mid-line"
-}
-
 export type RestingTranscriptReadOptions = {
   readonly ops?: TranscriptFileOps
   readonly maxBytes?: number
   readonly signal?: AbortSignal
   readonly checkpoint?: () => void
-  readonly tail?: boolean
 }
 
 
@@ -622,22 +603,12 @@ type RestingHistory =
 
 const ABSENT: RestingHistory = { kind: "absent" }
 
-export const readRestingTranscript = async (
-  source: TranscriptSource,
-  transport: ConversationTransport,
-  options?: RestingTranscriptReadOptions,
-): Promise<ConversationRow[]> => {
-  const read = await readRestingHistory(source, transport, options)
-  return read.kind === "absent" ? [] : read.rows
-}
-
 export const readRestingTail = async (
   source: TranscriptSource,
   transport: ConversationTransport,
-  options?: Omit<RestingTranscriptReadOptions, "tail">,
-  tail = true,
+  options?: RestingTranscriptReadOptions,
 ): Promise<{ readonly rows: ConversationRow[]; readonly unread?: UnreadHistory }> => {
-  const read = await readRestingHistory(source, transport, { ...options, tail })
+  const read = await readRestingHistory(source, transport, options)
   return read.kind === "absent" ? { rows: [] } : read
 }
 
@@ -666,7 +637,6 @@ const readRestingHistory = async (
   if (chosen.kind === "refused") throw refusedHistory(chosen.message)
   const ops = options?.ops ?? nodeTranscriptOps()
   const maxBytes = options?.maxBytes ?? RESTING_TRANSCRIPT_MAX_BYTES
-  const tail = options?.tail === true
   if (chosen.kind === "granted") {
     const observed = await verifyGrantedFile(chosen.path, chosen.granted).catch(refusedGranted)
     assertLive()
@@ -679,12 +649,9 @@ const readRestingHistory = async (
   assertLive()
   if (standing === undefined) return ABSENT
   if (!standing.isFile) throw refusedHistory("Conversation history is not a regular file")
-  if (!tail && standing.size > maxBytes) {
-    throw refusedHistory(`Conversation history exceeds its ${String(maxBytes)}-byte source-file budget`)
-  }
   const handle = await openVerified(ops, chosen.path, chosen.kind === "granted" ? undefined : chosen.root, standing)
   const lines: unknown[] = []
-  const from = tail && standing.size > maxBytes ? standing.size - maxBytes - 1 : 0
+  const from = standing.size > maxBytes ? standing.size - maxBytes - 1 : 0
   let droppedBytes = 0
   let primary: unknown
   try {
@@ -697,7 +664,7 @@ const readRestingHistory = async (
       }
     }
     if (primary === undefined) {
-      droppedBytes = from + await boundedLines(handle.stream(from), maxBytes, lines, signal, lineReadOf(tail, from))
+      droppedBytes = from + await boundedLines(handle.stream(from), maxBytes, lines, signal, from === 0 ? "tail" : "tail-mid-line")
       assertLive()
     }
   } catch (error) {
@@ -727,7 +694,7 @@ const readRestingHistory = async (
   for (;;) {
     const page = transcript.select(lines, { ...(cursor === undefined ? {} : { cursor }), limit: TRANSCRIPT_PAGE_ROWS })
     assertLive()
-    const decision = advancePages(rows, cursor, seen, page, TRANSCRIPT_MAX_ROWS, tail)
+    const decision = advancePages(rows, cursor, seen, page, TRANSCRIPT_MAX_ROWS)
     if (decision.kind === "refused") throw new ConversationReadFailure(decision.code, decision.message)
     droppedRows += decision.dropped ?? 0
     if (decision.kind === "complete") {
@@ -1649,7 +1616,7 @@ export const createConversationHost = (options: {
     return entry.resume === undefined ? "the program's own store" : `the program's own session ${JSON.stringify(entry.resume)}`
   }
 
-  const readHistory = async (entry: Running, runOverride?: ConversationRun, tail = false): Promise<HistoryRead> => {
+  const readHistory = async (entry: Running, runOverride?: ConversationRun): Promise<HistoryRead> => {
     if (entry.transport.liveHistory === "events") return { kind: "complete", rows: entry.state.items.slice(entry.prefix.length) }
     const deadline = now() + DEFAULT_REQUEST_TIMEOUT_MS
     const controller = new AbortController()
@@ -1702,7 +1669,7 @@ export const createConversationHost = (options: {
           if (now() >= deadline) expired = true
           return incomplete()
         }
-        const decision = advancePages(rows, cursor, seen, landed, TRANSCRIPT_MAX_ROWS, tail)
+        const decision = advancePages(rows, cursor, seen, landed, TRANSCRIPT_MAX_ROWS)
         if (decision.kind === "refused") {
           return incomplete(`[tend] a settle reconcile read an incomplete transcript for "${entry.sessionId}": ${decision.message}`)
         }
@@ -1736,7 +1703,6 @@ export const createConversationHost = (options: {
             ...(options.transcriptFileOps === undefined ? {} : { ops: options.transcriptFileOps }),
             signal: controller.signal,
             checkpoint,
-            tail,
           },
         )
         if (controller.signal.aborted || now() >= deadline) {
@@ -1808,7 +1774,7 @@ export const createConversationHost = (options: {
 
   const reconcile = async (entry: Running): Promise<ReconcileOutcome> => {
     const generation = invalidateTranscriptReads(entry)
-    const [read] = await Promise.all([readHistory(entry, undefined, true), refreshFacts(entry)])
+    const [read] = await Promise.all([readHistory(entry), refreshFacts(entry)])
     if (running.get(entry.sessionId) !== entry || entry.transcriptReadGeneration !== generation) return "superseded"
     if (read.kind === "incomplete") {
       if (read.failure !== undefined) {
@@ -3595,7 +3561,7 @@ export const createConversationHost = (options: {
   > => {
     const transport = program !== undefined && program.id === run.program ? program.transport : transportsById.get(run.program)
     if (transport === undefined || transport.liveHistory === "events" || transport.transcript === undefined) return { kind: "inside" }
-    const native = await readRestingHistory(run, transport, { tail: true })
+    const native = await readRestingHistory(run, transport)
     if (native.kind === "absent" && run.resume !== undefined) return { kind: "inside" }
     const prefix = await readCarried(run.stateDir, run.handoff)
     const rows = await stampedHistory(sessionId, run.handoff, canonicalRows(prefix, native.kind === "rows" ? native.rows : [], envelopeFor(run.stateDir, run.handoff)), prefix.length)
@@ -3644,7 +3610,7 @@ export const createConversationHost = (options: {
       let items: ConversationRow[]
       let unread: UnreadHistory | undefined
       if (entry !== undefined) {
-        const read = await readHistory(entry, undefined, true)
+        const read = await readHistory(entry)
         assertSourceCurrent()
         if (read.kind !== "complete") {
           speakably("The conversation's history could not be fully re-read; the conversation was not forked.")
@@ -3846,7 +3812,7 @@ export const createConversationHost = (options: {
         }
       }
       if (entry !== undefined) {
-        const read = await readHistory(entry, undefined, true)
+        const read = await readHistory(entry)
         if (read.kind !== "complete") {
           speakably("The conversation's history could not be fully re-read; the program was not switched.")
         }
@@ -3899,7 +3865,6 @@ export const createConversationHost = (options: {
       let planned: {
         handoff: ConversationHandoffRecord
         nextRun: ConversationRunRecord
-        overflow: readonly string[]
       } | undefined
       const cleanup: unknown[] = []
       const abandonTarget = async (): Promise<void> => {
@@ -4028,8 +3993,7 @@ export const createConversationHost = (options: {
         const isHome = run.fallbackFrom !== undefined && isSameAccount(run.fallbackFrom.choice, { program: program.id, ...(account === undefined ? {} : { account }) })
         const fallbackFrom = options?.fallbackFrom ?? (isHome ? undefined : run.fallbackFrom)
         const source = run.stateDir ?? run.sessionFile
-        const allRetired = [...(run.retired ?? []), ...(source !== undefined && isDirectlyInside(source, conversationsDirectory) ? [source] : [])]
-        const retired = allRetired.slice(-CONVERSATION_RETIRED_MAX)
+        const retired = [...(run.retired ?? []), ...(source !== undefined && isDirectlyInside(source, conversationsDirectory) ? [source] : [])]
         const nextRun: ConversationRunRecord = {
           ...restRun,
           ...(interruptedTurn === undefined || restarts ? {} : { interruptedTurn }),
@@ -4048,7 +4012,7 @@ export const createConversationHost = (options: {
           rest: NOT_RESTING,
           summary: summarizeConversation(live.state),
         }
-        planned = { handoff, nextRun, overflow: allRetired.slice(0, allRetired.length - retired.length) }
+        planned = { handoff, nextRun }
       } catch (error) {
         await abandonTarget()
         settleStarting()
@@ -4112,10 +4076,6 @@ export const createConversationHost = (options: {
       broadcast(id, { type: "hello", epoch })
       broadcast(id, { type: "snapshot", state: adopted.state })
       if (standing !== undefined) report(operations, () => takeChild(standing), `[tend] the retired program child for "${id}" did not close cleanly after the switch:`)
-      if (plan.overflow.length > 0) report(operations, async () => {
-        const failures = await removeRetiredAll(plan.overflow, conversationsDirectory)
-        if (failures.length > 0) throw new AggregateError(failures, "Retired program directories could not be removed.")
-      }, `[tend] old program directories of "${id}" past the retired bound could not be removed:`)
       return true
       })
     } finally {
@@ -5079,13 +5039,16 @@ export const createConversationHost = (options: {
     restart: admittedStart(restart),
     readRestingTranscript: admitted(async (source: TranscriptSource, transport: ConversationTransport | undefined) => {
       const shaping = transport ?? (source.program === undefined ? undefined : transportsById.get(source.program))
-      const native = shaping === undefined ? [] : await readRestingTranscript(source, shaping)
+      const read = shaping === undefined ? { rows: [] } : await readRestingTail(source, shaping)
       const handoff = source.handoff
-      if (handoff === undefined) return native
-      const prefix = await readCarried(source.stateDir, handoff).catch((error: unknown) => {
-        throw new ConversationReadFailure("resource-limit", messageOf(error))
-      })
-      return canonicalRows(prefix, native, envelopeFor(source.stateDir, handoff))
+      const rows = handoff === undefined ? read.rows : canonicalRows(
+        await readCarried(source.stateDir, handoff).catch((error: unknown) => {
+          throw new ConversationReadFailure("resource-limit", messageOf(error))
+        }),
+        read.rows,
+        envelopeFor(source.stateDir, handoff),
+      )
+      return read.unread === undefined ? rows : [systemNoteRow(unreadOnCardText(read.unread)), ...rows]
     }),
     abort: admitted(abort),
     continueInterruptedTurn: admittedStart(continueInterruptedTurn),

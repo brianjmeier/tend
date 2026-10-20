@@ -23,7 +23,7 @@ import { Readable } from "node:stream"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { createDurableDocument } from "../state/durable-document"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
-import { CONVERSATION_RETIRED_MAX, isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationRunRecord, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
+import { isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationRunRecord, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
 import { MAIL_DELIVERY_HEADER, spokenTurnKey } from "../../../../packages/protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, HANDOFF_FROM_SOURCE, HANDOFF_REQUEST, compactOnTarget, type AgentChoice, type FallbackRules, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
@@ -6594,6 +6594,20 @@ describe("the third program through the same host: Claude Code", () => {
     await host.rest(id, "person")
   })
 
+  test("a resting transcript past one read's budget is served from its latest part, led by a note of what it left unread, instead of refused", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
+    await settledOnRecord(host, writer, id, "You said: hello claude")
+    await until(() => runOf(writer, id).resume, "the program's resume on the record")
+    await host.rest(id, "person")
+    appendFileSync(transcriptFileOf(writer, id), requestDumps(65))
+
+    const rows = await host.readRestingTranscript(runOf(writer, id), program.transport)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.item.role).toBe("note")
+    expect(JSON.stringify(rows[0]!.item)).toContain("is longer than one read admits")
+  })
+
   test("a transcript that outgrows the settle re-read's budget is read from its latest part, said on the card once, in Tend's voice, until a read takes it whole again", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
@@ -8020,20 +8034,18 @@ describe("a program switch", () => {
     expect(existsSync(goneOwner)).toBe(true)
   })
 
-  test("past its bound the oldest retired directory is removed in the background after the switch", async () => {
+  test("every program directory a switch retires is kept, however many switches there are", async () => {
     const { host, writer } = await world()
     const programs = [namedFakeAgent("fake-a"), namedFakeAgent("fake-b")]
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Many", program: programs[0]! }, "first attempt")
     const dirs = [runOf(writer, id).stateDir!]
-    for (let index = 1; index <= CONVERSATION_RETIRED_MAX + 1; index += 1) {
+    for (let index = 1; index <= 17; index += 1) {
       await host.switchProgram(id, programs[index % 2]!)
       dirs.push(runOf(writer, id).stateDir!)
     }
     const run = runOf(writer, id)
-    expect(run.retired).toEqual(dirs.slice(1, -1))
-    await until(() => existsSync(dirs[0]!) ? undefined : true, "the overflow directory's cleanup")
-    expect(existsSync(dirs[0]!)).toBe(false)
-    expect(dirs.slice(1).every(path => existsSync(path))).toBe(true)
+    expect(run.retired).toEqual(dirs.slice(0, -1))
+    expect(dirs.every(path => existsSync(path))).toBe(true)
     await host.rest(id, "person")
   }, 60_000)
 

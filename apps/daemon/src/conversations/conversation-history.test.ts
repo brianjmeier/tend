@@ -5,7 +5,9 @@ import { join } from "node:path"
 
 import { piTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgentTransport } from "../../../../packages/tend/src/testing"
-import { readRestingTranscript } from "./conversation-host"
+import { readRestingTail } from "./conversation-host"
+
+const readRestingTranscript = async (...args: Parameters<typeof readRestingTail>) => (await readRestingTail(...args)).rows
 
 const scratches: string[] = []
 const scratch = (prefix: string): string => {

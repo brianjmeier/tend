@@ -988,11 +988,9 @@ const decodeHandoff = (value: unknown, where: string): ConversationHandoffRecord
   return { lifecycle, from: expectString(value.from, `${where}.from`), nonce, prefix: { file, sha256, rows, bytes } }
 }
 
-export const CONVERSATION_RETIRED_MAX = 16
-
 const decodeRetired = (value: unknown, where: string): string[] => {
-  if (!Array.isArray(value) || value.length === 0 || value.length > CONVERSATION_RETIRED_MAX) {
-    refuse(`${where} must hold between 1 and ${CONVERSATION_RETIRED_MAX} paths`)
+  if (!Array.isArray(value) || value.length === 0) {
+    refuse(`${where} must hold at least 1 path`)
   }
   return (value as unknown[]).map((path, index) => {
     const named = expectString(path, `${where}[${index}]`)

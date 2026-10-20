@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { GLANCE_LINE_MAX } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import {
-  CONVERSATION_RETIRED_MAX, TRANSCRIPT_MAX_ROWS, TRANSCRIPT_MAX_BYTES,
+  TRANSCRIPT_MAX_ROWS, TRANSCRIPT_MAX_BYTES,
   emptyStateDocument,
   type ConfiguredLaunchSessionRecord,
   type RawLaunchSessionRecord,
@@ -798,11 +798,11 @@ describe("version 8: a switched conversation's handoff round-trips", () => {
       run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "fake-b", stateDir: "/state/conversations/s-0123456789ab", summary: { status: "idle", revision: 0, epoch: 2, pendingRequests: 0 }, retired } as never,
     })])), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD })
 
-  test("the directories earlier programs kept round-trip in order, bounded; an empty, overlong or non-path list is refused", () => {
+  test("the directories earlier programs kept round-trip in order, unbounded; an empty or non-path list is refused", () => {
     const retired = ["/state/conversations/s", "/state/conversations/s-aaaaaaaaaaaa"]
     expect(withRetired(retired).document.stations[0]!.sessions[0]!.run).toMatchObject({ retired })
-    expect(() => withRetired(Array.from({ length: CONVERSATION_RETIRED_MAX }, (_, index) => `/state/conversations/s-${String(index)}`))).not.toThrow()
-    expect(() => withRetired(Array.from({ length: CONVERSATION_RETIRED_MAX + 1 }, (_, index) => `/state/conversations/s-${String(index)}`))).toThrow(/retired must hold between 1 and 16 paths/)
+    const many = Array.from({ length: 40 }, (_, index) => `/state/conversations/s-${String(index)}`)
+    expect(withRetired(many).document.stations[0]!.sessions[0]!.run).toMatchObject({ retired: many })
     expect(() => withRetired([])).toThrow(/retired must hold/)
     expect(() => withRetired([""])).toThrow(/retired\[0\] must not be empty/)
     expect(() => withRetired([7])).toThrow(/retired\[0\]/)

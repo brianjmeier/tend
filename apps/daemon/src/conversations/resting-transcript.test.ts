@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { getEventListeners } from "node:events"
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { appendFileSync, chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { truncate } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -13,13 +13,14 @@ import {
   TRANSCRIPT_MAX_ROWS,
   TranscriptReadCancelled,
   readRestingTail,
-  readRestingTranscript,
   type TranscriptFileHandle,
   type TranscriptFileOps,
   type TranscriptFileStat,
 } from "./conversation-host"
 import { captureTranscriptAccess } from "./transcript-access"
 import { until } from "./test-support/waits"
+
+const readRestingTranscript = async (...args: Parameters<typeof readRestingTail>) => (await readRestingTail(...args)).rows
 
 const directories: string[] = []
 const store = (): string => {
@@ -104,7 +105,7 @@ const opsOf = (over: Partial<TranscriptFileOps> = {}): TranscriptFileOps => ({
   ...over,
 })
 
-const heldSource = (mode: "overflow" | "eof"): {
+const heldSource = (mode: "endless" | "eof"): {
   readonly stream: Readable
   readonly armed: Promise<void>
   readonly release: (error?: Error) => void
@@ -144,13 +145,6 @@ test("a read that lands exactly on the row bound succeeds when the program is ex
   expect(rows).toHaveLength(TRANSCRIPT_MAX_ROWS)
 })
 
-test("a read one row past the bound refuses whole rather than truncating", async () => {
-  const stateDir = store()
-  writeLines(sessionFile(stateDir), numberLines(TRANSCRIPT_MAX_ROWS + 1))
-  await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect)))
-    .rejects.toMatchObject({ code: "resource-limit" })
-})
-
 test("a carry's tail read past the row bound keeps the most recent rows and counts the oldest it let go, naming the file", async () => {
   const stateDir = store()
   writeLines(sessionFile(stateDir), numberLines(TRANSCRIPT_MAX_ROWS + 7))
@@ -165,8 +159,6 @@ test("a carry's tail read of a source past the byte bound keeps its most recent 
   const stateDir = store()
   const content = "1\n2\n3\n4\n"
   writeFileSync(sessionFile(stateDir), content)
-  await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: 4 }))
-    .rejects.toMatchObject({ code: "resource-limit" })
   const tail = await readRestingTail({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: 4 })
   expect(tail.rows).toHaveLength(2)
   expect(tail.unread).toEqual({ bytes: 4, rows: 0, source: sessionFile(stateDir) })
@@ -206,25 +198,6 @@ test("a carry's tail read still refuses what is not a bound: a malformed page an
     .rejects.toMatchObject({ code: "invalid-cursor" })
   await expect(readRestingTail({ stateDir }, transportWith(() => join(store(), "session.jsonl"), indexSelect)))
     .rejects.toMatchObject({ code: "resource-limit" })
-})
-
-test("a page that lands exactly on the row bound and still claims more refuses whole", async () => {
-  const stateDir = store()
-  writeLines(sessionFile(stateDir), [0])
-  const full = Array.from({ length: TRANSCRIPT_MAX_ROWS }, (_, index) => row(`row ${String(index)}`, String(index)))
-  await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, pageSelect([
-    { items: full, next: "more" },
-  ])))).rejects.toMatchObject({ code: "resource-limit" })
-})
-
-test("a page that lands exactly on the row bound and claims more refuses even when the next page would be empty", async () => {
-  const stateDir = store()
-  writeLines(sessionFile(stateDir), [0])
-  const full = Array.from({ length: TRANSCRIPT_MAX_ROWS }, (_, index) => row(`row ${String(index)}`, String(index)))
-  await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, pageSelect([
-    { items: full, next: "more" },
-    { items: [] },
-  ])))).rejects.toMatchObject({ code: "resource-limit" })
 })
 
 test("a continuation that repeats its own cursor refuses", async () => {
@@ -310,12 +283,15 @@ test("a non-regular file refuses rather than passing for an empty history", asyn
     .rejects.toMatchObject({ code: "resource-limit" })
 })
 
-test("a source file past the 64 MiB budget refuses", async () => {
+test("a source file past the 64 MiB budget reads its newest rows and says what it left unread", async () => {
   const stateDir = store()
   writeFileSync(sessionFile(stateDir), "")
   await truncate(sessionFile(stateDir), RESTING_TRANSCRIPT_MAX_BYTES + 1)
-  await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect)))
-    .rejects.toMatchObject({ code: "resource-limit" })
+  appendFileSync(sessionFile(stateDir), "\n1\n2\n")
+  const read = await readRestingTail({ stateDir }, transportWith(sessionFile, indexSelect))
+  expect(read.rows.map(entry => entry.cursor)).toEqual(["0", "1"])
+  expect(read.unread).toMatchObject({ source: sessionFile(stateDir) })
+  expect(read.unread!.bytes).toBeGreaterThan(0)
 })
 
 test("a permission failure refuses rather than passing for an empty history", async () => {
@@ -363,49 +339,25 @@ test("a line the daemon cannot parse is skipped, not fatal", async () => {
   expect(rows).toHaveLength(2)
 })
 
-test("the raw-chunk byte budget accepts the exact limit and refuses one byte over", async () => {
+test("the byte budget accepts the exact limit and, one byte under, keeps the newest line and counts what it let go", async () => {
   const stateDir = store()
   const content = "1\n2\n"
   writeFileSync(sessionFile(stateDir), content)
-  const rows = await readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: Buffer.byteLength(content) })
-  expect(rows.map(entry => entry.cursor)).toEqual(["0", "1"])
-  await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: Buffer.byteLength(content) - 1 }))
-    .rejects.toMatchObject({ code: "resource-limit" })
+  const whole = await readRestingTail({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: Buffer.byteLength(content) })
+  expect(whole.rows.map(entry => entry.cursor)).toEqual(["0", "1"])
+  expect(whole.unread).toBeUndefined()
+  const under = await readRestingTail({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: Buffer.byteLength(content) - 1 })
+  expect(under.rows).toHaveLength(1)
+  expect(under.unread).toBeDefined()
 })
 
-test("the byte budget counts CRLF bytes and a file with no final newline", async () => {
-  const stateDir = store()
-  const crlf = "1\r\n2\r\n"
-  writeFileSync(sessionFile(stateDir), crlf)
-  expect(await readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: Buffer.byteLength(crlf) }))
-    .toHaveLength(2)
-  await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: Buffer.byteLength(crlf) - 1 }))
-    .rejects.toMatchObject({ code: "resource-limit" })
-  const noNewline = "1\n2"
-  writeFileSync(sessionFile(stateDir), noNewline)
-  expect(await readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: Buffer.byteLength(noNewline) }))
-    .toHaveLength(2)
-  await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: Buffer.byteLength(noNewline) - 1 }))
-    .rejects.toMatchObject({ code: "resource-limit" })
-})
-
-test("the runtime chunk counter is authoritative over the stat: a grown file refuses", async () => {
+test("a file that grew past its stat is still windowed to the byte budget", async () => {
   const stateDir = store()
   const ops = opsOf({
     lstat: async () => standingOf({ size: 1 }),
     openNoFollow: async () => handleOf({ stat: standingOf({ size: 1 }), chunks: [`{"secret":"external sentinel"}${"x".repeat(200)}`] }),
   })
-  await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops, maxBytes: 16 }))
-    .rejects.toMatchObject({ code: "resource-limit" })
-})
-
-test("an unterminated line that grows past the budget refuses without buffering it whole", async () => {
-  const stateDir = store()
-  const ops = opsOf({
-    openNoFollow: async () => handleOf({ chunks: ["unterminated".repeat(50)] }),
-  })
-  await expect(readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops, maxBytes: 32 }))
-    .rejects.toMatchObject({ code: "resource-limit" })
+  expect(await readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops, maxBytes: 16 })).toEqual([])
 })
 
 test("an I/O failure while streaming refuses rather than passing for a partial history", async () => {
@@ -485,12 +437,15 @@ test("a primary read failure and a close failure both survive, closing exactly o
   writeLines(sessionFile(stateDir), [0])
   let closes = 0
   const ops = opsOf({ openNoFollow: async () => handleOf({
-    chunks: ["unterminated".repeat(50)],
+    stream: () => Readable.from((async function* () {
+      yield Buffer.from("1\n")
+      throw new Error("the read failed")
+    })()),
     close: async () => { closes += 1; throw new Error("the descriptor did not close") },
   }) })
   let caught: unknown
   try {
-    await readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops, maxBytes: 32 })
+    await readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops })
   } catch (error) {
     caught = error
   }
@@ -525,17 +480,18 @@ test("a failed identity check and a close failure both survive, closing exactly 
   expect(closes).toBe(1)
 })
 
-test("a byte-bound refusal waits for an asynchronous destroy failure and reports both", async () => {
+test("a cancelled read waits for an asynchronous destroy failure and reports both", async () => {
   const stateDir = store()
-  const held = heldSource("overflow")
+  const held = heldSource("endless")
+  const controller = new AbortController()
   let closes = 0
   const ops = opsOf({ openNoFollow: async () => handleOf({
-    stream: () => held.stream,
+    stream: () => { controller.abort(); return held.stream },
     close: async () => { closes += 1 },
   }) })
   let settled = false
   let caught: unknown
-  const read = readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops, maxBytes: 10 })
+  const read = readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops, signal: controller.signal })
     .catch((error: unknown) => { caught = error; settled = true })
   await held.armed
   await Promise.resolve()
@@ -546,7 +502,7 @@ test("a byte-bound refusal waits for an asynchronous destroy failure and reports
   expect(caught).toBeInstanceOf(AggregateError)
   const failures = (caught as AggregateError).errors
   expect(failures).toHaveLength(2)
-  expect(failures[0]).toMatchObject({ code: "resource-limit" })
+  expect(failures[0]).toBeInstanceOf(TranscriptReadCancelled)
   expect(String(failures[1])).toContain("INJECTED_DESTROY_FAILURE")
   expect(closes).toBe(1)
   expect(held.stream.listenerCount("error")).toBe(0)
@@ -576,16 +532,17 @@ test("an otherwise finished read refuses when destruction fails asynchronously",
   expect(held.stream.listenerCount("error")).toBe(0)
 })
 
-test("a byte-bound refusal, a destroy failure and a close failure all survive, closing exactly once", async () => {
+test("a cancelled read, a destroy failure and a close failure all survive, closing exactly once", async () => {
   const stateDir = store()
-  const held = heldSource("overflow")
+  const held = heldSource("endless")
+  const controller = new AbortController()
   let closes = 0
   const ops = opsOf({ openNoFollow: async () => handleOf({
-    stream: () => held.stream,
+    stream: () => { controller.abort(); return held.stream },
     close: async () => { closes += 1; throw new Error("the descriptor did not close") },
   }) })
   let caught: unknown
-  const read = readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops, maxBytes: 10 })
+  const read = readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops, signal: controller.signal })
     .catch((error: unknown) => { caught = error })
   await held.armed
   held.release(new Error("INJECTED_DESTROY_FAILURE"))
@@ -593,7 +550,7 @@ test("a byte-bound refusal, a destroy failure and a close failure all survive, c
   expect(caught).toBeInstanceOf(AggregateError)
   const failures = (caught as AggregateError).errors
   expect(failures).toHaveLength(3)
-  expect(failures[0]).toMatchObject({ code: "resource-limit" })
+  expect(failures[0]).toBeInstanceOf(TranscriptReadCancelled)
   expect(String(failures[1])).toContain("INJECTED_DESTROY_FAILURE")
   expect(String(failures[2])).toContain("the descriptor did not close")
   expect(closes).toBe(1)
