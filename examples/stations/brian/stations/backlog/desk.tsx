@@ -140,8 +140,8 @@ const hoursSince = (at: string, now: number): number => Math.max(0, now - Date.p
 const specStandingOf = (row: DrawnRow, now: number): string => {
 	const spec = row.spec;
 	if (spec !== null) return `posted to Linear ${ageOf(hoursSince(spec.at, now)) ?? "just now"} ago`;
-	if (row.isSpecced) return "specced";
-	return hasSpecDraft(row) ? "drafted · not posted" : "no spec";
+	if (hasSpecDraft(row)) return "drafted · not posted";
+	return row.isSpecced ? "specced" : "no spec";
 };
 
 const hasSpecDraft = (row: DrawnRow): boolean => row.draft !== null && row.draft.kind === "spec";
@@ -159,7 +159,7 @@ function SpecCard({ row, now, controls }: { readonly row: DrawnRow; readonly now
 		<section data-spec="" aria-label="Spec" className="mt-[22px]">
 			<div className="flex items-center gap-3">
 				<h2 className="m-0 text-row-title font-semibold text-ink">Spec</h2>
-				<span className="font-mono text-fact text-faint">{specStandingOf(row, now)}</span>
+				<span data-spec-standing="" className="font-mono text-fact text-faint">{specStandingOf(row, now)}</span>
 				{row.changedSinceSpec ? <span className="font-mono text-fact text-amber">changed since</span> : null}
 				{row.changedSinceSpec && row.pending === null ? <><span className="flex-1" /><VerbPress verb={keepVerbOf(row)} id={row.id} controls={controls} /></> : null}
 			</div>
@@ -296,7 +296,7 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 							<FirstMessage row={row} controls={controls} words={words} onWords={setWords} />
 						</>
 					) : (
-						<div data-ticket-conversation="" className="mt-[22px] flex h-[80dvh] min-h-[640px] flex-col">
+						<div data-ticket-conversation="" className={cx("mt-[22px] flex flex-col", screen.kind === "phone" ? "min-h-0 flex-1" : "h-[80dvh] min-h-[640px]")}>
 							<Conversation key={conversation} sessionId={conversation} head={strip} />
 						</div>
 					)}

@@ -731,6 +731,7 @@ describe("the ticket desk", () => {
 		const { view, happened } = mountDesk("THE-1", { tickets: tickets.map((ticket) => (ticket.id === "THE-1" ? { ...ticket, remembered: { ...ticket.remembered, pr: { id: "#212" } } } : ticket)) });
 		const conversation = view.container.querySelector("[data-conversation='spec-1']") as HTMLElement;
 		expect(conversation).not.toBeNull();
+		expect(conversation.closest("[data-ticket-conversation]")?.className).toContain("min-h-[640px]");
 		const strip = conversation.querySelector("[data-crew-strip]") as HTMLElement;
 		expect(strip.querySelector("[data-crew='spec']")?.textContent).toBe("specResting · here");
 		expect(strip.querySelector("[data-crew='reviewer']")?.textContent).toBe("reviewer#212 · Pull requests");
@@ -774,7 +775,8 @@ describe("the ticket desk", () => {
 	test("while a spec draft waits for Post, the Spec card says it is drafted and not posted, never that there is no spec", () => {
 		const { view } = mountDesk("THE-4");
 		const spec = view.container.querySelector("[data-spec]") as HTMLElement;
-		expect(spec.textContent).toBe("Specdrafted · not posted");
+		expect((spec.querySelector("[data-spec-standing]") as HTMLElement).textContent).toBe("drafted · not posted");
+		expect(spec.textContent).not.toContain("Nothing posted yet");
 		expect(within(view.container.querySelector("[data-draft='THE-4']") as HTMLElement).getByRole("button", { name: "Post" })).not.toBeNull();
 	});
 
