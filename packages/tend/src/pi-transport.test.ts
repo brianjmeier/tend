@@ -666,8 +666,7 @@ describe("encode turns every verb the host issues today into pi's commands", () 
   test("prompt: plain, steered, with images inlined and files named in the manifest", () => {
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "hello there" }, context)).toEqual([{ type: "prompt", message: "hello there", id: "tend-cmd-1" }])
     expect(transport.encode({ kind: "prompt", message: "steer", delivery: "steer" }, context)).toEqual([
-      { type: "set_steering_mode", mode: "all", id: "tend-cmd-1#configure/1/2" },
-      { type: "prompt", message: "steer", streamingBehavior: "steer", id: "tend-cmd-1#configure/2/2" },
+      { type: "prompt", message: "steer", streamingBehavior: "steer", id: "tend-cmd-1" },
     ])
     const image = { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", note: null, base64: "AAAA" }
     const file = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 12, path: "/claimed/notes.txt", note: null }
@@ -679,12 +678,12 @@ describe("encode turns every verb the host issues today into pi's commands", () 
     }])
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "", attachments: [image] }, context)[0]).toMatchObject({ message: "Please inspect the attached files." })
     expect((transport.encode({ kind: "prompt", delivery: "start", message: "", attachments: [{ ...image, base64: undefined }] }, context)[0] as { message: string }).message).toContain("[Attached file \"shot.png\"")
-    expect(transport.encode({ kind: "prompt", message: "x", delivery: "steer", attachments: [image, file] }, context)[1]).toEqual({
+    expect(transport.encode({ kind: "prompt", message: "x", delivery: "steer", attachments: [image, file] }, context)[0]).toEqual({
       type: "prompt",
       message: 'x\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /claimed/notes.txt]',
       streamingBehavior: "steer",
       images: [{ type: "image", data: "AAAA", mimeType: "image/png" }],
-      id: "tend-cmd-1#configure/2/2",
+      id: "tend-cmd-1",
     })
     const board = { name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 8000, path: "/claimed/board.txt", note: "The Board state snapshot. Read the complete file before acting on the Board." }
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "review this", attachments: [file, board] }, context)[0]).toMatchObject({
@@ -726,14 +725,19 @@ describe("encode turns every verb the host issues today into pi's commands", () 
     ])
     expect(transport.encode({ kind: "history" }, context)).toEqual([{ type: "get_entries", id: "tend-cmd-1" }])
     expect(transport.encode({ kind: "history", cursor: "10000003" }, context)).toEqual([{ type: "get_entries", since: "10000003", id: "tend-cmd-1" }])
-    expect(transport.encode({ kind: "probe", probe: { kind: "describe" } }, context)).toEqual(transport.encode({ kind: "describe" }, context))
+    const probeFrames = transport.encode({ kind: "probe", probe: { kind: "describe" } }, context)
+    expect(probeFrames[0]).toEqual({ type: "set_steering_mode", mode: "all", id: "tend-cmd-1#describe/1/6" })
+    expect(probeFrames).toHaveLength(6)
+    expect(transport.encode({ kind: "describe" }, context).map(frame => (frame as { type: string }).type)).not.toContain("set_steering_mode")
     expect(transport.encode({ kind: "probe", probe: { kind: "history" } }, context)).toEqual([{ type: "get_entries", id: "tend-cmd-1#probe" }])
     expect(fold([{ type: "response", id: "tend-cmd-1#probe", command: "get_entries", success: true, data: { entries: [{ id: "1", type: "message", message: { role: "user", content: "hello" } }], leafId: "1" } }]).events)
       .toEqual([{ kind: "accepted", commandId: "tend-cmd-1" }])
     expect(fold([{ type: "response", id: "tend-cmd-1#probe", command: "get_entries", success: false, error: "unknown command: get_entries" }]).events)
       .toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "unknown command: get_entries" }])
     const probed = transport.probe.flatMap(probe => transport.encode({ kind: "probe", probe }, context)).map(frame => (frame as { type: string }).type)
-    expect(probed.sort()).toEqual(["get_available_models", "get_available_thinking_levels", "get_commands", "get_entries", "get_session_stats", "get_state"])
+    expect(probed.sort()).toEqual(["get_available_models", "get_available_thinking_levels", "get_commands", "get_entries", "get_session_stats", "get_state", "set_steering_mode"])
+    const refusedMode = fold([{ type: "response", id: "tend-cmd-1#describe/1/6", command: "set_steering_mode", success: false, error: "unknown command: set_steering_mode" }])
+    expect(refusedMode.events.map(event => event.kind)).not.toContain("refused")
   })
 })
 

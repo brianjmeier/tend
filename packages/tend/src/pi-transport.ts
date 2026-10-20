@@ -129,6 +129,8 @@ const DESCRIBE_READS = Object.freeze([
 
 type ReadVerb = "describe" | "configure" | "respond" | "probe"
 
+const STEERING_MODE_ALL = { type: "set_steering_mode", mode: "all" }
+
 const lone = (commandId: string, frame: Record<string, unknown>): readonly unknown[] => [{ ...frame, id: commandId }]
 
 const fanned = (commandId: string, verb: ReadVerb, frames: readonly Record<string, unknown>[]): readonly unknown[] =>
@@ -196,9 +198,7 @@ const encodeHistory = (request: { readonly cursor?: string }): Record<string, un
 const encode: ChildTransport["encode"] = (request, { commandId }) => {
   switch (request.kind) {
     case "prompt":
-      return request.delivery === "steer"
-        ? fanned(commandId, "configure", [{ type: "set_steering_mode", mode: "all" }, encodePrompt(request)])
-        : lone(commandId, encodePrompt(request))
+      return lone(commandId, encodePrompt(request))
     case "abort":
       return lone(commandId, { type: "abort" })
     case "withdraw":
@@ -226,7 +226,7 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
       return lone(commandId, encodeHistory(request))
     case "probe":
       return request.probe.kind === "describe"
-        ? encode(request.probe, { commandId })
+        ? fanned(commandId, "describe", [STEERING_MODE_ALL, ...DESCRIBE_READS.map(type => ({ type }))])
         : fanned(commandId, "probe", [encodeHistory(request.probe)])
   }
 }
@@ -841,7 +841,7 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
   const { commandId, verb, total } = parseCommandId(id)
   const command = stringOf(frame.command) ?? ""
   const vetoed = command === "fork" && isRecord(frame.data) && frame.data.cancelled === true
-  const success = frame.success === true && !vetoed
+  const success = (frame.success === true || command === "set_steering_mode") && !vetoed
   const events: ConversationEvent[] = []
   let next = memo
   if (frame.success === true && command === "get_state" && isRecord(frame.data) && typeof frame.data.sessionFile === "string") {
