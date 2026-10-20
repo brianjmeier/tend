@@ -5,18 +5,19 @@ import { isStillPending, settleOnce, type RequestPass } from "./request-pass";
 
 export const REVISE = "revise";
 
-export type Revision = { pr: number; head: string; branch: string; brief: string };
+export type Revision = { pr: number; head: string; branch: string; brief: string; movingSession: string | null };
 export type Answered = { sessionId: string; reply: string };
 
 export const LEAD_PASSES_AT_MOST = 20;
+export const MOVE_PASSES_AT_MOST = 10;
 export const WAKE_PASSES_AT_MOST = 4;
 
 const isPr = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
 
 export const decodeRevision = (raw: unknown): Revision => {
-	if (!isRecord(raw) || !isPr(raw.pr) || !isWord(raw.head) || !isWord(raw.branch) || !isWord(raw.brief)) throw new Error("Invalid PR revision request.");
-	return { pr: raw.pr, head: raw.head, branch: raw.branch, brief: raw.brief };
+	if (!isRecord(raw) || !isPr(raw.pr) || !isWord(raw.head) || !isWord(raw.branch) || !isWord(raw.brief) || !(raw.movingSession === null || isWord(raw.movingSession))) throw new Error("Invalid PR revision request.");
+	return { pr: raw.pr, head: raw.head, branch: raw.branch, brief: raw.brief, movingSession: raw.movingSession };
 };
 
 export type RevisionRequest =
@@ -40,7 +41,7 @@ export const decodeAnswered = (raw: unknown): Answered | null =>
 export const revisionsAsked = (requests: readonly StationRequest[]): StationRequest[] =>
 	requests.filter((request) => request.kind === REVISE && request.outcome.state === "pending");
 
-export type Standing = { isRunning: boolean; isAsking: boolean; reply: string };
+export type Standing = { isRunning: boolean; isAsking: boolean; hasDone: boolean; reply: string };
 
 export type Reach = {
 	station: string;
@@ -48,6 +49,18 @@ export type Reach = {
 	lead: () => Promise<string>;
 	send: (sessionId: string, body: string, requestId: string) => Promise<void>;
 	standing: (sessionId: string, since: string) => Promise<Standing>;
+};
+
+export type Progress = { passes: number; leaded: boolean; foundAt: number | null; sawRunning: boolean };
+export type Progresses = Record<string, Progress>;
+export type Persist = { read: () => Promise<Progresses>; write: (all: Progresses) => Promise<void> };
+
+export const decodeProgresses = (raw: unknown): Progresses => {
+	if (!isRecord(raw)) throw new Error("Invalid revision progress file.");
+	return Object.fromEntries(Object.entries(raw).flatMap(([id, value]) =>
+		isRecord(value) && typeof value.passes === "number" && typeof value.leaded === "boolean" && (value.foundAt === null || typeof value.foundAt === "number") && typeof value.sawRunning === "boolean"
+			? [[id, { passes: value.passes, leaded: value.leaded, foundAt: value.foundAt, sawRunning: value.sawRunning }]]
+			: []));
 };
 
 const leadBriefOf = (station: string, requestId: string, revision: Revision): string => [
@@ -59,51 +72,48 @@ const leadBriefOf = (station: string, requestId: string, revision: Revision): st
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-type Progress = { passes: number; leaded: boolean; foundAt: number | null; sawRunning: boolean };
-
-export const createRevising = () => {
-	const progress = new Map<string, Progress>();
-	const progressOf = (id: string): Progress => {
-		const standing = progress.get(id) ?? { passes: 0, leaded: false, foundAt: null, sawRunning: false };
-		progress.set(id, standing);
-		return standing;
-	};
-
-	const settle = async (pass: RequestPass, id: string, answer: Parameters<typeof settleOnce>[2]) => {
-		progress.delete(id);
-		await settleOnce(pass.tend.requests, id, answer);
-	};
-
-	const advance = async (pass: RequestPass, reach: Reach, request: StationRequest): Promise<void> => {
+export const createRevising = (persist: Persist) => {
+	const advance = async (pass: RequestPass, reach: Reach, all: Progresses, request: StationRequest): Promise<void> => {
 		const revision = decodeRevision(request.input);
-		const state = progressOf(request.id);
+		const state = all[request.id] ?? { passes: 0, leaded: false, foundAt: null, sawRunning: false };
+		all[request.id] = state;
 		state.passes += 1;
+		const settle = async (answer: Parameters<typeof settleOnce>[2]) => {
+			delete all[request.id];
+			await settleOnce(pass.tend.requests, request.id, answer);
+		};
 		const owner = reach.ownerOf(revision.pr);
 		if (owner === null) {
-			if (!state.leaded) {
-				await reach.send(await reach.lead(), leadBriefOf(reach.station, request.id, revision), `lead-${request.id}`);
+			const isMoving = revision.movingSession !== null && state.passes <= MOVE_PASSES_AT_MOST;
+			if (!state.leaded && !isMoving) {
 				state.leaded = true;
-				return;
-			}
-			if (state.passes > LEAD_PASSES_AT_MOST) await settle(pass, request.id, { refusal: "No Worker took the findings." });
+				await persist.write(all);
+				await reach.send(await reach.lead(), leadBriefOf(reach.station, request.id, revision), `lead-${request.id}`);
+			} else if (state.passes > LEAD_PASSES_AT_MOST) await settle({ refusal: "No Worker took the findings." });
 			return;
 		}
 		state.foundAt ??= state.passes;
 		await reach.send(owner, revision.brief, request.id);
 		const standing = await reach.standing(owner, request.openedAt);
 		if (standing.isRunning) state.sawRunning = true;
-		if (standing.isRunning || standing.isAsking) return;
-		if (state.sawRunning) await settle(pass, request.id, { result: { sessionId: owner, reply: standing.reply } satisfies Answered });
-		else if (state.passes - state.foundAt >= WAKE_PASSES_AT_MOST) await settle(pass, request.id, { refusal: "The Worker did not pick the findings up." });
+		const isIdle = !standing.isRunning && !standing.isAsking;
+		const isWoken = state.sawRunning || state.passes - state.foundAt >= WAKE_PASSES_AT_MOST;
+		if (isIdle && (standing.hasDone || isWoken)) await settle({ result: { sessionId: owner, reply: standing.reply } satisfies Answered });
 	};
 
 	return {
 		pass: async (pass: RequestPass, reach: Reach): Promise<void> => {
-			for (const request of revisionsAsked(pass.ctx.requests)) {
-				if (!(await isStillPending(pass.tend.requests, request.id))) continue;
-				try { await advance(pass, reach, request); }
-				catch (error) { await settle(pass, request.id, { refusal: messageOf(error) }); }
+			const all = await persist.read();
+			const before = JSON.stringify(all);
+			const waiting = await Promise.all(revisionsAsked(pass.ctx.requests).map(async (request) => ({ request, isPending: await isStillPending(pass.tend.requests, request.id) })));
+			for (const { request } of waiting.filter((entry) => entry.isPending)) {
+				try { await advance(pass, reach, all, request); }
+				catch (error) {
+					delete all[request.id];
+					await settleOnce(pass.tend.requests, request.id, { refusal: messageOf(error) });
+				}
 			}
+			if (JSON.stringify(all) !== before) await persist.write(all);
 		},
 	};
 };

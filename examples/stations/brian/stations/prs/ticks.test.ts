@@ -1933,6 +1933,8 @@ describe("Reviewing on", () => {
 	});
 });
 
+const handedRevisions = (tend: Tend) => tend.happened.filter((event) => event.kind === "revisionHanded");
+
 describe("self review runs to completion on its own", () => {
 	const handedOver = (number: number, over: Partial<WorldPull> = {}): WorldPull =>
 		mine(number, { isDraft: true, remembered: { session: { id: `author-${number}`, state: "resting", role: "hand" } }, ...over });
@@ -1944,6 +1946,7 @@ describe("self review runs to completion on its own", () => {
 
 	test("every PR of his is self-reviewed as it opens, draft or ready, with no worker on it and no press: a reviewer of its own, nothing on GitHub", async () => {
 		const tend = await standing({ prs: [mine(9, { isDraft: true }), mine(10, { reviewBot: "reviewedHead" })] });
+		await tend.tick();
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr).sort((a, b) => a - b)).toEqual([9, 10]);
 		expect(started(tend).every((event) => event.goal.includes("Use the `review-pr` skill"))).toBe(true);
@@ -1957,6 +1960,7 @@ describe("self review runs to completion on its own", () => {
 	test("a PR of his is self-reviewed however old it is, draft or ready", async () => {
 		const tend = await standing({ prs: [mine(9, { isDraft: true, waitingHours: 240 }), mine(10, { reviewBot: "reviewedHead", waitingHours: 240 })] });
 		await tend.tick();
+		await tend.tick();
 		expect(started(tend).map((event) => event.pr).sort((a, b) => a - b)).toEqual([9, 10]);
 	});
 
@@ -1968,9 +1972,9 @@ describe("self review runs to completion on its own", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tickSoon();
-		tend.worker("author-9", "resting");
-		await tend.tick();
-		expect(toldTo(tend, "author-9")).toMatchObject([{ words: expect.stringContaining("- the parser needs its guard") }]);
+		expect(JSON.stringify(handedRevisions(tend))).toContain("- the parser needs its guard");
+		expect(JSON.stringify(handedRevisions(tend))).toContain('"movingSession":"author-9"');
+		expect(toldTo(tend, "author-9")).toEqual([]);
 		expect(started(tend).filter((event) => event.goal.includes("Fix PR #9"))).toEqual([]);
 		expect(tend.happened.filter((event) => event.kind === "movedToWorkers")).toEqual([{ kind: "movedToWorkers", session: "author-9" }]);
 		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review · round 1 of 3 · 1 finding open" });
@@ -1993,8 +1997,6 @@ describe("self review runs to completion on its own", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tickSoon();
-		tend.worker("author-9", "resting");
-		await tend.tick();
 		tend.github(9, { head: PUSHED, lastCommitBy: "someone-else" });
 		await tend.tick();
 		await tend.tick();
@@ -2091,8 +2093,6 @@ describe("self review runs to completion on its own", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tickSoon();
-		tend.worker("author-9", "resting");
-		await tend.tick();
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
 		expect(row(tend, 9)).toMatchObject({ plate: "working", press: null, headline: "self-review · round 1 of 3 · 2 findings open" });
@@ -2163,10 +2163,10 @@ describe("self review runs to completion on its own", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tickSoon();
-		const told = toldTo(tend, "author-9");
-		expect(told).toHaveLength(1);
-		expect(told[0]!.words).toContain(`Self-review of PR #9 at head ${headOf(9).slice(0, 7)} needs changes`);
-		expect(told[0]!.words).toContain("- the parser needs its guard");
+		const handed = JSON.stringify(handedRevisions(tend));
+		expect(handed).toContain(`Self-review of PR #9 at head ${headOf(9).slice(0, 7)} needs changes`);
+		expect(handed).toContain("- the parser needs its guard");
+		expect(toldTo(tend, "author-9")).toEqual([]);
 		expect(toldTo(tend, "sess-1")).toEqual([]);
 		expect(posted(tend)).toEqual([]);
 		expect(draftsFlipped(tend)).toEqual([]);
@@ -2206,8 +2206,6 @@ describe("self review runs to completion on its own", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tickSoon();
-		tend.worker("author-9", "resting");
-		await tend.tick();
 		tend.github(9, { head: PUSHED, lastCommitBy: ME });
 		await tend.tick();
 		await tend.tick();
@@ -2242,8 +2240,6 @@ describe("self review runs to completion on its own", () => {
 			tend.worker(reviewer, "resting");
 			await tend.tick();
 			await tend.tickSoon();
-			if (round === 0) tend.worker("author-9", "resting");
-			await tend.tick();
 			tend.github(9, { head: pushed, lastCommitBy: ME });
 			await tend.tick();
 			await tend.tick();
@@ -2270,7 +2266,6 @@ describe("self review runs to completion on its own", () => {
 		await tend.tickSoon();
 		return tend;
 	};
-	const handedRevisions = (tend: Tend) => tend.happened.filter((event) => event.kind === "revisionHanded");
 
 	test("a Worker's answer without a new head is the round's outcome: the next self-review runs on the same head with the answer in its brief, still counting toward three", async () => {
 		const tend = await handedBack();
@@ -2291,6 +2286,18 @@ describe("self review runs to completion on its own", () => {
 		expect(row(tend, 9)).toMatchObject({ headline: "self-review · round 2 of 3 · 1 finding open" });
 	});
 
+	test("a done-only answer from the PR's own babysitter, moved to Workers for the findings, is the round's outcome too", async () => {
+		const tend = await handedBack({ remembered: { session: { id: "author-9", state: "resting", role: "hand" } } });
+		expect(tend.happened.filter((event) => event.kind === "movedToWorkers")).toEqual([{ kind: "movedToWorkers", session: "author-9" }]);
+		expect(handedRevisions(tend)).toHaveLength(1);
+		tend.workersAnswer("Done: I disagree with the second finding.");
+		await tend.tick();
+		await tend.tick();
+		const goal = started(tend).at(-1)!.goal;
+		expect(started(tend).at(-1)!.session).toBe("sess-2");
+		expect(goal).toContain("Done: I disagree with the second finding.");
+	});
+
 	test("an answer for a head the PR has left is dropped without a new round", async () => {
 		const tend = await handedBack();
 		tend.github(9, { head: PUSHED, lastCommitBy: ME });
@@ -2300,13 +2307,42 @@ describe("self review runs to completion on its own", () => {
 		expect(started(tend).at(-1)!.goal).not.toContain("ANSWER-FOR-THE-OLD-HEAD");
 	});
 
-	test("findings Workers could not take show on the row in plain words, and nothing asks Brian", async () => {
+	test("findings Workers could not take spend the round: the next self-review runs on the same head and sees why, and nothing asks Brian", async () => {
 		const tend = await handedBack();
 		tend.workersRefuse("No Worker took the findings.");
 		await tend.tick();
-		const shown = tend.store().rows().find((candidate) => candidate.number === 9)!;
-		expect(shown.actionError).toBe("Workers could not take the findings: No Worker took the findings.");
-		expect(shown.plate).not.toBe("needsYou");
+		await tend.tick();
+		const goal = started(tend).at(-1)!.goal;
+		expect(goal).toContain("Workers could not take the findings: No Worker took the findings.");
+		expect(started(tend).at(-1)!.session).toBe("sess-2");
+		expect(row(tend, 9).plate).not.toBe("needsYou");
+	});
+
+	test("at the cap a refusal never parks the PR: the third round lands it with its findings listed", async () => {
+		const tend = await handedBack();
+		tend.workersRefuse("No Worker took the findings.");
+		await tend.tick();
+		await tend.tick();
+		await tend.reports.review("sess-2", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["still no guard"], why: "unchanged" });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		tend.workersRefuse("No Worker took the findings.");
+		await tend.tick();
+		await tend.tick();
+		await tend.reports.review("sess-3", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["third finding"], why: "unchanged" });
+		tend.worker("sess-3", "resting");
+		await tend.tick();
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(commented(tend)).toMatchObject([{ body: expect.stringContaining("- third finding") }]);
+	});
+
+	test("only one new self-review round starts per tick, the PR whose head is oldest first", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true, headAgeMinutes: 5 }), mine(10, { isDraft: true, headAgeMinutes: 500 }), mine(11, { isDraft: true, headAgeMinutes: 50 })] });
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([10]);
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([10, 11]);
 	});
 
 	test("a fixer the station started for an external review is not the PR's Worker: self-review findings go to Workers to resolve, never into the fixer", async () => {
@@ -2829,7 +2865,7 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 	const handedOver = (number: number): WorldPull =>
 		mine(number, { isDraft: true, remembered: { session: { id: `author-${number}`, state: "resting", role: "hand" } } });
 
-	test("a self-review reaches an author whose conversation went to the archive: it is restored, then told", async () => {
+	test("a self-review hands its findings to Workers when the author's conversation went to the archive: it is restored, then moved", async () => {
 		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
 		tend.worker("author-9", "archived");
@@ -2837,8 +2873,10 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, why: "two findings need the author" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
+		await tend.tick();
 		expect(restored(tend)).toEqual(["author-9"]);
-		expect(spoken(tend).filter((event) => event.session === "author-9").map((event) => event.words.includes("Self-review of PR #9"))).toEqual([true]);
+		expect(tend.happened.filter((event) => event.kind === "movedToWorkers")).toEqual([{ kind: "movedToWorkers", session: "author-9" }]);
+		expect(handedRevisions(tend)).toHaveLength(1);
 	});
 
 	test("words for a fixer whose conversation went to the archive restore it and reach it", async () => {

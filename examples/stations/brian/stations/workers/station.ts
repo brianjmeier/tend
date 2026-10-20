@@ -35,7 +35,9 @@ import { DELEGATE, launchRequested, refsAsked } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { REPOSITORY_NOT_CONFIGURED } from "./lib/workflow-settings";
-import { createRevising, decodeRevision, REVISE } from "./lib/revise-requests";
+import { createRevising, decodeProgresses, decodeRevision, REVISE } from "./lib/revise-requests";
+import { join } from "node:path";
+import { loadDurableFile, saveDurableFile } from "./lib/durable-file";
 import { messageOf } from "./lib/errors";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
@@ -266,7 +268,19 @@ export const createWorkersStation = (
 		workerController.enqueue(tend, ctx, await withTicketProject(input), selected);
 	const launchWorker = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput) =>
 		enqueue(tend, ctx, input, await workerController.validateSelection(tend, ctx, { program: input.program, model: input.model, thinkingLevel: input.thinkingLevel }));
-	const revising = createRevising();
+	const GONE_STATES: readonly string[] = ["archived", "departed", "leaving"];
+	const wearsPr = (session: { refs?: readonly { kind: string; id: string }[] }, pr: number) => (session.refs ?? []).some((ref) => ref.kind === PR_REF_KIND && ref.id === `#${pr}`);
+	const workerOnPr = (sessions: readonly { id: string; refs?: readonly { kind: string; id: string }[] }[], workers: readonly WorkerSummary[], pr: number): string | null =>
+		workers.find((worker) => worker.sessionId !== null && !GONE_STATES.includes(worker.state) && sessions.some((session) => session.id === worker.sessionId && !lead.isLead(session) && wearsPr(session, pr)))?.sessionId ?? null;
+	const reviseProgressPath = join(workersRoot, "revise-progress.json");
+	const revising = createRevising({
+		read: async () => {
+			const loaded = await loadDurableFile(reviseProgressPath, { decode: decodeProgresses, missing: () => ({}) });
+			if (!loaded.ok) throw new Error(`The revision progress file could not be read: ${loaded.error}`);
+			return loaded.value;
+		},
+		write: (all) => saveDurableFile(reviseProgressPath, all),
+	});
 	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
 		launch: (tend, ctx, spawn) => {
 			const workspace = spawn.workspace.mode === "isolated" ? { workspace: { mode: "isolated" as const, repository: repositoryOf(spawn.workspace.repository), branch: spawn.workspace.branch } } : {};
@@ -608,13 +622,15 @@ export const createWorkersStation = (
 				const projection = await workerController.reconcile(tend, ctx);
 				await quietly(revising.pass({ tend, ctx }, {
 					station: id,
-					ownerOf: (pr) => ctx.sessions.find((session) => !lead.isLead(session) && (session.refs ?? []).some((ref) => ref.kind === PR_REF_KIND && ref.id === `#${pr}`))?.id ?? null,
+					ownerOf: (pr) => workerOnPr(ctx.sessions, projection.workers, pr),
 					lead: async () => ctx.sessions.find((session) => lead.isLead(session))?.id ?? (await lead.open(tend, ctx.sessions, leadClone(tend))).sessionId,
 					send: (sessionId, body, requestId) => tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", tags: ["revise"], requestId: `revise-${requestId}` }).then(() => {}),
 					standing: async (sessionId, since) => {
 						const worker = projection.workers.find((candidate) => candidate.sessionId === sessionId);
 						const isAsking = openAskFrom(openAsksOrNone(), sessionId) !== null || ctx.sessions.find((session) => session.id === sessionId)?.conversation?.ask !== undefined;
-						return { isRunning: worker?.state === "running", isAsking, reply: worker?.done !== undefined && worker.done.at >= since ? worker.done.summary : "" };
+						const done = worker?.done;
+						const isDone = done !== undefined && done.at >= since;
+						return { isRunning: worker?.state === "running", isAsking, hasDone: isDone, reply: isDone ? done.summary : "" };
 					},
 				}));
 				const index = await readIndex();
@@ -716,6 +732,9 @@ export const createWorkersStation = (
 					const revision = decodeRevision(request.input);
 					const prs = { owner: prsSettings.owner, repo: prsSettings.repo, station: prsId };
 					if (input.sessionId !== undefined) {
+						const entry = (await roster.entries()).find((candidate) => candidate.sessionId === input.sessionId && candidate.archived !== true);
+						const session = ctx.sessions.find((candidate) => candidate.id === input.sessionId);
+						if (entry === undefined || session === undefined || lead.isLead(session)) throw new Error("That session is not a Worker here.");
 						await wearPr(tend, ctx, input.sessionId, revision.pr, prs);
 						return { requestId: request.id, sessionId: input.sessionId };
 					}
@@ -725,6 +744,7 @@ export const createWorkersStation = (
 						role: "frontline",
 						goal: `Address the self-review of PR #${revision.pr} (${revision.branch})`,
 						origin: originOf(ctx.caller),
+						requestId: request.id,
 						workspace: { mode: "isolated", repository, branch: revision.branch },
 						refs: [{ kind: PR_REF_KIND, id: `#${revision.pr}`, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${revision.pr}`, target: { station: prs.station, desk: String(revision.pr) } }],
 					});

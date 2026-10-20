@@ -221,7 +221,11 @@ const inTend: ReviewRoute = {
   isPublic: false,
   launch: (settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
   brief: (pr, settings) => selfReviewBrief(pr, settings.me, openSelfReviewOf(pr)),
-  land: approvedOnGitHub,
+  land: async (pr, review, io, effectId) => {
+    const landed = await approvedOnGitHub(pr, review, io)
+    if (landed.kind === "landed" && isLeftOpen(review)) await io.github.comment(pr.gh.number, findingsLeftComment(review))
+    return landed
+  },
   hold: async () => {},
 }
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
@@ -359,6 +363,7 @@ export const selfReviewLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rebrief: null,
+  startsPerTick: { count: 1, startOrder: (a, b) => b.gh.headAgeMs - a.gh.headAgeMs || a.gh.number - b.gh.number },
   rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoHeldFix, isNotPromoting, ...idle, hasNoDraftAtHead, isNotGivenUp],
   work: (pr, io, _handoff, execution) => selfReview(pr, io, execution),
 }
@@ -429,8 +434,9 @@ const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
   return { ...report, land: false, heldFor: report.heldFor.includes("reaches-someone") ? report.heldFor : [...report.heldFor, "reaches-someone"] }
 }
 
-export const findingsLeftComment = (review: Review, round: number): string => lines([
-  `🤖 ${NAME}'s self-review landed head ${short(review.head)} after ${round} rounds with these findings still open:`,
+const isLeftOpen = (review: Review) => review.verdict === "REQUEST_CHANGES" && review.findings.length > 0
+export const findingsLeftComment = (review: Review): string => lines([
+  `🤖 ${NAME}'s self-review landed head ${short(review.head)} after ${review.round ?? 1} rounds with these findings still open:`,
   ...review.findings.map((finding) => `- ${finding}`),
 ])
 
@@ -440,10 +446,9 @@ const isApproved = (report: Review) => report.land || report.verdict === "APPROV
 const settleSelfReview = async (pr: PullRequest, report: Review, session: Session, io: Io, effectId: string, round: number): Promise<Outcome> => {
   const lands = isApproved(report) || isRoundLast(round)
   if (!lands) return { kind: "handled", session, stamp: report.head, by: inTend.lane, kept: { ...report, round } }
-  const landing = { ...report, land: true }
+  const landing = { ...report, land: true, round }
   const landed = await inTend.land(pr, landing, io, effectId)
   if (landed.kind === "moved") return { kind: "handled", session, stamp: NOT_REVIEWED_HEAD, by: inTend.lane, acted: true, keepDraft: true }
-  if (!isApproved(report)) await commentBestEffort(pr, io, findingsLeftComment(report, round))
   return { kind: "handled", session, stamp: report.head, by: inTend.lane, landing: landingOf(landing), kept: landed.kept }
 }
 

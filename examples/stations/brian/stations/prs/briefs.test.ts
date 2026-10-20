@@ -106,7 +106,7 @@ describe("the self-review brief", () => {
 		expect(brief).not.toContain(LANDING_JUDGMENT);
 		expect(brief).toContain("A self-review is never held");
 		expect(brief).toContain("a draft is marked ready for review and auto-merge is turned on, unless it is stacked on another PR's branch, where it waits for its base; an already ready PR stays ready, with auto-merge turned on. An approval always lands, and a draft stays a draft only when it is stacked.");
-		expect(brief).toContain("the station hands them back to Workers, and a new self-review reads the head that comes of it. You do not know or choose who works them.");
+		expect(brief).toContain("your findings go back to the PR's author; the next self-review reads the head that comes of it.");
 		expect(brief).toContain("After the third round the PR lands as it stands with the findings listed. Do not fix them yourself.");
 		expect(brief).not.toContain("The last self-review");
 		expect(brief).not.toContain("heldFor");

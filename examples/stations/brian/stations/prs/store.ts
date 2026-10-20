@@ -7,6 +7,7 @@ import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
+import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, UNCERTAIN_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref } from "./lib/lanes/memory"
@@ -358,12 +359,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return ticket === null ? own : wornOnTicket(own, ticket, filing.index, outer.backlogStation)
   }
   const handToWorkers = async (pr: PullRequest, brief: string, requestId: string): Promise<void> => {
-    const author = pr.memory.sessions.fix
-    const revision = { pr: pr.gh.number, head: pr.gh.head, branch: pr.gh.headRef, brief }
-    if (author === undefined || author.adopted !== true) return outer.revisions.open(requestId, revision)
-    const isTold = await outer.workers.send(author, brief, ["brief"], requestId).then(() => true, () => false)
-    if (!isTold) return outer.revisions.open(requestId, revision)
-    await changeDepartures((next) => { next.set(pr.gh.number, { sessionId: author.id, by: "station", reason: null }) })
+    const { fix: author } = pr.memory.sessions
+    const moving = author?.adopted === true ? author : null
+    await outer.revisions.open(requestId, { pr: pr.gh.number, head: pr.gh.head, branch: pr.gh.headRef, brief, movingSession: moving?.id ?? null })
+    if (moving !== null) await changeDepartures((next) => { next.set(pr.gh.number, { sessionId: moving.id, by: "station", reason: null }) })
   }
   const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, handBack: handToWorkers, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
@@ -652,17 +651,18 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, filing, departures.get(pr.gh.number) ?? null))
   }
   const projectsOf = (rows: readonly Row[]): Project[] => projectsNamed(filing.index.projects, rows)
+  const replyTextOf = (request: Exclude<RevisionRequest, { state: "pending" }>): string => {
+    if (request.state === "refused") return `Workers could not take the findings: ${request.refusal}`
+    return request.answer.reply === "" ? "It finished its turn without a word." : request.answer.reply
+  }
   const settleRevisions = async (): Promise<void> => {
-    for (const request of await outer.revisions.standing()) {
-      if (request.state === "pending") continue
+    const finished = (await outer.revisions.standing()).filter((request) => request.state !== "pending")
+    for (const request of finished) {
       const { revision } = request
       const pr = core.subjectOf(revision.pr)
       const isCurrent = pr !== undefined && pr.gh.head === revision.head
-      if (isCurrent && request.state === "refused") await core.write(revision.pr, { ...core.memoryOf(revision.pr), actionError: `Workers could not take the findings: ${request.refusal}` })
-      if (isCurrent && request.state === "answered") {
-        const text = request.answer.reply === "" ? "It finished its turn without a word." : request.answer.reply
-        await core.update(revision.pr, (memory) => memory.kept === null || memory.kept.head !== revision.head || memory.kept.workerReply !== undefined ? memory : { ...memory, kept: { ...memory.kept, workerReply: { id: request.id, text } } })
-      }
+      const text = replyTextOf(request)
+      if (isCurrent) await core.update(revision.pr, (memory) => memory.kept === null || memory.kept.head !== revision.head || memory.kept.workerReply !== undefined ? memory : { ...memory, kept: { ...memory.kept, workerReply: { id: request.id, text } } })
       await outer.revisions.forget(request.id)
     }
   }

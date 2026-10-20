@@ -1789,7 +1789,7 @@ const revisionFrom = async (f: Awaited<ReturnType<typeof fixture>>) => {
   const requests = requestTestKit({ stations: ["prs", "workers"] })
   Object.assign(f.tend, { requests: requests.handle("workers") })
   const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
-  const hand = (id: string) => requests.handle("prs").open({ to: "workers", kind: "revise", id, input: { pr: 212, head: "a".repeat(40), branch: "brian/the-1", brief: "Self-review of PR #212 needs changes:\n- the parser needs its guard" } })
+  const hand = (id: string) => requests.handle("prs").open({ to: "workers", kind: "revise", id, input: { pr: 212, head: "a".repeat(40), branch: "brian/the-1", movingSession: null, brief: "Self-review of PR #212 needs changes:\n- the parser needs its guard" } })
   const outcome = (id: string) => requests.props("prs").asked.find((request) => request.id === id)!.outcome
   const run = (times = 1) => (async () => { for (let pass = 0; pass < times; pass += 1) await f.station.loop!.run(f.tend, ctx() as never) })()
   return { hand, outcome, run }
@@ -1847,4 +1847,29 @@ test("a request no Worker resolves is refused after a bounded number of passes, 
   await revising.hand("revise-1")
   await revising.run(LEAD_PASSES_AT_MOST + 1)
   expect(revising.outcome("revise-1")).toMatchObject({ state: "refused", refusal: "No Worker took the findings." })
+})
+
+test("a session that wears the PR's ref but is no Worker here is never the owner, and resolveRevision refuses it", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  await wearPr(f, f.unrostered.id)
+  const revising = await revisionFrom(f)
+  await revising.hand("revise-1")
+  await revising.run()
+  expect(toSession(f, f.unrostered.id)).toEqual([])
+  expect(toSession(f, lead.id)).toHaveLength(1)
+  await expect(f.invoke("resolveRevision", { requestId: "revise-1", sessionId: f.unrostered.id }, lead.caller)).rejects.toThrow("not a Worker here")
+  await expect(f.invoke("resolveRevision", { requestId: "revise-1", sessionId: lead.id }, lead.caller)).rejects.toThrow("not a Worker here")
+})
+
+test("resolving a request twice without a Worker starts one Worker, not two", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  const revising = await revisionFrom(f)
+  await revising.hand("revise-1")
+  await revising.run()
+  await f.invoke("resolveRevision", { requestId: "revise-1" }, lead.caller)
+  await f.invoke("resolveRevision", { requestId: "revise-1" }, lead.caller)
+  const entries = (await f.roster.entries()).filter((entry) => entry.goal.includes("self-review of PR #212"))
+  expect(entries).toHaveLength(1)
 })
