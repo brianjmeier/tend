@@ -118,7 +118,7 @@ test("an explanation can clear a question with Press Fix without writing the PR 
     moves, diff: { clearedChecks: ["hasNoOpenQuestion", "isAllowed"], newBlockers: [], newlyOwed: [], noLongerOwed: [], newlyAssigned: [], newlySatisfied: [] },
   })))
   expect(explanation.lanes.fix.checks.find((check) => check.name === "isAllowed")).toMatchObject({
-    passed: false, reads: [{ path: "gh.head", kind: "value", value: subject({ number: 3670 }).gh.head }, { path: "memory.acted.rebase", kind: "absent" }, { path: "memory.kept", kind: "value", value: null }, { path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
+    passed: false, reads: [{ path: "gh.head", kind: "value", value: subject({ number: 3670 }).gh.head }, { path: "memory.acted.rebase", kind: "absent" }, { path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
   })
   expect(explanation.lanes.review.checks.find((check) => check.name === "isAllowed")).toMatchObject({
     passed: false, reads: [{ path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
@@ -150,7 +150,7 @@ test("an explanation shows the facts holding a draft PR's fix lane and the facts
       { path: "gh.isDraft", kind: "value", value: true },
       { path: "gh.isMerged", kind: "value", value: false },
       { path: "gh.promoteFrom", kind: "value", value: null },
-      { path: "memory.kept", kind: "value", value: null },
+     
       { path: "memory.pressed", kind: "value", value: false },
     ],
   })

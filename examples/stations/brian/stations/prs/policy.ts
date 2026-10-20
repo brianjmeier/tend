@@ -2,7 +2,7 @@ import { differingLeaves, evaluateObligations, generationOf, minted, obligations
 import { doesPass } from "./lib/rules-engine/rules"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
-import { approvalIdOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, REAL, reviewObligations } from "./obligations"
+import { approvalIdOf, EJECTION, MANUAL_FOLLOWUPS, SELF_REVIEW_ROUND_AT, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, REAL, reviewObligations, reviseObligations } from "./obligations"
 import { isFixable, isFixSwitchedOn } from "./rules"
 import { flakeFilingOf } from "./filings"
 import type { Lane } from "./lanes"
@@ -11,15 +11,13 @@ import type { LaneName, PullRequest, Switches } from "./memory"
 const EXTERNAL_CUTOFF = "external-review-cutoff:"
 const DRAFT_AT_START = "draft-at-start:"
 const SELF_REVIEW_ROUND = "self-review:"
-const SELF_REVIEW_LOOP = "self-review-loop"
 export const SELF_REVIEW_APPROVED = "approved"
 export const MAX_SELF_REVIEW_ROUNDS = 3
-export const OPENING_MS = 24 * 60 * 60 * 1000
 
 export const routeOf = (number: number, lane: LaneName): string => `pr:${number}:${lane}`
 
 type OwedFacts = { pr: PullRequest; me: string; ledger: Ledger }
-type SelfReviewFacts = OwedFacts & { fix: ObligationEvaluation }
+type SelfReviewFacts = OwedFacts & { fix: ObligationEvaluation; revise: ObligationEvaluation }
 
 const cutoffOf = (f: OwedFacts): number | null => {
   const { gh } = f.pr
@@ -40,25 +38,24 @@ const isCreditedOn = (f: OwedFacts, lane: LaneName, scope: (scope: string) => bo
 const selfReviewReceiptsOf = (f: OwedFacts) => receiptsOn(f, "self-review")
 const isSelfReviewApproved = (f: OwedFacts) => selfReviewReceiptsOf(f).at(-1)?.scope === SELF_REVIEW_APPROVED
 export const isSelfReviewApprovedIn = (pr: PullRequest, me: string, ledger: Ledger) => isSelfReviewApproved({ pr, me, ledger })
-const isOpening = (f: OwedFacts) => f.pr.gh.openedAgeMs < OPENING_MS
-const isLoopOpen = (f: OwedFacts) => {
-  const route = routeOf(f.pr.gh.number, "self-review")
-  return f.ledger.assignments.some((assignment) => assignment.route === route && assignment.generation === generationOf(f.ledger, route) && assignment.ids.includes(SELF_REVIEW_LOOP))
-}
+export const selfReviewRoundsIn = (pr: PullRequest, me: string, ledger: Ledger) => selfReviewRoundsOf({ pr, me, ledger })
 const selfReviewRoundsOf = (f: OwedFacts) => new Set(selfReviewReceiptsOf(f).map((receipt) => receipt.assignmentId)).size
 const roundIdAtHead = (f: OwedFacts) =>
   selfReviewReceiptsOf(f).find((receipt) => receipt.scope === f.pr.gh.head && receipt.id.startsWith(SELF_REVIEW_ROUND))?.id ?? `${SELF_REVIEW_ROUND}${f.pr.gh.head}`
-const isFixTaken = (f: SelfReviewFacts) => f.pr.memory.pending === "fix" || doesPass([isFixable, isFixSwitchedOn], f.pr, f.me)
+const isFixTaken = (f: OwedFacts) => f.pr.memory.pending === "fix" || doesPass([isFixable, isFixSwitchedOn], f.pr, f.me)
 const isFixWaitedOn = (f: SelfReviewFacts) => f.fix.assigned.length > 0 || (f.fix.outstanding.length > 0 && isFixTaken(f))
 const fixAssignmentIds = (f: SelfReviewFacts) => f.fix.assigned.flatMap((standing) => standing.assignmentIds)
+const isReviseWaitedOn = (f: SelfReviewFacts) => f.revise.assigned.length > 0 || f.revise.outstanding.length > 0
+const reviseAssignmentIds = (f: SelfReviewFacts) => f.revise.assigned.flatMap((standing) => standing.assignmentIds)
+const waitedIdsOf = (f: SelfReviewFacts) => [...fixAssignmentIds(f), ...reviseAssignmentIds(f)]
 const SELF_REVIEW_OWED = obligations<SelfReviewFacts>([
-  { name: "round", when: (f) => (isOpening(f) || isLoopOpen(f)) && !isSelfReviewApproved(f) && selfReviewRoundsOf(f) < MAX_SELF_REVIEW_ROUNDS, owed: (f) => [{ id: roundIdAtHead(f), reason: "self-review of this head" }] },
+  { name: "round", when: (f) => !isSelfReviewApproved(f) && selfReviewRoundsOf(f) < MAX_SELF_REVIEW_ROUNDS, owed: (f) => [{ id: roundIdAtHead(f), reason: "self-review of this head" }] },
   manualReview("self-review"),
 ], [{
   name: "fixNotOwed",
-  holds: (f) => !isFixWaitedOn(f),
-  reason: (f) => fixAssignmentIds(f).length === 0 ? "self-review waits: fix owed" : `self-review waits: fix owed (assignment ${fixAssignmentIds(f).join(", ")})`,
-}], fixAssignmentIds)
+  holds: (f) => !isFixWaitedOn(f) && !isReviseWaitedOn(f),
+  reason: (f) => waitedIdsOf(f).length === 0 ? "self-review waits: fix owed or findings going back to Workers" : `self-review waits: fix owed or findings going back to Workers (assignment ${waitedIdsOf(f).join(", ")})`,
+}], waitedIdsOf)
 
 const HELD_REPLY_OWED = obligations<OwedFacts>([
   { name: "asks", when: () => true, owed: (f) => f.pr.gh.heldReplyAsks.map((ask) => ({ id: `reply:${ask.id}`, reason: "reply while review held" })) },
@@ -93,12 +90,12 @@ const isRequeueDue = (f: OwedFacts) => (judged: Judged) => (judged.isFlaky && is
 
 type VerdictFacts = SelfReviewFacts & { selfReview: ObligationEvaluation }
 const isSelfReviewWaitedOn = (f: VerdictFacts) => f.selfReview.assigned.length > 0 || f.selfReview.outstanding.length > 0
-const waitedOnIds = (f: VerdictFacts) => [...fixAssignmentIds(f), ...f.selfReview.assigned.flatMap((standing) => standing.assignmentIds)]
+const waitedOnIds = (f: VerdictFacts) => [...fixAssignmentIds(f), ...reviseAssignmentIds(f), ...f.selfReview.assigned.flatMap((standing) => standing.assignmentIds)]
 const VERDICT_OWED = obligations<VerdictFacts>([
   { name: "ejected", when: () => true, owed: (f) => owedOnce(f, "verdict", (f.pr.gh.dequeued === null ? [] : [f.pr.gh.dequeued]).map((ejected) => ({ id: ejectionIdOf(ejected.id), reason: "the merge queue ejected it" }))) },
 ], [{
   name: "fixAndSelfReviewIdle",
-  holds: (f) => !isFixWaitedOn(f) && !isSelfReviewWaitedOn(f),
+  holds: (f) => !isFixWaitedOn(f) && !isReviseWaitedOn(f) && !isSelfReviewWaitedOn(f),
   reason: (f) => waitedOnIds(f).length === 0 ? "the verdict waits: fix or self-review owed" : `the verdict waits: fix or self-review owed (assignment ${waitedOnIds(f).join(", ")})`,
 }], waitedOnIds)
 const FOLLOWUPS_OWED = obligations<OwedFacts>([
@@ -115,8 +112,9 @@ const REQUEUE_OWED = obligations<OwedFacts>([
 const OWED: Readonly<Record<LaneName, (f: OwedFacts) => Owed>> = {
   fix: fixObligations,
   review: (f) => reviewObligations({ ...f, cutoff: cutoffOf(f) }),
-  "self-review": (f) => SELF_REVIEW_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []) }),
-  verdict: (f) => VERDICT_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []), selfReview: evaluate(f.pr, "self-review", f.me, f.ledger, []) }),
+  revise: reviseObligations,
+  "self-review": (f) => SELF_REVIEW_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []), revise: evaluate(f.pr, "revise", f.me, f.ledger, []) }),
+  verdict: (f) => VERDICT_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []), revise: evaluate(f.pr, "revise", f.me, f.ledger, []), selfReview: evaluate(f.pr, "self-review", f.me, f.ledger, []) }),
   followups: FOLLOWUPS_OWED,
   rebase: REBASE_OWED,
   requeue: REQUEUE_OWED,
@@ -140,7 +138,7 @@ export const assignmentOf = (pr: PullRequest, lane: LaneName, me: string, ledger
   const ids = evaluation.outstanding.map((entry) => entry.id)
   if (lane === "review" && !ledger.assignments.some((assignment) => assignment.route === evaluation.route && assignment.scope === evaluation.scope))
     ids.push(`${EXTERNAL_CUTOFF}${pr.gh.myLastReviewSubmittedAt ?? "none"}`)
-  if (lane === "self-review") ids.push(`${DRAFT_AT_START}${pr.gh.isDraft}`, SELF_REVIEW_LOOP)
+  if (lane === "self-review") ids.push(`${DRAFT_AT_START}${pr.gh.isDraft}`, `${SELF_REVIEW_ROUND_AT}${selfReviewRoundsOf({ pr, me, ledger }) + 1}`)
   return { route: evaluation.route, scope: evaluation.scope, ids }
 }
 
@@ -178,7 +176,7 @@ export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: re
     number: pr.gh.number,
     head: pr.gh.head,
     lanes: {
-      fix: evaluate("fix"), review: evaluate("review"), "self-review": evaluate("self-review"), verdict: evaluate("verdict"), followups: evaluate("followups"), rebase: evaluate("rebase"), requeue: evaluate("requeue"),
+      fix: evaluate("fix"), revise: evaluate("revise"), review: evaluate("review"), "self-review": evaluate("self-review"), verdict: evaluate("verdict"), followups: evaluate("followups"), rebase: evaluate("rebase"), requeue: evaluate("requeue"),
       nudge: evaluate("nudge"), rerequest: evaluate("rerequest"), "held-reply": evaluate("held-reply"), cleanup: evaluate("cleanup"),
     },
     history: { total: history.length, recent: history.slice(-100) },

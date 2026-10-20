@@ -1783,3 +1783,49 @@ test("a Worker on a project that hands its PR to babysitting wears the PR after 
   expect(await f.invoke("to-prs", { pr: 212 }, agentCaller(f.isolated.id))).toMatchObject({ pr: 212, status: "accepted" })
   expect(f.kit.get(f.isolated.id).refs).toEqual([{ kind: "ticket", id: "THE-1" }, NAMER, { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "prs", desk: "212" } }])
 })
+
+const revisionFrom = async (f: Awaited<ReturnType<typeof fixture>>) => {
+  const requests = requestTestKit({ stations: ["prs", "workers"] })
+  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
+  const hand = (id: string) => requests.handle("prs").open({ to: "workers", kind: "revise", id, input: { pr: 212, head: "a".repeat(40), brief: "Self-review of PR #212 needs changes:\n- the parser needs its guard" } })
+  const outcome = (id: string) => requests.props("prs").asked.find((request) => request.id === id)!.outcome
+  const run = () => f.station.loop!.run(tend, ctx())
+  return { hand, outcome, run }
+}
+
+const wearPr = (f: Awaited<ReturnType<typeof fixture>>, id: string) =>
+  f.kit.sessions.rename(id, { expectedIdentityRevision: f.kit.get(id).identityRevision, displayName: f.kit.get(id).displayName, refs: [...f.kit.get(id).refs ?? [], { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "prs", desk: "212" } }] })
+
+test("findings handed back by PRs reach the Worker that wears the PR, and nobody else", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  await wearPr(f, f.isolated.id)
+  const revising = await revisionFrom(f)
+  await revising.hand("revise-1")
+  await revising.run()
+  expect(f.mail.filter((mail) => mail.body.includes("the parser needs its guard")).map((mail) => mail.id)).toEqual([f.isolated.id])
+  expect(f.mail.some((mail) => mail.id === lead.id)).toBe(false)
+  expect(revising.outcome("revise-1")).toMatchObject({ state: "settled", result: { sessionId: f.isolated.id, via: "owner" } })
+})
+
+test("with no Worker on the PR the Lead Worker gets the findings; once it has bound a Worker to the PR, the next round goes to that Worker without the Lead", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  const revising = await revisionFrom(f)
+  await revising.hand("revise-1")
+  await revising.run()
+  const toLead = f.mail.filter((mail) => mail.id === lead.id)
+  expect(toLead).toHaveLength(1)
+  expect(toLead[0]!.body).toContain("the parser needs its guard")
+  expect(toLead[0]!.body).toContain('"id": "#212"')
+  expect(revising.outcome("revise-1")).toMatchObject({ state: "settled", result: { sessionId: lead.id, via: "lead" } })
+  await wearPr(f, f.shared.id)
+  await revising.hand("revise-2")
+  await revising.run()
+  expect(f.mail.filter((mail) => mail.id === lead.id)).toHaveLength(1)
+  const toShared = f.mail.filter((mail) => mail.id === f.shared.id)
+  expect(toShared).toHaveLength(1)
+  expect(toShared[0]!.body).toContain("the parser needs its guard")
+  expect(revising.outcome("revise-2")).toMatchObject({ state: "settled", result: { sessionId: f.shared.id, via: "owner" } })
+})

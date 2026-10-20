@@ -12,12 +12,16 @@ export const manualReview = <F extends Facts>(lane: LaneName): Readonly<Obligati
 export const isAskedToFix = (pr: PullRequest) => pr.memory.pressed && pr.memory.pressedFor === "fix" && pr.memory.asked
 
 export const SELF_REVIEW_FIX = "self-review:"
+export const SELF_REVIEW_ROUND_AT = "self-review-round:"
+export const roundAtOf = (ids: readonly string[]): number => {
+  const marker = ids.find((id) => id.startsWith(SELF_REVIEW_ROUND_AT))
+  return marker === undefined ? 1 : Number(marker.slice(SELF_REVIEW_ROUND_AT.length))
+}
 export const openSelfReviewOf = (pr: PullRequest): Review | null => (pr.memory.kept !== null && !pr.memory.kept.land ? pr.memory.kept : null)
-export const heldSelfReviewOf = (pr: PullRequest): Review | null => {
+export const findingsAtHeadOf = (pr: PullRequest): Review | null => {
   const open = openSelfReviewOf(pr)
   return open !== null && open.head === pr.gh.head ? open : null
 }
-export const owesSelfReviewFix = (pr: PullRequest) => heldSelfReviewOf(pr) !== null
 
 export const EJECTION = "drop:"
 export const ejectionIdOf = (event: string) => `${EJECTION}${event}`
@@ -53,8 +57,11 @@ const FIX_ROWS = [
   feedbackRow("standalone-comments", (f) => f.pr.gh.standaloneReviewCommentsAtHead, (comment) => ({ id: `comment:${comment.id}`, reason: "standalone PR comment may be a review" })),
   feedbackRow("threads", (f) => threadsAwaitingAuthor(f.pr.gh, f.me), (thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" })),
   fixRow("rebase-refused", (f) => isRebaseRefused(f.pr) ? [f.pr.gh] : [], (gh) => ({ id: `rebase-refused:${gh.head}`, reason: "GitHub could not rebase it" })),
-  fixRow("self-review", (f) => [heldSelfReviewOf(f.pr)].filter((review) => review !== null), (review) => ({ id: `${SELF_REVIEW_FIX}${review.head}`, reason: "self-review findings" })),
   fixRow("asked", (f) => isAskedToFix(f.pr) ? [f.pr.memory] : [], () => ({ id: minted("manual-fix:"), reason: "you asked for a fix" })),
+] as const satisfies readonly ObligationRow<Facts>[]
+
+const REVISE_ROWS = [
+  fixRow("self-review", (f) => [findingsAtHeadOf(f.pr)].filter((review) => review !== null), (review) => ({ id: `${SELF_REVIEW_FIX}${review.head}`, reason: "self-review findings" })),
 ] as const satisfies readonly ObligationRow<Facts>[]
 
 const reviewWanted = (f: Facts) => f.pr.gh.requestedReviewers.includes(f.me) || f.pr.gh.approvalsShort > 0 || f.pr.gh.myLastVerdict?.state === "CHANGES_REQUESTED"
@@ -66,5 +73,7 @@ const REVIEW_ROWS = [
 ] as const satisfies readonly ObligationRow<ReviewFacts>[]
 
 export const owesFix = (pr: PullRequest, me: string) => FIX_ROWS.some(row => row.events({ pr, me }).length > 0)
+export const owesRevision = (pr: PullRequest, me: string) => REVISE_ROWS.some(row => row.events({ pr, me }).length > 0)
+export const reviseObligations = obligations(REVISE_ROWS, [], () => [])
 export const fixObligations = obligations(FIX_ROWS, [], () => [])
 export const reviewObligations = obligations(REVIEW_ROWS, [], () => [])

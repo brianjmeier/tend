@@ -47,10 +47,12 @@ export const VERB = {
 export const isOnlyWaiting = (heldFor: readonly HeldFor[]): boolean => heldFor.length > 0 && heldFor.every((criterion) => criterion === "ci-pending")
 export const VERDICT_WORD: Readonly<Record<Verdict, string>> = { APPROVE: "approve", REQUEST_CHANGES: "request changes" }
 
+const DEPARTURE_WORD: Readonly<Record<Departure["by"], string>> = { person: "Sent to Workers", fixer: "The fixer sent itself to Workers", station: "Self-review findings sent to Workers" }
+
 export const departureWord = (departure: Pick<Departure, "by" | "reason" | "left">): string => {
   const why = departure.reason === null ? "" : ` · ${departure.reason}`
   if (departure.left === true) return `On worker${why}`
-  const who = departure.by === "fixer" ? "The fixer sent itself to Workers" : "Sent to Workers"
+  const who = DEPARTURE_WORD[departure.by]
   return `${who} — it moves once its turn ends${why}`
 }
 export const WAIT_ID = "wait"

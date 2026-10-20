@@ -97,9 +97,9 @@ describe("the self-review lane today", () => {
     expect(named(today, "no silent stall (self-review)").violations).toEqual([])
   })
 
-  test("its findings reach a fixer on a draft or a ready PR, Fixing on or off, and an approval never reviews again unpressed", () => {
-    expect(named(today, "findings reach a fixer (self-review)").checked).toBeGreaterThan(100)
-    expect(named(today, "findings reach a fixer (self-review)").violations).toEqual([])
+  test("its findings go back to Workers on a draft or a ready PR, Fixing on or off, and an approval never reviews again unpressed", () => {
+    expect(named(today, "findings go back to Workers (self-review)").checked).toBeGreaterThan(100)
+    expect(named(today, "findings go back to Workers (self-review)").violations).toEqual([])
     expect(named(today, "an approval rests (self-review)").checked).toBeGreaterThan(100)
     expect(named(today, "an approval rests (self-review)").violations).toEqual([])
   })
@@ -140,7 +140,7 @@ describe("fidelity: what the lanes read that the model holds still", () => {
 
   test("the fix and self-review lanes pin the input, read time, author and head", async () => {
     const model = await mineModel(TODAY)
-    expect(pinnedOf(model, laneNamed(TODAY, "fix"), 997)).toEqual({ ...ONE_SIDE, isMine: ["gh.author", "input"], isFixable: ["gh.head", "memory.asked"], doesOweFix: ["gh.commentedReviewsAtHead", "gh.head", "gh.isApproved", "gh.standaloneReviewCommentsAtHead", "input", "memory.acted.rebase", "memory.asked"], isParentNotOwingFix: ["input"], isAllowed: ["gh.head", "memory.acted.rebase"] })
+    expect(pinnedOf(model, laneNamed(TODAY, "fix"), 997)).toEqual({ ...ONE_SIDE, isMine: ["gh.author", "input"], isFixable: ["memory.asked"], doesOweFix: ["gh.commentedReviewsAtHead", "gh.head", "gh.isApproved", "gh.standaloneReviewCommentsAtHead", "input", "memory.acted.rebase", "memory.asked"], isParentNotOwingFix: ["input"], isAllowed: ["gh.head", "memory.acted.rebase"] })
     expect(pinnedOf(model, laneNamed(TODAY, "self-review"), 997)).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isMine: ["gh.author", "input"], hasNoHeldFix: ["gh.head"], hasNoDraftAtHead: ["gh.head"] })
   }, 30_000)
 

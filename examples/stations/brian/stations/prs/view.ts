@@ -14,8 +14,8 @@ import { NO_PROJECTS, projectFiled, type Project, type ProjectIndex, type Ticket
 import { pick, pickAll } from "./lib/rules-engine/rules"
 import { isWaitingForMemory, type Failure } from "./lib/lanes/memory"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
-import { standingOf } from "./policy"
-import { heldSelfReviewOf, openSelfReviewOf, SELF_REVIEW_FIX } from "./obligations"
+import { MAX_SELF_REVIEW_ROUNDS, selfReviewRoundsIn, standingOf } from "./policy"
+import { findingsAtHeadOf } from "./obligations"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
@@ -190,7 +190,7 @@ const gaveUpReadingReason = (pr: PullRequest): string => failureReason(givenUpRe
 const gaveUpHeadline = (lane: Lane) => (pr: PullRequest, me: string) => [gaveUpReason(pr), ...refusalsOf(lane, pr, me)].join(" · ")
 const gaveUpOnMineRefused: Holds   = (pr, me) => gaveUpOnMine(pr, me) && refusalsOf(fixLane, pr, me).length > 0
 const gaveUpOnTheirsRefused: Holds = (pr, me) => gaveUpOnTheirs(pr, me) && refusalsOf(reviewLane, pr, me).length > 0
-const isLeftToYou: Holds    = (pr, me) => isAuthor(pr, me) && isFixOwed(pr, me) && !pr.memory.pressed && pr.memory.mode === "off" && heldSelfReviewOf(pr) === null
+const isLeftToYou: Holds    = (pr, me) => isAuthor(pr, me) && isFixOwed(pr, me) && !pr.memory.pressed && pr.memory.mode === "off"
 const isSelfReviewing: Holds = (pr) => isRunning(pr.memory.sessions["self-review"])
 const isJudgingEjection: Holds = (pr) => isRunning(pr.memory.sessions.verdict)
 const isReadingApprovals: Holds = (pr) => isRunning(pr.memory.sessions.followups)
@@ -258,20 +258,19 @@ const saysNext: Says = (pr, me) => {
   return { headline: nearest.says(pr, me), tone: nearest.tone, gate: nearest.gate }
 }
 
-type Facts = { pr: PullRequest; me: string; fix: ObligationEvaluation; review: ObligationEvaluation; verdict: ObligationEvaluation; followups: ObligationEvaluation }
+type Facts = { pr: PullRequest; me: string; rounds: number; fix: ObligationEvaluation; review: ObligationEvaluation; verdict: ObligationEvaluation; followups: ObligationEvaluation }
 const prs = engineFor<Facts>()
 const on = (name: string, reason: string, holds: Holds): Check<Facts> => prs.check(name, reason, (f) => holds(f.pr, f.me))
 const owesFix = prs.check("owesFix", "nothing owed", (f) => f.fix.outstanding.length > 0)
 const owesReview = prs.check("owesReview", "nothing owed", (f) => f.review.outstanding.length > 0)
 const owesVerdict = prs.check("owesVerdict", "no verdict owed", (f) => f.verdict.outstanding.length > 0)
 const owesFollowups = prs.check("owesFollowups", "no approval to read", (f) => f.followups.outstanding.length > 0)
-const isSelfReviewFix = (standing: ObligationEvaluation["outstanding"][number]) => typeof standing.id === "string" && standing.id.startsWith(SELF_REVIEW_FIX)
-const isLoopIdle = (evaluation: ObligationEvaluation) => evaluation.outstanding.length === 0 && evaluation.assigned.length === 0 && evaluation.suspended === null
-const hasOpenSelfReviewFindings = (f: Facts) => isAuthor(f.pr, f.me) && openSelfReviewOf(f.pr) !== null && isLoopIdle(f.review) && f.fix.assigned.length === 0 && !f.fix.outstanding.some(isSelfReviewFix)
-const openFindings = prs.check("hasOpenSelfReviewFindings", "no self-review findings left open", hasOpenSelfReviewFindings)
-const openFindingsHeadline = (pr: PullRequest) => {
-  const count = pr.memory.kept?.findings.length ?? 0
-  return `self-review · ${count} finding${count === 1 ? "" : "s"} open`
+const hasFindingsWithWorkers = prs.check("hasFindingsWithWorkers", "no self-review findings at this head", (f) => isAuthor(f.pr, f.me) && findingsAtHeadOf(f.pr) !== null)
+const roundWord = (round: number) => `self-review · round ${round} of ${MAX_SELF_REVIEW_ROUNDS}`
+const reviewingHeadline = (f: Facts) => roundWord(f.rounds + 1)
+const findingsHeadline = (f: Facts) => {
+  const count = findingsAtHeadOf(f.pr)?.findings.length ?? 0
+  return `${roundWord(f.rounds)} · ${count} finding${count === 1 ? "" : "s"} open`
 }
 const ruled = (rule: Rule<PullRequest>): Check<Facts> => on(rule.name, rule.reason, rule.holds)
 const notHeld = ruled(isNotWaitingOnSubWorker)
@@ -296,6 +295,8 @@ const HEADLINES = headlines.table<Said>([
 ], headlines.otherwise("Row headline", (f) => f.said))
 const shown = (plate: Plate, press: Press, state: LifeState, said: Says) => (f: Facts): Situation =>
   ({ plate, press, state, said: said(f.pr, f.me) })
+const saysFrom = (headline: (f: Facts) => string, tone: Tone, gate: GateId | null) => (f: Facts): Said => ({ headline: headline(f), tone, gate })
+const rowFrom = (name: string, checks: readonly Check<Facts>[], plate: Plate, press: Press, state: LifeState, said: (f: Facts) => Said): Branch<Facts, Situation> => prs.branch(name, checks, (f) => ({ plate, press, state, said: said(f) }))
 const row = (name: string, checks: readonly Check<Facts>[], plate: Plate, press: Press, state: LifeState, said: Says): Branch<Facts, Situation> => prs.branch(name, checks, shown(plate, press, state, said))
 
 export const SITUATIONS = prs.table<Situation>([
@@ -310,7 +311,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Judging the ejection", [on("isJudgingEjection", "no verdict worker running", isJudgingEjection), notHeld], "working", "stop", "working", says(() => "asking whether the queue's failure is flaky", "ok", null)),
   row("Reading the approvals", [readingApprovals, notHeld, cannotLand], "working", "stop", "working", says(() => "reading the approvals for follow-ups", "ok", null)),
   row("Ready to land while its approvals are read", [readingApprovals, on("canLand", "not ready to land", canLand)], "ready", "autoMerge", "needs", saysNext),
-  row("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", says(() => "self-review", "ok", null)),
+  rowFrom("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", saysFrom(reviewingHeadline, "ok", null)),
   row("Fixing", [on("isFixing", "no fixer running", isFixing), notHeld], "working", "stop", "working", says(() => "fixing", "ok", null)),
   row("Reviewing", [working, notHeld], "working", "stop", "working", says(() => "reviewing", "ok", null)),
   row("Waiting on its sub-Worker", [working], "working", "stop", "working", says(() => "waiting on its sub-Worker", "ok", null)),
@@ -318,7 +319,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Reviewing again", [on("isReviewRedone", "no released review to redo", isReviewRedone)], "working", null, "working", says(() => "Reviewing again · the head moved", "ok", null)),
   row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn", null)),
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
-  row("Self-review findings open", [openFindings], "needsYou", "review", "needs", says(openFindingsHeadline, "warn", "review")),
+  rowFrom("Self-review findings with Workers", [hasFindingsWithWorkers], "working", null, "working", saysFrom(findingsHeadline, "ok", null)),
   row("Gave up on the verdict", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesVerdict], "needsYou", "retryVerdict", "needs", says(gaveUpReason, "bad", null)),
   row("Gave up on the follow-ups", [on("gaveUpReadingMine", "not given up reading yours", gaveUpReadingMine), owesFollowups], "needsYou", "retryFollowups", "needs", says(gaveUpReadingReason, "bad", null)),
   row("Gave up, fix refused",[on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused), cannotLand], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
@@ -358,7 +359,7 @@ const factsOfRow = (bare: PullRequest, me: string, switches: Switches, ledger: L
   const review = standingOf(route.isPublic ? reviewing : pr, route.lane, me, ledger, reviewLaneFor.rules)
   const verdict = standingOf(pr, "verdict", me, ledger, verdictLane.rules)
   const followups = standingOf(pr, "followups", me, ledger, followupsLane.rules)
-  return { pr, me, fix, review, verdict, followups }
+  return { pr, me, rounds: selfReviewRoundsIn(pr, me, ledger), fix, review, verdict, followups }
 }
 
 const evidenceOf = <F extends Facts, R>(table: Table<F, R>, shown: Shown<R>, facts: F) => {

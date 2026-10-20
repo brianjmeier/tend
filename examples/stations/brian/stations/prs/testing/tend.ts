@@ -416,6 +416,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       standing: async () => [...ticketRequests].map(([id, outcome]) => ({ id, outcome })),
       forget: async (id) => { ticketRequests.delete(id) },
     },
+    revisions: { open: async (id, revision) => { happened.push({ kind: "revisionHanded", id, ...revision }) } },
     backlogStation: "backlog",
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),

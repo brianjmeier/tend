@@ -34,6 +34,7 @@ import type { ManagedCommandRunner } from "./lib/managed-command";
 import { DELEGATE, launchRequested, refsAsked } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
+import { REVISE, reviseRequested } from "./lib/revise-requests";
 import { messageOf } from "./lib/errors";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
@@ -134,7 +135,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 
 export type { WorkerRegion } from "./controller";
 
-const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, CARRY_CONFLICT, DATABASE_CONFIGURE] : [DELEGATE, CARRY_CONFLICT]);
+const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, REVISE, CARRY_CONFLICT, DATABASE_CONFIGURE] : [DELEGATE, REVISE, CARRY_CONFLICT]);
 export const MESSAGE_GONE =
 	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery, when, requestId } — it reaches any session on this daemon, and a background Worker's last message is carried to its supervisor when it rests.";
 
@@ -587,6 +588,11 @@ export const createWorkersStation = (
 					legacy: legacyQueue(profile.state.stationId("prs"), legacyRequestsRoot(environment)),
 				});
 				standingHandoffs = Object.fromEntries(handoffs);
+				await quietly(reviseRequested({ tend, ctx }, {
+					ownerOf: (pr) => ctx.sessions.find((session) => !lead.isLead(session) && (session.refs ?? []).some((ref) => ref.kind === PR_REF_KIND && ref.id === `#${pr}`))?.id ?? null,
+					lead: async () => ctx.sessions.find((session) => lead.isLead(session))?.id ?? (await lead.open(tend, ctx.sessions, leadClone(tend))).sessionId,
+					send: (sessionId, body, requestId) => tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", tags: ["revise"], requestId: `revise-${requestId}` }).then(() => {}),
+				}));
 				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot(environment)), [DELEGATE]))) ?? new Set<string>();
 				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
 				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];

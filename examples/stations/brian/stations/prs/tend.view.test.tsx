@@ -756,12 +756,12 @@ describe("a ready PR whose fixer is assigned", () => {
 		const view = pageOf(await fixing());
 		const line = view.container.querySelector('[data-pr="3312"]') as HTMLElement;
 		fireEvent.click(within(line).getByRole("button", { name: "Why #3312 is here" }));
-		expect(within(line).getByRole("region", { name: "Why #3312 is here" }).textContent).toContain("self-review waits: fix owed (assignment 1)");
+		expect(within(line).getByRole("region", { name: "Why #3312 is here" }).textContent).toContain("self-review waits: fix owed or findings going back to Workers (assignment 1)");
 	});
 
 	test("its desk card says the same", async () => {
 		const why = deskOf(await fixing(), "3312").getByRole("region", { name: "Why #3312 is here" });
-		expect(why.textContent).toContain("self-review waits: fix owed (assignment 1)");
+		expect(why.textContent).toContain("self-review waits: fix owed or findings going back to Workers (assignment 1)");
 	});
 });
 

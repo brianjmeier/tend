@@ -37,14 +37,14 @@ export type Ejection = { kind: "ejection"; isFlaky: boolean; check: string; why:
 export type Followup = { title: string; notes: string; isQuickWin: boolean }
 export type Followups = { kind: "followups"; followups: Followup[] }
 
-export type LaneName = "fix" | "review" | "self-review" | "verdict" | "followups" | "rebase" | "requeue" | "nudge" | "rerequest" | "held-reply" | "cleanup"
+export type LaneName = "fix" | "revise" | "review" | "self-review" | "verdict" | "followups" | "rebase" | "requeue" | "nudge" | "rerequest" | "held-reply" | "cleanup"
 export type Memory = LaneMemory<Review, LaneName, HeldFor>
 export type Outcome = LaneOutcome<Review, LaneName, HeldFor>
 export const EMPTY_MEMORY: Memory = emptyMemory()
 export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ?? memory.kept
 
 /** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. `left` marks the move that landed, so the PR says where its Worker is. */
-export type Departure = { sessionId: string; by: "person" | "fixer"; reason: string | null; left?: boolean }
+export type Departure = { sessionId: string; by: "person" | "fixer" | "station"; reason: string | null; left?: boolean }
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; readAt?: number }
 

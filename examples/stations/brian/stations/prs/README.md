@@ -250,27 +250,26 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
       version 1 file an older build wrote, one flake filing per PR, still
       reads).
   - **self-review** (Self-reviewing): caught up · mine · open, draft or ready —
-    every PR of mine as it opens, with no worker on it and no press — opened
-    is GitHub's `createdAt` less than a day old (`OPENING_MS`); a PR older than
-    that when the station first sees it (one opened before self-review ran
-    rounds, or while the station was down for longer) is never reviewed on
-    its own, only by Review · nothing
-    assigned on its fix route in the work ledger, nor anything outstanding
-    there the fix lane would take — Fixing on, a Fix press waiting, or the
-    self-review's own findings (the fixer goes first; its credited answer,
-    even `nothing`, frees the review; with Fixing off, red CI or a change
-    request never holds it; CI still running never waits) · no fix
+    every PR of mine, however old, with no worker on it and no press ·
+    nothing assigned on its fix route in the work ledger, nor anything
+    outstanding there the fix lane would take (external feedback, CI), nor
+    its own findings still going back to Workers · no fix
     held for Push · not muted · nobody on it · no open question · no held
-    review at this head · a round owed: the PR is opening, or its loop is
-    open (a self-review round of this build was assigned on its route — each
-    round's assignment carries `self-review-loop`, so the loop a PR began as
-    it opened, or a Review press began, runs past the first day; a round
-    assigned before the marker existed opens no loop, and a PR whose first
-    round could not start within its first day waits for Review) · none credited at this head (a round
-    the reviewer filed at the head it pushed itself counts there), the last
-    round did not approve (an approval is credited at the scope `approved`),
-    and fewer than `MAX_SELF_REVIEW_ROUNDS` (three) rounds in the work ledger
-    — Review runs another past any of these, and past a give-up · not given up
+    review at this head · a round owed: none credited at this head, the last
+    round did not approve (an approval is credited at the scope `approved`;
+    an APPROVE verdict lands whatever `land` says, and a draft stays a draft
+    only when stacked), and fewer than `MAX_SELF_REVIEW_ROUNDS` (three)
+    rounds in the work ledger. Findings of a round (`kept`, land false) are
+    owed by the **revise** lane, which hands them to Workers: if PRs holds
+    the PR's author-side session it is told the findings and moves to
+    Workers (the `to-workers` departure, by `station`); otherwise PRs opens a
+    `revise` request (`lib/revise-requests.ts`) and Workers resolves who
+    works it — the Worker wearing the PR's ref, else the Lead Worker, which
+    binds a Worker by starting it with the PR ref. The new head the Worker
+    pushes (whoever pushes) starts the next round. A third round that still
+    asks for changes lands anyway (undraft unless stacked, auto merge on)
+    and a PR comment lists the open findings; the fixer never sees
+    self-review findings. Review runs another past a give-up · not given up
     → no claim — the self-review itself stays inside Tend even when the
     reviewer pushes code — and a new reviewer each round that never saw the
     author's reasoning: a conversation of its own, never the fixer's or a

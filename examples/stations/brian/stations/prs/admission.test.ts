@@ -91,47 +91,40 @@ test("a held reviewer can revise the same draft without publishing it", async ()
   expect(posted(tend)).toHaveLength(1)
 })
 
-test("a self-review that asks for changes owes the fix lane its findings: the completed fixer is woken once, briefed with them", async () => {
-  const tend = await tendOf({ prs: [{ number: n, author: ME, ci: "failing", reviewBot: "reviewedHead" }] })
-  await tend.press.fix(n)
+test("a self-review that asks for changes owes Workers its findings: the author is briefed once with them and nothing stays owed", async () => {
+  const tend = await tendOf({ prs: [{ number: n, author: ME, isDraft: true, remembered: { session: { id: "the-author", state: "resting", role: "fix" } } }] })
   await tend.tick()
-  const first = tend.explain(n).lanes.fix.assigned[0]!.assignmentIds[0]!
-  await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed", assignmentId: first })
-  tend.worker("sess-1", "resting")
-  await tend.tick()
-  tend.github(n, { isDraft: true, ci: "green" })
-  await tend.refresh()
-  await tend.tick()
-  const reviewer = tend.happened.find((item) => item.kind === "started" && item.session !== "sess-1")
+  const reviewer = tend.happened.find((item) => item.kind === "started")
   expect(reviewer?.kind).toBe("started")
   if (reviewer?.kind !== "started") return
-  await tend.reports.review(reviewer.session, { pr: n, hold: true })
+  await tend.reports.review(reviewer.session, { pr: n, hold: true, findings: ["the parser needs its guard"] })
   tend.worker(reviewer.session, "resting")
   await tend.tick()
   await tend.tick()
-  expect(tend.explain(n).lanes.fix.assigned.map(idOf)).toEqual([`self-review:${head}`])
-  const told = tend.happened.filter((item) => item.kind === "spoken" && item.session === "sess-1")
+  const told = tend.happened.filter((item) => item.kind === "spoken" && item.session === "the-author")
   expect(told).toHaveLength(1)
   expect(told[0]).toMatchObject({ words: expect.stringContaining(`Self-review of PR #${n}`) })
+  expect(tend.explain(n).lanes.revise.outstanding).toEqual([])
+  expect(tend.explain(n).lanes.fix.outstanding).toEqual([])
 })
 
-test("a self-review's findings wait for a running author and reach it as its next fix brief once it rests", async () => {
+test("a self-review's findings wait for a running author and reach it once it rests", async () => {
   const tend = await tendOf({ prs: [{ number: n, author: ME, isDraft: true, remembered: { session: { id: "active-author", state: "resting", role: "fix" } } }] })
   await tend.tick()
   const reviewer = tend.happened.find((item) => item.kind === "started")
   expect(reviewer?.kind).toBe("started")
   if (reviewer?.kind !== "started") return
   tend.worker("active-author", "running")
-  await tend.reports.review(reviewer.session, { pr: n, hold: true })
+  await tend.reports.review(reviewer.session, { pr: n, hold: true, event: "REQUEST_CHANGES", findings: ["the parser needs its guard"] })
   tend.worker(reviewer.session, "resting")
   await tend.tick()
   const toAuthor = () => tend.happened.filter((item) => item.kind === "spoken" && item.session === "active-author")
   expect(toAuthor()).toEqual([])
-  expect(tend.explain(n).lanes.fix.outstanding.map(idOf)).toEqual([`self-review:${head}`])
+  expect(tend.explain(n).lanes.revise.outstanding.map(idOf)).toEqual([`self-review:${head}`])
   tend.worker("active-author", "resting")
   await tend.tick()
   expect(toAuthor()).toHaveLength(1)
-  expect(tend.explain(n).lanes.fix.assigned.map(idOf)).toEqual([`self-review:${head}`])
+  expect(tend.explain(n).lanes.revise.outstanding).toEqual([])
 })
 
 test("Post never reaches GitHub if its pre-effect durable claim cannot be saved", async () => {

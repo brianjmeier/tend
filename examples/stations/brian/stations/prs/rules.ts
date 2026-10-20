@@ -1,6 +1,6 @@
 
 import { CLAIM_TTL_MS } from "./facts"
-import { isAskedToFix, isRebaseRefused, owesFix, owesSelfReviewFix } from "./obligations"
+import { isAskedToFix, isRebaseRefused, owesFix, owesRevision } from "./obligations"
 import { memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { givenUpAt, hasGivenUp as hasGivenUpAt, isMutedAt, type Failure } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
@@ -52,8 +52,8 @@ export const isUnreviewedAtHead: Holds = (pr) => pr.memory.pressed || pr.gh.revi
 export const isMine              = rule("isMine",              "theirs",                isAuthor)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => !isAuthor(pr, me))
 export const isOpen              = rule("isOpen",              "draft",                 isOpenForReview)
-export const isFixable           = rule("isFixable",           "draft",                 (pr) => !pr.gh.isMerged && (!pr.gh.isDraft || pr.gh.promoteFrom !== null || isAskedToFix(pr) || owesSelfReviewFix(pr)))
-export const isFixSwitchedOn     = rule("isAllowed",           "switch off",            (pr) => pr.memory.mode !== "off" || owesSelfReviewFix(pr) || isRebaseRefused(pr))
+export const isFixable           = rule("isFixable",           "draft",                 (pr) => !pr.gh.isMerged && (!pr.gh.isDraft || pr.gh.promoteFrom !== null || isAskedToFix(pr)))
+export const isFixSwitchedOn     = rule("isAllowed",           "switch off",            (pr) => pr.memory.mode !== "off" || isRebaseRefused(pr))
 export const isFixAllowed        = skipOnPress(isFixSwitchedOn)
 export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
 export const isNotDraft          = rule("isNotDraft",          "a draft",               (pr) => !pr.gh.isDraft)
@@ -62,6 +62,7 @@ export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for 
 export const isNotPromoting      = rule("isNotPromoting",      "finishing its stack rebase", (pr) => pr.gh.promoteFrom === null)
 export const isMerged            = rule("isMerged",            "still open",            (pr) => pr.gh.isMerged)
 export const doesOweFix          = rule("doesOweFix",          "nothing owed",          owesFix)
+export const doesOweRevision     = rule("doesOweRevision",     "nothing owed",          owesRevision)
 export const isNotAdr            = skipOnPress(rule("isNotAdr", "ADR gated", isAdrCleared))
 export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",          isCiGreenForReview)
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             wantsReview)

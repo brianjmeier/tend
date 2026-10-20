@@ -98,15 +98,16 @@ describe("the review brief", () => {
 });
 
 describe("the self-review brief", () => {
-	test("a draft is reviewed before the world sees it, and never held: landing marks it ready with auto-merge on and nothing posted, and findings go to the fix worker, never back to the reviewer", () => {
+	test("a draft is reviewed before the world sees it, and never held: landing marks it ready with auto-merge on and nothing posted, and findings go back to Workers, never to the reviewer", () => {
 		const brief = selfReviewBrief(pull({ number: 7, author: ME, isDraft: true }), DEV, null);
 		expect(brief).toContain("Review PR #7 (brian/the-7 → main)");
 		expect(brief).toContain("a draft of @brian's");
 		expect(brief).toContain("This review stays inside Tend: never post, comment or review on GitHub.");
 		expect(brief).not.toContain(LANDING_JUDGMENT);
 		expect(brief).toContain("A self-review is never held");
-		expect(brief).toContain("a draft is marked ready for review and auto-merge is turned on, unless it is stacked on another PR's branch, where it waits for its base; an already ready PR stays ready, with auto-merge turned on.");
-		expect(brief).toContain("the station sends them to the PR's fix worker, and a new self-review reads the head it pushes. Do not fix them yourself.");
+		expect(brief).toContain("a draft is marked ready for review and auto-merge is turned on, unless it is stacked on another PR's branch, where it waits for its base; an already ready PR stays ready, with auto-merge turned on. An approval always lands, and a draft stays a draft only when it is stacked.");
+		expect(brief).toContain("the station hands them back to Workers, and a new self-review reads the head that comes of it. You do not know or choose who works them.");
+		expect(brief).toContain("After the third round the PR lands as it stands with the findings listed. Do not fix them yourself.");
 		expect(brief).not.toContain("The last self-review");
 		expect(brief).not.toContain("heldFor");
 		expect(brief).toContain("- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;");

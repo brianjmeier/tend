@@ -1,11 +1,12 @@
 
 import type { Prepared } from "./push"
 import type { Squashed, SquashTarget } from "./squash"
-import { lines, fixBrief, followupsBrief, rereviewBrief, reviewBrief, selfReviewBrief, verdictBrief } from "./briefs"
+import { lines, fixBrief, followupsBrief, rereviewBrief, reviewBrief, reviseBrief, selfReviewBrief, verdictBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
 import type { Approval, Head } from "./facts"
 import type { Items } from "./lib/published-items"
 import type { SessionRef } from "tend"
+import type { Revision } from "./lib/revise-requests"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
 import type { Assignment } from "./lib/rules-engine"
@@ -13,13 +14,14 @@ import type { Failure, Ref } from "./lib/lanes/memory"
 import { quietly } from "./lib/errors"
 import type { ProjectIndex, TicketKey } from "./lib/projects"
 import { withProjectPeers } from "./lib/projects/peer-guidance"
-import { APPROVAL, approvalIdOf, approverOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
+import { APPROVAL, approvalIdOf, approverOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf as eventOfEjection, FLAKY, findingsAtHeadOf, openSelfReviewOf, REAL, refusedRebaseAt, roundAtOf } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
+import { MAX_SELF_REVIEW_ROUNDS } from "./policy"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
-import { isApprovedByOthers, isNothingGivenUp, isCiGreenToQueue, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
+import { isApprovedByOthers, isNothingGivenUp, isCiGreenToQueue, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
 
@@ -27,6 +29,8 @@ export type Io = LaneIo<Report> & {
   settings: Settings
   /** What Backlog last published: its ticket → project index and its builders' PRs. */
   backlog: () => Promise<Items>
+  /** Hands a PR and what its self-review found to Workers, which resolves who works it. */
+  revisions: { open: (id: string, revision: Revision) => Promise<void> }
   /** Asks Backlog to file a ticket and spec it, under the caller's own request id. */
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
   /** Backlog's station id: the desk a PR's project ref opens. */
@@ -70,7 +74,7 @@ export type Rebased = { kind: "rebased" } | { kind: "conflict" }
 /** What the store hands its lanes: the station's Io, and the refs a PR's
  *  lane sessions wear — the PR's, and its ticket's and the ticket's project
  *  from Backlog's index as the store last read it. */
-export type LaneWorld = Io & { refsOf: (pr: PullRequest) => Ref[] }
+export type LaneWorld = Io & { refsOf: (pr: PullRequest) => Ref[]; handBack: (pr: PullRequest, brief: string, requestId: string) => Promise<void> }
 
 export type Lane = LaneOf<PullRequest, Review, LaneWorld, SwitchName, LaneName, HeldFor>
 
@@ -262,6 +266,20 @@ export const fixLane: Lane = {
   work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution),
 }
 
+export const reviseLane: Lane = {
+  name: "revise",
+  switch: null,
+  needsWorker: false,
+  rebrief: null,
+  rules: [isCaughtUp, isMine, isNotMerged, hasNoHeldFix, ...idle, doesOweRevision, isNotGivenUp],
+  work: async (pr, io, _handoff, execution) => {
+    const findings = findingsAtHeadOf(pr)
+    if (findings === null) throw new Error(`PR #${pr.gh.number} has no self-review findings at its head`)
+    await io.handBack(pr, reviseBrief(pr, findings), execution.kind === "assignment" ? `revise-${execution.assignment.id}` : `revise-${pr.gh.head}`)
+    return { kind: "acted", stamp: pr.gh.head }
+  },
+}
+
 const ejectedOf = (pr: PullRequest) => {
   if (pr.gh.dequeued === null) throw new Error(`PR #${pr.gh.number} is not ejected from the merge queue`)
   return pr.gh.dequeued
@@ -399,7 +417,7 @@ export const rerequestLane: Lane = {
   },
 }
 
-export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, verdictLane, followupsLane, rebaseLane, requeueLane, nudgeLane, rerequestLane, heldReplyLane, cleanupLane]
+export const lanes: Lane[] = [fixLane, reviseLane, reviewLane, selfReviewLane, verdictLane, followupsLane, rebaseLane, requeueLane, nudgeLane, rerequestLane, heldReplyLane, cleanupLane]
 
 const NOT_REVIEWED_HEAD = ""
 const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict, heldFor: report.heldFor })
@@ -411,16 +429,33 @@ const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
   return { ...report, land: false, heldFor: report.heldFor.includes("reaches-someone") ? report.heldFor : [...report.heldFor, "reaches-someone"] }
 }
 
-const settleReview = async (route: ReviewRoute, pr: PullRequest, judged: Review, session: Session, io: Io, effectId: string): Promise<Outcome> => {
+export const findingsLeftComment = (review: Review, round: number): string => lines([
+  `🤖 ${NAME}'s self-review landed head ${short(review.head)} after ${round} rounds with these findings still open:`,
+  ...review.findings.map((finding) => `- ${finding}`),
+])
+
+const isRoundLast = (round: number) => round >= MAX_SELF_REVIEW_ROUNDS
+const isApproved = (report: Review) => report.land || report.verdict === "APPROVE"
+
+const settleSelfReview = async (pr: PullRequest, report: Review, session: Session, io: Io, effectId: string, round: number): Promise<Outcome> => {
+  const lands = isApproved(report) || isRoundLast(round)
+  if (!lands) return { kind: "handled", session, stamp: report.head, by: inTend.lane, kept: report }
+  const landing = { ...report, land: true }
+  const landed = await inTend.land(pr, landing, io, effectId)
+  if (landed.kind === "moved") return { kind: "handled", session, stamp: NOT_REVIEWED_HEAD, by: inTend.lane, acted: true, keepDraft: true }
+  if (!isApproved(report)) await commentBestEffort(pr, io, findingsLeftComment(report, round))
+  return { kind: "handled", session, stamp: report.head, by: inTend.lane, landing: landingOf(landing), kept: landed.kept }
+}
+
+const settleReview = async (route: ReviewRoute, pr: PullRequest, judged: Review, session: Session, io: Io, effectId: string, round: number): Promise<Outcome> => {
+  if (!route.isPublic) return settleSelfReview(pr, judged, session, io, effectId, round)
   const report = heldForAuthor(pr, judged, io)
-  if (!report.land && !route.isPublic) return { kind: "handled", session, stamp: report.head, by: route.lane, kept: report }
   if (!report.land) {
     await route.hold(pr, report, io)
     return draftedReviewOutcomeOf(report, session)
   }
-  const landed = await route.land(pr, report, io, effectId)
-  if (landed.kind === "moved") return { kind: "handled", session, stamp: NOT_REVIEWED_HEAD, by: route.lane, acted: true, keepDraft: true }
-  return route.isPublic ? postedReviewOutcomeOf(report, session) : { kind: "handled", session, stamp: report.head, by: route.lane, landing: landingOf(report), kept: landed.kept }
+  await route.land(pr, report, io, effectId)
+  return postedReviewOutcomeOf(report, session)
 }
 
 const preparedReviewOf = (prepared: Armed, question: string): Review | null =>
@@ -437,7 +472,7 @@ export const settle = async (pr: PullRequest, report: Report, filed: FiledRun, i
     case "question": return { kind: "question", session, question: { text: report.question, options: report.options }, draft: preparedReviewOf(report.prepared, report.question) }
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, ...(filed.lane === "fix" ? { sourceVersion: pr.gh.baseHead } : {}), keepDraft: filed.lane === "fix" && keepDraft }
     case "failed":   return { kind: "noted", session: filed.session, why: report.reason }
-    case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io, reviewEffectOf(report))
+    case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io, reviewEffectOf(report), filed.execution.kind === "assignment" ? roundAtOf(filed.execution.assignment.ids) : 1)
     case "ejection": return settleEjection(report, session)
     case "followups": return { kind: "handled", session, stamp: pr.gh.head, by: "followups" }
   }

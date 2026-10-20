@@ -27,7 +27,7 @@ const pushWordOf = (outcome: Outcome): string | null => {
   return null
 }
 
-const isApproval = (lane: LaneName, outcome: Outcome): boolean => lane === "self-review" && outcome.kind === "handled" && outcome.landing?.land === true
+const isApproval = (lane: LaneName, outcome: Outcome): boolean => lane === "self-review" && outcome.kind === "handled" && outcome.kept?.land === true
 
 export const BUDGET_SHARE = 0.5
 export type Budget = { cost: number; remaining: number; limit: number; resetAt: number }
@@ -180,7 +180,7 @@ const readDepartures = (text: string | null): Map<number, Departure> => {
   const departures = new Map<number, Departure>()
   for (const [key, departure] of Object.entries(value.departures)) {
     const pr = Number(key)
-    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof departure?.sessionId !== "string" || !["person", "fixer"].includes(departure.by) || !(departure.reason === null || typeof departure.reason === "string") || !(departure.left === undefined || typeof departure.left === "boolean")) throw new Error("Invalid PR departures file.")
+    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof departure?.sessionId !== "string" || !["person", "fixer", "station"].includes(departure.by) || !(departure.reason === null || typeof departure.reason === "string") || !(departure.left === undefined || typeof departure.left === "boolean")) throw new Error("Invalid PR departures file.")
     departures.set(pr, departure)
   }
   return departures
@@ -244,7 +244,7 @@ const readStackWatches = (text: string | null): Map<number, StackWatch> => {
 }
 
 type Side = "author" | "reviewer"
-const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", verdict: null, followups: null, rebase: null, requeue: null, nudge: null, rerequest: null, "held-reply": null, cleanup: null }
+const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", revise: null, verdict: null, followups: null, rebase: null, requeue: null, nudge: null, rerequest: null, "held-reply": null, cleanup: null }
 const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
   const side = SIDE_OF_LANE[from]
   if (side === null || side !== SIDE_OF_LANE[to]) return null
@@ -357,7 +357,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const own = [{ kind: PR_REF_KIND, id: `#${pr.gh.number}`, url: pr.gh.url }]
     return ticket === null ? own : wornOnTicket(own, ticket, filing.index, outer.backlogStation)
   }
-  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
+  const handToWorkers = async (pr: PullRequest, brief: string, requestId: string): Promise<void> => {
+    const author = pr.memory.sessions.fix
+    if (author === undefined) return outer.revisions.open(requestId, { pr: pr.gh.number, head: pr.gh.head, brief })
+    const isTold = await outer.workers.send(author, brief, ["brief"], requestId).then(() => true, () => false)
+    if (!isTold) return outer.revisions.open(requestId, { pr: pr.gh.number, head: pr.gh.head, brief })
+    await changeDepartures((next) => { next.set(pr.gh.number, { sessionId: author.id, by: "station", reason: null }) })
+  }
+  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, handBack: handToWorkers, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
   let spent: Budget | null = null
   const account = (page: { rateLimit?: Page["rateLimit"] }) => {

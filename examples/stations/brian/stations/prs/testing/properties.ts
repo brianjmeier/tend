@@ -5,6 +5,7 @@ import type { Lane } from "../lanes"
 
 export const VISIBLE_FIX: ReadonlySet<string> = new Set(["isCaughtUp", "isNotMuted", "isNotStopping", "isNotBusy", "hasNoOpenQuestion", "hasNoDraft", "isParentNotOwingFix", "isNotGivenUp"])
 export const VISIBLE_SELF_REVIEW: ReadonlySet<string> = new Set(["isCaughtUp", "isProviderUp", "isNotMuted", "isNotStopping", "isNotBusy", "hasNoOpenQuestion", "hasNoHeldFix", "hasNoDraftAtHead", "isNotGivenUp"])
+export const VISIBLE_REVISE: ReadonlySet<string> = new Set(["isCaughtUp", "isNotMuted", "isNotStopping", "isNotBusy", "hasNoOpenQuestion", "hasNoHeldFix", "isNotGivenUp"])
 export const VISIBLE_REVIEW: ReadonlySet<string> = new Set(["isCaughtUp", "isProviderUp", "isNotMuted", "isNotStopping", "isNotBusy", "hasNoOpenQuestion", "hasNoDraftAtHead", "isNotAdr", "isCiGreenToReview", "isNotClaimedByAnother", "isNotGivenUp"])
 
 export const laneNamed = (code: Code, name: Lane["name"]): Lane => {
@@ -24,9 +25,9 @@ const said = (decision: PolicyDecision) => {
 export const isFixInScope = (state: Mine) => state.shape === "open" || state.shape === "promoting"
 const isOpenOrDraft = (state: Mine) => state.shape === "open" || state.shape === "draft"
 export const doesOweFix = (state: Mine) =>
-  state.shape === "promoting" || state.selfReview === "held" || fixWordTimingsOf(state).some((timing) => timing !== "none")
+  state.shape === "promoting" || fixWordTimingsOf(state).some((timing) => timing !== "none")
 export const isOwedSinceFixWord = (state: Mine) =>
-  !hasFixWordAtHead(state) || state.selfReview === "held" || (state.conflictRelativeToFixWord !== "none" && state.baseSinceFixWord === "moved") || fixWordTimingsOf(state).includes("since")
+  !hasFixWordAtHead(state) || (state.conflictRelativeToFixWord !== "none" && state.baseSinceFixWord === "moved") || fixWordTimingsOf(state).includes("since")
 
 const isVisibleFixRefusal = (decision: PolicyDecision) =>
   decision.kind === "start" || (decision.kind === "refused" && VISIBLE_FIX.has(decision.name))
@@ -77,14 +78,14 @@ export const noSilentSelfReviewStall = (code: Code): Property<Mine, Seen> => {
   }
 }
 
-export const selfReviewFindingsReachAFixer = (code: Code): Property<Mine, Seen> => {
-  const fix = laneNamed(code, "fix")
+export const selfReviewFindingsGoBackToWorkers = (code: Code): Property<Mine, Seen> => {
+  const revise = laneNamed(code, "revise")
   return {
-    name: "findings reach a fixer (self-review)",
+    name: "findings go back to Workers (self-review)",
     violation: (state, seen) => {
       if (!isOpenOrDraft(state) || state.selfReview !== "held") return null
-      const decision = decisionOf(fix, seen)
-      return isVisibleFixRefusal(decision) ? null : `its self-review asks for changes, yet the fix ${said(decision)}`
+      const decision = decisionOf(revise, seen)
+      return decision.kind === "start" || (decision.kind === "refused" && VISIBLE_REVISE.has(decision.name)) ? null : `its self-review asks for changes, yet the hand-back ${said(decision)}`
     },
   }
 }
@@ -165,7 +166,7 @@ export const pressReaches = <A extends { press: string }>(code: Code, name: Lane
 }
 
 export const mineProperties = (code: Code, holdsAgainstPress: ReadonlySet<string>): Property<Mine, Seen>[] =>
-  [noSilentFixStall(code), fixOncePerObligation(code), noSilentSelfReviewStall(code), selfReviewFindingsReachAFixer(code), approvedSelfReviewRests(code), partition(code), totality(code), pressReaches(code, "fix", holdsAgainstPress)]
+  [noSilentFixStall(code), fixOncePerObligation(code), noSilentSelfReviewStall(code), selfReviewFindingsGoBackToWorkers(code), approvedSelfReviewRests(code), partition(code), totality(code), pressReaches(code, "fix", holdsAgainstPress)]
 export const theirsProperties = (code: Code, holdsAgainstPress: ReadonlySet<string>): Property<Theirs, Seen>[] =>
   [noSilentReviewStall(code), reviewOncePerObligation(code), partition(code), totality(code), pressReaches(code, "review", holdsAgainstPress)]
 

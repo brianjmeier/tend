@@ -1,7 +1,7 @@
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape"
 import { commentedBy, isStacked, short, threadsAwaitingAuthor, type Approval, type Dequeued } from "./facts"
-import { heldSelfReviewOf, isRebaseRefused } from "./obligations"
+import { isRebaseRefused } from "./obligations"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, type Said } from "./lib/lanes/lane"
 import { clip } from "./lib/text"
@@ -11,7 +11,7 @@ export const lines = (parts: Array<string | false | null>) => parts.filter((part
 
 const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, keep the checkout clean, do not push, and file `ready` with `head`, the full SHA of the local commit you prepared. A person reads it and presses Push: Tend pushes that exact commit from your checkout without waking you. If your checkout moves, Tend asks you instead with `Push it.`, and you then push and file `pushed` with the same `assignmentId` and `phase: continuation`. If Push needs an answer or fails, file `question` or `failed` with that same assignment ID and continuation phase."
 const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post, and a plain comment tells the author so with your `why` — write that sentence for the author to read."
-const SELF_REVIEW_LANDING = "A self-review is never held, and nothing is posted to GitHub. When the current head is ready, file `reviewed` with `land: true`: a draft is marked ready for review and auto-merge is turned on, unless it is stacked on another PR's branch, where it waits for its base; an already ready PR stays ready, with auto-merge turned on. When it must not go ready as it stands, file `reviewed` with `land: false` and the findings: the station sends them to the PR's fix worker, and a new self-review reads the head it pushes. Do not fix them yourself. Nothing waits for a person."
+const SELF_REVIEW_LANDING = "A self-review is never held, and nothing is posted to GitHub. When the current head is ready, file `reviewed` with `verdict: APPROVE` and `land: true`: a draft is marked ready for review and auto-merge is turned on, unless it is stacked on another PR's branch, where it waits for its base; an already ready PR stays ready, with auto-merge turned on. An approval always lands, and a draft stays a draft only when it is stacked. When it must not go ready as it stands, file `reviewed` with `land: false`, `verdict: REQUEST_CHANGES` and the findings: the station hands them back to Workers, and a new self-review reads the head that comes of it. You do not know or choose who works them. After the third round the PR lands as it stands with the findings listed. Do not fix them yourself. Nothing waits for a person."
 
 const SELF_REVIEW_PREPARATION = [
   "First finish your review work and commit it on this PR's branch; check `git status` and do not proceed until every intended change is committed and the checkout is clean. Do not commit unrelated work.",
@@ -113,7 +113,6 @@ const rebaseRefusedLine = (pr: PullRequest) => `- The merge queue ejected this P
 
 export const fixBrief = (pr: PullRequest, me: string) => {
   const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length
-  const review = heldSelfReviewOf(pr)
   const promoted = PROMOTED[String(pr.gh.isDraft)]
   return lines([
     `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
@@ -127,7 +126,6 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     pr.gh.commentedReviewsAtHead.length > 0 && `- ${commentedBy(pr.gh).map((login) => `@${login}`).join(", ")} reviewed without approving or requesting changes; treat their comments as requested changes and address them.`,
     threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,
     `- Reply in every review thread you address; do not resolve human threads (resolve bot threads you fully addressed).`,
-    review !== null && reviewForAuthor(pr, review),
     pr.gh.isAdr ? "This PR is labeled ADR. Propose the fix for a person's approval: commit locally, do not push or undraft, and file `ready` with a specific summary and reason. A person will inspect the diff and press Push if they approve." : pr.gh.promoteFrom !== null ? "Finish this stack rebase by pushing the rebased branch and filing `pushed`; the station then marks a draft ready for review. Ask a concrete question or file `failed` if you cannot safely do that." : LANDING_JUDGMENT,
     pr.gh.isAdr ? "Only after the person tells you `Push it.` may you push the held commit and file `pushed`." : pr.gh.promoteFrom !== null ? null : FIX_LANDING,
     pr.gh.promoteFrom === null && HELD_EXPLANATION,
@@ -212,6 +210,14 @@ export const selfReviewBrief = (pr: PullRequest, me: string, earlier: Review | n
   ...SELF_REVIEW_REPORT,
   "- A self-review's `reviewed` report also requires `simplification`; the author sees this field separately from the review body.",
   saidBy(pr.memory.instruction),
+])
+
+export const reviseBrief = (pr: PullRequest, review: Review) => lines([
+  `Self-review of PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(review.head)} asked for changes. This is the PR you built; work in its checkout and start with \`git status\`.`,
+  reviewForAuthor(pr, review),
+  "Treat every finding as a hypothesis; address the ones that hold, test and typecheck the touched scope, commit only this PR's branch and push without force. When nothing needs to change, push a commit that says why (`git commit --allow-empty`), so the PR moves on.",
+  "If addressing the findings would change the scope or design of the solution drastically, do not do it: ask the person one concrete question with the choices, and wait for the answer.",
+  "When the push is done, hand the PR back with `actions.workers.to-prs` and its number, then end your turn. Whatever reviews it next is not yours to know.",
 ])
 
 export const reviewForAuthor = (pr: PullRequest, report: Review): string => lines([
