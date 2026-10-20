@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+import { canonicalJson } from "../../../../packages/tend/src/canonical-json"
 import { testIds } from "../test-support/ids"
 import type { AgentProgram, GatedCall } from "../../../../packages/tend/src/index"
 import { type IdentityRevisionMoved, isIdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
@@ -248,6 +250,20 @@ test("a paused admission serializes journal commit with revocation and move", as
   expect(await grantStore!.authorize(use)).toBe(false)
   await expect(host.admitGrantedCall(use, async () => {})).rejects.toThrow("The Tend session credential cannot reach that procedure.")
   expect((await journal.list())).toHaveLength(1)
+})
+
+test("a granted call with a 100 KiB input runs, and the journal keeps the real input's hash", async () => {
+  const { host, grantJournal } = await openWorld({ grants: true })
+  host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }) }))
+  const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
+  await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"], operations: ["sessions.send"], epoch: "first" })
+  const input = { blocks: [{ html: "x".repeat(50 * 1024) }, { html: "y".repeat(50 * 1024) }] }
+  let ran = false
+  await host.admitGrantedCall({ issuer: "workers", sessionId: session.id, for: "user", operation: "sessions.send", resource: "recipient", input, policy: null }, async () => { ran = true })
+  expect(ran).toBe(true)
+  const [call] = await grantJournal!.sessionTail(session.id, 1)
+  expect(call!.inputHash).toBe(createHash("sha256").update(canonicalJson(input)).digest("hex"))
+  expect(call!.outcome).toBe("succeeded")
 })
 
 test("a granted call keeps why it threw, and nothing of what a call that succeeded returned", async () => {

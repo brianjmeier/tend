@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
+import { canonicalJson } from "../../../../packages/tend/src/canonical-json"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal, type GrantJournal } from "./grant-journal"
 
 const directories: string[] = []
@@ -15,6 +16,7 @@ const setup = async () => {
   return join(directory, "journal.json")
 }
 const callFiles = async (path: string) => (await readdir(`${path}.calls`)).sort().map((name) => join(`${path}.calls`, name))
+const hashOf = (input: unknown): string => createHash("sha256").update(canonicalJson(input)).digest("hex")
 const admission = (input: unknown = {}) => ({ grantId: "g", sessionId: "agent", operation: "answer", resource: "worker", input, at: "instant" })
 afterEach(async () => { await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }))) })
 
@@ -110,10 +112,32 @@ test("a transient durable write failure does not fence later admissions", async 
   expect(await journal.list()).toMatchObject([{ id: "call-2", outcome: "succeeded" }])
 })
 
-test("rejects oversized input and unsafe oversized journal documents", async () => {
+test("admits a 100 KiB input, keeps a bounded record of it, and still hashes the real input", async () => {
   const path = await setup()
   const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path })
-  await expect(journal.admit({ grantId: "g", sessionId: "agent", operation: "answer", resource: "worker", input: "x".repeat(16 * 1024), at: "instant" })).rejects.toThrow("Invalid grant invocation")
+  const input = { blocks: [{ html: "x".repeat(50 * 1024) }, { html: "y".repeat(50 * 1024) }] }
+  const call = await journal.admit(admission(input))
+  expect(call.inputHash).toBe(hashOf(input))
+  expect(Buffer.byteLength(JSON.stringify(call.input), "utf8")).toBeLessThan(2 * 1024)
+  expect(call.input).toMatchObject({ bytes: Buffer.byteLength(JSON.stringify(input), "utf8") })
+  await journal.finish(call.id, "succeeded", null)
+  const reopened = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path })
+  expect(await reopened.list()).toEqual([{ ...call, outcome: "succeeded" }])
+})
+
+test("a journal written before input hashes were kept still loads, hashing its input", async () => {
+  const path = await setup()
+  const older = { id: "older-1", grantId: "g", sessionId: "agent", operation: "answer", resource: "worker", input: { n: 1 }, at: "instant", outcome: "succeeded" as const }
+  await mkdir(`${path}.calls`, { mode: 0o700 })
+  await writeOwnerFile(join(`${path}.calls`, `${"0".repeat(16)}-${createHash("sha256").update(older.id).digest("hex")}.json`), JSON.stringify(older), 0o600)
+  const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path })
+  expect(await journal.list()).toEqual([{ ...older, inputHash: hashOf({ n: 1 }), answer: null }])
+})
+
+test("refuses an input that is not JSON and says so, and keeps the unsafe-document refusal", async () => {
+  const path = await setup()
+  const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path })
+  await expect(journal.admit(admission({ big: 1n }))).rejects.toThrow("input cannot be written as JSON")
   await writeFile(path, " ".repeat(1024 * 1024 + 1), { mode: 0o600 })
   await expect(openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path })).rejects.toThrow()
 })
@@ -194,7 +218,7 @@ test("a reviewed call keeps its verdict beside the call, and a refusal is record
   expect(refused.outcome).toBe("refused")
   await expect(journal.finish(refused.id, "succeeded", null)).rejects.toThrow("not unfinished")
   await journal.admit({ ...admission(), review: { verdict: "failed", reason: "The review did not answer within 2 minutes." } }, "refused")
-  await expect(journal.admit({ ...admission(), review: { verdict: "refused" } } as never, "refused")).rejects.toThrow("Invalid grant invocation")
+  await expect(journal.admit({ ...admission(), review: { verdict: "refused" } } as never, "refused")).rejects.toThrow("review is malformed")
   expect(await (await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path })).list()).toMatchObject([
     { id: "call-1", outcome: "succeeded", review: { verdict: "allowed" } },
     { id: "call-2", outcome: "refused", review: { verdict: "refused", reason: "Merging is the person's call." } },
@@ -410,7 +434,7 @@ test.each([true, false])("a compaction cut off around its history write (history
 
   const reopened = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path, id: () => `call-${++n}`, compactAt: Number.MAX_SAFE_INTEGER })
 
-  expect(await reopened.list()).toEqual([...before, { ...admission({ index: 9 }), id: "call-10", outcome: "unknown", answer: null }])
+  expect(await reopened.list()).toEqual([...before, { ...admission({ index: 9 }), inputHash: hashOf({ index: 9 }), id: "call-10", outcome: "unknown", answer: null }])
   expect(existsSync(`${path}.calls.compacting`)).toBe(false)
   expect(existsSync(`${path}.history`)).toBe(written)
 })
@@ -475,7 +499,7 @@ test("a compaction cut off before its history, then calls made by an older build
 
   const reopened = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path, id: () => `call-${++n}`, compactAt: Number.MAX_SAFE_INTEGER })
 
-  const expected = [...before, { ...admission({ index: 9 }), id: "call-10", outcome: "unknown" as const, answer: null }, { ...older, answer: null }]
+  const expected = [...before, { ...admission({ index: 9 }), inputHash: hashOf({ index: 9 }), id: "call-10", outcome: "unknown" as const, answer: null }, { ...older, inputHash: hashOf({ index: "older" }), answer: null }]
   expect(await reopened.list()).toEqual(expected)
   expect(existsSync(`${path}.calls.compacting`)).toBe(false)
   expect(await (await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path, id: () => `again-${++n}`, compactAt: Number.MAX_SAFE_INTEGER })).list()).toEqual(expected)

@@ -16,6 +16,7 @@ const MAX_LEGACY_BYTES = 1024 * 1024
 const MAX_LEGACY_ENTRIES = 2_000
 const MAX_CALL_BYTES = 32 * 1024
 const MAX_INPUT_BYTES = 16 * 1024
+const INPUT_PREVIEW_LENGTH = 1024
 const MAX_LABEL_LENGTH = 256
 export const GRANT_JOURNAL_BOUNDS = { keptCalls: 2_000, compactAt: 256 } as const
 const MAX_HISTORY_BYTES = 8 * 1024 * 1024
@@ -33,6 +34,7 @@ export type GrantCall = {
   operation: string
   resource: string
   input: unknown
+  inputHash: string
   at: string
   outcome: GrantCallOutcome
   answer: string | null
@@ -60,13 +62,22 @@ type JournalOptions = {
   compactAt: number
   report?: Report
 }
-type Admission = Omit<GrantCall, "id" | "outcome" | "answer">
+type Admission = Omit<GrantCall, "id" | "outcome" | "answer" | "inputHash">
 
 const invalid = (): Error => new Error("The grant invocation journal is invalid or unsafe.")
 const validLabel = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= MAX_LABEL_LENGTH && !/[\u0000-\u001f\u007f]/u.test(value)
 const exactKeys = (value: Record<string, unknown>, keys: string[]): boolean => Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
 const validInput = (value: unknown): boolean => {
   try { return Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_INPUT_BYTES } catch { return false }
+}
+const hashOfInput = (input: unknown): string => createHash("sha256").update(canonicalJson(input)).digest("hex")
+const recordedInput = (input: unknown): unknown => {
+  const text = JSON.stringify(input)
+  const bytes = Buffer.byteLength(text, "utf8")
+  return bytes <= MAX_INPUT_BYTES ? JSON.parse(text) as unknown : { omitted: "input too large to keep in the journal", bytes, preview: text.slice(0, INPUT_PREVIEW_LENGTH) }
+}
+const serializable = (value: unknown): boolean => {
+  try { return JSON.stringify(value) !== undefined } catch { return false }
 }
 const isPlainObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value)
 const validReview = (value: unknown): value is GrantCallReview => {
@@ -76,11 +87,26 @@ const validReview = (value: unknown): value is GrantCallReview => {
   return (review.verdict === "refused" || review.verdict === "failed") && exactKeys(review, ["verdict", "reason"]) &&
     typeof review.reason === "string" && review.reason.length > 0 && review.reason.length <= MAX_REVIEW_REASON_LENGTH
 }
+const labelProblem = (name: string, value: unknown): string | null => validLabel(value) ? null : `The grant call's ${name} must be 1 to ${MAX_LABEL_LENGTH} characters with no control characters.`
+const refusalOf = (input: Admission): string | null => {
+  const problems = [labelProblem("grant id", input.grantId), labelProblem("session id", input.sessionId), labelProblem("operation", input.operation),
+    labelProblem("resource", input.resource), labelProblem("timestamp", input.at)]
+  const first = problems.find((problem) => problem !== null)
+  if (first !== undefined) return first
+  if (!serializable(input.input)) return "The grant call's input cannot be written as JSON."
+  if (input.review !== undefined && !validReview(input.review)) return "The grant call's review is malformed."
+  if (input.via !== undefined && !validVia(input.via)) return "The grant call's on-behalf station is malformed."
+  return null
+}
 const ANSWER_FILE = /^([0-9a-f]{64})\.json$/u
 const answerName = (id: string): string => `${createHash("sha256").update(id).digest("hex")}.json`
-const onDisk = (entry: JournalEntry): Omit<JournalEntry, "answer"> => {
-  const { answer: _answer, ...rest } = entry
-  return rest
+const onDisk = (entry: JournalEntry): Record<string, unknown> => {
+  if (isPersonCall(entry)) {
+    const { answer: _answer, ...person } = entry
+    return person
+  }
+  const { answer: _answer, inputHash, ...call } = entry
+  return inputHash === hashOfInput(entry.input) ? call : { ...call, inputHash }
 }
 
 const validVia = (value: unknown): value is CallVia =>
@@ -96,12 +122,13 @@ const decodeCall = (entry: unknown): GrantCall => {
   if (!isPlainObject(entry)) throw invalid()
   const call = entry
   const keys = ["id", "grantId", "sessionId", "operation", "resource", "input", "at", "outcome"]
-  const marks = ["review", "via"].filter((key) => Object.hasOwn(call, key))
-  if (!exactKeys(call, [...keys, ...marks]) || (call.review !== undefined && !validReview(call.review)) || (call.via !== undefined && !validVia(call.via)) ||
+  const marks = ["review", "via", "inputHash"].filter((key) => Object.hasOwn(call, key))
+  if (!exactKeys(call, [...keys, ...marks]) || (call.inputHash !== undefined && !isHash(call.inputHash)) || (call.review !== undefined && !validReview(call.review)) || (call.via !== undefined && !validVia(call.via)) ||
     !validLabel(call.id) || !validLabel(call.grantId) || !validLabel(call.sessionId) ||
     !validLabel(call.operation) || !validLabel(call.resource) || !validLabel(call.at) || !validInput(call.input) ||
     (call.outcome !== "admitted" && call.outcome !== "succeeded" && call.outcome !== "refused" && call.outcome !== "unknown")) throw invalid()
-  return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome, answer: null,
+  return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input,
+    inputHash: isHash(call.inputHash) ? call.inputHash : hashOfInput(call.input), at: call.at, outcome: call.outcome, answer: null,
     ...callMarksOf(call as { review?: GrantCallReview; via?: CallVia }) }
 }
 const isHash = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/u.test(value)
@@ -181,7 +208,7 @@ const loadAnswers = async (directory: string): Promise<Map<string, string>> => {
   }))
 }
 
-const inHistory = (entry: JournalEntry): Omit<JournalEntry, "answer"> & { answer?: string } =>
+const inHistory = (entry: JournalEntry): Record<string, unknown> =>
   entry.answer === null ? onDisk(entry) : { ...onDisk(entry), answer: entry.answer }
 const historyText = (through: string, calls: readonly JournalEntry[]): string =>
   JSON.stringify({ version: VERSION, through, calls: calls.map(inHistory) })
@@ -402,7 +429,6 @@ export const openGrantJournal = async (options: JournalOptions) => {
   }
   const commit = async (entry: JournalEntry, identity?: { issuer: string; epoch: string }): Promise<void> => {
     const text = JSON.stringify(onDisk(entry))
-    if (Buffer.byteLength(text, "utf8") > MAX_CALL_BYTES) throw new Error("Invalid grant invocation.")
     indexReference(entry)
     try {
       if (!await privateDirectory(directory)) {
@@ -443,13 +469,13 @@ export const openGrantJournal = async (options: JournalOptions) => {
     },
     admit: (input: Admission, outcome: "admitted" | "refused" = "admitted"): Promise<GrantCall> => serialize(async () => {
       if (fenced) throw invalid()
-      if (!validLabel(input.grantId) || !validLabel(input.sessionId) || !validLabel(input.operation) || !validLabel(input.resource) || !validLabel(input.at) || !validInput(input.input) ||
-        (input.review !== undefined && !validReview(input.review)) || (input.via !== undefined && !validVia(input.via))) throw new Error("Invalid grant invocation.")
+      const refusal = refusalOf(input)
+      if (refusal !== null) throw new Error(refusal)
       const id = freshId()
       const identity = issuerOfGrant?.(input.grantId)
       if (issuerOfGrant !== undefined && identity === undefined) throw new Error(`The grant-call journal references a missing grant: ${input.grantId}.`)
       const answer = outcome === "refused" && input.review !== undefined && input.review.verdict !== "allowed" ? input.review.reason : null
-      const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome, answer, ...callMarksOf(input) }
+      const call: GrantCall = { ...input, input: recordedInput(input.input), inputHash: hashOfInput(input.input), id, outcome, answer, ...callMarksOf(input) }
       await commit(call, identity)
       return call
     }),
