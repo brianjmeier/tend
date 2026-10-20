@@ -5,7 +5,7 @@ import { withConversations } from "./conversation"
 import { lanes, settle, type Io } from "./lanes"
 import { asSeenBy, doesOwnSessions, fresh, pressed, type Said } from "./lib/lanes/lane"
 import { isUnresolvedEffect, manualEffectId, sessionsOf } from "./lib/lanes/memory"
-import { makeLaneStore, type Acting, type Effect, type Source } from "./lib/lanes/store"
+import { makeLaneStore, UNCERTAIN_WORD, type Acting, type Effect, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
 import { reportRefusalOf } from "./report"
@@ -224,7 +224,7 @@ export const makeStore = (outer: Io) => {
   const uncertainClaim = (id: string) => {
     const claims = Object.entries(core.memoryOf(id).uncertainEffects).filter(([, effect]) => isUnresolvedEffect(effect))
     const only = claims.length === 1 ? claims[0]! : null
-    return only !== null && only[1].status === "uncertain" ? { key: only[0], claim: only[1] } : null
+    return only !== null && only[1].status === "uncertain" && !core.isOccupied(id) ? { key: only[0], claim: only[1] } : null
   }
 
   const verify = async (id: string): Promise<void> => {
@@ -247,7 +247,7 @@ export const makeStore = (outer: Io) => {
     }
     if (claim.kind === "manual" && claim.lane === "spec") {
       const before = claim.intent === null ? null : specBeforeOf(claim.intent.payload)
-      if (claim.intent === null || before === null) throw new Error(`the interrupted spec has no verifiable comment identity.`)
+      if (claim.intent === null || before === null) throw new Error("the interrupted spec has no verifiable comment identity.")
       const effectId = manualEffectId(key)
       const posted = postSpec(subject, specBodyOf(claim.intent.payload), before, null)
       const ticket = await io.tickets.read(id)
@@ -260,7 +260,7 @@ export const makeStore = (outer: Io) => {
     if (claim.kind === "report") {
       const session = memory.sessions[claim.lane]
       const pending = session === undefined ? null : await io.reports.peek?.(session)
-      if (session === undefined || pending?.id !== key || reportRefusalOf(claim.lane, pending.report) !== null || claim.assignmentId === null || pending.report.assignmentId !== claim.assignmentId) throw new Error(`the interrupted report no longer matches its worker.`)
+      if (session === undefined || pending?.id !== key || reportRefusalOf(claim.lane, pending.report) !== null || claim.assignmentId === null || pending.report.assignmentId !== claim.assignmentId) throw new Error("the interrupted report no longer matches its worker.")
       if (claim.lane === "spec" && pending.report.kind === "spec" && pending.report.land) {
         const ticket = await io.tickets.read(id)
         const effectId = `report:${id}:${claim.assignmentId}`
@@ -277,25 +277,30 @@ export const makeStore = (outer: Io) => {
       core.quicken()
       return
     }
-    throw new Error(`the interrupted outcome cannot be verified from its source.`)
+    throw new Error("the interrupted outcome cannot be verified from its source.")
   }
 
   const CHECK_FAILED = "Tend could not check whether this write reached the ticket source: "
-  const noted = async (id: string, error: string | null): Promise<void> => {
+  const isCheckNote = (note: string | null | undefined): boolean => note !== null && note !== undefined && note.startsWith(CHECK_FAILED)
+  const noteCheckFailed = async (id: string, why: string): Promise<void> => {
     const current = core.memoryOf(id).actionError ?? null
-    const next = error === null && current !== null && current.startsWith(CHECK_FAILED) ? null : error ?? current
-    if (next !== current) await core.update(id, (memory) => ({ ...memory, actionError: next }))
+    const note = `${CHECK_FAILED}${why}`
+    if (current !== note && (current === null || current === UNCERTAIN_WORD || isCheckNote(current))) await core.update(id, (memory) => ({ ...memory, actionError: note }))
+  }
+  const clearStaleChecks = async (): Promise<void> => {
+    for (const [id, memory] of core.read().memories) {
+      if (isCheckNote(memory.actionError) && uncertainClaim(id) === null) await core.update(id, (current) => (isCheckNote(current.actionError) ? { ...current, actionError: null } : current))
+    }
   }
 
   const verifyInterrupted = async () => {
     for (const id of [...core.read().memories.keys()].filter((each) => uncertainClaim(each) !== null)) {
-      try {
-        await verify(id)
-        await noted(id, null)
-      } catch (error) {
-        if (uncertainClaim(id) !== null) await noted(id, `${CHECK_FAILED}${error instanceof Error ? error.message : String(error)}`)
+      try { await verify(id) }
+      catch (error) {
+        if (uncertainClaim(id) !== null) await noteCheckFailed(id, error instanceof Error ? error.message : String(error))
       }
     }
+    await clearStaleChecks()
   }
 
   const tick = async () => {

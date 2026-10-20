@@ -213,13 +213,12 @@ test("a freed report whose head then moves leaves the row unfenced", async () =>
   expect(posts(tend)).toHaveLength(2)
 })
 
-test("a Post claim that opened its own assignment is not freed, and says so", async () => {
+test("a Post claim that opened its own assignment and never reached GitHub is freed, not fenced for good", async () => {
   const { tend } = await interruptedPost()
   await tend.rebootRemembering(n, claimsAs({ created: true }))
   await tend.tick()
-  expect(rowOf(tend)?.refusal).toContain("opened its own assignment")
+  expect(rowOf(tend)?.refusal ?? null).toBeNull()
   expect(posts(tend)).toHaveLength(1)
-  expect((await tend.remembered(n)).draft?.head).toBe(head)
 })
 
 test("one PR whose check finds a mismatch does not stop another PR's freed review from posting once", async () => {
@@ -244,4 +243,51 @@ test("one PR whose check finds a mismatch does not stop another PR's freed revie
   expect(postsFor(n)).toHaveLength(1)
   await tend.tick()
   expect(postsFor(other)).toHaveLength(2)
+})
+
+test("a Post still in flight is not freed by the pass, and settles from GitHub once its response is lost", async () => {
+  const { tend, assignment } = await held()
+  const release = tend.githubHoldsNextPost()
+  const posting = tend.press.post(n)
+  await Promise.resolve()
+  while (posts(tend).length === 0) await new Promise((resolve) => setTimeout(resolve, 0))
+  await tend.tick()
+  await tend.tick()
+  expect(posts(tend)).toHaveLength(1)
+  release("response lost")
+  await expect(posting).rejects.toThrow("response lost")
+  tend.github(n, { recordedReviews: sourceReview(posts(tend)[0]!.body) })
+  await tend.tick()
+  expect(posts(tend)).toHaveLength(1)
+  expect((await tend.remembered(n)).draft).toBeNull()
+  expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ assignmentId: assignment, id: `review-head:${head}`, scope: head }))
+})
+
+test("a GitHub read that fails during the check leaves the claim for the next pass", async () => {
+  const { tend } = await interruptedReview()
+  tend.whileEveryNestedGitHubAnswers(() => { throw new Error("GitHub is unreachable") })
+  await tend.tick()
+  tend.whileEveryNestedGitHubAnswers(null)
+  expect(posts(tend)).toHaveLength(1)
+  await tend.tick()
+  await tend.tick()
+  expect(posts(tend)).toHaveLength(2)
+})
+
+test("a failed check does not overwrite an unrelated error on the row", async () => {
+  const { tend } = await interruptedPost()
+  tend.worker("sess-1", "running")
+  await tend.rebootRemembering(n, (memory) => ({ ...memory, actionError: "The rebase was pushed, but the PR was not marked ready.", bindings: { ...memory.bindings, review: { ...memory.bindings.review!, phase: "running" } } }))
+  await tend.tick()
+  expect(rowOf(tend)?.refusal).toBe("The rebase was pushed, but the PR was not marked ready.")
+})
+
+test("a failed-check note clears once the claim is resolved by another path", async () => {
+  const { tend } = await interruptedReview()
+  await tend.rebootRemembering(n, claimsAs({ sessionId: "someone-else" }))
+  await tend.tick()
+  expect(rowOf(tend)?.refusal).toContain("could not check")
+  await tend.rebootRemembering(n, (memory) => ({ ...memory, uncertainEffects: {} }) as typeof memory)
+  await tend.tick()
+  expect(rowOf(tend)?.refusal ?? null).toBeNull()
 })

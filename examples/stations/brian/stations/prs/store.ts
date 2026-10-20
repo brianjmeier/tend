@@ -8,7 +8,7 @@ import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, fol
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
-import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
+import { makeLaneStore, Resting, UNCERTAIN_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, isSelfReviewApprovedIn, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
@@ -753,7 +753,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const uncertainReview = (n: number) => {
     const claims = Object.entries(core.memoryOf(n).uncertainEffects).filter(([, effect]) => isUnresolvedEffect(effect))
     const only = claims.length === 1 ? claims[0]! : null
-    return only !== null && only[1].lane === "review" && only[1].status === "uncertain" ? { key: only[0], claim: only[1] } : null
+    return only !== null && only[1].lane === "review" && only[1].status === "uncertain" && !core.isOccupied(n) ? { key: only[0], claim: only[1] } : null
   }
 
   const verify = async (n: number, source: GitHubFacts): Promise<void> => {
@@ -765,11 +765,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (claim.kind === "manual") {
       const draft = memory.draft
       const drafted = core.draftedOf(n, "review", policyRouteOf(n, "review"))
-      if (draft === null || drafted.kind !== "drafted") throw new Error(`the Post no longer matches its drafted execution.`)
-      if (drafted.assignment.id !== claim.assignmentId) throw new Error(`the Post no longer matches its drafted assignment.`)
+      if (draft === null || drafted.kind !== "drafted") throw new Error("the Post no longer matches its drafted execution.")
+      if (drafted.assignment.id !== claim.assignmentId) throw new Error("the Post no longer matches its drafted assignment.")
       const effectId = manualEffectId(key)
       if (reviewOnGitHub(source, draft, effectId)) await core.settle(n, "review", effectId, postedReview(pr, routeOfLane("review"), draft), { kind: "verified", result: { kind: "landed", kept: null } })
-      else if (claim.created) throw new Error(`the Post opened its own assignment, so it cannot be freed.`)
       else await core.retract(n, "review", effectId)
       core.quicken()
       return
@@ -777,11 +776,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const session = memory.sessions.review
     const pending = session === undefined ? null : await io.reports.peek?.(session)
     if (session === undefined || pending?.id !== key || claim.sessionId !== session.id || claim.assignmentId === null || pending.report.kind !== "reviewed" || pending.report.assignmentId !== claim.assignmentId || reportRefusalOf(pr, "review", pending.report) !== null)
-      throw new Error(`the report does not match a public review assignment.`)
+      throw new Error("the report does not match a public review assignment.")
     const assignment = core.read().engine.assignments.find((entry) => entry.id === claim.assignmentId)
     const admission = admitReport(memory, core.read().engine, "review", session, reportIdentityOf(pending.report), pr.gh.head)
     if (assignment?.route !== policyRouteOf(n, "review") || assignment.generation !== generationOf(core.read().engine, assignment.route) || (admission.kind !== "accepted" && admission.kind !== "duplicate"))
-      throw new Error(`the report no longer has a current review assignment.`)
+      throw new Error("the report no longer has a current review assignment.")
     if (pending.report.land) {
       const landed = reviewOnGitHub(source, pending.report, reviewEffectOf(pending.report))
       await core.reconcileReport(n, "review", key, landed ? { kind: "settled", outcome: postedReviewOutcomeOf(pending.report, session) } : { kind: "retry-if-uncertain" })
@@ -796,27 +795,33 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const CHECK_FAILED = "Tend could not check whether this post reached GitHub: "
-  const noted = async (n: number, error: string | null): Promise<void> => {
+  const isCheckNote = (note: string | null | undefined): boolean => note !== null && note !== undefined && note.startsWith(CHECK_FAILED)
+  const noteCheckFailed = async (n: number, why: string): Promise<void> => {
     const current = core.memoryOf(n).actionError ?? null
-    const next = error === null && current !== null && current.startsWith(CHECK_FAILED) ? null : error ?? current
-    if (next !== current) await core.update(n, (memory) => ({ ...memory, actionError: next }))
+    const note = `${CHECK_FAILED}${why}`
+    if (current !== note && (current === null || current === UNCERTAIN_WORD || isCheckNote(current))) await core.update(n, (memory) => ({ ...memory, actionError: note }))
+  }
+  const clearStaleChecks = async (): Promise<void> => {
+    for (const [n, memory] of core.read().memories) {
+      if (isCheckNote(memory.actionError) && uncertainReview(n) === null) await core.update(n, (current) => (isCheckNote(current.actionError) ? { ...current, actionError: null } : current))
+    }
   }
 
   const verifyInterrupted = async () => {
     const owed = [...core.read().memories.keys()].filter((n) => uncertainReview(n) !== null)
-    if (owed.length === 0) return
-    const facts = await readAllPages()
-    for (const n of owed) {
-      const source = facts.find((entry) => entry.number === n)
-      if (source !== undefined) {
-        try {
-          await verify(n, source)
-          await noted(n, null)
-        } catch (error) {
-          if (uncertainReview(n) !== null) await noted(n, `${CHECK_FAILED}${messageOf(error)}`)
+    if (owed.length > 0) {
+      const facts = await readAllPages().catch(() => null)
+      for (const n of facts === null ? [] : owed) {
+        const source = facts?.find((entry) => entry.number === n)
+        if (source !== undefined) {
+          try { await verify(n, source) }
+          catch (error) {
+            if (uncertainReview(n) !== null) await noteCheckFailed(n, messageOf(error))
+          }
         }
       }
     }
+    await clearStaleChecks()
   }
 
   const answered = (n: number) => core.write(n, { ...core.memoryOf(n), question: null })

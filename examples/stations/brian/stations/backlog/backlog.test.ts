@@ -70,6 +70,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   let loseCommentReceipt = false
   let refuseCommentBeforeWrite = false
   let loseStatusReceipt = false
+  let refuseStatusBeforeWrite = false
   const unarchived = new Map<string, string>()
   const ledger: LedgerRecord[] = []
   const io: Io = {
@@ -110,6 +111,10 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
         return sourceComment.id
       },
       update: async (id, patch) => {
+        if (refuseStatusBeforeWrite) {
+          refuseStatusBeforeWrite = false
+          throw new Error("Linear did not move the ticket")
+        }
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch, project: patch.project === undefined ? candidate.project : patch.project === null ? null : { id: `project-${patch.project}`, name: patch.project } } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })
         if (loseStatusReceipt) {
@@ -217,6 +222,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     loseNextCommentReceipt: () => { loseCommentReceipt = true },
     refuseNextCommentBeforeWrite: () => { refuseCommentBeforeWrite = true },
     loseNextStatusReceipt: () => { loseStatusReceipt = true },
+    refuseNextStatusBeforeWrite: () => { refuseStatusBeforeWrite = true },
     tick: async (minutes = 2) => { now += minutes * MINUTE_MS; await store.tick() },
     persisted: () => file,
     cannotArchive: async (id: string, why: string | null) => {
@@ -1006,6 +1012,21 @@ describe("starting", () => {
     expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "inProgress" } }])
     expect(delegated(tend)).toHaveLength(1)
     expect(again.explain("THE-1").start).toMatchObject({ outstanding: [], satisfied: [{ id: "start:THE-1" }] })
+  })
+
+  test("the next pass frees a Start that never reached the source, and Start then moves the ticket and delegates once", async () => {
+    const tend = await standing([{ id: "THE-1", status: "prioritized" }])
+    tend.refuseNextStatusBeforeWrite()
+    await expect(tend.store.actions.start("THE-1")).rejects.toThrow("did not move")
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    await again.tick()
+    expect(updated(tend)).toEqual([])
+    await again.actions.start("THE-1")
+    await again.tick()
+    expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "inProgress" } }])
+    expect(delegated(tend)).toHaveLength(1)
   })
 
   test("Start on a Later ticket reaches In progress once across a restart: a second Start waits on the first, the next pass confirms it, and one builder is asked for", async () => {

@@ -492,6 +492,29 @@ describe("lane runtime commits and assignments", () => {
     expect(observedPhases).toEqual(["acknowledging", "acknowledging"])
   })
 
+  test("retry-if-uncertain refuses a report still settling and frees it once it is uncertain", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "uncertain")
+    const { gate, entered } = setup.delaySettle()
+    const reporting = store.tick()
+    await entered
+    setup.fail()
+    gate.resolve()
+    await expect(reporting).rejects.toThrow("disk refused")
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    expect(restarted.memoryOf("one").uncertainEffects.uncertain).toMatchObject({ status: "processing" })
+    await expect(restarted.reconcileReport("one", "fix", "uncertain", { kind: "retry-if-uncertain" })).rejects.toThrow("still settling")
+    expect(restarted.memoryOf("one").uncertainEffects.uncertain).toBeDefined()
+    await restarted.tick()
+    expect(restarted.memoryOf("one").uncertainEffects.uncertain).toMatchObject({ status: "uncertain" })
+    await restarted.reconcileReport("one", "fix", "uncertain", { kind: "retry-if-uncertain" })
+    expect(restarted.memoryOf("one").uncertainEffects.uncertain).toBeUndefined()
+    expect(restarted.memoryOf("one").actionError).toBeNull()
+  })
+
   test("reconcile on an ACK-only report performs acknowledgement without retrying settlement", async () => {
     const setup = fixture()
     const { store, assignment } = await start(setup)

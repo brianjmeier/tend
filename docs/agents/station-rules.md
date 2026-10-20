@@ -166,9 +166,13 @@ the `Effect` that ran from the stored claim and hand it to `core.settle` with
 `{ kind: "verified", result }` or `{ kind: "absent", why }`. `settle`
 recomputes the intent and refuses an effect that is not the one that ran, so a
 different effect on the same lane (Keep over an interrupted spec post) is
-refused before any credit. Example: `verifyOutcome` in
-`stations/backlog/store.ts` (`postSpec` re-derived from the claim's payload,
-`matchingSpecCommentOf` as the evidence); `reconcile` in
+refused before any credit. A person never presses for this: each pass checks
+every claim that is "uncertain" and not running, once the attempt is over. A
+match settles it; an absent write is freed with `core.retract` (or
+`reconcileReport` with `retry-if-uncertain`) so it happens once more; a
+mismatch leaves the claim and puts a plain note on the row. Example: `verify`
+in `stations/backlog/store.ts` (`postSpec` re-derived from the claim's payload,
+`matchingSpecCommentOf` as the evidence); `verify` in
 `stations/prs/store.ts` (`postedReview` with `reviewOnGitHub`).
 
 **9. A row that must lose to a later fact** (a worker that is running but

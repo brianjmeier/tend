@@ -272,6 +272,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let commentRefusal: string | null = null
   let headRefusal: string | null = null
   let postRefusalAfterEffect: string | null = null
+  let postHold: Promise<string | null> | null = null
   let nestedCursorFault: "missing" | "stalled" | "cyclic" | null = null
   let cyclicFirstCursor: string | null = null
   let duringNestedRead: (() => void) | null = null
@@ -474,6 +475,12 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       },
       post: async (number, review, at, verdict) => {
         happened.push({ kind: "posted", pr: number, head: at, event: verdict, body: review.summary })
+        if (postHold !== null) {
+          const held = postHold
+          postHold = null
+          const lost = await held
+          if (lost !== null) throw new Error(lost)
+        }
         if (postRefusalAfterEffect !== null) {
           const reason = postRefusalAfterEffect
           postRefusalAfterEffect = null
@@ -771,6 +778,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
     githubForgetsNotices: (number: number) => { said.delete(number) },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
+    githubHoldsNextPost: () => {
+      let release!: (lost: string | null) => void
+      postHold = new Promise<string | null>((resolve) => { release = resolve })
+      return release
+    },
     githubRefusesPostAfterEffectOnce: (reason: string) => { postRefusalAfterEffect = reason },
     githubRefusesAckOnce: (reason: string) => { acknowledgeRefusal = reason },
     acknowledgedReports: () => [...acknowledgedReports],

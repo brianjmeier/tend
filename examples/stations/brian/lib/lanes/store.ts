@@ -7,7 +7,7 @@ import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
 const CADENCE_MS = [60_000, 120_000, 120_000] as const
-const UNCERTAIN_WORD = "A post may have reached GitHub; Tend checks and finishes or retries it on its next pass."
+export const UNCERTAIN_WORD = "A post may have reached GitHub; Tend checks and finishes or retries it on its next pass."
 type Step = 0 | 1 | 2
 
 export class Resting extends Error { constructor(readonly until: number) { super("The source asked us to rest") } }
@@ -1007,5 +1007,5 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, reportOfSession, perform, effect, settle, retract, holdLanes, reconcileReport, actions }
+  return { io, read, load, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, reportOfSession, perform, effect, settle, retract, isOccupied: (key: K) => inFlight.has(key), holdLanes, reconcileReport, actions }
 }
