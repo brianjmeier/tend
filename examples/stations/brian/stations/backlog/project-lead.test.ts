@@ -27,9 +27,10 @@ const world = (peersOf: Record<string, readonly SessionPeer[] | "unread">, wereL
   const asked: SessionPeerRef[] = []
   const spawned: string[] = []
   const rested: string[] = []
+  const wore: string[] = []
   const remembered: { live: ReadonlySet<string> } = { live: new Set(wereLive) }
   return {
-    asked, spawned, rested, remembered, peersOf,
+    asked, spawned, rested, wore, remembered, peersOf,
     life: {
       peers: async (ref: SessionPeerRef) => {
         asked.push(ref)
@@ -39,6 +40,7 @@ const world = (peersOf: Record<string, readonly SessionPeer[] | "unread">, wereL
       },
       spawn: async (project: Project) => { spawned.push(project.id) },
       rest: async (id: string) => { rested.push(id) },
+      wear: async (id: string) => { wore.push(id) },
       lives: { read: async () => remembered.live, write: async (live: ReadonlySet<string>) => { remembered.live = live } },
     },
   }
@@ -77,6 +79,7 @@ test("a lead is spawned resting, wearing its project's ref and the lead's role, 
     refs: [
       { kind: "project", id: "p1", target: { station: "backlog", desk: "project:p1" } },
       { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } },
+      { kind: "leads", id: "lead" },
     ],
     resting: { keepAlive: false, skills: { [PROJECT_LEAD_SKILL]: projectLeadSkill(DEADLINES, "backlog") } },
   })
@@ -211,4 +214,23 @@ test("torn project lives are read from their backup, and with no readable backup
   expect(f.spawned).toEqual(["p1"])
   expect([...(await lives.read())]).toEqual(["p1"])
   expect(lines).toHaveLength(2)
+})
+
+test("the lead's brief says how to find the other leads, mail them and wait for talk-back, and keeps its reach to its own project", () => {
+  const brief = projectLeadSkill(DEADLINES, "backlog")
+  expect(brief).toContain("## Other leads")
+  expect(brief).toContain('`sessions.peers` `{kind: "leads", id: "lead"}`')
+  expect(brief).toContain("station's lead or a project's lead")
+  expect(brief).toContain("Ask the Workers, Pull Requests and Backlog leads for what their stations do")
+  expect(brief).toContain("Tend carries that reply back to it, so never mail it an answer")
+  expect(brief).toContain("Your own reach to sessions stays your project's.")
+  expect(brief).toContain("Never start a ticket, take one")
+})
+
+test("a lead standing without the shared leads ref, or still wearing the retired one, is moved onto it by the pass; one that wears it is left alone", async () => {
+  const f = world({ p1: [peer("w-builder")] }, ["p1"])
+  const bare = { id: "lead-old", alive: true, refs: [{ kind: "project", id: "p1" }, { kind: "project-lead", id: "p1" }], conversation: glance("idle") }
+  const retired = { id: "lead-retired", alive: true, refs: [...projectLeadRefsOf({ id: "p2" }, "backlog").slice(0, 2), { kind: "station-leads", id: "lead" }], conversation: glance("idle") }
+  await tendLeads(f.life, [DEADLINES, DIGEST], [bare, retired, lead("lead-p3", "p3", "idle")])
+  expect(f.wore).toEqual(["lead-old", "lead-retired"])
 })

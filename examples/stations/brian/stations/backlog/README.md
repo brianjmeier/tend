@@ -239,7 +239,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **project-lead.ts** — the project lead (spec §5, R13/R14/R16). One per
   project at most: a Backlog session wearing the project ref like any member
   and the role `{kind: "project-lead", id: <project id>, target: <the
-  project desk>}` beside it (`projectLeadRefsOf` in `lib/projects`). It is a
+  project desk>}` and the shared `leads` ref beside it (`projectLeadRefsOf` in
+  `lib/projects`), so station leads and other project leads find it. It is a
   peer: `sessions.peers` lists it, its mail is in the thread, and it reads
   peers' transcripts by the shared ref. The role keeps every stamp off it
   (`isLeadRef`), names it in the desk's lead slot, and leaves it out of the

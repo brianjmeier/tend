@@ -1,6 +1,7 @@
 import type { SessionPeer, SessionPeerRef, SessionRef } from "tend"
 
 import { lines } from "./briefs"
+import { isAmongLeads, LEADS_KIND } from "./lib/lead-ref"
 import { backlogSessionGrants } from "./conversation"
 import { isRecord, isStringArray } from "./lib/decode"
 import { restoringReader, saveDurableFile } from "./lib/durable-file"
@@ -40,6 +41,9 @@ export const projectLeadSkill = (project: Project, station: string): string => l
   "- `sessions.send` to a session on the project, by its callsign, with `delivery: \"steer\", when: \"now\"`, when what one session learned changes how another does its own ticket. Use `delivery: \"queue\"` only when the words cannot change work in flight. Say what changed and why it matters to that ticket.",
   "- A session that may be resting: send `when: \"running\"`, so you never wake it. Refused, it is not running: leave a ticket note on its ticket instead.",
   `- \`actions.${station}.ticketNote\` with \`{ticket, body}\` for a ticket no session works now: Backlog hands it to whoever holds the ticket when they next run, or leaves it on the ticket in Linear for whoever Brian later starts on it.`,
+  "",
+  "## Other leads",
+  `Other leads, each station's and each project's, are sessions you can mail. Find them with \`sessions.peers\` \`{kind: "${LEADS_KIND}", id: "lead"}\`: each answer's refs say whether it is a station's lead or a project's lead, and which; read it when you need one, never from memory. Ask the Workers, Pull Requests and Backlog leads for what their stations do: \`sessions.send\` with \`{id: <callsign>, body, delivery: "queue", when: "now", requestId}\`. When that lead next rests, Tend mails you its last message (tagged \`talk-back\`): wait for that mail instead of reading its transcript. When another lead mails you, answer in your reply and end your turn: Tend carries that reply back to it, so never mail it an answer. Your own reach to sessions stays your project's.`,
   "",
   "## What is never yours",
   "A project is not a mandate. It may run for several cycles, and Brian decides what is worked on, by Linear's priority and cycles and by what he starts. Being on a project never means getting through it.",
@@ -93,6 +97,7 @@ export type LeadLife = {
   readonly peers: (ref: SessionPeerRef) => Promise<readonly SessionPeer[]>
   readonly spawn: (project: Project) => Promise<void>
   readonly rest: (id: string) => Promise<void>
+  readonly wear: (id: string) => Promise<void>
   readonly lives: LeadLives
 }
 
@@ -188,6 +193,7 @@ const moved = async (life: LeadLife, act: LeadMove["act"]): Promise<void> => {
  *  rested, and a busy one once it stands idle. Nothing here prompts, mails
  *  or revives a session. */
 export const tendLeads = async (life: LeadLife, projects: readonly Project[], sessions: readonly LeadGlance[]): Promise<void> => {
+  for (const lead of sessions.filter((session) => projectLedBy(session.refs ?? []) !== null && !isAmongLeads(session.refs ?? []))) await life.wear(lead.id)
   const wereLive = await life.lives.read()
   const remembered = new Set<string>()
   for (const id of followed(projects, wereLive, sessions)) {

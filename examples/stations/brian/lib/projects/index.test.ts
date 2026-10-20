@@ -417,11 +417,12 @@ describe("projectDeskTarget", () => {
 });
 
 describe("the project lead's ref", () => {
-	test("is the project ref every member wears plus the role that marks it the lead, both opening the project's desk on the Backlog station given", () => {
+	test("is the project ref every member wears plus the role that marks it the lead and the shared leads ref, the first two opening the project's desk on the Backlog station given", () => {
 		const refs = projectLeadRefsOf({ id: "p-inbox" }, "backlog-2");
 		expect(refs).toEqual([
 			{ kind: "project", id: "p-inbox", target: { station: "backlog-2", desk: "project:p-inbox" } },
 			{ kind: "project-lead", id: "p-inbox", target: { station: "backlog-2", desk: "project:p-inbox" } },
+			{ kind: "leads", id: "lead" },
 		]);
 		expect(projectOfSession(refs)).toEqual(refs[0]!);
 		expect(projectLedBy(refs)).toBe("p-inbox");

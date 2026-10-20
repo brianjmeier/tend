@@ -3,7 +3,7 @@ import type { SessionPeerRef, SessionRef } from "tend";
 import { ticketFinder } from "../conversation-naming";
 import { groupBy } from "../group-by";
 import type { Items } from "../item-shapes";
-import { isLeadRef, PROJECT_LEAD_KIND } from "../lead-ref";
+import { isLeadRef, LEADS_KIND, leadRefOf, PROJECT_LEAD_KIND } from "../lead-ref";
 import { isSameRef } from "../same-ref";
 
 export type Project = { readonly id: string; readonly name: string };
@@ -135,12 +135,14 @@ export type ProjectLeadRef = {
 	readonly target: ProjectDeskTarget;
 };
 
+export type LeadsRef = ReturnType<typeof leadRefOf>;
+
 /** The refs a project's lead wears: the project ref every member wears,
- *  and the role that names it the project's lead, which keeps every stamp
- *  off it. */
-export const projectLeadRefsOf = (project: Pick<Project, "id">, backlog: string): [ProjectRef, ProjectLeadRef] => {
+ *  the role that names it the project's lead, which keeps every stamp off
+ *  it, and the ref every lead wears so leads find each other. */
+export const projectLeadRefsOf = (project: Pick<Project, "id">, backlog: string): [ProjectRef, ProjectLeadRef, LeadsRef] => {
 	const target = projectDeskTarget(project, backlog);
-	return [{ kind: PROJECT_REF_KIND, id: project.id, target }, { kind: PROJECT_LEAD_KIND, id: project.id, target }];
+	return [{ kind: PROJECT_REF_KIND, id: project.id, target }, { kind: PROJECT_LEAD_KIND, id: project.id, target }, leadRefOf(LEADS_KIND)];
 };
 
 export const projectLedBy = (refs: readonly SessionPeerRef[]): string | null => refs.find((ref) => ref.kind === PROJECT_LEAD_KIND)?.id ?? null;

@@ -1969,7 +1969,7 @@ test("an agent granted the project desk reads it only for a project it is on: an
   expect(await f.invoke("projectDesk", { project: "p0", tickets: "cached" })).toMatchObject({ kind: "known", peers: [{ id: "w-shipped" }] })
 })
 
-const LEAD_REFS = [DEADLINES, { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } }]
+const LEAD_REFS = [DEADLINES, { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } }, { kind: "leads", id: "lead" }]
 const restingWorker = (id: string, ticket: string): SessionPeer => ({ ...workerOn(id, ticket, "idle"), glance: { program: "pi", status: "exited", revision: 1, epoch: 1, pendingRequests: 0 } })
 const askLead = (f: Awaited<ReturnType<typeof fixture>>, words: string) => f.invoke("projectLead", { project: "p1", words }) as Promise<{ sessionId: string }>
 const leadOn = (f: Awaited<ReturnType<typeof fixture>>) => f.kit.conversations.filter((conversation) => conversation.refs?.some((ref) => ref.kind === "project-lead"))

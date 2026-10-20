@@ -31,6 +31,8 @@ import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { PROJECT_REF_KIND, projectIndexOf, projectLeadAmongPeers, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
 import { BY_TICKET_REF, stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp"
+import { amongLeads } from "./lib/among-leads"
+import { createLeadTalkBack } from "./lib/lead-talk-back"
 import { renameSession } from "./lib/session-identity"
 import { inTurnsPerOwner } from "./lib/turns-per-owner"
 import type { WorkerCard } from "./lib/worker-delegation"
@@ -374,6 +376,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   })
 
   const leadLives = leadLivesFile(join(dirname(settings.statePath), LEAD_LIVES_FILE), logLine)
+  const leadTalkBack = createLeadTalkBack({ root: dirname(settings.statePath), name: "project-lead-talk-back.json", now: () => new Date(now()).toISOString() })
+  const talkBackOfLeads = (tend: BacklogTend, sessions: StationProps["sessions"]) => leadTalkBack.pass(tend, sessions.flatMap((session) => {
+    const project = projectLedBy(session.refs ?? [])
+    return project === null ? [] : [{ slot: `project-lead-${project}`, station: stationId, name: session.displayName, session }]
+  }), sessions).then((failures) => { for (const failure of failures) logLine(`project lead talk-back could not mail: ${failure.message}`) })
   const inLeadTurn = inTurnsPerOwner()
   const spawnedLeads = new Map<string, string>()
   type StandingLead = { readonly id: string; readonly isAlive: boolean }
@@ -394,6 +401,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     peers: (ref) => peersOn(tend, ref),
     spawn: spawnLead(tend, sessions),
     rest: (id) => tend.sessions.rest(id),
+    wear: (id) => renameSession(tend.sessions, id, amongLeads),
     lives: leadLives,
   })
 
@@ -551,6 +559,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           const index = await publish(standing, ctx)
           await quietly(stampTickets(tend.sessions, ctx.sessions, index, stationId, BY_TICKET_REF).then(traceStamps))
           await quietly(tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), index.projects, ctx.sessions))
+          await quietly(talkBackOfLeads(tend as BacklogTend, ctx.sessions))
           const pass: RequestPass = { tend, ctx }
           const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
           await settleResolves(standing, pass, carried)

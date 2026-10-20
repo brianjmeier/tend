@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { agentCaller } from "tend/testing"
 
+import { LEADS_KIND } from "../lib/lead-ref"
+import { projectLeadRefsOf } from "../lib/projects"
+
 import type { Lead, Subject } from "../lib/lead"
 import { PR_FACTS, prsLead, prSubject } from "./prs/lead"
 import { WORKER_FACTS, workersLead, workerSubject } from "./workers/lead"
@@ -32,10 +35,19 @@ for (const configured of CONFIGURED) describe(`the ${configured.station} lead is
 
   test("it tells the lead how to find the other leads and mail them, and to wait for their talk-back", () => {
     expect(configured.lead.skill).toContain("## Talk to the other leads")
-    expect(configured.lead.skill).toContain('`sessions.peers` `{kind: "station-leads", id: "lead"}`')
+    expect(configured.lead.skill).toContain('`sessions.peers` `{kind: "leads", id: "lead"}`')
+    expect(configured.lead.skill).toContain("station's lead or a project's lead")
     expect(configured.lead.skill).toContain("which Worker has PR #3958?")
     expect(configured.lead.skill).toContain("When that lead next rests, Tend mails you its last message (tagged `talk-back`)")
     expect(configured.lead.skill).toContain("Tend carries that reply back to it, so never mail it an answer")
+  })
+
+  test("it talks to a project's lead first, mails only its own station's Workers itself, and asks another station's lead for that station's Workers", () => {
+    expect(configured.lead.skill).toContain("talk to that project lead first")
+    expect(configured.lead.skill).toContain("mail the project's Workers on your own station yourself only when it has no project lead or the lead cannot help")
+    expect(configured.lead.skill).toContain("For a Worker on another station, ask that station's lead")
+    expect(configured.lead.skill).not.toContain("mail the callsign it gives you")
+    expect(configured.lead.skill).not.toContain("refuses a project ref")
   })
 
   test("it waits by arming a watch on the facts its station publishes, never by polling, and holds the watch actions", () => {
@@ -51,5 +63,30 @@ for (const configured of CONFIGURED) describe(`the ${configured.station} lead is
     expect(seen).toEqual([{ kind: "user" }])
     await expect(press(tendHearing("look at the board"), {}, ctxOf(agentCaller("sess-lead")))).rejects.toThrow("Brian has not named")
     expect(seen).toHaveLength(1)
+  })
+})
+
+describe("the leads ref lists every lead", () => {
+  const board = [
+    { id: "workers-lead", refs: CONFIGURED[0]!.lead.refs() },
+    { id: "prs-lead", refs: CONFIGURED[1]!.lead.refs() },
+    { id: "project-lead", refs: projectLeadRefsOf({ id: "p1" }, "backlog") },
+    { id: "other-project-lead", refs: projectLeadRefsOf({ id: "p2" }, "backlog") },
+    { id: "worker", refs: [{ kind: "project", id: "p1" }] },
+  ]
+  const peersOn = (kind: string) => board.filter((session) => session.refs.some((ref) => ref.kind === kind && ref.id === "lead")).map((session) => ({ id: session.id, refs: session.refs }))
+
+  test("a project lead wears the shared ref, and its peers are the station leads and every project lead, never a Worker", () => {
+    expect(projectLeadRefsOf({ id: "p1" }, "backlog")).toContainEqual({ kind: LEADS_KIND, id: "lead" })
+    const peers = peersOn(LEADS_KIND)
+    expect(peers.map((peer) => peer.id)).toEqual(["workers-lead", "prs-lead", "project-lead", "other-project-lead"])
+    expect(peers[2]!.refs.map((ref) => ref.kind)).toContain("project-lead")
+    expect(peers[0]!.refs.map((ref) => ref.kind)).toContain("workers-lead")
+  })
+
+  test("a project lead's own project ref still reaches only its project's sessions, and a station lead wears no project ref", () => {
+    const projectPeers = (id: string) => board.filter((session) => session.refs.some((ref) => ref.kind === "project" && ref.id === id)).map((session) => session.id)
+    expect(projectPeers("p1")).toEqual(["project-lead", "worker"])
+    expect(CONFIGURED.flatMap((configured) => configured.lead.refs()).filter((ref) => ref.kind === "project")).toEqual([])
   })
 })

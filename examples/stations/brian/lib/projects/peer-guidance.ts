@@ -20,4 +20,4 @@ export const projectPeerGuidance = (backlog: string): string => [
 export const withProjectPeers = (brief: string, refs: readonly SessionPeerRef[], backlog: string): string =>
 	projectOfSession(refs) === null ? brief : `${brief}\n\n${projectPeerGuidance(backlog)}`;
 
-export const STATION_LEAD_ON_PROJECTS = "You are on no project. A row's project is where the page files it: the sessions on it and its project lead talk among themselves, and `sessions.peers` refuses a project ref you do not wear.";
+export const STATION_LEAD_ON_PROJECTS = "You are on no project. When a row is on a project that has a project lead, ask that lead first (find it with `sessions.peers` on the leads ref); mail the project's Workers on your own station yourself only when it has no lead or the lead cannot help.";

@@ -243,4 +243,6 @@ still different questions asked at different moments.
   talk-back never asks for another. Not the supervisor's rest notice, which
   goes to the session that delegated a background Worker. A station's lead
   hears it too from another lead it mailed (`lib/lead.ts` `passTalkBack`);
-  every lead wears the `station-leads` ref, which `sessions.peers` lists.
+  every lead, a station's or a project's, wears the `leads` ref, which
+  `sessions.peers` lists; a project lead is heard by a station lead, and the
+  reverse.
