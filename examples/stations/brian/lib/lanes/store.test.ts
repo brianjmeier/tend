@@ -1457,4 +1457,54 @@ describe("a tick judges each subject once, from the view its lane reads", () => 
     expect(store.memoryOf("one").bindings.fix?.assignmentId).toBe(assignment.id)
     expect(store.read().engine.assignments.find(({ id }) => id === assignment.id)?.status).not.toBe("abandoned")
   })
+
+  test("a let-go worker leaves the subject saying why", async () => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    const dead = { ...store.memoryOf("one").sessions.fix!, running: false }
+    setup.setRoster([dead])
+    await store.update("one", (memory) => ({ ...memory, sessions: { fix: dead } }))
+    setup.now(100 + 21 * 60_000)
+    await store.actions.setSwitch("working", "off")
+    await store.tick()
+    expect(store.memoryOf("one").actionError).toBe("one's fix worker died; its work was let go.")
+  })
+
+  test("a quit waiting to be settled is decided by its settlement, not released in the same pass", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    const quit = { ...store.memoryOf("one").sessions.fix!, running: false, lastActiveAt: -21 * 60_000, progress: JSON.stringify(["one", "head-a", ["A"]]), turnEnd: { kind: "ended" as const } }
+    setup.setRoster([quit])
+    await store.update("one", (memory) => ({ ...memory, sessions: { fix: { ...memory.sessions.fix!, progress: quit.progress, lastActiveAt: -21 * 60_000 } } }))
+    setup.now(101)
+    await store.actions.setSwitch("working", "off")
+    await store.tick()
+    expect(store.read().engine.assignments.find(({ id }) => id === assignment.id)?.status).toBe("assigned")
+    expect(store.memoryOf("one").actionError).toBeNull()
+  })
+
+  test("words sent to a dead bound worker count as its activity, so the pass does not let it go", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    const dead = { ...store.memoryOf("one").sessions.fix!, running: false }
+    setup.setRoster([dead])
+    await store.update("one", (memory) => ({ ...memory, sessions: { fix: dead } }))
+    setup.now(100 + 21 * 60_000)
+    await store.actions.say("one", "fix", { by: "user", text: "carry on" })
+    await store.actions.setSwitch("working", "off")
+    await store.tick()
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: assignment.id, phase: "running" })
+  })
+
+  test("a session that has moved to another lane is not let go for the lane it left", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    const dead = { ...store.memoryOf("one").sessions.fix!, running: false }
+    setup.setRoster([dead])
+    await store.update("one", (memory) => ({ ...memory, sessions: { cleanup: dead } }))
+    setup.now(100 + 21 * 60_000)
+    await store.actions.setSwitch("working", "off")
+    await store.tick()
+    expect(store.read().engine.assignments.find(({ id }) => id === assignment.id)?.status).toBe("assigned")
+  })
 })

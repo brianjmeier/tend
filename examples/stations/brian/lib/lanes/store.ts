@@ -835,27 +835,36 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     await Promise.all(batch.map((subject) => startOwed(subject, lane)))
   }
 
-  const isOrphan = (memory: Memory<D, L, C>, engine: Ledger, lane: L, session: Session) => {
-    if (!isAbandoned(session, io.now())) return false
+  const orphanStanding = (memory: Memory<D, L, C>, engine: Ledger, lane: L, session: Session) => {
     const binding = memory.bindings[lane]
-    const standing = binding === undefined ? undefined : currentAssignment(engine, binding.assignmentId)
-    return isOwned(lane) && !session.running && binding?.phase === "running" && binding.sessionId === session.id && standing?.status === "assigned" && unresolvedEffect(memory) === null
+    if (binding === undefined || !isOwned(lane) || !isAbandoned(session, io.now()) || binding.phase !== "running" || binding.sessionId !== session.id || unresolvedEffect(memory) !== null) return null
+    const standing = currentAssignment(engine, binding.assignmentId)
+    return standing?.status === "assigned" ? { binding, standing } : null
   }
   const releaseOrphans = async () => {
     for (const subject of state.subjects) {
       const key = source.keyOf(subject)
       for (const [lane, session] of sessionsOf(subject.memory)) {
-        const isReportWaiting = async () => io.reports.peek === undefined || await io.reports.peek(session) !== null
-        if (isOrphan(subject.memory, state.engine, lane, session) && !await isReportWaiting()) await exclusive(key, () => commit((current) => {
-          const memory = memoryIn(current, key)
-          const binding = memory.bindings[lane]
-          const standing = binding === undefined ? undefined : currentAssignment(current.engine, binding.assignmentId)
-          if (binding === undefined || standing === undefined || !isOrphan(memory, current.engine, lane, memory.sessions[lane] ?? session)) return { next: current, result: undefined }
-          const released = { ...memory, bindings: { ...memory.bindings, [lane]: { ...binding, phase: "completed" as const } }, reserved: without(memory.reserved, lane) }
-          return { next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, standing, "given-up") }, key, released), result: undefined }
-        }))
+        const isStopPending = stoppedNow.get(key)?.has(lane) ?? false
+        if (!isStopPending && orphanStanding(subject.memory, state.engine, lane, session) !== null) await exclusive(key, async () => {
+          const isReportWaiting = io.reports.peek === undefined || await io.reports.peek(session) !== null
+          if (isReportWaiting) return
+          await commit((current) => {
+            const memory = memoryIn(current, key)
+            const kept = memory.sessions[lane]
+            const orphan = kept === undefined ? null : orphanStanding(memory, current.engine, lane, kept)
+            if (orphan === null || (stoppedNow.get(key)?.has(lane) ?? false)) return { next: current, result: undefined }
+            const released = { ...memory, bindings: { ...memory.bindings, [lane]: { ...orphan.binding, phase: "completed" as const } }, reserved: without(memory.reserved, lane), actionError: `${source.label(key)}'s ${lane} worker died; its work was let go.` }
+            return { next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, orphan.standing, "closed") }, key, released), result: undefined }
+          })
+        })
       }
     }
+  }
+
+  const touched = (memory: Memory<D, L, C>, sessionId: string): Memory<D, L, C> => {
+    const now = io.now()
+    return { ...memory, sessions: Object.fromEntries(sessionsOf(memory).map(([lane, session]) => [lane, session.id === sessionId ? { ...session, lastActiveAt: now } : session])) as Memory<D, L, C>["sessions"] }
   }
 
   const pass = async () => {
@@ -936,7 +945,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
             }
           }
         }
-        const nextMemory = { ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null }
+        const nextMemory = touched({ ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null }, toWake.id)
         return { next: withSubjectMemory(current, key, nextMemory), result: { kind: "relay" as const, session: toWake } }
       }
       if ((isBusy(memory) && !isStopping(memory)) || memory.pending) return { next: current, result: { kind: "ignored" as const } }
@@ -997,7 +1006,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const subject = subjectIn(current, key)
       if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
       const toWake = doesOwnSessions(lane) ? sessionToWake(subject, laneName, handoff).session : null
-      if (toWake !== null) return { next: withSubjectMemory(current, key, { ...memory, refusal: null }), result: { kind: "relay" as const, session: toWake } }
+      if (toWake !== null) return { next: withSubjectMemory(current, key, touched({ ...memory, refusal: null }, toWake.id)), result: { kind: "relay" as const, session: toWake } }
       return { next: withSubjectMemory(current, key, { ...memory, instruction: said, refusal: null }), result: { kind: "held" as const } }
     })
     if (result.kind === "relay") await io.workers.relay(result.session, said)
@@ -1008,7 +1017,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (session === undefined) throw new Error(`${source.label(key)} has no ${laneName} worker to tell.`)
     await io.workers.send(session, words, ["brief"], `tell-${session.id}-${io.now()}`)
     const { reported: _, ...told } = session
-    await update(key, (memory) => memory.sessions[laneName]?.id === session.id ? { ...memory, sessions: { ...memory.sessions, [laneName]: told } } : memory)
+    await update(key, (memory) => memory.sessions[laneName]?.id === session.id ? { ...memory, sessions: { ...memory.sessions, [laneName]: { ...told, lastActiveAt: io.now() } } } : memory)
   }
 
   const tellContinuation = (key: K, lane: L, assignmentId: string, words: string, release: (memory: Memory<D, L, C>) => Memory<D, L, C>, deliver: (session: Session, words: string, assignment: Assignment, io: Io) => Promise<void>): Promise<void> => exclusive(key, async () => {
@@ -1036,7 +1045,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (asking === null) { await update(key, (memory) => presses.answer(memory, said)); return }
     await io.workers.relay(asking.session, said)
     const { reported: _, ...told } = asking.session
-    await update(key, (memory) => memory.sessions[asking.lane]?.id === asking.session.id ? { ...memory, question: null, sessions: { ...memory.sessions, [asking.lane]: told } } : memory)
+    await update(key, (memory) => memory.sessions[asking.lane]?.id === asking.session.id ? { ...memory, question: null, sessions: { ...memory.sessions, [asking.lane]: { ...told, lastActiveAt: io.now() } } } : memory)
   }
 
   const actions = {

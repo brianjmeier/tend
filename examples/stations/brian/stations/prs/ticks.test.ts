@@ -3542,8 +3542,8 @@ describe("a PR whose manual fix is bound", () => {
 		expect(started(tend)).toHaveLength(1);
 		tend.wait(25);
 		await tend.tick();
+		expect(row(tend, 3044).refusal).toBe("#3044's fix worker died; its work was let go.");
 		await tend.tick();
-		expect(tend.store().read().memories.get(3044)?.bindings.fix?.phase).not.toBe("running");
 		expect(started(tend).map((event) => event.pr)).toEqual([3044, 3044]);
 		expect(started(tend)[1]!.goal).not.toContain("Fix PR");
 	});
