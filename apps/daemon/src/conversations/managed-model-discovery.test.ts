@@ -67,6 +67,14 @@ test("Claude discovery sends one initialize control frame, closes stdin and reap
   } finally { rmSync(directory, { recursive: true, force: true }) }
 })
 
+test("Claude discovery reads past the status lines Claude Code prints around its model answer", async () => {
+  const status = JSON.stringify({ type: "system", subtype: "ui_invalidate", event: "ui.render" }) + "\n"
+  const script = `process.stdin.once("data", () => process.stdout.write(${JSON.stringify(status + claudeResponse([{ value: "exact", displayName: "Exact" }]) + status)})); process.stdin.on("end", () => process.exit(0));`
+  const rows = await discoverModelInventory(program("claude-initialize"), process.cwd(), new AbortController().signal,
+    { files: unusedFiles, spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options), timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals })
+  expect(rows).toEqual({ rows: [{ value: "exact", name: "Exact" }] })
+})
+
 test("Claude discovery refuses mismatched, extra, malformed and oversized frames without leaking their text", async () => {
   const badOutputs = [
     claudeResponse([{ value: "ok", displayName: "OK" }], "stranger"),

@@ -24,6 +24,7 @@ class DiscoveryCleanupFailure extends Error {
 }
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+const isClaudeStatus = (frame: unknown): boolean => record(frame)?.type === "system"
 const label = (value: unknown, max = 200): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
 
@@ -146,6 +147,13 @@ const discoverPreparedInventory = async (
       pending += decoder.decode(chunk.value, { stream: true })
     }
   }
+  const claudeAnswer = async (): Promise<unknown> => {
+    for (let count = 0; count < 128; count++) {
+      const frame = parsed(await readLine())
+      if (!isClaudeStatus(frame)) return frame
+    }
+    throw catalogUnavailable(`${name} sent 128 status lines without answering Tend's model request`)
+  }
   const exchange = (async () => {
       if (discovery.protocol === "pi-rpc") {
         const pi = piCatalogExchange()
@@ -172,17 +180,17 @@ const discoverPreparedInventory = async (
           if (signal.aborted) throw cancelledDiscovery(program)
           child.stdin.write(JSON.stringify(claudeCatalogRequest()) + "\n")
           await child.stdin.flush()
-          const inventory = claudeCatalogInventoryFromFrame(parsed(await readLine()))
+          const inventory = claudeCatalogInventoryFromFrame(await claudeAnswer())
           await child.stdin.end()
-          if (pending !== "") throw catalogUnavailable(`${name} wrote more after its model answer`)
           for (;;) {
             if (signal.aborted) throw cancelledDiscovery(program)
             const chunk = await reader.read()
             if (chunk.done) break
             bytes += chunk.value.byteLength
             if (bytes > MAX_BYTES) throw tooLarge()
-            if (chunk.value.byteLength > 0) throw catalogUnavailable(`${name} wrote more after its model answer`)
+            pending += decoder.decode(chunk.value, { stream: true })
           }
+          if (pending.split("\n").some(line => line.trim() !== "" && !isClaudeStatus(parsed(line)))) throw catalogUnavailable(`${name} wrote more after its model answer`)
           const status = await child.exited
           if (status !== 0) throw exitedAfterAnswering(status)
           if (signal.aborted) throw cancelledDiscovery(program)
