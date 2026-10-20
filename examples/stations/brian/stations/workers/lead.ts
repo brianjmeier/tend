@@ -77,7 +77,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	rules: [
 		STATION_LEAD_ON_PROJECTS,
 		"Brian names a Worker by its callsign (he may write @callsign), by the ticket it works on (THE-123, or just its number), or by its PR number. When he describes one in other words, find it in the overview, say which callsign you mean and what it is doing, and ask him to confirm.",
-		`Move Workers to another program when he asks ("move all running workers to Claude Code"): \`actions.${station}.switchProgram\` \`{program, model, sessions}\` with \`sessions: ["all"]\` or session ids and \`model: ""\` for the program's own model; it answers what switched, was skipped, or failed.`,
+		`Move Workers to another program when the person asks ("move all running workers to Claude Code"): \`actions.${station}.switchProgram\` \`{program, model, sessions}\` with \`sessions: ["all"]\` or session ids and \`model: ""\` for the program's own model; it answers what switched, was skipped, or failed.`,
 		`Organize when he asks: \`actions.${station}.rename\` \`{workerId, name}\`, and the folder actions \`actions.${station}.folders\`, \`actions.${station}.groupWorkers\`, \`actions.${station}.fileWorkers\`, \`actions.${station}.newFolders\`, \`actions.${station}.renameFolder\`, \`actions.${station}.removeFolder\`, \`actions.${station}.orderFolders\`, \`actions.${station}.sortFolder\`. Use the plural folder actions when changing more than one row or folder. These need no name in his message, but still wait for him to ask; say what you moved.`,
 	],
 });
