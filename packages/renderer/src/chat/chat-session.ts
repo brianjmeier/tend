@@ -1656,7 +1656,14 @@ export const createChatController = (
     },
     withdraw,
     steerQueued: async (message) => {
-      for (const taken of await withdraw(message)) await sendPrompt(taken.message, taken.recall, taken.attachments, "steer", false)
+      try {
+        await port.steer(sessionId, message)
+      } catch (error) {
+        noticeFailure(error, "the steer was refused")
+        throw error
+      }
+      outgoing.steered(message)
+      publishNow()
     },
     respond: async (requestId, answer) => {
       const askedEpoch = model.epoch

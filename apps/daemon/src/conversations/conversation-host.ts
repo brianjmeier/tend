@@ -1018,6 +1018,7 @@ export type ConversationHost = {
    *  carries the turn the daemon cut short; otherwise does nothing. */
   continueInterruptedTurn(id: string): Promise<void>
   withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
+  steer(id: string, message: string): Promise<void>
   respond(id: string, requestId: string, answer: ConversationAnswer): Promise<void>
   configure(
     id: string,
@@ -3209,6 +3210,31 @@ export const createConversationHost = (options: {
     ] }
   }
 
+  const steerHeld = (id: string, message: string): Promise<void> =>
+    withGate(id, async () => {
+      const entry = requireRunning(id)
+      const standing = held.get(id) ?? []
+      const at = standing.findIndex(prompt => prompt.message === message)
+      if (at === -1) speakably("That message is no longer waiting; it may have been sent already.")
+      if (!turnRuns(entry)) speakably("No turn is running; it goes as the next turn.")
+      if (!entry.transport.deliveries.includes("steer")) speakably("This program cannot take a message mid-turn; it goes when the turn ends.")
+      if (entry.state.busy !== null) speakably(`Wait for the program to finish ${entry.state.busy} before steering.`)
+      if (switching.has(id)) speakably("The conversation's program is being switched; wait for it to settle before steering.")
+      const prompt = standing[at]!
+      held.set(id, standing.filter(each => each !== prompt))
+      showHeld(entry)
+      try {
+        const outcome = await promptLive(entry, { message: prompt.message, ...(prompt.attachments === undefined ? {} : { attachments: prompt.attachments }), delivery: "steer", recall: prompt.recall }, prompt.doesCarry, prompt.from)
+        promptAnswerOf(outcome)
+      } catch (error) {
+        const waiting = held.get(id) ?? []
+        held.set(id, [...waiting.slice(0, at), prompt, ...waiting.slice(at)])
+        showHeld(entry)
+        throw error
+      }
+      prompt.told.spoken()
+    })
+
   const isSomebodyElses = ({ voice }: { readonly voice: Voice }): boolean => voice.kind !== "person"
 
   /** Who spoke the `occurrence`-th turn of these words the program holds. */
@@ -5068,6 +5094,7 @@ export const createConversationHost = (options: {
     abort: admitted(abort),
     continueInterruptedTurn: admittedStart(continueInterruptedTurn),
     withdraw: admitted(withdraw),
+    steer: admitted(steerHeld),
     respond: admitted(respond),
     configure: admittedStart(configure),
     agentInfo: admitted(agentInfo),

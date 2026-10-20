@@ -490,6 +490,13 @@ export type ConversationWithdrawAnswer = {
   readonly withdrawn: readonly ConversationWithdrawn[]
 }
 
+/** Which waiting message to speak into the running turn now: the one whose
+ *  words are `message` as the queue shows them. */
+export type ConversationSteerInput = {
+  id: string
+  message: string
+}
+
 /** The desk's closed answer to an ask, as the wire carries it: a choice
  *  naming one of the ask's own option values exactly, several `choices`
  *  where a select takes them, the person's own words, a whole `answers`
@@ -1305,6 +1312,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: take queued messages back before they are delivered — one,
      *  by its words, or all of them in the order they would have gone. */
     withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
+    /** Verb: speak a message that waits for the turn to end into the
+     *  running turn now, by its words. It keeps its author. Refused when no
+     *  turn runs, the program cannot take a message mid-turn, or the message
+     *  is no longer waiting. */
+    steer(input: ConversationSteerInput): Promise<void>
     /** Verb: answer a conversation's pending extension-UI dialog. Tend
      *  relays the answer; it never answers for the user. */
     respond(input: ConversationRespondInput): Promise<void>

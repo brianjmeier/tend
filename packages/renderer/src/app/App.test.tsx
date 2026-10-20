@@ -749,7 +749,7 @@ describe("a station's desk", () => {
     },
     fork: async () => ({ cancelled: false, text: "", id: "forked-session" }),
     abort: async () => {},
-    withdraw: async () => ({ withdrawn: [] }),
+    withdraw: async () => ({ withdrawn: [] }), steer: async () => {},
     respond: async () => {},
     configure: async () => {},
     programs: async () => ({ currentProgram: "", programs: [] }),

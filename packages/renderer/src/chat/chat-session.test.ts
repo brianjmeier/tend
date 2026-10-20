@@ -71,6 +71,7 @@ const world = (options?: {
   prompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<ConversationPromptAnswer | void>
   respond?: TendChatPort["respond"]
   withdraw?: TendChatPort["withdraw"]
+  steer?: TendChatPort["steer"]
   preparePrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<Parameters<TendChatPort["prompt"]>[1]>
 }) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
@@ -115,6 +116,10 @@ const world = (options?: {
     },
     abort: async () => {
       calls.push("abort")
+    },
+    steer: async (_id, message) => {
+      calls.push(`steer:${message}`)
+      await options?.steer?.(_id, message)
     },
     withdraw: async (_id, message) => {
       calls.push(`withdraw:${message ?? "all"}`)
@@ -2325,13 +2330,13 @@ describe("steering a queued message", () => {
     w.controller.stop()
   })
 
-  test("it is taken back by its words and sent again as a steer, with its typed words and files", async () => {
-    const w = world({ withdraw: async () => ({ withdrawn: [{ message: "later spoken", recall: "later typed", attachments: [file] }] }) })
+  test("it asks the daemon to steer it by its words, and takes nothing back", async () => {
+    const w = world({})
     w.emit(snapshotOf(1, [], 1, { status: "running", queue: [{ delivery: "queue", message: "later spoken" }] }))
     w.flush()
     await w.until(w.controller.steerQueued("later spoken"))
-    expect(w.calls).toContain("withdraw:later spoken")
-    expect(w.promptInputs.at(-1)).toMatchObject({ message: "later spoken", recall: "later typed", attachments: [file], delivery: "steer" })
+    expect(w.calls).toContain("steer:later spoken")
+    expect(w.calls).not.toContain("withdraw:later spoken")
     w.controller.stop()
   })
 

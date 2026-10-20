@@ -651,6 +651,21 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "sessions.steer",
+    kind: "verb",
+    description:
+      "Speak a waiting message into the running turn now instead of at its end: the one whose words are `message` as the queue shows them, whoever sent it. Refused when no turn is running, when the program cannot take a message mid-turn, or when the message is no longer waiting.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "message"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        message: nonEmptyStringToolSchema,
+      },
+    },
+  },
+  {
     name: "sessions.respond",
     kind: "verb",
     description: "Answer a conversation's pending dialog.",

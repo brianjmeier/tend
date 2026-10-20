@@ -620,6 +620,9 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
         decodeConversationWithdrawAnswer(await call("sessions.withdraw", { id: sessionId, message }), "sessions.withdraw", (detail) => {
           throw new Error(`The daemon answered sessions.withdraw with a malformed list: ${detail}.`)
         }),
+      steer: async (sessionId, message) => {
+        await call("sessions.steer", { id: sessionId, message })
+      },
       respond: async (sessionId, requestId, answer) => {
         await call("sessions.respond", { id: sessionId, requestId, answer })
       },

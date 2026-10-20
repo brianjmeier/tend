@@ -671,6 +671,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.fork",
       "sessions.abort",
       "sessions.withdraw",
+      "sessions.steer",
       "sessions.respond",
       "sessions.configure",
       "board.patch",

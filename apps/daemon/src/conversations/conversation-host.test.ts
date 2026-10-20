@@ -3603,6 +3603,38 @@ describe("the second program through the same host", () => {
     expect(row.said?.letters.map(letter => letter.content.kind === "words" ? letter.content.body : "")).toEqual(["mine first", "mail words", "station words", "mine last"])
   })
 
+  test("steering a held message speaks it into the running turn now, whoever sent it, and settles its delivery", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Steer now", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    const handed = await host.deliverMail(id, "mail to steer", "queue", "now")
+    await host.prompt(id, { delivery: "queue", recall: null, message: "mine to steer" }, PERSON)
+    await host.prompt(id, { delivery: "queue", recall: null, message: "stays held" }, PERSON)
+    expect(host.transcript(id)?.queue.map(row => row.delivery)).toEqual(["queue", "queue", "queue"])
+    await host.steer(id, "mail to steer")
+    await handed.spoken
+    await host.steer(id, "mine to steer")
+    await until(() => host.transcript(id)?.queue.some(row => row.delivery === "queue" && row.message === "stays held") ? true : undefined, "the remaining held row")
+    expect(host.transcript(id)?.queue.filter(row => row.delivery === "queue").map(row => row.message)).toEqual(["stays held"])
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await until(() => said(host, id).includes("You said: mine to steer") && said(host, id).includes("You said: stays held") && host.transcript(id)?.status === "idle" ? true : undefined, "every turn")
+  })
+
+  test("a steer of a message that is not waiting, or to a program that cannot take one mid-turn, is refused and leaves the hold alone", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Unsteerable held", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
+    const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
+    await host.prompt(id, { delivery: "queue", recall: null, message: "first held" }, PERSON)
+    await host.prompt(id, { delivery: "queue", recall: null, message: "second held" }, PERSON)
+    await expect(host.steer(id, "never held")).rejects.toThrow(/no longer waiting/)
+    await expect(host.steer(id, "second held")).rejects.toThrow(/cannot take a message mid-turn/)
+    expect(host.transcript(id)?.queue.map(row => row.message)).toEqual(["first held", "second held"])
+    await host.respond(id, ask.requestId, { kind: "cancelled" })
+    await until(() => host.transcript(id)?.status === "idle" && userTexts(host, id).length === 2 ? true : undefined, "the batch")
+    await expect(host.steer(id, "first held")).rejects.toThrow(/no longer waiting/)
+  })
+
   test("prompts held for a turn that never ends go when the conversation rests", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Rested", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })

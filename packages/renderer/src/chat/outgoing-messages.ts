@@ -32,7 +32,7 @@ export type OutgoingMessage = {
   readonly key: string
   readonly text: string
   readonly attachments: readonly TendUploadedFile[]
-  readonly asked: TendMessageDelivery
+  asked: TendMessageDelivery
   isQueued: boolean
   hasLeftQueue: boolean
   readonly recall: string | null
@@ -293,6 +293,11 @@ export class OutgoingMessages {
       const message = [...this.pending.values()].find(candidate => candidate.isQueued && this.matches(candidate, text))
       if (message !== undefined) this.pending.delete(message.key)
     }
+  }
+
+  steered(text: string): void {
+    const message = [...this.pending.values()].find(candidate => candidate.isQueued && this.matches(candidate, text))
+    if (message !== undefined) message.asked = "steer"
   }
 
   queue(): QueuedMessage[] {

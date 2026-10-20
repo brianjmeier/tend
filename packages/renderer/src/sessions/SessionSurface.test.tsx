@@ -161,6 +161,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
       spoken.aborts += 1
     },
     withdraw: async () => ({ withdrawn: [] }),
+    steer: async () => {},
     respond: async (_id, requestId, answer) => {
       if (answer.kind === "choice" && answer.value === "refuse me") throw new Error("the daemon said no")
       spoken.responses.push({ requestId, answer })
@@ -788,19 +789,18 @@ describe("the composer", () => {
     expect(field(idle.view).value).toBe("now")
   })
 
-  test("a queued message offers Steer; pressing it takes that message back and sends it as a steer", async () => {
-    const asked: (string | null)[] = []
-    const { view, spoken } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "queue", message: "later" }, { delivery: "queue", message: "after that" }] }, {
-      chat: { withdraw: async (_id, message) => { asked.push(message); return { withdrawn: [{ message: "later", recall: "later typed", attachments: [] }] } } },
+  test("a queued message offers Steer now; pressing it asks the daemon to steer that message", async () => {
+    const asked: string[] = []
+    const { view } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "queue", message: "later" }, { delivery: "queue", message: "after that" }] }, {
+      chat: { steer: async (_id, message) => { asked.push(message) } },
     })
     const steers = await waitFor(() => {
-      const found = view.getAllByRole("button", { name: "Steer with this message" })
+      const found = view.getAllByRole("button", { name: "Steer now" })
       expect(found).toHaveLength(2)
       return found
     })
     fireEvent.click(steers[0]!)
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "later", delivery: "steer", recall: "later typed" }]))
-    expect(asked).toEqual(["later"])
+    await waitFor(() => expect(asked).toEqual(["later"]))
   })
 
   describe("mail between sessions is Tend's, never the person's turn", () => {
@@ -894,12 +894,20 @@ describe("the composer", () => {
       expect(opened).toEqual(["s2"])
     })
 
-    test("mail waiting for the turn to end reads waiting, with no Queued caption and no Steer", async () => {
-      const { view } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "queue", message: framed, said: mail }] }, { also: [lead], onOpenSession: () => {} })
+    test("mail waiting for the turn to end reads waiting and offers Steer now, which steers its whole text", async () => {
+      const asked: string[] = []
+      const { view } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "queue", message: framed, said: mail }] }, { also: [lead], onOpenSession: () => {}, chat: { steer: async (_id, message) => { asked.push(message) } } })
       const row = await shown(view, '[data-turn="said"]')
       expect(row.textContent).toContain("waiting")
       expect(view.queryByText("Queued…")).toBeNull()
-      expect(view.queryByRole("button", { name: "Steer with this message" })).toBeNull()
+      fireEvent.click(view.getByRole("button", { name: "Steer now" }))
+      await waitFor(() => expect(asked).toEqual([framed]))
+    })
+
+    test("mail already steered into the program's own queue offers no Steer now", async () => {
+      const { view } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "steer", message: framed, said: mail }] }, { also: [lead], onOpenSession: () => {} })
+      await shown(view, '[data-turn="said"]')
+      expect(view.queryByRole("button", { name: "Steer now" })).toBeNull()
     })
 
     test("the renderer reads no framing of its own: words that only look like mail are the person's turn", async () => {

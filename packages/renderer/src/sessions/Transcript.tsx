@@ -81,7 +81,7 @@ function CommentPlace({ board, comment }: { readonly board: CommentBoard; readon
 /** One thing somebody other than the person said into this session, folded
  *  to who said it and its first line; waiting while its program has yet to
  *  hear it. Board comments fold to the board and how many there are. */
-function LetterRow({ letter, waiting }: { readonly letter: Letter; readonly waiting: boolean }) {
+function LetterRow({ letter, waiting, onSteer }: { readonly letter: Letter; readonly waiting: boolean; readonly onSteer: (() => void) | null }) {
   const revision = letter.mail?.revision ?? null
   const aimed = useContext(AimedMailContext)
   const [open, setOpen] = useState(false)
@@ -89,26 +89,27 @@ function LetterRow({ letter, waiting }: { readonly letter: Letter; readonly wait
   useEffect(() => {
     if (aimed !== null && aimed === revision) setOpen(true)
   }, [aimed, revision])
-  const row = <LetterTurn letter={letter} waiting={waiting} open={open} onToggle={toggle} />
+  const row = <LetterTurn letter={letter} waiting={waiting} open={open} onToggle={toggle} onSteer={onSteer} />
   return revision === null ? row : <div data-mail-revision={revision}>{row}</div>
 }
 
-function LetterTurn({ letter, waiting, open, onToggle: toggle }: { readonly letter: Letter; readonly waiting: boolean; readonly open: boolean; readonly onToggle: () => void }) {
+function LetterTurn({ letter, waiting, open, onToggle: toggle, onSteer }: { readonly letter: Letter; readonly waiting: boolean; readonly open: boolean; readonly onToggle: () => void; readonly onSteer: (() => void) | null }) {
   const word = waiting ? "waiting" : null
+  const action = onSteer === null ? null : <Press kind="ghost" size="sm" icon="send" label="Steer now" onClick={onSteer}>Steer now</Press>
   const provenance = provenanceOf(letter.mail)
   const stamp = provenance === null ? null : <p className="my-1 font-mono text-fact text-faint" data-said-provenance="">{provenance}</p>
   const content = letter.content
   switch (content.kind) {
     case "words":
       return (
-        <FoldedTurn icon="inbox" verb="Message from" party={<Party from={letter.from} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb="Message from" party={<Party from={letter.from} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle} action={action}>
           <Markdown text={content.body} />
           {stamp}
         </FoldedTurn>
       )
     case "board-comments":
       return (
-        <FoldedTurn icon="shapes" verb={`${counted(content.comments.length, "comment")} on`} party={<BoardName board={content.board} />} gist={gistOf(content.comments[0]?.body ?? "")} word={word} open={open} onToggle={toggle}>
+        <FoldedTurn icon="shapes" verb={`${counted(content.comments.length, "comment")} on`} party={<BoardName board={content.board} />} gist={gistOf(content.comments[0]?.body ?? "")} word={word} open={open} onToggle={toggle} action={action}>
           <ol className="my-1 flex list-none flex-col gap-2 p-0" data-said-comments="">
             {content.comments.map((comment) => (
               <li key={comment.id} className="flex min-w-0 flex-col gap-0.5">
@@ -122,7 +123,7 @@ function LetterTurn({ letter, waiting, open, onToggle: toggle }: { readonly lett
       )
     case "board-reply":
       return (
-        <FoldedTurn icon="shapes" verb="Reply on" party={<BoardName board={content.board} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
+        <FoldedTurn icon="shapes" verb="Reply on" party={<BoardName board={content.board} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle} action={action}>
           <CommentPlace board={content.board} comment={content.comment} />
           <p className="my-1 text-meta text-muted">{content.comment.body}</p>
           <Markdown text={content.body} />
@@ -142,7 +143,7 @@ function SaidLetter({ letter }: { readonly letter: Letter }) {
       </UserTurn>
     )
   }
-  return <LetterRow letter={letter} waiting={false} />
+  return <LetterRow letter={letter} waiting={false} onSteer={null} />
 }
 
 const TEND_CALL_PREFIXES = [/^mcp__tend__/, /^tend[/_.]/] as const
@@ -527,8 +528,10 @@ export function LiveTailRows({ live }: { readonly live: LiveTail }) {
 }
 
 export function QueuedRow({ queued, onRetry, onDelete, onSteer }: { readonly queued: QueuedMessage; readonly onSteer?: (text: string) => void } & DeliveryActions) {
-  if (queued.said !== undefined) return <>{queued.said.letters.map((letter, index) => <LetterRow key={index} letter={letter} waiting />)}</>
   const steers = onSteer !== undefined && queued.queued === "queue" && queued.delivery === undefined
+  if (queued.said !== undefined) {
+    return <>{queued.said.letters.map((letter, index) => <LetterRow key={index} letter={letter} waiting onSteer={steers && index === 0 ? () => onSteer(queued.text) : null} />)}</>
+  }
   return (
     <UserTurn queued={queued.queued} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)} {...(onDelete === undefined ? {} : { onDelete: () => onDelete(queued.key) })} {...(steers ? { onSteer: () => onSteer(queued.text) } : {})}>
       <UserWords turn={queued.turn} imageCount={0} />

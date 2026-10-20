@@ -72,6 +72,7 @@ import type {
   ConversationDraftInput,
   ConversationForkAnswer,
   ConversationForkInput,
+  ConversationSteerInput,
   ConversationWithdrawAnswer,
   ConversationWithdrawInput,
   ConversationProgramsAnswer,
@@ -368,6 +369,7 @@ export type UserSessionVerbs = {
   restart(id: string): Promise<void>
   abort(id: string): Promise<void>
   withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
+  steer(input: ConversationSteerInput): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
   configureStationDefaults(
@@ -497,6 +499,7 @@ export type ConversationCustody = {
   abort(id: string, by: TurnStopper): Promise<void>
   continueInterruptedTurn(id: string): Promise<void>
   withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
+  steer(id: string, message: string): Promise<void>
   respond(
     id: string,
     requestId: string,
@@ -1771,6 +1774,11 @@ export const createSessionHost = (options: {
       "a station takes back only its own sessions' queued messages",
     )
     return conversationsOr().withdraw(input.id, input.message)
+  }
+
+  const conversationSteer = async (input: ConversationSteerInput, withinStationId?: string): Promise<void> => {
+    requireOwnedConversation(input.id, withinStationId, "a station steers only its own sessions' waiting messages")
+    await conversationsOr().steer(input.id, input.message)
   }
 
 const decodeLeafAnswer = (value: unknown): ConversationQuestionAnswer => {
@@ -3762,6 +3770,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       restart: (id) => conversationRestart(id, stationId, lease),
       abort: (id) => conversationAbort(id, stationId),
       withdraw: (input) => conversationWithdraw(input, stationId),
+      steer: (input) => conversationSteer(input, stationId),
       respond: (input) => conversationRespond(input, stationId),
       configure: (input) => conversationConfigure(input, stationId, lease),
       transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, ownedConversationWithin(stationId))) as ConversationTranscriptReader,
@@ -3793,6 +3802,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       restart: (id) => conversationRestart(id),
       abort: (id) => conversationAbort(id),
       withdraw: (input) => conversationWithdraw(input),
+      steer: (input) => conversationSteer(input),
       respond: (input) => conversationRespond(input),
       configure: (input) => conversationConfigure(input),
       configureStationDefaults: (stationId, change) =>

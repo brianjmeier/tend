@@ -67,6 +67,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     restart: refuse,
     abort: refuse,
     withdraw: refuse,
+    steer: refuse,
     respond: refuse,
     configure: refuse,
     transcript: refuse,

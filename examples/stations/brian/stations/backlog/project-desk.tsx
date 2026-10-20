@@ -297,7 +297,7 @@ function ThreadLine({ row, now, open, onToggle, stage }: { readonly row: ThreadR
 	);
 	return (
 		<li data-message={row.id} data-place-session={row.place.session} data-place-revision={row.place.revision} className="min-w-0">
-			<FoldedTurn icon={row.delivery === "steer" ? "send" : "inbox"} verb={row.delivery === "steer" ? "Steer" : "Queued"} party={party} gist={row.gist} word={<time dateTime={row.at}>{ageOf(row.at, now)}</time>} open={open} onToggle={onToggle}>
+			<FoldedTurn icon={row.delivery === "steer" ? "send" : "inbox"} verb={row.delivery === "steer" ? "Steer" : "Queued"} party={party} gist={row.gist} word={<time dateTime={row.at}>{ageOf(row.at, now)}</time>} open={open} onToggle={onToggle} action={null}>
 				<MarkdownPreview text={row.body} padded={false} className="min-w-0 [overflow-wrap:anywhere]" />
 			</FoldedTurn>
 		</li>

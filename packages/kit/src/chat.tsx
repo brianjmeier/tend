@@ -130,6 +130,7 @@ export function FoldedTurn({
   word,
   open,
   onToggle,
+  action,
   children,
 }: {
   readonly icon: IconName
@@ -139,22 +140,26 @@ export function FoldedTurn({
   readonly word: ReactNode | null
   readonly open: boolean
   readonly onToggle: () => void
+  readonly action: ReactNode | null
   readonly children: ReactNode
 }) {
   return (
-    <div className="my-1 min-w-0" data-turn="said">
-      <Trace
-        kind="message"
-        label={verb}
-        heading={<FoldedHeading icon={icon} verb={verb} party={party} gist={gist} />}
-        {...(word === null ? {} : { word })}
-        open={open}
-        onToggle={onToggle}
-      >
-        <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-folded-body="">
-          {children}
-        </div>
-      </Trace>
+    <div className="my-1 flex min-w-0 items-start gap-1" data-turn="said">
+      <div className="min-w-0 flex-1">
+        <Trace
+          kind="message"
+          label={verb}
+          heading={<FoldedHeading icon={icon} verb={verb} party={party} gist={gist} />}
+          {...(word === null ? {} : { word })}
+          open={open}
+          onToggle={onToggle}
+        >
+          <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-folded-body="">
+            {children}
+          </div>
+        </Trace>
+      </div>
+      {action}
     </div>
   )
 }
@@ -281,7 +286,7 @@ function TurnCaption({
       return (
         <div className="mt-[3px] flex items-center gap-1 text-meta text-faint">
           <span data-queued-caption="">Queued…</span>
-          <Press kind="ghost" size="sm" icon="send" label="Steer with this message" onClick={onSteer}>Steer</Press>
+          <Press kind="ghost" size="sm" icon="send" label="Steer now" onClick={onSteer}>Steer now</Press>
         </div>
       )
   }

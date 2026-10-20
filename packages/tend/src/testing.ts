@@ -8,6 +8,7 @@ import type {
   ConversationForkAnswer,
   ConversationForkInput,
   ConversationPromptAnswer,
+  ConversationSteerInput,
   ConversationWithdrawAnswer,
   ConversationWithdrawInput,
   AgentProgram,
@@ -171,6 +172,9 @@ export type ConversationTestKit = {
     /** The daemon's withdraw: the fake lane delivers every prompt at once,
      *  so nothing is ever queued to take back. */
     withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
+    /** The daemon's steer: the fake lane delivers every prompt at once, so
+     *  no message waits to be steered. */
+    steer(input: ConversationSteerInput): Promise<void>
     respond(input: { id: string; requestId: string; answer: ConversationAnswer }): Promise<void>
     configure(input: { id: string } & TestConversationConfigure): Promise<void>
     /** The daemon's revive: `then` is recorded in `revives`;
@@ -388,6 +392,10 @@ export const conversationTestKit = (): ConversationTestKit => {
       withdraw: async ({ id }) => {
         get(id)
         return { withdrawn: [] }
+      },
+      steer: async ({ id }) => {
+        get(id)
+        throw new Error("That message is no longer waiting; it may have been sent already.")
       },
       respond: async ({ id, requestId, answer }) => {
         const lane = get(id)
