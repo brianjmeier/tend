@@ -3640,6 +3640,63 @@ describe("the second program through the same host", () => {
     await expect(lost.spoken).rejects.toThrow(/exited/)
   })
 
+  describe("a turn that ends on reasoning alone", () => {
+    const nudgeWords = "Your last turn ended with reasoning only"
+    const start = async () => {
+      const child = controlledPiChild("prompt")
+      child.release()
+      const { host } = await world({ spawnProcess: () => child.process as never })
+      const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Reasoner", program: fakeProgram })
+      const nudges = () => child.written.filter(frame => frame.type === "prompt" && String(frame.message ?? "").startsWith(nudgeWords)).length
+      const endTurn = async (content: unknown[], stopReason = "stop") => {
+        const reads = child.written.filter(frame => frame.type === "get_entries").length
+        child.speak({ type: "agent_start" })
+        child.speak({ type: "message_end", message: { role: "assistant", content, stopReason } })
+        child.speak({ type: "agent_settled" })
+        await until(() => child.written.filter(frame => frame.type === "get_entries").length > reads ? true : undefined, "the settle read")
+      }
+      return { host, id, nudges, endTurn, child }
+    }
+    const thinking = [{ type: "thinking", thinking: "hmm" }]
+
+    test("is nudged once as Tend, and not again while turns stay reasoning-only", async () => {
+      const { host, id, nudges, endTurn } = await start()
+      await endTurn(thinking)
+      await until(() => nudges() === 1 ? true : undefined, "the nudge")
+      await endTurn(thinking)
+      await new Promise(resolve => setTimeout(resolve, 50))
+      expect(nudges()).toBe(1)
+    })
+
+    test("a turn with text or a tool call resets it, so the next reasoning-only turn is nudged again", async () => {
+      const { id, host, nudges, endTurn } = await start()
+      await endTurn(thinking)
+      await until(() => nudges() === 1 ? true : undefined, "the first nudge")
+      await endTurn([{ type: "text", text: "done" }])
+      await endTurn(thinking)
+      await until(() => nudges() === 2 ? true : undefined, "the second nudge")
+      expect(host.transcript(id)).toBeDefined()
+    })
+
+    test("an aborted turn is never nudged", async () => {
+      const { nudges, endTurn } = await start()
+      await endTurn(thinking, "aborted")
+      await new Promise(resolve => setTimeout(resolve, 50))
+      expect(nudges()).toBe(0)
+    })
+
+    test("a turn that ends with a message held for its end is not nudged, because that message wakes it", async () => {
+      const { host, id, nudges, child } = await start()
+      child.speak({ type: "agent_start" })
+      await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
+      await host.prompt(id, { delivery: "queue", recall: null, message: "held words" }, PERSON)
+      child.speak({ type: "message_end", message: { role: "assistant", content: thinking, stopReason: "stop" } })
+      child.speak({ type: "agent_settled" })
+      await until(() => child.written.some(frame => frame.type === "prompt" && String(frame.message ?? "").includes("held words")) ? true : undefined, "the held words")
+      expect(nudges()).toBe(0)
+    })
+  })
+
   test("a steered mail the program reads is spoken", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Reads it", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })

@@ -1072,6 +1072,7 @@ type Running = {
   turnSequence: number
   activity: number
   isTurnOver: boolean
+  reasoning: { isLastReasoningOnly: boolean; wasTurnStopped: boolean; isNudged: boolean }
   programQueue: readonly ConversationQueued[]
   continuationStop?: { readonly turn: number; accepted: boolean; settled: boolean }
   nativeContinue: boolean
@@ -1088,6 +1089,14 @@ type Running = {
   lastPrompt?: HandoffPrompt
   diagnosticReportedAt?: number
 }
+
+const EMPTY_TURN_NUDGE = "Your last turn ended with reasoning only: no reply and no action. Continue where you left off."
+
+const isReasoningOnly = (item: ConversationItem): boolean =>
+  item.role === "agent" && item.parts.length > 0 && item.parts.every(part => part.kind === "thinking")
+
+const isReplyOrAction = (item: ConversationItem): boolean =>
+  item.role === "agent" && item.parts.some(part => part.kind === "text" && part.text !== "" || part.kind === "tool")
 
 const turnEndOf = (stop: ConversationStop, ended: TurnEnd): TurnEnd => stop.kind === "none" ? ended : { kind: "interrupted", by: stop.by }
 
@@ -1957,6 +1966,7 @@ export const createConversationHost = (options: {
     if (running.get(entry.sessionId) !== entry) return
     let coarse = false
     let settled = false
+    let nudgeEmptyTurn = false
     let exited: { code: number | null; reason?: string } | undefined
     for (const echoed of decoded.events) {
       const unwrapped = withoutEnvelope(entry, echoed)
@@ -1971,7 +1981,13 @@ export const createConversationHost = (options: {
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) invalidateTranscriptReads(entry)
       if (event.kind === "status") passTurnEdge(entry, event.status)
       if (event.kind === "status" && event.status !== "running") entry.stop = NO_STOP
+      if (event.kind === "item" && event.item.role === "agent") {
+        entry.reasoning.isLastReasoningOnly = isReasoningOnly(event.item)
+        if (isReplyOrAction(event.item)) entry.reasoning.isNudged = false
+      }
+      if (event.kind === "status" && event.status !== "running") entry.reasoning.wasTurnStopped = entry.stop.kind !== "none"
       if (event.kind === "settled") settled = true
+      if (event.kind === "settled" && isEmptyTurn(entry)) nudgeEmptyTurn = true
       if (event.kind === "settled") consumedAtSettle(entry)
       if (event.kind === "settled" || event.kind === "status") entry.isTurnOver = event.kind === "settled" || event.status !== "running"
       if (event.kind === "settled" || event.kind === "status") statusesHeard.set(entry, (statusesHeard.get(entry) ?? 0) + 1)
@@ -2002,6 +2018,10 @@ export const createConversationHost = (options: {
       writeSummaryReported(entry)
     } else if (now() - (entry.summaryWrittenAt ?? 0) >= SUMMARY_HEARTBEAT_MS) {
       writeSummaryReported(entry)
+    }
+    if (nudgeEmptyTurn) {
+      entry.reasoning.isNudged = true
+      report(entry.scope, () => speakInto(entry.sessionId, EMPTY_TURN_NUDGE, "queue", "now", BY_TEND).then(() => undefined), `[tend] the empty-turn nudge could not be sent to "${entry.sessionId}":`)
     }
     if (settled && markedRunning.has(entry)) {
       markedRunning.delete(entry)
@@ -2097,6 +2117,7 @@ export const createConversationHost = (options: {
       turnSequence: 0,
       activity: 0,
       isTurnOver: true,
+      reasoning: { isLastReasoningOnly: false, wasTurnStopped: false, isNudged: false },
       programQueue: [],
       nativeContinue: false,
       resume: input.resume,
@@ -3151,7 +3172,11 @@ export const createConversationHost = (options: {
     return standing[at]
   }
 
-  const consumedAtSettle =(entry: Running): void => {
+  const isEmptyTurn = (entry: Running): boolean =>
+    entry.reasoning.isLastReasoningOnly && !entry.reasoning.wasTurnStopped && !entry.reasoning.isNudged &&
+    entry.state.pendingRequests.length === 0 && (held.get(entry.sessionId)?.length ?? 0) === 0 && (steered.get(entry.sessionId)?.length ?? 0) === 0
+
+  const consumedAtSettle = (entry: Running): void => {
     const standing = steered.get(entry.sessionId) ?? []
     steered.delete(entry.sessionId)
     for (const prompt of standing) prompt.told.spoken()
