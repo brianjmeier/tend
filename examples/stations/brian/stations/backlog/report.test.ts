@@ -30,8 +30,17 @@ describe("a worker's report", () => {
     expect(() => reportOf({ kind: "question" } as never)).toThrow("spec, done, ready, nothing, failed, unclear")
   })
 
-  test("the schema the tool is served names the six kinds and every field a kind needs", () => {
-    expect([...reportInput.kind.enum]).toEqual(["spec", "done", "ready", "nothing", "failed", "unclear"])
-    expect(Object.keys(reportInput)).toEqual(["kind", "body", "land", "why", "summary", "pr", "branch", "reason", "questions"])
+  test("a review decodes to its verdict and findings, and changes need a finding", () => {
+    expect(reportOf({ kind: "reviewed", verdict: "approved", why: "a builder could start from it" })).toEqual({ kind: "reviewed", verdict: "approved", findings: [], why: "a builder could start from it" })
+    expect(reportOf({ kind: "reviewed", verdict: "changes", findings: [" no file is named ", ""], why: "the approach has no files" })).toEqual({ kind: "reviewed", verdict: "changes", findings: ["no file is named"], why: "the approach has no files" })
+    expect(() => reportOf({ kind: "reviewed", verdict: "changes", why: "x" })).toThrow("needs `findings`")
+    expect(() => reportOf({ kind: "reviewed", why: "x" })).toThrow("needs `verdict`")
+    expect(() => reportOf({ kind: "reviewed", verdict: "maybe", why: "x" })).toThrow("approved, changes")
+    expect(() => reportOf({ kind: "reviewed", verdict: "approved" })).toThrow("needs `why`")
+  })
+
+  test("the schema the tool is served names the seven kinds and every field a kind needs", () => {
+    expect([...reportInput.kind.enum]).toEqual(["spec", "done", "ready", "nothing", "failed", "unclear", "reviewed"])
+    expect(Object.keys(reportInput)).toEqual(["kind", "body", "land", "why", "summary", "pr", "branch", "reason", "questions", "verdict", "findings"])
   })
 })

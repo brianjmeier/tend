@@ -1,7 +1,7 @@
 
 import type { Io } from "./lanes"
 import { sessionsOf } from "./lib/lanes/memory"
-import { EMPTY_MEMORY, type Facts, type LaneName, type Memory, type Session, type Subject, type Write } from "./memory"
+import { EMPTY_MEMORY, proposalOf, type Facts, type LaneName, type Memory, type Session, type Subject, type Write } from "./memory"
 import { hasChangedSinceSpec, isMuted } from "./rules"
 import { PRIORITIES, STATUSES, type Draft, type Patch, type Priority, type Status, type Ticket } from "./sources/contract"
 import type { Store } from "./store"
@@ -39,7 +39,7 @@ const ticketRead = (ticket: Ticket, children: readonly string[]) => ({
 const rememberedRead = (subject: Facts) => ({
   specced: subject.isSpecced,
   changedSinceSpec: hasChangedSinceSpec(subject),
-  proposal: subject.memory.draft,
+  proposal: proposalOf(subject.memory.draft),
   waiting: subject.stacked ?? [],
   landing: subject.memory.landing,
   muted: isMuted(subject),

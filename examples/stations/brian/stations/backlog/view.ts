@@ -4,7 +4,7 @@ import { lanes } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { isWaitingForMemory } from "./lib/lanes/memory"
 import { pick } from "./lib/rules-engine/rules"
-import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Facts, type Landed, type LaneName, type Memory, type Proposal, type Session, type Subject, type WornRef } from "./memory"
+import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Facts, type Landed, type LaneName, type Memory, type Proposal, proposalOf, type Session, type Subject, type WornRef } from "./memory"
 import { PLATE_OF_STATUS } from "./page"
 import type { Ledger } from "./lib/rules-engine"
 import { evaluateWork, factsOf } from "./policy"
@@ -50,7 +50,11 @@ const isUnspecced = (f: Facts) => !f.isSpecced
 const gaveUpHeadline = (s: Subject): string => `Failed ${givenUpAt(s.memory, stampOf(s))[0]?.[1].count ?? 0} times`
 const NOTHING_STACKED: readonly Stacked[] = []
 const stackedOf = (s: Subject): readonly Stacked[] => s.stacked ?? NOTHING_STACKED
-const waitingOf = (s: Subject): Proposal[] => [...(s.memory.draft === null ? [] : [s.memory.draft]), ...stackedOf(s)]
+const draftOf = (s: Subject): Proposal[] => {
+  const draft = proposalOf(s.memory.draft)
+  return draft === null ? [] : [draft]
+}
+const waitingOf = (s: Subject): Proposal[] => [...draftOf(s), ...stackedOf(s)]
 const firstWaitingOf = (s: Subject): Proposal | null => waitingOf(s)[0] ?? null
 const hasDraft: Holds    = (s) => waitingOf(s).length > 0
 const isBlocked: Holds   = (s) => s.ticket.blockedBy.length > 0

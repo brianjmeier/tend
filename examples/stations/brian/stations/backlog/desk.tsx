@@ -15,7 +15,7 @@ import { dispatchOn, keepVerbOf, leadOf, runWithWords, startVerbOf, useHands, ve
 
 const NEEDS_BORDER = "border-amber";
 
-const PENDING_WORKER: Readonly<Record<LaneName, string>> = { spec: "spec worker", start: "builder", cleanup: "cleanup worker" };
+const PENDING_WORKER: Readonly<Record<LaneName, string>> = { spec: "spec worker", "spec-review": "spec reviewer", start: "builder", cleanup: "cleanup worker" };
 
 function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly row: DrawnRow; readonly controls: Controls; readonly dispatch: DeskProps["dispatch"]; readonly stage: Stage; readonly words: string; readonly onSent: () => void }) {
 	const state = row.state;

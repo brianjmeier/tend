@@ -8,6 +8,9 @@ export { currentSession, hasLandedAt, heldWordOf, isHeldAt, NO_URL, presses, rem
 
 export type Spec = { kind: "spec"; body: string; land: boolean; why: string }
 
+export type Verdict = "pending" | "changes" | "approved" | "out-of-rounds"
+export type SpecReview = { kind: "spec-review"; spec: Spec; round: number; verdict: Verdict; findings: readonly string[] }
+
 type Held = { why: string }
 
 export type Write =
@@ -17,6 +20,9 @@ export type Write =
 
 export type Proposal = (Spec | (Write & Held)) & { by?: LaneName }
 
+export type Kept = Proposal | SpecReview
+export const proposalOf = (held: Kept | null): Proposal | null => (held === null || held.kind === "spec-review" ? null : held)
+
 export type Report = (
   | Spec
   | { kind: "done"; summary: string; pr?: string; why: string }
@@ -24,11 +30,12 @@ export type Report = (
   | { kind: "nothing"; reason: string }
   | { kind: "failed"; reason: string }
   | { kind: "unclear"; questions: string[] }
+  | { kind: "reviewed"; verdict: "approved" | "changes"; findings: string[]; why: string }
 ) & { assignmentId?: string }
 
-export type LaneName = "spec" | "start" | "cleanup"
-export type Memory = LaneMemory<Proposal, LaneName>
-export type Outcome = LaneOutcome<Proposal, LaneName>
+export type LaneName = "spec" | "spec-review" | "start" | "cleanup"
+export type Memory = LaneMemory<Kept, LaneName>
+export type Outcome = LaneOutcome<Kept, LaneName>
 export const EMPTY_MEMORY: Memory = emptyMemory()
 
 export type Subject = { ticket: Ticket; memory: Memory; conversation?: string; stacked?: readonly Stacked[]; unarchived?: string; buildsOnceSpecced?: true; specStalled?: string }

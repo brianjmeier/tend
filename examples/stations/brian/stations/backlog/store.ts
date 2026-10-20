@@ -5,9 +5,10 @@ import { lanes, settle, type Io } from "./lanes"
 import { asSeenBy, doesOwnSessions, fresh, pressed, type Said } from "./lib/lanes/lane"
 import { isUnresolvedEffect, manualEffectId, sessionsOf } from "./lib/lanes/memory"
 import { makeLaneStore, UNCERTAIN_WORD, type Acting, type Effect, type Source } from "./lib/lanes/store"
-import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
+import { EMPTY_MEMORY, NO_URL, presses, proposalOf, STATE, SWITCHES, type Kept, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
 import { reportRefusalOf } from "./report"
+import { decisionOf, reviewOf } from "./loop"
 import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
 import { TicketNotFound, type Draft, type Patch, type Ticket } from "./sources/contract"
 import type { StackInput, Stacked } from "./stacks"
@@ -105,7 +106,7 @@ export const makeStore = (outer: Io) => {
     const withSessions = [...core.read().memories].filter(([, memory]) => sessionsOf(memory).length > 0).map(([id]) => id)
     return [...new Set([...io.builds.all().map((build) => build.ticket), ...io.owedSpecs.tickets(), ...withSessions])].filter((id) => !inFilter.has(id))
   }
-  const source: Source<Ticket, Subject, Proposal, LaneName, string> = {
+  const source: Source<Ticket, Subject, Kept, LaneName, string> = {
     read: async () => {
       const tickets = await io.tickets.list(io.filter())
       const outside = await Promise.all(heldOutside(tickets).map(readOutside))
@@ -120,7 +121,7 @@ export const makeStore = (outer: Io) => {
     label: (id) => id,
   }
 
-  const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({
+  const core = makeLaneStore<Ticket, Subject, Kept, LaneName, SwitchName, string, Report, Io>({
     io: stamped, source, lanes, switches: SWITCHES, state: STATE,
     ledger: { station: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }) },
     settle, handoff: fresh(), pace: { afterAct: "read" },
@@ -132,6 +133,7 @@ export const makeStore = (outer: Io) => {
         if (outcome.kind === "cleared" && assignment.route === routeOf(subject, "start")) return { kind: "reopen", routes: [routeOf(subject, "spec"), routeOf(subject, "start")], nextLane: "spec" }
         if (outcome.kind === "handled" && assignment.route === routeOf(subject, "start") && outcome.landing?.land === false) return { kind: "retain", phase: "ready" }
         if (outcome.kind === "handled" || (outcome.kind === "started" && assignment.route === routeOf(subject, "start"))) return { kind: "complete", scope: assignment.scope }
+        if (outcome.kind === "drafted" && assignment.route === routeOf(subject, "spec-review")) return { kind: "complete", scope: assignment.scope }
         if (outcome.kind === "drafted") return { kind: "retain", phase: "drafted" }
         if (outcome.kind === "failed" && assignment.route === routeOf(subject, "start") && subject.buildsOnceSpecced === true) return { kind: "redo" }
         return { kind: "none" }
@@ -207,8 +209,8 @@ export const makeStore = (outer: Io) => {
     if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
     const { switches, engine } = core.read()
     return {
-      spec: evaluateWork(asSeenBy<Subject, Proposal, LaneName>(subject, "spec", switches.speccing), "spec", engine, io.settings.me),
-      start: evaluateWork(asSeenBy<Subject, Proposal, LaneName>(subject, "start", switches.starting), "start", engine, io.settings.me),
+      spec: evaluateWork(asSeenBy<Subject, Kept, LaneName>(subject, "spec", switches.speccing), "spec", engine, io.settings.me),
+      start: evaluateWork(asSeenBy<Subject, Kept, LaneName>(subject, "start", switches.starting), "start", engine, io.settings.me),
     }
   }
 
@@ -280,6 +282,21 @@ export const makeStore = (outer: Io) => {
         core.quicken()
         return
       }
+      const review = reviewOf(memory)
+      const decision = claim.lane === "spec-review" && pending.report.kind === "reviewed" && review !== null ? decisionOf(review, pending.report) : null
+      if (decision !== null && decision.kind === "lands" && decision.kept.spec.land) {
+        const ticket = await io.tickets.read(id)
+        if (verifiable(id) === null) return
+        const effectId = `report:${id}:${claim.assignmentId}`
+        const comment = ticket.id === id && !ticket.isGone ? matchingSpecCommentOf(ticket, effectId) : null
+        if (comment === null || !comment.body.startsWith(`${decision.body}\n\n`)) await core.reconcileReport(id, "spec-review", key, { kind: "retry-if-uncertain" })
+        else {
+          const index = ticket.comments!.findIndex((entry) => entry.id === comment.id)
+          await core.reconcileReport(id, "spec-review", key, { kind: "settled", outcome: { kind: "handled", session: { ...session, running: false }, stamp: stampThrough(ticket, index + 1), sourceVersion: comment.id, by: "spec", kept: decision.kept, landing: { land: true, why: decision.kept.spec.why, heldFor: [] } } })
+        }
+        core.quicken()
+        return
+      }
       await core.reconcileReport(id, claim.lane, key, { kind: "retry-if-uncertain" })
       core.quicken()
       return
@@ -316,9 +333,10 @@ export const makeStore = (outer: Io) => {
   }
 
   const actions = {
-    spec:    (id: string, said: Said | null = null) => {
+    spec:    async (id: string, said: Said | null = null) => {
       const subject = core.subjectOf(id)
       if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
+      await core.update(id, (memory) => ({ ...memory, kept: null }))
       return core.actions.press(id, "spec", said, { undoes: true, reopen: {
         route: routeOf(subject, "spec"),
         relay: async (session, words, assignment, io) => {
@@ -362,7 +380,7 @@ export const makeStore = (outer: Io) => {
       return stacked
     },
     post:    async (id: string, which: string | null = null) => {
-      const draft = core.memoryOf(id).draft
+      const draft = proposalOf(core.memoryOf(id).draft)
       if (isLaneDraft(id, which)) {
         if (draft === null) throw new Error(`${id} has nothing to post`)
         await (APPLY[draft.kind] as (id: string, proposal: Proposal) => Promise<void>)(id, draft)
@@ -377,7 +395,7 @@ export const makeStore = (outer: Io) => {
       await tellProposer(id, stacked, `A person posted your ${stacked.kind} on ${id}; it is on ${io.tickets.name} now.`)
     },
     discard: async (id: string, which: string | null = null) => {
-      const draft = core.memoryOf(id).draft
+      const draft = proposalOf(core.memoryOf(id).draft)
       if (isLaneDraft(id, which)) {
         await core.actions.discard(id)
         if (draft !== null) await tellProposer(id, draft, `A person discarded your ${draft.kind} on ${id}.`)

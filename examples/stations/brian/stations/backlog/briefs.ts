@@ -2,6 +2,8 @@
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, personsWords } from "./lib/lanes/lane"
 import { projectPeerGuidance } from "./lib/projects/peer-guidance"
+import { earlierRoundWords, MAX_ROUNDS, needsChangesLine, reviseOrAsk } from "./lib/revision-loop"
+import { reviewOf, SPEC_REVIEW_NOUNS } from "./loop"
 import type { Subject } from "./memory"
 import type { Settings } from "./settings"
 
@@ -25,9 +27,25 @@ const HOLDING_A_WRITE = "The same judgment holds for every write you make on the
 
 const peersOf = (subject: Subject) => subject.ticket.project !== null && `\n${projectPeerGuidance("backlog")}\n`
 
+const REVISE_ASK = "ask the person with `actions.backlog.ask`, naming the finding, the change it would force and the choices, then end your turn; the answer reaches you as mail"
+
+const revisionOf = (subject: Subject) => {
+  const review = reviewOf(subject.memory)
+  if (review === null || review.verdict !== "changes") return false
+  return lines([
+    needsChangesLine(SPEC_REVIEW_NOUNS, subject.ticket.id),
+    ...review.findings.map((finding) => `- ${finding}`),
+    "The spec it judged, in case you start from here:",
+    review.spec.body,
+    "Address each finding in a revised spec and file it again; the next round reviews the new spec. If you disagree with a finding, say why in the spec.",
+    reviseOrAsk(REVISE_ASK),
+  ])
+}
+
 export const specBrief = (subject: Subject, settings: Settings) => lines([
   `Spec ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
   subject.ticket.body.length > 0 && `\n${subject.ticket.body}\n`,
+  revisionOf(subject),
   "Read the ticket, its comments (`actions.backlog.read`) and the code it names. Write the spec a builder can start from: what it is, where in the code it lives, the approach, the risks, what it duplicates or depends on.",
   "- `actions.backlog.search` for duplicates before you spec — a duplicate is usually Done; name it in the spec.",
   "- `actions.backlog.split` when it is more than one pull request: one sub-issue per PR, each with its own title and body.",
@@ -43,6 +61,23 @@ export const specBrief = (subject: Subject, settings: Settings) => lines([
   "- kind `failed` with `reason` when you could not finish.",
   othersWords(subject.memory.instruction) !== null && `\n${othersWords(subject.memory.instruction)}`,
 ])
+
+export const specReviewBrief = (subject: Subject) => {
+  const review = reviewOf(subject.memory)
+  if (review === null) throw new Error(`${subject.ticket.id} has no spec under review`)
+  return lines([
+    `Review the spec filed for ticket ${subject.ticket.id}: ${subject.ticket.title}. Round ${review.round} of ${MAX_ROUNDS}.`,
+    subject.ticket.body.length > 0 && `\n${subject.ticket.body}\n`,
+    "Read the ticket, its comments (`actions.backlog.read`) and the code it names. Ask what a builder would find unclear, wrong or missing in this spec, and check each claim it makes about the code against the code.",
+    review.round > 1 && earlierRoundWords("The last spec review asked for these changes; check each one is addressed in this spec:", review.findings, null),
+    "The spec:",
+    review.spec.body,
+    "You only judge the spec: never write code, never change the ticket, never rewrite the spec yourself. The Backlog hands what you find to the spec worker.",
+    FILE_THE_REPORT,
+    "- kind `reviewed` with `verdict` (`approved` when a builder could start from the spec as it stands, `changes` when it needs work), `findings` (one line each; at least one with `changes`) and `why`;",
+    "- kind `failed` with `reason` when you could not finish.",
+  ])
+}
 
 export const branchOf = (subject: Subject, settings: Settings) => `${settings.branch}/${subject.ticket.id.toLowerCase()}`
 

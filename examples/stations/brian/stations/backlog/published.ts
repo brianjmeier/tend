@@ -2,6 +2,7 @@
 import { quietly } from "./lib/errors"
 import { prsWorn } from "./lib/projects"
 import type { Built, Item, Items, ItemTicket, Readiness, Resolved, Specs, SpecState } from "./lib/published-items"
+import { isAwaitingReview, isRevisionDue } from "./loop"
 import type { Facts, Subject } from "./memory"
 import { isSpeccing } from "./rules"
 import type { Draft, Facets, Ticket, TicketSource } from "./sources/contract"
@@ -29,7 +30,7 @@ const projectItem = (listed: readonly Ticket[], repository: string) => (project:
 const isListed = (ticket: Ticket): boolean => !ticket.isGone
 
 const isBeingSpecced = (subject: Subject): boolean =>
-  subject.conversation !== undefined || isSpeccing(subject) || subject.memory.draft?.kind === "spec"
+  subject.conversation !== undefined || isSpeccing(subject) || subject.memory.draft?.kind === "spec" || isAwaitingReview(subject) || isRevisionDue(subject)
 
 const SPEC_STATES: readonly [SpecState, (facts: Facts) => boolean][] = [["specced", (facts) => facts.isSpecced], ["speccing", isBeingSpecced]]
 export const specStateOf = (subject: Facts): SpecState => SPEC_STATES.find(([, holds]) => holds(subject))?.[0] ?? "none"

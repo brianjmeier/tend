@@ -2,10 +2,12 @@
 import { startWorker, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import type { Execution } from "./lib/lanes/bridge"
 import type { Filed } from "./lib/lanes/store"
+import { quietly } from "./lib/errors"
 import type { Ask } from "./lib/asks"
-import { branchOf, buildBrief, specBrief } from "./briefs"
+import { branchOf, buildBrief, specBrief, specReviewBrief } from "./briefs"
 import { reportRefusalOf } from "./report"
-import type { LaneName, Outcome, Proposal, Report, Session, Subject, SwitchName, WornRef } from "./memory"
+import { decisionOf, isRevisionDue, isSimpleTicket, nextRoundOf, reviewOf } from "./loop"
+import { proposalOf, type Kept, type LaneName, type Outcome, type Proposal, type Report, Session, Spec, SpecReview, Subject, SwitchName, WornRef } from "./memory"
 import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowedOrBuilding, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
@@ -36,7 +38,7 @@ export type Io = LaneIo<Report> & {
   owedSpecs: OwedSpecs
 }
 
-export type Lane = LaneOf<Subject, Proposal, Io, SwitchName, LaneName>
+export type Lane = LaneOf<Subject, Kept, Io, SwitchName, LaneName>
 
 const refsOf = (subject: Subject, io: Io): WornRef[] => refsOnTicket(subject.ticket, io.station)
 
@@ -65,6 +67,27 @@ export const specLane: Lane = {
   work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: refsOf(subject, io) }),
 }
 
+const isSameRound = (subject: Subject, execution: Execution) => subject.memory.bindings["spec-review"]?.assignmentId === assignmentIdOf(execution)
+
+const withNewReviewer = async (subject: Subject, io: Io, execution: Execution): Promise<Subject> => {
+  const { "spec-review": previous, ...others } = subject.memory.sessions
+  if (previous === undefined || isSameRound(subject, execution)) return subject
+  await quietly(io.workers.retire(previous))
+  return { ...subject, memory: { ...subject.memory, sessions: others } }
+}
+
+export const specReviewLane: Lane = {
+  name: "spec-review",
+  switch: "speccing",
+  needsWorker: true,
+  rebrief: null,
+  rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowedOrBuilding],
+  work: async (subject, io, handoff, execution) => {
+    const reviewer = await withNewReviewer(subject, io, execution)
+    return startWorker(reviewer, "spec-review", io, { brief: specReviewBrief(reviewer), instruction: null, stamp: stampOf(reviewer), branch: branchOf(reviewer, io.settings), handoff, refs: refsOf(reviewer, io) })
+  },
+}
+
 export const startLane: Lane = {
   name: "start",
   switch: "starting",
@@ -82,13 +105,14 @@ const cleanupLane: Lane = {
   rebrief: null,
   rules: [isGone, hasSession],
   work: async (subject, io) => {
-    const spec = subject.memory.sessions.spec
-    if (spec !== undefined) await io.workers.retire(spec)
+    for (const session of [subject.memory.sessions.spec, subject.memory.sessions["spec-review"]]) {
+      if (session !== undefined) await io.workers.retire(session)
+    }
     return { kind: "retired", session: null }
   },
 }
 
-export const lanes: Lane[] = [specLane, startLane, cleanupLane]
+export const lanes: Lane[] = [specLane, specReviewLane, startLane, cleanupLane]
 
 const questionsText = (questions: string[]) => ["The builder sent the ticket back to Spec with questions:", ...questions.map((question) => `- ${question}`)].join("\n")
 
@@ -107,6 +131,29 @@ const prRefsOf = (report: Extract<Report, { kind: "done" }>): WornRef[] => {
   return ref === null ? [] : [ref]
 }
 
+const landed = async (subject: Subject, spec: Spec, body: string, session: Session, stamp: string, io: Io, effectId: string, review: SpecReview | null): Promise<Outcome> => {
+  const landing = { land: spec.land, why: spec.why, heldFor: [] }
+  if (!spec.land) return { kind: "drafted", session, stamp, draft: { ...spec, body, by: "spec" }, kept: review, landing }
+  const postedBody = specCommentOf(body, effectId, stamp)
+  const commentId = await io.tickets.comment(subject.ticket.id, postedBody)
+  return { kind: "handled", session, stamp: stampWithComment(subject, postedBody), sourceVersion: commentId, by: "spec", kept: review, landing }
+}
+
+const filedForReview = (subject: Subject, spec: Spec, session: Session, stamp: string): Outcome => {
+  const previous = reviewOf(subject.memory)
+  const findings = previous !== null && previous.verdict === "changes" ? previous.findings : []
+  const kept: SpecReview = { kind: "spec-review", spec: { kind: "spec", body: spec.body, land: spec.land, why: spec.why }, round: nextRoundOf(subject), verdict: "pending", findings }
+  return { kind: "handled", session, stamp, by: "spec-review", kept }
+}
+
+const reviewed = async (subject: Subject, report: Extract<Report, { kind: "reviewed" }>, session: Session, stamp: string, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
+  const review = reviewOf(subject.memory)
+  if (review === null || review.verdict !== "pending") return { kind: "question", session, question: { text: "A spec review was filed for a spec that Tend no longer holds.", options: [] }, draft: null }
+  const decision = decisionOf(review, report)
+  if (decision.kind === "changes") return { kind: "handled", session, stamp, by: "spec-review", kept: decision.kept }
+  return landed(subject, decision.kept.spec, decision.body, session, stamp, io, `report:${subject.ticket.id}:${assignmentIdOf(filed.execution)}`, decision.kept)
+}
+
 export const settle = async (subject: Subject, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
   const session = { ...filed.session, running: false }
   const refusal = reportRefusalOf(filed.lane, report)
@@ -115,20 +162,18 @@ export const settle = async (subject: Subject, report: Report, filed: Filed<Lane
   switch (report.kind) {
     case "done":    return { kind: "handled", session, stamp, by: "start", refs: prRefsOf(report), landing: { land: true, why: report.why, heldFor: [] } }
     case "ready":   return { kind: "handled", session, stamp, by: "start", landing: { land: false, why: report.why, heldFor: [] } }
-    case "nothing": return { kind: "handled", session, stamp, by: filed.lane }
+    case "nothing": return isRevisionDue(subject) ? { kind: "failed", session, stamp, why: "it filed nothing while a spec review's findings stood" } : { kind: "handled", session, stamp, by: filed.lane }
     case "failed":  return { kind: "failed", session, stamp }
     case "unclear": return { kind: "cleared", session, clears: "spec", instruction: { text: questionsText(report.questions), by: "station" } }
     case "spec": {
-      const standing = subject.memory.draft
+      const standing = proposalOf(subject.memory.draft)
       if (standing !== null) {
         await io.workers.send(session, proposalWaitsText(subject.ticket.id, standing), ["brief"], `proposal-waits-${session.id}-${session.startedAt}`)
         return { kind: "acted" }
       }
-      if (!report.land) return { kind: "drafted", session, stamp, draft: { ...report, by: filed.lane }, landing: { land: false, why: report.why, heldFor: [] } }
-      const effectId = `report:${subject.ticket.id}:${assignmentIdOf(filed.execution)}`
-      const postedBody = specCommentOf(report.body, effectId, stamp)
-      const commentId = await io.tickets.comment(subject.ticket.id, postedBody)
-      return { kind: "handled", session, stamp: stampWithComment(subject, postedBody), sourceVersion: commentId, by: "spec", landing: { land: true, why: report.why, heldFor: [] } }
+      if (isRevisionDue(subject) || !isSimpleTicket(subject)) return filedForReview(subject, report, session, stamp)
+      return landed(subject, report, report.body, session, stamp, io, `report:${subject.ticket.id}:${assignmentIdOf(filed.execution)}`, null)
     }
+    case "reviewed": return reviewed(subject, report, session, stamp, filed, io)
   }
 }
