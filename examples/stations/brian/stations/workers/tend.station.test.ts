@@ -142,7 +142,7 @@ test("a new folder keeps the profile's identity after a station reload", async (
 
 test("watchSlack refuses a link that is not a Slack message link, in plain words", async () => {
   const f = await fixture()
-  await expect(f.invoke("watchSlack", { name: "bad-link", link: "https://acme.slack.com/archives/C0123456789" }, agentCaller(f.isolated.id))).rejects.toThrow("Pass the message link")
+  await expect(f.invoke("watchSlack", { name: "bad-link", link: "not a link" }, agentCaller(f.isolated.id))).rejects.toThrow("Pass the link as Slack copies it")
 })
 
 test("a monitor's returned identity names the persisted monitor", async () => {

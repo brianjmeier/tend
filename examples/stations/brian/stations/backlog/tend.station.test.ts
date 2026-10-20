@@ -496,7 +496,7 @@ test("a session's Slack ask names the message link: the station records the pars
   const asked = (await f.invoke("ask", { to: { kind: "slack", link }, question: "Which export format?", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))) as { id: string; to: unknown }
   expect(asked.to).toEqual({ kind: "slack", channel: "C0123456789", thread: "1700000000.123456" })
   expect(f.happened).toEqual([{ kind: "commented", ticket: "THE-1", body: `Asked in Slack: ${link}` }])
-  await expect(f.invoke("ask", { to: { kind: "slack", link: "https://acme.slack.com/archives/C0123456789" }, question: "Which export format?", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))).rejects.toThrow("Pass the message link")
+  await expect(f.invoke("ask", { to: { kind: "slack", link: "https://acme.slack.com/archives/C0123456789" }, question: "Which export format?", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))).rejects.toThrow("not to a channel")
   expect(f.happened).toHaveLength(1)
 })
 

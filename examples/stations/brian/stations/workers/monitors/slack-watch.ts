@@ -39,8 +39,15 @@ export const slackWatchOf = (input: { channel: string; thread?: string; everyMin
 	return { channel: input.channel, ...(input.thread === undefined ? {} : { thread: input.thread }), everyMinutes, label };
 };
 
+const watchedBy = (found: { channel: string; thread: string | null }, input: { everyMinutes?: number; label?: string }) => ({
+	channel: found.channel,
+	...(found.thread === null ? {} : { thread: found.thread }),
+	...opt("everyMinutes", input.everyMinutes),
+	...opt("label", input.label),
+});
+
 export const slackWatchOfLink = (input: { link: string; everyMinutes?: number; label?: string }): SlackWatch =>
-	slackWatchOf({ ...slackThreadOf(input.link), ...opt("everyMinutes", input.everyMinutes), ...opt("label", input.label) });
+	slackWatchOf(watchedBy(slackThreadOf(input.link), input));
 
 // The check, as monitor source. `W` is the watch; everything else is the
 // monitor api. Between reads it repeats the last read as ok, so one change

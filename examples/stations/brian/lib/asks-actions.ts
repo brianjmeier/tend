@@ -180,7 +180,9 @@ const recipientOf = (input: AskInput["to"]): { to: Party; link: string | null } 
 		return { to: decodeParty({ kind: "ticket", id: input.id }, "recipient"), link: null };
 	}
 	if (input.link === undefined) throw new Error("Name the message you posted: {kind: \"slack\", link}.");
-	return { to: decodeParty({ kind: "slack", ...slackThreadOf(input.link) }, "recipient"), link: input.link };
+	const { channel, thread } = slackThreadOf(input.link);
+	if (thread === null) throw new Error("Pass the link to the message you posted, not to a channel: right-click the message and copy its link.");
+	return { to: decodeParty({ kind: "slack", channel, thread }, "recipient"), link: input.link };
 };
 const optionsOf = (kind: Ask["kind"], options: readonly string[] | undefined): readonly string[] => {
 	if (kind !== "select") return [];

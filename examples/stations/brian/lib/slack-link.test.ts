@@ -11,14 +11,17 @@ describe("slackThreadOf", () => {
 		expect(slackThreadOf("https://acme.slack.com/archives/C0123456789/p1700000099000001?thread_ts=1700000000.123456&cid=C0123456789")).toEqual({ channel: "C0123456789", thread: "1700000000.123456" });
 	});
 
+	test("a channel link names the channel alone: there is no thread", () => {
+		expect(slackThreadOf("https://acme.slack.com/archives/C0123456789")).toEqual({ channel: "C0123456789", thread: null });
+	});
+
 	test.each([
 		["not a link at all"],
-		["https://acme.slack.com/archives/C0123456789"],
 		["https://acme.slack.com/archives/lowercase/p1700000000123456"],
 		["https://acme.slack.com/archives/C0123456789/p17000000001234"],
 		["ftp://acme.slack.com/archives/C0123456789/p1700000000123456"],
 	])("%s is refused with the shape a link has", (link) => {
-		expect(() => slackThreadOf(link)).toThrow("Pass the message link as Slack copies it");
+		expect(() => slackThreadOf(link)).toThrow("Pass the link as Slack copies it");
 	});
 
 	test("a thread_ts that is not a timestamp is refused by name", () => {

@@ -152,7 +152,7 @@ export const addMonitorInput = {
 } as const;
 export const watchSlackInput = {
 	name: { type: "string", description: "The monitor's name: 1–40 lowercase letters, digits and hyphens, for what you are waiting on (beta-thread-reply), not for Slack." },
-	link: { type: "string", description: "The link to the Slack message you posted or are waiting under, as Slack copies it. The thread it belongs to, and the channel after it, are read." },
+	link: { type: "string", description: "The link to the Slack message you posted or are waiting under, as Slack copies it: its thread and the channel after it are read. A channel link alone watches the channel." },
 	everyMinutes: { type: "number", optional: true, description: "Minutes between Slack reads; default 15." },
 	label: { type: "string", optional: true, description: "What the summary calls the conversation, e.g. \"Beta question to Dana and Lee\"." },
 } as const;
