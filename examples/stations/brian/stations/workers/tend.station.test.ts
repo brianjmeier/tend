@@ -428,18 +428,25 @@ test("the Pantry switch carries the database verbs, published to every station's
   expect(createWorkersStation(work(), io()).actions).not.toHaveProperty("database")
 })
 
-test("a database request refuses an unspecified mode before reaching Pantry", async () => {
-  const base = work()
-  const f = await fixture({ ...base, providers: { ...base.providers, pantry: true } })
-  await f.roster.patch("iso", entry => ({ ...entry, workspace: { mode: "isolated", cwd: f.clone, repository: "monorepo", branch: "main" } }))
-  const requests = requestTestKit({ stations: ["workers", "pantry"] })
-  const boundary = requests.handle("workers")
-  f.tend.requests = { ...boundary, open: async input => {
-    await boundary.open(input)
-    throw new Error("A database request reached Pantry without a chosen mode.")
-  } }
-  await expect(f.invoke("database", {}, agentCaller(f.isolated.id))).rejects.toThrow("Choose shared or isolated")
-  expect(requests.props("pantry").requests).toEqual([])
+test("Workers chooses the lease mode: isolated when the checkout's changes touch migrations or seeds, shared otherwise, and the agent is never asked", async () => {
+  const modeFor = async (changed: string) => {
+    const base = work()
+    const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+    const git: ManagedCommandRunner = { run: async (argv) => ({ exitCode: 0, stdout: argv[3] === "diff" ? changed : "", stderr: "" }) }
+    const f = await fixture(profile, undefined, undefined, { commands: () => git })
+    await f.roster.patch("iso", entry => ({ ...entry, workspace: { mode: "isolated", cwd: f.clone, repository: "monorepo", branch: "main" } }))
+    const requests = requestTestKit({ stations: ["workers", "pantry"] })
+    const boundary = requests.handle("workers")
+    let arrived: () => void = () => {}
+    const asked = new Promise<void>((resolve) => { arrived = resolve })
+    f.tend.requests = { ...boundary, open: async input => { const opened = await boundary.open(input); if (input.kind === "lease") arrived(); return opened } }
+    void f.invoke("database", { needs: "db" }, agentCaller(f.isolated.id)).catch(() => undefined)
+    await asked
+    return requests.props("pantry").requests.filter((request) => request.kind === "lease").map((request) => (request.input as { mode: string }).mode)
+  }
+  expect(await modeFor("supabase/migrations/20261020_add_deadline.sql\n")).toEqual(["isolated"])
+  expect(await modeFor("supabase/seed.sql\n")).toEqual(["isolated"])
+  expect(await modeFor("apps/dashboard/page.tsx\n")).toEqual(["shared"])
 })
 
 const asksPantry = async (f: Awaited<ReturnType<typeof fixture>>, requests: RequestTestKit, sessionId: string, checkout: string): Promise<void> => {
@@ -447,7 +454,7 @@ const asksPantry = async (f: Awaited<ReturnType<typeof fixture>>, requests: Requ
   let arrived: () => void = () => {}
   const asked = new Promise<void>((resolve) => { arrived = resolve })
   f.tend.requests = { ...boundary, open: async (input) => { const opened = await boundary.open(input); if (input.kind === "lease") arrived(); return opened } }
-  const outcome = f.invoke("database", { mode: "isolated", needs: "auth" }, agentCaller(sessionId)).then(() => "returned", (error: Error) => error.message)
+  const outcome = f.invoke("database", { needs: "auth" }, agentCaller(sessionId)).then(() => "returned", (error: Error) => error.message)
   expect(await Promise.race([outcome, asked.then(() => "asked")])).toBe("asked")
   expect(requests.props("pantry").requests.filter((request) => request.kind === "lease")).toMatchObject([{ input: { source: join(checkout, "supabase"), mode: "isolated", needs: "auth" } }])
   await requests.handle("pantry").settle({ id: leaseRequestId("isolated", sessionId), refusal: "Pantry runs its 15 databases." })
@@ -473,7 +480,7 @@ test("a database asked for without saying what it needs is refused before Pantry
   const f = await fixture(profile)
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   f.tend.requests = requests.handle("workers")
-  await expect(f.invoke("database", { mode: "shared" }, agentCaller(f.shared.id))).rejects.toThrow("Choose what the database needs: db, auth or full.")
+  await expect(f.invoke("database", {}, agentCaller(f.shared.id))).rejects.toThrow("Choose what the database needs: db, auth or full.")
   expect(requests.props("pantry").requests).toEqual([])
 })
 
@@ -518,12 +525,12 @@ test("a Worker whose shared checkout cannot share its database is stood in its o
   let arrived: () => void = () => {}
   const asked = new Promise<void>((resolve) => { arrived = resolve })
   f.tend.requests = { ...boundary, open: async (input) => { const opened = await boundary.open(input); if (input.kind === "lease") arrived(); return opened } }
-  const outcome = f.invoke("database", { mode: "isolated", needs: "auth" }, agentCaller(f.unrostered.id))
+  const outcome = f.invoke("database", { needs: "auth" }, agentCaller(f.unrostered.id))
   await asked
   const stood = (await f.roster.entries()).find((candidate) => candidate.sessionId === f.unrostered.id)!
   expect(stood.workspace).toEqual({ mode: "isolated", cwd: "/clones/own", repository: "monorepo", branch: "feat/x" })
   expect(prepared).toEqual([{ slot: "nob", repository: "monorepo", branch: "feat/x", warmSpare: true }])
-  expect(requests.props("pantry").requests.filter((request) => request.kind === "lease")).toMatchObject([{ input: { source: "/clones/own/supabase", mode: "isolated" } }])
+  expect(requests.props("pantry").requests.filter((request) => request.kind === "lease")).toMatchObject([{ input: { source: "/clones/own/supabase", mode: "shared" } }])
   await f.stationIo.clock.whenPending((pending) => pending.length > 0)
   await f.stationIo.clock.advance(DATABASE_WAIT_MS + 2_000)
   const answer = (await outcome) as { text: string }
@@ -1781,6 +1788,15 @@ test("a Worker on a project that hands its PR to babysitting wears the PR after 
   await f.kit.sessions.rename(f.isolated.id, { expectedIdentityRevision: f.kit.get(f.isolated.id).identityRevision, displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }, NAMER] })
   expect(await f.invoke("to-prs", { pr: 212 }, agentCaller(f.isolated.id))).toMatchObject({ pr: 212, status: "accepted" })
   expect(f.kit.get(f.isolated.id).refs).toEqual([{ kind: "ticket", id: "THE-1" }, NAMER, { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "prs", desk: "212" } }])
+})
+
+test("a Worker that says done gives its database back without being asked", async () => {
+  const base = work()
+  const f = await fixture({ ...base, providers: { ...base.providers, pantry: true } })
+  const requests = requestTestKit({ stations: ["workers", "pantry"] })
+  f.tend.requests = requests.handle("workers")
+  await f.invoke("done", { summary: "Pushed." }, agentCaller(f.isolated.id))
+  expect(requests.props("pantry").requests.filter((request) => request.kind === PANTRY_RELEASE).map((request) => (request.input as { holder: string }).holder)).toEqual([f.isolated.id])
 })
 
 const revisionFrom = async (f: Awaited<ReturnType<typeof fixture>>) => {

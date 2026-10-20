@@ -242,12 +242,14 @@ describe("asking for a database", () => {
 	test("a call that waits too long answers that it is still waiting and keeps its place; the answer that comes later is mailed", async () => {
 		const s = await setup();
 		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "full");
-		expect(answer).toEqual({ state: "waiting", text: expect.stringContaining("Call database again to keep your place") });
+		expect(answer).toEqual({ state: "waiting", text: expect.stringContaining("you will get a message when your database is ready") });
+		expect(s.kit.props("pantry").requests).toHaveLength(1);
+		expect(await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "full")).toEqual({ state: "waiting", text: expect.stringContaining("Still waiting for Pantry") });
 		expect(s.kit.props("pantry").requests).toHaveLength(1);
 		const [lease] = s.kit.props("pantry").requests;
 		await s.kit.handle("pantry").settle({ id: lease!.id, result: { lease: "l-1", instance: "i1", mode: "shared", needs: "full", connect: CONNECT, configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } } });
 		await s.tick();
-		expect(s.mail).toEqual([{ id: "worker-a", body: expect.stringContaining("your database is ready"), delivery: "queue", when: "now", requestId: expect.stringMatching(/^pantry-/) }]);
+		expect(s.mail).toEqual([{ id: "worker-a", body: expect.stringMatching(/your database is ready\. Database ready \(shared, full\): \.env now points at /), delivery: "queue", when: "now", requestId: expect.stringMatching(/^pantry-/) }]);
 		expect(s.kit.props("workers").asked.filter((request) => request.kind === "lease")).toEqual([]);
 	});
 

@@ -39,6 +39,8 @@ import { createRevising, decodeProgresses, decodeRevision, REVISE, REVISE_UNMOVE
 import { join } from "node:path";
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file";
 import { messageOf } from "./lib/errors";
+import { runChecked } from "./lib/managed-command";
+import { managedDefaultBranch } from "./lib/managed-repositories";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
@@ -170,10 +172,7 @@ const tunnelActions = (profile: WorkflowProfile): Record<string, ActionSection<W
 			}
 		: {};
 
-const modeOf = (mode: unknown): LeaseMode => {
-	if (mode !== "shared" && mode !== "isolated") throw new Error("Choose shared or isolated for the database request.");
-	return mode;
-};
+const SCHEMA_PATHS = ["supabase/migrations/", "supabase/seed"];
 
 const needOf = (needs: unknown): Need => {
 	if (!isNeed(needs)) throw new Error("Choose what the database needs: db, auth or full.");
@@ -367,6 +366,16 @@ export const createWorkersStation = (
 		const repository = await repositoryOfCheckout(profile.execution.workspaceStorage, profile.repositories.catalog, holder.cwd);
 		return repository === undefined ? holder : { ...holder, repository };
 	};
+	const leaseModeOf = async (tend: Tend<WorkerRegion, WorkerCard>, sessionId: string): Promise<LeaseMode> => {
+		const holder = await holderOf(sessionId);
+		if (holder === null || holder.repository === undefined || !isManagedRepository(holder.repository, profile.repositories.catalog)) return "shared";
+		const runner = seams.commands?.(tend) ?? profile.execution.commands(tend);
+		const base = `origin/${managedDefaultBranch(holder.repository, profile.repositories.catalog)}`;
+		const changed = await runChecked(runner, ["git", "-C", holder.cwd, "diff", "--name-only", base]).catch(() => null);
+		const added = await runChecked(runner, ["git", "-C", holder.cwd, "ls-files", "--others", "--exclude-standard"]).catch(() => null);
+		if (changed === null || added === null) return "isolated";
+		return `${changed}\n${added}`.split("\n").some((path) => SCHEMA_PATHS.some((prefix) => path.startsWith(prefix))) ? "isolated" : "shared";
+	};
 	const databases = createDatabases({
 		adapters: DATABASE_ADAPTERS,
 		waitMs: DATABASE_WAIT_MS,
@@ -396,14 +405,14 @@ export const createWorkersStation = (
 		profile.providers.pantry
 			? {
 					database: {
-					description: "Request a local database from Pantry for your checkout. Choose mode explicitly: shared for routine app and test work on the exact schema; isolated for migrations, resets, truncation or bulk data. Choose needs explicitly: db for migrations, codegen and SQL-only tests; auth for integration tests and db:seed; full for the dashboard dev server and e2e. Pantry points your clone's gitignored .env at the database and returns its URLs. Call before app/tests/migrations, again after changing a migration, and releaseDatabase when finished. A waiting answer tells you to call again to keep your place; Pantry sends a message when it is ready. Never run supabase start, stop, status or db reset yourself.",
+					description: "Request a local database from Pantry for your checkout. Choose needs explicitly: db for migrations, codegen and SQL-only tests; auth for integration tests and db:seed; full for the dashboard dev server and e2e. Pantry points your clone's gitignored .env at the database and returns its URLs. Call once before app/tests/migrations, and again after changing a migration. While Pantry is still working the answer says so; Workers keeps your place and sends you a message when the database is ready. Never run supabase start, stop, status or db reset yourself.",
 						access: "all" as const,
 						input: databaseInput,
-						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { mode: LeaseMode; needs: Need }, ctx: ActionProps) => {
+						run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { needs: Need }, ctx: ActionProps) => {
 							const sessionId = agentSessionOf(ctx.caller, "A database is asked for by the Worker that needs it.");
 							const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
 							const name = session === undefined ? sessionId : session.displayName.trim() === "" ? session.callsign : session.displayName;
-							return databases.ask(tend, sessionId, name, modeOf(input.mode), needOf(input.needs));
+							return databases.ask(tend, sessionId, name, await leaseModeOf(tend, sessionId), needOf(input.needs));
 						},
 					},
 					releaseDatabase: {
@@ -709,6 +718,7 @@ export const createWorkersStation = (
 				run: async (tend, input: InferActionInput<typeof doneInput>, ctx) => {
 					if (profile.providers.pantry && ctx.caller.kind === "agent") await refuseDatabaseDrift(profile.execution.commands(tend), await holderOf(ctx.caller.sessionId), DATABASE_ADAPTERS);
 					const said = await workerController.done(ctx, input, originOf(ctx.caller));
+					if (profile.providers.pantry && ctx.caller.kind === "agent") await quietly(databases.release(tend.requests, ctx.caller.sessionId));
 					if (ctx.caller.kind === "agent") await handBranchPrToPrs(tend, ctx, ctx.caller.sessionId);
 					return said;
 				},

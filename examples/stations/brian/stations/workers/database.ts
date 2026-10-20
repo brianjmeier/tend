@@ -34,17 +34,21 @@ type Requests = Pick<Tend["requests"], "open" | "list" | "forget" | "settle">;
 type Mail = { send(input: { id: string; body: string; delivery: "queue"; when: "now"; requestId: string }): Promise<unknown> };
 
 export const databaseInput = {
-	mode: {
-		type: "string",
-		enum: ["shared", "isolated"],
-		description: "shared: the one database every Worker on your exact schema uses. isolated: one nobody else touches, gone when you release it — for migrations, resets, truncation or bulk data.",
-	},
 	needs: {
 		type: "string",
 		enum: ["db", "auth", "full"],
 		description: "db: Postgres only — migrations, db:codegen, Supabase security checks and SQL-only tests. auth: db plus kong, gotrue, PostgREST and Mailpit — integration tests (packages/db, dashboard, pred-eng) and db:seed. full: auth plus realtime — the dashboard dev server and Playwright e2e. Storage never runs.",
 	},
 } as const;
+
+const STILL_WAITING = "Still waiting for Pantry; you will get a message when your database is ready.";
+
+const pointedAt = (leased: ReturnType<typeof leasedOf>): string => {
+	const api = apiOf(leased.connect);
+	return `${leased.connect.dbUrl}${api === null ? "" : ` (API ${api})`}`;
+};
+const readyLine = (leased: ReturnType<typeof leasedOf>): string =>
+	`Database ready (${leased.mode}, ${leased.connect.needs}): ${leased.configured.file} now points at ${pointedAt(leased)}.`;
 
 export type DatabaseAnswer =
 	| { state: "ready"; lease: string; mode: LeaseMode; needs: Need; connect: DatabaseConnect; configured: Configured; text: string }
@@ -148,6 +152,8 @@ export const createDatabases = (deps: {
 		const holder = await deps.holderOf(sessionId);
 		if (holder === null) throw new Error("Only a Worker standing in a checkout here asks for a database.");
 		adapterOf(holder);
+		const standingAsk = (await requests.list({ id: leaseRequestId(mode, sessionId) })).requests[0];
+		if (standingAsk?.outcome.state === "pending") return { state: "waiting", text: STILL_WAITING };
 		const clone = await canonicalClone(holder.cwd);
 		const record = await deps.writes.of(clone);
 		const others = await standingOthers(record, clone, sessionId);
@@ -166,8 +172,7 @@ export const createDatabases = (deps: {
 		const id = leaseRequestId(mode, sessionId);
 		active.add(id);
 		try {
-			const [standing] = (await requests.list({ id })).requests;
-			if (standing !== undefined && standing.outcome.state !== "pending") await requests.forget({ id });
+			if (standingAsk !== undefined) await requests.forget({ id });
 			await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source: join(served.cwd, "supabase"), mode, needs: sharedNeeds ?? needs, holder: { station: served.station, sessionId, name } } });
 			const deadline = now() + waitMs;
 			for (;;) {
@@ -180,15 +185,13 @@ export const createDatabases = (deps: {
 				if (request.outcome.state === "settled") {
 					await requests.forget({ id });
 					const leased = leasedOf(request.outcome.result);
-					const api = apiOf(leased.connect);
-					const at = `${leased.connect.dbUrl}${api === null ? "" : ` (API ${api})`}`;
 					const text = sharing
-						? `Database ready (shared, ${leased.connect.needs}): ${leased.configured.file} already points at ${at} — the database every Worker standing in this checkout uses.`
-						: `${note === undefined ? "" : `${note} `}Database ready (${leased.mode}, ${leased.connect.needs}): ${leased.configured.file} now points at ${at}.`;
+						? `Database ready (shared, ${leased.connect.needs}): ${leased.configured.file} already points at ${pointedAt(leased)} — the database every Worker standing in this checkout uses.`
+						: `${note === undefined ? "" : `${note} `}${readyLine(leased)}`;
 					return { state: "ready", ...leased, text };
 				}
 				if (now() >= deadline) {
-					const waiting = `Pantry has not answered in ${Math.round(waitMs / 60_000)} minutes: your database is still starting or waiting for room. Call database again to keep your place; if it comes first, you get a message.`;
+					const waiting = `Pantry has not answered in ${Math.round(waitMs / 60_000)} minutes: your database is still starting or waiting for room. ${STILL_WAITING}`;
 					return { state: "waiting", text: note === undefined ? waiting : `${note} ${waiting}` };
 				}
 				await configure(requests, (await requests.list()).requests, sessionId);
@@ -288,9 +291,7 @@ export const createDatabases = (deps: {
 				const holder = request.kind === PANTRY_LEASE ? holderSessionOf(request) : undefined;
 				if (holder !== undefined) {
 					const { outcome } = request;
-					const body = outcome.state === "refused"
-						? `Pantry could not give you a database: ${outcome.refusal}`
-						: "Pantry: your database is ready and your clone's .env points at it (call database to read the URLs).";
+					const body = outcome.state === "settled" ? `Pantry: your database is ready. ${readyLine(leasedOf(outcome.result))}` : `Pantry could not give you a database: ${outcome.state === "refused" ? outcome.refusal : "its answer was lost"}`;
 					await tend.sessions.send({ id: holder, body, delivery: "queue", when: "now", requestId: `pantry-${request.id}-${outcome.state}` }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
 				}
 			} catch (error) {
