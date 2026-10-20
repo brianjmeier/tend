@@ -135,6 +135,8 @@ const boardSnapshot = async (world: World): Promise<any> => {
 const transcriptOf = async (world: World, id: string, query: Record<string, unknown> = {}): Promise<any> =>
   expectOk(world, "sessions.transcript", { id, ...query })
 
+const HELD_LEAD = "[tend held] Messages that waited for your turn to end, in the order they were sent."
+
 const awaitSaid = (world: World, id: string, text: string): Promise<true> =>
   until(`the settle saying ${JSON.stringify(text)}`, async () =>
     JSON.stringify((await transcriptOf(world, id)).items).includes(text) ? true : undefined,
@@ -405,7 +407,10 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       const steered = MESSAGE_DELIVERIES.filter(each => each === "steer" && program.deliveries.includes(each))
       for (const delivery of steered) await awaitSaid(world, id, `You said: queued via ${delivery}`)
       const held = MESSAGE_DELIVERIES.filter(each => !steered.includes(each)).map(each => `queued via ${each}`)
-      await awaitSaid(world, id, `You said: ${held.join("\\n\\n")}`)
+      const batch = held.length > 1
+        ? [HELD_LEAD, ...held.map(words => `from the user \u00b7 ${String(words.length)} characters\n${words}`)].join("\n\n")
+        : held.join("")
+      await awaitSaid(world, id, `You said: ${JSON.stringify(batch).slice(1, -1)}`)
       const twoShapes = await rpc(world, "sessions.respond", {
         id,
         requestId: "whatever",

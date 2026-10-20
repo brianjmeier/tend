@@ -673,6 +673,32 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(spoken[0]).toContain("Worker delegation failed before it started.")
   })
 
+  test("two arrivals held separately and spoken in one batch persist spoken through the second", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    const handed: Array<ReturnType<typeof Promise.withResolvers<void>>> = []
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async () => {
+        const held = Promise.withResolvers<void>()
+        handed.push(held)
+        return { spoken: held.promise }
+      },
+    } as never)
+
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "first arrival" }, asUser)
+    await world.host.mailDelivery.settled()
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "second arrival" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(handed).toHaveLength(2)
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(0)
+    for (const held of handed) held.resolve()
+    await Promise.resolve()
+    await world.host.mailDelivery.settled()
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(2)
+  })
+
   test("held mail the conversation drops is delivered again, and once spoken is not delivered a third time", async () => {
     const world = await openWorld()
     const id = await spawn(world)
