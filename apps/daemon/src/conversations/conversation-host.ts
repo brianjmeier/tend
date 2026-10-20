@@ -56,7 +56,7 @@ import { dirname, join, resolve, sep } from "node:path"
 import type { MachineFileStore } from "../machines/machine-files"
 
 import { createProgramAdapterPathPolicy } from "../agents/source"
-import { launchFileManifest, launchFilePaths, prepareLaunchFiles, verifyLaunchFiles, removeLaunchFiles, reconcileLaunchFiles } from "./launch-files"
+import { launchFileManifest, launchFilePaths, prepareLaunchFiles, prepareReviveFiles, verifyLaunchFiles, removeLaunchFiles, reconcileLaunchFiles } from "./launch-files"
 import { processGroupLedger, reapProcessGroups } from "./process-groups"
 import { conversationSkillsOf, launchSkillsOf, prepareReviveSkills, readPinnedSkills, writeSkills } from "./conversation-skills"
 import {
@@ -2545,10 +2545,11 @@ export const createConversationHost = (options: {
       }
       const base = accountBaseOf(inherited, program.id, run.configured)
       const pinned = await prepareReviveSkills(skillStateDir(stateDir), run.skills, launch.skills, program.skills)
+      const manifest = await prepareReviveFiles(conversationsDirectory, id, run.files, program.files)
       const skills = launchSkillsOf(stateDir, pinned.program, pinned.conversation)
       const derived = launchOf(program, { newId: randomId,
         stateDir,
-        files: launchFilePaths(conversationsDirectory, id, run.files),
+        files: launchFilePaths(conversationsDirectory, id, manifest),
         ...(run.resume === undefined ? {} : { resume: run.resume }),
         environment: authoredOver(base, launch.env),
         wear: wearOf(run.configured ?? {}),
@@ -2564,7 +2565,7 @@ export const createConversationHost = (options: {
       return {
         storage: "configured",
         launch: { ...launch, skills: pinned.conversation },
-        run: { ...run, skills: pinned.program },
+        run: { ...run, skills: pinned.program, ...(manifest === undefined ? {} : { files: manifest }) },
         transport,
         access,
         runtime: {
@@ -2613,12 +2614,13 @@ export const createConversationHost = (options: {
       migrated = { ...rest, stateDir }
     }
     const pinned = await prepareReviveSkills(skillStateDir(stateDir), migrated.skills, undefined, program.skills)
-    migrated = { ...migrated, skills: pinned.program }
+    const manifest = await prepareReviveFiles(conversationsDirectory, id, run.files, program.files)
+    migrated = { ...migrated, skills: pinned.program, ...(manifest === undefined ? {} : { files: manifest }) }
     const skills = launchSkillsOf(stateDir, pinned.program, pinned.conversation)
     const base = accountBaseOf(inherited, program.id, run.configured)
     const derived = launchOf(program, { newId: randomId,
       stateDir,
-      files: launchFilePaths(conversationsDirectory, id, run.files),
+      files: launchFilePaths(conversationsDirectory, id, manifest),
       ...(migrated.resume === undefined ? {} : { resume: migrated.resume }),
       environment: authoredOver(base, launch.env),
       wear: wearOf(run.configured ?? {}),
@@ -2844,6 +2846,7 @@ export const createConversationHost = (options: {
               ...(derived.run.stateDir === undefined ? { sessionFile: derived.run.sessionFile! } : { stateDir: derived.run.stateDir }),
               ...(derived.run.resume === undefined ? {} : { resume: derived.run.resume }),
               ...(derived.run.skills === undefined ? {} : { skills: derived.run.skills }),
+              ...(derived.run.files === undefined ? {} : { files: derived.run.files }),
               ...(derived.access === undefined ? {} : { transcriptAccess: derived.access }),
               rest: NOT_RESTING,
               summary: {

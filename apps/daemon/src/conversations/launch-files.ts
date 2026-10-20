@@ -13,30 +13,47 @@ const directoryFor = (root: string, id: string) => {
 }
 const invalid = () => new Error("Program files need simple filenames and UTF-8 source strings (at most 16 files and 256 KiB total).")
 
+const sourceEntriesOf = (sources: Readonly<Record<string, string>> | undefined) => {
+  if (sources !== undefined && (typeof sources !== "object" || sources === null || Array.isArray(sources))) throw invalid()
+  const entries = Object.entries(sources ?? {})
+  if (entries.length > 16 || entries.some(([name, text]) => !filename.test(name) || typeof text !== "string") ||
+    entries.reduce((bytes, [, text]) => bytes + Buffer.byteLength(text), 0) > 256 * 1024) throw invalid()
+  return entries
+}
+
+const writeSources = async (
+  root: string,
+  directory: string,
+  entries: ReadonlyArray<readonly [string, string]>,
+  syncParentDirectory: typeof syncOwnerDirectory,
+) => {
+  const files: Record<string, string> = {}
+  const hashes: Record<string, string> = {}
+  for (const [name, source] of entries) {
+    const hash = digest(source)
+    const path = join(directory, `${hash}-${name}`)
+    await writeOwnerFile(path, source, 0o600)
+    files[name] = path
+    hashes[name] = hash
+  }
+  await syncParentDirectory(root)
+  return { files, hashes }
+}
+
 export const prepareLaunchFiles = async (
   root: string,
   id: string,
   sources?: Readonly<Record<string, string>>,
   syncParentDirectory: typeof syncOwnerDirectory = syncOwnerDirectory,
 ) => {
-  if (sources !== undefined && (typeof sources !== "object" || sources === null || Array.isArray(sources))) throw invalid()
-  const entries = Object.entries(sources ?? {})
-  if (entries.length > 16 || entries.some(([name, text]) => !filename.test(name) || typeof text !== "string") ||
-    entries.reduce((bytes, [, text]) => bytes + Buffer.byteLength(text), 0) > 256 * 1024) throw invalid()
-  const files: Record<string, string> = {}
-  const hashes: Record<string, string> = {}
+  const entries = sourceEntriesOf(sources)
+  let files: Record<string, string> = {}
+  let hashes: Record<string, string> = {}
   if (entries.length) {
     const directory = directoryFor(root, id)
     await mkdir(directory, { mode: 0o700 })
     try {
-      for (const [name, source] of entries) {
-        const hash = digest(source)
-        const path = join(directory, `${hash}-${name}`)
-        await writeOwnerFile(path, source, 0o600)
-        files[name] = path
-        hashes[name] = hash
-      }
-      await syncParentDirectory(root)
+      ;({ files, hashes } = await writeSources(root, directory, entries, syncParentDirectory))
     } catch (error) {
       try { await removeLaunchFiles(root, id) }
       catch (cleanup) { throw new AggregateError([error, cleanup], "Program source preparation cleanup failed.") }
@@ -44,6 +61,22 @@ export const prepareLaunchFiles = async (
     }
   }
   return { files: Object.freeze(files), manifest: Object.freeze(hashes) }
+}
+
+export const prepareReviveFiles = async (
+  root: string,
+  id: string,
+  recorded: Readonly<Record<string, string>> | undefined,
+  declared: Readonly<Record<string, string>> | undefined,
+  syncParentDirectory: typeof syncOwnerDirectory = syncOwnerDirectory,
+): Promise<Readonly<Record<string, string>> | undefined> => {
+  const missing = sourceEntriesOf(declared).filter(([name]) => recorded?.[name] === undefined)
+  if (missing.length === 0) return recorded
+  if (Object.keys(recorded ?? {}).length + missing.length > 16) throw invalid()
+  const directory = directoryFor(root, id)
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  const written = await writeSources(root, directory, missing, syncParentDirectory)
+  return Object.freeze({ ...recorded, ...written.hashes })
 }
 
 export type ProgramFileLease = {

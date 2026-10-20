@@ -1569,6 +1569,32 @@ describe("the conversation host", () => {
     expect(await Bun.file(supplied!).exists()).toBe(false)
   })
 
+  test("revive writes the files a program now declares and keeps them for the next revive", async () => {
+    const { host, writer } = await world()
+    const seen: Array<string | undefined> = []
+    const withFiles = (files: Record<string, string>) => ({
+      ...fakeProgram,
+      files,
+      command: ({ stateDir, files: staged, resume }: Parameters<AgentProgram["command"]>[0]) => {
+        seen.push(staged?.["x.ts"])
+        return fakeProgram.command({ newId: testIds(0), stateDir, resume })
+      },
+    })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Gained extension", program: withFiles({}) })
+    expect(seen).toEqual([undefined])
+    expect(runOf(writer, id)?.files).toBeUndefined()
+    await host.rest(id, "person")
+    await host.revive(id, { by: "person", then: "continue", program: withFiles({ "x.ts": "export const x = 1" }) })
+    expect(seen[1]).toBeString()
+    expect(await Bun.file(seen[1]!).text()).toBe("export const x = 1")
+    expect(Object.keys(runOf(writer, id)?.files ?? {})).toEqual(["x.ts"])
+    await host.rest(id, "person")
+    await host.revive(id, { by: "person", then: "continue", program: withFiles({ "x.ts": "export const x = 2" }) })
+    expect(seen[2]).toBe(seen[1])
+    expect(await Bun.file(seen[2]!).text()).toBe("export const x = 1")
+    await host.rest(id, "person")
+  })
+
   test("a staged file can be the whole prompt and is stable before the program reads it", async () => {
     const { host, directory, files } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person",

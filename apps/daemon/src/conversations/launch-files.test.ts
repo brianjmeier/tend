@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { prepareLaunchFiles, verifyLaunchFiles } from "./launch-files"
+import { prepareLaunchFiles, prepareReviveFiles, verifyLaunchFiles } from "./launch-files"
 
 test("source preparation requires its parent directory durability barrier and cleans a refusal", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-launch-barrier-"))
@@ -35,5 +35,21 @@ test("revive rejects changed source bytes even when UTF-8 decoding produces the 
     await expect(verifyLaunchFiles(root, "sess-byte-identity", prepared.manifest)).rejects.toThrow("changed")
     await writeFile(path, source)
     await expect(verifyLaunchFiles(root, "sess-byte-identity", prepared.manifest)).resolves.toBeUndefined()
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("revive keeps recorded file hashes and writes only the declared names it lacks", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-launch-revive-"))
+  try {
+    const recorded = (await prepareLaunchFiles(root, "sess-revive", { "a.ts": "first" })).manifest
+    const merged = await prepareReviveFiles(root, "sess-revive", recorded, { "a.ts": "edited", "b.ts": "second" })
+    expect(merged?.["a.ts"]).toBe(recorded["a.ts"]!)
+    expect(merged?.["b.ts"]).toBe(createHash("sha256").update("second").digest("hex"))
+    expect((await readdir(join(root, "sess-revive.launch-files"))).sort()).toEqual([`${merged!["b.ts"]}-b.ts`, `${recorded["a.ts"]}-a.ts`].sort())
+    await expect(verifyLaunchFiles(root, "sess-revive", merged)).resolves.toBeUndefined()
+    expect(await prepareReviveFiles(root, "sess-revive", merged, { "a.ts": "x" })).toBe(merged)
+    const fresh = await prepareReviveFiles(root, "sess-none", undefined, { "c.ts": "third" })
+    expect(Object.keys(fresh ?? {})).toEqual(["c.ts"])
+    expect(await prepareReviveFiles(root, "sess-empty", undefined, undefined)).toBeUndefined()
   } finally { await rm(root, { recursive: true, force: true }) }
 })
