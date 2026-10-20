@@ -26,4 +26,17 @@ describe("a budgeted read", () => {
 		expect(gate.restingUntil()).toBe(90_000);
 		expect(warned).toEqual(["[github-budget] GitHub refused `gh api graphql`: gh: You have exceeded a secondary rate limit. Retry after 90 seconds"]);
 	});
+
+	test("a refusal asking for minutes rests minutes, not seconds, and a bare number is read only as the Retry-After header", async () => {
+		const restOf = async (stderr: string) => {
+			const gate = createRateLimitGate({ now: () => 0, random: () => 0 });
+			const runner: ManagedCommandRunner = { run: async () => answer(1, stderr) };
+			const budgeted = budgetedRunner(runner, { gate, now: () => 0, warn: () => {}, sleep: async () => {} });
+			await budgeted.run(["gh", "api", "graphql"], {}).catch(() => {});
+			return gate.restingUntil();
+		};
+		expect(await restOf("secondary rate limit. retry after 5 minutes")).toBe(300_000);
+		expect(await restOf("secondary rate limit. Retry-After: 45")).toBe(45_000);
+		expect(await restOf("secondary rate limit. retry after 7")).toBe(300_000);
+	});
 });

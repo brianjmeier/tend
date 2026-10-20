@@ -10,6 +10,7 @@ const CADENCE_MS = [60_000, 120_000, 120_000] as const
 export const UNCERTAIN_WORD = "A post may have reached GitHub; Tend checks and finishes or retries it on its next pass."
 type Step = 0 | 1 | 2
 
+export const SEEDED_WORD = "This board has not read its source since it started; this runs after the next read."
 export class Resting extends Error { constructor(readonly until: number) { super("The source asked us to rest") } }
 export class UncertainEffect extends Error {
   constructor(readonly key: Key, readonly lane: string, readonly envelopeId: string) { super("An external effect needs reconciliation before it can be retried") }
@@ -99,6 +100,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const isOwned = (lane: L) => ownedLanes.includes(lane)
   const ownedSessions = (memory: Memory<D, L, C>): Session[] => sessionsOf(memory).filter(([lane]) => isOwned(lane)).map(([, session]) => session)
 
+  let isSeededOnly = false
+  const requireRead = () => { if (isSeededOnly) throw new Error(SEEDED_WORD) }
   const beforePress = new Map<K, Memory<D, L, C>>()
   const read = () => state
   const memoryIn = (current: StoreState<S, D, L, W, K, C>, key: K): Memory<D, L, C> => current.memories.get(key) ?? emptyMemory<D, L, C>()
@@ -134,9 +137,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const owner = sessionOwnerOf(sessionId)
     if (owner === null) return { kind: "unknown" as const }
     const subject = subjectOf(owner.key)
-    const bound = memoryOf(owner.key).bindings[owner.lane]
-    const scopeNow = subject === undefined ? state.engine.assignments.find((one) => one.id === bound?.assignmentId)?.scope ?? "" : source.stampOf(subject)
-    const admission: Admission = spec.accounting.kind === "obligations" ? admitReport(memoryOf(owner.key), state.engine, owner.lane, owner.session, spec.accounting.reportIdentity(report), scopeNow) : { kind: "accepted", assignment: null }
+    if (subject === undefined || isSeededOnly) return { kind: "held" as const, ...owner }
+    const admission: Admission = spec.accounting.kind === "obligations" ? admitReport(memoryOf(owner.key), state.engine, owner.lane, owner.session, spec.accounting.reportIdentity(report), source.stampOf(subject)) : { kind: "accepted", assignment: null }
     return { kind: "owner" as const, ...owner, admission }
   }
   const withMemory = (subject: S, memory: Memory<D, L, C>): S => ({ ...subject, memory })
@@ -372,7 +374,6 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     for (const { key, lane, stopped } of quits) noteStopped(key, lane, stopped)
   }
 
-  let isSeededOnly = false
   const seed = async (facts: F[]) => {
     await commit((current) => {
       if (current.factsReadAt !== 0 || current.subjects.length > 0) return { next: current, result: undefined }
@@ -666,6 +667,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     }
   }
   const perform = (key: K, laneName: L, work: Lane<S, D, Io, W, L, C>["work"]): Promise<Outcome<D, L, C> | null> => exclusive(key, async () => {
+      requireRead()
       const lane = laneNamed(laneName)
       const captured = await commit((current) => {
         const subject = subjectIn(current, key)
@@ -755,6 +757,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
 
   const effect = <T>(key: K, lane: L, work: Effect<Io, Memory<D, L, C>, T>): Promise<T> => exclusive(key, async () => {
+    requireRead()
     const effectId = await commit((current) => claimEffect(current, key, lane, work))
     const result = await work.run(io, effectId)
     await resolve(key, lane, effectId, work, { kind: "verified", result })
@@ -847,6 +850,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
 
   const press = (key: K, laneName: L, said: Said | null = null, how: { undoes?: boolean; asks?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } } = {}): Promise<void> => exclusive(key, async () => {
+    requireRead()
     const lane = laneNamed(laneName)
     const result = await commit<{ kind: "relay"; session: Session } | { kind: "startedWithWords"; previous: Memory<D, L, C>; subject: S; session: Session; isOwn: boolean; assignment: Assignment; said: Said } | { kind: "reopenedRelay"; session: Session; assignment: Assignment; said: Said } | { kind: "ignored" } | { kind: "pressed"; previous: Memory<D, L, C>; admitted: boolean }>((current) => {
       const memory = memoryIn(current, key)
@@ -1037,5 +1041,5 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, seed, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, reportOfSession, perform, effect, settle, retract, isOccupied: (key: K) => inFlight.has(key), holdLanes, reconcileReport, actions }
+  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, reportOfSession, perform, effect, settle, retract, isOccupied: (key: K) => inFlight.has(key), holdLanes, reconcileReport, actions }
 }

@@ -168,3 +168,87 @@ test("the board keeps the last read PRs across a restart while GitHub is resting
   await tend.reboot().catch(() => {})
   expect(tend.draw().rows.map((row) => row.number)).toContain(n)
 })
+
+const restartedWhileResting = async () => {
+  const tend = await tendOf({ prs: [{ number: n, author: ME, ci: "failing", reviewBot: "reviewedHead" }] })
+  await tend.press.fix(n)
+  await tend.tick()
+  tend.githubRefusesFor(10)
+  return tend
+}
+
+test("a report filed before the board is read again is kept, then credited when the head has not moved", async () => {
+  const tend = await restartedWhileResting()
+  await tend.reboot().catch(() => {})
+  await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  expect(tend.explain(n).history.total).toBe(0)
+  tend.wait(11)
+  await tend.refresh()
+  await tend.tick()
+  expect(tend.explain(n).history.recent.length).toBeGreaterThan(0)
+})
+
+test("a report filed before the board is read again is never credited to a head it was not made against", async () => {
+  const tend = await restartedWhileResting()
+  const moved = "c".repeat(40)
+  await tend.reboot().catch(() => {})
+  await tend.reports.fix("sess-1", { pr: n, verdict: "fixed" })
+  tend.worker("sess-1", "resting")
+  tend.github(n, { head: moved })
+  tend.wait(11)
+  await tend.refresh()
+  await tend.tick()
+  expect(tend.explain(n).history.recent.map((entry) => entry.scope)).toEqual([head])
+})
+
+test("a press on a seeded row is refused in plain words and the draw shows the row without presses", async () => {
+  const tend = await restartedWhileResting()
+  await tend.reboot().catch(() => {})
+  await expect(tend.press.fix(n)).rejects.toThrow("has not read its source since it started")
+  expect(tend.draw().isSeeded).toBe(true)
+  expect(tend.draw().rows.map((row) => row.press)).toEqual([null])
+})
+
+test("a held draft's repeat filed before the next read does not publish or change the draft", async () => {
+  const { tend } = await heldReviewer()
+  tend.githubRefusesFor(10)
+  await tend.reboot().catch(() => {})
+  await tend.reports.review("sess-1", { pr: n, hold: true })
+  tend.wait(11)
+  await tend.refresh()
+  await tend.tick()
+  expect(posted(tend)).toEqual([])
+  expect((await tend.remembered(n)).draft?.head).toBe(head)
+})
+
+const lastRead = async () => {
+  const tend = await tendOf({ prs: [{ number: n, author: ME, ci: "failing", reviewBot: "reviewedHead" }] })
+  await tend.tick()
+  return { tend, text: tend.lastReadFile()! }
+}
+
+test("a corrupt last-read file never stops the station", async () => {
+  const { tend } = await lastRead()
+  tend.writeLastRead("{not json")
+  await tend.reboot()
+  expect(tend.draw().rows.map((row) => row.number)).toContain(n)
+})
+
+test("a last-read file of an old shape is ignored", async () => {
+  const { tend } = await lastRead()
+  tend.writeLastRead(JSON.stringify({ version: 0, facts: [] }))
+  tend.githubRefusesFor(10)
+  await tend.reboot().catch(() => {})
+  expect(tend.draw().rows).toEqual([])
+})
+
+test("one bad fact among good ones is dropped and the rest are kept", async () => {
+  const { tend, text } = await lastRead()
+  const saved = JSON.parse(text) as { version: number; facts: unknown[] }
+  tend.writeLastRead(JSON.stringify({ ...saved, facts: [...saved.facts, { number: 7 }] }))
+  tend.githubRefusesFor(10)
+  await tend.reboot().catch(() => {})
+  expect(tend.draw().rows.map((row) => row.number)).toEqual([n])
+})

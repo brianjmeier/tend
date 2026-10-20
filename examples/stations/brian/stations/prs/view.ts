@@ -487,6 +487,7 @@ export type PrsDraw = {
   repository: string
   readAge: number | null
   restingUntil: number | null
+  isSeeded: boolean
   unreadable: string | null
   backlog: string
 }

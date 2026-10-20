@@ -217,6 +217,7 @@ export const drawOf = (world: World) => ({
   repository: world.repository ?? "acme/repo",
   readAge: 60_000,
   restingUntil: null,
+  isSeeded: false,
   unreadable: null,
   backlog: "backlog",
 })

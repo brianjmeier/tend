@@ -62,7 +62,7 @@ const isRateLimited = (result: ManagedCommandResult): boolean =>
 	result.exitCode !== 0 && REFUSALS.some((refusal) => refusal.test(result.stderr));
 
 const RESET_IN = /\[rate reset in ([^\]]{1,40})\]/i;
-const RETRY_AFTER = /retry[- ]after:?\s*(\d{1,6})(?:\s*seconds?)?/i;
+const RETRY_AFTER = /retry-after:\s*(\d{1,6})\b|retry after (\d{1,6}) (seconds?|minutes?)\b/i;
 const DURATION = /^(?:(\d{1,4})h)?\s*(?:(\d{1,4})m)?\s*(?:(\d{1,4})s)?$/i;
 
 const resetFromMessage = (
@@ -76,8 +76,9 @@ const resetFromMessage = (
 			Number(parts[1] ?? 0) * 3_600 + Number(parts[2] ?? 0) * 60 + Number(parts[3] ?? 0);
 		if (seconds > 0) return now + seconds * 1_000;
 	}
-	const after = Number(message.match(RETRY_AFTER)?.[1] ?? 0);
-	return after > 0 ? now + after * 1_000 : undefined;
+	const retry = message.match(RETRY_AFTER);
+	const seconds = Number(retry?.[1] ?? retry?.[2] ?? 0) * (retry?.[3]?.toLowerCase().startsWith("minute") === true ? 60 : 1);
+	return seconds > 0 ? now + seconds * 1_000 : undefined;
 };
 
 const SPENDABLE = ["core", "graphql", "search"] as const;

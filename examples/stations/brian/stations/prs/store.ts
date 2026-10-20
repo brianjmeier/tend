@@ -9,7 +9,7 @@ import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRe
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
-import { makeLaneStore, Resting, UNCERTAIN_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
+import { makeLaneStore, Resting, SEEDED_WORD, UNCERTAIN_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, isSelfReviewApprovedIn, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
@@ -136,11 +136,35 @@ const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
 type StackWatch = { parent: number; branch: string; merged: boolean; head?: string }
 const stackWatchPath = (statePath: string) => `${statePath}.stacks.json`
 const lastReadPath = (statePath: string) => `${statePath}.last-read.json`
-const readLastRead = (text: string | null): GitHubFacts[] => {
+const isStrings = (value: unknown): boolean => Array.isArray(value) && value.every((each) => typeof each === "string")
+const FACT_STRINGS = ["title", "url", "author", "head", "headRef", "baseRef", "baseHead", "lastCommitBy"] as const
+const FACT_NUMBERS = ["number", "openedAt", "openedAgeMs", "approvalsShort", "headAgeMs"] as const
+const FACT_FLAGS = ["isDraft", "isMerged", "isAdr", "isCrossRepository", "hasConflicts", "isCiFailing", "isCiGreen", "hasChangesRequested", "isApproved", "isAutoMergeOn", "isQueued", "hasNudgedThisHead", "isRereviewAsked", "isRereviewAskedSinceHeld"] as const
+const FACT_LISTS = ["threads", "changeRequestsAtHead", "standaloneReviewCommentsAtHead", "commentedReviewsAtHead", "approvals", "reviewAsks", "heldReplyAsks", "authoredReviews", "authoredComments"] as const
+const FACT_NAMES = ["changesRequestedAtHeadBy", "changesRequestedAtOlderHeadBy", "requestedReviewers", "rereviewOwedBy"] as const
+const isFact = (value: unknown): value is GitHubFacts => {
+  if (typeof value !== "object" || value === null) return false
+  const fact = value as Record<string, unknown>
+  const queue = fact.queue as { kind?: unknown } | null | undefined
+  return FACT_STRINGS.every((key) => typeof fact[key] === "string")
+    && FACT_NUMBERS.every((key) => typeof fact[key] === "number")
+    && FACT_FLAGS.every((key) => typeof fact[key] === "boolean")
+    && FACT_LISTS.every((key) => Array.isArray(fact[key]))
+    && FACT_NAMES.every((key) => isStrings(fact[key]))
+    && typeof queue === "object" && queue !== null && typeof queue.kind === "string"
+}
+const readLastRead = (text: string | null, warn: (line: string) => void): GitHubFacts[] => {
   if (text === null) return []
-  const value = JSON.parse(text) as { version?: number; facts?: GitHubFacts[] }
-  if (value.version !== 1 || !Array.isArray(value.facts)) throw new Error("Invalid PR last-read file.")
-  return value.facts
+  try {
+    const value = JSON.parse(text) as { version?: unknown; facts?: unknown }
+    if (value.version !== 1 || !Array.isArray(value.facts)) throw new Error("it is not the current shape")
+    const kept = value.facts.filter(isFact)
+    if (kept.length !== value.facts.length) warn(`[prs] dropped ${value.facts.length - kept.length} unreadable PRs from the last-read file.`)
+    return kept
+  } catch (error) {
+    warn(`[prs] ignored the last-read file: ${messageOf(error)}`)
+    return []
+  }
 }
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
 type PushApproval = { via: "held-fix" | "answer"; heldHead: string; baseRef: string; sessionId: string; assignmentId: string | null }
@@ -661,7 +685,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const rows = (): Row[] => {
     const { switches } = core.read()
     const now = io.now()
-    return openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, filing, departures.get(pr.gh.number) ?? null))
+    const seen = openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, filing, departures.get(pr.gh.number) ?? null))
+    return core.isSeeded() ? seen.map((row) => ({ ...row, press: null, canSendToWorkers: false })) : seen
   }
   const projectsOf = (rows: readonly Row[]): Project[] => projectsNamed(filing.index.projects, rows)
   const replyTextOf = (request: Exclude<RevisionRequest, { state: "pending" }>): string => {
@@ -712,8 +737,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const reportAdmission = (sessionId: string, report: Report) => {
     const owner = core.reportOfSession(sessionId, report)
     if (owner.kind === "unknown") return { kind: "unknown" as const }
+    if (owner.kind === "held") return { kind: "held" as const }
     const pr = core.subjectOf(owner.key)
-    if (pr === undefined) return owner.admission
+    if (pr === undefined) return { kind: "held" as const }
     const refusal = reportRefusalOf(pr, owner.lane, report)
     if (refusal !== null) return { kind: "refused" as const, why: refusal }
     if (owner.admission.kind === "accepted" && report.phase === "continuation" && repeatsHeld(pr, owner.lane, report)) return { kind: "duplicate" as const }
@@ -1185,6 +1211,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     setSwitch: core.actions.setSwitch,
   }
 
+  const { setSwitch: _setSwitch, refuse: _refuse, ...gatedActions } = actions
+  const afterRead = <A extends { [name: string]: (...args: never[]) => unknown }>(each: A): A =>
+    Object.fromEntries(Object.entries(each).map(([name, act]) => [name, (...args: never[]) => (core.isSeeded() ? Promise.reject(new Error(SEEDED_WORD)) : act(...args))])) as A
+
   const reconcileSelfReviews = async () => {
     if (io.reports.peek === undefined) return
     for (const [n, memory] of core.read().memories) {
@@ -1213,9 +1243,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
     await core.load()
     lastReadText = (await io.file.read(lastReadPath(io.settings.statePath))) ?? ""
-    await core.seed(readLastRead(lastReadText === "" ? null : lastReadText))
+    await core.seed(readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line)))
   }
-  return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, actions }
+  return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

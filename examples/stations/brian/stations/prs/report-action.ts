@@ -37,6 +37,10 @@ export const reportAction = <T extends ReportTend, C extends ReportCalled>({ sto
 		});
 		const report: Report = current === null ? filed : { ...filed, assignmentId: current.assignmentId, ...(current.isHeld ? { phase: "continuation" as const } : {}) };
 		const admission = standing.reportAdmission(caller.sessionId, report);
+		if (admission.kind === "held") {
+			await file(caller.sessionId, report);
+			return { accepted: true, pr, note: "kept; it settles after the next read of GitHub" };
+		}
 		if (admission.kind === "unknown" || admission.kind === "stale" || admission.kind === "refused") {
 			const refusal = admissionRefusal(pr, admission);
 			if (refusal.marksPr) {

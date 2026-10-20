@@ -45,7 +45,15 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   and delivered to the author) · `question` · `nothing` · `failed`. `prs.json`
   holds lane memory and the rules ledger (`engine`), version 5;
   `prs.json.stacks.json` keeps second-position
-  draft stack watches across restarts. `prs.json.push-approvals.json` keeps a
+  draft stack watches across restarts. `prs.json.last-read.json` keeps the
+  last GitHub read (rewritten when it changes) so a restart that finds GitHub
+  resting still draws its PRs: until a real read lands the rows have no presses,
+  presses and actions are refused in plain words, and a worker's report is kept
+  in the mailbox and admitted after that read, at its real head; a file that
+  does not decode is ignored, and one bad PR in it is dropped. When GitHub
+  refuses a call, the station logs the refusal line once and rests until its
+  `Retry-After` (seconds or minutes) when it names one, else 5 minutes doubling
+  to 30. `prs.json.push-approvals.json` keeps a
   person's ADR Push approval bound to the PR, held head, base and fixer session;
   a worker's unapproved `pushed` report asks for manual review and cannot
   undraft a promoted child. A switch reads `on` only when the file says `on`.

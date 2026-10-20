@@ -220,6 +220,7 @@ export const makeStore = (outer: Io) => {
     const report: Report = { ...filed, assignmentId: current.assignmentId }
     const owning = core.reportOfSession(sessionId, report)
     if (owning.kind === "unknown") throw new Error("No current Backlog assignment belongs to this session.")
+    if (owning.kind === "held") throw new Error("Backlog has not read this item since it started, so this report cannot be admitted yet.")
     const refusal = reportRefusalOf(owning.lane, report)
     if (refusal !== null) throw new Error(refusal)
     if (owning.admission.kind !== "accepted") throw new Error(`This report cannot complete the session's current assignment (${owning.admission.kind}).`)
