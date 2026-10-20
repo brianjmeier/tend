@@ -665,7 +665,10 @@ describe("the resting transcript is the transport's own file, walked to its acti
 describe("encode turns every verb the host issues today into pi's commands", () => {
   test("prompt: plain, steered, with images inlined and files named in the manifest", () => {
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "hello there" }, context)).toEqual([{ type: "prompt", message: "hello there", id: "tend-cmd-1" }])
-    expect(transport.encode({ kind: "prompt", message: "steer", delivery: "steer" }, context)[0]).toMatchObject({ streamingBehavior: "steer" })
+    expect(transport.encode({ kind: "prompt", message: "steer", delivery: "steer" }, context)).toEqual([
+      { type: "set_steering_mode", mode: "all", id: "tend-cmd-1#configure/1/2" },
+      { type: "prompt", message: "steer", streamingBehavior: "steer", id: "tend-cmd-1#configure/2/2" },
+    ])
     const image = { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", note: null, base64: "AAAA" }
     const file = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 12, path: "/claimed/notes.txt", note: null }
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "look", attachments: [image, file] }, context)).toEqual([{
@@ -676,13 +679,13 @@ describe("encode turns every verb the host issues today into pi's commands", () 
     }])
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "", attachments: [image] }, context)[0]).toMatchObject({ message: "Please inspect the attached files." })
     expect((transport.encode({ kind: "prompt", delivery: "start", message: "", attachments: [{ ...image, base64: undefined }] }, context)[0] as { message: string }).message).toContain("[Attached file \"shot.png\"")
-    expect(transport.encode({ kind: "prompt", message: "x", delivery: "steer", attachments: [image, file] }, context)).toEqual([{
+    expect(transport.encode({ kind: "prompt", message: "x", delivery: "steer", attachments: [image, file] }, context)[1]).toEqual({
       type: "prompt",
       message: 'x\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /claimed/notes.txt]',
       streamingBehavior: "steer",
       images: [{ type: "image", data: "AAAA", mimeType: "image/png" }],
-      id: "tend-cmd-1",
-    }])
+      id: "tend-cmd-1#configure/2/2",
+    })
     const board = { name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 8000, path: "/claimed/board.txt", note: "The Board state snapshot. Read the complete file before acting on the Board." }
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "review this", attachments: [file, board] }, context)[0]).toMatchObject({
       message: 'review this\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /claimed/notes.txt]\n[Attached file "tend-board-state.txt" (text/plain, 8000 bytes) is saved at: /claimed/board.txt] The Board state snapshot. Read the complete file before acting on the Board.',

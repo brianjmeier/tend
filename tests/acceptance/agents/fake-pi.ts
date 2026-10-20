@@ -512,6 +512,10 @@ const handle = (command: Json): void => {
       respond(command, { success: true })
       return
     }
+    case "set_steering_mode":
+    case "set_follow_up_mode":
+      respond(command, { success: true })
+      return
     case "set_thinking_level":
       currentThinkingLevel = String(command.level ?? "high")
       respond(command, { success: true })

@@ -196,7 +196,9 @@ const encodeHistory = (request: { readonly cursor?: string }): Record<string, un
 const encode: ChildTransport["encode"] = (request, { commandId }) => {
   switch (request.kind) {
     case "prompt":
-      return lone(commandId, encodePrompt(request))
+      return request.delivery === "steer"
+        ? fanned(commandId, "configure", [{ type: "set_steering_mode", mode: "all" }, encodePrompt(request)])
+        : lone(commandId, encodePrompt(request))
     case "abort":
       return lone(commandId, { type: "abort" })
     case "withdraw":

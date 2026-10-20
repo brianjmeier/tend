@@ -295,7 +295,7 @@ test.each([
   expect(w.controller.getModel().status).toBe(expected)
   expect(w.controller.getModel().busy).toBeNull()
   await new Promise(resolve => setTimeout(resolve, 0))
-  expect(w.prompts).toEqual([{ message: "after the summary", delivery: "queue" }])
+  expect(w.prompts).toEqual([{ message: "after the summary", delivery: "steer" }])
   w.controller.stop()
 })
 
@@ -1067,7 +1067,7 @@ describe("the chat controller", () => {
     w.flush()
     await w.controller.prompt("/clear", null)
     expect(userRows(w)).toEqual([])
-    expect(w.prompts).toEqual([{ message: "/clear", delivery: "queue" }])
+    expect(w.prompts).toEqual([{ message: "/clear", delivery: "steer" }])
     w.emit({ kind: "hello", epoch: 2 })
     w.emit(snapshotAt(1, [], 2))
     w.flush()
@@ -1864,8 +1864,8 @@ describe("the chat controller", () => {
       "second after compaction",
     ])
     expect(w.promptInputs.map((input) => input.delivery)).toEqual([
-      "queue",
-      "queue",
+      "steer",
+      "steer",
     ])
     expect(w.promptInputs[1]).toMatchObject({ attachments: [picture] })
   })
@@ -2123,7 +2123,7 @@ describe("the chat controller", () => {
     await w.controller.prompt("read this", null, [attachment])
 
     expect(w.promptInputs).toEqual([
-      { message: "read this", attachments: [attachment], delivery: "queue", invocationId: expect.any(String), recall: null },
+      { message: "read this", attachments: [attachment], delivery: "steer", invocationId: expect.any(String), recall: null },
     ])
   })
 })
@@ -2266,12 +2266,9 @@ describe("a resting session's seed (h8, ledger 255)", () => {
 })
 
 test("messages held while the program is busy survive a run starting before its snapshot arrives", async () => {
-  let programRunning = false
   const accepted: string[] = []
   const w = world({ prompt: async (input) => {
-    if (programRunning && input.delivery !== "queue") throw new Error("already streaming")
     accepted.push(input.message)
-    programRunning = true
   } })
   w.emit({ kind: "hello", epoch: 1 })
   w.emit(snapshotOf(1, [], 1, { status: "running", busy: "compacting" }))
@@ -2281,7 +2278,6 @@ test("messages held while the program is busy survive a run starting before its 
   w.flush()
   expect(accepted).toEqual([])
   expect(w.controller.getModel().queued.map(item => item.text)).toEqual(["additional one", "additional two"])
-  programRunning = true
   w.emit(snapshotAt(2, []))
   w.flush()
   for (let i = 0; i < 12; i++) await Promise.resolve()

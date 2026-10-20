@@ -398,7 +398,7 @@ export type ChatController = {
     message: string,
     recall: string | null,
     attachments?: TendUploadedFile[],
-    options?: { readonly steer?: boolean; readonly wakes?: boolean },
+    options?: { readonly wakes?: boolean },
   ) => Promise<void>
   reload: () => Promise<void>
   fork: (entryId: string) => Promise<ConversationForkAnswer>
@@ -1098,7 +1098,7 @@ export const createChatController = (
     const busy = model.busy !== null
     const isHeld = busy || configuring > 0 || awaitingConfigurationEpoch !== null || (consumeDraft !== undefined && !model.synced)
     const isQueued = busy || model.status === "running"
-    const receipt = outgoing.add(nextKey("u"), message, recall, attachments, busy ? "queue" : delivery, isQueued, {
+    const receipt = outgoing.add(nextKey("u"), message, recall, attachments, delivery, isQueued, {
       held: busy, anchor: anchorOfSend(), at: new Date(timers.now()).toISOString(), wakes,
     })
     if (isHeld) whileBusy.push(receipt)
@@ -1594,7 +1594,7 @@ export const createChatController = (
       if (!stopped && outgoing.deleteFailed(key)) publishNow()
     },
     prompt: async (message, recall, attachments, options) => {
-      await sendPrompt(message, recall, attachments ?? [], model.status === "running" || options?.steer === true ? "steer" : "queue", options?.wakes === true)
+      await sendPrompt(message, recall, attachments ?? [], "steer", options?.wakes === true)
     },
     reload: async () => {
       const declared = model.program.commands.find(command => command.id === RELOAD_COMMAND)

@@ -114,8 +114,9 @@ export type MessageTag = string
 
 /** How committed mail enters a recipient mid-turn: `queue` waits for the
  *  turn to end; `steer` speaks into it now through the program's steering
- *  mode. A settled or resting recipient takes either as its next turn,
- *  unless the send was `when: "running"`. */
+ *  mode. Use `steer` unless the words must wait for the turn to end. A
+ *  settled or resting recipient takes either as its next turn, unless the
+ *  send was `when: "running"`. */
 export type MessageDelivery = "queue" | "steer"
 
 /** When a send may reach its recipient: `now` whatever the recipient is

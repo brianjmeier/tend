@@ -741,13 +741,12 @@ function Connected({
         void controller.prompt(spoken, recall, files.length > 0 ? [...files] : undefined, { wakes: true }).then(prepared.remember, () => {})
         return true
       }
-      const steers = mode === "send" && (model.status === "running" || (pendingAsks.length > 0 && ask === undefined))
       const sending = controller.submit({
         draftVersion: model.draftVersion,
         message: spoken,
         attachments: files,
         recall,
-        delivery: steers ? "steer" : "queue",
+        delivery: mode === "send" ? "steer" : "queue",
       })
       if (sending === null) return false
       setSlashIndex(0)

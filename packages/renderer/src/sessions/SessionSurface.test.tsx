@@ -496,7 +496,7 @@ describe("dropping files on the conversation", () => {
     await view.findByText("notes.txt · 1kb")
     fireEvent.input(field(view), { target: { value: "read this" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "read this", attachments: [attachment], delivery: "queue", recall: "read this" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "read this", attachments: [attachment], delivery: "steer", recall: "read this" }]))
   })
 
   test("dragging something that is not a file stands no target", async () => {
@@ -720,7 +720,7 @@ describe("the composer", () => {
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true })
     expect(spoken.prompts).toEqual([])
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "hello", delivery: "queue", recall: "hello" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "hello", delivery: "steer", recall: "hello" }]))
     expect(box.value).toBe("")
   })
 
@@ -1546,7 +1546,7 @@ describe("the transcript", () => {
     expect(field(view).value).toBe("")
     expect(view.queryByRole("button", { name: /Revive/ })).toBeNull()
     expect(view.container.querySelectorAll("[data-tail-loader]")).toHaveLength(1)
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "one more thing", delivery: "queue", recall: "one more thing" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "one more thing", delivery: "steer", recall: "one more thing" }]))
     expect(spoken.revives).toEqual([])
     delivery.resolve()
   })
@@ -1565,7 +1565,7 @@ describe("the transcript", () => {
     expect(view.queryByRole("button", { name: "Revive" })).toBeNull()
     fireEvent.input(field(view), { target: { value: "back to it" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "steer", recall: "back to it" }]))
     expect(spoken.revives).toEqual([])
   })
 
@@ -1587,7 +1587,7 @@ describe("the transcript", () => {
     expect(view.queryByRole("button", { name: "Revive" })).toBeNull()
     fireEvent.input(field(view), { target: { value: "back to it" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "steer", recall: "back to it" }]))
     expect(spoken.revives).toEqual([])
   })
 
@@ -1669,7 +1669,7 @@ describe("the transcript", () => {
     expect(view.getByText("new version")).toBeDefined()
     act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
     answer.resolve()
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "new version", delivery: "queue", recall: "new version" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "new version", delivery: "steer", recall: "new version" }]))
     expect(spoken.forks).toEqual([])
     expect(view.queryByText("future reply")).toBeNull()
   })
@@ -1697,7 +1697,7 @@ describe("the transcript", () => {
       answer.resolve()
       await turn(); look()
       if (order === "the edit is answered before the edited history arrives") { historyArrives(); look() }
-      await waitFor(() => expect(spoken.prompts).toEqual([{ message: "new version", delivery: "queue", recall: "new version" }]))
+      await waitFor(() => expect(spoken.prompts).toEqual([{ message: "new version", delivery: "steer", recall: "new version" }]))
       look()
       act(() => pushSnapshot("s1", { ...edited, revision: 3, status: "running", draft: "", items: [...edited.items, user("new version")] }))
       look()
@@ -1804,7 +1804,7 @@ describe("the transcript", () => {
     await turn()
     expect(spoken.prompts).toEqual([])
     act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "send after returning", delivery: "queue", recall: "send after returning" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "send after returning", delivery: "steer", recall: "send after returning" }]))
     expect(spoken.forks).toEqual([])
   })
 
@@ -1826,7 +1826,7 @@ describe("the transcript", () => {
     expect(view.getByText("notes.txt · 1kb")).toBeDefined()
     expect(spoken.prompts).toEqual([])
     fireEvent.click(view.getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "keep the attached edit", delivery: "queue", recall: "keep the attached edit", attachments: [attached] }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "keep the attached edit", delivery: "steer", recall: "keep the attached edit", attachments: [attached] }]))
   })
 
   test("leaving during a rewind keeps every queued message, in order behind the failed first one, and its retry identity after the machine stays away past the window", async () => {
@@ -1909,7 +1909,7 @@ describe("the transcript", () => {
     expect(reopened.getByText("keep.txt · 1kb")).toBeDefined()
     expect(spoken.prompts).toEqual([])
     fireEvent.click(reopened.getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "restore after returning", delivery: "queue", recall: "restore after returning", attachments: [attached] }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "restore after returning", delivery: "steer", recall: "restore after returning", attachments: [attached] }]))
   })
 
   test("a delegated child prints as a card at the transcript's end: state chip, goal, age, last line; the click opens it like a row", async () => {
@@ -2623,8 +2623,8 @@ test("Compact, then send keeps the composer available for additional queued mess
   expect(spoken.prompts).toEqual([])
   pushSnapshot("s1", { status: "running", revision: 3, items: [user("original")], pendingRequests: [] })
   await waitFor(() => expect(spoken.prompts).toEqual([
-    { message: "additional one", delivery: "queue", recall: "additional one" },
-    { message: "additional two", delivery: "queue", recall: "additional two" },
+    { message: "additional one", delivery: "steer", recall: "additional one" },
+    { message: "additional two", delivery: "steer", recall: "additional two" },
   ]))
 })
 
@@ -2938,7 +2938,7 @@ test("review transfer preserves an attachment through ordinary explicit prompt d
   act(() => pushSnapshot("s1", { ...reviewDiff, status: "idle", revision: 2 }))
   await waitFor(() => expect(view.queryByRole("button", { name: "Stop" })).toBeNull())
   fireEvent.keyDown(field(view), { key: "Enter" })
-  await waitFor(() => expect(spoken.prompts).toEqual([{ message: words, attachments: [attachment], delivery: "queue", recall: words }]))
+  await waitFor(() => expect(spoken.prompts).toEqual([{ message: words, attachments: [attachment], delivery: "steer", recall: words }]))
 
 })
 
