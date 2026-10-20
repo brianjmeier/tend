@@ -828,6 +828,8 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(transport.encode({ kind: "prompt", message: "also", delivery: "steer" }, { commandId: "tend-cmd-2", memo: running })).toEqual([
       { id: "tend-cmd-2#steer", method: "turn/steer", params: { threadId: CODEX_THREAD_ID, input: [{ type: "text", text: "also", textElements: [] }], expectedTurnId: "turn_9" } },
     ])
+    const echoed = fold([{ method: "item/started", params: { item: { type: "userMessage", id: "item_9", clientId: null, content: [{ type: "text", text: "also", textElements: [] }] }, threadId: CODEX_THREAD_ID, turnId: "turn_9", startedAtMs: 1 } }], running)
+    expect(echoed.events.map(event => event.kind === "item" ? [event.item.role, event.item.parts[0]] : event.kind)).toEqual([["user", { kind: "text", text: "also" }]])
     expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x", attachments: Array.from({ length: 9 }, () => ({ name: "a", mimeType: "text/plain", sizeBytes: 1, path: "/a", note: null })) }, context)).toThrow(/at most 8 attachments/)
     expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x" }, { commandId: "tend-cmd-2", memo: CODEX_MEMO0 })).toThrow(/has no thread yet/)
   })

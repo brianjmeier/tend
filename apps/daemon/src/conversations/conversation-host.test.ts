@@ -9677,6 +9677,11 @@ describe("a usage limit", () => {
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Limited", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+    let refusal = ""
+    await until(() => {
+      host.steer(id, "held during the move").catch((error: Error) => { if (error.message.includes("moving to another agent")) refusal = error.message })
+      return refusal === "" ? undefined : refusal
+    }, "a steer refused during the move")
     const lines = await sessionLinesOf(writer, id, "fake-b", 5)
     expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "note", "user", "agent"])
