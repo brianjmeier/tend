@@ -239,6 +239,13 @@ describe("asking for a database", () => {
 		expect(s.kit.props("pantry").requests.filter((request) => request.kind === "lease")).toEqual([]);
 	});
 
+	test("a second call whose derived mode flipped while the first still waits does not open a second request", async () => {
+		const s = await setup();
+		expect(await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "full")).toMatchObject({ state: "waiting" });
+		expect(await s.databases.ask(s.tend, "worker-a", "worker-a name", "isolated", "full")).toEqual({ state: "waiting", text: expect.stringContaining("Still waiting for Pantry") });
+		expect(s.kit.props("pantry").requests).toHaveLength(1);
+	});
+
 	test("a call that waits too long answers that it is still waiting and keeps its place; the answer that comes later is mailed", async () => {
 		const s = await setup();
 		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "full");

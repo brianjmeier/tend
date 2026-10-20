@@ -152,8 +152,10 @@ export const createDatabases = (deps: {
 		const holder = await deps.holderOf(sessionId);
 		if (holder === null) throw new Error("Only a Worker standing in a checkout here asks for a database.");
 		adapterOf(holder);
-		const standingAsk = (await requests.list({ id: leaseRequestId(mode, sessionId) })).requests[0];
-		if (standingAsk?.outcome.state === "pending") return { state: "waiting", text: STILL_WAITING };
+		const asksOf = async (lease: LeaseMode) => (await requests.list({ id: leaseRequestId(lease, sessionId) })).requests[0];
+		const standingAsk = await asksOf(mode);
+		const otherAsk = await asksOf(mode === "shared" ? "isolated" : "shared");
+		if (standingAsk?.outcome.state === "pending" || otherAsk?.outcome.state === "pending") return { state: "waiting", text: STILL_WAITING };
 		const clone = await canonicalClone(holder.cwd);
 		const record = await deps.writes.of(clone);
 		const others = await standingOthers(record, clone, sessionId);

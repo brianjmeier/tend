@@ -6,7 +6,8 @@ description: Use when working with a local database in a Worker checkout.
 Before running app checks, tests or migrations against a local database, call
 the Workers database action once. Workers tells you when it is ready, and gives
 you your own clone when this checkout's database cannot carry your work. Call it
-again after you change a migration. Let Pantry own local database startup and
+again after you change a migration, and when work resumes after you said done.
+Let Pantry own local database startup and
 reset operations.
 
 Say what the database needs; there is no default. Ask for the least that
