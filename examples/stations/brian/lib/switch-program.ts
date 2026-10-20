@@ -85,18 +85,28 @@ export const switchPrograms = async (
 	return result;
 };
 
+export const leadOf = (sessions: readonly Wearing[]): string | null => sessions.find(isLead)?.id ?? null;
+
+export type Telling = { tell: ((body: string) => Promise<void>) | null; titleOf: (sessionId: string) => string };
+
 export const applyPendingPrograms = async (
 	sessions: Switching,
 	pending: PendingPrograms,
 	held: readonly string[],
+	telling: Telling,
 	warn: (line: string) => void,
 ): Promise<void> => {
 	for (const [id, wanted] of Object.entries(await pending.all())) {
-		const outcome = held.includes(id) && wanted.failure === null ? await attempt(sessions, id, wanted.program, wanted.model) : null;
-		if (!held.includes(id)) await pending.clear(id);
-		if (outcome?.kind === "switched" || outcome?.kind === "skipped") await pending.clear(id);
-		if (outcome?.kind === "failed") await pending.set(id, { ...wanted, failure: outcome.message });
+		const standing = held.includes(id);
+		const outcome = standing && wanted.failure === null ? await attempt(sessions, id, wanted.program, wanted.model) : null;
+		const failure = outcome?.kind === "failed" ? outcome.message : wanted.failure;
+		if (!standing || outcome?.kind === "switched" || outcome?.kind === "skipped") await pending.clear(id);
 		if (outcome?.kind === "failed") warn(`The pending switch of ${id} to ${wanted.program} failed: ${outcome.message}`);
+		if (standing && failure !== null) {
+			const told = telling.tell === null ? false : await telling.tell(`${telling.titleOf(id)} could not move to ${wanted.program}: ${failure}`).then(() => true, () => false);
+			if (told) await pending.clear(id);
+			if (!told) await pending.set(id, { ...wanted, failure });
+		}
 	}
 };
 

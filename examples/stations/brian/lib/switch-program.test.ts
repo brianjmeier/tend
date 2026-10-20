@@ -90,14 +90,19 @@ test("when the grant cannot be held, every offering station answers failed with 
 	]);
 });
 
-const busyWorld = async () => {
+const busyWorld = async (withLead = false) => {
 	const kit = conversationTestKit();
 	const { delegation, roster } = createProfileWorkers(profile(), { namespace: "prs", environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0 });
 	const worker = await kit.sessions.spawn({ displayName: "worker:slot-1 · Review it", conversation: { keepAlive: false } });
 	await roster.mutate(() => ({ entries: [entry("slot-1", worker.id)], result: undefined }));
+	const lead = withLead ? await kit.sessions.spawn({ displayName: "Lead", refs: [{ kind: "leads", id: "lead" }], conversation: { keepAlive: false } }) : null;
 	const program = profile().execution.machine().agent!.id;
-	const world = { busy: true, failure: null as string | null, onProgram: "elsewhere", configured: [] as { id: string; setting: string; value: string | null; targetModel?: { value: string } }[] };
+	const world = { mailRefused: false, mail: [] as { id: string; body: string; delivery: string }[], busy: true, failure: null as string | null, onProgram: "elsewhere", configured: [] as { id: string; setting: string; value: string | null; targetModel?: { value: string } }[] };
 	const tend = { sessions: { ...kit.sessions,
+		send: async (input: { id: string; body: string; delivery: string }) => {
+			if (world.mailRefused) throw new Error("The Lead is gone.");
+			world.mail.push(input);
+		},
 		programs: async () => ({ currentProgram: world.onProgram, programs: [] }),
 		configure: async (input: { id: string; setting: string; value: string | null; targetModel?: { value: string } }) => {
 			if (world.failure !== null) throw new Error(world.failure);
@@ -108,7 +113,7 @@ const busyWorld = async () => {
 	const ctx = { sessions: kit.props() } as unknown as ActionProps;
 	const call = (over: Partial<SwitchProgramInput> = {}) => delegation.switchProgram<unknown, unknown>().run(tend, { program, model: "", scope: "all", ids: [], ...over } as never, ctx);
 	const pass = () => delegation.applyPending(tend, ctx);
-	return { worker, program, world, call, pass };
+	return { worker, lead, program, world, call, pass };
 };
 
 test("a busy Worker is listed pending, then switched on the first pass after it settles", async () => {
@@ -166,4 +171,27 @@ test("a switch to the program the Worker is already on clears the pending one", 
 	world.busy = false;
 	await pass();
 	expect(world.configured).toEqual([]);
+});
+
+test("a failed pending switch is mailed once to the Lead, steering, and is not kept for the next answer", async () => {
+	const { lead, program, world, call, pass } = await busyWorld(true);
+	await call();
+	world.failure = "The program is not installed.";
+	await pass();
+	await pass();
+	expect(world.mail).toEqual([expect.objectContaining({ id: lead!.id, delivery: "steer", body: `worker:slot-1 · Review it could not move to ${program}: The program is not installed.` })]);
+	expect((await call({ scope: "named", ids: ["other"] }) as { failed: unknown[] }).failed).toEqual([]);
+});
+
+test("when the Lead cannot be mailed the failure is kept, and mailed on a later pass once it can", async () => {
+	const { lead, program, world, call, pass } = await busyWorld(true);
+	await call();
+	world.failure = "The program is not installed.";
+	world.mailRefused = true;
+	await pass();
+	expect(world.mail).toEqual([]);
+	world.mailRefused = false;
+	await pass();
+	expect(world.mail).toEqual([expect.objectContaining({ id: lead!.id, body: `worker:slot-1 · Review it could not move to ${program}: The program is not installed.` })]);
+	expect((await call({ scope: "named", ids: ["other"] }) as { failed: unknown[] }).failed).toEqual([]);
 });
