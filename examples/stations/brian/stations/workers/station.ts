@@ -109,6 +109,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	readWorkerBoards: "Read a Worker's boards",
 	rename: "Rename a Worker",
 	"to-prs": "Send the Worker to Pull Requests",
+	resolveRevision: "Give a PR's revision to its Worker",
 	closeDone: "Close a Worker's done banner",
 	groupWorkers: "Group the Workers page",
 	fileWorker: "File a Worker in a folder",
