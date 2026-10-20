@@ -1411,110 +1411,11 @@ describe("a market PR's desk leads with the obligation (ruling 22)", () => {
 	});
 });
 
-test("an interrupted public review offers Verify outcome beside its notice, with pending and success feedback", async () => {
-	const n = 3696;
-	const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] });
-	await tend.tick();
-	const assignment = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!;
-	tend.githubRefusesPostAfterEffectOnce("GitHub accepted the review but lost its response");
-	await tend.reports.review("sess-1", { pr: n, assignmentId: assignment });
-	tend.worker("sess-1", "resting");
-	await expect(tend.tick()).rejects.toThrow("lost its response");
-	const calls: Array<{ action: string; input: object }> = [];
-	const pending = Promise.withResolvers<void>();
-	let waitForProof = false;
-	const dispatch: DeskArgs["dispatch"] = async (action, input) => {
-		calls.push({ action, input });
-		if (action !== "reconcile") return {};
-		if (waitForProof) await pending.promise;
-		await tend.press.reconcile(n);
-		return {};
-	};
-	const drawn = tend.draw();
-	const view = deskOf(drawn, String(n), dispatch);
-	const button = view.getByRole("button", { name: "Verify outcome" });
-	expect(button.querySelector("svg")).not.toBeNull();
-	expect(within(button.parentElement as HTMLElement).getByRole("alert").textContent).toContain("may already be on GitHub");
-	const posted = tend.happened.filter((event) => event.kind === "posted");
-	expect(posted).toHaveLength(1);
-	tend.github(n, { recordedReviews: [{ id: "github-review", head: posted[0]!.head, by: ME, state: "APPROVED", body: posted[0]!.body }] });
-	waitForProof = true;
-	const retry = view.getByRole("button", { name: "Verify outcome" });
-	fireEvent.click(retry);
-	await waitFor(() => expect(calls.filter((call) => call.action === "reconcile")).toEqual([{ action: "reconcile", input: { pr: n } }]));
-	await waitFor(() => expect(view.getByRole("button", { name: "Verify outcome" }).getAttribute("aria-busy")).toBe("true"));
-	pending.resolve();
-	await waitFor(() => expect(tend.explain(n).history.total).toBeGreaterThan(0));
-	const recovered = tend.draw();
-	view.rerender(<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: recovered } as unknown as TendViewRuntime["station"] }}><Desk {...deskProps(String(n))} draw={recovered} dispatch={dispatch} /></TendViewProvider>);
-	expect(view.queryByRole("button", { name: "Verify outcome" })).toBeNull();
-	expect(view.queryByText(/may already be on GitHub/)).toBeNull();
-	expect(tend.happened.filter((event) => event.kind === "posted")).toHaveLength(1);
-});
-
-test("Verify outcome on a review GitHub never received frees the row to post again", async () => {
-	const n = 3698;
-	const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] });
-	await tend.tick();
-	const assignment = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!;
-	tend.githubRefusesPostAfterEffectOnce("the request never reached GitHub");
-	await tend.reports.review("sess-1", { pr: n, assignmentId: assignment });
-	tend.worker("sess-1", "resting");
-	await expect(tend.tick()).rejects.toThrow("never reached GitHub");
-	const dispatch: DeskArgs["dispatch"] = async (action) => {
-		if (action === "reconcile") await tend.press.reconcile(n);
-		return {};
-	};
-	const view = deskOf(tend.draw(), String(n), dispatch);
-	fireEvent.click(view.getByRole("button", { name: "Verify outcome" }));
-	await waitFor(() => expect(tend.explain(n).history.total).toBe(0));
-	const freed = tend.draw();
-	view.rerender(<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: freed } as unknown as TendViewRuntime["station"] }}><Desk {...deskProps(String(n))} draw={freed} dispatch={dispatch} /></TendViewProvider>);
-	expect(view.queryByRole("button", { name: "Verify outcome" })).toBeNull();
-	expect(view.queryByText(/may already be on GitHub/)).toBeNull();
-	await tend.tick();
-	expect(tend.happened.filter((event) => event.kind === "posted")).toHaveLength(2);
-});
-
-test("a healthy PR never offers Verify outcome, including on a phone desk", () => {
+test("a healthy PR offers no Verify outcome, including on a phone desk", () => {
 	setScreenWidth(390);
 	try {
 		const view = deskOf(desk3260(), "3260");
 		expect(view.queryByRole("button", { name: "Verify outcome" })).toBeNull();
-	} finally { cleanup(); setScreenWidth(1440); }
-});
-
-test("a held Post's uncertain effect offers Verify outcome without posting again on a phone desk", async () => {
-	setScreenWidth(390);
-	try {
-		const n = 3697;
-		const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] });
-		await tend.tick();
-		const assignment = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!;
-		await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, hold: true });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		tend.fileRefusesIn(1, "disk full after Post");
-		await expect(tend.press.post(n)).rejects.toThrow("disk full after Post");
-		const posted = tend.happened.filter((event) => event.kind === "posted");
-		expect(posted).toHaveLength(1);
-		const calls: string[] = [];
-		const dispatch: DeskArgs["dispatch"] = async (action) => {
-			calls.push(action);
-			if (action === "reconcile") await tend.press.reconcile(n);
-			return {};
-		};
-		const view = deskOf(tend.draw(), String(n), dispatch);
-		const button = view.getByRole("button", { name: "Verify outcome" });
-		expect(button.querySelector("svg")).not.toBeNull();
-		expect(within(button.parentElement as HTMLElement).getByRole("alert").textContent).toContain("may already be on GitHub");
-		expect(button.parentElement?.className).toContain("flex-wrap");
-		tend.github(n, { recordedReviews: [{ id: "github-review", head: posted[0]!.head, by: ME, state: "APPROVED", body: posted[0]!.body }] });
-		fireEvent.click(button);
-		await waitFor(async () => expect((await tend.remembered(n)).draft).toBeNull());
-		expect(calls.filter((action) => action === "reconcile")).toEqual(["reconcile"]);
-		expect(calls.filter((action) => action === "post")).toEqual([]);
-		expect(tend.happened.filter((event) => event.kind === "posted")).toHaveLength(1);
 	} finally { cleanup(); setScreenWidth(1440); }
 });
 

@@ -21,17 +21,9 @@ type Stage = RegionProps["stage"];
 
 const AUTO_MERGE_WORD = /^auto merge (on|off)$/;
 
-function OutcomeNotice({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
+function OutcomeNotice({ row }: { readonly row: Row }) {
 	if (row.actionError === null) return null;
-	const verify = row.canVerifyOutcome ? VERB.reconcile(row.number) : null;
-	const failure = verify === null ? undefined : failureOf(controls, row.number)(verify);
-	return (
-		<div className="flex min-w-0 flex-wrap items-center gap-2">
-			<span role="alert" className="min-w-0 flex-1 text-note text-red">{row.actionError}</span>
-			{verify === null ? null : <VerbPress verb={verify} pr={row.number} controls={controls} kind="quiet" />}
-			{failure === undefined ? null : <span role="alert" className="w-full text-note text-red">{failure}</span>}
-		</div>
-	);
+	return <span role="alert" className="block min-w-0 text-note text-red">{row.actionError}</span>;
 }
 
 function Work({ row, onExplain, explanation, busy, error }: { readonly row: Row; readonly onExplain: () => void; readonly explanation: PrExplanation | null; readonly busy: boolean; readonly error: string | null }) {
@@ -376,7 +368,7 @@ function PlainSide({ row, rows, repository, controls, stage, words, onWords, onE
 				)}
 			</div>
 			<StackLinks rows={rows} selected={row} stage={stage} />
-			{row.actionError ? <div className="mt-4"><OutcomeNotice row={row} controls={controls} /></div> : null}
+			{row.actionError ? <div className="mt-4"><OutcomeNotice row={row} /></div> : null}
 			{row.departure === null ? null : <SentToWorkers departure={row.departure} stage={stage} />}
 			{hoverVerbsOf(row).map((verb) => {
 				const failure = failureOf(controls, row.number)(verb);
@@ -401,7 +393,7 @@ function HeldHeader({ row, controls }: { readonly row: Row; readonly controls: C
 				<Link href={row.url} label={`#${row.number} on GitHub`} className="mr-2 font-mono text-faint">#{row.number}</Link>
 				{row.title}
 			</h1>
-			{row.actionError ? <OutcomeNotice row={row} controls={controls} /> : null}
+			{row.actionError ? <OutcomeNotice row={row} /> : null}
 		</div>
 	);
 }

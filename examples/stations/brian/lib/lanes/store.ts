@@ -7,7 +7,7 @@ import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
 const CADENCE_MS = [60_000, 120_000, 120_000] as const
-const UNCERTAIN_WORD = "A report may have taken effect. It needs reconciliation before this work can continue."
+const UNCERTAIN_WORD = "A post may have reached GitHub; Tend checks and finishes or retries it on its next pass."
 type Step = 0 | 1 | 2
 
 export class Resting extends Error { constructor(readonly until: number) { super("The source asked us to rest") } }
@@ -495,7 +495,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     }
   }
 
-  const reconcileReport = (key: K, lane: L, envelopeId: string, resolution: { kind: "retry" } | { kind: "settled"; outcome: Outcome<D, L, C> }): Promise<void> => exclusive(key, async () => {
+  const reconcileReport = (key: K, lane: L, envelopeId: string, resolution: { kind: "retry" } | { kind: "retry-if-uncertain" } | { kind: "settled"; outcome: Outcome<D, L, C> }): Promise<void> => exclusive(key, async () => {
     const claim = memoryOf(key).uncertainEffects[envelopeId]
     if (claim === undefined || claim.kind !== "report" || claim.lane !== lane) throw new Error("There is no uncertain report to reconcile")
     if (claim.status === "acknowledging") {
@@ -507,7 +507,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const next = { ...memory, uncertainEffects }
       return next.actionError === UNCERTAIN_WORD && unresolvedEffect(next) === null ? { ...next, actionError: null } : next
     }
-    if (resolution.kind === "retry") { await update(key, withoutClaim); return }
+    if (resolution.kind === "retry-if-uncertain" && claim.status !== "uncertain") throw new Error("The report is still settling; it cannot be posted again yet")
+    if (resolution.kind === "retry" || resolution.kind === "retry-if-uncertain") { await update(key, withoutClaim); return }
     const assignment = claim.assignmentId === null ? null : currentAssignment(state.engine, claim.assignmentId) ?? null
     if (claim.assignmentId !== null && assignment === null) throw new Error("The uncertain assignment is no longer current")
     if (resolution.outcome.kind !== "acted" && resolution.outcome.kind !== "retired" && resolution.outcome.session?.id !== claim.sessionId) throw new Error("The reconciled outcome belongs to a different session")

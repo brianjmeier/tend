@@ -833,7 +833,6 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       stop: (pr: number) => store.actions.stop(pr),
       toWorkers: (pr: number, sender: Sender = { kind: "person" }) => store.actions.toWorkers(pr, sender),
       post: (pr: number) => store.actions.post(pr),
-      reconcile: (pr: number) => store.actions.reconcile(pr),
       discard: (pr: number) => store.actions.discard(pr),
       talk: (pr: number, words: string, caller: Presser = "user") => store.actions.send(pr, words, speakerOf(caller)),
       answer: (pr: number, words: string, caller: Presser = "user") => store.actions.answer(pr, words, speakerOf(caller)),

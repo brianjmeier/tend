@@ -865,7 +865,7 @@ describe("Send to Workers moves the PR's fixer to Workers", () => {
 		tend.daemonRefusesMoveOnce("the Workers station is not running");
 		tend.fileRefusesIn(1, "the station was replaced");
 		await tend.tick();
-		expect(row(tend, 3462).refusal).toBe("A report may have taken effect. It needs reconciliation before this work can continue.");
+		expect(row(tend, 3462).refusal).toBe("A post may have reached GitHub; Tend checks and finishes or retries it on its next pass.");
 		await tend.tick();
 		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
 		expect((await tend.remembered(3462)).session).toBeNull();

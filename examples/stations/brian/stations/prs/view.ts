@@ -12,7 +12,7 @@ import { listOf } from "./lib/text"
 import type { SessionPeerRef } from "tend"
 import { NO_PROJECTS, projectFiled, type Project, type ProjectIndex, type TicketKey } from "./lib/projects"
 import { pick, pickAll } from "./lib/rules-engine/rules"
-import { isUnresolvedEffect, isWaitingForMemory, type Failure } from "./lib/lanes/memory"
+import { isWaitingForMemory, type Failure } from "./lib/lanes/memory"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
 import { heldSelfReviewOf, openSelfReviewOf, SELF_REVIEW_FIX } from "./obligations"
@@ -51,7 +51,6 @@ export type Row = {
   pending: LaneName | null
   waits: string[]
   actionError: string | null
-  canVerifyOutcome: boolean
   waitingHours: number
   parent: number | null
   stackedOn: number | null
@@ -529,13 +528,11 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const mine = isAuthor(pr, me)
   const gates = gatesOf(gh, me)
   const [nearest, ...later] = nextsOf(pr, me)
-  const uncertain = Object.values(memory.uncertainEffects).filter(isUnresolvedEffect)
-  const canVerifyOutcome = uncertain.length === 1 && uncertain[0]?.lane === "review"
   const row: Undecided = {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     ticket, project: projectFiled(filing.index, { refs, ticket }),
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), isLanding: isLanding(gh), landing: memory.landing,
-    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError ?? (canVerifyOutcome ? "This review may already be on GitHub. Verify outcome before trying again." : null), canVerifyOutcome,
+    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError ?? null,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     stackedOn: pr.parent?.gh.number ?? null,

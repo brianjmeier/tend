@@ -653,6 +653,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await syncFilings()
     try { await core.tick() }
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
+    await verifyInterrupted()
   }
   const explain = (n: number) => {
     const pr = core.subjectOf(n)
@@ -749,23 +750,26 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     core.quicken()
   }
 
-  const reconcile = async (n: number): Promise<void> => {
+  const uncertainReview = (n: number) => {
+    const claims = Object.entries(core.memoryOf(n).uncertainEffects).filter(([, effect]) => isUnresolvedEffect(effect))
+    const only = claims.length === 1 ? claims[0]! : null
+    return only !== null && only[1].lane === "review" && only[1].status === "uncertain" ? { key: only[0], claim: only[1] } : null
+  }
+
+  const verify = async (n: number, source: GitHubFacts): Promise<void> => {
     const pr = core.subjectOf(n)
-    if (pr === undefined) throw new Error(`#${n} is no longer on the board.`)
+    const found = uncertainReview(n)
+    if (pr === undefined || found === null) return
+    const { key, claim } = found
     const memory = core.memoryOf(n)
-    const claims = Object.entries(memory.uncertainEffects).filter(([, effect]) => isUnresolvedEffect(effect))
-    if (claims.length !== 1) throw new Error(`#${n} needs one interrupted review to verify.`)
-    const [key, claim] = claims[0]!
-    if (claim.lane !== "review") throw new Error(`#${n}'s interrupted work cannot be verified as a GitHub review.`)
-    const source = (await readAllPages()).find((facts) => facts.number === n)
-    if (source === undefined) throw new Error(`#${n} is not visible in a complete GitHub read.`)
     if (claim.kind === "manual") {
       const draft = memory.draft
       const drafted = core.draftedOf(n, "review", policyRouteOf(n, "review"))
-      if (draft === null || drafted.kind !== "drafted") throw new Error(`#${n}'s interrupted Post no longer matches its drafted execution.`)
-      if (drafted.assignment.id !== claim.assignmentId) throw new Error(`#${n}'s interrupted Post no longer matches its drafted assignment.`)
+      if (draft === null || drafted.kind !== "drafted") throw new Error(`the Post no longer matches its drafted execution.`)
+      if (drafted.assignment.id !== claim.assignmentId) throw new Error(`the Post no longer matches its drafted assignment.`)
       const effectId = manualEffectId(key)
       if (reviewOnGitHub(source, draft, effectId)) await core.settle(n, "review", effectId, postedReview(pr, routeOfLane("review"), draft), { kind: "verified", result: { kind: "landed", kept: null } })
+      else if (claim.created) throw new Error(`the Post opened its own assignment, so it cannot be freed.`)
       else await core.retract(n, "review", effectId)
       core.quicken()
       return
@@ -773,22 +777,46 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const session = memory.sessions.review
     const pending = session === undefined ? null : await io.reports.peek?.(session)
     if (session === undefined || pending?.id !== key || claim.sessionId !== session.id || claim.assignmentId === null || pending.report.kind !== "reviewed" || pending.report.assignmentId !== claim.assignmentId || reportRefusalOf(pr, "review", pending.report) !== null)
-      throw new Error(`#${n}'s interrupted report does not match a public review assignment.`)
+      throw new Error(`the report does not match a public review assignment.`)
     const assignment = core.read().engine.assignments.find((entry) => entry.id === claim.assignmentId)
     const admission = admitReport(memory, core.read().engine, "review", session, reportIdentityOf(pending.report), pr.gh.head)
     if (assignment?.route !== policyRouteOf(n, "review") || assignment.generation !== generationOf(core.read().engine, assignment.route) || (admission.kind !== "accepted" && admission.kind !== "duplicate"))
-      throw new Error(`#${n}'s interrupted report no longer has a current review assignment.`)
+      throw new Error(`the report no longer has a current review assignment.`)
     if (pending.report.land) {
       const landed = reviewOnGitHub(source, pending.report, reviewEffectOf(pending.report))
-      await core.reconcileReport(n, "review", key, landed ? { kind: "settled", outcome: postedReviewOutcomeOf(pending.report, session) } : { kind: "retry" })
+      await core.reconcileReport(n, "review", key, landed ? { kind: "settled", outcome: postedReviewOutcomeOf(pending.report, session) } : { kind: "retry-if-uncertain" })
     } else {
       const earlier = memory.draft
       const since = earlier === null || earlier.head === pending.report.head ? null : earlier.head
       const body = heldComment(pending.report, io.settings.me, since)
       const noticed = source.authoredComments.some((comment) => comment.id !== "" && comment.body === body)
-      await core.reconcileReport(n, "review", key, noticed ? { kind: "settled", outcome: draftedReviewOutcomeOf(pending.report, session) } : { kind: "retry" })
+      await core.reconcileReport(n, "review", key, noticed ? { kind: "settled", outcome: draftedReviewOutcomeOf(pending.report, session) } : { kind: "retry-if-uncertain" })
     }
     core.quicken()
+  }
+
+  const CHECK_FAILED = "Tend could not check whether this post reached GitHub: "
+  const noted = async (n: number, error: string | null): Promise<void> => {
+    const current = core.memoryOf(n).actionError ?? null
+    const next = error === null && current !== null && current.startsWith(CHECK_FAILED) ? null : error ?? current
+    if (next !== current) await core.update(n, (memory) => ({ ...memory, actionError: next }))
+  }
+
+  const verifyInterrupted = async () => {
+    const owed = [...core.read().memories.keys()].filter((n) => uncertainReview(n) !== null)
+    if (owed.length === 0) return
+    const facts = await readAllPages()
+    for (const n of owed) {
+      const source = facts.find((entry) => entry.number === n)
+      if (source !== undefined) {
+        try {
+          await verify(n, source)
+          await noted(n, null)
+        } catch (error) {
+          if (uncertainReview(n) !== null) await noted(n, `${CHECK_FAILED}${messageOf(error)}`)
+        }
+      }
+    }
   }
 
   const answered = (n: number) => core.write(n, { ...core.memoryOf(n), question: null })
@@ -1057,7 +1085,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
     unmute:    core.actions.unmute,
     discard:   core.actions.discard,
-    reconcile,
     stop:      core.actions.stop,
     push:      async (n: number, caller: "user" | "agent") => {
       if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")

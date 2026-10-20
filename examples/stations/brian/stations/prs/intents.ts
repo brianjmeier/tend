@@ -111,12 +111,6 @@ const rewriting = (asked: Row, doing: string): Projection<Row> => ({
 	isSettled: settledBy(asked, (row, isAnswered) => isAnswered || row.head !== asked.head || row.pending === "fix"),
 });
 
-const verifying = (asked: Row): Projection<Row> => ({
-	subject: rowKey(asked),
-	project: (row) => ({ ...row, ...saying("verifying the outcome") }),
-	isSettled: settledBy(asked, (row) => !row.canVerifyOutcome),
-});
-
 const onlyFor = (asked: Row): Readonly<Record<string, (input: object) => Projection<Row>>> => ({
 	"auto-merge": (input) => autoMerging(asked, (input as { on: boolean }).on),
 	post: () => reviewLeaving(asked, "Posting the review", true),
@@ -127,7 +121,6 @@ const onlyFor = (asked: Row): Readonly<Record<string, (input: object) => Project
 	close: () => closing(asked),
 	rebase: () => rewriting(asked, `rebasing onto ${asked.base}`),
 	squash: () => rewriting(asked, "squashing to one commit"),
-	reconcile: () => verifying(asked),
 });
 
 export const projectionOf = (rows: readonly Row[]) => (action: string, input: object): Projection<Row> => {

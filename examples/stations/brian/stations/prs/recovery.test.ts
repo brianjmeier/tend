@@ -8,6 +8,7 @@ const n = 3692
 const head = headOf(n)
 const newer = "3692feedface0000000000000000000000000000"
 const posts = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.happened.filter((event) => event.kind === "posted")
+const rowOf = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.seen().find((entry) => entry.number === n)
 const sourceReview = (body: string, by: string = ME) => [{ id: "github-review-1", head, by, state: "APPROVED" as const, body }]
 
 const reviewing = async () => {
@@ -26,87 +27,68 @@ const held = async () => {
   return { tend, assignment }
 }
 
-test("an uncertain public review stays fenced until GitHub proves the exact posted review", async () => {
+const interruptedReview = async (options: { findings?: string[]; hold?: boolean } = {}) => {
   const { tend, assignment } = await reviewing()
-  tend.githubRefusesPostAfterEffectOnce("connection lost after GitHub accepted the review")
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment })
+  tend.githubRefusesPostAfterEffectOnce("response lost")
+  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, ...options })
   tend.worker("sess-1", "resting")
-  await expect(tend.tick()).rejects.toThrow("connection lost after GitHub accepted the review")
-  expect(posts(tend)).toHaveLength(1)
-  expect(tend.explain(n).history.total).toBe(0)
+  await expect(tend.tick()).rejects.toThrow("response lost")
+  return { tend, assignment }
+}
+
+
+test("an uncertain public review that GitHub shows is settled by the next pass without a second post", async () => {
+  const { tend, assignment } = await interruptedReview()
   tend.github(n, { recordedReviews: sourceReview(posts(tend)[0]!.body) })
   await tend.reboot()
-  await tend.press.reconcile(n)
+  await tend.tick()
   expect(posts(tend)).toHaveLength(1)
   expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ assignmentId: assignment, id: `review-head:${head}`, scope: head }))
   await tend.tick()
   expect(posts(tend)).toHaveLength(1)
-})
-
-test("an uncertain public review that GitHub proves absent posts again exactly once", async () => {
-  const { tend, assignment } = await reviewing()
-  tend.githubRefusesPostAfterEffectOnce("connection lost before GitHub saw the review")
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment })
-  tend.worker("sess-1", "resting")
-  await expect(tend.tick()).rejects.toThrow("connection lost before GitHub saw the review")
-  expect(posts(tend)).toHaveLength(1)
-  await tend.press.reconcile(n)
-  expect(posts(tend)).toHaveLength(1)
-  expect(tend.explain(n).history.total).toBe(0)
-  await tend.tick()
-  expect(posts(tend)).toHaveLength(2)
-  expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ assignmentId: assignment, id: `review-head:${head}`, scope: head }))
-  await tend.tick()
-  await tend.tick()
-  expect(posts(tend)).toHaveLength(2)
 })
 
 test("a review with findings verifies the complete body submitted to GitHub", async () => {
-  const { tend, assignment } = await reviewing()
-  tend.githubRefusesPostAfterEffectOnce("response lost after findings")
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, findings: ["P1: the retry can duplicate the write"] })
-  tend.worker("sess-1", "resting")
-  await expect(tend.tick()).rejects.toThrow("response lost after findings")
+  const { tend, assignment } = await interruptedReview({ findings: ["P1: the retry can duplicate the write"] })
   expect(posts(tend)[0]!.body).toContain("- P1: the retry can duplicate the write")
   tend.github(n, { recordedReviews: sourceReview(posts(tend)[0]!.body) })
-  await tend.press.reconcile(n)
+  await tend.tick()
+  expect(posts(tend)).toHaveLength(1)
   expect(tend.explain(n).history.recent.some((entry) => entry.assignmentId === assignment)).toBe(true)
 })
 
-test("an older identical review does not prove the interrupted assignment posted its own review", async () => {
-  const { tend, assignment } = await reviewing()
-  const olderBody = `${closeMarker("tend", head)}\nAPPROVE at the real head.`
-  tend.githubRefusesPostAfterEffectOnce("response lost")
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment })
-  tend.worker("sess-1", "resting")
-  await expect(tend.tick()).rejects.toThrow("response lost")
-  tend.github(n, { recordedReviews: sourceReview(olderBody) })
-  await tend.press.reconcile(n)
+test("an uncertain public review that GitHub proves absent posts again exactly once", async () => {
+  const { tend, assignment } = await interruptedReview()
+  await tend.tick()
   expect(posts(tend)).toHaveLength(1)
   expect(tend.explain(n).history.total).toBe(0)
   await tend.tick()
   expect(posts(tend)).toHaveLength(2)
-  expect(tend.explain(n).history.total).toBeGreaterThan(0)
+  expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ assignmentId: assignment, id: `review-head:${head}`, scope: head }))
+  await tend.tick()
   await tend.tick()
   expect(posts(tend)).toHaveLength(2)
+})
+
+test("an older identical review does not prove the interrupted assignment posted its own review", async () => {
+  const { tend } = await interruptedReview()
+  tend.github(n, { recordedReviews: sourceReview(`${closeMarker("tend", "3692cafe00000000000000000000000000000000")}\nAPPROVE at the real head.`) })
+  await tend.tick()
+  await tend.tick()
+  expect(posts(tend)).toHaveLength(2)
+  expect(tend.explain(n).history.total).toBeGreaterThan(0)
 })
 
 test("a different author does not clear an uncertain public review, which posts again", async () => {
-  const { tend, assignment } = await reviewing()
-  tend.githubRefusesPostAfterEffectOnce("transport lost")
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment })
-  tend.worker("sess-1", "resting")
-  await expect(tend.tick()).rejects.toThrow("transport lost")
+  const { tend } = await interruptedReview()
   tend.github(n, { recordedReviews: sourceReview(posts(tend)[0]!.body, "reviewer-beta") })
-  await tend.press.reconcile(n)
-  expect(tend.explain(n).history.total).toBe(0)
-  expect(posts(tend)).toHaveLength(1)
+  await tend.tick()
   await tend.tick()
   expect(posts(tend)).toHaveLength(2)
   expect(tend.explain(n).history.total).toBeGreaterThan(0)
 })
 
-test("a held review recovers only from its exact GitHub notice without commenting twice", async () => {
+const heldNoticeInterrupted = async () => {
   const { tend, assignment } = await reviewing()
   tend.fileRefusesIn(3, "disk full after held notice")
   await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, hold: true })
@@ -114,22 +96,22 @@ test("a held review recovers only from its exact GitHub notice without commentin
   await expect(tend.tick()).rejects.toThrow("disk full after held notice")
   const comments = () => tend.happened.filter((event) => event.kind === "commented" && event.body.includes(":held head="))
   expect(comments()).toHaveLength(1)
-  await tend.press.reconcile(n)
+  return { tend, comments }
+}
+
+test("a held review recovers from its exact GitHub notice without commenting twice", async () => {
+  const { tend, comments } = await heldNoticeInterrupted()
+  await tend.tick()
+  await tend.tick()
   expect(comments()).toHaveLength(1)
   expect((await tend.remembered(n)).draft?.head).toBe(head)
   expect(posts(tend)).toEqual([])
 })
 
 test("a held notice GitHub never received is posted once more, then settled", async () => {
-  const { tend, assignment } = await reviewing()
-  tend.fileRefusesIn(3, "disk full after held notice")
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, hold: true })
-  tend.worker("sess-1", "resting")
-  await expect(tend.tick()).rejects.toThrow("disk full after held notice")
-  const comments = () => tend.happened.filter((event) => event.kind === "commented" && event.body.includes(":held head="))
-  expect(comments()).toHaveLength(1)
+  const { tend, comments } = await heldNoticeInterrupted()
   tend.githubForgetsNotices(n)
-  await tend.press.reconcile(n)
+  await tend.tick()
   expect(comments()).toHaveLength(1)
   await tend.tick()
   expect(comments()).toHaveLength(2)
@@ -138,18 +120,33 @@ test("a held notice GitHub never received is posted once more, then settled", as
   expect(comments()).toHaveLength(2)
 })
 
-test("a failed modern Post settlement can finish from GitHub evidence without a second post", async () => {
+const interruptedPost = async () => {
   const { tend, assignment } = await held()
   tend.fileRefusesIn(1, "disk full after GitHub post")
   await expect(tend.press.post(n)).rejects.toThrow("disk full after GitHub post")
   expect(posts(tend)).toHaveLength(1)
   expect((await tend.remembered(n)).draft?.head).toBe(head)
+  return { tend, assignment }
+}
+
+test("an interrupted Post that GitHub shows is settled by the next pass without a second post", async () => {
+  const { tend, assignment } = await interruptedPost()
   tend.github(n, { recordedReviews: sourceReview(posts(tend)[0]!.body) })
   await tend.reboot()
-  await tend.press.reconcile(n)
+  await tend.tick()
   expect(posts(tend)).toHaveLength(1)
   expect((await tend.remembered(n)).draft).toBeNull()
   expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ assignmentId: assignment, id: `review-head:${head}`, scope: head }))
+})
+
+test("an interrupted Post that GitHub proves absent is freed so Post posts once more", async () => {
+  const { tend } = await interruptedPost()
+  await tend.tick()
+  expect(rowOf(tend)?.refusal ?? null).toBeNull()
+  expect((await tend.remembered(n)).draft?.head).toBe(head)
+  await tend.press.post(n)
+  expect(posts(tend)).toHaveLength(2)
+  expect((await tend.remembered(n)).draft).toBeNull()
 })
 
 test("Post refuses a held draft once its reviewer is at work on another assignment, even after the head comes back", async () => {
@@ -164,14 +161,13 @@ test("Post refuses a held draft once its reviewer is at work on another assignme
   expect((await tend.remembered(n)).draft?.head).toBe(head)
 })
 
-test("an interrupted Post cannot settle once its reviewer is running again", async () => {
-  const { tend } = await held()
-  tend.fileRefusesIn(1, "disk full after GitHub post")
-  await expect(tend.press.post(n)).rejects.toThrow("disk full after GitHub post")
+test("an interrupted Post whose reviewer is running again stays, says why, and does not stop the pass", async () => {
+  const { tend } = await interruptedPost()
   tend.github(n, { recordedReviews: sourceReview(posts(tend)[0]!.body) })
   tend.worker("sess-1", "running")
   await tend.rebootRemembering(n, (memory) => ({ ...memory, bindings: { ...memory.bindings, review: { ...memory.bindings.review!, phase: "running" } } }))
-  await expect(tend.press.reconcile(n)).rejects.toThrow("no longer matches its drafted execution")
+  await tend.tick()
+  expect(rowOf(tend)?.refusal).toContain("no longer matches its drafted execution")
   expect(posts(tend)).toHaveLength(1)
   expect((await tend.remembered(n)).draft?.head).toBe(head)
   expect(tend.explain(n).history.total).toBe(0)
@@ -187,16 +183,41 @@ test("Post on a draft whose head moved, with its reviewer already re-running on 
   expect((await tend.remembered(n)).draft?.head).toBe(head)
 })
 
-test("a Post GitHub proves never landed is freed so Post can be pressed again", async () => {
-  const { tend } = await held()
-  tend.fileRefusesIn(1, "disk full after GitHub post")
-  await expect(tend.press.post(n)).rejects.toThrow("disk full after GitHub post")
-  expect(posts(tend)).toHaveLength(1)
-  await tend.press.reconcile(n)
-  const memory = await tend.remembered(n)
-  expect(memory.actionError ?? null).toBeNull()
-  expect(memory.draft?.head).toBe(head)
-  await tend.press.post(n)
+type Rebooted = Awaited<ReturnType<typeof tendOf>>
+type Remembering = Parameters<Rebooted["rebootRemembering"]>[1]
+const claimsAs = (change: Record<string, unknown>): Remembering => (memory) => ({
+  ...memory,
+  uncertainEffects: Object.fromEntries(Object.entries(memory.uncertainEffects).map(([key, claim]) => [key, { ...claim, ...change }])),
+}) as ReturnType<Remembering>
+
+for (const status of ["processing", "committed"]) {
+  test(`a ${status} report is left alone even when GitHub shows no review`, async () => {
+    const { tend } = await interruptedReview()
+    await tend.rebootRemembering(n, claimsAs({ status }))
+    await tend.tick()
+    expect(posts(tend)).toHaveLength(1)
+    expect(tend.explain(n).history.total).toBe(0)
+  })
+}
+
+test("a freed report whose head then moves leaves the row unfenced", async () => {
+  const { tend } = await interruptedReview()
+  await tend.tick()
+  tend.github(n, { head: newer })
+  await tend.refresh()
+  await tend.tick()
+  await tend.tick()
+  expect(tend.seen().find((entry) => entry.number === n)).toMatchObject({ headline: "reviewing" })
   expect(posts(tend)).toHaveLength(2)
-  expect((await tend.remembered(n)).draft).toBeNull()
+  await tend.tick()
+  expect(posts(tend)).toHaveLength(2)
+})
+
+test("a Post claim that opened its own assignment is not freed, and says so", async () => {
+  const { tend } = await interruptedPost()
+  await tend.rebootRemembering(n, claimsAs({ created: true }))
+  await tend.tick()
+  expect(rowOf(tend)?.refusal).toContain("opened its own assignment")
+  expect(posts(tend)).toHaveLength(1)
+  expect((await tend.remembered(n)).draft?.head).toBe(head)
 })

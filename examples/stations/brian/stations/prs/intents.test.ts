@@ -24,7 +24,6 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	pending: null,
 	waits: [],
 	actionError: null,
-	canVerifyOutcome: false,
 	waitingHours: 2,
 	parent: null,
 	stackedOn: null,
@@ -310,16 +309,6 @@ describe("optimistic PR work", () => {
 			intents.observe([{ ...original, head: "b".repeat(40) }]);
 			expect(intents.project([{ ...original, head: "b".repeat(40) }])[0]).toMatchObject({ headline: "waiting for approval" });
 		});
-
-		test("Verify outcome says it is verifying at once, until the row no longer asks for it", async () => {
-			const uncertain = row({ actionError: "This review may already be on GitHub. Verify outcome before trying again.", canVerifyOutcome: true });
-			const { intents, press } = pressing([uncertain]);
-			await press("reconcile", { pr: 42 }, async () => ({}));
-			intents.observe([uncertain]);
-			expect(intents.project([uncertain])[0]).toMatchObject({ headline: "verifying the outcome", canVerifyOutcome: true });
-			intents.observe([row()]);
-			expect(intents.state("reconcile:42").busy).toBe(false);
-		});
 	});
 
 	describe("nothing hangs", () => {
@@ -332,7 +321,6 @@ describe("optimistic PR work", () => {
 			["close", { pr: 42, confirmed: true }, row({ isMine: true })],
 			["rebase", { pr: 42 }, row({ isMine: true })],
 			["squash", { pr: 42 }, row({ isMine: true })],
-			["reconcile", { pr: 42 }, row({ actionError: "may already be on GitHub", canVerifyOutcome: true })],
 		];
 
 		test("a press whose PR leaves the board is let go", async () => {
