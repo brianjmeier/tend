@@ -2,6 +2,7 @@ import type { Tend } from "tend";
 
 import { messageOf } from "./errors";
 import { isAmongLeads, isLeadRef } from "./lead-ref";
+import { SETTLE_REFUSAL, type PendingPrograms } from "./pending-programs";
 
 export const switchProgramInput = {
 	program: { type: "string", description: "The program id to move the Workers onto, such as claude-code." },
@@ -14,6 +15,7 @@ export type SwitchProgramInput = { program: string; model: string; scope: "all" 
 
 export type ProgramSwitch = {
 	switched: string[];
+	pending: string[];
 	skipped: { id: string; reason: string }[];
 	failed: { id: string; message: string }[];
 };
@@ -22,7 +24,7 @@ export type StationSwitch = { station: string } & ProgramSwitch;
 
 type Switching = Pick<Tend["sessions"], "configure" | "programs">;
 
-type Switched = { kind: "switched" } | { kind: "skipped"; reason: string } | { kind: "failed"; message: string };
+type Switched = { kind: "switched" } | { kind: "pending" } | { kind: "skipped"; reason: string } | { kind: "failed"; message: string };
 
 export const SWITCH_PROGRAM = "switchProgram";
 
@@ -52,7 +54,7 @@ const attempt = async (sessions: Switching, id: string, program: string, model: 
 		await sessions.configure(configurationOf(id, program, model));
 		return { kind: "switched" };
 	} catch (error) {
-		return { kind: "failed", message: messageOf(error) };
+		return messageOf(error).includes(SETTLE_REFUSAL) ? { kind: "pending" } : { kind: "failed", message: messageOf(error) };
 	}
 };
 
@@ -61,18 +63,41 @@ export const switchPrograms = async (
 	offered: readonly string[],
 	input: SwitchProgramInput,
 	held: readonly string[],
+	pending: PendingPrograms,
 ): Promise<ProgramSwitch> => {
 	if (!offered.includes(input.program)) throw new Error(`Workers does not offer the program "${input.program}". Choose one of: ${offered.join(", ")}.`);
 	if (input.scope === "named" && input.ids.length === 0) throw new Error("Name at least one Worker session in ids, or choose scope all.");
 	const named = input.scope === "all" ? held : input.ids;
-	const result: ProgramSwitch = { switched: [], skipped: [], failed: [] };
+	const result: ProgramSwitch = { switched: [], pending: [], skipped: [], failed: [] };
 	for (const id of named) {
 		const outcome = held.includes(id) ? await attempt(sessions, id, input.program, input.model) : { kind: "skipped" as const, reason: "not a Worker here" };
+		if (outcome.kind === "pending") await pending.set(id, { program: input.program, model: input.model, failure: null });
+		if (outcome.kind !== "pending") await pending.clear(id);
 		if (outcome.kind === "switched") result.switched.push(id);
+		if (outcome.kind === "pending") result.pending.push(id);
 		if (outcome.kind === "skipped") result.skipped.push({ id, reason: outcome.reason });
 		if (outcome.kind === "failed") result.failed.push({ id, message: outcome.message });
 	}
+	for (const [id, wanted] of Object.entries(await pending.all())) {
+		if (wanted.failure !== null && held.includes(id) && !named.includes(id)) result.failed.push({ id, message: wanted.failure });
+		if (wanted.failure !== null && held.includes(id) && !named.includes(id)) await pending.clear(id);
+	}
 	return result;
+};
+
+export const applyPendingPrograms = async (
+	sessions: Switching,
+	pending: PendingPrograms,
+	held: readonly string[],
+	warn: (line: string) => void,
+): Promise<void> => {
+	for (const [id, wanted] of Object.entries(await pending.all())) {
+		const outcome = held.includes(id) && wanted.failure === null ? await attempt(sessions, id, wanted.program, wanted.model) : null;
+		if (!held.includes(id)) await pending.clear(id);
+		if (outcome?.kind === "switched" || outcome?.kind === "skipped") await pending.clear(id);
+		if (outcome?.kind === "failed") await pending.set(id, { ...wanted, failure: outcome.message });
+		if (outcome?.kind === "failed") warn(`The pending switch of ${id} to ${wanted.program} failed: ${outcome.message}`);
+	}
 };
 
 export type Reach = {
@@ -84,6 +109,7 @@ export type Reach = {
 const refusedBy = (station: string, error: unknown): StationSwitch => ({
 	station,
 	switched: [],
+	pending: [],
 	skipped: [],
 	failed: [{ id: station, message: messageOf(error) }],
 });

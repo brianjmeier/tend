@@ -790,7 +790,7 @@ test("switchProgram all moves only the Workers that are not archived and not alr
   const program = offeredProgram(f)
   const { configured, tend } = switching(f, new Map([[f.shared.id, program]]))
   const answer = await runSwitch(f, tend, { program, model: "", scope: "all", ids: [] })
-  expect(answer).toEqual({ stations: [{ station: "workers", switched: [f.isolated.id], skipped: [{ id: f.shared.id, reason: `already on ${program}` }], failed: [] }, ...OTHERS.map((station) => ({ station, switched: [], skipped: [], failed: [{ id: station, message: "No Lead Worker stands to reach this station: open it first." }] }))] })
+  expect(answer).toEqual({ stations: [{ station: "workers", switched: [f.isolated.id], pending: [], skipped: [{ id: f.shared.id, reason: `already on ${program}` }], failed: [] }, ...OTHERS.map((station) => ({ station, switched: [], pending: [], skipped: [], failed: [{ id: station, message: "No Lead Worker stands to reach this station: open it first." }] }))] })
   expect(configured).toEqual([{ id: f.isolated.id, setting: "program", value: program }])
 })
 
@@ -807,7 +807,7 @@ test("switchProgram reports a session whose change throws and still moves the re
   const program = offeredProgram(f)
   const { configured, tend } = switching(f, new Map(), [f.isolated.id])
   const answer = await runSwitch(f, tend, { program, model: "", scope: "all", ids: [] })
-  expect(answer).toMatchObject({ stations: [{ station: "workers", switched: [f.shared.id, f.foreign.id], skipped: [], failed: [{ id: f.isolated.id, message: "That conversation cannot change program." }] }, expect.anything(), expect.anything(), expect.anything(), expect.anything()] })
+  expect(answer).toMatchObject({ stations: [{ station: "workers", switched: [f.shared.id, f.foreign.id], pending: [], skipped: [], failed: [{ id: f.isolated.id, message: "That conversation cannot change program." }] }, expect.anything(), expect.anything(), expect.anything(), expect.anything()] })
   expect(configured.map((call) => call.id)).toEqual([f.shared.id, f.foreign.id])
 })
 

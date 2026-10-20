@@ -1,3 +1,4 @@
+import { memoryPendingPrograms } from "./pending-programs";
 import { stationIoFixture } from "../testing/station-io";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -410,7 +411,7 @@ describe("the naming controller", () => {
 			] }),
 		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 		const tend = { sessions, manage: (start: () => { result: Promise<unknown> }) => start().result } as unknown as WorkerTend
-		const delegation = createWorkerDelegation({ monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+		const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 			roster: roster as never,
 			cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 			workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,

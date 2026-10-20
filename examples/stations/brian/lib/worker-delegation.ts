@@ -2,7 +2,8 @@
 import type { ConversationNamer } from "./conversation-naming";
 import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
 import { messageOf, quietly } from "./errors";
-import { heldWorkersOf, switchProgramInput, switchPrograms, type SwitchProgramInput } from "./switch-program";
+import type { PendingPrograms } from "./pending-programs";
+import { applyPendingPrograms, heldWorkersOf, switchProgramInput, switchPrograms, type SwitchProgramInput } from "./switch-program";
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
@@ -17,7 +18,7 @@ import { createWorkerDrafts } from "./worker-drafts";
 import { createWorkerRecovery } from "./worker-recovery";
 import { createWorkerRetirement } from "./worker-retirement";
 import { slotFromDisplayName, type CleanupQueue, type RosterEntry, type WorkerRoster } from "./worker-roster";
-import type { ActionProps, ActionSection, Tend } from "tend";
+import type { ActionProps, ActionSection, StationProps, Tend } from "tend";
 import type { Seen, WorkerStation, WorkerTend } from "./worker-tend";
 
 
@@ -43,6 +44,7 @@ const report = (label: string, failures: readonly MailFailure[]): string[] =>
 		: [`${label}: ${failures.map((failure) => `${failure.slot}: ${failure.message}`).join("; ")}`];
 
 export const createWorkerDelegation = ({
+	pending,
 	roster,
 	cleanup,
 	workspacesFor,
@@ -60,6 +62,7 @@ export const createWorkerDelegation = ({
 	workersStationId = "workers",
 	actionStationIds,
 }: {
+	pending: PendingPrograms;
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
@@ -215,19 +218,25 @@ export const createWorkerDelegation = ({
 	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => discardPending(tend as unknown as WorkerTend, slot) });
 	const retirement = createWorkerRetirement({ roster, now, end, projectionFor, recovery });
 
+	const switchOwn = async <Region, Card>(tend: Tend<Region, Card>, input: SwitchProgramInput, ctx: StationProps) =>
+		switchPrograms(tend.sessions, policy.offeredPrograms, input, heldWorkersOf((await standingProjection(ctx)).workers, ctx.sessions), pending);
 	const switchProgram = <Region, Card>(): ActionSection<Region, Card> => ({
 		title: "Move Workers to another program",
-		description: "Move this station's Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. scope all moves every Worker here that is not archived and not already there; scope named moves the sessions in ids. Answers which switched, which were skipped and why, and which failed, so one refusal never stops the rest. Lead sessions are never moved.",
+		description: "Move this station's Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. scope all moves every Worker here that is not archived and not already there; scope named moves the sessions in ids. Answers which switched, which were skipped and why, and which failed, so one refusal never stops the rest. A Worker whose turn is busy switches when its turn ends and is listed as pending until then. Lead sessions are never moved.",
 		input: switchProgramInput,
 		access: "user",
 		delegable: true,
-		run: async (tend: Tend<Region, Card>, input: SwitchProgramInput, ctx: ActionProps) =>
-			switchPrograms(tend.sessions, policy.offeredPrograms, input, heldWorkersOf((await standingProjection(ctx)).workers, ctx.sessions)),
+		run: (tend: Tend<Region, Card>, input: SwitchProgramInput, ctx: ActionProps) => switchOwn(tend, input, ctx),
 	});
+
+	const applyPending = async <Region, Card>(tend: Tend<Region, Card>, ctx: StationProps): Promise<void> =>
+		applyPendingPrograms(tend.sessions, pending, heldWorkersOf((await standingProjection(ctx)).workers, ctx.sessions), warn);
 
 	return {
 		delegate: launches.delegate,
+		applyPending,
 		switchProgram,
+		switchOwn,
 		validateSelection: launches.validateSelection,
 		policySelection: launches.policySelection,
 		adopt: launches.adopt,

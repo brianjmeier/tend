@@ -1,3 +1,4 @@
+import { memoryPendingPrograms } from "./pending-programs";
 import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test";
 
@@ -42,7 +43,7 @@ const fixture = (repositories: string[]) => {
 		spawn: async (input: unknown) => { spawned.push(input); return { id: `sess-${spawned.length}` }; },
 		draw: async () => undefined,
 	} } as unknown as WorkerTend;
-	const controller = () => createWorkerDelegation({ monitors: async () => [], warn: () => {},
+	const controller = () => createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesFor: workspacesFor as never,

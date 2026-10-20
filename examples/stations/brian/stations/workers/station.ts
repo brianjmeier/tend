@@ -88,7 +88,7 @@ import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
 import { GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead } from "./lead";
 import type { Subject } from "./lib/lead";
-import { heldWorkersOf, isGoneState, switchOnOtherStations, switchProgramInput, switchPrograms, type Reach } from "./lib/switch-program";
+import { isGoneState, switchOnOtherStations, switchProgramInput, type Reach } from "./lib/switch-program";
 import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
@@ -1000,13 +1000,12 @@ export const createWorkersStation = (
 			},
 			switchProgram: {
 				title: "Move Workers to another program",
-				description: "Move Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. scope all moves every Worker on every station that is not archived and not already there; scope named moves the sessions in ids on this station. Answers per station which switched, which were skipped and why, and which failed, so one refusal never stops the rest. Lead sessions are never moved.",
+				description: "Move Workers onto another program, such as claude-code, one after another: each conversation is handed over to the new program. scope all moves every Worker on every station that is not archived and not already there; scope named moves the sessions in ids on this station. Answers per station which switched, which were skipped and why, and which failed, so one refusal never stops the rest. A Worker whose turn is busy switches when its turn ends and is listed as pending until then. Lead sessions are never moved.",
 				input: switchProgramInput,
 				access: "user",
 				delegable: true,
 				run: async (tend: Handle, input: InferActionInput<typeof switchProgramInput>, ctx: ActionProps) => {
-					const held = heldWorkersOf((await projectionNow(ctx)).workers, ctx.sessions);
-					const here = await switchPrograms(tend.sessions, admissionPolicyOf(profile, machine).offeredPrograms, input, held);
+					const here = await workerController.switchOwn(tend, input, ctx);
 					const leadId = ctx.sessions.find((session) => lead.isLead(session))?.id ?? null;
 					const elsewhere = input.scope === "all" ? await switchOnOtherStations(reachFor(tend, leadId), id, input) : [];
 					return { stations: [{ station: id, ...here }, ...elsewhere] };

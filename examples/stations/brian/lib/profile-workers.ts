@@ -1,5 +1,8 @@
+import { join } from "node:path";
 import { homedir } from "node:os";
-import { defineStation, type StationConfig } from "tend";
+import { quietly } from "./errors";
+import { filePendingPrograms } from "./pending-programs";
+import { defineStation, type StationConfig, type StationProps, type Tend } from "tend";
 
 import { type ManagedCommandRunner } from "./managed-command";
 import {
@@ -46,6 +49,10 @@ export const defineWorkerStation = <Region, Card>(
 ): StationConfig<Region, Card> => defineStation({
 	...config,
 	actions: { switchProgram: delegation.switchProgram<Region, Card>(), ...config.actions },
+	...(config.loop === undefined ? {} : { loop: { ...config.loop, run: async (tend: Tend<Region, Card>, ctx: StationProps) => {
+		await quietly(delegation.applyPending(tend, ctx));
+		await config.loop!.run(tend, ctx);
+	} } }),
 	sessionCapabilities: config.sessionCapabilities ?? { forSession: delegation.capabilitiesFor },
 });
 
@@ -130,6 +137,7 @@ export const createProfileWorkers = (
 		peers: peersOf,
 		cloneFor: async (tend, slot, repository, branch) => (await createWorkspaces(tend, cloneNamespace).prepare({ slot, repository, ...(branch === undefined ? {} : { branch }), warmSpare: true })).checkout,
 		delegation: createWorkerDelegation({
+			pending: filePendingPrograms(join(rosterRoot, "pending-programs.json")),
 			monitors: monitors.list,
 			warn: (line) => console.warn(`[${namespace}] ${line}`),
 			createSlot: profile.execution.newId,			ownerStationId: profile.state.stationId(namespace),
