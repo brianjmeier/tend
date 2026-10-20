@@ -1928,6 +1928,7 @@ export const createConversationHost = (options: {
   const passTurnEdge = (entry: Running, status: ConversationState["status"]): void => {
     if (status === "running" && entry.state.status !== "running") {
       entry.stop = NO_STOP
+      entry.reasoning = { ...entry.reasoning, isLastReasoningOnly: false, wasTurnStopped: false }
       entry.state = { ...entry.state, turnEnd: null }
     }
     if (status !== "running" && entry.state.status === "running") entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop, { kind: "ended" }) }
@@ -1967,6 +1968,7 @@ export const createConversationHost = (options: {
     let coarse = false
     let settled = false
     let nudgeEmptyTurn = false
+    const hadOpenAsk = entry.state.pendingRequests.length > 0
     let exited: { code: number | null; reason?: string } | undefined
     for (const echoed of decoded.events) {
       const unwrapped = withoutEnvelope(entry, echoed)
@@ -1980,14 +1982,14 @@ export const createConversationHost = (options: {
       if (event.kind === "status" && event.status === "running" && entry.state.status !== "running") options.turnBegan(entry.sessionId)
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) invalidateTranscriptReads(entry)
       if (event.kind === "status") passTurnEdge(entry, event.status)
+      if (event.kind === "status" && event.status !== "running") entry.reasoning.wasTurnStopped = entry.stop.kind !== "none"
       if (event.kind === "status" && event.status !== "running") entry.stop = NO_STOP
       if (event.kind === "item" && event.item.role === "agent") {
         entry.reasoning.isLastReasoningOnly = isReasoningOnly(event.item)
         if (isReplyOrAction(event.item)) entry.reasoning.isNudged = false
       }
-      if (event.kind === "status" && event.status !== "running") entry.reasoning.wasTurnStopped = entry.stop.kind !== "none"
       if (event.kind === "settled") settled = true
-      if (event.kind === "settled" && isEmptyTurn(entry)) nudgeEmptyTurn = true
+      if (event.kind === "settled" && isEmptyTurn(entry, hadOpenAsk)) nudgeEmptyTurn = true
       if (event.kind === "settled") consumedAtSettle(entry)
       if (event.kind === "settled" || event.kind === "status") entry.isTurnOver = event.kind === "settled" || event.status !== "running"
       if (event.kind === "settled" || event.kind === "status") statusesHeard.set(entry, (statusesHeard.get(entry) ?? 0) + 1)
@@ -3172,9 +3174,9 @@ export const createConversationHost = (options: {
     return standing[at]
   }
 
-  const isEmptyTurn = (entry: Running): boolean =>
+  const isEmptyTurn = (entry: Running, hadOpenAsk: boolean): boolean =>
     entry.reasoning.isLastReasoningOnly && !entry.reasoning.wasTurnStopped && !entry.reasoning.isNudged &&
-    entry.state.pendingRequests.length === 0 && (held.get(entry.sessionId)?.length ?? 0) === 0 && (steered.get(entry.sessionId)?.length ?? 0) === 0
+    !hadOpenAsk && (held.get(entry.sessionId)?.length ?? 0) === 0 && (steered.get(entry.sessionId)?.length ?? 0) === 0
 
   const consumedAtSettle = (entry: Running): void => {
     const standing = steered.get(entry.sessionId) ?? []
