@@ -32,10 +32,11 @@ you. End with the result on success or the reason on failure. Never look up
 or address your supervisor, and do not send a separate report or call the
 frontline Worker's done action.
 
-Every message names its delivery. \`queue\` waits for the recipient's next turn
-boundary; \`steer\` interrupts after the current tool call and redirects work
-in flight. Use \`steer\` only to stop or redirect, and read the answer because
-programs that cannot steer receive the message as queued. Tend stamps the
+Every message names its delivery. \`steer\` is the default: it reaches the
+recipient after its current tool call. Send \`queue\` only when your words
+cannot change its work in flight, so it waits for the recipient's next turn
+boundary. Read the answer, because programs that cannot steer receive the
+message as queued. Tend stamps the
 sender and message kind; do not put headers in the body.
 
 ## Visible workflows

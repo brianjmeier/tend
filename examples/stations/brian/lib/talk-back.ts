@@ -106,15 +106,24 @@ const bodyOf = (carry: Carry): string => {
  *  Worker talk-back has never read — one from before an upgrade, or one that
  *  moved in — is first read up to its mailbox's current end and owes nobody,
  *  so only mail after that asks for a reply. */
-export const createTalkBack = ({ roster, now, noun }: { roster: WorkerRoster; now: () => string; noun: Noun }) => {
+export const createTalkBack = ({ roster, noun }: { roster: WorkerRoster; noun: Noun }) => {
+	const mailRevisionOf = async (tend: WorkerTend, sessionId: string): Promise<number | null> => {
+		try {
+			return (await mailboxAfter(tend, sessionId, 0)).revision;
+		} catch {
+			return null;
+		}
+	};
+
 	const hear = async (tend: WorkerTend, sessions: Seen, entries: readonly RosterEntry[], reach: Reach): Promise<Heard[]> => {
 		const heard: Heard[] = [];
 		for (const entry of entries.filter((candidate) => hasNewInput(candidate, sessions))) {
 			const session = sessions.get(entry.sessionId);
 			const mailbox = await mailboxAfter(tend, entry.sessionId, entry.heard?.mail ?? 0);
 			const revision = session?.conversation?.revision ?? 0;
-			const asked = entry.heard === undefined ? [] : mailbox.messages.filter(asksAReply(entry, kinOf(entry, entries), reach))
-				.map((message): Owed => ({ from: message.from.sessionId, mail: message.revision, revision, at: message.createdAt }));
+			const asking = entry.heard === undefined ? [] : mailbox.messages.filter(asksAReply(entry, kinOf(entry, entries), reach));
+			const asked: Owed[] = [];
+			for (const message of asking) asked.push({ from: message.from.sessionId, mail: message.revision, revision, askerMail: await mailRevisionOf(tend, message.from.sessionId) });
 			heard.push({ slot: entry.slot, heard: { input: session?.inputRevision ?? 0, mail: mailbox.revision }, asked });
 		}
 		return heard;
@@ -146,9 +155,10 @@ export const createTalkBack = ({ roster, now, noun }: { roster: WorkerRoster; no
 	};
 
 	const hasAnswered = async (tend: WorkerTend, sessionId: string, relay: Owed): Promise<boolean> => {
+		if (relay.askerMail === null) return false;
 		try {
-			const mailbox = await mailboxAfter(tend, relay.from, 0);
-			return mailbox.messages.some((message) => message.from.kind === "agent" && message.from.sessionId === sessionId && Date.parse(message.createdAt) > Date.parse(relay.at));
+			const mailbox = await mailboxAfter(tend, relay.from, relay.askerMail);
+			return mailbox.messages.some((message) => message.from.kind === "agent" && message.from.sessionId === sessionId);
 		} catch {
 			return false;
 		}
@@ -174,8 +184,6 @@ export const createTalkBack = ({ roster, now, noun }: { roster: WorkerRoster; no
 
 	const isTheRelay = (relay: Owed, other: Owed): boolean => relay.from === other.from && relay.mail === other.mail;
 
-	/** The Worker mailed the asker itself after the ask: the asker hears it
-	 *  once, from the Worker, so the relay leaves `owed` and nothing is sent. */
 	const release = async (answered: readonly Answered[]): Promise<void> => {
 		if (answered.length === 0) return;
 		await roster.mutate((current) => ({

@@ -109,7 +109,7 @@ test("when the archive cannot be written the goals stay whole in the roster and 
 })
 
 test("an archived record that owes supervisor mail is still in the roster after writes", async () => {
-  const owing = archivedAt(0, { owed: [{ from: "sess-supervisor", mail: 1, revision: 1, at: "2026-09-01T00:00:00.000Z" }] })
+  const owing = archivedAt(0, { owed: [{ from: "sess-supervisor", mail: 1, revision: 1, askerMail: null }] })
   const root = rosterHolding([owing, ...Array.from({ length: 300 }, (_, n) => archivedAt(n + 1))], 0)
   const roster = createWorkerRoster({ root, catalog })
 

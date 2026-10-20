@@ -143,7 +143,7 @@ export type { WorkerRegion } from "./controller";
 
 const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, REVISE, REVISE_UNMOVED, CARRY_CONFLICT, DATABASE_CONFIGURE] : [DELEGATE, REVISE, REVISE_UNMOVED, CARRY_CONFLICT]);
 export const MESSAGE_GONE =
-	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery, when, requestId } — it reaches any session on this daemon, and a background Worker's last message is carried to its supervisor when it rests.";
+	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery: \"steer\", when, requestId } — it reaches any session on this daemon, and a background Worker's last message is carried to its supervisor when it rests.";
 
 export type WorkersIo = {
 	readonly clock: KitTimers;

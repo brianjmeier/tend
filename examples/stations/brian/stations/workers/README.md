@@ -319,13 +319,12 @@ to remember. `requestId` is the send's idempotency key: required, a fresh one
 per message, and a repeat under it is the same send, a no-op. `delivery` is
 required and has no default:
 
+- `"steer"` — the default choice: committed as mail and spoken into the
+  recipient's running turn through its program's steering mode. A program
+  that cannot be steered hears it queued, and the answer says so.
 - `"queue"` — committed as mail; the recipient reads it at its next turn
-  boundary, and a resting one is woken. For anything that can wait for a
-  natural pause: reports, answers, findings.
-- `"steer"` — committed as mail and spoken into the recipient's running turn
-  through its program's steering mode. A program that cannot be steered
-  hears it queued, and the answer says so. Only to stop or redirect work in
-  flight.
+  boundary, and a resting one is woken. Only when your words cannot change
+  the work in flight.
 
 `when` is required too: `"now"` sends whatever the recipient is doing;
 `"running"` sends only into a turn already running, and is refused, writing

@@ -14,9 +14,9 @@ const standingEntryOf = (lead: StandingLead): RosterEntry => ({
 	slot: lead.slot, role: "frontline", origin: { kind: "station", stationId: lead.station, goal: lead.name }, supervisor: null, root: lead.slot, goal: lead.name, sessionId: lead.session.id, workspace: { mode: "foreign" },
 });
 
-export const createLeadTalkBack = ({ root, name, now }: { root: string; name: string; now: () => string }) => {
+export const createLeadTalkBack = ({ root, name }: { root: string; name: string }) => {
 	const roster = createRosterFile({ root, name, catalog: {} });
-	const talkBack = createTalkBack({ roster, now, noun: "Lead" });
+	const talkBack = createTalkBack({ roster, noun: "Lead" });
 	return {
 		pass: async (tend: TalkBackTend, leads: readonly StandingLead[], sessions: readonly WorkerSession[]): Promise<TalkBackFailure[]> => {
 			if (leads.length === 0) return [];

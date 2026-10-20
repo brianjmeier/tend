@@ -85,7 +85,7 @@ export const createWorkerDelegation = ({
 		now,
 	});
 	const { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now, monitors });
-	const talkBack = createTalkBack({ roster, now, noun: "Worker" });
+	const talkBack = createTalkBack({ roster, noun: "Worker" });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });
 	const catalog = createModelCatalog(admission);
 	const launches = createWorkerLaunches({

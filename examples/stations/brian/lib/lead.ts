@@ -123,7 +123,7 @@ export const createLead = (spec: LeadConfig) => {
 	const refs = () => [leadRefOf(spec.ref), leadRefOf(LEADS_KIND)];
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
 		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
-	const talkBack = createLeadTalkBack({ root: spec.watch.root, name: "lead-talk-back.json", now: spec.watch.now });
+	const talkBack = createLeadTalkBack({ root: spec.watch.root, name: "lead-talk-back.json" });
 	const watches = createLeadWatches({ ...spec.watch, leadOf });
 	return {
 		spec,

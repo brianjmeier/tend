@@ -48,9 +48,10 @@ export type WorkerLaunch = {
 	workflow?: WorkerLaunchWorkflow;
 };
 
-/** An agent owed a Worker's reply: the sender, its newest message, and the
- *  Worker's conversation revision when that message was heard. */
-export type Owed = { from: string; mail: number; revision: number; at: string };
+/** An agent owed a Worker's reply: the sender, its newest message, the
+ *  Worker's conversation revision when that message was heard, and the
+ *  sender's own mailbox revision then (null when it could not be read). */
+export type Owed = { from: string; mail: number; revision: number; askerMail: number | null };
 
 /** A reply claimed for its sender and not yet known to be sent: the words
  *  as claimed and the send's idempotency key, so a re-run after a crash sends

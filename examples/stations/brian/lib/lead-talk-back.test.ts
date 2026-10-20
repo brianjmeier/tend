@@ -15,7 +15,7 @@ afterEach(async () => {
 const world = async () => {
 	const root = await mkdtemp(join(tmpdir(), "tend-lead-talk-back-"));
 	roots.push(root);
-	const talkBack = createLeadTalkBack({ root, name: "project-lead-talk-back.json", now: () => "2026-10-20T12:00:00.000Z" });
+	const talkBack = createLeadTalkBack({ root, name: "project-lead-talk-back.json" });
 	const mailbox: { id: string; revision: number; to: string; from: { kind: "agent"; sessionId: string }; body: string; createdAt: string }[] = [];
 	const sent: { id: string; body: string; tags?: string[] }[] = [];
 	const asked: unknown[] = [];
@@ -29,7 +29,7 @@ const world = async () => {
 		},
 	} as never;
 	const lead = (id: string, project: string, status: "running" | "idle", revision: number) => ({ id, displayName: `Lead · ${project}`, alive: true, inputRevision: mailbox.filter((mail) => mail.to === id).length, refs: projectLeadRefsOf({ id: project }, "backlog"), conversation: { program: "pi", status, revision, epoch: 1, pendingRequests: 0 } }) as never;
-	const mail = (to: string, from: string, body: string, createdAt = "2026-10-20T12:00:00.000Z") => mailbox.push({ id: `m-${mailbox.length + 1}`, revision: mailbox.length + 1, to, from: { kind: "agent", sessionId: from }, body, createdAt });
+	const mail = (to: string, from: string, body: string) => mailbox.push({ id: `m-${mailbox.length + 1}`, revision: mailbox.length + 1, to, from: { kind: "agent", sessionId: from }, body, createdAt: "2026-10-20T12:00:00.000Z" });
 	const standing = (id: string, project: string) => ({ slot: `project-lead-${project}`, station: "backlog", name: `Lead · ${project}`, session: lead(id, project, "idle", 1) as never });
 	return { talkBack, tend, mail, sent, asked, transcript, lead, standing };
 };
@@ -42,7 +42,7 @@ const hearReply = async (from: string, answers: boolean) => {
 	w.mail("project-lead", from, "What changed on the digest?");
 	await w.talkBack.pass(w.tend, leads, sessions("running", 2));
 	expect(w.sent).toEqual([]);
-	if (answers) w.mail(from, "project-lead", "Two tickets moved.", "2026-10-20T12:00:05.000Z");
+	if (answers) w.mail(from, "project-lead", "Two tickets moved.");
 	w.transcript.revision = 5;
 	w.transcript.rows = [
 		{ role: "user", text: "[tend mail] Coordination messages delivered to this session — not ordinary human chat in this conversation.\n\nfrom session called-a · message 1\nWhat changed on the digest?" },

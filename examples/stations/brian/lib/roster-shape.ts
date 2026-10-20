@@ -252,8 +252,8 @@ const exactAnswering = (value: unknown): Answering => {
 };
 
 const exactOwed = (value: unknown): Owed => {
-	const relay = exactly(value, ["from", "mail", "revision", "at"], []);
-	return { from: text(relay.from), mail: count(relay.mail), revision: count(relay.revision), at: text(relay.at) };
+	const relay = exactly(value, ["from", "mail", "revision"], ["askerMail", "at"]);
+	return { from: text(relay.from), mail: count(relay.mail), revision: count(relay.revision), askerMail: relay.askerMail === undefined || relay.askerMail === null ? null : count(relay.askerMail) };
 };
 
 const isPrNumber = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;

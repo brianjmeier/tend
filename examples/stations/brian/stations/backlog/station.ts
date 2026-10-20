@@ -376,7 +376,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   })
 
   const leadLives = leadLivesFile(join(dirname(settings.statePath), LEAD_LIVES_FILE), logLine)
-  const leadTalkBack = createLeadTalkBack({ root: dirname(settings.statePath), name: "project-lead-talk-back.json", now: () => new Date(now()).toISOString() })
+  const leadTalkBack = createLeadTalkBack({ root: dirname(settings.statePath), name: "project-lead-talk-back.json" })
   const talkBackOfLeads = (tend: BacklogTend, sessions: StationProps["sessions"]) => leadTalkBack.pass(tend, sessions.flatMap((session) => {
     const project = projectLedBy(session.refs ?? [])
     return project === null ? [] : [{ slot: `project-lead-${project}`, station: stationId, name: session.displayName, session }]

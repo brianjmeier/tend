@@ -1110,7 +1110,7 @@ test("message: the retired action refuses for one alpha, saying what replaced it
     await expect(f.invoke("message", input, agentCaller(f.isolated.id))).rejects.toThrow(MESSAGE_GONE)
   }
   await expect(f.invoke("message", { to: sub.id, body: "From Brian.", delivery: "queue" })).rejects.toThrow(MESSAGE_GONE)
-  expect(MESSAGE_GONE).toContain("sessions.send { id, body, delivery, when, requestId }")
+  expect(MESSAGE_GONE).toContain("sessions.send { id, body, delivery: \"steer\", when, requestId }")
   expect(f.mail).toEqual([])
   expect(f.kit.get(sub.id).prompts).toEqual([])
 })
