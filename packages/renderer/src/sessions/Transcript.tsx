@@ -132,6 +132,19 @@ function LetterTurn({ letter, waiting, open, onToggle: toggle }: { readonly lett
   }
 }
 
+function SaidLetter({ letter }: { readonly letter: Letter }) {
+  if (letter.from.kind === "user" && letter.mail === null && letter.content.kind === "words") {
+    return (
+      <UserTurn>
+        <span className="whitespace-pre-wrap">
+          <ProseLinks text={letter.content.body} />
+        </span>
+      </UserTurn>
+    )
+  }
+  return <LetterRow letter={letter} waiting={false} />
+}
+
 const TEND_CALL_PREFIXES = [/^mcp__tend__/, /^tend[/_.]/] as const
 
 /** The Tend procedure a program's tool call names, across the spellings
@@ -447,7 +460,7 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry, onDelete }: { readonly ent
       )
     case "said":
       return (
-        <>{entry.said.letters.map((letter, index) => <LetterRow key={index} letter={letter} waiting={false} />)}</>
+        <>{entry.said.letters.map((letter, index) => <SaidLetter key={index} letter={letter} />)}</>
       )
     case "assistant":
       return (

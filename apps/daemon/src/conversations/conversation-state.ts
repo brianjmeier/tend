@@ -5,6 +5,7 @@ import {
   CONVERSATION_WIDGET_LINE_MAX_BYTES,
   CONVERSATION_WIDGET_MAX_COUNT,
   CONVERSATION_WIDGETS_MAX_BYTES,
+  readHeld,
   readMail,
   recordedTurnKey,
   spokenBy,
@@ -78,7 +79,7 @@ export const speakerAt = (reading: SaidReading, text: string, occurrence: number
  *  turn of its words: mail it framed, or a prompt a station or Tend spoke;
  *  undefined for the person's own words. */
 export const saidOf = (reading: SaidReading, text: string, occurrence: number): Said | undefined => {
-  const mail = readMail(text, reading.titles)
+  const mail = readHeld(text, reading.titles) ?? readMail(text, reading.titles)
   if (mail !== undefined) return mail
   const by = speakerAt(reading, text, occurrence)
   return by === undefined || by.kind === "person" ? undefined : spokenBy(by, text, reading.titles)

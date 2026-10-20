@@ -16,6 +16,27 @@ afterEach(() => {
   installExternalLinkPort()
 })
 
+test("a held batch row shows the person's words as their own bubble between two letters", () => {
+  const words = (body: string) => ({ kind: "words" as const, body })
+  const stamp = (revision: number) => ({ via: null, tags: [], revision })
+  const entry: ChatEntry = {
+    kind: "said",
+    key: "batch",
+    entryId: null,
+    said: { letters: [
+      { from: { kind: "session", name: "sage-yak" }, mail: stamp(1), content: words("first letter") },
+      { from: { kind: "user" }, mail: null, content: words("typed while waiting") },
+      { from: { kind: "session", name: "sage-yak" }, mail: stamp(2), content: words("second letter") },
+    ] },
+  }
+  const view = render(<Entry entry={entry} />)
+  expect(view.container.querySelectorAll("[data-mail-revision]")).toHaveLength(2)
+  const mine = view.getByText("typed while waiting")
+  const letters = [...view.container.querySelectorAll("[data-mail-revision]")]
+  expect(letters[0]!.compareDocumentPosition(mine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(mine.compareDocumentPosition(letters[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
 test("a code mode row keeps only its title and live source, and stays visible after completion", () => {
   const run = (outcome: Record<string, unknown>) => ({ codeMode: { outcome, logs: [], calls: [], elapsedMs: null } })
   const tool: ToolCallView = { toolCallId: "cm", toolName: "mcp__codemode__run", args: { code: "const evidence = 1;" }, partial: null, resultText: null, details: run({ kind: "running" }), isError: false, done: false, callCompleteness: "preview", inputCompleteness: "preview", omitted: null, content: null }

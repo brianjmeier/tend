@@ -48,7 +48,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
-import { BOARD_FILE_NAME, ConversationReadFailure, isMail, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, spokenTurnKey, type ConversationReadFailureCode, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
+import { BOARD_FILE_NAME, ConversationReadFailure, heldBatchText, isMail, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, spokenTurnKey, type ConversationReadFailureCode, type HeldMessage, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
 import { createInterface } from "node:readline"
 import { Transform, type Readable } from "node:stream"
@@ -126,7 +126,7 @@ import { activityStampAfter } from "./activity-stamp"
 import { createProgramStatusReader, missingProgramSentence, programAvailability, resolveExecutable, type ProgramStatusRun } from "./program-availability"
 import { createVersionProbeRunner } from "../stations/program-preflight-runner"
 import { clipGlanceLine, textOfItem } from "./conversation-state"
-import { deliveryPlanOf, firstTurnOf, HELD_SEPARATOR, type DeliveryPlan } from "./message-delivery"
+import { deliveryPlanOf, firstTurnOf, type DeliveryPlan } from "./message-delivery"
 import { isLongMessage, longMessageFile } from "../../../../packages/protocol/src/long-message"
 import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
 import { uploadMachineFile } from "../../../../packages/protocol/src/machine-file-upload"
@@ -781,7 +781,13 @@ const MAIL: Voice = Object.freeze({ kind: "mail" })
 
 const speakerKey = (by: TurnSpeaker): string => (by.kind === "station" ? `station:${by.stationId}` : by.kind)
 
-const voiceKey = (voice: Voice): string => (voice.kind === "spoken" ? speakerKey(voice.by) : voice.kind)
+const heldMessageOf = (voice: Voice, message: string): HeldMessage => {
+  switch (voice.kind) {
+    case "person": return { kind: "person", words: message }
+    case "spoken": return { kind: "spoken", by: voice.by, words: message }
+    case "mail": return { kind: "mail", text: message }
+  }
+}
 
 const saidInVoice = (voice: Voice, message: string, titles: StationTitles): Said | undefined => {
   if (voice.kind === "mail") return readMail(message, titles)
@@ -3134,10 +3140,9 @@ export const createConversationHost = (options: {
         await withGate(id, async () => {
           const standing = held.get(id) ?? []
           if (standing.length === 0 || !canDrain(entry)) return
-          const voiceChanges = standing.findIndex(prompt => voiceKey(prompt.from) !== voiceKey(standing[0]!.from))
-          const oneVoice = voiceChanges === -1 ? standing : standing.slice(0, voiceChanges)
-          const count = firstTurnOf(oneVoice.map(prompt => ({ message: prompt.message, attachments: prompt.attachments ?? [] })), entry.transport.promptLimits)
-          const taken = oneVoice.slice(0, count)
+          const count = firstTurnOf(standing.map(prompt => ({ prompt, attachments: prompt.attachments ?? [] })), entry.transport.promptLimits, turn => heldTextOf(turn.map(held => held.prompt)))
+          const taken = standing.slice(0, count)
+          const voice = taken.find(prompt => prompt.from.kind === "person")?.from ?? taken[0]!.from
           const { words, file } = await joinedOf(id, taken)
           if (!taken.every(prompt => (held.get(id) ?? []).includes(prompt)) || !canDrain(entry)) {
             if (file !== undefined) await machineFiles.discard(file)
@@ -3146,7 +3151,7 @@ export const createConversationHost = (options: {
           held.set(id, (held.get(id) ?? []).filter(prompt => !taken.includes(prompt)))
           showHeld(entry)
           entry.isTurnOver = false
-          const outcome = await promptLive(entry, { ...words, delivery: "start", recall: null }, taken.some(prompt => prompt.doesCarry), taken[0]!.from)
+          const outcome = await promptLive(entry, { ...words, delivery: "start", recall: null }, taken.some(prompt => prompt.doesCarry), voice)
             .catch((error: unknown) => {
               noteOn(id, `The held messages could not be sent: ${messageOf(error)}`)
               return undefined
@@ -3166,9 +3171,11 @@ export const createConversationHost = (options: {
     }, `[tend] a held message could not be sent to "${id}":`)
   }
 
+  const heldTextOf = (prompts: readonly HeldPrompt[]): string => heldBatchText(prompts.map(prompt => heldMessageOf(prompt.from, prompt.message)))
+
   const joinedOf = async (id: string, prompts: readonly HeldPrompt[]): Promise<{ readonly words: HandoffPrompt; readonly file: UploadedFile | undefined }> => {
     const attachments = prompts.flatMap(prompt => prompt.attachments ?? [])
-    const message = prompts.map(prompt => prompt.message).filter(words => words !== "").join(HELD_SEPARATOR)
+    const message = heldTextOf(prompts)
     const inline = { words: { message, ...(attachments.length === 0 ? {} : { attachments }) }, file: undefined }
     if (!isLongMessage(message)) return inline
     const folded = longMessageFile(message, randomId())

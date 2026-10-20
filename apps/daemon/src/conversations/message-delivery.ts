@@ -17,21 +17,19 @@ export const deliveryPlanOf = (
   return { kind: "hold" }
 }
 
-export const HELD_SEPARATOR = "\n\n"
+type HeldWords = { readonly attachments: readonly { readonly mimeType: string }[] }
 
-type HeldWords = { readonly message: string; readonly attachments: readonly { readonly mimeType: string }[] }
-
-const fits = (turn: readonly HeldWords[], limits: PromptLimits): boolean => {
+const fits = <Held extends HeldWords>(turn: readonly Held[], limits: PromptLimits, joined: (turn: readonly Held[]) => string): boolean => {
   const attachments = turn.flatMap(words => words.attachments)
   const images = attachments.filter(file => file.mimeType.startsWith("image/")).length
-  const joined = turn.map(words => words.message).join(HELD_SEPARATOR)
-  return attachments.length + (isLongMessage(joined) ? 1 : 0) <= limits.attachments && images <= limits.images
+  return attachments.length <= limits.attachments && images <= limits.images && !isLongMessage(joined(turn))
 }
 
 /** How many of the held messages, in order, the next turn carries: as many
- *  as fit the program's limits once joined, and always at least one. */
-export const firstTurnOf = (held: readonly HeldWords[], limits: PromptLimits): number => {
+ *  as fit the program's limits and stay inline once joined, and always at
+ *  least one. */
+export const firstTurnOf = <Held extends HeldWords>(held: readonly Held[], limits: PromptLimits, joined: (turn: readonly Held[]) => string): number => {
   let count = 1
-  while (count < held.length && fits(held.slice(0, count + 1), limits)) count += 1
+  while (count < held.length && fits(held.slice(0, count + 1), limits, joined)) count += 1
   return count
 }

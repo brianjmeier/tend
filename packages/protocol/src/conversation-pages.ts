@@ -29,6 +29,8 @@ export const ATTACHMENT_MANIFEST_HEADER = "[tend attachments]"
 
 export const MAIL_DELIVERY_HEADER = "[tend mail]"
 
+export const HELD_BATCH_HEADER = "[tend held]"
+
 export type HeaderSender = Presser | { readonly kind: "station"; readonly stationId: string }
 
 /** The station a message went through, and the action it was pressed on.
@@ -210,6 +212,61 @@ export const readMail = (text: string, titles: StationTitles): Said | undefined 
 }
 
 export const isMail = (text: string): boolean => text.startsWith(MAIL_DELIVERY_HEADER)
+
+/** One message that waited for a turn to end: the person's words, a prompt a
+ *  station or Tend spoke, or mail already framed as `[tend mail]`. */
+export type HeldMessage =
+  | { readonly kind: "person"; readonly words: string }
+  | { readonly kind: "spoken"; readonly by: Prompter; readonly words: string }
+  | { readonly kind: "mail"; readonly text: string }
+
+const HELD_LEAD = `${HELD_BATCH_HEADER} Messages that waited for your turn to end, in the order they were sent.`
+
+const heldTextOf = (message: HeldMessage): string => message.kind === "mail" ? message.text : message.words
+
+const heldAuthorLine = (message: Exclude<HeldMessage, { readonly kind: "mail" }>): string => {
+  if (message.kind === "person") return "from the user"
+  return message.by.kind === "station" ? `from station ${message.by.stationId}` : "from tend"
+}
+
+const heldBlockOf = (message: HeldMessage): string =>
+  message.kind === "mail" ? message.text : `${heldAuthorLine(message)}\n${message.words}`
+
+/** The one turn Tend hands a program for everything that waited: the lone
+ *  message as it is, several under one frame with a line naming each author;
+ *  `readHeld` reads it back. */
+export const heldBatchText = (messages: readonly HeldMessage[]): string => {
+  const spoken = messages.filter((message) => heldTextOf(message) !== "")
+  return spoken.length <= 1 ? spoken.map(heldTextOf).join("") : [HELD_LEAD, ...spoken.map(heldBlockOf)].join("\n\n")
+}
+
+const HELD_BLOCK_START = /^(?:from (?:the user|tend|station \S+)|\[tend mail\].*)$/
+
+const heldBlocksOf = (lines: readonly string[]): readonly (readonly string[])[] => {
+  const blocks: string[][] = []
+  lines.forEach((line, index) => {
+    const startsBlock = (index === 0 || lines[index - 1] === "") && HELD_BLOCK_START.test(line)
+    if (startsBlock) blocks.push([line])
+    else if (blocks.length > 0) blocks[blocks.length - 1]!.push(line)
+  })
+  return blocks
+}
+
+const lettersOfHeld = (block: readonly string[], titles: StationTitles): readonly Letter[] => {
+  const [first = "", ...rest] = block
+  const words = rest.join("\n").replace(/\n+$/, "")
+  if (first.startsWith(MAIL_DELIVERY_HEADER)) return readMail(block.join("\n").replace(/\n+$/, ""), titles)?.letters ?? []
+  if (first === "from the user") return [{ from: { kind: "user" }, mail: null, content: contentOf(words) }]
+  if (first === "from tend") return spokenBy({ kind: "tend" }, words, titles).letters
+  return spokenBy({ kind: "station", stationId: first.slice("from station ".length) }, words, titles).letters
+}
+
+/** The daemon's reading of a turn it framed as held messages; undefined for
+ *  any other turn. */
+export const readHeld = (text: string, titles: StationTitles): Said | undefined => {
+  if (!text.startsWith(`${HELD_LEAD}\n\n`)) return undefined
+  return { letters: heldBlocksOf(text.slice(HELD_LEAD.length + 2).split("\n")).flatMap((block) => lettersOfHeld(block, titles)) }
+}
 
 export type AttachedFile = {
   readonly name: string

@@ -604,6 +604,12 @@ export const createChatController = (
     return outgoing.confirmCarried(text, witness)
   }
 
+  const confirmSaid = (said: Said): void => {
+    for (const letter of said.letters) {
+      if (letter.from.kind === "user" && letter.mail === null && letter.content.kind === "words") confirmOutgoing(letter.content.body, undefined, true)
+    }
+  }
+
   const reduceConfirmed = (
     rows: readonly ConversationTranscriptRow[],
     keys?: string[],
@@ -745,6 +751,7 @@ export const createChatController = (
           : foldedUsers.splice(foldedAt, 1)[0]!.key
         if (key !== undefined) entry.key = key
       }
+      for (const entry of confirmed) if (entry.kind === "said") confirmSaid(entry.said)
       outgoing.reanchor(confirmed)
       for (const [text, count] of newlyConfirmed) {
         const ahead = count - countUser(previousFolded, text)
@@ -1174,6 +1181,7 @@ export const createChatController = (
   const applyItem = (row: ConversationTranscriptRow): void => {
     const { item, preview } = row
     let confirmedKey: string | undefined
+    if (row.said !== undefined) confirmSaid(row.said)
     if (item.role === "user" && row.said === undefined) {
       const text = textOfItem(item)
       const identity = preview?.fingerprint ?? witnessOf(text)

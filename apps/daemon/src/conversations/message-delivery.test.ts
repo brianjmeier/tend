@@ -26,26 +26,30 @@ describe("deliveryPlanOf", () => {
 const files = (count: number, mimeType = "text/plain") => Array.from({ length: count }, () => ({ mimeType }))
 const LIMITS = { attachments: 8, images: 4 }
 
+type Held = { readonly message: string; readonly attachments: readonly { readonly mimeType: string }[] }
+const joinedWords = (turn: readonly Held[]): string => turn.map(held => held.message).join("\n\n")
+const firstTurn = (held: readonly Held[]): number => firstTurnOf(held, LIMITS, joinedWords)
+
 describe("firstTurnOf: how many held messages the next turn carries", () => {
   test("everything that fits goes together", () => {
-    expect(firstTurnOf([{ message: "a", attachments: [] }, { message: "b", attachments: files(2) }], LIMITS)).toBe(2)
+    expect(firstTurn([{ message: "a", attachments: [] }, { message: "b", attachments: files(2) }])).toBe(2)
   })
 
   test("the turn stops before the message that would pass the attachment limit", () => {
-    expect(firstTurnOf([{ message: "a", attachments: files(3) }, { message: "b", attachments: files(3) }, { message: "c", attachments: files(3) }], LIMITS)).toBe(2)
+    expect(firstTurn([{ message: "a", attachments: files(3) }, { message: "b", attachments: files(3) }, { message: "c", attachments: files(3) }])).toBe(2)
   })
 
   test("the turn stops before the message that would pass the image limit", () => {
-    expect(firstTurnOf([{ message: "a", attachments: files(3, "image/png") }, { message: "b", attachments: files(2, "image/png") }], LIMITS)).toBe(1)
+    expect(firstTurn([{ message: "a", attachments: files(3, "image/png") }, { message: "b", attachments: files(2, "image/png") }])).toBe(1)
   })
 
-  test("words too long to go inline count as the one more file they become", () => {
+  test("the turn stops before the message whose join would be too long to stay inline", () => {
     const half = "x".repeat(9_000)
-    expect(firstTurnOf([{ message: half, attachments: files(4) }, { message: half, attachments: files(4) }], LIMITS)).toBe(1)
-    expect(firstTurnOf([{ message: "short", attachments: files(4) }, { message: "short", attachments: files(4) }], LIMITS)).toBe(2)
+    expect(firstTurn([{ message: half, attachments: [] }, { message: half, attachments: [] }])).toBe(1)
+    expect(firstTurn([{ message: "short", attachments: [] }, { message: half, attachments: [] }, { message: half, attachments: [] }])).toBe(2)
   })
 
   test("a message past the limits on its own still goes, alone", () => {
-    expect(firstTurnOf([{ message: "a", attachments: files(9) }, { message: "b", attachments: [] }], LIMITS)).toBe(1)
+    expect(firstTurn([{ message: "a", attachments: files(9) }, { message: "b", attachments: [] }])).toBe(1)
   })
 })

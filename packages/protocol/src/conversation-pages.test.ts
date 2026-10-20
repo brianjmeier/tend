@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { attachedFileLine, BOARD_FILE_NAME, boardFileNote, recordedTurnKey, recordedTurnOf, sentTurnKey, sentTurnOf, submittedWords, withAttachmentManifest } from "./conversation-pages"
+import { attachedFileLine, BOARD_FILE_NAME, boardFileNote, heldBatchText, mailDeliveryText, readHeld, recordedTurnKey, recordedTurnOf, sentTurnKey, sentTurnOf, submittedWords, withAttachmentManifest } from "./conversation-pages"
 
 const notes = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 3, path: "/files/notes.txt", note: null }
 const board = {
@@ -141,5 +141,34 @@ describe("a sent turn's key names the message both when it is sent and when the 
   test("pictures ride beside the turn, not in its files", () => {
     const picture = { name: "shot.png", mimeType: "image/png" }
     expect(sentTurnOf("look", "look", [picture, { name: "notes.txt", mimeType: "text/plain" }]).files).toEqual([{ name: "notes.txt" }])
+  })
+})
+
+describe("held messages framed as one turn", () => {
+  const titles = { station: (id: string) => id.toUpperCase(), action: (_id: string, action: string) => action }
+  const mail = (revision: number, body: string) => ({ header: { from: { kind: "user" as const }, via: null, tags: [], revision }, body })
+  const first = mailDeliveryText([mail(1, "one\n\nwith a second paragraph"), mail(2, "two")])
+  const second = mailDeliveryText([mail(3, "three")])
+
+  test("a mixed batch reads back as its letters, in order, two mail deliveries included", () => {
+    const text = heldBatchText([
+      { kind: "person", words: "mine" },
+      { kind: "mail", text: first },
+      { kind: "spoken", by: { kind: "station", stationId: "prs" }, words: "station words" },
+      { kind: "mail", text: second },
+      { kind: "spoken", by: { kind: "tend" }, words: "tend words" },
+    ])
+    const letters = readHeld(text, titles)!.letters
+    expect(letters.map((letter) => letter.from)).toEqual([
+      { kind: "user" }, { kind: "user" }, { kind: "user" }, { kind: "station", stationId: "prs", title: "PRS" }, { kind: "user" }, { kind: "tend" },
+    ])
+    expect(letters.map((letter) => letter.mail?.revision ?? null)).toEqual([null, 1, 2, null, 3, null])
+    expect(letters.map((letter) => letter.content.kind === "words" ? letter.content.body : "")).toEqual(["mine", "one\n\nwith a second paragraph", "two", "station words", "three", "tend words"])
+  })
+
+  test("one message goes as it is, and no other turn reads as a batch", () => {
+    expect(heldBatchText([{ kind: "person", words: "alone" }])).toBe("alone")
+    expect(heldBatchText([{ kind: "person", words: "" }, { kind: "mail", text: first }])).toBe(first)
+    expect(readHeld("from the user\nhello", titles)).toBeUndefined()
   })
 })

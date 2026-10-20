@@ -25,7 +25,7 @@ import { createDurableDocument } from "../state/durable-document"
 import { OwnerFileCommitUncertainError, syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationRunRecord, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
-import { MAIL_DELIVERY_HEADER, spokenTurnKey } from "../../../../packages/protocol/src/conversation-pages"
+import { MAIL_DELIVERY_HEADER, mailDeliveryText, spokenTurnKey } from "../../../../packages/protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, HANDOFF_FROM_SOURCE, HANDOFF_REQUEST, compactOnTarget, type AgentChoice, type FallbackRules, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
 import { claudeCode, claudeProjectSlug, claudeSessionFileOf, codex, opencode, pi, piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgent, fakeAgentTransport, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
@@ -552,6 +552,9 @@ const seedFakeHistory = (stateDir: string, count: number, size: number, imageEve
 
 const said = (host: ConversationHost, id: string): string => JSON.stringify(host.transcript(id)?.items ?? [])
 
+const HELD_LEAD = "[tend held] Messages that waited for your turn to end, in the order they were sent."
+const userTexts = (host: ConversationHost, id: string): string[] => host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => textOfItem(row.item))
+
 const assertFallbackContinuation = async (host: ConversationHost, writer: StateWriter, program: AgentProgramSpawn): Promise<void> => {
   const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Continue", program, prompt: { message: "hello continuation", voice: PERSON } })
   const offered = () => host.transcript(id)?.program.settings.some(setting => setting.id === "continue" && setting.kind === "action")
@@ -1052,27 +1055,29 @@ describe("the conversation host", () => {
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("second") ? true : undefined, "the joined turn")
     const users = host.transcript(id)!.items.filter(row => row.item.role === "user")
-    expect(users.map(row => textOfItem(row.item))).toEqual(["ask me", "first\n\nsecond"])
+    expect(users.map(row => textOfItem(row.item))).toEqual(["ask me", `${HELD_LEAD}\n\nfrom the user\nfirst\n\nfrom the user\nsecond`])
     expect(JSON.stringify(users[1]!.item)).toContain('"mimeType":"image/png"')
     expect(host.transcript(id)?.queue).toEqual([])
   })
 
-  test("queued words too long together to go inline become one attachment before the turn is sent", async () => {
+  test("queued words too long together to stay inline split at a message boundary, and only one long message becomes an attachment", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Long together", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
-    const first = "a".repeat(10_000), second = "b".repeat(10_000)
+    const first = "a".repeat(10_000), second = "b".repeat(10_000), third = "c".repeat(20_000)
     await host.prompt(id, { recall: null, message: first, delivery: "queue" }, PERSON)
     await host.prompt(id, { recall: null, message: second, delivery: "queue" }, PERSON)
+    await host.prompt(id, { recall: null, message: third, delivery: "queue" }, PERSON)
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
-    const turn = await until(() => {
-      const row = host.transcript(id)?.items.filter(each => each.item.role === "user").at(-1)
-      return row !== undefined && textOfItem(row.item).startsWith("My message is attached as message-") ? textOfItem(row.item) : undefined
-    }, "the folded turn")
-    const path = /is saved at: (\S+)\]/.exec(turn)?.[1]
-    expect(path).toBeDefined()
-    expect(readFileSync(path!, "utf8")).toBe(`${first}\n\n${second}`)
-    expect(said(host, id)).not.toContain(first)
+    const turns = await until(() => {
+      const texts = userTexts(host, id)
+      return texts.length === 4 && host.transcript(id)?.status === "idle" ? texts : undefined
+    }, "the split turns")
+    expect(turns.slice(0, 3)).toEqual(["ask me", first, second])
+    const path = /is saved at: (\S+)\]/.exec(turns[3]!)?.[1]
+    expect(turns[3]).toStartWith("My message is attached as message-")
+    expect(readFileSync(path!, "utf8")).toBe(third)
+    expect(said(host, id)).not.toContain(third)
   })
 
   test("queued messages carrying more files than one prompt takes go in as few turns as fit, in order, none dropped", async () => {
@@ -1086,7 +1091,7 @@ describe("the conversation host", () => {
       const texts = host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => textOfItem(row.item).split("\n\n[tend attachments]")[0])
       return texts.includes("third") && host.transcript(id)?.status === "idle" ? texts : undefined
     }, "both turns")
-    expect(users).toEqual(["ask me", "first\n\nsecond", "third"])
+    expect(users).toEqual(["ask me", `${HELD_LEAD}\n\nfrom the user\nfirst\n\nfrom the user\nsecond`, "third"])
     expect(host.transcript(id)?.queue).toEqual([])
   })
 
@@ -3555,7 +3560,7 @@ describe("the second program through the same host", () => {
     await until(() => said(host, id).includes("You said: steer that falls back") ? true : undefined, "the queued mail")
   })
 
-  test("a program that takes nothing mid-turn has Tend hold prompts and mail, in order, and the turn's end delivers each voice as its own turn", async () => {
+  test("a program that takes nothing mid-turn has Tend hold prompts and mail, in order, and the turn's end delivers them all as one framed turn", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Held", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     expect(host.canSteer(id)).toBe(false)
@@ -3575,8 +3580,27 @@ describe("the second program through the same host", () => {
 
     await until(() => said(host, id).includes("third held") && host.transcript(id)?.status === "idle" ? true : undefined, "the held turn")
     const users = host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => textOfItem(row.item))
-    expect(users.filter(text => text.includes("held"))).toEqual(["first held", "second held", "third held"])
+    expect(users.filter(text => text.includes("held"))).toEqual([`${HELD_LEAD}\n\nfrom the user\nfirst held\n\nsecond held\n\nfrom the user\nthird held`])
     expect(host.transcript(id)?.queue).toEqual([])
+  })
+
+  test("everything held goes as one turn in arrival order, each item under its author, and the row reads back as letters", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Batch", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
+    const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
+    const mail = mailDeliveryText([{ header: { from: { kind: "user" }, via: null, tags: [], revision: 4 }, body: "mail words" }])
+    await host.prompt(id, { delivery: "queue", recall: null, message: "mine first" }, PERSON)
+    await host.deliverMail(id, mail, "queue", "now")
+    await host.prompt(id, { delivery: "queue", recall: null, message: "station words" }, spokenByStation("workers"))
+    await host.prompt(id, { delivery: "queue", recall: null, message: "mine last" }, PERSON)
+    await host.respond(id, ask.requestId, { kind: "cancelled" })
+    await until(() => userTexts(host, id).length === 2 && host.transcript(id)?.status === "idle" ? true : undefined, "the batch turn")
+    const batch = userTexts(host, id)[1]!
+    expect(batch).toBe(`${HELD_LEAD}\n\nfrom the user\nmine first\n\n${mail}\n\nfrom station workers\nstation words\n\nfrom the user\nmine last`)
+    const row = host.transcript(id)!.items.filter(each => each.item.role === "user")[1]!
+    expect(row.said?.letters.map(letter => letter.from.kind)).toEqual(["user", "user", "station", "user"])
+    expect(row.said?.letters.map(letter => letter.content.kind === "words" ? letter.content.body : "")).toEqual(["mine first", "mail words", "station words", "mine last"])
   })
 
   test("prompts held for a turn that never ends go when the conversation rests", async () => {

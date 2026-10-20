@@ -580,6 +580,22 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
+  test("a send held by the daemon is confirmed through the batch row that carries it, and survives a restart", async () => {
+    const w = world({ prompt: async () => undefined })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await w.until(w.controller.prompt("typed while waiting", null))
+    const said: Said = { letters: [
+      { from: { kind: "tend" }, mail: null, content: { kind: "words", body: "a notice" } },
+      { from: { kind: "user" }, mail: null, content: { kind: "words", body: "typed while waiting" } },
+    ] }
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit(snapshotOf(2, [{ item: user("batch text"), said }], 2))
+    w.flush()
+    expect(userRows(w)).toEqual([])
+    w.controller.stop()
+  })
+
   test("a restarted session's old history cannot confirm a send from the previous epoch", async () => {
     const delivery = Promise.withResolvers<void>()
     const w = world({ prompt: () => delivery.promise })
