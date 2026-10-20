@@ -12,14 +12,13 @@ import type { CallVia, GrantCallReview } from "../../../../packages/tend/src/han
 
 export type { CallVia, GrantCallReview }
 
+const MAX_HISTORY_BYTES = 8 * 1024 * 1024
 const MAX_LEGACY_BYTES = 1024 * 1024
 const MAX_LEGACY_ENTRIES = 2_000
-const MAX_CALL_BYTES = 32 * 1024
 const MAX_INPUT_BYTES = 16 * 1024
-const INPUT_PREVIEW_LENGTH = 1024
+const INPUT_PREVIEW_BYTES = 1024
 const MAX_LABEL_LENGTH = 256
 export const GRANT_JOURNAL_BOUNDS = { keptCalls: 2_000, compactAt: 256 } as const
-const MAX_HISTORY_BYTES = 8 * 1024 * 1024
 export const MAX_REVIEW_REASON_LENGTH = 2_000
 export const MAX_ANSWER_LENGTH = 2_000
 const VERSION = 1
@@ -71,10 +70,20 @@ const validInput = (value: unknown): boolean => {
   try { return Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_INPUT_BYTES } catch { return false }
 }
 const hashOfInput = (input: unknown): string => createHash("sha256").update(canonicalJson(input)).digest("hex")
+const previewOf = (text: string): string => {
+  let bytes = 0
+  let preview = ""
+  for (const point of text) {
+    bytes += Buffer.byteLength(point, "utf8")
+    if (bytes > INPUT_PREVIEW_BYTES) return preview
+    preview += point
+  }
+  return preview
+}
 const recordedInput = (input: unknown): unknown => {
   const text = JSON.stringify(input)
   const bytes = Buffer.byteLength(text, "utf8")
-  return bytes <= MAX_INPUT_BYTES ? JSON.parse(text) as unknown : { omitted: "input too large to keep in the journal", bytes, preview: text.slice(0, INPUT_PREVIEW_LENGTH) }
+  return bytes <= MAX_INPUT_BYTES ? JSON.parse(text) as unknown : { omitted: "input too large to keep in the journal", bytes, preview: previewOf(text) }
 }
 const serializable = (value: unknown): boolean => {
   try { return JSON.stringify(value) !== undefined } catch { return false }
@@ -189,7 +198,7 @@ const loadCalls = async (directory: string): Promise<{ calls: JournalEntry[]; pa
   }
   const paths = names.map((name) => join(directory, name))
   const calls = await mapConcurrent([...names.keys()], FILE_READ_CONCURRENCY, async (index) => {
-    const call = decodeEntry(parse(await privateFile(paths[index]!, MAX_CALL_BYTES)))
+    const call = decodeEntry(parse(await privateFile(paths[index]!, MAX_HISTORY_BYTES)))
     if (callName(index, call.id) !== names[index]) throw invalid()
     return call
   })
@@ -200,7 +209,7 @@ const loadAnswers = async (directory: string): Promise<Map<string, string>> => {
   if (!await privateDirectory(directory)) return new Map()
   const names = (await readdir(directory)).filter((name) => ANSWER_FILE.test(name))
   return new Map(await mapConcurrent(names, FILE_READ_CONCURRENCY, async (name): Promise<[string, string]> => {
-    const value = parse(await privateFile(join(directory, name), MAX_CALL_BYTES))
+    const value = parse(await privateFile(join(directory, name), MAX_HISTORY_BYTES))
     if (!value || typeof value !== "object" || Array.isArray(value) || !exactKeys(value as Record<string, unknown>, ["answer"])) throw invalid()
     const answer = (value as Record<string, unknown>).answer
     if (typeof answer !== "string" || answer.length > MAX_ANSWER_LENGTH) throw invalid()

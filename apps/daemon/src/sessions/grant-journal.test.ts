@@ -504,3 +504,29 @@ test("a compaction cut off before its history, then calls made by an older build
   expect(existsSync(`${path}.calls.compacting`)).toBe(false)
   expect(await (await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path, id: () => `again-${++n}`, compactAt: Number.MAX_SAFE_INTEGER })).list()).toEqual(expected)
 })
+
+test("a preview cuts on whole characters within its byte budget", async () => {
+  const path = await setup()
+  const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path })
+  const emoji = await journal.admit(admission({ text: "a".repeat(1000) + "😀".repeat(40) + "z".repeat(20 * 1024) }))
+  const cjk = await journal.admit(admission({ text: "字".repeat(20 * 1024) }))
+  for (const call of [emoji, cjk]) {
+    const preview = (call.input as { preview: string }).preview
+    expect(Buffer.byteLength(preview, "utf8")).toBeLessThanOrEqual(1024)
+    expect(new TextDecoder().decode(new TextEncoder().encode(preview))).toBe(preview)
+  }
+  expect((emoji.input as { preview: string }).preview).toBe("{\"text\":\"" + "a".repeat(1000) + "😀".repeat(3))
+})
+
+test("the worst call and a full history of large calls always write and reload", async () => {
+  const path = await setup()
+  let n = 0
+  const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path, id: () => `call-${++n}`, compactAt: 16 })
+  const label = "l".repeat(256)
+  const worst = { grantId: label, sessionId: label, operation: label, resource: label, at: label, input: "x".repeat(16 * 1024 - 2), review: { verdict: "refused" as const, reason: "\u0001".repeat(2_000) } }
+  for (let index = 0; index < 400; index++) {
+    await journal.admit(worst, "refused")
+  }
+  const reopened = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path, id: () => `again-${++n}`, compactAt: 16 })
+  expect((await reopened.list()).length).toBeGreaterThan(0)
+})
