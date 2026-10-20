@@ -10,7 +10,9 @@ import type { Plate as PlateId, Tone } from "./view";
 
 const FACT_TONE: Readonly<Record<Tone, string>> = { bad: "text-red", warn: "text-amber", ok: "text-green", none: "text-muted" };
 const waitFactOf = (row: DrawnRow): string[] => (row.wait === null || row.wait === undefined ? [] : [row.wait]);
-const statusTitleOf = (row: DrawnRow): string => [row.headline, ...waitFactOf(row)].join(" · ");
+const optionWordOf = (option: { readonly label: string; readonly consequence: string }): string => (option.consequence === "" ? option.label : `${option.label} → ${option.consequence}`);
+const questionWordsOf = (row: DrawnRow): string[] => row.questions.map((question) => [question.text, ...question.options.map(optionWordOf)].join("\n"));
+const statusTitleOf = (row: DrawnRow): string => [[row.headline, ...waitFactOf(row)].join(" · "), ...questionWordsOf(row)].join("\n");
 const factsOf = (row: DrawnRow): ReactNode => {
 	const facts = [...row.headline.split(" · ").filter((text) => text.length > 0), ...waitFactOf(row)];
 	return facts.map((text, index) => (

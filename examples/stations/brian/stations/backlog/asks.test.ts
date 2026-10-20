@@ -95,6 +95,7 @@ test("a builder's ask to Brian about a ticket is the ticket row's `Asks you`, re
   const row = rowOf(folded[0]!, "me", NOW, emptyLedger())
   expect(row.headline).toBe("Asks you · Split the migration into two PRs?")
   expect(row.press).toBe("answer")
+  expect(row.questions).toEqual([{ text: "Split the migration into two PRs?", options: [{ label: "Yes", consequence: "" }, { label: "No", consequence: "" }] }])
   expect(hasNoOpenQuestion.holds(folded[0]!, "me")).toBe(false)
   expect(hasNoOpenQuestion.holds(folded[1]!, "me")).toBe(true)
   await w.answerAs({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Yes" } })

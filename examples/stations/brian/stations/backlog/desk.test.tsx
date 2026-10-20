@@ -42,3 +42,20 @@ test("an empty ticket description keeps its explicit empty state", () => {
 	const { description } = mountDescription("");
 	expect(within(description).getByText("No description.")).toBeDefined();
 });
+
+test("a spec that landed out of rounds lists its open findings, and a held ticket lists each question with its options", () => {
+	const draw = drawOf({ now: NOW, tickets: [{ id: "THE-1", title: "Read this ticket", status: "backlog" }] });
+	const row = { ...draw.rows[0]!, loop: { stage: "out-of-rounds" as const, rounds: 3, findings: ["no file is named"], headline: "spec review · out of rounds · 1 finding open" }, questions: [{ text: "Which database?", options: [{ label: "Postgres", consequence: "adds a migration" }, { label: "SQLite", consequence: "" }] }] };
+	const held = { ...draw, rows: [row] };
+	const runtime: TendViewRuntime = {
+		station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw: held, view: null, sessions: [], frame: null } as TendViewRuntime["station"],
+		titleId: "backlog-title", now: Date.parse(NOW),
+	};
+	const view = render(<TendViewProvider runtime={runtime}><TicketDesk draw={held} sessions={[]} frame={null} dispatch={async () => ({})} stage={{ key: null, open: () => {}, close: () => {} }} staged="THE-1" Conversation={() => null} /></TendViewProvider>);
+	const findings = view.container.querySelector("[data-open-findings]") as HTMLElement;
+	expect(within(findings).getByText("no file is named")).toBeDefined();
+	const question = view.container.querySelector("[data-question]") as HTMLElement;
+	expect(within(question).getByText("Which database?")).toBeDefined();
+	expect(within(question).getByText("Postgres → adds a migration")).toBeDefined();
+	expect(within(question).getByText("SQLite")).toBeDefined();
+});

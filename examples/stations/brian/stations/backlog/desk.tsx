@@ -38,6 +38,14 @@ function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly 
 						{refusal === null ? null : <span role="alert" className="text-note text-red">{refusal}</span>}
 					</span>
 				)}
+				{ask !== null ? null : row.questions.map((question) => (
+					<span key={question.text} data-question="" className="flex min-w-0 flex-col gap-1">
+						<span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-prose text-ink">{question.text}</span>
+						<ul className="m-0 list-none p-0 text-meta text-muted">
+							{question.options.map((option) => <li key={option.label}>{option.consequence === "" ? option.label : `${option.label} → ${option.consequence}`}</li>)}
+						</ul>
+					</span>
+				))}
 				{row.instruction === null || ask !== null || row.draft !== null ? null : <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-meta text-muted">{row.instruction}</span>}
 				{row.wait === null || row.wait === undefined ? null : <span className="text-meta text-muted">{row.wait}</span>}
 			</span>
@@ -154,6 +162,18 @@ function SpecBody({ row }: { readonly row: DrawnRow }) {
 	return <p className="m-0 mt-2 text-meta text-muted">{specNoteOf(row)}</p>;
 }
 
+function OpenFindings({ row }: { readonly row: DrawnRow }) {
+	if (row.loop === null || row.loop.findings.length === 0 || row.loop.stage === "approved") return null;
+	return (
+		<div data-open-findings="" className="mt-3">
+			<h3 className="m-0 text-ui font-semibold text-ink">Open findings</h3>
+			<ul className="m-0 mt-1 list-disc pl-5 text-prose text-ink">
+				{row.loop.findings.map((finding) => <li key={finding}>{finding}</li>)}
+			</ul>
+		</div>
+	);
+}
+
 function SpecCard({ row, now, controls }: { readonly row: DrawnRow; readonly now: number; readonly controls: Controls }) {
 	return (
 		<section data-spec="" aria-label="Spec" className="mt-[22px]">
@@ -164,6 +184,7 @@ function SpecCard({ row, now, controls }: { readonly row: DrawnRow; readonly now
 				{row.changedSinceSpec && row.pending === null ? <><span className="flex-1" /><VerbPress verb={keepVerbOf(row)} id={row.id} controls={controls} /></> : null}
 			</div>
 			<SpecBody row={row} />
+			<OpenFindings row={row} />
 		</section>
 	);
 }

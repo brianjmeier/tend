@@ -1472,6 +1472,32 @@ describe("spec review", () => {
     expect(() => tend.store.validateReport("sess-1", approved)).toThrow()
   })
 
+  test("the row says where the review stands, round by round, and lists the findings while the spec worker revises", async () => {
+    const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", SPEC)
+    await tend.tick()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "spec review · round 1 of 3", state: "working" })
+    tend.report("sess-2", changes(REVIEWED_FINDINGS))
+    await tend.tick()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "spec review · round 1 of 3 · 2 findings open", loop: { stage: "revising", findings: REVIEWED_FINDINGS } })
+    tend.report("sess-1", SPEC)
+    await tend.tick()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "spec review · round 2 of 3" })
+  })
+
+  test("a spec that landed out of rounds keeps its open findings on the row for the desk", async () => {
+    const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
+    await tend.tick()
+    for (const round of [2, 3, 4]) {
+      tend.report("sess-1", SPEC)
+      await tend.tick()
+      tend.report(`sess-${round}`, changes([`finding ${round}`]))
+      await tend.tick()
+    }
+    expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, loop: { stage: "out-of-rounds", findings: ["finding 4"] } })
+  })
+
   test("a Spec press starts the loop over: the spec under review is let go", async () => {
     const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
     await tend.tick()
