@@ -230,9 +230,13 @@ const heldAuthorOf = (message: HeldMessage): string => {
   return message.by.kind === "station" ? `from station ${message.by.stationId}` : "from tend"
 }
 
+const pointsOf = (text: string): number => Array.from(text).length
+
+const leadingPoints = (text: string, count: number): string => Array.from(text).slice(0, count).join("")
+
 const heldBlockOf = (message: HeldMessage): string => {
   const text = heldTextOf(message)
-  return `${heldAuthorOf(message)} \u00b7 ${String(text.length)} characters\n${text}`
+  return `${heldAuthorOf(message)} \u00b7 ${String(pointsOf(text))} characters\n${text}`
 }
 
 /** The one turn Tend hands a program for everything that waited: the lone
@@ -261,10 +265,10 @@ export const readHeld = (text: string, titles: StationTitles): Said | undefined 
   let rest = text.slice(HELD_LEAD.length + 2)
   for (;;) {
     const header = HELD_BLOCK_HEADER.exec(rest)
-    if (header === null) return undefined
+    if (header === null) return letters.length > 0 && rest.startsWith(`${ATTACHMENT_MANIFEST_HEADER}\n`) ? { letters } : undefined
     const bodyAt = header[0].length
-    const body = rest.slice(bodyAt, bodyAt + Number(header[3]))
-    if (body.length !== Number(header[3])) return undefined
+    const body = leadingPoints(rest.slice(bodyAt), Number(header[3]))
+    if (pointsOf(body) !== Number(header[3])) return undefined
     letters.push(...lettersOfHeld(header[1]!, header[2], body, titles))
     rest = rest.slice(bodyAt + body.length)
     if (!rest.startsWith("\n\n")) return { letters }

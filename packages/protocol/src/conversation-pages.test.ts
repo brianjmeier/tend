@@ -173,6 +173,15 @@ describe("held messages framed as one turn", () => {
     expect(letters.map((letter) => letter.content.kind === "words" ? letter.content.body : "")).toEqual([forged, "after"])
   })
 
+  test("a batch that carries a file still reads back, and lengths count code points", () => {
+    const text = withAttachmentManifest(heldBatchText([
+      { kind: "person", words: "look 👍🏽 here" },
+      { kind: "spoken", by: { kind: "tend" }, words: "noted" },
+    ]), ['[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /claimed/notes.txt]'])
+    const letters = readHeld(text, titles)!.letters
+    expect(letters.map((letter) => letter.content.kind === "words" ? letter.content.body : "")).toEqual(["look 👍🏽 here", "noted"])
+  })
+
   test("one message goes as it is, and no other turn reads as a batch", () => {
     expect(heldBatchText([{ kind: "person", words: "alone" }])).toBe("alone")
     expect(heldBatchText([{ kind: "person", words: "" }, { kind: "mail", text: first }])).toBe(first)
