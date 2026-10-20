@@ -1812,7 +1812,7 @@ const TEND_PROJECT = { id: "p-tend", name: "Tend" }
 const RELAY_PROJECT = { id: "p-relay", name: "Relay" }
 const backlogRow = (over: Partial<DrawnRow> & Pick<DrawnRow, "id" | "title" | "status" | "plate" | "headline">): DrawnRow => ({
   url: `https://linear.app/the/issue/${over.id}`, project: TEND_PROJECT, parent: null, priority: "medium", state: "resting", stacked: [],
-  isMine: true, isMuted: false, isBlocked: false, blockedBy: [], ageHours: 5, pending: null, actionError: null, canVerifyOutcome: false,
+  isMine: true, isMuted: false, isBlocked: false, blockedBy: [], ageHours: 5, pending: null, actionError: null, 
   headlineTone: "none", press: null, isSpecced: true, changedSinceSpec: false, buildsOnceSpecced: false, canSetBuildOnceSpecced: true, landing: null,
   question: null, draft: null, instruction: null, sessions: {}, session: null, whyNot: { spec: [], start: [] },
   refs: [], ask: null, wait: null, body: "", cycle: 42, spec: null,
@@ -2039,7 +2039,7 @@ const prGates = (tones: readonly [PrGateTone, PrGateTone, PrGateTone, PrGateTone
 const prRow = (over: Partial<Omit<PrRow, "decision" | "plateLabel" | "isWorking" | "isLanded">> & Pick<PrRow, "number" | "title" | "plate" | "state" | "headline">): PrRow => {
   const row: Omit<PrRow, "decision"> = {
   url: `https://github.com/example-org/monorepo/pull/${over.number}`, ticket: null, project: null, isLanding: false, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
-  isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, canVerifyOutcome: false, waitingHours: 3, parent: null, stackedOn: null, alsoAsked: [],
+  isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 3, parent: null, stackedOn: null, alsoAsked: [],
   laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
   question: null, draft: null, held: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, canSendToWorkers: false, departure: null, whyNot: { fix: ["nothing owed"], review: ["yours"] }, why: [],
   work: { fix: { owed: [], inProgress: [], handled: [], suspended: null }, review: { owed: [], inProgress: [], handled: [], suspended: null } },
@@ -2103,7 +2103,7 @@ const prsReadyDraw: PrsDrawLike = {
 const prsVerifyDraw: PrsDrawLike = {
   ...prsLanesDraw,
   rows: prsLanesDraw.rows.map((row) => row.number === 5188
-    ? { ...row, actionError: "This review may already be on GitHub. Verify outcome before trying again.", canVerifyOutcome: true }
+    ? { ...row, actionError: "A post may have reached GitHub; Tend checks and finishes or retries it on its next pass." }
     : row),
 }
 const heldSectionShapes = (group: string, shapes: readonly BoardShape[]): BoardShape[] => shapes.map((shape) => ({ ...shape, group }))
