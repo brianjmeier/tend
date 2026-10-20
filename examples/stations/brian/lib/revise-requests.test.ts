@@ -11,6 +11,7 @@ const world = () => {
   const persist: Persist = { read: async () => decodeProgresses(JSON.parse(JSON.stringify(saved))), write: async (all) => { saved = JSON.parse(JSON.stringify(all)) } }
   const mail: { to: string; body: string; id: string }[] = []
   let owner: string | null = null
+  let coming = false
   let standing: Standing = { isRunning: false, isAsking: false, hasDone: false, reply: "" }
   const reach: Reach = {
     station: "workers",
@@ -18,11 +19,12 @@ const world = () => {
     lead: async () => "lead",
     send: async (to, body, id) => { mail.push({ to, body, id }) },
     standing: async () => standing,
+    isComing: async () => coming,
   }
   const pass = () => ({ tend: { requests: requests.handle("workers") }, ctx: { id: "workers", ...requests.props("workers") } })
-  const open = (id: string) => requests.handle("prs").open({ to: "workers", kind: "revise", id, input })
+  const open = (id: string, movingSession: string | null = null) => requests.handle("prs").open({ to: "workers", kind: "revise", id, input: { ...input, movingSession } })
   const outcome = (id: string) => requests.props("prs").asked.find((request) => request.id === id)!.outcome
-  return { persist, mail, reach, pass, open, outcome, setOwner: (id: string | null) => { owner = id }, setStanding: (next: Standing) => { standing = next } }
+  return { persist, mail, reach, pass, open, outcome, setOwner: (id: string | null) => { owner = id }, setComing: (is: boolean) => { coming = is }, setStanding: (next: Standing) => { standing = next } }
 }
 
 test("a restart mid-request neither mails the Lead twice nor forgets that the Worker ran", async () => {
@@ -64,4 +66,42 @@ test("a request no Worker resolves is refused after the bound, and the bound sur
   await w.open("r1")
   for (let pass = 0; pass < LEAD_PASSES_AT_MOST + 1; pass += 1) await createRevising(w.persist).pass(w.pass(), w.reach)
   expect(w.outcome("r1")).toMatchObject({ state: "refused", refusal: "No Worker took the findings." })
+})
+
+test("an author still on its way to Workers keeps the request waiting however long its turn runs: no Lead mail, the findings sent once to the author", async () => {
+  const w = world()
+  await w.open("r1", "author")
+  w.setComing(true)
+  const revising = createRevising(w.persist)
+  for (let pass = 0; pass < LEAD_PASSES_AT_MOST + 5; pass += 1) await revising.pass(w.pass(), w.reach)
+  expect(w.mail).toEqual([])
+  expect(w.outcome("r1")).toMatchObject({ state: "pending" })
+  w.setComing(false)
+  w.setOwner("author")
+  await revising.pass(w.pass(), w.reach)
+  await revising.pass(w.pass(), w.reach)
+  expect([...new Set(w.mail.map((mail) => `${mail.to}:${mail.id}`))]).toEqual(["author:r1"])
+})
+
+test("a Lead mail that could not be sent is tried again, and one that was sent is not repeated after a failed save", async () => {
+  const w = world()
+  await w.open("r1")
+  let failing = true
+  const flaky: Persist = { read: w.persist.read, write: async (all) => { if (failing) throw new Error("disk full"); await w.persist.write(all) } }
+  await expect(createRevising(flaky).pass(w.pass(), w.reach)).rejects.toThrow("disk full")
+  expect(w.outcome("r1")).toMatchObject({ state: "pending" })
+  failing = false
+  await createRevising(flaky).pass(w.pass(), w.reach)
+  expect([...new Set(w.mail.map((mail) => mail.id))]).toEqual(["lead-r1"])
+})
+
+test("progress of requests no longer open is dropped", async () => {
+  const w = world()
+  await w.open("r1")
+  await createRevising(w.persist).pass(w.pass(), w.reach)
+  expect(Object.keys(await w.persist.read())).toEqual(["r1"])
+  w.setOwner("worker")
+  w.setStanding({ isRunning: false, isAsking: false, hasDone: true, reply: "" })
+  await createRevising(w.persist).pass(w.pass(), w.reach)
+  expect(await w.persist.read()).toEqual({})
 })

@@ -51,6 +51,8 @@ export type Io = LaneIo<Report> & {
     setDraft?: (number: number, draft: boolean) => Promise<void>
     close?: (number: number) => Promise<void>
     comment: (number: number, body: string) => Promise<void>
+    /** Whether a comment of the PR's carries `marker`, read from GitHub now. */
+    hasComment: (number: number, marker: string) => Promise<boolean>
     requestReview: (number: number, reviewers: readonly string[]) => Promise<void>
   }
   /** Pushes the commit a held fix prepared, from the fixer's own clone. */
@@ -223,7 +225,7 @@ const inTend: ReviewRoute = {
   brief: (pr, settings) => selfReviewBrief(pr, settings.me, openSelfReviewOf(pr)),
   land: async (pr, review, io, effectId) => {
     const landed = await approvedOnGitHub(pr, review, io)
-    if (landed.kind === "landed" && isLeftOpen(review)) await io.github.comment(pr.gh.number, findingsLeftComment(review))
+    if (landed.kind === "landed" && isLeftOpen(review)) await notedOnce(pr, review, io, findingsLeftMarker(effectId))
     return landed
   },
   hold: async () => {},
@@ -434,8 +436,15 @@ const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
   return { ...report, land: false, heldFor: report.heldFor.includes("reaches-someone") ? report.heldFor : [...report.heldFor, "reaches-someone"] }
 }
 
+const notedOnce = async (pr: PullRequest, review: Review, io: Io, marker: string): Promise<void> => {
+  try {
+    if (!(await io.github.hasComment(pr.gh.number, marker))) await io.github.comment(pr.gh.number, findingsLeftComment(review, marker))
+  } catch (error) { throw notApplied(error) }
+}
 const isLeftOpen = (review: Review) => review.verdict === "REQUEST_CHANGES" && review.findings.length > 0
-export const findingsLeftComment = (review: Review): string => lines([
+const findingsLeftMarker = (effectId: string) => `<!-- ${AGENT}:findings-left effect=${encodeURIComponent(effectId)} -->`
+export const findingsLeftComment = (review: Review, marker: string): string => lines([
+  marker,
   `🤖 ${NAME}'s self-review landed head ${short(review.head)} after ${review.round ?? 1} rounds with these findings still open:`,
   ...review.findings.map((finding) => `- ${finding}`),
 ])

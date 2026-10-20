@@ -625,6 +625,7 @@ export const createWorkersStation = (
 					ownerOf: (pr) => workerOnPr(ctx.sessions, projection.workers, pr),
 					lead: async () => ctx.sessions.find((session) => lead.isLead(session))?.id ?? (await lead.open(tend, ctx.sessions, leadClone(tend))).sessionId,
 					send: (sessionId, body, requestId) => tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", tags: ["revise"], requestId: `revise-${requestId}` }).then(() => {}),
+					isComing: async (sessionId) => (await prsRoster.entries()).some((entry) => entry.sessionId === sessionId && entry.archived !== true),
 					standing: async (sessionId, since) => {
 						const worker = projection.workers.find((candidate) => candidate.sessionId === sessionId);
 						const isAsking = openAskFrom(openAsksOrNone(), sessionId) !== null || ctx.sessions.find((session) => session.id === sessionId)?.conversation?.ask !== undefined;
@@ -730,9 +731,12 @@ export const createWorkersStation = (
 					const request = (await tend.requests.list({ id: input.requestId })).requests.find((candidate) => candidate.id === input.requestId && candidate.kind === REVISE && candidate.outcome.state === "pending");
 					if (request === undefined) throw new Error("No revision request is waiting under that id.");
 					const revision = decodeRevision(request.input);
+					const entries = await roster.entries();
+					const isHeld = ctx.sessions.some((session) => !lead.isLead(session) && wearsPr(session, revision.pr) && entries.some((entry) => entry.sessionId === session.id && entry.archived !== true));
+					if (isHeld) throw new Error("A Worker already holds this PR.");
 					const prs = { owner: prsSettings.owner, repo: prsSettings.repo, station: prsId };
 					if (input.sessionId !== undefined) {
-						const entry = (await roster.entries()).find((candidate) => candidate.sessionId === input.sessionId && candidate.archived !== true);
+						const entry = entries.find((candidate) => candidate.sessionId === input.sessionId && candidate.archived !== true);
 						const session = ctx.sessions.find((candidate) => candidate.id === input.sessionId);
 						if (entry === undefined || session === undefined || lead.isLead(session)) throw new Error("That session is not a Worker here.");
 						await wearPr(tend, ctx, input.sessionId, revision.pr, prs);

@@ -9,7 +9,6 @@ export type Revision = { pr: number; head: string; branch: string; brief: string
 export type Answered = { sessionId: string; reply: string };
 
 export const LEAD_PASSES_AT_MOST = 20;
-export const MOVE_PASSES_AT_MOST = 10;
 export const WAKE_PASSES_AT_MOST = 4;
 
 const isPr = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
@@ -49,6 +48,7 @@ export type Reach = {
 	lead: () => Promise<string>;
 	send: (sessionId: string, body: string, requestId: string) => Promise<void>;
 	standing: (sessionId: string, since: string) => Promise<Standing>;
+	isComing: (sessionId: string) => Promise<boolean>;
 };
 
 export type Progress = { passes: number; leaded: boolean; foundAt: number | null; sawRunning: boolean };
@@ -72,6 +72,13 @@ const leadBriefOf = (station: string, requestId: string, revision: Revision): st
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+class ReachFailed extends Error {}
+
+const via = async <T>(run: () => Promise<T>): Promise<T> => {
+	try { return await run(); }
+	catch (error) { throw new ReachFailed(messageOf(error)); }
+};
+
 export const createRevising = (persist: Persist) => {
 	const advance = async (pass: RequestPass, reach: Reach, all: Progresses, request: StationRequest): Promise<void> => {
 		const revision = decodeRevision(request.input);
@@ -84,17 +91,16 @@ export const createRevising = (persist: Persist) => {
 		};
 		const owner = reach.ownerOf(revision.pr);
 		if (owner === null) {
-			const isMoving = revision.movingSession !== null && state.passes <= MOVE_PASSES_AT_MOST;
-			if (!state.leaded && !isMoving) {
+			const isComing = revision.movingSession !== null && (await via(() => reach.isComing(revision.movingSession!)));
+			if (!state.leaded && !isComing) {
+				await via(async () => reach.send(await reach.lead(), leadBriefOf(reach.station, request.id, revision), `lead-${request.id}`));
 				state.leaded = true;
-				await persist.write(all);
-				await reach.send(await reach.lead(), leadBriefOf(reach.station, request.id, revision), `lead-${request.id}`);
-			} else if (state.passes > LEAD_PASSES_AT_MOST) await settle({ refusal: "No Worker took the findings." });
+			} else if (state.passes > LEAD_PASSES_AT_MOST && !isComing) await settle({ refusal: "No Worker took the findings." });
 			return;
 		}
 		state.foundAt ??= state.passes;
-		await reach.send(owner, revision.brief, request.id);
-		const standing = await reach.standing(owner, request.openedAt);
+		await via(() => reach.send(owner, revision.brief, request.id));
+		const standing = await via(() => reach.standing(owner, request.openedAt));
 		if (standing.isRunning) state.sawRunning = true;
 		const isIdle = !standing.isRunning && !standing.isAsking;
 		const isWoken = state.sawRunning || state.passes - state.foundAt >= WAKE_PASSES_AT_MOST;
@@ -106,13 +112,17 @@ export const createRevising = (persist: Persist) => {
 			const all = await persist.read();
 			const before = JSON.stringify(all);
 			const waiting = await Promise.all(revisionsAsked(pass.ctx.requests).map(async (request) => ({ request, isPending: await isStillPending(pass.tend.requests, request.id) })));
-			for (const { request } of waiting.filter((entry) => entry.isPending)) {
+			const open = waiting.filter((entry) => entry.isPending).map((entry) => entry.request);
+			for (const request of open) {
 				try { await advance(pass, reach, all, request); }
 				catch (error) {
+					if (!(error instanceof ReachFailed)) throw error;
 					delete all[request.id];
-					await settleOnce(pass.tend.requests, request.id, { refusal: messageOf(error) });
+					await settleOnce(pass.tend.requests, request.id, { refusal: error.message });
 				}
 			}
+			const openIds = new Set(open.map((request) => request.id));
+			for (const id of Object.keys(all).filter((known) => !openIds.has(known))) delete all[id];
 			if (JSON.stringify(all) !== before) await persist.write(all);
 		},
 	};

@@ -1873,3 +1873,14 @@ test("resolving a request twice without a Worker starts one Worker, not two", as
   const entries = (await f.roster.entries()).filter((entry) => entry.goal.includes("self-review of PR #212"))
   expect(entries).toHaveLength(1)
 })
+
+test("resolveRevision refuses a PR a Worker already holds", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  const revising = await revisionFrom(f)
+  await revising.hand("revise-1")
+  await revising.run()
+  await f.invoke("resolveRevision", { requestId: "revise-1", sessionId: f.shared.id }, lead.caller)
+  await expect(f.invoke("resolveRevision", { requestId: "revise-1", sessionId: f.isolated.id }, lead.caller)).rejects.toThrow("A Worker already holds this PR.")
+  await expect(f.invoke("resolveRevision", { requestId: "revise-1" }, lead.caller)).rejects.toThrow("A Worker already holds this PR.")
+})

@@ -140,6 +140,10 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				if (typeof result.headRefOid !== "string" || !/^[a-f0-9]{40}$/.test(result.headRefOid) || typeof result.isDraft !== "boolean" || typeof result.baseRefName !== "string" || result.baseRefName === "") throw new Error(`Pull request #${number} returned no current head, draft status or base.`);
 				return { head: result.headRefOid, isDraft: result.isDraft, baseRef: result.baseRefName };
 			},
+			hasComment: async (number, marker) => {
+				const result = JSON.parse(await gh(current(), ["pr", "view", String(number), "--repo", repository, "--json", "comments"])) as { comments?: { body?: unknown }[] };
+				return (result.comments ?? []).some((comment) => typeof comment.body === "string" && comment.body.includes(marker));
+			},
 			post: async (number, review, at, verdict) => {
 				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");
 				await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);

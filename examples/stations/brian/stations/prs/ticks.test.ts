@@ -2337,6 +2337,63 @@ describe("self review runs to completion on its own", () => {
 		expect(commented(tend)).toMatchObject([{ body: expect.stringContaining("- third finding") }]);
 	});
 
+	const throughTwoRounds = async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		const pushes = ["1", "2"].map((digit) => digit.repeat(40));
+		await tend.tick();
+		for (const [round, pushed] of pushes.entries()) {
+			const reviewer = started(tend).at(-1)!.session;
+			const at = round === 0 ? headOf(9) : pushes[round - 1]!;
+			await tend.reports.review(reviewer, { pr: 9, event: "REQUEST_CHANGES", hold: true, head: at, findings: [`round ${round + 1} finding`], why: "not yet" });
+			tend.worker(reviewer, "resting");
+			await tend.tick();
+			await tend.tickSoon();
+			tend.github(9, { head: pushed, lastCommitBy: ME });
+			await tend.tick();
+			await tend.tick();
+		}
+		return { tend, third: started(tend).at(-1)!.session, head: pushes[1]! };
+	};
+
+	test("a comment that fails after the undraft does not undraft again: the replay posts the findings once", async () => {
+		const { tend, third, head } = await throughTwoRounds();
+		await tend.reports.review(third, { pr: 9, event: "REQUEST_CHANGES", hold: true, head, findings: ["round 3 finding"], why: "still not clean" });
+		tend.worker(third, "resting");
+		tend.githubRefusesComments("GitHub is down");
+		await expect(tend.tickSoon()).rejects.toThrow("GitHub is down");
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		tend.githubRefusesComments(null);
+		await tend.tickSoon();
+		await tend.tickSoon();
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(commented(tend).filter((event) => event.body.includes("findings-left"))).toHaveLength(1);
+	});
+
+	test("a landing replayed after its comment was posted does not post it twice", async () => {
+		const { tend, third, head } = await throughTwoRounds();
+		await tend.reports.review(third, { pr: 9, event: "REQUEST_CHANGES", hold: true, head, findings: ["round 3 finding"], why: "still not clean" });
+		tend.worker(third, "resting");
+		tend.fileRefusesIn(3, "the station was replaced mid-settle");
+		await expect(tend.tickSoon()).rejects.toThrow("the station was replaced mid-settle");
+		await tend.reboot();
+		await tend.tickSoon();
+		await tend.tickSoon();
+		expect(commented(tend).filter((event) => event.body.includes("findings-left"))).toHaveLength(1);
+	});
+
+	test("a PR whose start keeps failing does not hold the one slot of the tick: the next oldest starts", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true, headAgeMinutes: 500 }), mine(10, { isDraft: true, headAgeMinutes: 50 })] });
+		tend.daemonRefusesStartsOn(9, "daemon cannot start it");
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([10]);
+		tend.daemonRefusesStartsOn(9, null);
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([10, 9]);
+	});
+
 	test("only one new self-review round starts per tick, the PR whose head is oldest first", async () => {
 		const tend = await standing({ prs: [mine(9, { isDraft: true, headAgeMinutes: 5 }), mine(10, { isDraft: true, headAgeMinutes: 500 }), mine(11, { isDraft: true, headAgeMinutes: 50 })] });
 		await tend.tick();

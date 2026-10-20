@@ -789,7 +789,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       return spec.accounting.assignment(subject, lane.name, state.engine, "work") !== null
     })
     const sized = lane.needsWorker ? withinCapacity(picked, io.settings.capacity, activeWorkers(subjects, ownedLanes)) : picked
-    const batch = lane.startsPerTick === undefined ? sized : [...sized].sort(lane.startsPerTick.startOrder).slice(0, lane.startsPerTick.count)
+    const isInFlight = (subject: S) => subject.memory.reserved[lane.name] !== undefined || resumable(subject.memory, lane.name, state.engine) !== null
+    const hasFailedToStart = (subject: S) => subject.memory.actionError !== null
+    const throttle = lane.startsPerTick
+    const fresh = throttle === undefined ? [] : sized.filter((subject) => !isInFlight(subject)).sort((a, b) => Number(hasFailedToStart(a)) - Number(hasFailedToStart(b)) || throttle.startOrder(a, b)).slice(0, throttle.count)
+    const batch = throttle === undefined ? sized : [...sized.filter(isInFlight), ...fresh]
     await Promise.all(batch.map((subject) => perform(source.keyOf(subject), lane.name, lane.work)))
   }
 

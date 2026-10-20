@@ -270,6 +270,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let abortHeld: Promise<void> | null = null
   let refusingUntil = 0
   let daemonRefusal: string | null = null
+  const startRefusals = new Map<number, string>()
   let commentRefusal: string | null = null
   let headRefusal: string | null = null
   let postRefusalAfterEffect: string | null = null
@@ -554,10 +555,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         happened.push({ kind: "reviewRequested", pr: number, reviewers: [...reviewers] })
         pulls.set(number, { ...pull(number), requestedReviewers: [...(pull(number).requestedReviewers ?? []), ...reviewers] })
       },
+      hasComment: async (number, marker) => (said.get(number) ?? []).some((comment) => comment.body.includes(marker)),
       comment: async (number, body) => {
         if (commentRefusal !== null) throw new Error(commentRefusal)
         happened.push({ kind: "commented", pr: number, body })
-        if (/^<!--\s*[a-z0-9_-]+:(claim|close|held)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${++commentSequence}`, body, at: iso(nowMs) }])
+        if (/^<!--\s*[a-z0-9_-]+:(claim|close|held|findings-left)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${++commentSequence}`, body, at: iso(nowMs) }])
       },
     },
     roster: async () => [...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id)),
@@ -565,6 +567,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       findOrCreate: async (remembered, { goal, branch, refs = [], model, thinkingLevel, checkout }) => {
         const create = async () => {
           if (daemonRefusal !== null) throw new Error(daemonRefusal)
+          const refusedHere = startRefusals.get(Number(/#(\d+)/.exec(goal)?.[1] ?? 0))
+          if (refusedHere !== undefined) throw new Error(refusedHere)
           const meanwhile = whileStarting
           whileStarting = null
           if (meanwhile !== null) await meanwhile()
@@ -782,6 +786,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       return () => { abortHeld = null; held.resolve() }
     },
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
+    daemonRefusesStartsOn: (pr: number, reason: string | null) => { if (reason === null) startRefusals.delete(pr); else startRefusals.set(pr, reason) },
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
     githubForgetsNotices: (number: number) => { said.delete(number) },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
