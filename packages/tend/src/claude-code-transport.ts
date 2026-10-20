@@ -13,7 +13,9 @@ import type {
   ConversationRequest,
   ProgramDescription,
   ProgramSetting,
+  UsageLimit,
 } from "./index"
+import { SIGNED_OUT_WINDOW } from "./handle"
 import { join, resolve } from "node:path"
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { modelNameOf } from "./agent-model"
@@ -956,6 +958,15 @@ const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold =>
   }
 }
 
+const SIGNED_OUT_TEXT_AT_MOST = 120
+
+const signedOutLimitOf = (text: string): UsageLimit => {
+  const limit = usageLimitOf("Claude Code", SIGNED_OUT_WINDOW, { resetsAtSeconds: undefined, utilization: undefined, exhausted: true })
+  const own = text.trim()
+  const detail = own === "" || own.length > SIGNED_OUT_TEXT_AT_MOST ? "Claude Code is signed out" : `Claude Code is signed out: ${own}`
+  return { ...limit, detail }
+}
+
 const decodeAssistant = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold => {
   const message = isRecord(frame.message) ? frame.message : undefined
   if (message === undefined) return nothing(memo)
@@ -965,6 +976,7 @@ const decodeAssistant = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold
   if (frame.is_api_error_message === true || typeof frame.error === "string") {
     const text = textOf(message.content) || stringOf(frame.error) || "Claude Code reported an error."
     events.push({ kind: "item", item: { role: "note", parts: [{ kind: "note", text, note: "system" }], ...at(frame), detail: frame }, ...cursorOf(frame) })
+    if (frame.error === "authentication_failed") events.push({ kind: "limit", limit: signedOutLimitOf(text), isTurnRefused: true })
     return { events, memo: next }
   }
   const blocks = Array.isArray(message.content) ? message.content.filter(isRecord) : []

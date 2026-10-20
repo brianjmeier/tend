@@ -630,6 +630,8 @@ export type ConversationProgramsAnswer = {
 /** A usage limit the program reported in its own structured frames: the
  *  window it names, when that window resets (ISO 8601), how much of it is
  *  used (0 to 1), and whether the program refuses turns until then. */
+export const SIGNED_OUT_WINDOW = "signed_out"
+
 export type UsageLimit = { readonly window: string; readonly resetsAt?: string; readonly utilization?: number; readonly exhausted: boolean; readonly detail: string }
 
 export type StationLoadManifest = {

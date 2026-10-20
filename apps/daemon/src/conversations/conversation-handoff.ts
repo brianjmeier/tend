@@ -1,4 +1,5 @@
 
+import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import type { ConversationItem, ConversationPart, ConversationSwitch, ProgramFace, ProgramSetting, UsageLimit } from "../../../../packages/tend/src/index"
 import {
   TRANSCRIPT_MAX_BYTES,
@@ -398,6 +399,7 @@ const clockOf = (at: Date): string =>
   `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
 
 export const limitReasonOf = (program: string, limit: UsageLimit): string => {
+  if (limit.window === SIGNED_OUT_WINDOW) return `${program} is signed out`
   const resets = limit.resetsAt === undefined || Number.isNaN(Date.parse(limit.resetsAt)) ? "" : ` until ${clockOf(new Date(limit.resetsAt))}`
   if (limit.exhausted) return `${program}'s ${limit.window} limit is reached${resets}`
   const used = limit.utilization === undefined ? "" : ` (${String(Math.round(limit.utilization * 100))}% used)`
@@ -407,8 +409,10 @@ export const limitReasonOf = (program: string, limit: UsageLimit): string => {
 export const noFallbackNoteOf = (program: string, limit: UsageLimit): string =>
   `${limitReasonOf(program, limit)}; no fallback agent is left to switch to.`
 
-export const heldNoteOf = (program: string, limit: UsageLimit): string =>
-  `${limitReasonOf(program, limit)}; no agent on the ladder is free, so this conversation waits for one to come back.`
+export const heldNoteOf = (program: string, limit: UsageLimit): string => {
+  if (limit.window === SIGNED_OUT_WINDOW) return `${limitReasonOf(program, limit)}; sign in to it from Settings › Agents › Accounts and this conversation resumes.`
+  return `${limitReasonOf(program, limit)}; no agent on the ladder is free, so this conversation waits for one to come back.`
+}
 
 export const backReasonOf = (program: string): string => `${program} is free again`
 

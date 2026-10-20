@@ -157,6 +157,7 @@ import {
   type UnreadHistory,
 } from "./conversation-handoff"
 import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile } from "./handoff-file"
+import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import { exhaustedUntilOf, fallbackLadderOf, isExhausted, isSameAccount, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
@@ -240,6 +241,9 @@ const keptFactsOf = (summary: ConversationSummary): ConversationKeptFacts => ({
   ...(summary.model === undefined ? {} : { model: summary.model }),
   ...(summary.thinkingLevel === undefined ? {} : { thinkingLevel: summary.thinkingLevel }),
 })
+
+const accountWordsOf = (account: string | undefined): string =>
+  account === undefined || account === OWN_ACCOUNT ? "your own account" : account
 
 const accountNamed = (account: string | undefined): string | undefined =>
   account === undefined || account === OWN_ACCOUNT ? undefined : account
@@ -961,6 +965,7 @@ export type ConversationPolicy = {
   readonly accounts: AccountHomes & {
     markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string | null }): Promise<void>
     clearExhausted(program: string, account: string | undefined): Promise<void>
+    onSignedIn(listener: (program: string, account: string) => void): void
     exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string | null }[]
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
@@ -4416,6 +4421,9 @@ export const createConversationHost = (options: {
     return hasStood
   }
 
+  const limitLabelOf = (program: string, current: AgentChoice, limit: UsageLimit): string =>
+    limit.window === SIGNED_OUT_WINDOW ? `${program} (${accountWordsOf(current.account)})` : program
+
   const governLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit, isTurnRefused: boolean): Promise<void> => {
     if (running.get(entry.sessionId) !== entry || governing.has(entry.sessionId)) return
     await moveOnLimit(agentPolicy, entry, limit, isTurnRefused, undefined)
@@ -4427,7 +4435,7 @@ export const createConversationHost = (options: {
     if (found.session.run?.kind !== "conversation") return
     const run = found.session.run
     const current = choiceOfRun(run)
-    const label = programLabelOf(run)
+    const label = limitLabelOf(programLabelOf(run), current, limit)
     const reason = limitReasonOf(label, limit)
     const fallback = fallbackOf()
     const until = exhaustedUntilOf(limit, now(), probeOf(fallback?.rules.probes ?? [], current) !== undefined)
@@ -4725,7 +4733,12 @@ export const createConversationHost = (options: {
     }
   }
 
-  const returnAfterClear = (agentPolicy: ConversationPolicy, probe: FallbackProbe): void => {
+  const followClear = (agentPolicy: ConversationPolicy, probe: Pick<FallbackProbe, "program" | "account">): void => {
+    returnAfterClear(agentPolicy, probe)
+    for (const entry of [...running.values()].filter(each => each.heldForAgent !== undefined)) wakeHeldReported(agentPolicy, entry)
+  }
+
+  const returnAfterClear = (agentPolicy: ConversationPolicy, probe: Pick<FallbackProbe, "program" | "account">): void => {
     const moved = [...running.values()].filter(entry => {
       const from = conversationRunOf(entry.sessionId)?.fallbackFrom
       return from !== undefined && isSameAccount(from.choice, probe)
@@ -4743,12 +4756,13 @@ export const createConversationHost = (options: {
     probes: () => fallbackOf()?.rules.probes ?? [],
     accounts: policy.accounts,
     probeTurn: (probe, signal) => probeTurn(policy, probe, signal),
-    onCleared: (probe) => {
-      returnAfterClear(policy, probe)
-      for (const entry of [...running.values()].filter(each => each.heldForAgent !== undefined)) wakeHeldReported(policy, entry)
-    },
+    onCleared: (probe) => { followClear(policy, probe) },
     report: diagnose,
   })
+
+  if (policy !== undefined) {
+    policy.accounts.onSignedIn((program, account) => { followClear(policy, { program, ...(accountNamed(account) === undefined ? {} : { account }) }) })
+  }
 
   const abort = async (id: string, by: TurnStopper): Promise<void> => {
     const entry = requireRunning(id)

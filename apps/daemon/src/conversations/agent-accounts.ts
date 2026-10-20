@@ -65,6 +65,7 @@ export type AgentAccounts = {
   completeSignIn(key: string, code: string): Promise<SignInStatus>
   signInStatus(key: string): SignInStatus
   signInSettled(key: string): Promise<SignInStatus>
+  onSignedIn(listener: (program: string, account: string) => void): void
 }
 
 type RegistryFile = {
@@ -216,6 +217,7 @@ export const openAgentAccounts = async (options: {
   let accounts: readonly AccountRecord[] = loaded.accounts
   let exhaustion: readonly ExhaustionEntry[] = loaded.exhaustion
   let queue: Promise<void> = Promise.resolve()
+  const signedInListeners: ((program: string, account: string) => void)[] = []
   const runs = new Map<string, SignInRun>()
   const pendingKeys = new Map<string, string>()
 
@@ -349,7 +351,7 @@ export const openAgentAccounts = async (options: {
   const startSignIn = (kind: ProgramAccounts, name: string, executable: string): { run: SignInRun; offered: Promise<Offer> } => {
     const work = options.scope.child()
     const child = options.spawn([executable, ...kind.signIn.slice(1)], {
-      env: { ...environment, [kind.homeVariable]: homeOf(kind, name) },
+      env: { ...environment, [kind.homeVariable]: name === OWN_ACCOUNT ? kind.primaryHome(environment) : homeOf(kind, name) },
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
@@ -394,9 +396,17 @@ export const openAgentAccounts = async (options: {
       () => withDeadline(exited, { ms: SIGN_IN_DEADLINE_MS, timers, expired: expire }),
       CLOSED_MESSAGE,
     )
-    const settled = lifetime.then(
+    const ended = lifetime.then(
       verdictOf,
       (error: unknown): SignInStatus => ({ state: "failed", detail: redactedSignInOutput(messageOf(error), answered) }),
+    )
+    const settled = ended.then(async (status) => {
+      if (status.state !== "signed-in") return status
+      await clearExhausted(kind.program, name)
+      for (const listener of signedInListeners) listener(kind.program, name)
+      return status
+    }).catch(
+      (error: unknown): SignInStatus => ({ state: "failed", detail: messageOf(error) }),
     )
     const run: SignInRun = {
       key: options.randomId(),
@@ -428,8 +438,8 @@ export const openAgentAccounts = async (options: {
   const beginSignIn = async (program: string, name: string): Promise<SignInStarted> => {
     const kind = accountsOf(program)
     const [command] = kind.signIn
-    if (name === OWN_ACCOUNT) speakably(`Sign in to your own home with ${command} itself; Tend signs in only the accounts it added.`)
-    expectRecord(kind, name)
+    if (name === OWN_ACCOUNT && kind.program !== "claude-code") speakably(`Sign in to your own home with ${command} itself; Tend signs in only the accounts it added.`)
+    if (name !== OWN_ACCOUNT) expectRecord(kind, name)
     if (!options.scope.accepting) speakably(CLOSED_MESSAGE)
     const executable = Bun.which(command, { PATH: environment.PATH ?? "" }) ??
       speakably(`${kind.label} is not installed on this machine.`)
@@ -474,5 +484,6 @@ export const openAgentAccounts = async (options: {
     completeSignIn,
     signInStatus,
     signInSettled,
+    onSignedIn: (listener) => { signedInListeners.push(listener) },
   }
 }

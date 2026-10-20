@@ -280,6 +280,16 @@ describe("a rate_limit_event is a usage limit", () => {
     }, isTurnRefused: true }])
   })
 
+  test("a signed-out assistant frame says so and reports a refused, exhausted signed_out limit; a plain API error only says so", () => {
+    const frame = (error: string) => ({ type: "assistant", error, is_api_error_message: true, message: { role: "assistant", content: [{ type: "text", text: "Please run /login" }] } })
+    const signedOut = transport.decode(frame("authentication_failed"), CLAUDE_MEMO0).events
+    expect(of(signedOut, "item").map(event => event.item.parts)).toEqual([[{ kind: "note", text: "Please run /login", note: "system" }]])
+    expect(of(signedOut, "limit")).toEqual([
+      { kind: "limit", limit: { window: "signed_out", exhausted: true, detail: "Claude Code is signed out: Please run /login" }, isTurnRefused: true },
+    ])
+    expect(of(transport.decode(frame("server_error"), CLAUDE_MEMO0).events, "limit")).toEqual([])
+  })
+
   test("a limit naming no window or reset still reports what it states", () => {
     expect(of(transport.decode({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }, CLAUDE_MEMO0).events, "limit")).toEqual([
       { kind: "limit", limit: { window: "usage", exhausted: true, detail: "Claude Code's usage limit is reached." }, isTurnRefused: true },

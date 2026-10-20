@@ -3,6 +3,7 @@ import { speakably } from "../../../../packages/protocol/src/errors"
 import type { AgentChoice, AgentOverride, AgentModelCatalog, AgentProgram, FallbackProbe } from "../../../../packages/tend/src/index"
 import { modelValueOf } from "../../../../packages/tend/src/agent-model"
 import type { AgentLaunchPreview } from "../../../../packages/protocol/src/agents-wire"
+import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import type { AgentPolicyRecord, StateDocument } from "../state/state-document"
 
@@ -180,6 +181,7 @@ export const probeOf = (probes: readonly FallbackProbe[], choice: AgentChoice): 
   probes.find(probe => isSameAccount(probe, choice))
 
 export const exhaustedUntilOf = (limit: { readonly window: string; readonly resetsAt?: string }, at: number, isProbed: boolean): string | null => {
+  if (limit.window === SIGNED_OUT_WINDOW) return null
   if (limit.resetsAt !== undefined) return limit.resetsAt
   if (isProbed) return null
   return new Date(at + (windowLengthOf(limit.window) ?? UNMEASURED_HOLD_MS)).toISOString()

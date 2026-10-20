@@ -252,6 +252,28 @@ describe("signing in", () => {
     expect((await accounts.list()).find((row) => row.name === "work")?.state).toBe("signed-in")
   })
 
+  test("Claude: the own account signs in under the primary home, and the spent mark clears and tells the listener", async () => {
+    await installFake("claude", CLAUDE_SCRIPT)
+    const primary = join(root, "home", ".claude")
+    await mkdir(primary, { recursive: true })
+    const accounts = await open()
+    const heard: string[] = []
+    accounts.onSignedIn((program, account) => { heard.push(`${program}/${account}`) })
+    await accounts.markExhausted("claude-code", undefined, { window: "signed_out", until: null })
+
+    const started = await accounts.beginSignIn("claude-code", "own")
+
+    expect(await accounts.completeSignIn(started.key, "good-code")).toEqual({ state: "signed-in" })
+    expect(await Bun.file(join(primary, ".credentials.json")).exists()).toBe(true)
+    expect(accounts.isExhausted("claude-code", undefined)).toBe(false)
+    expect(heard).toEqual(["claude-code/own"])
+  })
+
+  test("Codex: its own account still signs in only from Codex itself", async () => {
+    const accounts = await open()
+    await expect(accounts.beginSignIn("codex", "own")).rejects.toThrow("Tend signs in only the accounts it added")
+  })
+
   test("Claude: a refused code is reported without the code in it", async () => {
     await installFake("claude", CLAUDE_SCRIPT)
     const accounts = await open()

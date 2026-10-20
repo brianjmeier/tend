@@ -161,6 +161,7 @@ export function AccountSettings({
     const key = accountKeyOf(account)
     const isOwn = account.state === OWN_STATE
     const isSigningIn = signIn?.account === key
+    const canSignIn = !isOwn || account.program === "claude-code"
     return (
       <div key={key} className={inset} data-account-row={key} data-account-state={account.state}>
         <div className={row}>
@@ -172,11 +173,13 @@ export function AccountSettings({
             </span>
           )}
           {WORD_OF[account.state] === null ? null : <span className="font-mono text-fact text-muted">{WORD_OF[account.state]}</span>}
+          {canSignIn ? (
+            <Press kind="ghost" size={pressSize} icon="external" busy={busy === `sign-in:${key}`} onClick={() => void begin(account)}>
+              Sign in
+            </Press>
+          ) : null}
           {isOwn ? null : (
             <>
-              <Press kind="ghost" size={pressSize} icon="external" busy={busy === `sign-in:${key}`} onClick={() => void begin(account)}>
-                Sign in
-              </Press>
               <IconButton name="trash" label={`Remove ${account.name}`} size={13} box={24} tone="faint" busy={busy === `remove:${key}`} onClick={() => void remove(account)} />
             </>
           )}
