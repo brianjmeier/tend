@@ -57,7 +57,10 @@ body ("The person answered: …", "Claim …") and parsing them back.
    `sessions.send needs delivery: "queue" or "steer"; there is no default.`
    No warning period. Steer is durable mail spoken through the recipient
    program's steering mode; a program that cannot steer answers `queue`, and
-   the sender reads that answer.
+   the sender reads that answer. Steer is the default Tend itself chooses
+   (2026-10-20): the composer, permission verdicts, board comments and
+   station notices all steer, and `queue` is for words that must wait for the
+   turn to end. `delivery` itself stays required.
 
 5. **Agents reach every session on their daemon.** `sessions.send` is in
    `AGENT_BASE_TOOLS`; no grant is consulted, and grants that name it are

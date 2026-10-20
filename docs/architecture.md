@@ -704,11 +704,25 @@ with their `detail`, chips, the busy word, the queue, the program's
 description. The host owns the queue for every program: a message queued
 while a turn runs is held by the daemon, never handed to the program, so
 `sessions.withdraw` can take it back and the turn's end delivers everything
-held together, one blank line between messages, as the next turn — as few
-turns as fit the transport's `promptLimits`, with words too long to go inline
-sent as a text attachment by the same rule the composer applies
-(`packages/protocol/src/long-message.ts`);
-only a steer reaches a running program, where its transport declares one.
+held, whoever sent it, as the next turn in arrival order. Two or more
+messages go under one `[tend held]` frame whose line for each item names its
+author and its length (`from the user`, `from station <id>`, `from tend`,
+`mail`, then `· N characters`), so no message can forge a block; a lone
+message goes as it is. A batch stops before the item that would pass the
+transport's `promptLimits` or push the joined text past the inline bound, so
+only a single over-long message becomes a text attachment
+(`packages/protocol/src/long-message.ts`). `readHeld` reads the frame back
+into letters. Only a steer reaches a running program, where its transport
+declares one, and steer is the delivery Tend chooses by default: the
+composer's Send, the daemon's own mail and every station notice steer. pi's
+steering mode is set to `all` once per child, at its probe, so queued steers
+enter together. `sessions.steer` moves a held message into the running turn
+now, keeping its author. A steer counts as spoken only once the program reads
+it back as a user item; a settle or exit before that drops it so its mail goes
+again on the retry ladder. When a turn ends with only reasoning (no text, no
+tool call, no stop, no open ask, nothing held), Tend sends the session one
+nudge as Tend and none more until a turn produces text or a tool call; a turn
+cut by length that carries only reasoning gets that one nudge, by design.
 `conversation-pages.ts` pages the state's items into rows (`{ item, cursor?,
 preview? }`) under the preview budget; `conversation-stream.ts` fans a
 `ConversationSnapshot` and the transient `ConversationProgressEvent`s to
