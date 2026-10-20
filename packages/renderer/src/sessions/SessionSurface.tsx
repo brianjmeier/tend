@@ -687,7 +687,10 @@ function Connected({
       if (isSending(request.requestId)) return
       setAwaitingFreeform(null)
       setDraft("")
-      void answer(request, { kind: "text", text: words }, null).catch(() => setDraft((held) => (held === "" ? words : held)))
+      const response: ConversationAnswer = request.kind === "questions"
+        ? { kind: "answers", answers: [{ questionId: request.questions![0]!.id, answer: { kind: "text", text: words } }] }
+        : { kind: "text", text: words }
+      void answer(request, response, null).catch(() => setDraft((held) => (held === "" ? words : held)))
       return
     }
     if (awaitingFreeform !== null) {
@@ -749,6 +752,7 @@ function Connected({
         delivery: mode === "send" ? "steer" : "queue",
       })
       if (sending === null) return false
+      if (mode === "send") for (const request of pendingAsks) void answer(request, { kind: "cancelled" }, null).catch(() => {})
       setSlashIndex(0)
       setAttachments([])
       textarea.current?.focus()
@@ -1535,7 +1539,7 @@ function Connected({
           </section> : null}
           {upperStrip}
           {leaf === null ? null : strip(leaf)}
-          {ask !== undefined ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p> : awaitingFreeform !== null ? <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div> : null}
+          {ask !== undefined ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p> : pendingAsks.length > 0 && freeformAsk === undefined && awaitingFreeform === null && draft.trim() !== "" ? <p className="flex items-center gap-1 px-3 text-meta text-muted" role="status"><Icon name="send" size={11} />Send skips the question</p> : awaitingFreeform !== null ? <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div> : null}
           {isLongMessage(draft.trim()) ? <p className="px-3 text-meta text-muted" role="status">This will be sent as an attachment.</p> : null}
           {providerLine}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <LinkButton className="ml-3" onClick={abortRun}>Stop</LinkButton> : null}</div> : <Composer

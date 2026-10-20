@@ -71,7 +71,10 @@ export const askOf = (ask: ConversationAskRequest): AskFacts => {
     composerAnswers: false,
     freeform: false,
   }
-  if (ask.kind === "questions") return { ...asked, cards: [], group: (ask.questions ?? []).map(questionFactsOf) }
+  if (ask.kind === "questions") {
+    const group = (ask.questions ?? []).map(questionFactsOf)
+    return { ...asked, composerAnswers: group.length === 1 && group[0]!.kind === "text", cards: [], group }
+  }
   if (ask.kind === "select" && ask.multiple === true) {
     return {
       ...asked,

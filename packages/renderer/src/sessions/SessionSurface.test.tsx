@@ -1143,6 +1143,36 @@ describe("an ask as option cards", () => {
   })
 })
 
+describe("words typed while a questions ask is open", () => {
+  const two = {
+    requestId: "g1",
+    kind: "questions" as const,
+    questions: [
+      { id: "scope", kind: "select" as const, title: "Which scope?", options: [{ value: "dashboard", label: "Dashboard" }] },
+      { id: "why", kind: "text" as const, title: "Why?" },
+    ],
+  }
+  const lone = { requestId: "g2", kind: "questions" as const, questions: [{ id: "why", kind: "text" as const, title: "Why?" }] }
+
+  test("Send cancels an ask that takes no words, then steers the message", async () => {
+    const { view, spoken } = mount({ status: "running", items: [say("Ask both.")], pendingRequests: [two] })
+    await waitFor(() => expect(view.getByRole("group", { name: "Answer 2 questions" })).toBeDefined())
+    fireEvent.input(field(view), { target: { value: "never mind, do this instead" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "never mind, do this instead", delivery: "steer", recall: "never mind, do this instead" }]))
+    expect(spoken.responses).toEqual([{ requestId: "g1", answer: { kind: "cancelled" } }])
+  })
+
+  test("Send answers a one-question text ask instead of cancelling it", async () => {
+    const { view, spoken } = mount({ status: "running", items: [say("Ask.")], pendingRequests: [lone] })
+    await waitFor(() => expect(view.getByRole("group", { name: "Why?" })).toBeDefined())
+    fireEvent.input(field(view), { target: { value: "because" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "g2", answer: { kind: "answers", answers: [{ questionId: "why", answer: { kind: "text", text: "because" } }] } }]))
+    expect(spoken.prompts).toEqual([])
+  })
+})
+
 describe("a questions ask answers each question separately", () => {
   const group = {
     requestId: "g1",
