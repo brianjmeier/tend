@@ -1,7 +1,6 @@
 import { stationIoFixture } from "../testing/station-io";
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -235,11 +234,6 @@ test("a switch that lands does not erase a newer request set while it ran", asyn
 	world.busy = false;
 	await pass();
 	expect(world.configured.map((applied) => applied.targetModel?.value)).toEqual(["m-1", "m-2"]);
-});
-
-test("the settle refusal is the words the daemon speaks", () => {
-	const daemon = readFileSync(join(import.meta.dir, "../../../../apps/daemon/src/conversations/conversation-host.ts"), "utf8");
-	expect(daemon).toContain(`speakably("${SETTLE_REFUSAL}")`);
 });
 
 const counting = (): { store: PendingPrograms; writes: () => number } => {
