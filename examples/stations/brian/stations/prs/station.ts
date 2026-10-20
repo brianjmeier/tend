@@ -356,7 +356,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.post(input.pr)),
 			},
 			reconcile: {
-				description: "Check GitHub for the review this PR may already have posted; finish it without posting again only when the evidence matches.",
+				description: "Check GitHub for the review this PR may already have posted; finish it when the exact review is there, or post it again when GitHub shows it never landed.",
 				input: prInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.reconcile(input.pr)),
 			},
