@@ -771,6 +771,13 @@ describe("the ticket desk", () => {
 		expect(within(body).getByText("Open in Linear").getAttribute("href")).toBe("https://linear.app/the/issue/THE-1");
 	});
 
+	test("while a spec draft waits for Post, the Spec card says it is drafted and not posted, never that there is no spec", () => {
+		const { view } = mountDesk("THE-4");
+		const spec = view.container.querySelector("[data-spec]") as HTMLElement;
+		expect(spec.textContent).toBe("Specdrafted · not posted");
+		expect(within(view.container.querySelector("[data-draft='THE-4']") as HTMLElement).getByRole("button", { name: "Post" })).not.toBeNull();
+	});
+
 	test("the Spec card offers Spec stands on a ticket changed since its spec, and nothing on one that is not", () => {
 		const { view, happened } = mountDesk("THE-1", { tickets: tickets.map((ticket) => (ticket.id === "THE-1" ? { ...ticket, remembered: { ...ticket.remembered, changedSinceSpec: true } } : ticket)) });
 		const spec = view.container.querySelector("[data-spec]") as HTMLElement;

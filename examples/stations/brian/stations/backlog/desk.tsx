@@ -140,13 +140,21 @@ const hoursSince = (at: string, now: number): number => Math.max(0, now - Date.p
 const specStandingOf = (row: DrawnRow, now: number): string => {
 	const spec = row.spec;
 	if (spec !== null) return `posted to Linear ${ageOf(hoursSince(spec.at, now)) ?? "just now"} ago`;
-	return row.isSpecced ? "specced" : "no spec";
+	if (row.isSpecced) return "specced";
+	return hasSpecDraft(row) ? "drafted · not posted" : "no spec";
 };
+
+const hasSpecDraft = (row: DrawnRow): boolean => row.draft !== null && row.draft.kind === "spec";
 
 const specNoteOf = (row: DrawnRow): string => (row.isSpecced ? "The spec stands on the ticket." : "Nothing posted yet — Spec writes one.");
 
+function SpecBody({ row }: { readonly row: DrawnRow }) {
+	if (row.spec !== null) return <p className="m-0 mt-2 whitespace-pre-wrap text-prose leading-[1.45] text-ink">{row.spec.body}</p>;
+	if (hasSpecDraft(row)) return null;
+	return <p className="m-0 mt-2 text-meta text-muted">{specNoteOf(row)}</p>;
+}
+
 function SpecCard({ row, now, controls }: { readonly row: DrawnRow; readonly now: number; readonly controls: Controls }) {
-	const spec = row.spec;
 	return (
 		<section data-spec="" aria-label="Spec" className="mt-[22px]">
 			<div className="flex items-center gap-3">
@@ -155,7 +163,7 @@ function SpecCard({ row, now, controls }: { readonly row: DrawnRow; readonly now
 				{row.changedSinceSpec ? <span className="font-mono text-fact text-amber">changed since</span> : null}
 				{row.changedSinceSpec && row.pending === null ? <><span className="flex-1" /><VerbPress verb={keepVerbOf(row)} id={row.id} controls={controls} /></> : null}
 			</div>
-			{spec === null ? <p className="m-0 mt-2 text-meta text-muted">{specNoteOf(row)}</p> : <p className="m-0 mt-2 whitespace-pre-wrap text-prose leading-[1.45] text-ink">{spec.body}</p>}
+			<SpecBody row={row} />
 		</section>
 	);
 }
@@ -288,7 +296,7 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 							<FirstMessage row={row} controls={controls} words={words} onWords={setWords} />
 						</>
 					) : (
-						<div className="mt-[22px] flex min-h-0 flex-1 flex-col">
+						<div data-ticket-conversation="" className="mt-[22px] flex h-[80dvh] min-h-[640px] flex-col">
 							<Conversation key={conversation} sessionId={conversation} head={strip} />
 						</div>
 					)}
