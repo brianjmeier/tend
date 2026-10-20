@@ -3531,4 +3531,20 @@ describe("a PR whose manual fix is bound", () => {
 		expect(started(tend).map((event) => event.pr)).toEqual([3044, 3045]);
 		expect(tend.warnings()).toEqual([]);
 	});
+
+	test("is self-reviewed once its fix's worker has been dead past the stall and the fix is let go", async () => {
+		const tend = await standing({ switches: { fixing: "off" }, prs: [mine(3044)] });
+		await tend.press.fix(3044, "Brian approved restoring #3044");
+		await tend.tick();
+		await tend.rebootRemembering(3044, (memory) => ({ ...memory, pressed: false, pressedFor: null, asked: false, sessions: { fix: { ...memory.sessions.fix!, running: false } } }));
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		tend.wait(25);
+		await tend.tick();
+		await tend.tick();
+		expect(tend.store().read().memories.get(3044)?.bindings.fix?.phase).not.toBe("running");
+		expect(started(tend).map((event) => event.pr)).toEqual([3044, 3044]);
+		expect(started(tend)[1]!.goal).not.toContain("Fix PR");
+	});
 });

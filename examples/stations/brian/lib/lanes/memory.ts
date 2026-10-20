@@ -240,6 +240,7 @@ export const isHeldAt = <D, L extends string, C extends string>(memory: Memory<D
 
 const STALL_MS = 20 * 60_000
 const CEILING_MS = 120 * 60_000
+export const isAbandoned = (session: Session, now: number) => !session.running && now - session.lastActiveAt > STALL_MS
 export const isPastCeiling = (session: Session, now: number) => now - session.startedAt > CEILING_MS
 export const isStalled = (session: Session, now: number) =>
   session.running && session.waitingForAgent !== true && session.waitingForMemory !== true && ((session.heldBy === null && now - session.lastActiveAt > STALL_MS) || isPastCeiling(session, now))

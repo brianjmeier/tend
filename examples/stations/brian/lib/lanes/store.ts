@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -835,6 +835,29 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     await Promise.all(batch.map((subject) => startOwed(subject, lane)))
   }
 
+  const isOrphan = (memory: Memory<D, L, C>, engine: Ledger, lane: L, session: Session) => {
+    if (!isAbandoned(session, io.now())) return false
+    const binding = memory.bindings[lane]
+    const standing = binding === undefined ? undefined : currentAssignment(engine, binding.assignmentId)
+    return isOwned(lane) && !session.running && binding?.phase === "running" && binding.sessionId === session.id && standing?.status === "assigned" && unresolvedEffect(memory) === null
+  }
+  const releaseOrphans = async () => {
+    for (const subject of state.subjects) {
+      const key = source.keyOf(subject)
+      for (const [lane, session] of sessionsOf(subject.memory)) {
+        const isReportWaiting = async () => io.reports.peek === undefined || await io.reports.peek(session) !== null
+        if (isOrphan(subject.memory, state.engine, lane, session) && !await isReportWaiting()) await exclusive(key, () => commit((current) => {
+          const memory = memoryIn(current, key)
+          const binding = memory.bindings[lane]
+          const standing = binding === undefined ? undefined : currentAssignment(current.engine, binding.assignmentId)
+          if (binding === undefined || standing === undefined || !isOrphan(memory, current.engine, lane, memory.sessions[lane] ?? session)) return { next: current, result: undefined }
+          const released = { ...memory, bindings: { ...memory.bindings, [lane]: { ...binding, phase: "completed" as const } }, reserved: without(memory.reserved, lane) }
+          return { next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, standing, "given-up") }, key, released), result: undefined }
+        }))
+      }
+    }
+  }
+
   const pass = async () => {
     if (isRefreshDue()) await refreshUnlessResting()
     else await syncRoster()
@@ -845,6 +868,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (isRefreshDue()) await refreshUnlessResting()
     await applyHolds()
     for (const lane of lanes) await tickLane(lane)
+    await releaseOrphans()
   }
 
   let ticking: Promise<void> | null = null

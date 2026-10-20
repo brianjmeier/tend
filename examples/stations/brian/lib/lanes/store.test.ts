@@ -1413,4 +1413,48 @@ describe("a tick judges each subject once, from the view its lane reads", () => 
     expect(setup.starts()).toBe(1)
     expect(setup.warnings()).toEqual([])
   })
+
+  test("a bound worker found dead without its stop ever seen is let go, and a running lane then starts the work again", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    const dead = { ...store.memoryOf("one").sessions.fix!, running: false }
+    setup.setRoster([dead])
+    await store.update("one", (memory) => ({ ...memory, sessions: { fix: dead } }))
+    await store.tick()
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: assignment.id, phase: "running" })
+    setup.now(100 + 21 * 60_000)
+    await store.tick()
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: assignment.id, phase: "completed" })
+    await store.tick()
+    expect(setup.starts()).toBe(2)
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ phase: "running" })
+    expect(store.memoryOf("one").bindings.fix?.assignmentId).not.toBe(assignment.id)
+  })
+
+  test("a bound worker found dead that nothing revives is let go, so its binding leaves running", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    const dead = { ...store.memoryOf("one").sessions.fix!, running: false }
+    setup.setRoster([dead])
+    await store.update("one", (memory) => ({ ...memory, sessions: { fix: dead } }))
+    await store.actions.setSwitch("working", "off")
+    setup.now(100 + 21 * 60_000)
+    await store.tick()
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: assignment.id, phase: "completed" })
+    expect(store.read().engine.assignments.find(({ id }) => id === assignment.id)?.status).toBe("abandoned")
+    expect(setup.starts()).toBe(1)
+  })
+
+  test("a dead worker whose report still waits is not let go", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    const dead = { ...store.memoryOf("one").sessions.fix!, running: false }
+    setup.setRoster([dead])
+    await store.update("one", (memory) => ({ ...memory, sessions: { fix: dead } }))
+    setup.report({ kind: "done", assignmentId: assignment.id, scope: "head-a" })
+    setup.now(100 + 21 * 60_000)
+    await store.tick()
+    expect(store.memoryOf("one").bindings.fix?.assignmentId).toBe(assignment.id)
+    expect(store.read().engine.assignments.find(({ id }) => id === assignment.id)?.status).not.toBe("abandoned")
+  })
 })
