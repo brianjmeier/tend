@@ -3520,3 +3520,15 @@ describe("a PR of mine an outside reviewer approved", () => {
 		expect(started(tend).filter((event) => event.goal.includes("was approved"))).toEqual([]);
 	});
 });
+
+describe("a PR whose manual fix is bound", () => {
+	test("is not self-reviewed while the fix is on it, and the other PRs go on", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3044), mine(3045)] });
+		await tend.press.fix(3044, "Brian approved restoring #3044");
+		await tend.tick();
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([3044, 3045]);
+		expect(tend.warnings()).toEqual([]);
+	});
+});

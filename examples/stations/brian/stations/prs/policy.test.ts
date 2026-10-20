@@ -3,9 +3,10 @@ import { expect, test } from "bun:test"
 import { complete, doesPass, emptyLedger, traceRule } from "./lib/rules-engine"
 import { captureAssignment } from "./lib/lanes/bridge"
 import { idOf } from "./testing/ledger"
-import { EMPTY_MEMORY } from "./memory"
+import { EMPTY_MEMORY, type LaneName, type Memory, type PullRequest, type Review } from "./memory"
 import { assignmentOf, explainPr, obligationsOf, standingOf } from "./policy"
-import { lanes } from "./lanes"
+import { lanes, selfReviewLane } from "./lanes"
+import { asSeenBy } from "./lib/lanes/lane"
 import { factsOf } from "./testing/board"
 import { headOf, ME, type WorldPull } from "./testing/world"
 import { doesOweFix, isParentNotOwingFix } from "./rules"
@@ -186,4 +187,21 @@ test("self-review never discharges a fix on the same head", () => {
   const pull: WorldPull = { number: 3664, author: ME, isDraft: true, hasConflicts: true }
   const ledger = completed(pull, "self-review")
   expect(obligationsOf(subject(pull), "fix", "brian", ledger).owed.map((item) => item.id)).toEqual([`conflict:${"c".repeat(40)}`])
+})
+
+const bound = (phase: "running" | "ready" | "completed") => {
+  const fix = captureAssignment(emptyLedger(), { route: "pr:3044:fix", scope: headOf(3044), ids: ["manual-fix:1"] })
+  const memory: Memory = { ...EMPTY_MEMORY, pressed: true, pressedFor: "fix", asked: true, sessions: { fix: { id: "s", running: false, heldBy: null, checkout: "/c", startedAt: 0, lastActiveAt: 0 } }, bindings: { fix: { sessionId: "s", assignmentId: fix.assignment.id, phase } } }
+  return { pr: { ...subject({ number: 3044, author: ME }), memory }, ledger: fix.engine }
+}
+
+test("a self-review waits on a PR whose fix is bound and running, as either view reads it", () => {
+  const { pr } = bound("running")
+  expect(doesPass(selfReviewLane.rules, asSeenBy<PullRequest, Review, LaneName>(pr, "self-review", "on"), "brian")).toBe(false)
+  expect(doesPass(selfReviewLane.rules, pr, "brian")).toBe(false)
+})
+
+test("a self-review no longer waits once the fix's binding has completed", () => {
+  const { pr } = bound("completed")
+  expect(doesPass(selfReviewLane.rules, asSeenBy<PullRequest, Review, LaneName>(pr, "self-review", "on"), "brian")).toBe(true)
 })
