@@ -22,7 +22,7 @@ import { Readable } from "node:stream"
 
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { createDurableDocument } from "../state/durable-document"
-import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
+import { OwnerFileCommitUncertainError, syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationRunRecord, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
 import { MAIL_DELIVERY_HEADER, spokenTurnKey } from "../../../../packages/protocol/src/conversation-pages"
@@ -5271,7 +5271,7 @@ describe("legacy launch storage", () => {
       "tend-board.md": "---\nname: tend-board\ndescription: Historical Pi board instructions.\n---\nUse the board tools.\n",
       "tend-pairing.md": "---\nname: tend-pairing\ndescription: Historical Pi pairing instructions.\n---\nFollow the person's lead.\n",
     }
-    const prepared = await prepareLaunchFiles(conversations, id, legacyFiles)
+    const prepared = await prepareLaunchFiles(conversations, id, legacyFiles, syncOwnerDirectory)
     const sessionFile = join(conversations, `${id}.jsonl`)
     writeFileSync(sessionFile, MAIN_PI_SESSION)
     const launch = {

@@ -86,7 +86,7 @@ import {
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { Effect } from "effect"
 import type { StateWriter } from "../state/state-writer"
-import { OwnerFileCommitUncertainError } from "../state/owner-file"
+import { OwnerFileCommitUncertainError, syncOwnerDirectory } from "../state/owner-file"
 import {
   EMPTY_PROGRAM_DESCRIPTION,
   RESERVED_SETTINGS,
@@ -2222,7 +2222,7 @@ export const createConversationHost = (options: {
     const stateDir = stateDirOf(id)
     const inLine = Promise.withResolvers<void>()
     const started = withGate(id, async () => {
-      const prepared = await prepareLaunchFiles(conversationsDirectory, id, input.program.files)
+      const prepared = await prepareLaunchFiles(conversationsDirectory, id, input.program.files, syncOwnerDirectory)
       try {
       await mkdir(stateDir, { mode: 0o700 })
       const carried = input.handoff === undefined
@@ -2541,7 +2541,7 @@ export const createConversationHost = (options: {
       }
       const base = accountBaseOf(inherited, program.id, run.configured)
       const pinned = await prepareReviveSkills(skillStateDir(stateDir), run.skills, launch.skills, program.skills)
-      const manifest = await prepareReviveFiles(conversationsDirectory, id, run.files, program.files)
+      const manifest = await prepareReviveFiles(conversationsDirectory, id, run.files, program.files, syncOwnerDirectory)
       const skills = launchSkillsOf(stateDir, pinned.program, pinned.conversation)
       const derived = launchOf(program, { newId: randomId,
         stateDir,
@@ -2610,7 +2610,7 @@ export const createConversationHost = (options: {
       migrated = { ...rest, stateDir }
     }
     const pinned = await prepareReviveSkills(skillStateDir(stateDir), migrated.skills, undefined, program.skills)
-    const manifest = await prepareReviveFiles(conversationsDirectory, id, run.files, program.files)
+    const manifest = await prepareReviveFiles(conversationsDirectory, id, run.files, program.files, syncOwnerDirectory)
     migrated = { ...migrated, skills: pinned.program, ...(manifest === undefined ? {} : { files: manifest }) }
     const skills = launchSkillsOf(stateDir, pinned.program, pinned.conversation)
     const base = accountBaseOf(inherited, program.id, run.configured)
@@ -4590,7 +4590,7 @@ export const createConversationHost = (options: {
     const configured: ConversationConfigured = { model: probe.model, ...(program.effort.kind !== "none" ? { thinkingLevel: probe.effort } : {}), ...(probe.account === undefined ? {} : { account: probe.account }) }
     await mkdir(stateDir, { recursive: true, mode: 0o700 })
     try {
-      const prepared = await prepareLaunchFiles(conversationsDirectory, id, program.files)
+      const prepared = await prepareLaunchFiles(conversationsDirectory, id, program.files, syncOwnerDirectory)
       const base = accountBaseOf(launchEnvironment.variables(), program.id, configured)
       const launch = launchOf(program, { newId: randomId, stateDir, files: prepared.files, environment: authoredOver(base, undefined), wear: wearOf(configured) })
       const entry = await standUpChild({

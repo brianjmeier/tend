@@ -34,14 +34,19 @@ export const writeSources = async (directory: string, entries: ReadonlyArray<rea
   return { files, hashes }
 }
 
-export const prepareLaunchFiles = async (root: string, id: string, sources?: Readonly<Record<string, string>>) => {
+export const prepareLaunchFiles = async (
+  root: string,
+  id: string,
+  sources: Readonly<Record<string, string>> | undefined,
+  syncParentDirectory: typeof syncOwnerDirectory,
+) => {
   const entries = sourceEntriesOf(sources)
   if (entries.length === 0) return { files: Object.freeze<Record<string, string>>({}), manifest: Object.freeze<Record<string, string>>({}) }
   const directory = directoryFor(root, id)
   await mkdir(directory, { mode: 0o700 })
   try {
     const written = await writeSources(directory, entries)
-    await syncOwnerDirectory(root)
+    await syncParentDirectory(root)
     return { files: Object.freeze(written.files), manifest: Object.freeze(written.hashes) }
   } catch (error) {
     try { await removeLaunchFiles(root, id) }
@@ -55,6 +60,7 @@ export const prepareReviveFiles = async (
   id: string,
   recorded: Readonly<Record<string, string>> | undefined,
   declared: Readonly<Record<string, string>> | undefined,
+  syncParentDirectory: typeof syncOwnerDirectory,
 ): Promise<Readonly<Record<string, string>> | undefined> => {
   const missing = sourceEntriesOf(declared).filter(([name]) => recorded?.[name] === undefined)
   if (missing.length === 0) return recorded
@@ -62,7 +68,7 @@ export const prepareReviveFiles = async (
   const directory = directoryFor(root, id)
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const written = await writeSources(directory, missing)
-  await syncOwnerDirectory(root)
+  await syncParentDirectory(root)
   return Object.freeze({ ...recorded, ...written.hashes })
 }
 
@@ -79,7 +85,7 @@ export const discoveryFileLeases = (root: string, newId: () => string): ProgramF
   lease: async sources => {
     await mkdir(root, { recursive: true, mode: 0o700 })
     const id = `probe-${newId()}`
-    const prepared = await prepareLaunchFiles(root, id, sources)
+    const prepared = await prepareLaunchFiles(root, id, sources, syncOwnerDirectory)
     return { files: prepared.files, close: () => removeLaunchFiles(root, id) }
   },
 })
