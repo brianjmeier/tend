@@ -1411,7 +1411,7 @@ describe("a market PR's desk leads with the obligation (ruling 22)", () => {
 	});
 });
 
-test("an interrupted public review offers Verify outcome beside its notice, with refusal, pending and success feedback", async () => {
+test("an interrupted public review offers Verify outcome beside its notice, with pending and success feedback", async () => {
 	const n = 3696;
 	const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] });
 	await tend.tick();
@@ -1435,16 +1435,13 @@ test("an interrupted public review offers Verify outcome beside its notice, with
 	const button = view.getByRole("button", { name: "Verify outcome" });
 	expect(button.querySelector("svg")).not.toBeNull();
 	expect(within(button.parentElement as HTMLElement).getByRole("alert").textContent).toContain("may already be on GitHub");
-	fireEvent.click(button);
-	await waitFor(() => expect(view.getAllByRole("alert").some((alert) => alert.textContent?.includes("matching GitHub review"))).toBe(true));
-	expect(calls.filter((call) => call.action === "reconcile")).toEqual([{ action: "reconcile", input: { pr: n } }]);
 	const posted = tend.happened.filter((event) => event.kind === "posted");
 	expect(posted).toHaveLength(1);
 	tend.github(n, { recordedReviews: [{ id: "github-review", head: posted[0]!.head, by: ME, state: "APPROVED", body: posted[0]!.body }] });
 	waitForProof = true;
 	const retry = view.getByRole("button", { name: "Verify outcome" });
 	fireEvent.click(retry);
-	await waitFor(() => expect(calls.filter((call) => call.action === "reconcile")).toHaveLength(2));
+	await waitFor(() => expect(calls.filter((call) => call.action === "reconcile")).toEqual([{ action: "reconcile", input: { pr: n } }]));
 	await waitFor(() => expect(view.getByRole("button", { name: "Verify outcome" }).getAttribute("aria-busy")).toBe("true"));
 	pending.resolve();
 	await waitFor(() => expect(tend.explain(n).history.total).toBeGreaterThan(0));
@@ -1453,6 +1450,30 @@ test("an interrupted public review offers Verify outcome beside its notice, with
 	expect(view.queryByRole("button", { name: "Verify outcome" })).toBeNull();
 	expect(view.queryByText(/may already be on GitHub/)).toBeNull();
 	expect(tend.happened.filter((event) => event.kind === "posted")).toHaveLength(1);
+});
+
+test("Verify outcome on a review GitHub never received frees the row to post again", async () => {
+	const n = 3698;
+	const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] });
+	await tend.tick();
+	const assignment = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!;
+	tend.githubRefusesPostAfterEffectOnce("the request never reached GitHub");
+	await tend.reports.review("sess-1", { pr: n, assignmentId: assignment });
+	tend.worker("sess-1", "resting");
+	await expect(tend.tick()).rejects.toThrow("never reached GitHub");
+	const dispatch: DeskArgs["dispatch"] = async (action) => {
+		if (action === "reconcile") await tend.press.reconcile(n);
+		return {};
+	};
+	const view = deskOf(tend.draw(), String(n), dispatch);
+	fireEvent.click(view.getByRole("button", { name: "Verify outcome" }));
+	await waitFor(() => expect(tend.explain(n).history.total).toBe(0));
+	const freed = tend.draw();
+	view.rerender(<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: freed } as unknown as TendViewRuntime["station"] }}><Desk {...deskProps(String(n))} draw={freed} dispatch={dispatch} /></TendViewProvider>);
+	expect(view.queryByRole("button", { name: "Verify outcome" })).toBeNull();
+	expect(view.queryByText(/may already be on GitHub/)).toBeNull();
+	await tend.tick();
+	expect(tend.happened.filter((event) => event.kind === "posted")).toHaveLength(2);
 });
 
 test("a healthy PR never offers Verify outcome, including on a phone desk", () => {

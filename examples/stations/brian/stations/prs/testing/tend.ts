@@ -769,6 +769,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
+    githubForgetsNotices: (number: number) => { said.delete(number) },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
     githubRefusesPostAfterEffectOnce: (reason: string) => { postRefusalAfterEffect = reason },
     githubRefusesAckOnce: (reason: string) => { acknowledgeRefusal = reason },

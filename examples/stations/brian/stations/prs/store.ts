@@ -765,9 +765,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (draft === null || drafted.kind !== "drafted") throw new Error(`#${n}'s interrupted Post no longer matches its drafted execution.`)
       if (drafted.assignment.id !== claim.assignmentId) throw new Error(`#${n}'s interrupted Post no longer matches its drafted assignment.`)
       const effectId = manualEffectId(key)
-      await core.settle(n, "review", effectId, postedReview(pr, routeOfLane("review"), draft), reviewOnGitHub(source, draft, effectId)
-        ? { kind: "verified", result: { kind: "landed", kept: null } }
-        : { kind: "absent", why: `#${n} has no matching GitHub review; its Post remains uncertain.` })
+      if (reviewOnGitHub(source, draft, effectId)) await core.settle(n, "review", effectId, postedReview(pr, routeOfLane("review"), draft), { kind: "verified", result: { kind: "landed", kept: null } })
+      else await core.retract(n, "review", effectId)
       core.quicken()
       return
     }
@@ -780,14 +779,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (assignment?.route !== policyRouteOf(n, "review") || assignment.generation !== generationOf(core.read().engine, assignment.route) || (admission.kind !== "accepted" && admission.kind !== "duplicate"))
       throw new Error(`#${n}'s interrupted report no longer has a current review assignment.`)
     if (pending.report.land) {
-      if (!reviewOnGitHub(source, pending.report, reviewEffectOf(pending.report))) throw new Error(`#${n} has no matching GitHub review; its report remains uncertain.`)
-      await core.reconcileReport(n, "review", key, { kind: "settled", outcome: postedReviewOutcomeOf(pending.report, session) })
+      const landed = reviewOnGitHub(source, pending.report, reviewEffectOf(pending.report))
+      await core.reconcileReport(n, "review", key, landed ? { kind: "settled", outcome: postedReviewOutcomeOf(pending.report, session) } : { kind: "retry" })
     } else {
       const earlier = memory.draft
       const since = earlier === null || earlier.head === pending.report.head ? null : earlier.head
       const body = heldComment(pending.report, io.settings.me, since)
-      if (!source.authoredComments.some((comment) => comment.id !== "" && comment.body === body)) throw new Error(`#${n} has no matching GitHub held notice; its report remains uncertain.`)
-      await core.reconcileReport(n, "review", key, { kind: "settled", outcome: draftedReviewOutcomeOf(pending.report, session) })
+      const noticed = source.authoredComments.some((comment) => comment.id !== "" && comment.body === body)
+      await core.reconcileReport(n, "review", key, noticed ? { kind: "settled", outcome: draftedReviewOutcomeOf(pending.report, session) } : { kind: "retry" })
     }
     core.quicken()
   }
