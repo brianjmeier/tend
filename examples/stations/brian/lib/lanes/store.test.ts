@@ -1390,7 +1390,7 @@ describe("a tick judges each subject once, from the view its lane reads", () => 
     expect(setup.starts()).toBe(1)
     expect(store.memoryOf("two").bindings.fix).toBeDefined()
     expect(store.memoryOf("one").bindings.fix).toBeUndefined()
-    expect(setup.warnings()).toEqual(["No assignment is owed for one's fix lane"])
+    expect(setup.warnings()).toEqual(["one needs no fix now: nothing is owed"])
   })
 
   test("a direct start for a subject that is not owed keeps its refusal", async () => {
@@ -1398,7 +1398,7 @@ describe("a tick judges each subject once, from the view its lane reads", () => 
     const setup = fixture({ ...defaultAccounting, assignment: () => null })
     const store = setup.create()
     await store.refresh()
-    await expect(store.perform("one", "fix", setup.lane.work)).rejects.toThrow("No assignment is owed for one's fix lane")
+    await expect(store.perform("one", "fix", setup.lane.work)).rejects.toThrow("one needs no fix now: nothing is owed")
     expect(setup.warnings()).toEqual([])
   })
 

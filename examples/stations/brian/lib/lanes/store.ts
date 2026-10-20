@@ -16,7 +16,11 @@ export class UncertainEffect extends Error {
   constructor(readonly key: Key, readonly lane: string, readonly envelopeId: string) { super("An external effect needs reconciliation before it can be retried") }
 }
 export class SettlementNotApplied extends Error {}
-export class NotOwed extends Error {}
+export class NotOwed extends Error {
+  constructor(label: string, lane: string) {
+    super(`${label} needs no ${lane} now: nothing is owed`)
+  }
+}
 
 export type Source<F, S extends Remembered<D, L, C>, D, L extends string, K extends Key, C extends string = string> = {
   read: () => Promise<F[]>
@@ -680,7 +684,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         const pending = standingAssignment(current.engine, memory.reserved[laneName]) ?? resumable(memory, laneName, current.engine)
         if (pending !== null) return { next: current, result: { subject, execution: { kind: "assignment", assignment: pending } as Execution } }
         const location = spec.accounting.assignment(viewOf(lane, subject), laneName, current.engine, "work")
-        if (location === null) throw new NotOwed(`No assignment is owed for ${source.label(key)}'s ${laneName} lane`)
+        if (location === null) throw new NotOwed(source.label(key), laneName)
         if ("kind" in location) return { next: current, result: { subject, execution: { kind: "identity" } as Execution } }
         const begun = captureAssignment(current.engine, location)
         const nextMemory = { ...memory, reserved: { ...memory.reserved, [laneName]: begun.assignment.id } }

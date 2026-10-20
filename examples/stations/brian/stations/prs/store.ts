@@ -9,7 +9,7 @@ import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRe
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
-import { makeLaneStore, Resting, SEEDED_WORD, UNCERTAIN_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
+import { makeLaneStore, NotOwed, Resting, SEEDED_WORD, UNCERTAIN_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, isSelfReviewApprovedIn, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
@@ -797,7 +797,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (draft.head !== pr.gh.head) {
       const atNewHead = standingOf(pr, route.lane, io.settings.me, core.read().engine, [])
       if (atNewHead.outstanding.length === 0 && atNewHead.assigned.length > 0 && core.memoryOf(n).reserved[route.lane] === undefined) throw new Error(`#${n} moved to ${short(pr.gh.head)} and its reviewer is already reviewing it there; the draft at ${short(draft.head)} is not posted.`)
-      await core.perform(n, route.lane, (subject, io, handoff, execution) => startReviewer(route, subject, io, route.brief(subject, io.settings), handoff, execution))
+      try { await core.perform(n, route.lane, (subject, io, handoff, execution) => startReviewer(route, subject, io, route.brief(subject, io.settings), handoff, execution)) }
+      catch (error) {
+        if (!(error instanceof NotOwed)) throw error
+        const reason = [atNewHead.suspended?.reason ?? null, atNewHead.assigned.length > 0 ? "its reviewer already holds that work" : null, atNewHead.satisfied.length > 0 ? "it was already reviewed at that head" : null].find((word) => word !== null) ?? "nothing asks for a review at that head"
+        throw new Error(`#${n} moved to ${short(pr.gh.head)}; the draft at ${short(draft.head)} is out of date, and no review runs now: ${reason}.`)
+      }
       await core.update(n, (memory) => presses.release(memory, route.lane, draft.head))
       return
     }

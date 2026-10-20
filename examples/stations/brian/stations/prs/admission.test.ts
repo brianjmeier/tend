@@ -65,6 +65,33 @@ test("moved-head Post captures B, whose initial reviewed report may land without
   expect(tend.explain(n).history.recent.some((entry) => entry.assignmentId === newer && entry.scope === nextHead)).toBe(true)
 })
 
+test("Post on a draft whose head moved to one nobody asks for a review of says so and starts no reviewer", async () => {
+  const { tend } = await heldReviewer()
+  tend.github(n, { head: "b".repeat(40), requestedReviewers: [] })
+  await tend.refresh()
+  const startsBefore = tend.happened.filter((event) => event.kind === "started").length
+  await expect(tend.press.post(n)).rejects.toThrow(`#${n} moved to bbbbbbb; the draft at ${head.slice(0, 7)} is out of date, and no review runs now: nothing asks for a review at that head.`)
+  expect(tend.happened.filter((event) => event.kind === "started")).toHaveLength(startsBefore)
+  expect(posted(tend)).toEqual([])
+})
+
+test("Post on a draft whose head moved while CI is red still starts the reviewer", async () => {
+  const { tend } = await heldReviewer()
+  tend.github(n, { head: "b".repeat(40), ci: "failing" })
+  await tend.refresh()
+  const wordsBefore = tend.happened.filter((event) => event.kind === "spoken").length
+  await tend.press.post(n)
+  expect(tend.happened.filter((event) => event.kind === "spoken")).toHaveLength(wordsBefore + 1)
+  expect(posted(tend)).toEqual([])
+})
+
+test("a draft whose head moved says so on its row, before Post is pressed", async () => {
+  const { tend } = await heldReviewer()
+  tend.github(n, { head: "b".repeat(40), ci: "failing" })
+  await tend.refresh()
+  expect(tend.seen().find((seen) => seen.number === n)?.headline).toContain(`draft at ${head.slice(0, 7)} · head moved`)
+})
+
 test("held A keeps its continuation after newer B completes with nothing: A's revision stays held and is never published", async () => {
   const { tend, assignment: held } = await heldReviewer()
   tend.github(n, { head: "b".repeat(40) })

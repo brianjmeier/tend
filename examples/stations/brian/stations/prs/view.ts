@@ -220,7 +220,8 @@ const verdictHeadlineOf = (verdict: string | undefined): string[] => (isVerdict(
 const draftVerdictOf = (pr: PullRequest): string[] => (pr.memory.draft === null ? [] : verdictHeadlineOf(pr.memory.draft.verdict))
 
 const heldHeadline = (state: string, pr: PullRequest) => heldWordOf(state, wordOf(pr.memory))
-const draftHeadline = (pr: PullRequest) => heldHeadline(["Review ready", ...draftVerdictOf(pr)].join(" · "), pr)
+const draftMovedOf = (pr: PullRequest): string[] => (pr.memory.draft === null || pr.memory.draft.head === pr.gh.head ? [] : [`draft at ${short(pr.memory.draft.head)} · head moved`])
+const draftHeadline = (pr: PullRequest) => heldHeadline(["Review ready", ...draftVerdictOf(pr), ...draftMovedOf(pr)].join(" · "), pr)
 const landedHeadline = (state: string, pr: PullRequest) => {
   const landing = wordOf(pr.memory)
   return [state, ...verdictHeadlineOf(landing.verdict), landing.why].join(" · ")
