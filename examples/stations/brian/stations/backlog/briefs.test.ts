@@ -81,7 +81,7 @@ describe("the spec brief", () => {
 })
 
 describe("the build brief", () => {
-  test("names the plan, the branch, unclear and ask, to-prs and done, and the merge's update", () => {
+  test("names the plan, the branch, unclear and ask, done, and the merge's update", () => {
     const brief = buildGoal(subject({ id: "THE-4335", title: "Accept net-new Deadline notifications" }, "on"), SETTINGS, "42")
     expect(brief).toContain("Build ticket THE-4335: Accept net-new Deadline notifications.")
     expect(brief).toContain('assignmentId: "42"')
@@ -89,10 +89,10 @@ describe("the build brief", () => {
     expect(brief).toContain("kind `unclear` and concrete `questions`")
     expect(brief).toContain('to: {kind: "ticket", id: "THE-4335"}')
     expect(brief).toContain("brian/the-4335")
-    expect(brief).toContain("actions.workers.to-prs {pr}")
+    expect(brief).not.toContain("to-prs")
     expect(brief).toContain("opening the pull request as a draft: open it with `gh pr create --draft`")
     expect(brief).toContain("PRs marks the draft ready as it adopts the handoff — never `gh pr ready`, never mark it ready yourself.")
-    expect(brief).toContain("you then open it as a draft, hand it over and file `done`")
+    expect(brief).toContain("you then open it as a draft and file `done`")
     expect(brief).toContain("file `done` with `summary`, `pr` and `why`")
     expect(brief).toContain('`actions.backlog.update` the ticket with `{status: "done"}`')
     expect(brief).toContain("- kind `done` with `summary`, `pr` and `why` once the pull request is open;")

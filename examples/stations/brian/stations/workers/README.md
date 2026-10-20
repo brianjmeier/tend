@@ -367,13 +367,14 @@ next so the agent ends its turn and waits.
 The page files a done Worker under Needs you with the word `done · PR #42 ·
 your call`. Done is not the end: pushed or merged, the person may still follow up
 in the same session, so nothing is offered to end it — Archive stays where it
-always is. With a PR, `to-prs` hands this very session to the PRs station —
-compacted, moved, watching the PR from the same checkout — through the same
-`babysit` handoff a Worker may request itself, which the user may now call by
-naming the session. The PR a Worker opens is a **draft**, and it hands it over
+always is. With a PR, `done` hands this very session to the PRs station
+itself — the open PR on the Worker's checkout branch decides, not anything the
+agent says — compacted, moved, watching the PR from the same checkout, through
+the `babysit` handoff; a failed hand-off is logged and `done` still succeeds.
+`to-prs` stays as the person's and the Lead's press for the same hand-off. The PR a Worker opens is a **draft**, and it hands it over
 as one (WC-05, `backlog/workers-collaboration/issues/05-self-review-before-undraft.md`):
 PRs' self-review lane reviews it and flips it ready; the Worker never runs
-`gh pr ready` or marks its own PR ready. The `to-prs` and `done` descriptions
+`gh pr ready` or marks its own PR ready. The `done` description
 and the Backlog's build brief all say so. Once the request is accepted the session wears the PR as
 a ref (`#42`, its GitHub page, PRs' desk) beside whatever it already wore —
 set here, through this station's own handle, never by the agent. For a fresh session on the PR there is no second press:
@@ -562,7 +563,7 @@ PRs' record of it is reborn here as a frontline record under the same slot
 babysit handover uses too); the reconcile that follows takes its clone over
 and PRs drops its own record, as the babysit handover does the other way. Such a session is told once, queued (`arrival-guidance.ts`),
 that it is a Worker now: Pull Requests no longer briefs it or reads its
-reports, `done` says when the work is on GitHub and `to-prs` hands it back;
+reports, `done` says when the work is on GitHub and hands the PR back;
 it says where the work stands and waits for the person.
 
 ## Diagnostics and recovery

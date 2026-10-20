@@ -222,6 +222,23 @@ export const createWorkersStation = (
 	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog, profile.models.guided);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const login = profile.identity.login;
+	const prsTarget = { owner: prsSettings.owner, repo: prsSettings.repo, station: prsId };
+	const handToPrs = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number) => {
+		const accepted = await babysitting.request(tend, ctx, pr, sessionId);
+		await quietly(wearPr(tend, ctx, sessionId, pr, prsTarget));
+		return accepted;
+	};
+	const handBranchPrToPrs = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string) => {
+		if (login === undefined) return;
+		const pr = await babysitting.openPrOf(tend, sessionId).catch((error) => {
+			console.error(`[${id}] could not read the branch's PR: ${messageOf(error)}`);
+			return null;
+		});
+		if (pr === null) return;
+		await handToPrs(tend, ctx, sessionId, pr).catch((error) => {
+			console.error(`[${id}] could not hand #${pr} to PRs: ${messageOf(error)}`);
+		});
+	};
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers"), environment });
 	const asks = asksRecord({ path: asksPath(environment), now: stamp });
 	const openAsksOrNone = (): readonly Ask[] => {
@@ -691,7 +708,9 @@ export const createWorkersStation = (
 				input: doneInput,
 				run: async (tend, input: InferActionInput<typeof doneInput>, ctx) => {
 					if (profile.providers.pantry && ctx.caller.kind === "agent") await refuseDatabaseDrift(profile.execution.commands(tend), await holderOf(ctx.caller.sessionId), DATABASE_ADAPTERS);
-					return workerController.done(ctx, input, originOf(ctx.caller));
+					const said = await workerController.done(ctx, input, originOf(ctx.caller));
+					if (ctx.caller.kind === "agent") await handBranchPrToPrs(tend, ctx, ctx.caller.sessionId);
+					return said;
 				},
 			}),
 			closeDone: reconciling({
@@ -713,15 +732,13 @@ export const createWorkersStation = (
 				},
 			},
 			"to-prs": {
-				description: "After opening your own PR as a draft, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. PRs marks it ready, with auto-merge on, once its self-review approves — never run `gh pr ready` or mark it ready yourself. Use existing user authorization; if unspecified, ask once after opening the PR. A fixer moved here from PRs needs none: it hands its PR back once the fix is done. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
+				description: "Send this Worker and its PR to Pull Requests.",
 				delegable: true,
 				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {
 					if (login === undefined) throw new Error(LOGIN_NOT_CONFIGURED);
 					const babysitter = babysitterOf(handOf(ctx.caller, ctx.sessions), input.sessionId);
-					const accepted = await babysitting.request(tend, ctx, input.pr, babysitter);
-					await quietly(wearPr(tend, ctx, babysitter, input.pr, { owner: prsSettings.owner, repo: prsSettings.repo, station: profile.state.stationId("prs") }));
-					return accepted;
+					return handToPrs(tend, ctx, babysitter, input.pr);
 				},
 			},
 			resolveRevision: {

@@ -251,12 +251,16 @@ export const registerBabysitter = (roster: WorkerRoster, item: Handoff) =>
 		return { entries: [...entries, item.clones.reduce(takingOver, arriving)], result: undefined };
 	});
 
-const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"]): Promise<Babysitter> => {
+const recordedCheckout = async (sessionId: string, source: string, catalog: ManagedRepositories, environment: Readonly<Record<string, string | undefined>>) => {
 	const roots = [defaultRosterRoot(environment, source), defaultRosterRoot(environment, "prs")];
 	const entries = (await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog }).entries()))).flat();
 	const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
 	if (entry?.workspace === undefined || !("cwd" in entry.workspace)) throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");
-	const checkout = entry.workspace.cwd;
+	return { entry, checkout: entry.workspace.cwd };
+};
+
+const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"]): Promise<Babysitter> => {
+	const { entry, checkout } = await recordedCheckout(sessionId, source, catalog, environment);
 	const runner = commands(tend);
 	if ((await currentBranch(runner, checkout)) !== headRefName) throw new Error("The calling Worker's checkout must be on this PR's head branch.");
 	return { sessionId, slot: entry.slot, checkout, clones: clonesOwnedBy(entry, cloneNamespace) };
@@ -284,6 +288,14 @@ export const babysittingOf = (settings: Settings, stations: Stations, catalog: M
 					return babysitterOf(tend, babysitter, parsed.headRefName, stations.me, catalog, cloneNamespace, environment, commands);
 				},
 			});
+		},
+		openPrOf: async (tend: ManagedCommandHost, sessionId: string): Promise<number | null> => {
+			const { checkout } = await recordedCheckout(sessionId, stations.me, catalog, environment);
+			const runner = commands(tend, stations.me === stations.prs ? {} : { githubRequests: { to: stations.prs } });
+			const branch = await currentBranch(runner, checkout);
+			if (branch === null) return null;
+			const listed = JSON.parse(await runChecked(runner, ["gh", "pr", "list", "--repo", `${settings.owner}/${settings.repo}`, "--head", branch, "--state", "open", "--json", "number,author"])) as { number: number; author: { login: string } }[];
+			return listed.find((item) => item.author.login.toLowerCase() === settings.me.toLowerCase())?.number ?? null;
 		},
 		withdraw: (pass: RequestPass, sessionId: string) => handoff.withdraw(pass, sessionId),
 		advance: async (input: Omit<Advance, "stationId" | "destination">) => {

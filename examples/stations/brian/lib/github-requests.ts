@@ -18,7 +18,9 @@ export type GitHubRequestPolicy = { workers: string; repository: string };
 
 const allowed = (argv: readonly string[], repository: string): boolean => {
 	const number = (value: string | undefined) => value !== undefined && /^[1-9][0-9]*$/.test(value);
-	if (argv[0] !== "gh" || argv[1] !== "pr" || !number(argv[3])) return false;
+	if (argv[0] !== "gh" || argv[1] !== "pr") return false;
+	if (argv[2] === "list") return argv.length === 11 && argv[3] === "--repo" && argv[4] === repository && argv[5] === "--head" && argv[7] === "--state" && argv[8] === "open" && argv[9] === "--json" && argv[10] === "number,author";
+	if (!number(argv[3])) return false;
 	if (argv[2] === "view") return argv.length === 8 && argv[4] === "--repo" && argv[5] === repository && argv[6] === "--json" && argv[7] === "number,headRefName,author,state";
 	if (argv[2] === "checks") return (argv.length === 6 && argv[4] === "--json" && argv[5] === "name,state") ||
 		(argv.length === 8 && argv[4] === "--repo" && argv[5] === repository && argv[6] === "--json" && argv[7] === "name,state");
