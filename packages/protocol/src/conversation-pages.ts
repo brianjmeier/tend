@@ -224,48 +224,52 @@ const HELD_LEAD = `${HELD_BATCH_HEADER} Messages that waited for your turn to en
 
 const heldTextOf = (message: HeldMessage): string => message.kind === "mail" ? message.text : message.words
 
-const heldAuthorLine = (message: Exclude<HeldMessage, { readonly kind: "mail" }>): string => {
+const heldAuthorOf = (message: HeldMessage): string => {
+  if (message.kind === "mail") return "mail"
   if (message.kind === "person") return "from the user"
   return message.by.kind === "station" ? `from station ${message.by.stationId}` : "from tend"
 }
 
-const heldBlockOf = (message: HeldMessage): string =>
-  message.kind === "mail" ? message.text : `${heldAuthorLine(message)}\n${message.words}`
+const heldBlockOf = (message: HeldMessage): string => {
+  const text = heldTextOf(message)
+  return `${heldAuthorOf(message)} \u00b7 ${String(text.length)} characters\n${text}`
+}
 
 /** The one turn Tend hands a program for everything that waited: the lone
- *  message as it is, several under one frame with a line naming each author;
+ *  message as it is, several under one frame whose line for each names its
+ *  author and its length, so a message can quote any line it likes;
  *  `readHeld` reads it back. */
 export const heldBatchText = (messages: readonly HeldMessage[]): string => {
   const spoken = messages.filter((message) => heldTextOf(message) !== "")
   return spoken.length <= 1 ? spoken.map(heldTextOf).join("") : [HELD_LEAD, ...spoken.map(heldBlockOf)].join("\n\n")
 }
 
-const HELD_BLOCK_START = /^(?:from (?:the user|tend|station \S+)|\[tend mail\].*)$/
+const HELD_BLOCK_HEADER = /^(mail|from the user|from tend|from station (\S+)) \u00b7 (\d+) characters\n/
 
-const heldBlocksOf = (lines: readonly string[]): readonly (readonly string[])[] => {
-  const blocks: string[][] = []
-  lines.forEach((line, index) => {
-    const startsBlock = (index === 0 || lines[index - 1] === "") && HELD_BLOCK_START.test(line)
-    if (startsBlock) blocks.push([line])
-    else if (blocks.length > 0) blocks[blocks.length - 1]!.push(line)
-  })
-  return blocks
-}
-
-const lettersOfHeld = (block: readonly string[], titles: StationTitles): readonly Letter[] => {
-  const [first = "", ...rest] = block
-  const words = rest.join("\n").replace(/\n+$/, "")
-  if (first.startsWith(MAIL_DELIVERY_HEADER)) return readMail(block.join("\n").replace(/\n+$/, ""), titles)?.letters ?? []
-  if (first === "from the user") return [{ from: { kind: "user" }, mail: null, content: contentOf(words) }]
-  if (first === "from tend") return spokenBy({ kind: "tend" }, words, titles).letters
-  return spokenBy({ kind: "station", stationId: first.slice("from station ".length) }, words, titles).letters
+const lettersOfHeld = (author: string, station: string | undefined, text: string, titles: StationTitles): readonly Letter[] => {
+  if (author === "mail") return readMail(text, titles)?.letters ?? []
+  if (author === "from the user") return [{ from: { kind: "user" }, mail: null, content: contentOf(text) }]
+  if (author === "from tend") return spokenBy({ kind: "tend" }, text, titles).letters
+  return spokenBy({ kind: "station", stationId: station! }, text, titles).letters
 }
 
 /** The daemon's reading of a turn it framed as held messages; undefined for
  *  any other turn. */
 export const readHeld = (text: string, titles: StationTitles): Said | undefined => {
   if (!text.startsWith(`${HELD_LEAD}\n\n`)) return undefined
-  return { letters: heldBlocksOf(text.slice(HELD_LEAD.length + 2).split("\n")).flatMap((block) => lettersOfHeld(block, titles)) }
+  const letters: Letter[] = []
+  let rest = text.slice(HELD_LEAD.length + 2)
+  for (;;) {
+    const header = HELD_BLOCK_HEADER.exec(rest)
+    if (header === null) return undefined
+    const bodyAt = header[0].length
+    const body = rest.slice(bodyAt, bodyAt + Number(header[3]))
+    if (body.length !== Number(header[3])) return undefined
+    letters.push(...lettersOfHeld(header[1]!, header[2], body, titles))
+    rest = rest.slice(bodyAt + body.length)
+    if (!rest.startsWith("\n\n")) return { letters }
+    rest = rest.slice(2)
+  }
 }
 
 export type AttachedFile = {

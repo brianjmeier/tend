@@ -553,6 +553,7 @@ const seedFakeHistory = (stateDir: string, count: number, size: number, imageEve
 const said = (host: ConversationHost, id: string): string => JSON.stringify(host.transcript(id)?.items ?? [])
 
 const HELD_LEAD = "[tend held] Messages that waited for your turn to end, in the order they were sent."
+const heldBlock = (author: string, text: string): string => `${author} \u00b7 ${String(text.length)} characters\n${text}`
 const userTexts = (host: ConversationHost, id: string): string[] => host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => textOfItem(row.item))
 
 const assertFallbackContinuation = async (host: ConversationHost, writer: StateWriter, program: AgentProgramSpawn): Promise<void> => {
@@ -1055,7 +1056,7 @@ describe("the conversation host", () => {
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("second") ? true : undefined, "the joined turn")
     const users = host.transcript(id)!.items.filter(row => row.item.role === "user")
-    expect(users.map(row => textOfItem(row.item))).toEqual(["ask me", `${HELD_LEAD}\n\nfrom the user\nfirst\n\nfrom the user\nsecond`])
+    expect(users.map(row => textOfItem(row.item))).toEqual(["ask me", [HELD_LEAD, heldBlock("from the user", "first"), heldBlock("from the user", "second")].join("\n\n")])
     expect(JSON.stringify(users[1]!.item)).toContain('"mimeType":"image/png"')
     expect(host.transcript(id)?.queue).toEqual([])
   })
@@ -1091,7 +1092,7 @@ describe("the conversation host", () => {
       const texts = host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => textOfItem(row.item).split("\n\n[tend attachments]")[0])
       return texts.includes("third") && host.transcript(id)?.status === "idle" ? texts : undefined
     }, "both turns")
-    expect(users).toEqual(["ask me", `${HELD_LEAD}\n\nfrom the user\nfirst\n\nfrom the user\nsecond`, "third"])
+    expect(users).toEqual(["ask me", [HELD_LEAD, heldBlock("from the user", "first"), heldBlock("from the user", "second")].join("\n\n"), "third"])
     expect(host.transcript(id)?.queue).toEqual([])
   })
 
@@ -3580,7 +3581,7 @@ describe("the second program through the same host", () => {
 
     await until(() => said(host, id).includes("third held") && host.transcript(id)?.status === "idle" ? true : undefined, "the held turn")
     const users = host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => textOfItem(row.item))
-    expect(users.filter(text => text.includes("held"))).toEqual([`${HELD_LEAD}\n\nfrom the user\nfirst held\n\nsecond held\n\nfrom the user\nthird held`])
+    expect(users.filter(text => text.includes("held"))).toEqual([[HELD_LEAD, heldBlock("from the user", "first held"), heldBlock("mail", "second held"), heldBlock("from the user", "third held")].join("\n\n")])
     expect(host.transcript(id)?.queue).toEqual([])
   })
 
@@ -3597,7 +3598,7 @@ describe("the second program through the same host", () => {
     await host.respond(id, ask.requestId, { kind: "cancelled" })
     await until(() => userTexts(host, id).length === 2 && host.transcript(id)?.status === "idle" ? true : undefined, "the batch turn")
     const batch = userTexts(host, id)[1]!
-    expect(batch).toBe(`${HELD_LEAD}\n\nfrom the user\nmine first\n\n${mail}\n\nfrom station workers\nstation words\n\nfrom the user\nmine last`)
+    expect(batch).toBe([HELD_LEAD, heldBlock("from the user", "mine first"), heldBlock("mail", mail), heldBlock("from station workers", "station words"), heldBlock("from the user", "mine last")].join("\n\n"))
     const row = host.transcript(id)!.items.filter(each => each.item.role === "user")[1]!
     expect(row.said?.letters.map(letter => letter.from.kind)).toEqual(["user", "user", "station", "user"])
     expect(row.said?.letters.map(letter => letter.content.kind === "words" ? letter.content.body : "")).toEqual(["mine first", "mail words", "station words", "mine last"])

@@ -3298,6 +3298,8 @@ export const createConversationHost = (options: {
       if (!entry.transport.deliveries.includes("steer")) speakably("This program cannot take a message mid-turn; it goes when the turn ends.")
       if (entry.state.busy !== null) speakably(`Wait for the program to finish ${entry.state.busy} before steering.`)
       if (switching.has(id)) speakably("The conversation's program is being switched; wait for it to settle before steering.")
+      if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
+      if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
       const prompt = standing[at]!
       held.set(id, standing.filter(each => each !== prompt))
       showHeld(entry)
