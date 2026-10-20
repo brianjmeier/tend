@@ -402,6 +402,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     spawn: spawnLead(tend, sessions),
     rest: (id) => tend.sessions.rest(id),
     wear: (id) => renameSession(tend.sessions, id, amongLeads),
+    log: logLine,
     lives: leadLives,
   })
 

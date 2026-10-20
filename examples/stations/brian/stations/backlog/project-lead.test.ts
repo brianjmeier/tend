@@ -28,9 +28,10 @@ const world = (peersOf: Record<string, readonly SessionPeer[] | "unread">, wereL
   const spawned: string[] = []
   const rested: string[] = []
   const wore: string[] = []
+  const logged: string[] = []
   const remembered: { live: ReadonlySet<string> } = { live: new Set(wereLive) }
   return {
-    asked, spawned, rested, wore, remembered, peersOf,
+    asked, spawned, rested, wore, logged, remembered, peersOf,
     life: {
       peers: async (ref: SessionPeerRef) => {
         asked.push(ref)
@@ -40,7 +41,8 @@ const world = (peersOf: Record<string, readonly SessionPeer[] | "unread">, wereL
       },
       spawn: async (project: Project) => { spawned.push(project.id) },
       rest: async (id: string) => { rested.push(id) },
-      wear: async (id: string) => { wore.push(id) },
+      wear: async (id: string) => { if (id === "lead-throws") throw new Error("identity moved"); wore.push(id) },
+      log: (line: string) => { logged.push(line) },
       lives: { read: async () => remembered.live, write: async (live: ReadonlySet<string>) => { remembered.live = live } },
     },
   }
@@ -223,7 +225,7 @@ test("the lead's brief says how to find the other leads, mail them and wait for 
   expect(brief).toContain("station's lead or a project's lead")
   expect(brief).toContain("Ask the Workers, Pull Requests and Backlog leads for what their stations do")
   expect(brief).toContain("Tend carries that reply back to it, so never mail it an answer")
-  expect(brief).toContain("Your own reach to sessions stays your project's.")
+  expect(brief).toContain("Mail only your project's sessions and other leads; never another project's Workers: ask that project's lead.")
   expect(brief).toContain("Never start a ticket, take one")
 })
 
@@ -233,4 +235,13 @@ test("a lead standing without the shared leads ref, or still wearing the retired
   const retired = { id: "lead-retired", alive: true, refs: [...projectLeadRefsOf({ id: "p2" }, "backlog").slice(0, 2), { kind: "station-leads", id: "lead" }], conversation: glance("idle") }
   await tendLeads(f.life, [DEADLINES, DIGEST], [bare, retired, lead("lead-p3", "p3", "idle")])
   expect(f.wore).toEqual(["lead-old", "lead-retired"])
+})
+
+test("a lead whose wearing throws is logged and passed over: the other leads are moved and the pass still rests and follows", async () => {
+  const f = world({ p1: [], p2: [peer("w-builder")] }, ["p1"])
+  const bare = (id: string, project: string, alive = true) => ({ id, alive, refs: [{ kind: "project", id: project }, { kind: "project-lead", id: project }], conversation: glance("idle") })
+  await tendLeads(f.life, [DEADLINES, DIGEST], [bare("lead-throws", "p1"), bare("lead-dead", "p3", false), bare("lead-ok", "p4"), lead("lead-p1", "p1", "idle")])
+  expect(f.wore).toEqual(["lead-ok"])
+  expect(f.logged).toEqual(["project lead lead-throws could not wear the leads ref: identity moved"])
+  expect(f.spawned).toEqual(["p2"])
 })

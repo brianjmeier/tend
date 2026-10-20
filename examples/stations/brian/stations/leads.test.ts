@@ -45,7 +45,7 @@ for (const configured of CONFIGURED) describe(`the ${configured.station} lead is
   test("it talks to a project's lead first, mails only its own station's Workers itself, and asks another station's lead for that station's Workers", () => {
     expect(configured.lead.skill).toContain("talk to that project lead first")
     expect(configured.lead.skill).toContain("mail the project's Workers on your own station yourself only when it has no project lead or the lead cannot help")
-    expect(configured.lead.skill).toContain("For a Worker on another station, ask that station's lead")
+    expect(configured.lead.skill).toContain("Mail only your own station's Workers yourself; never a Worker on another station: ask that station's lead")
     expect(configured.lead.skill).not.toContain("mail the callsign it gives you")
     expect(configured.lead.skill).not.toContain("refuses a project ref")
   })
