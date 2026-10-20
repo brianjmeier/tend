@@ -56,7 +56,8 @@
     "permissions": {
       "checker": "safety",
       "gated": [
-        "tend"
+        "tend",
+        "claude-code"
       ],
       "warnAfter": 3,
       "stopAfter": 5
@@ -111,7 +112,8 @@
     "permissions": {
       "checker": "safety",
       "gated": [
-        "tend"
+        "tend",
+        "claude-code"
       ],
       "warnAfter": 3,
       "stopAfter": 5
