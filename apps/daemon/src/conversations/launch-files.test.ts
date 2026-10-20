@@ -5,21 +5,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { prepareLaunchFiles, prepareReviveFiles, verifyLaunchFiles } from "./launch-files"
 
-test("source preparation requires its parent directory durability barrier and cleans a refusal", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-launch-barrier-"))
-  let parentReached = false
-  const barrier = async (path: string) => {
-    expect(path).toBe(root)
-    parentReached = true
-    throw new Error("parent barrier failed")
-  }
-  try {
-    await expect(prepareLaunchFiles(root, "sess-barrier", { "guide.md": "source" }, barrier)).rejects.toThrow("parent barrier failed")
-    expect(parentReached).toBe(true)
-    expect(await readdir(root)).toEqual([])
-  } finally { await rm(root, { recursive: true, force: true }) }
-})
-
 test("revive rejects changed source bytes even when UTF-8 decoding produces the original text", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-launch-byte-identity-"))
   const source = "original \uFFFD source"

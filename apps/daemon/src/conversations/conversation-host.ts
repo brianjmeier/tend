@@ -56,7 +56,7 @@ import { dirname, join, resolve, sep } from "node:path"
 import type { MachineFileStore } from "../machines/machine-files"
 
 import { createProgramAdapterPathPolicy } from "../agents/source"
-import { launchFileManifest, launchFilePaths, prepareLaunchFiles, prepareReviveFiles, verifyLaunchFiles, removeLaunchFiles, reconcileLaunchFiles } from "./launch-files"
+import { launchFileManifest, launchFilePaths, prepareLaunchFiles, prepareReviveFiles, sourceEntriesOf, writeSources, verifyLaunchFiles, removeLaunchFiles, reconcileLaunchFiles } from "./launch-files"
 import { processGroupLedger, reapProcessGroups } from "./process-groups"
 import { conversationSkillsOf, launchSkillsOf, prepareReviveSkills, readPinnedSkills, writeSkills } from "./conversation-skills"
 import {
@@ -86,8 +86,7 @@ import {
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { Effect } from "effect"
 import type { StateWriter } from "../state/state-writer"
-import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
-import { createHash } from "node:crypto"
+import { OwnerFileCommitUncertainError } from "../state/owner-file"
 import {
   EMPTY_PROGRAM_DESCRIPTION,
   RESERVED_SETTINGS,
@@ -193,9 +192,6 @@ export const RESTING_TRANSCRIPT_MAX_BYTES = TRANSCRIPT_MAX_BYTES
 const TRANSCRIPT_PAGE_ROWS = 1_000
 export { TRANSCRIPT_MAX_ROWS }
 const DEFAULT_TRANSCRIPT_FILE = "session.jsonl"
-const SWITCH_LAUNCH_FILENAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/
-const switchLaunchFilesRefusal = () =>
-  new Error("Program files need simple filenames and UTF-8 source strings (at most 16 files and 256 KiB total).")
 
 export { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./timeouts"
 
@@ -3699,23 +3695,12 @@ export const createConversationHost = (options: {
     id: string,
     sources: Readonly<Record<string, string>> | undefined,
   ): Promise<{ files: Readonly<Record<string, string>>; manifest: Readonly<Record<string, string>> }> => {
-    if (sources !== undefined && (typeof sources !== "object" || sources === null || Array.isArray(sources))) throw switchLaunchFilesRefusal()
-    const entries = Object.entries(sources ?? {})
-    if (entries.length > 16 || entries.some(([name, text]) => !SWITCH_LAUNCH_FILENAME.test(name) || typeof text !== "string") ||
-      entries.reduce((bytes, [, text]) => bytes + Buffer.byteLength(text), 0) > 256 * 1024) throw switchLaunchFilesRefusal()
+    const entries = sourceEntriesOf(sources)
     if (entries.length === 0) return { files: {}, manifest: {} }
     const directory = join(conversationsDirectory, `${id}.launch-files`)
     await mkdir(directory, { recursive: true, mode: 0o700 })
-    const files: Record<string, string> = {}
-    const manifest: Record<string, string> = {}
-    for (const [name, source] of entries) {
-      const hash = createHash("sha256").update(source).digest("hex")
-      const path = join(directory, `${hash}-${name}`)
-      await writeOwnerFile(path, source, 0o600)
-      files[name] = path
-      manifest[name] = hash
-    }
-    return { files, manifest }
+    const written = await writeSources(directory, entries)
+    return { files: written.files, manifest: written.hashes }
   }
 
   const relaunch = async (

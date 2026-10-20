@@ -5390,6 +5390,48 @@ describe("legacy launch storage", () => {
     expect(recordOf(writer, id)!.launch).toEqual(recorded)
     await host.rest(id, "person")
   })
+
+  test("a raw record revived by a program that now declares files writes them and records them", async () => {
+    const { host, writer, directory } = await world()
+    const id = "sess-legacy-gained-files"
+    const stateDir = join(directory, "conversations", id)
+    mkdirSync(stateDir, { recursive: true })
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => station.id === "workers"
+        ? {
+            ...station,
+            sessions: [{
+              id,
+              callsign: `called-${id}`,
+              identityRevision: 0,
+              displayName: "Legacy gained files",
+              alive: false,
+              machine: "local",
+              terminal: "fake-pi",
+              terminalSessionId: null,
+              token: "legacy-token",
+              launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")] },
+              card: { station: null, agent: null },
+              run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
+            }],
+          }
+        : station),
+    }))
+    const seen: Array<string | undefined> = []
+    const declaring = {
+      ...fakeProgram,
+      files: { "x.ts": "export const x = 1" },
+      command: (input: Parameters<AgentProgram["command"]>[0]) => {
+        seen.push(input.files?.["x.ts"])
+        return fakeProgram.command(input)
+      },
+    }
+    await host.revive(id, { by: "person", then: "continue", program: declaring })
+    expect(await Bun.file(seen.at(-1)!).text()).toBe("export const x = 1")
+    expect(Object.keys(runOf(writer, id).files ?? {})).toEqual(["x.ts"])
+    await host.rest(id, "person")
+  })
 })
 
 describe("forks through the reserved action", () => {
