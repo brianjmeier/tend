@@ -359,9 +359,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
   const handToWorkers = async (pr: PullRequest, brief: string, requestId: string): Promise<void> => {
     const author = pr.memory.sessions.fix
-    if (author === undefined) return outer.revisions.open(requestId, { pr: pr.gh.number, head: pr.gh.head, brief })
+    const revision = { pr: pr.gh.number, head: pr.gh.head, branch: pr.gh.headRef, brief }
+    if (author === undefined || author.adopted !== true) return outer.revisions.open(requestId, revision)
     const isTold = await outer.workers.send(author, brief, ["brief"], requestId).then(() => true, () => false)
-    if (!isTold) return outer.revisions.open(requestId, { pr: pr.gh.number, head: pr.gh.head, brief })
+    if (!isTold) return outer.revisions.open(requestId, revision)
     await changeDepartures((next) => { next.set(pr.gh.number, { sessionId: author.id, by: "station", reason: null }) })
   }
   const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, handBack: handToWorkers, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
@@ -651,12 +652,27 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, filing, departures.get(pr.gh.number) ?? null))
   }
   const projectsOf = (rows: readonly Row[]): Project[] => projectsNamed(filing.index.projects, rows)
+  const settleRevisions = async (): Promise<void> => {
+    for (const request of await outer.revisions.standing()) {
+      if (request.state === "pending") continue
+      const { revision } = request
+      const pr = core.subjectOf(revision.pr)
+      const isCurrent = pr !== undefined && pr.gh.head === revision.head
+      if (isCurrent && request.state === "refused") await core.write(revision.pr, { ...core.memoryOf(revision.pr), actionError: `Workers could not take the findings: ${request.refusal}` })
+      if (isCurrent && request.state === "answered") {
+        const text = request.answer.reply === "" ? "It finished its turn without a word." : request.answer.reply
+        await core.update(revision.pr, (memory) => memory.kept === null || memory.kept.head !== revision.head || memory.kept.workerReply !== undefined ? memory : { ...memory, kept: { ...memory.kept, workerReply: { id: request.id, text } } })
+      }
+      await outer.revisions.forget(request.id)
+    }
+  }
   const tick = async () => {
     await reconcileSelfReviews()
     const [published, sessions] = await Promise.all([io.backlog(), io.sessions.list()])
     filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
     await io.sessions.stamp(sessions, filing.index, (session) => laneTicketOf(session.id))
     await settleDepartures()
+    await settleRevisions()
     await syncFilings()
     try { await core.tick() }
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
@@ -1014,7 +1030,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     core.quicken()
   }
 
-  const adopt = (n: number, session: Session) => core.actions.adopt(n, "fix", session)
+  const adopt = (n: number, session: Session) => core.actions.adopt(n, "fix", { ...session, adopted: true })
 
   const owesFixOnPress = (pr: PullRequest, pressed: PullRequest["memory"]) => {
     const evaluated = standingOf({ ...pr, memory: pressed }, "fix", io.settings.me, core.read().engine, fixLane.rules)

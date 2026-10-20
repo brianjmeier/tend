@@ -60,7 +60,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   const draftCalls: boolean[] = []
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
-    backlog: async () => NO_ITEMS, revisions: { open: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    backlog: async () => NO_ITEMS, revisions: { open: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
@@ -95,7 +95,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const started: number[] = []
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
-    backlog: async () => NO_ITEMS, revisions: { open: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    backlog: async () => NO_ITEMS, revisions: { open: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
@@ -122,7 +122,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
 test("a prs.json an older Tend wrote without a rules ledger is refused with the way back; a newer file is refused", async () => {
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "prs.json" },
-    backlog: async () => NO_ITEMS, revisions: { open: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    backlog: async () => NO_ITEMS, revisions: { open: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",

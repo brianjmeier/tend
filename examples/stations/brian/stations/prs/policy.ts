@@ -40,7 +40,12 @@ const isSelfReviewApproved = (f: OwedFacts) => selfReviewReceiptsOf(f).at(-1)?.s
 export const isSelfReviewApprovedIn = (pr: PullRequest, me: string, ledger: Ledger) => isSelfReviewApproved({ pr, me, ledger })
 export const selfReviewRoundsIn = (pr: PullRequest, me: string, ledger: Ledger) => selfReviewRoundsOf({ pr, me, ledger })
 const selfReviewRoundsOf = (f: OwedFacts) => new Set(selfReviewReceiptsOf(f).map((receipt) => receipt.assignmentId)).size
-const roundIdAtHead = (f: OwedFacts) =>
+const roundIdAtHead = (f: OwedFacts) => {
+  const { kept } = f.pr.memory
+  if (kept?.workerReply !== undefined && kept.head === f.pr.gh.head) return `${SELF_REVIEW_ROUND}${f.pr.gh.head}:${kept.workerReply.id}`
+  return roundCreditedAtHead(f)
+}
+const roundCreditedAtHead = (f: OwedFacts) =>
   selfReviewReceiptsOf(f).find((receipt) => receipt.scope === f.pr.gh.head && receipt.id.startsWith(SELF_REVIEW_ROUND))?.id ?? `${SELF_REVIEW_ROUND}${f.pr.gh.head}`
 const isFixTaken = (f: OwedFacts) => f.pr.memory.pending === "fix" || doesPass([isFixable, isFixSwitchedOn], f.pr, f.me)
 const isFixWaitedOn = (f: SelfReviewFacts) => f.fix.assigned.length > 0 || (f.fix.outstanding.length > 0 && isFixTaken(f))

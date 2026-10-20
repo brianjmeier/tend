@@ -8,7 +8,7 @@ import type { StationProps, StationRequest, StationRequestOutcome, Tend } from "
 import type { TicketRequest, TicketRequestOutcome } from "./filings";
 
 import { appendLedger, ledgerPath } from "./lib/ledger";
-import { REVISE } from "./lib/revise-requests";
+import { REVISE, revisionRequestOf } from "./lib/revise-requests";
 import { FILE_AND_SPEC, fileAndSpecOf, readBacklogItems } from "./lib/published-items";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
@@ -108,7 +108,11 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			standing: async () => current().ctx.asked.filter((request) => request.to === world.backlogStationId && request.kind === FILE_AND_SPEC).map(ticketRequestOf),
 			forget: async (id) => { await current().tend.requests.forget({ id }); },
 		},
-		revisions: { open: async (id, revision) => { await current().tend.requests.open({ to: world.workersStationId, kind: REVISE, input: revision, id }); } },
+		revisions: {
+			open: async (id, revision) => { await current().tend.requests.open({ to: world.workersStationId, kind: REVISE, input: revision, id }); },
+			standing: async () => current().ctx.asked.filter((request) => request.to === world.workersStationId && request.kind === REVISE).flatMap((request) => revisionRequestOf(request)),
+			forget: async (id) => { await current().tend.requests.forget({ id }); },
+		},
 		backlogStation: world.backlogStationId,
 		sessions: {
 			list: async () => current().ctx.sessions,

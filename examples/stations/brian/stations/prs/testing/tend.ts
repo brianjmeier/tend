@@ -17,6 +17,7 @@ import { BY_TICKET_REF, stampTickets } from "../lib/projects/stamp"
 import type { Renaming } from "../lib/session-identity"
 import { memoryBoard } from "./memory-board"
 import type { TicketRequestOutcome } from "../filings"
+import type { RevisionRequest } from "../lib/revise-requests"
 import { prMonitor, tickStation } from "../checks"
 import type { PrsDraw } from "../view"
 import { sessionOfProvided } from "../lib/lane-session"
@@ -323,7 +324,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       const isMine = loginOf(candidate.author ?? "reviewer-alpha", dev) === dev
       const lane = remembered.landing?.by ?? (session?.role === "review" ? "review" : "fix")
       if (session !== undefined) {
-        const live: Session = { id: session.id, running: session.state === "running", heldBy: null, checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs }
+        const live: Session = { id: session.id, running: session.state === "running", heldBy: null, checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs, ...(session.role === "hand" ? { adopted: true } : {}) }
         if (session.state === "archived") shelved.add(session.id)
         else roster.set(session.id, live)
       }
@@ -339,7 +340,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         ...EMPTY_MEMORY,
         bindings,
         heldBindings: bindings,
-        sessions: session === undefined ? {} : { [lane]: { id: session.id, running: session.state === "running", heldBy: null, checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs } },
+        sessions: session === undefined ? {} : { [lane]: { id: session.id, running: session.state === "running", heldBy: null, checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs, ...(session.role === "hand" ? { adopted: true } : {}) } },
         draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: remembered.draft.why ?? "held for your eyes", heldFor: remembered.draft.heldFor ?? [] },
         landing: remembered.landing === undefined ? null : { heldFor: [], ...remembered.landing, stamp: head },
         handled: { ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }), ...(remembered.selfReviewedAtHead ? { "self-review": head } : {}) },
@@ -396,6 +397,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     }
   }
   const ticketRequests = new Map<string, TicketRequestOutcome>()
+  const revisionRequests = new Map<string, RevisionRequest>()
   const renaming: Renaming = {
     identity: async (id) => ({ identityRevision: 0, displayName: id, subtitle: null, refs: [...(worn.get(id) ?? [])] }),
     rename: async (id, identity) => {
@@ -416,7 +418,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       standing: async () => [...ticketRequests].map(([id, outcome]) => ({ id, outcome })),
       forget: async (id) => { ticketRequests.delete(id) },
     },
-    revisions: { open: async (id, revision) => { happened.push({ kind: "revisionHanded", id, ...revision }) } },
+    revisions: {
+      open: async (id, revision) => { revisionRequests.set(id, { id, revision, state: "pending" }); happened.push({ kind: "revisionHanded", id, ...revision }) },
+      standing: async () => [...revisionRequests.values()],
+      forget: async (id) => { revisionRequests.delete(id) },
+    },
     backlogStation: "backlog",
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
@@ -805,6 +811,12 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     daemonRefusesRestoreOnce: (reason: string) => { archiveRefusal = reason },
     daemonRefusesMoveOnce: (reason: string) => { moveRefusal = reason },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
+    workersAnswer: (reply: string) => {
+      for (const [id, request] of revisionRequests) if (request.state === "pending") revisionRequests.set(id, { id, revision: request.revision, state: "answered", answer: { sessionId: "workers-session", reply } })
+    },
+    workersRefuse: (refusal: string) => {
+      for (const [id, request] of revisionRequests) if (request.state === "pending") revisionRequests.set(id, { id, revision: request.revision, state: "refused", refusal })
+    },
     adopt: (number: number, session = `author-${number}`) => store.actions.adopt(number, { id: session, running: true, heldBy: null, checkout: `/clones/hand-${number}`, startedAt: nowMs, lastActiveAt: nowMs }),
     worker: (session: string, state: WorkerState, error?: Session["error"]) => {
       const live = roster.get(session)

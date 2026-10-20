@@ -34,7 +34,8 @@ import type { ManagedCommandRunner } from "./lib/managed-command";
 import { DELEGATE, launchRequested, refsAsked } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
-import { REVISE, reviseRequested } from "./lib/revise-requests";
+import { REPOSITORY_NOT_CONFIGURED } from "./lib/workflow-settings";
+import { createRevising, decodeRevision, REVISE } from "./lib/revise-requests";
 import { messageOf } from "./lib/errors";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
@@ -52,7 +53,7 @@ import { onPage } from "./lib/worker-projection";
 import { DRAFT_GOAL } from "./lib/worker-drafts";
 import { admissionPolicyOf, createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
 import { answerIn, askActions } from "./lib/asks-actions";
-import type { Ask } from "./lib/asks";
+import { openAskFrom, type Ask } from "./lib/asks";
 import { asksPath, asksRecord } from "./lib/asks-record";
 import { stateRoot } from "./lib/private-state";
 import { answerCarryConflicts, CARRY_CONFLICT, carryConflictsPath, carryConflictsRecord } from "./replacement/carried-replacement";
@@ -265,6 +266,7 @@ export const createWorkersStation = (
 		workerController.enqueue(tend, ctx, await withTicketProject(input), selected);
 	const launchWorker = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput) =>
 		enqueue(tend, ctx, input, await workerController.validateSelection(tend, ctx, { program: input.program, model: input.model, thinkingLevel: input.thinkingLevel }));
+	const revising = createRevising();
 	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
 		launch: (tend, ctx, spawn) => {
 			const workspace = spawn.workspace.mode === "isolated" ? { workspace: { mode: "isolated" as const, repository: repositoryOf(spawn.workspace.repository), branch: spawn.workspace.branch } } : {};
@@ -588,11 +590,6 @@ export const createWorkersStation = (
 					legacy: legacyQueue(profile.state.stationId("prs"), legacyRequestsRoot(environment)),
 				});
 				standingHandoffs = Object.fromEntries(handoffs);
-				await quietly(reviseRequested({ tend, ctx }, {
-					ownerOf: (pr) => ctx.sessions.find((session) => !lead.isLead(session) && (session.refs ?? []).some((ref) => ref.kind === PR_REF_KIND && ref.id === `#${pr}`))?.id ?? null,
-					lead: async () => ctx.sessions.find((session) => lead.isLead(session))?.id ?? (await lead.open(tend, ctx.sessions, leadClone(tend))).sessionId,
-					send: (sessionId, body, requestId) => tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", tags: ["revise"], requestId: `revise-${requestId}` }).then(() => {}),
-				}));
 				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot(environment)), [DELEGATE]))) ?? new Set<string>();
 				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
 				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];
@@ -609,6 +606,17 @@ export const createWorkersStation = (
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
+				await quietly(revising.pass({ tend, ctx }, {
+					station: id,
+					ownerOf: (pr) => ctx.sessions.find((session) => !lead.isLead(session) && (session.refs ?? []).some((ref) => ref.kind === PR_REF_KIND && ref.id === `#${pr}`))?.id ?? null,
+					lead: async () => ctx.sessions.find((session) => lead.isLead(session))?.id ?? (await lead.open(tend, ctx.sessions, leadClone(tend))).sessionId,
+					send: (sessionId, body, requestId) => tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", tags: ["revise"], requestId: `revise-${requestId}` }).then(() => {}),
+					standing: async (sessionId, since) => {
+						const worker = projection.workers.find((candidate) => candidate.sessionId === sessionId);
+						const isAsking = openAskFrom(openAsksOrNone(), sessionId) !== null || ctx.sessions.find((session) => session.id === sessionId)?.conversation?.ask !== undefined;
+						return { isRunning: worker?.state === "running", isAsking, reply: worker?.done !== undefined && worker.done.at >= since ? worker.done.summary : "" };
+					},
+				}));
 				const index = await readIndex();
 				await quietly(stampWorkers(tend, ctx.sessions, projection.workers, index));
 				await quietly(workflows.settle(tend, ctx));
@@ -696,6 +704,31 @@ export const createWorkersStation = (
 					const accepted = await babysitting.request(tend, ctx, input.pr, babysitter);
 					await quietly(wearPr(tend, ctx, babysitter, input.pr, { owner: prsSettings.owner, repo: prsSettings.repo, station: profile.state.stationId("prs") }));
 					return accepted;
+				},
+			},
+			resolveRevision: {
+				description: "Resolve a Pull Requests revision request that waits on you: give its requestId and the sessionId of the Worker that already works the PR, or leave sessionId out to start a Worker for it. Workers sends that Worker the findings and records which PR it works.",
+				access: "all",
+				input: { requestId: { type: "string" as const, description: "The request the mail names." }, sessionId: { type: "string" as const, optional: true, description: "The Worker that works the PR; leave out to start one." } },
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { requestId: string; sessionId?: string }, ctx: ActionProps) => {
+					const request = (await tend.requests.list({ id: input.requestId })).requests.find((candidate) => candidate.id === input.requestId && candidate.kind === REVISE && candidate.outcome.state === "pending");
+					if (request === undefined) throw new Error("No revision request is waiting under that id.");
+					const revision = decodeRevision(request.input);
+					const prs = { owner: prsSettings.owner, repo: prsSettings.repo, station: prsId };
+					if (input.sessionId !== undefined) {
+						await wearPr(tend, ctx, input.sessionId, revision.pr, prs);
+						return { requestId: request.id, sessionId: input.sessionId };
+					}
+					const repository = profile.repositories.default;
+					if (repository === undefined) throw new Error(REPOSITORY_NOT_CONFIGURED);
+					const accepted = await launchWorker(tend, ctx, {
+						role: "frontline",
+						goal: `Address the self-review of PR #${revision.pr} (${revision.branch})`,
+						origin: originOf(ctx.caller),
+						workspace: { mode: "isolated", repository, branch: revision.branch },
+						refs: [{ kind: PR_REF_KIND, id: `#${revision.pr}`, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${revision.pr}`, target: { station: prs.station, desk: String(revision.pr) } }],
+					});
+					return { requestId: request.id, slot: accepted.slot };
 				},
 			},
 			delegate: {

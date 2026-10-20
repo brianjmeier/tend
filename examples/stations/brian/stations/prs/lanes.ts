@@ -6,7 +6,7 @@ import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, shor
 import type { Approval, Head } from "./facts"
 import type { Items } from "./lib/published-items"
 import type { SessionRef } from "tend"
-import type { Revision } from "./lib/revise-requests"
+import type { Revision, RevisionRequest } from "./lib/revise-requests"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
 import type { Assignment } from "./lib/rules-engine"
@@ -30,7 +30,7 @@ export type Io = LaneIo<Report> & {
   /** What Backlog last published: its ticket → project index and its builders' PRs. */
   backlog: () => Promise<Items>
   /** Hands a PR and what its self-review found to Workers, which resolves who works it. */
-  revisions: { open: (id: string, revision: Revision) => Promise<void> }
+  revisions: { open: (id: string, revision: Revision) => Promise<void>; standing: () => Promise<readonly RevisionRequest[]>; forget: (id: string) => Promise<void> }
   /** Asks Backlog to file a ticket and spec it, under the caller's own request id. */
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
   /** Backlog's station id: the desk a PR's project ref opens. */
@@ -439,7 +439,7 @@ const isApproved = (report: Review) => report.land || report.verdict === "APPROV
 
 const settleSelfReview = async (pr: PullRequest, report: Review, session: Session, io: Io, effectId: string, round: number): Promise<Outcome> => {
   const lands = isApproved(report) || isRoundLast(round)
-  if (!lands) return { kind: "handled", session, stamp: report.head, by: inTend.lane, kept: report }
+  if (!lands) return { kind: "handled", session, stamp: report.head, by: inTend.lane, kept: { ...report, round } }
   const landing = { ...report, land: true }
   const landed = await inTend.land(pr, landing, io, effectId)
   if (landed.kind === "moved") return { kind: "handled", session, stamp: NOT_REVIEWED_HEAD, by: inTend.lane, acted: true, keepDraft: true }

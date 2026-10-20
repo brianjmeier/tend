@@ -15,6 +15,7 @@ import { nodeStationId, UNDRAWN, workflowRecords } from "./workflows/workflow-re
 import { createWorkersStation, MESSAGE_GONE, type WorkerRegion, type WorkerSeams } from "./station"
 import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { WorkerCard } from "./controller"
+import { LEAD_PASSES_AT_MOST } from "./lib/revise-requests"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import { BACKGROUND_DONE_REFUSAL } from "./lib/worker-retirement"
 import { createWorkersProfile, createWorkflowExecution, type WorkflowProfile } from "./lib/workflow-profile"
@@ -1786,46 +1787,64 @@ test("a Worker on a project that hands its PR to babysitting wears the PR after 
 
 const revisionFrom = async (f: Awaited<ReturnType<typeof fixture>>) => {
   const requests = requestTestKit({ stations: ["prs", "workers"] })
-  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  Object.assign(f.tend, { requests: requests.handle("workers") })
   const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
-  const hand = (id: string) => requests.handle("prs").open({ to: "workers", kind: "revise", id, input: { pr: 212, head: "a".repeat(40), brief: "Self-review of PR #212 needs changes:\n- the parser needs its guard" } })
+  const hand = (id: string) => requests.handle("prs").open({ to: "workers", kind: "revise", id, input: { pr: 212, head: "a".repeat(40), branch: "brian/the-1", brief: "Self-review of PR #212 needs changes:\n- the parser needs its guard" } })
   const outcome = (id: string) => requests.props("prs").asked.find((request) => request.id === id)!.outcome
-  const run = () => f.station.loop!.run(tend, ctx())
+  const run = (times = 1) => (async () => { for (let pass = 0; pass < times; pass += 1) await f.station.loop!.run(f.tend, ctx() as never) })()
   return { hand, outcome, run }
 }
 
 const wearPr = (f: Awaited<ReturnType<typeof fixture>>, id: string) =>
   f.kit.sessions.rename(id, { expectedIdentityRevision: f.kit.get(id).identityRevision, displayName: f.kit.get(id).displayName, refs: [...f.kit.get(id).refs ?? [], { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "prs", desk: "212" } }] })
 
-test("findings handed back by PRs reach the Worker that wears the PR, and nobody else", async () => {
+const toSession = (f: Awaited<ReturnType<typeof fixture>>, id: string) => [...new Map(f.mail.filter((mail) => mail.id === id).map((mail) => [mail.requestId, String(mail.body)])).values()]
+
+test("findings handed back by PRs reach the Worker that wears the PR and nobody else; its turn ending closes the request with its reply", async () => {
   const f = await fixture()
   const lead = await leadOf(f)
   await wearPr(f, f.isolated.id)
   const revising = await revisionFrom(f)
   await revising.hand("revise-1")
   await revising.run()
-  expect(f.mail.filter((mail) => mail.body.includes("the parser needs its guard")).map((mail) => mail.id)).toEqual([f.isolated.id])
-  expect(f.mail.some((mail) => mail.id === lead.id)).toBe(false)
-  expect(revising.outcome("revise-1")).toMatchObject({ state: "settled", result: { sessionId: f.isolated.id, via: "owner" } })
+  expect(toSession(f, f.isolated.id)).toHaveLength(1)
+  expect(toSession(f, f.isolated.id)[0]).toContain("the parser needs its guard")
+  expect(toSession(f, lead.id)).toEqual([])
+  expect(revising.outcome("revise-1")).toMatchObject({ state: "pending" })
+  await f.invoke("done", { summary: "I disagree: the guard is upstream.", pr: 212 }, agentCaller(f.isolated.id))
+  f.kit.rest(f.isolated.id)
+  await revising.run()
+  expect(revising.outcome("revise-1")).toMatchObject({ state: "settled", result: { sessionId: f.isolated.id, reply: "I disagree: the guard is upstream." } })
 })
 
-test("with no Worker on the PR the Lead Worker gets the findings; once it has bound a Worker to the PR, the next round goes to that Worker without the Lead", async () => {
+test("with no Worker on the PR the Lead gets the request once, resolves it with a typed action, and the next round goes to the bound Worker without the Lead", async () => {
   const f = await fixture()
   const lead = await leadOf(f)
   const revising = await revisionFrom(f)
   await revising.hand("revise-1")
-  await revising.run()
-  const toLead = f.mail.filter((mail) => mail.id === lead.id)
+  await revising.run(3)
+  const toLead = toSession(f, lead.id)
   expect(toLead).toHaveLength(1)
-  expect(toLead[0]!.body).toContain("the parser needs its guard")
-  expect(toLead[0]!.body).toContain('"id": "#212"')
-  expect(revising.outcome("revise-1")).toMatchObject({ state: "settled", result: { sessionId: lead.id, via: "lead" } })
-  await wearPr(f, f.shared.id)
+  expect(toLead[0]).toContain("the parser needs its guard")
+  expect(toLead[0]).toContain("actions.workers.resolveRevision")
+  expect(toLead[0]).toContain("revise-1")
+  expect(toLead[0]).not.toContain('"kind"')
+  expect(toSession(f, f.shared.id)).toEqual([])
+  await f.invoke("resolveRevision", { requestId: "revise-1", sessionId: f.shared.id }, lead.caller)
+  expect(f.kit.get(f.shared.id).refs).toContainEqual(expect.objectContaining({ kind: "pr", id: "#212" }))
+  await revising.run()
+  expect(toSession(f, f.shared.id)).toHaveLength(1)
   await revising.hand("revise-2")
   await revising.run()
-  expect(f.mail.filter((mail) => mail.id === lead.id)).toHaveLength(1)
-  const toShared = f.mail.filter((mail) => mail.id === f.shared.id)
-  expect(toShared).toHaveLength(1)
-  expect(toShared[0]!.body).toContain("the parser needs its guard")
-  expect(revising.outcome("revise-2")).toMatchObject({ state: "settled", result: { sessionId: f.shared.id, via: "owner" } })
+  expect(toSession(f, lead.id)).toHaveLength(1)
+  expect(toSession(f, f.shared.id)).toHaveLength(2)
+})
+
+test("a request no Worker resolves is refused after a bounded number of passes, saying so", async () => {
+  const f = await fixture()
+  await leadOf(f)
+  const revising = await revisionFrom(f)
+  await revising.hand("revise-1")
+  await revising.run(LEAD_PASSES_AT_MOST + 1)
+  expect(revising.outcome("revise-1")).toMatchObject({ state: "refused", refusal: "No Worker took the findings." })
 })

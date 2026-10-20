@@ -129,7 +129,7 @@ const sessionOf = (pull: WorldPull, now: number): Session | null => {
   const running = remembered.fix?.state === "running" || remembered.review !== undefined || remembered.session?.state === "running"
   const id = remembered.fix?.sessionId ?? remembered.review?.sessionId ?? remembered.session?.id ?? remembered.hand
   if (id === undefined && !running) return null
-  return { id: id ?? `sess-${pull.number}`, running, heldBy: remembered.fix?.heldBy ?? null, checkout: `/clones/${pull.number}`, startedAt: now, lastActiveAt: now }
+  return { id: id ?? `sess-${pull.number}`, running, heldBy: remembered.fix?.heldBy ?? null, checkout: `/clones/${pull.number}`, startedAt: now, lastActiveAt: now, ...(remembered.session?.role === "hand" ? { adopted: true } : {}) }
 }
 
 const HELD_FOR_YOUR_EYES = "held for your eyes"

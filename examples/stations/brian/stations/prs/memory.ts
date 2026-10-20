@@ -10,7 +10,7 @@ export { currentSession, hasLandedAt, heldWordOf, isHeldAt, isReleasedAt, presse
 export { underMode } from "./lib/lanes/lane"
 
 export type Verdict = "APPROVE" | "REQUEST_CHANGES"
-export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; heldFor: HeldFor[]; why: string; simplification?: string }
+export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; heldFor: HeldFor[]; why: string; simplification?: string; round?: number; workerReply?: { id: string; text: string } }
 export type Ready = { kind: "ready"; head: string; summary: string; heldFor: HeldFor[]; why: string }
 
 export const OPTION_PRESSES = ["push", "approve", "request-changes", "mark-ready", "convert-to-draft", "guided"] as const

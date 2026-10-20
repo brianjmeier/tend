@@ -33,7 +33,7 @@ describe("a store reading a budgeted GitHub", () => {
     let reads = 0
     const io: Io = {
       settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
-      backlog: async () => NO_ITEMS, revisions: { open: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+      backlog: async () => NO_ITEMS, revisions: { open: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
       backlogStation: "backlog",
       sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",

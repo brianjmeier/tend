@@ -61,7 +61,7 @@ const FIX_ROWS = [
 ] as const satisfies readonly ObligationRow<Facts>[]
 
 const REVISE_ROWS = [
-  fixRow("self-review", (f) => [findingsAtHeadOf(f.pr)].filter((review) => review !== null), (review) => ({ id: `${SELF_REVIEW_FIX}${review.head}`, reason: "self-review findings" })),
+  fixRow("self-review", (f) => [findingsAtHeadOf(f.pr)].filter((review) => review !== null), (review) => ({ id: `${SELF_REVIEW_FIX}${review.head}:${review.round ?? 1}`, reason: "self-review findings" })),
 ] as const satisfies readonly ObligationRow<Facts>[]
 
 const reviewWanted = (f: Facts) => f.pr.gh.requestedReviewers.includes(f.me) || f.pr.gh.approvalsShort > 0 || f.pr.gh.myLastVerdict?.state === "CHANGES_REQUESTED"

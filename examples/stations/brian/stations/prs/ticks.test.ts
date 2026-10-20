@@ -2261,6 +2261,74 @@ describe("self review runs to completion on its own", () => {
 	});
 
 
+	const handedBack = async (over: Partial<WorldPull> = {}) => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true, ...over })] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard"], why: "one finding" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		return tend;
+	};
+	const handedRevisions = (tend: Tend) => tend.happened.filter((event) => event.kind === "revisionHanded");
+
+	test("a Worker's answer without a new head is the round's outcome: the next self-review runs on the same head with the answer in its brief, still counting toward three", async () => {
+		const tend = await handedBack();
+		expect(handedRevisions(tend)).toHaveLength(1);
+		tend.workersAnswer("The guard is upstream; nothing to add here.");
+		await tend.tick();
+		await tend.tick();
+		const goal = started(tend).at(-1)!.goal;
+		expect(started(tend).at(-1)!.session).toBe("sess-2");
+		expect(goal).toContain(`at head ${headOf(9).slice(0, 7)}`);
+		expect(goal).toContain("The guard is upstream; nothing to add here.");
+		expect(row(tend, 9)).toMatchObject({ headline: "self-review · round 2 of 3" });
+		await tend.reports.review("sess-2", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["still no guard"], why: "unchanged" });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		expect(handedRevisions(tend)).toHaveLength(2);
+		expect(row(tend, 9)).toMatchObject({ headline: "self-review · round 2 of 3 · 1 finding open" });
+	});
+
+	test("an answer for a head the PR has left is dropped without a new round", async () => {
+		const tend = await handedBack();
+		tend.github(9, { head: PUSHED, lastCommitBy: ME });
+		tend.workersAnswer("ANSWER-FOR-THE-OLD-HEAD");
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend).at(-1)!.goal).not.toContain("ANSWER-FOR-THE-OLD-HEAD");
+	});
+
+	test("findings Workers could not take show on the row in plain words, and nothing asks Brian", async () => {
+		const tend = await handedBack();
+		tend.workersRefuse("No Worker took the findings.");
+		await tend.tick();
+		const shown = tend.store().rows().find((candidate) => candidate.number === 9)!;
+		expect(shown.actionError).toBe("Workers could not take the findings: No Worker took the findings.");
+		expect(shown.plate).not.toBe("needsYou");
+	});
+
+	test("a fixer the station started for an external review is not the PR's Worker: self-review findings go to Workers to resolve, never into the fixer", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true, remembered: { session: { id: "fixer-9", state: "resting", role: "fix" } } })] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard"], why: "one finding" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		expect(handedRevisions(tend)).toHaveLength(1);
+		expect(toldTo(tend, "fixer-9")).toEqual([]);
+	});
+
+	test("what the Worker is told has no hand-back instruction and no routing", async () => {
+		const tend = await handedBack();
+		const brief = JSON.stringify(handedRevisions(tend));
+		expect(brief).toContain("the parser needs its guard");
+		expect(brief).not.toContain("to-prs");
+		expect(brief).not.toContain("allow-empty");
+		expect(brief).not.toContain("sess-1");
+	});
+
 	test("an approved ready PR is not self-reviewed again when a later push lands; only Review runs it again, on a new reviewer", async () => {
 		const tend = await standing({ prs: [handedOver(3787, { isDraft: false, reviewBot: "reviewedHead" })] });
 		await tend.tick();

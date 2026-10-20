@@ -196,15 +196,16 @@ const standingOf = (pr: PullRequest, me: string) => {
   return `a draft of @${me}'s, shown to the world only when your review lands it`
 }
 
-const earlierRound = (earlier: Review) => lines([
+const earlierRound = (earlier: Review, head: string) => lines([
   `The last self-review, at head ${short(earlier.head)}, asked for these changes; check each one at this head:`,
   ...earlier.findings.map((finding) => `- ${finding}`),
+  earlier.workerReply !== undefined && earlier.head === head && `The Worker who built the PR answered without changing the head: ${earlier.workerReply.text}`,
 ])
 
 export const selfReviewBrief = (pr: PullRequest, me: string, earlier: Review | null) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — ${standingOf(pr, me)}.`,
   "Use the `review-pr` skill in Tend PR-station mode. This review stays inside Tend: never post, comment or review on GitHub.",
-  earlier !== null && earlierRound(earlier),
+  earlier !== null && earlierRound(earlier, pr.gh.head),
   SELF_REVIEW_PREPARATION,
   SELF_REVIEW_LANDING,
   ...SELF_REVIEW_REPORT,
@@ -215,9 +216,8 @@ export const selfReviewBrief = (pr: PullRequest, me: string, earlier: Review | n
 export const reviseBrief = (pr: PullRequest, review: Review) => lines([
   `Self-review of PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(review.head)} asked for changes. This is the PR you built; work in its checkout and start with \`git status\`.`,
   reviewForAuthor(pr, review),
-  "Treat every finding as a hypothesis; address the ones that hold, test and typecheck the touched scope, commit only this PR's branch and push without force. When nothing needs to change, push a commit that says why (`git commit --allow-empty`), so the PR moves on.",
+  "Treat every finding as a hypothesis; address the ones that hold, test and typecheck the touched scope, commit only this PR's branch and push without force. If you disagree with a finding, finish with your reasons instead of a change.",
   "If addressing the findings would change the scope or design of the solution drastically, do not do it: ask the person one concrete question with the choices, and wait for the answer.",
-  "When the push is done, hand the PR back with `actions.workers.to-prs` and its number, then end your turn. Whatever reviews it next is not yours to know.",
 ])
 
 export const reviewForAuthor = (pr: PullRequest, report: Review): string => lines([
