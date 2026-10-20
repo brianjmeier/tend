@@ -2,7 +2,7 @@
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, personsWords } from "./lib/lanes/lane"
 import { projectPeerGuidance } from "./lib/projects/peer-guidance"
-import { earlierRoundWords, MAX_ROUNDS, needsChangesLine, reviseOrAsk } from "./lib/revision-loop"
+import { earlierRoundWords, needsChangesLine, reviseOrAsk } from "./lib/revision-loop"
 import { reviewOf, SPEC_REVIEW_NOUNS } from "./loop"
 import type { Subject } from "./memory"
 import type { Settings } from "./settings"
@@ -66,13 +66,13 @@ export const specReviewBrief = (subject: Subject) => {
   const review = reviewOf(subject.memory)
   if (review === null) throw new Error(`${subject.ticket.id} has no spec under review`)
   return lines([
-    `Review the spec filed for ticket ${subject.ticket.id}: ${subject.ticket.title}. Round ${review.round} of ${MAX_ROUNDS}.`,
+    `Review the spec filed for ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
     subject.ticket.body.length > 0 && `\n${subject.ticket.body}\n`,
     "Read the ticket, its comments (`actions.backlog.read`) and the code it names. Ask what a builder would find unclear, wrong or missing in this spec, and check each claim it makes about the code against the code.",
     review.round > 1 && earlierRoundWords("The last spec review asked for these changes; check each one is addressed in this spec:", review.findings, null),
     "The spec:",
     review.spec.body,
-    "You only judge the spec: never write code, never change the ticket, never rewrite the spec yourself. The Backlog hands what you find to the spec worker.",
+    "You only judge the spec: never write code, never change the ticket, never rewrite the spec yourself.",
     FILE_THE_REPORT,
     "- kind `reviewed` with `verdict` (`approved` when a builder could start from the spec as it stands, `changes` when it needs work), `findings` (one line each; at least one with `changes`) and `why`;",
     "- kind `failed` with `reason` when you could not finish.",

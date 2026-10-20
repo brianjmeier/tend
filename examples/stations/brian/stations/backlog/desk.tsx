@@ -117,7 +117,7 @@ function SubIssues({ row, children, controls, stage }: { readonly row: DrawnRow;
 				<h2 className="m-0 text-row-title font-semibold text-ink">Sub-issues</h2>
 				<span className="font-mono text-fact text-faint">{countWithBuilding(children)}</span>
 				<span className="flex-1" />
-				<VerbPress verb={split} id={row.id} controls={controls} />
+				{row.isInLoop ? null : <VerbPress verb={split} id={row.id} controls={controls} />}
 			</div>
 			{children.length === 0 ? <p className="m-0 mt-2 text-meta text-muted">None yet.</p> : (
 				<ul className="m-0 mt-2 list-none p-0">
@@ -328,6 +328,7 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 }
 
 function FirstMessage({ row, controls, words, onWords }: { readonly row: DrawnRow; readonly controls: Controls; readonly words: string; readonly onWords: (words: string) => void }) {
+	if (row.isInLoop) return null;
 	const verb = row.isSpecced && row.plate === "now" ? startVerbOf(row) : verbOn(row, "spec", "Spec", "pencil");
 	const key = verbKey(verb, row.id);
 	const state = controls.state(key);

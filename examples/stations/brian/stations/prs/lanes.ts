@@ -425,7 +425,7 @@ export const lanes: Lane[] = [fixLane, reviseLane, reviewLane, selfReviewLane, v
 const NOT_REVIEWED_HEAD = ""
 const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict, heldFor: report.heldFor })
 export const postedReviewOutcomeOf = (report: Review, session: Session): Outcome => ({ kind: "handled", session: { ...session, running: false }, stamp: report.head, by: "review", landing: landingOf(report), kept: null })
-export const draftedReviewOutcomeOf = (report: Review, session: Session): Outcome => ({ kind: "drafted", session: { ...session, running: false }, stamp: report.head, draft: report, landing: landingOf(report) })
+export const draftedReviewOutcomeOf = (report: Review, session: Session): Outcome => ({ kind: "drafted", session: { ...session, running: false }, stamp: report.head, draft: report, kept: null, landing: landingOf(report) })
 
 const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
   if (!report.land || !isHeldAuthor(pr, io.settings)) return report

@@ -50,6 +50,7 @@ export const ticketOf = (given: WorldTicket, world: World): SourceTicket => {
     sortOrder: 0,
     blockedBy: given.blockedBy ?? [],
     assignee: given.assignee === undefined ? ME : given.assignee,
+    estimate: given.estimate ?? null,
     updatedAt: new Date(now - (given.updatedHoursAgo ?? 1) * HOUR_MS).toISOString(),
     comments,
     isGone: false,

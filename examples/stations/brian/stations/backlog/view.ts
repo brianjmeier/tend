@@ -8,7 +8,7 @@ import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Facts, 
 import { PLATE_OF_STATUS } from "./page"
 import type { Ledger } from "./lib/rules-engine"
 import { evaluateWork, factsOf } from "./policy"
-import { loopOf, type LoopRow } from "./loop"
+import { isInLoop as isLoopRunning, loopOf, type LoopRow } from "./loop"
 import { givenUpAt } from "./lib/lanes/memory"
 import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccing, ME, postedSpecOf, stampOf, waits, type Holds, type PostedSpec } from "./rules"
 import type { Priority, Status } from "./sources/contract"
@@ -44,16 +44,14 @@ export type Row = {
   session: Session | null
   whyNot: { spec: string[]; start: string[] }
   loop: LoopRow | null
+  isInLoop: boolean
   questions: readonly OpenQuestion[]
 }
 
 export type OpenQuestion = { readonly text: string; readonly options: readonly { readonly label: string; readonly consequence: string }[] }
 
 const asksYou: Holds     = (s) => s.memory.question !== null
-const isInLoop: Holds    = (s) => {
-  const stage = loopOf(s)?.stage
-  return stage === "reviewing" || stage === "revising" || stage === "waiting"
-}
+const isInLoop: Holds    = isLoopRunning
 const isPending: Holds   = (s) => s.memory.pending !== null
 const isUnspecced = (f: Facts) => !f.isSpecced
 const gaveUpHeadline = (s: Subject): string => `Failed ${givenUpAt(s.memory, stampOf(s))[0]?.[1].count ?? 0} times`
@@ -163,6 +161,7 @@ export const rowOf = (subject: Subject, me: string, now: number, ledger: Ledger)
     canSetBuildOnceSpecced: canSetBuildOnceSpecced(subject),
     landing: memory.landing,
     loop: loopOf(subject),
+    isInLoop: isLoopRunning(subject),
     questions: memory.question === null ? [] : [{ text: memory.question.text, options: memory.question.options.map(({ label, consequence }) => ({ label, consequence })) }],
     question: memory.question?.text ?? null, draft: firstWaitingOf(subject), stacked: stackedOf(subject), instruction: memory.instruction === null ? null : memory.instruction.text,
     sessions: memory.sessions, session: currentSession(memory),

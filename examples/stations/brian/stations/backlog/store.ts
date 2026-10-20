@@ -8,7 +8,7 @@ import { makeLaneStore, UNCERTAIN_WORD, type Acting, type Effect, type Source } 
 import { EMPTY_MEMORY, NO_URL, presses, proposalOf, STATE, SWITCHES, type Kept, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
 import { reportRefusalOf } from "./report"
-import { decisionOf, reviewOf } from "./loop"
+import { decisionOf, isInLoop, reviewOf } from "./loop"
 import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
 import { TicketNotFound, type Draft, type Patch, type Ticket } from "./sources/contract"
 import type { StackInput, Stacked } from "./stacks"
@@ -20,7 +20,7 @@ const fingerprintOf = (subjects: Subject[]) =>
   subjects.map((s) => `${s.ticket.id}@${stampOf(s)}:${s.ticket.status}:${s.ticket.priority}:${s.ticket.parent}:${s.ticket.blockedBy.join("+")}`).join(" ")
 
 const goneTicket = (id: string, before: Ticket | undefined): Ticket =>
-  ({ ...(before ?? { id, title: id, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "backlog", state: "", cycle: null, sortOrder: 0, blockedBy: [], assignee: null, updatedAt: "" }), isGone: true })
+  ({ ...(before ?? { id, title: id, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "backlog", state: "", cycle: null, estimate: null, sortOrder: 0, blockedBy: [], assignee: null, updatedAt: "" }), isGone: true })
 
 const withMemories = (tickets: Ticket[], memories: Map<string, Memory>): Subject[] =>
   tickets.map((ticket) => ({ ticket, memory: memories.get(ticket.id) ?? EMPTY_MEMORY }))
@@ -336,6 +336,7 @@ export const makeStore = (outer: Io) => {
     spec:    async (id: string, said: Said | null = null) => {
       const subject = core.subjectOf(id)
       if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
+      if (isInLoop(subject)) throw new Error(`${id} is under spec review; wait for it to land.`)
       await core.update(id, (memory) => ({ ...memory, kept: null }))
       return core.actions.press(id, "spec", said, { undoes: true, reopen: {
         route: routeOf(subject, "spec"),

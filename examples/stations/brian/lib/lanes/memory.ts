@@ -88,7 +88,7 @@ export const MAX_ATTEMPTS = 4
 export type Outcome<D, L extends string = string, C extends string = string> =
   | { kind: "started"; session: Session; stamp: Stamp; relayed: Said | null; from?: L }
   | { kind: "handled"; session: Session; stamp: Stamp; by: L; sourceVersion?: Stamp; refs?: Ref[]; acted?: boolean; landing?: Landing<C>; keepDraft?: boolean; kept?: D | null }
-  | { kind: "drafted"; session: Session; stamp: Stamp; draft: D; landing?: Landing<C>; kept?: D | null }
+  | { kind: "drafted"; session: Session; stamp: Stamp; draft: D; landing?: Landing<C>; kept: D | null }
   | { kind: "question"; session: Session; question: Question; draft: D | null }
   | { kind: "failed"; session: Session | null; stamp: Stamp; error?: FailureError | null; why?: string }
   | { kind: "noted"; session: Session; why: string }

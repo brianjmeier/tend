@@ -232,8 +232,8 @@ const holdOn = (code: Code, memory: Memory, hold: Hold, lane: LaneName): Memory 
     case "behind-read": return memory
     case "muted":       return code.presses.mute(memory, HEAD)
     case "question":    return code.remember(memory, { kind: "question", session: SESSION, question: { text: "which way?", options: [] }, draft: null }, lane)
-    case "draft":       return code.remember(memory, { kind: "drafted", session: REVIEW_SESSION, stamp: HEAD, draft: REVIEW }, lane === "fix" ? "self-review" : lane)
-    case "draft-older": return code.remember(memory, { kind: "drafted", session: SESSION, stamp: OLDER_HEAD, draft: { ...REVIEW, head: OLDER_HEAD } }, lane)
+    case "draft":       return code.remember(memory, { kind: "drafted", session: REVIEW_SESSION, stamp: HEAD, draft: REVIEW, kept: null }, lane === "fix" ? "self-review" : lane)
+    case "draft-older": return code.remember(memory, { kind: "drafted", session: SESSION, stamp: OLDER_HEAD, draft: { ...REVIEW, head: OLDER_HEAD }, kept: null }, lane)
     case "running":     return code.remember(memory, { kind: "started", session: RUNNING, stamp: HEAD, relayed: null }, lane)
     case "stopping":    return code.presses.stopped(code.remember(memory, { kind: "started", session: RUNNING, stamp: HEAD, relayed: null }, lane), [lane], true)
     case "given-up":    return [1, 2, 3, 4].reduce((failing) => code.remember(failing, { kind: "failed", session: SESSION, stamp: HEAD, why: "tests hang" }, lane), memory)

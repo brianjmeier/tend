@@ -61,7 +61,7 @@ const buildVerbOf = (row: DrawnRow): Verb =>
 		: verbOn(row, "buildOnceSpecced", "Build once specced", "wrench", { input: { id: row.id, on: true }, title: "Once its spec lands, a builder starts on the ticket, even with Starting off." });
 
 export const hoverVerbsOf = (row: DrawnRow): Verb[] => [
-	...(row.pending === null && row.press !== "spec" && row.plate !== "notNow" ? [verbOn(row, "spec", specLabelOf(row), "pencil")] : []),
+	...(row.pending === null && !row.isInLoop && row.press !== "spec" && row.plate !== "notNow" ? [verbOn(row, "spec", specLabelOf(row), "pencil")] : []),
 	...(row.changedSinceSpec && row.pending === null ? [keepVerbOf(row)] : []),
 	...(row.pending === null && row.press !== "start" && row.whyNot.start.length === 0 && row.plate !== "notNow" ? [startVerbOf(row)] : []),
 	...(row.draft === null ? [] : [verbOn(row, "discard", "Discard", "x", { danger: true })]),
@@ -111,7 +111,7 @@ export const openingBeside = (hands: Hands) => (answer: object): string => {
 };
 
 export const isSpeccableWithMe = (row: DrawnRow): boolean =>
-	!row.isSpecced && row.pending === null && row.draft === null && row.sessions.spec?.running !== true && row.plate !== "notNow";
+	!row.isSpecced && !row.isInLoop && row.pending === null && row.draft === null && row.sessions.spec?.running !== true && row.plate !== "notNow";
 
 const specWithMeItemsOf = (row: DrawnRow, controls: Controls, hands: Hands): MenuItem[] =>
 	isSpeccableWithMe(row) ? [{ label: "Spec with me", onSelect: () => controls.run(controlKey("specWithMe", row.id), "specWithMe", { id: row.id }, openingBeside(hands)) }] : [];

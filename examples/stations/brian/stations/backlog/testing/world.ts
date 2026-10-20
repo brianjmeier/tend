@@ -42,6 +42,7 @@ export type Ticket = {
   blockedBy?: string[]
   updatedHoursAgo?: number
   cycle?: number
+  estimate?: number
   comments?: Comment[]
   url?: string
 }

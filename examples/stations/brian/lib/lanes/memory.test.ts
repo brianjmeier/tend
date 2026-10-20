@@ -212,12 +212,12 @@ describe("how a memory moves", () => {
   })
 
   test("a held draft carries the worker's reason beside it", () => {
-    const memory = remember(emptyMemory<string, Lane>(), { kind: "drafted", session: session("s"), stamp: "h1", draft: "the review", landing: { land: false, why: "it requests changes from a reviewer I have not seen land before", heldFor: ["first-time"] } }, "review")
-    expect(memory).toMatchObject({ draft: "the review", landing: { by: "review", stamp: "h1", land: false } })
+    const memory = remember(emptyMemory<string, Lane>(), { kind: "drafted", session: session("s"), stamp: "h1", draft: "the review", kept: null, landing: { land: false, why: "it requests changes from a reviewer I have not seen land before", heldFor: ["first-time"] } }, "review")
+    expect(memory).toMatchObject({ draft: "the review", kept: null, landing: { by: "review", stamp: "h1", land: false } })
   })
 
   test("a handling that says keepDraft leaves the draft standing — another lane's push is no answer to the held review, and its word stands too; one without takes both with it", () => {
-    let memory = remember(emptyMemory<string, Lane>(), { kind: "drafted", session: session("s"), stamp: "h1", draft: "the review", landing: { land: false, why: "why", heldFor: ["first-time"] } }, "review")
+    let memory = remember(emptyMemory<string, Lane>(), { kind: "drafted", session: session("s"), stamp: "h1", draft: "the review", kept: null, landing: { land: false, why: "why", heldFor: ["first-time"] } }, "review")
     memory = remember(memory, { kind: "handled", session: session("a"), stamp: "h2", by: "fix", acted: true, landing: { land: true, why: "pushed", heldFor: [] }, keepDraft: true }, "fix")
     expect(memory).toMatchObject({ draft: "the review", handled: { fix: "h2" }, landing: { by: "review", land: false } })
     memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "review" }, "review")

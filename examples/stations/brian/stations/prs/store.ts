@@ -485,7 +485,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       const session = { ...filed.session, running: false }
       const draft = pr.memory.draft
       if (draft !== null) {
-        if (filed.lane === "review") return { kind: "drafted", session, stamp: draft.head, draft, landing: { land: false, why: draft.why, verdict: draft.verdict, heldFor: draft.heldFor } }
+        if (filed.lane === "review") return { kind: "drafted", session, stamp: draft.head, draft, kept: null, landing: { land: false, why: draft.why, verdict: draft.verdict, heldFor: draft.heldFor } }
         return { kind: "failed", session, stamp: pr.gh.head, why: `The worker's report ${refusal}.` }
       }
       return { kind: "question", session, question: { text: `The worker's report ${refusal}. Ask for a report matching this assignment.`, options: [] }, draft: null }

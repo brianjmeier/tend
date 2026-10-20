@@ -115,8 +115,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   override a completed ticket. Cleanup remains an identity-only lifecycle
   lane, never an engine obligation.
 - **loop.ts / spec review** — a spec the worker files is not settled at once
-  unless the ticket is simple (`isSimpleTicket`: title and body at most
-  `SIMPLE_TICKET_CHARS`). Otherwise it is kept as a `SpecReview` and the
+  unless the ticket is simple (`isSimpleTicket`: a sub-issue, or a Linear
+  `estimate` of at most `SIMPLE_ESTIMATE`, 2; an unestimated top-level ticket is
+  reviewed). Otherwise it is kept as a `SpecReview` and the
   `spec-review` lane (on the Speccing switch) runs a fresh reviewer per round
   on `lib/revision-loop`; `changes` owe the spec worker a revision with the
   findings in its brief (a new spec worker when it is gone), three rounds at

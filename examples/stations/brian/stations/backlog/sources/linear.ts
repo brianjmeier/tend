@@ -25,6 +25,7 @@ const ISSUE_FIELDS = `id identifier title description url updatedAt priority sor
       assignee { id isMe displayName }
       state { id name type }
       cycle { number }
+      estimate
       comments(first: ${COMMENTS_PER_TICKET}) { nodes { id body createdAt } }
       inverseRelations(first: 20) { nodes { type issue { identifier state { type } } } }`
 
@@ -133,6 +134,11 @@ const cycleOf = (node: Node): number | null | undefined => {
   return node.cycle.number
 }
 
+const estimateOf = (node: Node): number | null | undefined => {
+  if (node.estimate === null || node.estimate === undefined) return null
+  return typeof node.estimate === "number" ? node.estimate : undefined
+}
+
 export type DecodedIssue = { ticket: Ticket; uuid: string }
 
 export const decodeIssue = (node: unknown): DecodedIssue => {
@@ -146,7 +152,8 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
   const parent = isRecord(node.parent) ? stringOrNull(node.parent.identifier) : null
   const assignee = assigneeOf(node)
   const cycle = cycleOf(node)
-  if (status === undefined || priority === undefined || project === undefined || parent === undefined || assignee === undefined || cycle === undefined) return invalid()
+  const estimate = estimateOf(node)
+  if (status === undefined || priority === undefined || project === undefined || parent === undefined || assignee === undefined || cycle === undefined || estimate === undefined) return invalid()
   const body = typeof node.description === "string" ? node.description : ""
   const comments = commentsOf(node)
   return {
@@ -163,6 +170,7 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
       status,
       state: state.name,
       cycle,
+      estimate,
       sortOrder: node.sortOrder,
       blockedBy: blockersOf(node),
       assignee,

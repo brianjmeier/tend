@@ -224,7 +224,7 @@ export const ticketRows = (row: DrawnRow, terms: readonly string[], hands: Ticke
   const rows: CommandCenterItem[] = [
     ...(row.press === null || row.press === "answer" ? [] : [{ id: `verb:${row.press}`, title: PRESS_LABEL[row.press], icon: PRESS_ICON[row.press], onSelect: () => { dispatch(row.press as string, pressInputOf(row)) } }]),
     ...(row.press === "answer" ? [{ id: "verb:answer", title: "Answer", subtitle: "On the desk", icon: "send" as const, onSelect: () => open(row.id) }] : []),
-    ...(row.press !== "spec" && row.plate !== "notNow" ? [{ id: "verb:spec", title: row.isSpecced ? "Spec again" : "Spec", icon: "pencil" as const, onSelect: () => { dispatch("spec", { id: row.id }) } }] : []),
+    ...(!row.isInLoop && row.press !== "spec" && row.plate !== "notNow" ? [{ id: "verb:spec", title: row.isSpecced ? "Spec again" : "Spec", icon: "pencil" as const, onSelect: () => { dispatch("spec", { id: row.id }) } }] : []),
     ...(row.press !== "start" && row.whyNot.start.length === 0 && row.plate !== "notNow" ? [{ id: "verb:start", title: "Start", icon: "bolt" as const, onSelect: () => { dispatch("start", { id: row.id }) } }] : []),
     ...(row.draft === null ? [] : [{ id: "verb:discard", title: "Discard the draft", icon: "x" as const, onSelect: () => { dispatch("discard", { id: row.id }) } }]),
     ...(row.session?.running === true && row.press !== "stop" ? [{ id: "verb:stop", title: "Stop", icon: "square" as const, onSelect: () => { dispatch("stop", { id: row.id }) } }] : []),

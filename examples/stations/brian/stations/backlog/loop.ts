@@ -4,13 +4,21 @@ import type { Memory, Report, SpecReview, Subject } from "./memory"
 
 export const SPEC_REVIEW_NOUNS: LoopNouns = { subject: "ticket", review: "spec review" }
 
-export const SIMPLE_TICKET_CHARS = 800
+export const SIMPLE_ESTIMATE = 2
 
 export type LoopRow = { readonly stage: Stage; readonly rounds: number; readonly findings: readonly string[]; readonly headline: string }
 
-export const isSimpleTicket = (subject: Pick<Subject, "ticket">): boolean => subject.ticket.title.length + subject.ticket.body.length <= SIMPLE_TICKET_CHARS
+export const isSimpleTicket = (subject: Pick<Subject, "ticket">): boolean => {
+  const { parent, estimate } = subject.ticket
+  return parent !== null || (estimate !== null && estimate <= SIMPLE_ESTIMATE)
+}
 
 export const reviewOf = (memory: Memory): SpecReview | null => (memory.kept !== null && memory.kept.kind === "spec-review" ? memory.kept : null)
+
+export const isInLoop = (subject: Subject): boolean => {
+  const stage = loopOf(subject)?.stage
+  return stage === "reviewing" || stage === "revising" || stage === "waiting"
+}
 
 export const isAwaitingReview = (subject: Subject): boolean => reviewOf(subject.memory)?.verdict === "pending"
 export const isRevisionDue = (subject: Subject): boolean => reviewOf(subject.memory)?.verdict === "changes"

@@ -134,7 +134,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       if (report.kind === "question") return { kind: "question", session: filed.session, question: { text: "Need a choice", options: [] }, draft: null }
       if (report.kind === "failed") return { kind: "failed", session: filed.session, stamp: subject.scope }
       if (report.kind === "ready") return { kind: "handled", session: filed.session, stamp: "head-a", by: filed.lane, landing: { land: false, why: "held for Push", heldFor: [] } }
-      if (report.kind === "drafted") return { kind: "drafted", session: filed.session, stamp: subject.scope, draft: null }
+      if (report.kind === "drafted") return { kind: "drafted", session: filed.session, stamp: subject.scope, draft: null, kept: null }
       if (report.kind === "unclear") return { kind: "cleared", session: filed.session, clears: "fix", instruction: { text: "Re-spec with questions", by: "station" } }
       return { kind: "handled", session: filed.session, stamp: subject.scope, sourceVersion: report.scope, by: filed.lane }
     },

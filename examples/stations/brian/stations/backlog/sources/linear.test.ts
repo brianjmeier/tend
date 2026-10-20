@@ -91,6 +91,9 @@ describe("what Linear says → what the ticket reads", () => {
     expect(ticket("THE-2").priority).toBe("high")
     expect(ticket("THE-11").priority).toBe("medium")
     expect(ticket("THE-12").priority).toBe("low")
+    expect(decodeTicket(node("THE-4")).estimate).toBeNull()
+    expect(decodeTicket({ ...node("THE-4"), estimate: 3 }).estimate).toBe(3)
+    expect(() => decodeTicket({ ...node("THE-4"), estimate: "3" })).toThrow("Linear returned an invalid response.")
     expect(() => decodeTicket({ ...node("THE-4"), priority: 5 })).toThrow("Linear returned an invalid response.")
   })
 

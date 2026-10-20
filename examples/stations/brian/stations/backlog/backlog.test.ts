@@ -16,6 +16,7 @@ import { makeStore, NOT_FOUND_READS } from "./store"
 import { stacksOf } from "./stacks"
 import { buildsOf } from "./builds"
 import { owedSpecsOf } from "./owed-specs"
+import { hoverVerbsOf } from "./verbs"
 
 const PROJECTS = [{ id: "p-notifications", name: "Notifications" }]
 
@@ -39,7 +40,7 @@ const ticket = (given: Given & { hoursAgo?: number }): Ticket => {
   const title = rest.title ?? `Ticket ${rest.id}`
   const body = rest.body ?? ""
   return {
-    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, blockedBy: [], sortOrder: 0, assignee: ME,
+    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, estimate: 1, blockedBy: [], sortOrder: 0, assignee: ME,
     updatedAt: new Date(NOW - hoursAgo * HOUR_MS).toISOString(), isGone: false,
     ...rest,
   }
@@ -1332,21 +1333,20 @@ describe("what is remembered", () => {
   })
 })
 
-const LONG_BODY = "Deadline notifications must reach every assignee on the day they are due, and the digest must not repeat one a person already opened. ".repeat(8)
 const REVIEWED_FINDINGS = ["the spec names no file for the digest", "it does not say what happens to a notification already opened"]
 const approved: Report = { kind: "reviewed", verdict: "approved", findings: [], why: "a builder could start from it as it stands" }
 const changes = (findings: string[]): Report => ({ kind: "reviewed", verdict: "changes", findings, why: "the approach is missing what a builder needs" })
 
 describe("spec review", () => {
   test("a spec the worker files is reviewed first and lands on the ticket only once the review approves it", async () => {
-    const tend = await standing([{ id: "THE-1", title: "Accept net-new Deadline notifications", body: LONG_BODY }], { speccing: "on" })
+    const tend = await standing([{ id: "THE-1", title: "Accept net-new Deadline notifications", estimate: 3 }], { speccing: "on" })
     await tend.tick()
     tend.report("sess-1", { kind: "spec", body: "What: …\nWhere: …", land: true, why: "the ticket is one file" })
     await tend.tick()
     expect(commented(tend)).toEqual([])
     expect(tend.row("THE-1")).toMatchObject({ isSpecced: false })
     expect(started(tend).map((event) => event.session)).toEqual(["sess-1", "sess-2"])
-    expect(started(tend)[1]!.goal).toContain("Review the spec filed for ticket THE-1: Accept net-new Deadline notifications. Round 1 of 3.")
+    expect(started(tend)[1]!.goal).toContain("Review the spec filed for ticket THE-1: Accept net-new Deadline notifications.")
     expect(started(tend)[1]!.goal).toContain("What: …\nWhere: …")
     tend.report("sess-2", approved)
     await tend.tick()
@@ -1357,7 +1357,7 @@ describe("spec review", () => {
   })
 
   test("a spec the worker holds is reviewed too, and waits as a draft for Post once approved", async () => {
-    const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
     await tend.tick()
     tend.report("sess-1", { kind: "spec", body: "the spec", land: false, why: "it splits the ticket in two" })
     await tend.tick()
@@ -1374,7 +1374,7 @@ describe("spec review", () => {
   })
 
   test("changes hand the findings back to the spec worker, and the next round reviews the new spec with a fresh reviewer", async () => {
-    const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
     await tend.tick()
     tend.report("sess-1", { ...SPEC, body: "the first spec" })
     await tend.tick()
@@ -1395,7 +1395,7 @@ describe("spec review", () => {
     expect(started(tend).map((event) => event.session)).toEqual(["sess-1", "sess-2", "sess-3"])
     expect(tend.happened).toContainEqual({ kind: "retired", session: "sess-2" })
     const goal = started(tend)[2]!.goal
-    expect(goal).toContain("Round 2 of 3.")
+    expect(goal).toContain("The last spec review asked for these changes")
     expect(goal).toContain("the second spec")
     for (const finding of REVIEWED_FINDINGS) expect(goal).toContain(`- ${finding}`)
     tend.report("sess-3", approved)
@@ -1405,7 +1405,7 @@ describe("spec review", () => {
   })
 
   test("a spec worker that is gone is replaced by a new one that carries the findings in its brief", async () => {
-    const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
     await tend.tick()
     tend.report("sess-1", { ...SPEC, body: "the first spec" })
     await tend.tick()
@@ -1419,7 +1419,7 @@ describe("spec review", () => {
   })
 
   test("after three rounds the spec is posted with the findings still open listed under Open findings", async () => {
-    const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
     await tend.tick()
     tend.report("sess-1", { ...SPEC, body: "spec one" })
     await tend.tick()
@@ -1440,18 +1440,53 @@ describe("spec review", () => {
     expect(started(tend)).toHaveLength(4)
   })
 
-  test("a simple ticket skips the review: its spec settles as it always has", async () => {
-    const tend = await standing([{ id: "THE-1", title: "Rename the Post button", body: "It says Send; make it say Post." }], { speccing: "on" })
+  test("a sub-issue or a ticket estimated 2 or less skips the review: its spec settles as it always has", async () => {
+    const tend = await standing([{ id: "THE-1", parent: "THE-9", estimate: null }, { id: "THE-2", estimate: 2 }, { id: "THE-3", estimate: 1 }], { speccing: "on" })
     await tend.tick()
-    tend.report("sess-1", { ...SPEC, body: "rename it" })
+    for (const [index, id] of ["THE-1", "THE-2", "THE-3"].entries()) tend.report(`sess-${index + 1}`, { ...SPEC, body: `rename ${id}` })
     await tend.tick()
-    expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "rename it" }])
-    expect(tend.row("THE-1")).toMatchObject({ isSpecced: true })
-    expect(started(tend)).toHaveLength(1)
+    expect(commented(tend).map((event) => event.ticket).sort()).toEqual(["THE-1", "THE-2", "THE-3"])
+    expect(started(tend)).toHaveLength(3)
+  })
+
+  test("an estimate of 3 or no estimate on a top-level ticket is reviewed", async () => {
+    const tend = await standing([{ id: "THE-1", estimate: 3 }, { id: "THE-2", estimate: null }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", SPEC)
+    tend.report("sess-2", SPEC)
+    await tend.tick()
+    expect(commented(tend)).toEqual([])
+    expect(started(tend)).toHaveLength(4)
+  })
+
+  test("a spec held for Post stays where it was before spec review: not specced, speccing in what is published, Start refused", async () => {
+    const tend = await standing([{ id: "THE-1", estimate: 1, status: "inProgress" }], { speccing: "on", starting: "on" })
+    await tend.tick()
+    tend.report("sess-1", { ...SPEC, land: false, why: "it splits the ticket in two" })
+    await tend.tick()
+    const row = tend.row("THE-1")
+    expect(row).toMatchObject({ isSpecced: false, press: "post", headline: "Spec ready · held: it splits the ticket in two", draft: { kind: "spec" } })
+    expect(delegated(tend)).toEqual([])
+    const facts = tend.store.factsOf(tend.store.subjectOf("THE-1")!)
+    expect(itemsOf([facts], [], "Linear", 0, "monorepo").items[0]).toMatchObject({ spec: "speccing" })
+  })
+
+  test("while a review runs the Spec verb is gone and a Spec press is refused, so the review cannot be cleared under it", async () => {
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", SPEC)
+    await tend.tick()
+    expect(tend.row("THE-1").isInLoop).toBe(true)
+    expect(hoverVerbsOf(tend.row("THE-1")).map((verb) => verb.action)).not.toContain("spec")
+    await expect(tend.store.actions.spec("THE-1")).rejects.toThrow("under spec review")
+    tend.report("sess-2", approved)
+    await tend.tick()
+    expect(tend.row("THE-1").isInLoop).toBe(false)
+    expect(commented(tend)).toHaveLength(1)
   })
 
   test("Start waits for the review: no builder is asked for while a spec is under review", async () => {
-    const tend = await standing([{ id: "THE-1", status: "inProgress", body: LONG_BODY }], { speccing: "on", starting: "on" })
+    const tend = await standing([{ id: "THE-1", status: "inProgress", estimate: 3 }], { speccing: "on", starting: "on" })
     await tend.tick()
     tend.report("sess-1", SPEC)
     await tend.tick()
@@ -1462,7 +1497,7 @@ describe("spec review", () => {
   })
 
   test("a reviewer cannot file a spec, and a spec worker cannot file a review", async () => {
-    const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
     await tend.tick()
     tend.report("sess-1", SPEC)
     await tend.tick()
@@ -1473,7 +1508,7 @@ describe("spec review", () => {
   })
 
   test("the row says where the review stands, round by round, and lists the findings while the spec worker revises", async () => {
-    const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
     await tend.tick()
     tend.report("sess-1", SPEC)
     await tend.tick()
@@ -1487,7 +1522,7 @@ describe("spec review", () => {
   })
 
   test("a spec that landed out of rounds keeps its open findings on the row for the desk", async () => {
-    const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
     await tend.tick()
     for (const round of [2, 3, 4]) {
       tend.report("sess-1", SPEC)
@@ -1496,18 +1531,5 @@ describe("spec review", () => {
       await tend.tick()
     }
     expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, loop: { stage: "out-of-rounds", findings: ["finding 4"] } })
-  })
-
-  test("a Spec press starts the loop over: the spec under review is let go", async () => {
-    const tend = await standing([{ id: "THE-1", body: LONG_BODY }], { speccing: "on" })
-    await tend.tick()
-    tend.report("sess-1", { ...SPEC, body: "the first spec" })
-    await tend.tick()
-    tend.report("sess-2", changes(REVIEWED_FINDINGS))
-    await tend.tick()
-    await tend.store.actions.spec("THE-1", { text: "start again", by: "user" })
-    tend.report("sess-1", { ...SPEC, body: "a fresh spec" })
-    await tend.tick()
-    expect(started(tend).at(-1)!.goal).toContain("Round 1 of 3.")
   })
 })

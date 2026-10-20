@@ -12,7 +12,7 @@ export const reportIdentityOf = (report: Report): ReportIdentity =>
   report.assignmentId === undefined ? { kind: "missing" } : { kind: "assigned", assignmentId: report.assignmentId, phase: report.kind === "ready" || (report.kind === "spec" && !report.land) ? "initial" : "either" }
 
 const isSpecSettled = (spec: ObligationEvaluation, subject: Subject) =>
-  spec.outstanding.length === 0 && spec.assigned.length === 0 && spec.suspended === null && subject.memory.draft?.kind !== "spec"
+  spec.outstanding.length === 0 && spec.assigned.length === 0 && !isAwaitingReview(subject) && subject.memory.draft?.kind !== "spec"
 
 type SpecFacts = { subject: Subject; id: ObligationId }
 const SPEC_OWED = obligations<SpecFacts>([
