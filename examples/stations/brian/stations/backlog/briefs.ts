@@ -75,7 +75,6 @@ const buildBriefOf = (subject: Subject, settings: Settings, body: string, instru
   LANDING_JUDGMENT,
   BUILD_LANDING,
   HOLDING_A_WRITE,
-  "When the pull request merges, `actions.backlog.update` the ticket with `{status: \"done\"}`.",
   peersOf(subject),
   FILE_THE_REPORT,
   "- kind `done` with `summary`, `pr` and `why` once the pull request is open;",

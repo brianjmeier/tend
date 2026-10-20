@@ -81,7 +81,7 @@ describe("the spec brief", () => {
 })
 
 describe("the build brief", () => {
-  test("names the plan, the branch, unclear and ask, done, and the merge's update", () => {
+  test("names the plan, the branch, unclear and ask, and done", () => {
     const brief = buildGoal(subject({ id: "THE-4335", title: "Accept net-new Deadline notifications" }, "on"), SETTINGS)
     expect(brief).toContain("Build ticket THE-4335: Accept net-new Deadline notifications.")
     expect(brief).not.toContain("assignmentId")
@@ -94,7 +94,7 @@ describe("the build brief", () => {
     expect(brief).toContain("PRs marks the draft ready as it adopts the handoff — never `gh pr ready`, never mark it ready yourself.")
     expect(brief).toContain("you then open it as a draft and file `done`")
     expect(brief).toContain("file `done` with `summary`, `pr` and `why`")
-    expect(brief).toContain('`actions.backlog.update` the ticket with `{status: "done"}`')
+    expect(brief).not.toContain("{status: \"done\"}")
     expect(brief).toContain("- kind `done` with `summary`, `pr` and `why` once the pull request is open;")
     expect(brief).toContain("- kind `ready` with `summary`, `branch` and `why` when you held it")
     expect(brief).toContain("- kind `nothing` with `reason`")
