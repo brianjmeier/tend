@@ -3612,12 +3612,41 @@ describe("the second program through the same host", () => {
     await host.prompt(id, { delivery: "queue", recall: null, message: "stays held" }, PERSON)
     expect(host.transcript(id)?.queue.map(row => row.delivery)).toEqual(["queue", "queue", "queue"])
     await host.steer(id, "mail to steer")
-    await handed.spoken
     await host.steer(id, "mine to steer")
     await until(() => host.transcript(id)?.queue.some(row => row.delivery === "queue" && row.message === "stays held") ? true : undefined, "the remaining held row")
     expect(host.transcript(id)?.queue.filter(row => row.delivery === "queue").map(row => row.message)).toEqual(["stays held"])
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await handed.spoken
     await until(() => said(host, id).includes("You said: mine to steer") && said(host, id).includes("You said: stays held") && host.transcript(id)?.status === "idle" ? true : undefined, "every turn")
+  })
+
+  test("a steered mail counts as spoken only once the program reads it, and is dropped when the program exits first", async () => {
+    const spawned: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
+    const { host } = await world({
+      spawnProcess: input => {
+        const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+        spawned.push(child)
+        return child
+      },
+    })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Exits first", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    const lost = await host.deliverMail(id, "mail steered into a turn that never reads it", "steer", "now")
+    let settledFirst = false
+    void lost.spoken.then(() => { settledFirst = true }, () => { settledFirst = true })
+    await until(() => host.transcript(id)?.queue.some(row => row.delivery === "steer") ? true : undefined, "the steer in the program's queue")
+    expect(settledFirst).toBe(false)
+    spawned[0]!.kill()
+    await expect(lost.spoken).rejects.toThrow(/exited/)
+  })
+
+  test("a steered mail the program reads is spoken", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Reads it", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    const read = await host.deliverMail(id, "mail steered into a turn that reads it", "steer", "now")
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await read.spoken
   })
 
   test("a steer of a message that is not waiting, or to a program that cannot take one mid-turn, is refused and leaves the hold alone", async () => {

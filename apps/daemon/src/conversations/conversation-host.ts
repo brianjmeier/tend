@@ -48,7 +48,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
-import { BOARD_FILE_NAME, ConversationReadFailure, heldBatchText, isMail, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, spokenTurnKey, type ConversationReadFailureCode, type HeldMessage, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
+import { BOARD_FILE_NAME, ConversationReadFailure, heldBatchText, isMail, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, spokenTurnKey, submittedWords, type ConversationReadFailureCode, type HeldMessage, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
 import { createInterface } from "node:readline"
 import { Transform, type Readable } from "node:stream"
@@ -1961,6 +1961,7 @@ export const createConversationHost = (options: {
     for (const echoed of decoded.events) {
       const unwrapped = withoutEnvelope(entry, echoed)
       if (deliveredPage(entry, unwrapped)) continue
+      if (unwrapped.kind === "item" && unwrapped.item.role === "user") consumed(entry, textOfItem(unwrapped.item))
       if (unwrapped.kind === "resume") { persistResume(entry, unwrapped.resume); continue }
       if (unwrapped.kind === "exited") { exited = { code: unwrapped.code, ...(unwrapped.reason === undefined ? {} : { reason: unwrapped.reason }) }; continue }
       if (unwrapped.kind === "request" && unwrapped.gated !== undefined && options.gated(programOf(entry))) { gateAsk(entry, unwrapped.ask, unwrapped.gated); continue }
@@ -1971,6 +1972,7 @@ export const createConversationHost = (options: {
       if (event.kind === "status") passTurnEdge(entry, event.status)
       if (event.kind === "status" && event.status !== "running") entry.stop = NO_STOP
       if (event.kind === "settled") settled = true
+      if (event.kind === "settled") consumedAtSettle(entry)
       if (event.kind === "settled" || event.kind === "status") entry.isTurnOver = event.kind === "settled" || event.status !== "running"
       if (event.kind === "settled" || event.kind === "status") statusesHeard.set(entry, (statusesHeard.get(entry) ?? 0) + 1)
       if (event.kind === "status") markedRunning.delete(entry)
@@ -3074,6 +3076,7 @@ export const createConversationHost = (options: {
       }
       const outcome = await promptLive(live, { ...input, delivery: plan.delivery }, true, voice)
       if (hasStartedTurn(outcome)) live.lastPrompt = { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) }
+      if (plan.delivery === "steer" && outcome.kind === "accepted") awaitConsumption(live, { from: voice, message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true })
       return promptAnswerOf(outcome)
     })
   }
@@ -3108,10 +3111,50 @@ export const createConversationHost = (options: {
     drainHeld(entry)
   }
 
+  const steered = new Map<string, readonly HeldPrompt[]>()
+
   const takeHeld = (id: string): readonly HeldPrompt[] => {
-    const taken = held.get(id) ?? []
+    const taken = [...(steered.get(id) ?? []), ...(held.get(id) ?? [])]
+    steered.delete(id)
     held.delete(id)
     return taken
+  }
+
+  const toldOf = (): { readonly told: Told; readonly spoken: Promise<void> } => {
+    let told: Told = UNTOLD
+    const spoken = new Promise<void>((resolve, reject) => {
+      told = { spoken: resolve, dropped: (dropping) => reject(dropping.kind === "put-to-rest" ? new MailPutToRest() : new Error(`The mail was not spoken because ${dropping.why}.`)) }
+    })
+    spoken.catch(() => undefined)
+    return { told, spoken }
+  }
+
+  const awaitConsumption = (entry: Running, prompt: Omit<HeldPrompt, "told">): HandedMail => {
+    const { told, spoken } = toldOf()
+    steered.set(entry.sessionId, [...(steered.get(entry.sessionId) ?? []), { ...prompt, told }])
+    return { spoken }
+  }
+
+  const consumed = (entry: Running, text: string): void => {
+    const standing = steered.get(entry.sessionId) ?? []
+    const at = standing.findIndex(prompt => prompt.message === text || submittedWords(text) === prompt.message)
+    if (at === -1) return
+    steered.set(entry.sessionId, standing.filter((_, index) => index !== at))
+    standing[at]!.told.spoken()
+  }
+
+  const takeSteered = (id: string, message: string): HeldPrompt | undefined => {
+    const standing = steered.get(id) ?? []
+    const at = standing.findIndex(prompt => prompt.message === message)
+    if (at === -1) return undefined
+    steered.set(id, standing.filter((_, index) => index !== at))
+    return standing[at]
+  }
+
+  const consumedAtSettle =(entry: Running): void => {
+    const standing = steered.get(entry.sessionId) ?? []
+    steered.delete(entry.sessionId)
+    for (const prompt of standing) prompt.told.spoken()
   }
 
   const letGo = (id: string, dropped: readonly HeldPrompt[], dropping: Dropping): void => {
@@ -3201,8 +3244,12 @@ export const createConversationHost = (options: {
     const occurrences = occurrencesAfter(entry.state.items)
     const voiced = fromProgram.map(words => ({ words, voice: voiceAt(entry, words, occurrences.next(words)) }))
     for (const words of fromProgram) entry.claimed.delete(recordedTurnKey(words))
+    const steers = new Map(voiced.flatMap(({ words }) => {
+      const steer = takeSteered(id, words)
+      return steer === undefined ? [] : [[words, steer.told] as const]
+    }))
     for (const { words, voice } of voiced.filter(isSomebodyElses)) {
-      hold(entry, { from: voice, message: words, recall: null, doesCarry: true, told: UNTOLD })
+      hold(entry, { from: voice, message: words, recall: null, doesCarry: true, told: steers.get(words) ?? UNTOLD })
     }
     return { withdrawn: [
       ...voiced.filter(withdrawn => !isSomebodyElses(withdrawn)).map(({ words }) => ({ message: words, recall: null, attachments: [] })),
@@ -3232,7 +3279,7 @@ export const createConversationHost = (options: {
         showHeld(entry)
         throw error
       }
-      prompt.told.spoken()
+      steered.set(id, [...(steered.get(id) ?? []), prompt])
     })
 
   const isSomebodyElses = ({ voice }: { readonly voice: Voice }): boolean => voice.kind !== "person"
@@ -3465,11 +3512,7 @@ export const createConversationHost = (options: {
   }
 
   const heldSpoken = (entry: Running, message: string, voice: Voice): HandedMail => {
-    let told: Told = UNTOLD
-    const spoken = new Promise<void>((resolve, reject) => {
-      told = { spoken: resolve, dropped: (dropping) => reject(dropping.kind === "put-to-rest" ? new MailPutToRest() : new Error(`The mail was not spoken because ${dropping.why}.`)) }
-    })
-    spoken.catch(() => undefined)
+    const { told, spoken } = toldOf()
     hold(entry, { from: voice, message, recall: null, doesCarry: true, told })
     return { spoken }
   }
@@ -3497,6 +3540,7 @@ export const createConversationHost = (options: {
       if (plan.kind === "hold") return held(entry)
       const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true, voice)
       if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
+      if (plan.delivery === "steer" && outcome.kind === "accepted") return awaitConsumption(entry, { from: voice, message, recall: null, doesCarry: true })
       return { spoken: Promise.resolve() }
     }
     if (gateHeld.has(id) && (refreshing.has(id) || memoryWaiting.has(id) || reviving.has(id))) return withGate(id, work)
