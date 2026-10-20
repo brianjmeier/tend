@@ -393,12 +393,27 @@ test("an asker's mailbox that cannot be read leaves the reply carried", async ()
   expect(d.toward("sess-asker")).toHaveLength(1)
 })
 
-test("an asker mailbox longer than one scan reads carries the reply, even when the Worker mailed it in the unread gap", async () => {
-  const d = daemon([workerEntry("iso", "sess-worker")])
+const crowded = (d: ReturnType<typeof daemon>, workerAt: number | null) => {
   d.session("sess-asker", "idle", 1)
   d.session("sess-worker", "running", 4)
-  for (let each = 0; each < 1100; each += 1) d.mail("sess-asker", { kind: "agent", sessionId: each === 1050 ? "sess-worker" : "sess-other" }, `Note ${each}`)
-  const ask = d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "What is left?")
+  for (let each = 0; each < 1100; each += 1) d.mail("sess-asker", { kind: "agent", sessionId: each === workerAt ? "sess-worker" : "sess-other" }, `Note ${each}`)
+  return d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "What is left?")
+}
+
+test("a Worker that mailed an asker whose mailbox is longer than any one scan reads is still silenced", async () => {
+  const d = daemon([workerEntry("iso", "sess-worker")])
+  const ask = crowded(d, null)
+  await d.pass()
+  d.mail("sess-asker", { kind: "agent", sessionId: "sess-worker" }, "Only the migration.")
+  rested(d, [{ from: "swift-heron", revision: ask }])
+  await d.pass()
+  await d.pass()
+  expect(d.toward("sess-asker")).toEqual([])
+})
+
+test("mail the Worker sent deep in a long asker mailbox before the ask does not silence the reply", async () => {
+  const d = daemon([workerEntry("iso", "sess-worker")])
+  const ask = crowded(d, 1050)
   await d.pass()
   rested(d, [{ from: "swift-heron", revision: ask }])
   await d.pass()

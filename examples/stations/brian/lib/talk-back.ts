@@ -4,7 +4,7 @@ import { omit } from "./decode";
 import { messageOf } from "./errors";
 import { laneTitleOf } from "./supervisor-mail";
 import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./worker-diagnostics";
-import { mailboxAfter } from "./worker-mailbox";
+import { mailboxAfter, mailHeadOf } from "./worker-mailbox";
 import { laneAtRest } from "./worker-projection";
 import type { Answering, Owed, RosterEntry, WorkerRoster } from "./worker-roster";
 import type { Seen, WorkerTend } from "./worker-tend";
@@ -109,8 +109,7 @@ const bodyOf = (carry: Carry): string => {
 export const createTalkBack = ({ roster, noun }: { roster: WorkerRoster; noun: Noun }) => {
 	const mailRevisionOf = async (tend: WorkerTend, sessionId: string): Promise<number | null> => {
 		try {
-			const mailbox = await mailboxAfter(tend, sessionId, 0);
-			return mailbox.isComplete ? mailbox.revision : null;
+			return await mailHeadOf(tend, sessionId);
 		} catch {
 			return null;
 		}
