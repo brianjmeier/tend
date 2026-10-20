@@ -10,9 +10,20 @@ describe("a budgeted read", () => {
 		const answers = [answer(1, "unexpected end of JSON input"), answer(0, "", '{"data":{}}')];
 		const runs: number[] = [];
 		const runner: ManagedCommandRunner = { run: async (_argv, options) => { runs.push(options?.timeoutMs ?? 0); return answers.shift()!; } };
-		const budgeted = budgetedRunner(runner, { gate: createRateLimitGate({ now: () => 0, random: () => 0 }), now: () => 0, sleep: async () => {} });
+		const budgeted = budgetedRunner(runner, { gate: createRateLimitGate({ now: () => 0, random: () => 0 }), now: () => 0, warn: () => {}, sleep: async () => {} });
 		const result = await budgeted.run(["gh", "api", "graphql", "-f", "query=query { viewer { login } }"], { timeoutMs: 15_000 });
 		expect(result.exitCode).toBe(0);
 		expect(runs).toEqual([15_000, 30_000]);
+	});
+
+	test("a refusal is logged once with GitHub's own words and rests until its Retry-After", async () => {
+		const warned: string[] = [];
+		const gate = createRateLimitGate({ now: () => 0, random: () => 0 });
+		const runner: ManagedCommandRunner = { run: async () => answer(1, "gh: You have exceeded a secondary rate limit. Retry after 90 seconds\nextra") };
+		const budgeted = budgetedRunner(runner, { gate, now: () => 0, warn: (line) => warned.push(line), sleep: async () => {} });
+		await expect(budgeted.run(["gh", "api", "graphql"], {})).rejects.toThrow("resting");
+		await expect(budgeted.run(["gh", "api", "graphql"], {})).rejects.toThrow("resting");
+		expect(gate.restingUntil()).toBe(90_000);
+		expect(warned).toEqual(["[github-budget] GitHub refused `gh api graphql`: gh: You have exceeded a secondary rate limit. Retry after 90 seconds"]);
 	});
 });

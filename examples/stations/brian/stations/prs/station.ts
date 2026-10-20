@@ -90,7 +90,7 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
-	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, runnerFor: profile.execution.commands });
+	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, warn: (line) => console.warn(line), runnerFor: profile.execution.commands });
 	const { delegation, roster, stateRoot, cloneNamespace, cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, now, ...seams });
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const stationId = profile.state.stationId("prs");

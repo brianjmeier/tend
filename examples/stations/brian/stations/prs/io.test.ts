@@ -56,6 +56,7 @@ test("a GitHub read stops its retry pause and its command the moment the pass's 
 	const githubRunnerOf = githubRunnersOf({
 		gate: createRateLimitGate({ now: () => 0, random: () => 0 }),
 		now: () => 0,
+		warn: () => {},
 		sleep: (ms, signal) => new Promise<void>((resolve) => {
 			pauses.push(ms);
 			signal?.addEventListener("abort", () => resolve(), { once: true });
@@ -79,6 +80,7 @@ test("a pass's GitHub calls carry the pass's own signal, and an action's carry i
 	const githubRunnerOf = githubRunnersOf({
 		gate: createRateLimitGate({ now: () => 0, random: () => 0 }),
 		now: () => 0,
+		warn: () => {},
 		sleep: async () => {},
 		runnerFor: () => ({ run: async (argv, options) => {
 			const query = argv.find((arg) => arg.startsWith("query="))!.slice("query=".length);

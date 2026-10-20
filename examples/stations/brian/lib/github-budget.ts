@@ -51,11 +51,18 @@ const REFUSALS = [
 	/abuse detection/i,
 ];
 
+const REFUSAL_LINE_MAX = 200;
+
+const refusalLine = (stderr: string): string => {
+	const line = stderr.split("\n").find((each) => REFUSALS.some((refusal) => refusal.test(each))) ?? stderr;
+	return line.trim().slice(0, REFUSAL_LINE_MAX);
+};
+
 const isRateLimited = (result: ManagedCommandResult): boolean =>
 	result.exitCode !== 0 && REFUSALS.some((refusal) => refusal.test(result.stderr));
 
 const RESET_IN = /\[rate reset in ([^\]]{1,40})\]/i;
-const RETRY_AFTER = /retry after (\d{1,6}) seconds?/i;
+const RETRY_AFTER = /retry[- ]after:?\s*(\d{1,6})(?:\s*seconds?)?/i;
 const DURATION = /^(?:(\d{1,4})h)?\s*(?:(\d{1,4})m)?\s*(?:(\d{1,4})s)?$/i;
 
 const resetFromMessage = (
@@ -114,9 +121,10 @@ const restingNote = (until: number, now: number): string => {
 
 export const budgetedRunner = (
 	runner: ManagedCommandRunner,
-	{ gate, now, sleep }: {
+	{ gate, now, sleep, warn }: {
 		gate: RateLimitGate;
 		now: () => number;
+		warn: (line: string) => void;
 		sleep: (ms: number, signal: AbortSignal | undefined) => Promise<void>;
 	},
 ): ManagedCommandRunner => {
@@ -151,7 +159,9 @@ export const budgetedRunner = (
 				if (isRateLimited(result)) {
 					const named =
 						resetFromMessage(result.stderr, now()) ?? (await resetFromGitHub(runner));
-					throw new Error(restingNote(gate.refuse(named), now()));
+					const until = gate.refuse(named);
+					warn(`[github-budget] GitHub refused \`${argv.slice(0, 3).join(" ")}\`: ${refusalLine(result.stderr)}`);
+					throw new Error(restingNote(until, now()));
 				}
 				if (result.exitCode !== 0 && !last && isTransientFailure(result)) return pauseThen(attempt);
 				if (result.exitCode === 0 && gate.restingUntil() === undefined) gate.answer();

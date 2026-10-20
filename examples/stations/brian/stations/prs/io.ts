@@ -31,7 +31,7 @@ import type { PrsDraw } from "./view";
 export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
 export type Activation = { tend: PrsTend; ctx: StationProps };
 
-export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number; sleep: (ms: number, signal: AbortSignal | undefined) => Promise<void>; runnerFor: (tend: PrsTend) => ManagedCommandRunner }) => {
+export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number; warn: (line: string) => void; sleep: (ms: number, signal: AbortSignal | undefined) => Promise<void>; runnerFor: (tend: PrsTend) => ManagedCommandRunner }) => {
 	const runners = new WeakMap<object, ManagedCommandRunner>();
 	return ({ tend, ctx }: Activation): ManagedCommandRunner => {
 		const runner = runners.get(tend) ?? budgetedRunner(budget.runnerFor(tend), budget);
