@@ -8678,6 +8678,27 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     expect(texts.filter(text => text === "after the long switch")).toHaveLength(1)
   })
 
+  test("a switched conversation whose resting transcript outgrew one read keeps its carried rows first and puts the unread note after them", async () => {
+    const { host, writer } = await world()
+    const a = namedFakeAgent("fake-a")
+    const b = namedFakeAgent("fake-b")
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Carried", program: a })
+    await host.rest(id, "person")
+    seedFakeHistory(runOf(writer, id).stateDir!, 4, 4)
+    await host.switchProgram(id, b, { source: a })
+    await host.rest(id, "person")
+    const run = runOf(writer, id)
+    const carried = run.handoff!.prefix.rows
+    seedFakeHistory(run.stateDir!, 70, 1_000_000)
+
+    const rows = await host.readRestingTranscript(run, b.transport)
+    const texts = (index: number) => rows[index]!.item.parts.flatMap(part => part.kind === "text" ? [part.text] : [])
+    expect(rows[carried]!.item.role).toBe("note")
+    expect(JSON.stringify(rows[carried]!.item)).toContain("is longer than one read admits")
+    expect(rows.slice(0, carried).some(row => row.item.role === "note" && JSON.stringify(row.item).includes("is longer than one read admits"))).toBe(false)
+    expect(texts(carried + 1)[0]).toContain("answered")
+  }, 60_000)
+
   test("a source transcript past the 50,000-row read bound switches with its most recent rows and a note naming what was not read and the file that holds it", async () => {
     const { host, writer } = await world()
     const a = namedFakeAgent("fake-a")

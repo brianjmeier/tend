@@ -351,6 +351,33 @@ test("the byte budget accepts the exact limit and, one byte under, keeps the new
   expect(under.unread).toBeDefined()
 })
 
+test("the byte window counts CRLF lines at their real width and parses an unterminated final line", async () => {
+  const stateDir = store()
+  writeFileSync(sessionFile(stateDir), "1\r\n2\r\n3\r\n")
+  const crlf = await readRestingTail({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: 8 })
+  expect(crlf.rows).toHaveLength(2)
+  expect(crlf.unread).toEqual({ bytes: 3, rows: 0, source: sessionFile(stateDir) })
+  writeFileSync(sessionFile(stateDir), "1\n2\n3")
+  const open = await readRestingTail({ stateDir }, transportWith(sessionFile, indexSelect), { maxBytes: 4 })
+  expect(open.rows).toHaveLength(2)
+  expect(open.unread).toEqual({ bytes: 2, rows: 0, source: sessionFile(stateDir) })
+})
+
+test("a source that keeps growing is read only a little past the budget, then returned as windowed", async () => {
+  const stateDir = store()
+  let yielded = 0
+  const endless = (): Readable => Readable.from((async function* () {
+    for (;;) {
+      yielded += 1
+      yield Buffer.from('{"n":1}\n'.repeat(128))
+    }
+  })())
+  const ops = opsOf({ openNoFollow: async () => handleOf({ stream: endless }) })
+  const rows = await readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops, maxBytes: 16 })
+  expect(rows.length).toBeLessThanOrEqual(3)
+  expect(yielded).toBeLessThan(200)
+})
+
 test("a file that grew past its stat is still windowed to the byte budget", async () => {
   const stateDir = store()
   const ops = opsOf({

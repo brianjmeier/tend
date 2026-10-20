@@ -487,6 +487,8 @@ const terminalClose = (stream: Readable | Transform, onFailure: (error: unknown)
     stream.on("close", onClose)
   })
 
+const TAIL_READ_SLACK_BYTES = 64 * 1024
+
 type LineRead = "tail" | "tail-mid-line"
 
 const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[], signal: AbortSignal | undefined, read: LineRead): Promise<number> => {
@@ -495,21 +497,37 @@ const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[]
   let start = 0
   let dropped = 0
   let isMidLine = read === "tail-mid-line"
+  let consumed = 0
+  let crlf = false
+  const limit = maxBytes + 1 + TAIL_READ_SLACK_BYTES
   const counted = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
+      const room = Math.max(0, limit - consumed)
+      consumed += chunk.length
+      const over = chunk.length > room
+      const whole = over ? chunk.subarray(0, chunk.subarray(0, room).lastIndexOf(0x0a) + 1) : chunk
+      if (!crlf && whole.includes("\r\n")) crlf = true
+      const finish = (passed: Buffer | undefined): void => {
+        if (passed === undefined) callback()
+        else callback(null, passed)
+        if (over) {
+          source.unpipe(counted)
+          counted.end()
+        }
+      }
       if (!isMidLine) {
-        callback(null, chunk)
+        finish(whole)
         return
       }
-      const lineEnd = chunk.indexOf(0x0a)
+      const lineEnd = whole.indexOf(0x0a)
       if (lineEnd === -1) {
-        dropped += chunk.length
-        callback()
+        dropped += whole.length
+        finish(undefined)
         return
       }
       isMidLine = false
       dropped += lineEnd + 1
-      callback(null, chunk.subarray(lineEnd + 1))
+      finish(whole.subarray(lineEnd + 1))
     },
   })
   const failures: unknown[] = []
@@ -547,7 +565,7 @@ const boundedLines = async (source: Readable, maxBytes: number, lines: unknown[]
         continue
       }
       lines.push(parsed)
-      const size = Buffer.byteLength(line) + 1
+      const size = Buffer.byteLength(line) + (crlf ? 2 : 1)
       sizes.push(size)
       windowBytes += size
       while (windowBytes > maxBytes && start < lines.length) {
@@ -1678,6 +1696,9 @@ export const createConversationHost = (options: {
           return droppedRows === 0
             ? { kind: "complete", rows: decision.rows }
             : { kind: "complete", rows: decision.rows, unread: { bytes: 0, rows: droppedRows, source: historySourceOf(entry) } }
+        }
+        if (seen.size >= TRANSCRIPT_MAX_ROWS) {
+          return incomplete(`[tend] a settle reconcile read too many pages of "${entry.sessionId}" and stopped.`)
         }
         seen.add(decision.cursor)
         cursor = decision.cursor
@@ -5041,14 +5062,12 @@ export const createConversationHost = (options: {
       const shaping = transport ?? (source.program === undefined ? undefined : transportsById.get(source.program))
       const read = shaping === undefined ? { rows: [] } : await readRestingTail(source, shaping)
       const handoff = source.handoff
-      const rows = handoff === undefined ? read.rows : canonicalRows(
-        await readCarried(source.stateDir, handoff).catch((error: unknown) => {
-          throw new ConversationReadFailure("resource-limit", messageOf(error))
-        }),
-        read.rows,
-        envelopeFor(source.stateDir, handoff),
-      )
-      return read.unread === undefined ? rows : [systemNoteRow(unreadOnCardText(read.unread)), ...rows]
+      const native = read.unread === undefined ? read.rows : [systemNoteRow(unreadOnCardText(read.unread)), ...read.rows]
+      if (handoff === undefined) return native
+      const prefix = await readCarried(source.stateDir, handoff).catch((error: unknown) => {
+        throw new ConversationReadFailure("resource-limit", messageOf(error))
+      })
+      return canonicalRows(prefix, native, envelopeFor(source.stateDir, handoff))
     }),
     abort: admitted(abort),
     continueInterruptedTurn: admittedStart(continueInterruptedTurn),
