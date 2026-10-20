@@ -13,7 +13,7 @@ test("Workers fixture preserves session boards across rest/revive", async () => 
     const { id } = await expectOk(world, "sessions.spawn", { stationId: "workers", displayName: "Pair on a private fixture file", conversation: { keepAlive: false, prompt: "Deterministic QA fixture is ready.", cwd: fixture.workspace } })
     await until("deterministic protocol peer to settle", async () => (await expectOk(world, "sessions.transcript", { id })).status === "idle" ? true : undefined)
     await expectOk(world, "board.patch", { session: id, board: "qa-board", create: true, ops: [{ op: "add", shape: { id: "qa-card", kind: "rect", x: 80, y: 60, w: 240, h: 100, text: "Keep the local result visible" } }] })
-    await expectOk(world, "actions.workers.replyToWorker", { workerId: id, text: "Fixture follow-up" })
+    await expectOk(world, "actions.workers.replyToWorker", { workerId: id, text: "Fixture follow-up", delivery: "steer" })
     await until("fixture reply transcript", async () => JSON.stringify(await expectOk(world, "sessions.transcript", { id })).includes("You said: Fixture follow-up") ? true : undefined)
     await expectOk(world, "sessions.rest", { id })
     expect(sessionById(world, id).alive).toBe(false)
