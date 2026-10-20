@@ -61,7 +61,7 @@ export const createWorkerDelegation = ({
 	cleanup: CleanupQueue;
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 	workspacesAt(tend: WorkerTend, namespace: string): ManagedWorkspaces;
-	settleHandovers(): Promise<void>;
+	settleHandovers(held: ReadonlySet<string>): Promise<void>;
 	ownerStationId?: string;
 	workersStationId?: string;
 	actionStationIds?: WorkerActionStationIds;
@@ -142,7 +142,7 @@ export const createWorkerDelegation = ({
 	): Promise<WorkersProjection> => {
 		await workspacesFor(tend, ISOLATED_NAMESPACE).pruneSpares?.(1);
 		await workspacesFor(tend, SHARED_NAMESPACE).pruneSpares?.(0);
-		await settleHandovers();
+		await settleHandovers(new Set(ctx.sessions.map((session) => session.id)));
 		const sessions: Seen = new Map(ctx.sessions.map((session) => [session.id, session]));
 		const repairedAtStart = await roster.mutate((current) => {
 			const entries = reconciledEntries(current, ctx.sessions);

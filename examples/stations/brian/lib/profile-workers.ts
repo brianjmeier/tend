@@ -143,7 +143,7 @@ export const createProfileWorkers = (
 				createWorkspaces(tend, workspaceNamespace(workerNamespace)),
 			workspacesAt: createWorkspaces,
 			now: () => new Date(options.now()).toISOString(),
-			settleHandovers: async () => settleHandovers(roster, cloneNamespace, await peersOf()),
+			settleHandovers: async (held) => settleHandovers(roster, cloneNamespace, await peersOf(), held),
 			namerFor: (tend) => profile.models.naming(runnerFor(tend)),
 			policy: admissionPolicyOf(profile, options.machine),
 		}),

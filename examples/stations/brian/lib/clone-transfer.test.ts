@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { clonesOwnedBy, handingOver, registerArrival, settleHandovers, standInOwnClone, stoodInOwnClone, takingOver, type HandedClone, type OwnClone } from "./clone-transfer";
+import { registerBabysitter } from "./babysit";
+import { workerCapabilityProfile } from "./worker-capabilities";
 import { repositoriesOf } from "./managed-repositories";
 import { createWorkerRoster, type RosterEntry } from "./worker-roster";
 
@@ -70,16 +72,16 @@ describe("a handover between two rosters", () => {
 	test("the receiver takes over the clone its session works in, the giver then drops its record without archiving it, and a second pass on either side changes nothing", async () => {
 		const workers = await rosterOf([workerOf(), entry("w2", { sessionId: "sess-2" })]);
 		const prs = await rosterOf([babysitterOf()]);
-		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }]);
+		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }], new Set(["sess-1"]));
 		expect((await workers.entries()).map((each) => each.slot)).toEqual(["w1", "w2"]);
-		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }]);
+		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }], new Set(["sess-1"]));
 		expect((await prs.entries())[0]!.workspace).toEqual({ mode: "inherited", cwd: "/clones/w1", repository: "example-org/tend", branch: "main", clone: { namespace: "workers", slot: "w1" } });
-		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }]);
+		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }], new Set());
 		expect((await workers.entries()).map((each) => each.slot)).toEqual(["w2"]);
 		const settledPrs = await prs.entries();
 		const settledWorkers = await workers.entries();
-		await settleHandovers(prs, "prs-workers", [{ entries: settledWorkers, namespace: "workers" }]);
-		await settleHandovers(workers, "workers", [{ entries: settledPrs, namespace: "prs-workers" }]);
+		await settleHandovers(prs, "prs-workers", [{ entries: settledWorkers, namespace: "workers" }], new Set(["sess-1"]));
+		await settleHandovers(workers, "workers", [{ entries: settledPrs, namespace: "prs-workers" }], new Set());
 		expect(await prs.entries()).toEqual(settledPrs);
 		expect(await workers.entries()).toEqual(settledWorkers);
 	});
@@ -87,7 +89,7 @@ describe("a handover between two rosters", () => {
 	test("a live record working in the clone wins it over an archived one; an archived record takes nothing over", async () => {
 		const workers = await rosterOf([entry("w1", { sessionId: "sess-1", archived: true })]);
 		const prs = await rosterOf([babysitterOf(), entry("w9", { sessionId: "sess-9", archived: true, workspace: { mode: "shared", cwd: "/clones/w9" } })]);
-		await settleHandovers(prs, "prs-workers", [{ entries: [...await workers.entries(), entry("w9", { sessionId: "sess-9" })], namespace: "workers" }]);
+		await settleHandovers(prs, "prs-workers", [{ entries: [...await workers.entries(), entry("w9", { sessionId: "sess-9" })], namespace: "workers" }], new Set(["sess-1"]));
 		const [taken, archived] = await prs.entries();
 		expect(taken!.workspace).toMatchObject({ mode: "inherited", clone: { namespace: "workers", slot: "w1" } });
 		expect(archived!.workspace).toEqual({ mode: "shared", cwd: "/clones/w9" });
@@ -95,7 +97,7 @@ describe("a handover between two rosters", () => {
 
 	test("a record working in a checkout no other record owns, or one another session owns, stays as it is", async () => {
 		const prs = await rosterOf([babysitterOf()]);
-		await settleHandovers(prs, "prs-workers", [{ entries: [entry("w1", { sessionId: "sess-other" })], namespace: "workers" }]);
+		await settleHandovers(prs, "prs-workers", [{ entries: [entry("w1", { sessionId: "sess-other" })], namespace: "workers" }], new Set(["sess-1"]));
 		expect((await prs.entries())[0]!.workspace).toEqual({ mode: "shared", cwd: "/clones/w1" });
 	});
 });
@@ -112,9 +114,9 @@ describe("a session moved in from the peer station", () => {
 			origin: { kind: "station", stationId: "prs", goal: "Fix PR #7" }, workspace: { mode: "shared", cwd: "/clones/p1" },
 		});
 		expect((await workers.entries()).map((each) => each.slot)).toEqual(["w2", "p1"]);
-		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }]);
+		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }], new Set(["sess-fix"]));
 		expect((await workers.entries())[1]!.workspace).toEqual({ mode: "inherited", cwd: "/clones/p1", repository: "example-org/tend", branch: "fix-7", clone: { namespace: "prs-workers", slot: "p1" } });
-		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }]);
+		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }], new Set());
 		expect(await prs.entries()).toEqual([]);
 	});
 
@@ -127,5 +129,45 @@ describe("a session moved in from the peer station", () => {
 		expect(await registerArrival(workers, peers, "sess-chat")).toBeNull();
 		expect(await registerArrival(workers, peers, "sess-unknown")).toBeNull();
 		expect((await workers.entries()).map((each) => each.slot)).toEqual(["p1"]);
+	});
+});
+
+describe("a session that goes back to the station it left", () => {
+	const HELD = new Set(["sess-1"]);
+	const NONE = new Set<string>();
+	const fixerOf = () => entry("w1", { sessionId: "sess-1", origin: { kind: "station", stationId: "prs", goal: "Fix PR #7" }, goal: "Fix PR #7", workspace: { mode: "isolated", cwd: "/clones/w1", repository: "example-org/tend", branch: "main" } });
+	const reportable = (record: RosterEntry) => workerCapabilityProfile({ ...record, sessionId: "sess-1" }, "prs", "workers").flatMap((grant) => grant.operations).includes("actions.prs.report");
+
+	test("PRs to Workers and back: the station holding the session keeps its record, and the station it left then drops its own", async () => {
+		const prs = await rosterOf([fixerOf()]);
+		const workers = await rosterOf([]);
+		await registerArrival(workers, [{ entries: await prs.entries(), namespace: "prs-workers" }], "sess-1");
+		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }], HELD);
+		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }], NONE);
+		expect(await prs.entries()).toEqual([]);
+
+		await registerBabysitter(prs, { sessionId: "sess-1", slot: "w1", checkout: "/clones/w1", clones: [{ ...CLONE, namespace: "prs-workers" }], pr: 7, source: "workers" });
+		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }], HELD);
+		const [kept] = await prs.entries();
+		expect(kept?.sessionId).toBe("sess-1");
+		expect(reportable(kept!)).toBe(true);
+		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }], NONE);
+		expect(await workers.entries()).toEqual([]);
+		expect((await prs.entries()).map((each) => each.sessionId)).toEqual(["sess-1"]);
+	});
+
+	test("Workers to PRs and back: the same holds with the stations swapped", async () => {
+		const workers = await rosterOf([entry("w1", { sessionId: "sess-1" })]);
+		const prs = await rosterOf([]);
+		await registerBabysitter(prs, { sessionId: "sess-1", slot: "w1", checkout: "/clones/w1", clones: [CLONE], pr: 7, source: "workers" });
+		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }], NONE);
+		expect(await workers.entries()).toEqual([]);
+
+		await registerArrival(workers, [{ entries: await prs.entries(), namespace: "prs-workers" }], "sess-1");
+		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }], HELD);
+		expect((await workers.entries()).map((each) => each.sessionId)).toEqual(["sess-1"]);
+		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }], NONE);
+		expect(await prs.entries()).toEqual([]);
+		expect((await workers.entries()).map((each) => each.sessionId)).toEqual(["sess-1"]);
 	});
 });

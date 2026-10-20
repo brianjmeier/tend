@@ -370,3 +370,21 @@ describe("PRs takes the handed-over session in (ADR 2026-10-01, one owner per cl
 		]);
 	});
 });
+
+describe("PRs gives a babysitter back the record it lost", () => {
+	test("a held session with a standing watch is listed for repair, and registering it again brings its record back once", async () => {
+		const w = world();
+		await w.ask("workers", 42, "s-fix");
+		await w.workersTick([idle("s-fix")]);
+		await w.workersTick([]);
+		await w.prsTick([idle("s-fix")]);
+		const roster = createWorkerRoster({ root: mkdtempSync(join(tmpdir(), "tend-babysitter-")), catalog: repositoriesOf(["example-org/tend"]) });
+		const standing = w.during("prs", async (babysitting, pass) => babysitting.standing(pass, [idle("s-fix")]));
+		const [item] = await standing;
+		expect(item).toMatchObject({ pr: 42, sessionId: "s-fix" });
+		await registerBabysitter(roster, item!);
+		await registerBabysitter(roster, item!);
+		expect((await roster.entries()).map((entry) => entry.sessionId)).toEqual(["s-fix"]);
+		expect(await w.during("prs", async (babysitting, pass) => babysitting.standing(pass, [idle("s-other")]))).toEqual([]);
+	});
+});

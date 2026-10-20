@@ -77,10 +77,10 @@ const isHandedOver = (entry: RosterEntry, ownNamespace: string, peers: readonly 
 	clonesOwnedBy(entry, ownNamespace).some((owned) => peers.some((peer) => peer.entries.some((candidate) =>
 		candidate.sessionId === entry.sessionId && candidate.workspace?.mode === "inherited" && clonesOwnedBy(candidate, peer.namespace).some((taken) => isSameClone(taken, owned)))));
 
-export const settleHandovers = (roster: WorkerRoster, ownNamespace: string, peers: readonly HandoverPeer[]): Promise<void> =>
+export const settleHandovers = (roster: WorkerRoster, ownNamespace: string, peers: readonly HandoverPeer[], held: ReadonlySet<string>): Promise<void> =>
 	roster.mutate((entries) => {
 		const settled = entries
-			.filter((entry) => !isHandedOver(entry, ownNamespace, peers))
+			.filter((entry) => (entry.sessionId !== undefined && held.has(entry.sessionId)) || !isHandedOver(entry, ownNamespace, peers))
 			.map((entry) => cloneToTake(entry, peers).reduce(takingOver, entry));
 		const changed = settled.length !== entries.length || settled.some((entry, index) => entry !== entries[index]);
 		return { entries: changed ? settled : entries, result: undefined };

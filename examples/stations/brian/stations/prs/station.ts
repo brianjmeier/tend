@@ -245,6 +245,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					},
 					legacy: legacyQueue(stationId, legacyRequestsRoot(environment)),
 				});
+				for (const item of babysitting.standing({ tend, ctx }, ctx.sessions)) await quietly(registerBabysitter(roster, item));
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests"));
 				await quietly(lead.tick(tend, ctx.sessions));
 				await lead.passWatches(tend, ctx.sessions);
