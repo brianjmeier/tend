@@ -40,6 +40,7 @@ Brian prioritized the [UI and information architecture audit](ui-audit-2026-10-0
 | [UIA-03 — Discuss the remaining proposals through concrete prototypes](ui-audit-2026-10-04/issues/03-prototype-remaining-proposals.md) | prototype | in-progress |
 | [SSC-01 — Preserve settings values after prepared source replacement](station-settings-cache/issues/01-preserve-values-after-source-replacement.md) | bug | needs-triage |
 | [MR-01 — An agent mails only a session it shares a ref with](mail-reach/issues/01-send-reach-by-shared-ref.md) | task | needs-triage |
+| [CA-01 — Claude Code: account fallbacks and sign-in again when auth expires](claude-accounts/issues/01-account-fallbacks-and-relogin.md) | task | ready-for-agent |
 
 ## Tendy — eleven scoped projects
 
