@@ -44,9 +44,9 @@ const daemon = (entries: RosterEntry[]) => {
   }
   const tend = {
     sessions: {
-      messages: async ({ id, afterRevision }: { id: string; afterRevision?: number }) => {
+      messages: async ({ id, afterRevision, limit }: { id: string; afterRevision?: number; limit?: number }) => {
         if (id === unreadable) throw new Error("The mailbox cannot be read.")
-        const box = (mailboxes.get(id) ?? []).filter((message) => message.revision > (afterRevision ?? 0))
+        const box = (mailboxes.get(id) ?? []).filter((message) => message.revision > (afterRevision ?? 0)).slice(0, limit)
         return { messages: box, nextRevision: box.length }
       },
       transcript: async ({ id }: { id: string }) => {
@@ -387,6 +387,19 @@ test("an asker's mailbox that cannot be read leaves the reply carried", async ()
   await d.pass()
   d.mail("sess-asker", { kind: "agent", sessionId: "sess-worker" }, "Only the migration.")
   d.unreadable("sess-asker")
+  rested(d, [{ from: "swift-heron", revision: ask }])
+  await d.pass()
+  await d.pass()
+  expect(d.toward("sess-asker")).toHaveLength(1)
+})
+
+test("an asker mailbox longer than one scan reads carries the reply, even when the Worker mailed it in the unread gap", async () => {
+  const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-asker", "idle", 1)
+  d.session("sess-worker", "running", 4)
+  for (let each = 0; each < 1100; each += 1) d.mail("sess-asker", { kind: "agent", sessionId: each === 1050 ? "sess-worker" : "sess-other" }, `Note ${each}`)
+  const ask = d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "What is left?")
+  await d.pass()
   rested(d, [{ from: "swift-heron", revision: ask }])
   await d.pass()
   await d.pass()

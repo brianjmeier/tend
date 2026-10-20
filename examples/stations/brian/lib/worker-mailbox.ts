@@ -15,9 +15,10 @@ export const mailboxAfter = async (
 	tend: WorkerTend,
 	sessionId: string,
 	afterRevision: number,
-): Promise<{ messages: Mail[]; revision: number }> => {
+): Promise<{ messages: Mail[]; revision: number; isComplete: boolean }> => {
 	const messages: Mail[] = [];
 	let revision = afterRevision;
+	let isComplete = false;
 	for (let page = 0; page < MAX_MAIL_PAGES; page += 1) {
 		const answer = await tend.sessions.messages({ id: sessionId, afterRevision: revision, limit: MAIL_PAGE });
 		const read = answer.messages.filter((message) => message.revision > afterRevision);
@@ -25,9 +26,12 @@ export const mailboxAfter = async (
 		messages.push(...read);
 		const moved = highest > revision;
 		revision = highest;
-		if (answer.messages.length < MAIL_PAGE || !moved) break;
+		if (answer.messages.length < MAIL_PAGE || !moved) {
+			isComplete = true;
+			break;
+		}
 	}
-	return { messages, revision };
+	return { messages, revision, isComplete };
 };
 
 export const mailSummary = async (tend: WorkerTend, sessionId: string): Promise<MailSummary> => {

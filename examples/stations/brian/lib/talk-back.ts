@@ -109,7 +109,8 @@ const bodyOf = (carry: Carry): string => {
 export const createTalkBack = ({ roster, noun }: { roster: WorkerRoster; noun: Noun }) => {
 	const mailRevisionOf = async (tend: WorkerTend, sessionId: string): Promise<number | null> => {
 		try {
-			return (await mailboxAfter(tend, sessionId, 0)).revision;
+			const mailbox = await mailboxAfter(tend, sessionId, 0);
+			return mailbox.isComplete ? mailbox.revision : null;
 		} catch {
 			return null;
 		}
