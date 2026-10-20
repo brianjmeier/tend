@@ -126,7 +126,7 @@ export const createRevising = (persist: Persist) => {
 			const open = waiting.filter((entry) => entry.isPending).map((entry) => entry.request);
 			for (const word of unmovedAsked(pass.ctx.requests)) {
 				const target = isRecord(word.input) && isWord(word.input.request) ? word.input.request : null;
-				if (target !== null && all[target] !== undefined) all[target]!.unmoved = true;
+				if (target !== null) all[target] = { ...(all[target] ?? { passes: 0, leaded: false, leadedAt: 0, foundAt: null, sawRunning: false }), unmoved: true };
 				await settleOnce(pass.tend.requests, word.id, { result: { noted: target !== null } });
 			}
 			for (const request of open) {
