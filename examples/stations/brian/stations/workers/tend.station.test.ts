@@ -16,7 +16,7 @@ import { createWorkersStation, MESSAGE_GONE, type WorkerRegion, type WorkerSeams
 import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { WorkerCard } from "./controller"
 import { LEAD_PASSES_AT_MOST } from "./lib/revise-requests"
-import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
+import { createWorkerRoster, defaultRosterRoot, MAX_ARCHIVED_RECORDS, type RosterEntry } from "./lib/worker-roster"
 import { BACKGROUND_DONE_REFUSAL } from "./lib/worker-retirement"
 import { createWorkersProfile, createWorkflowExecution, type WorkflowProfile } from "./lib/workflow-profile"
 import { shippedZellijAuthoring } from "./lib/workflow-machine-authoring"
@@ -1352,13 +1352,13 @@ test("the draw carries the Workers on the page, so it stays the same size howeve
   const before = await drawnAfter(0)
   const later = await drawnAfter(800)
   expect(page(later)).toEqual(page(before))
-  expect(later.summary.archived).toBe(800)
+  expect(later.summary.archived).toBe(MAX_ARCHIVED_RECORDS)
   expect(later.groups.length).toBeGreaterThan(0)
   expect(JSON.stringify(later.groups)).not.toContain("\"goal\"")
   expect(Buffer.byteLength(JSON.stringify(later))).toBeLessThan(Buffer.byteLength(JSON.stringify(before)) + 1024)
 
-  const one = await f.invoke("inspect", { workerId: "gone7" }) as { workers: { workerId: string; goal: string; state: string }[] }
-  expect(one.workers).toEqual([expect.objectContaining({ workerId: "gone7", goal: brief(7), state: "archived" })])
+  const one = await f.invoke("inspect", { workerId: "gone799" }) as { workers: { workerId: string; goal: string; state: string }[] }
+  expect(one.workers).toEqual([expect.objectContaining({ workerId: "gone799", goal: brief(799), state: "archived" })])
 })
 
 test("inspect with {} or a root answers the roster or that tree in brief — a line per Worker not archived and a count of the archived — far under what an agent's tool carries", async () => {
@@ -1402,7 +1402,7 @@ test("inspect with {} or a root answers the roster or that tree in brief — a l
     ungrouped: string[]
   }
   expect(Buffer.byteLength(JSON.stringify(answer))).toBeLessThan(16 * 1024)
-  expect(answer.archived).toBe(358)
+  expect(answer.archived).toBe(MAX_ARCHIVED_RECORDS)
   expect(answer.detail).toBe("Inspect one Worker by workerId for its goal, workspace, result and mail; archived Workers answer the same way.")
   expect(answer.workers.map(({ workerId }) => workerId).sort()).toEqual(["frn", "iso", "kid", "shr", ...lanes.map((_, n) => `lane${n}`)].sort())
   expect(answer.workers.find(({ workerId }) => workerId === "iso")).toEqual({
@@ -1420,15 +1420,15 @@ test("inspect with {} or a root answers the roster or that tree in brief — a l
     { workerId: "iso", sessionId: f.isolated.id, title: "Fix the thing", state: "running", supervisor: null, lastChangedAt: "2026-09-09T00:00:00.000Z" },
     { workerId: "kid", sessionId: kid.id, title: "Review the fix", state: "running", supervisor: f.isolated.id, lastChangedAt: "2026-09-22T00:00:00.000Z" },
   ])
-  expect(tree.archived).toBe(358)
+  expect(tree.archived).toBe(MAX_ARCHIVED_RECORDS)
   expect(tree.detail).toBe(answer.detail)
   expect(JSON.stringify(tree)).not.toContain("end to end")
   const lane = await f.invoke("inspect", { root: "lane3" }) as typeof answer
   expect(lane.workers).toEqual(answer.workers.filter(({ workerId }) => workerId === "lane3"))
   expect(lane.archived).toBe(0)
 
-  const one = await f.invoke("inspect", { workerId: "gone7" }) as { workers: { workerId: string; goal: string; state: string; result: unknown }[] }
-  expect(one.workers).toEqual([expect.objectContaining({ workerId: "gone7", goal: brief(7), state: "archived", result: expect.objectContaining({ summary: report }) })])
+  const one = await f.invoke("inspect", { workerId: "gone357" }) as { workers: { workerId: string; goal: string; state: string; result: unknown }[] }
+  expect(one.workers).toEqual([expect.objectContaining({ workerId: "gone357", goal: brief(357), state: "archived", result: expect.objectContaining({ summary: report }) })])
   const self = await f.invoke("inspect", { self: true }, agentCaller(f.isolated.id)) as { workers: { slot: string; goal: string; mail: unknown }[] }
   expect(self.workers).toEqual([expect.objectContaining({ slot: "iso", goal: "iso", mail: expect.anything() })])
 })

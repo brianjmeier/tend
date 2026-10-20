@@ -95,6 +95,12 @@ export const inside = (root: string, candidate: string, errorMessage: string): s
 	return resolved;
 };
 
+export class PrivateFileTooLarge extends Error {
+	constructor(path: string, size: number, maxBytes: number) {
+		super(`${path} is ${size} bytes; the limit is ${maxBytes} bytes.`);
+	}
+}
+
 export const readPrivateJson = async (
 	path: string,
 	{ maxBytes, stateError, shapeError }: { maxBytes: number; stateError: string; shapeError: string },
@@ -109,9 +115,8 @@ export const readPrivateJson = async (
 	}
 	try {
 		const info = await handle.stat();
-		if (!privateReadableFile(info, maxBytes)) {
-			throw new Error(stateError);
-		}
+		if (!privateReadableFile(info, Number.MAX_SAFE_INTEGER)) throw new Error(stateError);
+		if (info.size > maxBytes) throw new PrivateFileTooLarge(path, info.size, maxBytes);
 		return JSON.parse(await handle.readFile("utf8")) as unknown;
 	} catch (error) {
 		if (error instanceof SyntaxError) throw new Error(shapeError);

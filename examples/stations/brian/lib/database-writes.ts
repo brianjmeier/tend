@@ -6,7 +6,7 @@ import type { DatabaseAdapter } from "./database-adapters";
 import { planDatabaseConfig, restoreDatabaseConfig, writeDatabaseConfig, type CloneBaseline } from "./database-config";
 import { isRecord } from "./decode";
 import { storedConnectOf, type Configured, type DatabaseConnect, type LeaseMode } from "./pantry-protocol";
-import { listShapeOf } from "./private-list";
+import { keepAll, listShapeOf } from "./private-list";
 import { createPrivateList, defaultRosterRoot } from "./worker-roster";
 import type { WorkflowProfile } from "./workflow-profile";
 
@@ -92,6 +92,7 @@ export const createDatabaseWrites = ({ root }: { root: string }): DatabaseWrites
 		key: "clones",
 		decode: listShapeOf("clones", cloneRecord, (record) => record.clone, SHAPE_ERROR),
 		item: cloneRecord,
+		shrink: keepAll,
 		stateError: STATE_ERROR,
 		shapeError: SHAPE_ERROR,
 	});

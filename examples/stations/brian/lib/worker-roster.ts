@@ -1,4 +1,4 @@
-import { listShapeOf, privateListOf, type PrivateList } from "./private-list";
+import { keepAll, listShapeOf, privateListOf, type PrivateList } from "./private-list";
 import { stateRoot } from "./private-state";
 import type { ManagedRepositories } from "./managed-repositories";
 import type { CleanupIntent, RosterEntry } from "./roster-entry";
@@ -21,6 +21,7 @@ export interface CleanupQueue {
 const STATE_ERROR = "The Workers roster is not private owned state.";
 const ROSTER_FILE = "roster.json";
 const CLEANUP_FILE = "cleanup.json";
+export const MAX_ARCHIVED_RECORDS = 200;
 
 export { slotFromDisplayName, workerIdentity } from "./worker-identity";
 export { isRetired } from "./roster-entry";
@@ -59,9 +60,18 @@ export const createPrivateList = <T>({
 	key: string;
 	decode: (value: unknown) => T[];
 	item: (value: unknown) => T;
+	shrink: (items: T[]) => Promise<T[]>;
 	stateError?: string;
 	shapeError?: string;
 }): PrivateList<T> => privateListOf({ ...list, stateError, shapeError });
+
+const withoutOldArchived = (entries: RosterEntry[], awaitingCleanup: ReadonlySet<string>): RosterEntry[] => {
+	const isKept = (entry: RosterEntry): boolean =>
+		entry.archived !== true || entry.cloneRetention !== undefined || awaitingCleanup.has(entry.slot);
+	const archived = entries.filter((entry) => !isKept(entry));
+	const dropped = new Set(archived.slice(0, Math.max(0, archived.length - MAX_ARCHIVED_RECORDS)).map((entry) => entry.slot));
+	return entries.filter((entry) => !dropped.has(entry.slot));
+};
 
 export const createRosterFile = ({
 	root,
@@ -72,12 +82,14 @@ export const createRosterFile = ({
 	name: string;
 	catalog: ManagedRepositories;
 }): WorkerRoster => {
+	const cleanup = createCleanupQueue({ root });
 	const list = createPrivateList({
 		root,
 		name,
 		key: "entries",
 		decode: exactRoster(catalog),
 		item: (value) => exactEntry(value, catalog),
+		shrink: async (entries) => withoutOldArchived(entries, new Set((await cleanup.intents()).map((intent) => intent.slot))),
 	});
 	const mutate: WorkerRoster["mutate"] = (change) =>
 		list.mutate((entries) => {
@@ -105,6 +117,7 @@ export const createCleanupQueue = ({ root }: { root: string }): CleanupQueue => 
 		key: "intents",
 		decode: exactCleanup,
 		item: exactIntent,
+		shrink: keepAll,
 	});
 	return {
 		intents: list.read,

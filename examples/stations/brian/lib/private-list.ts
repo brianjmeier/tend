@@ -2,9 +2,10 @@ import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { exactKeys, isRecord } from "./decode";
-import { ensurePrivateDirectory, readPrivateJson, writePrivateJson } from "./private-state";
+import { ensurePrivateDirectory, PrivateFileTooLarge, readPrivateJson, writePrivateJson } from "./private-state";
 
 const MAX_LIST_BYTES = 4 * 1_024 * 1_024;
+const RECOVERY_LIST_BYTES = 16 * 1_024 * 1_024;
 
 export const listShapeOf =
 	<T>(key: string, item: (value: unknown) => T, identity: (value: T) => string, shapeError: string) =>
@@ -19,6 +20,8 @@ export const listShapeOf =
 		if (new Set(items.map(identity)).size !== items.length) return refuse();
 		return items;
 	};
+
+export const keepAll = async <T>(items: T[]): Promise<T[]> => items;
 
 export type PrivateList<T> = {
 	read(): Promise<T[]>;
@@ -40,6 +43,7 @@ export const privateListOf = <T>({
 	key,
 	decode,
 	item,
+	shrink,
 	stateError,
 	shapeError,
 }: {
@@ -48,6 +52,7 @@ export const privateListOf = <T>({
 	key: string;
 	decode: (value: unknown) => T[];
 	item: (value: unknown) => T;
+	shrink: (items: T[]) => Promise<T[]>;
 	stateError: string;
 	shapeError: string;
 }): PrivateList<T> => {
@@ -63,11 +68,25 @@ export const privateListOf = <T>({
 		return next;
 	};
 
+	const readBounded = async (directory: string, path: string): Promise<unknown> => {
+		try {
+			return await readPrivateJson(path, { maxBytes: MAX_LIST_BYTES, stateError, shapeError });
+		} catch (error) {
+			if (!(error instanceof PrivateFileTooLarge)) throw error;
+			const oversized = decode(await readPrivateJson(path, { maxBytes: RECOVERY_LIST_BYTES, stateError, shapeError }));
+			const shrunk = (await shrink(oversized)).map(item);
+			const published = { version: 1, [key]: shrunk };
+			if (Buffer.byteLength(JSON.stringify(published)) > MAX_LIST_BYTES) throw error;
+			await writePrivateJson(directory, name, published);
+			return published;
+		}
+	};
+
 	const readList = async (directory: string): Promise<T[]> => {
 		const path = join(directory, name);
 		const fingerprint = await fingerprintOf(path);
 		if (decoded !== undefined && decoded.fingerprint === fingerprint) return [...decoded.items];
-		const parsed = await readPrivateJson(path, { maxBytes: MAX_LIST_BYTES, stateError, shapeError });
+		const parsed = await readBounded(directory, path);
 		const items = parsed === undefined ? [] : decode(parsed);
 		decoded = fingerprint === undefined ? undefined : { fingerprint, items };
 		return [...items];
@@ -81,7 +100,7 @@ export const privateListOf = <T>({
 				const directory = await ensurePrivateDirectory(root, stateError);
 				const current = await readList(directory);
 				const { items, result } = change(current);
-				const published = items.map(item);
+				const published = (await shrink(items)).map(item);
 				if (JSON.stringify(published) !== JSON.stringify(current)) {
 					decoded = undefined;
 					await writePrivateJson(directory, name, { version: 1, [key]: published });
