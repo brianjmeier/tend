@@ -240,7 +240,9 @@ still different questions asked at different moments.
 - **Talk-back** (`talk-back`) — when a Worker an agent mailed next rests, or is
   archived, its reply goes back to that agent, once per relay, across restarts
   (`lib/talk-back.ts`). Never answers the person or a station, and a
-  talk-back never asks for another. Not the supervisor's rest notice, which
+  talk-back never asks for another. Stays quiet for an asker the Worker
+  already mailed after the ask: that mail is the answer, heard once. Not
+  the supervisor's rest notice, which
   goes to the session that delegated a background Worker. A station's lead
   hears it too from another lead it mailed (`lib/lead.ts` `passTalkBack`);
   every lead, a station's or a project's, wears the `leads` ref, which

@@ -5,6 +5,7 @@ import type { RosterEntry } from "./roster-entry"
 import { createTalkBack, mayHearReply, TALK_BACK_TAG } from "./talk-back"
 import type { MailAuthor, WorkerSession, WorkerTend } from "./worker-tend"
 
+const LATER = "2026-10-15T12:00:05.000Z"
 const CLOCK = new Date(testClock({ startsAt: Date.parse("2026-10-15T12:00:00.000Z") }).at(0)).toISOString()
 
 const workerEntry = (slot: string, sessionId: string, over: Partial<RosterEntry> = {}): RosterEntry => ({
@@ -33,10 +34,10 @@ const daemon = (entries: RosterEntry[]) => {
   let crash: "before" | "after" | null = null
   let dead = false
   const alive = (): void => { if (dead) throw new Error("The station is gone.") }
-  const mail = (to: string, from: MailAuthor, body: string, tags: readonly string[] = []) => {
+  const mail = (to: string, from: MailAuthor, body: string, tags: readonly string[] = [], at: string = CLOCK) => {
     const box = mailboxes.get(to) ?? []
     const revision = box.length + 1
-    box.push({ id: `${to}-${revision}`, revision, from, body, createdAt: CLOCK, ...(tags.length === 0 ? {} : { meta: { tags } }) })
+    box.push({ id: `${to}-${revision}`, revision, from, body, createdAt: at, ...(tags.length === 0 ? {} : { meta: { tags } }) })
     mailboxes.set(to, box)
     inputs.set(to, (inputs.get(to) ?? 0) + 1)
     return revision
@@ -299,4 +300,66 @@ for (const at of ["before", "after"] as const) test(`a crash ${at} the claimed t
   await d.pass()
   expect(d.toward("sess-asker")).toHaveLength(1)
   expect(d.toward("sess-asker")[0]!.body).toContain("Green.")
+})
+
+const rested = (d: ReturnType<typeof daemon>, asks: { from: string; revision: number }[]) => {
+  d.session("sess-worker", "idle", 9)
+  d.shows("sess-worker", 9, [...asks.map((ask) => deliveryOf(ask.from, ask.revision, "What is left?")), { role: "agent", text: "Only the migration." }])
+}
+
+test("a Worker that mailed the asker after the ask and then rested causes no talk-back mail", async () => {
+  const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-asker", "idle", 1)
+  d.session("sess-worker", "running", 4)
+  const ask = d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "What is left?")
+  await d.pass()
+  d.mail("sess-asker", { kind: "agent", sessionId: "sess-worker" }, "Only the migration.", [], LATER)
+  rested(d, [{ from: "swift-heron", revision: ask }])
+  await d.pass()
+  await d.pass()
+  expect(d.toward("sess-asker")).toEqual([])
+  expect(d.read()[0]!.owed).toBeUndefined()
+  expect(d.read()[0]!.answering).toBeUndefined()
+})
+
+test("a Worker that did not mail the asker still has its last message carried", async () => {
+  const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-asker", "idle", 1)
+  d.session("sess-worker", "running", 4)
+  const ask = d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "What is left?")
+  await d.pass()
+  d.mail("sess-asker", { kind: "agent", sessionId: "sess-other" }, "Unrelated.", [], LATER)
+  rested(d, [{ from: "swift-heron", revision: ask }])
+  await d.pass()
+  await d.pass()
+  expect(d.toward("sess-asker")).toHaveLength(1)
+})
+
+test("mail the Worker sent the asker before the ask does not silence the reply", async () => {
+  const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-asker", "idle", 1)
+  d.session("sess-worker", "running", 4)
+  d.mail("sess-asker", { kind: "agent", sessionId: "sess-worker" }, "Earlier news.")
+  const ask = d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "What is left?", [], LATER)
+  await d.pass()
+  rested(d, [{ from: "swift-heron", revision: ask }])
+  await d.pass()
+  await d.pass()
+  expect(d.toward("sess-asker")).toHaveLength(1)
+})
+
+test("two askers are judged separately: the one the Worker mailed hears nothing more, the other hears its last message", async () => {
+  const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-a", "idle", 1)
+  d.session("sess-b", "idle", 1)
+  d.session("sess-worker", "running", 4)
+  const fromA = d.mail("sess-worker", { kind: "agent", sessionId: "sess-a" }, "What is left?")
+  const fromB = d.mail("sess-worker", { kind: "agent", sessionId: "sess-b" }, "What is left?")
+  await d.pass()
+  d.mail("sess-a", { kind: "agent", sessionId: "sess-worker" }, "Only the migration.", [], LATER)
+  rested(d, [{ from: "a", revision: fromA }, { from: "b", revision: fromB }])
+  await d.pass()
+  await d.pass()
+  expect(d.toward("sess-a")).toEqual([])
+  expect(d.toward("sess-b")).toHaveLength(1)
 })
