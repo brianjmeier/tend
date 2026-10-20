@@ -378,6 +378,21 @@ test("a source that keeps growing is read only a little past the budget, then re
   expect(yielded).toBeLessThan(200)
 })
 
+test("a source with no newline at all is cut off past the budget and reads as empty", async () => {
+  const stateDir = store()
+  let yielded = 0
+  const endless = (): Readable => Readable.from((async function* () {
+    for (;;) {
+      yielded += 1
+      yield Buffer.from("x".repeat(1024))
+    }
+  })())
+  const ops = opsOf({ openNoFollow: async () => handleOf({ stream: endless }) })
+  const rows = await readRestingTranscript({ stateDir }, transportWith(sessionFile, indexSelect), { ops, maxBytes: 16 })
+  expect(rows).toEqual([])
+  expect(yielded).toBeLessThan(200)
+})
+
 test("a file that grew past its stat is still windowed to the byte budget", async () => {
   const stateDir = store()
   const ops = opsOf({
