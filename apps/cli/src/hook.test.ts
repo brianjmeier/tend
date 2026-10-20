@@ -81,9 +81,10 @@ describe("tend hook claude-code", () => {
 
   test("a checker slower than an ordinary read still answers the call: nothing short of the hook's patience cuts it off", async () => {
     const verdict = Promise.withResolvers<Response>()
-    const { io, out, asked, sooner } = world({ answer: () => verdict.promise })
+    const { io, out, asked, timers, sooner } = world({ answer: () => verdict.promise })
     const running = runTendHook(["claude-code"], io)
     while (asked.length === 0) await new Promise((resolve) => setImmediate(resolve))
+    expect(timers).toHaveLength(2)
     for (const due of sooner) due()
     verdict.resolve(Response.json({ verdict: "allowed", reason: "Matched git *", text: "" }))
     expect(await running).toBe(0)
@@ -94,7 +95,7 @@ describe("tend hook claude-code", () => {
     const { io, err, timers } = world({ answer: () => new Promise(() => {}) })
     const running = runTendHook(["claude-code"], io)
     while (timers.length === 0) await new Promise((resolve) => setImmediate(resolve))
-    timers[0]!()
+    for (const due of timers) due()
     expect(await running).toBe(2)
     expect(err.join("")).toContain("did not answer within 140 seconds")
   })
