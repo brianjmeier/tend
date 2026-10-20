@@ -177,12 +177,21 @@ test("a page that times out is read again at half the size and every PR arrives"
   expect(sizesOf(tend)).toEqual([25, 25])
 })
 
-test("after three timeouts on one page the rest of the read stays at the size that worked", async () => {
+test("a page that keeps timing out shrinks until it reads, and the rest of the read stays at that size", async () => {
   const tend = await tendOf({ prs: crowd(10) })
   tend.githubFailsOuterReads("HTTP 502: Bad Gateway", TIMEOUT, "Unexpected end of JSON input")
   tend.githubQueries.length = 0
   await tend.refresh()
   expect(sizesOf(tend)).toEqual([25, 12, 6, 3, 3, 3, 3])
+  expect(tend.seen()).toHaveLength(10)
+})
+
+test("GitHub's own query timeout and gh's client timeout both shrink the page", async () => {
+  const tend = await tendOf({ prs: crowd(10) })
+  tend.githubFailsOuterReads("gh exited with status 1. Something went wrong while executing your query. This may be the result of a timeout, or it could be a GitHub bug.", "gh api graphql timed out after 45000ms (3 attempts)")
+  tend.githubQueries.length = 0
+  await tend.refresh()
+  expect(sizesOf(tend)).toEqual([25, 12, 6, 6])
   expect(tend.seen()).toHaveLength(10)
 })
 
