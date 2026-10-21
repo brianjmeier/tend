@@ -111,18 +111,20 @@ const ledgerOf = (subject: Subject): Ledger => {
 const drawnOf = (given: WorldTicket, subject: Subject, world: World): DrawnRow => {
   const remembered = given.remembered ?? {}
   const row = drawnRowOf(subject, world.me ?? ME, nowOf(world), ledgerOf(subject))
+  return { ...row, wait: remembered.wait ?? null }
+}
+
+const askedOf = (given: WorldTicket): Pick<Subject, "asked"> | Record<string, never> => {
+  const remembered = given.remembered ?? {}
   const ask = remembered.ask
-  return {
-    ...row,
-    ask: ask === undefined ? null : { id: ask.id ?? `ask-${given.id}`, from: ask.from ?? remembered.sessions?.start?.id ?? remembered.sessions?.spec?.id ?? "sess-asker", question: ask.question, kind: ask.kind ?? "text", options: ask.options ?? [] },
-    wait: remembered.wait ?? null,
-  }
+  if (ask === undefined) return {}
+  return { asked: { session: remembered.sessions?.spec?.id ?? remembered.sessions?.start?.id ?? "sess-asker", questions: [{ text: ask.question, options: (ask.options ?? []).map((label) => ({ label, consequence: "" })) }] } }
 }
 
 export const rowsOf = (world: World): DrawnRow[] =>
   world.tickets.map((given) => {
     const ticket = ticketOf(given, world)
-    return drawnOf(given, { ticket, memory: memoryOf(given, ticket, world), ...(given.remembered?.buildsOnceSpecced === true ? { buildsOnceSpecced: true as const } : {}) }, world)
+    return drawnOf(given, { ticket, memory: memoryOf(given, ticket, world), ...askedOf(given), ...(given.remembered?.buildsOnceSpecced === true ? { buildsOnceSpecced: true as const } : {}) }, world)
   })
 
 const DEFAULT_CLAUSES: readonly FilterClause[] = [{ assignee: "me", status: NOT_DONE }, { cycle: "current", status: NOT_DONE }]

@@ -5,10 +5,10 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ActionProps, Tend } from "tend"
+import type { ActionProps, SessionAsk, Tend } from "tend"
 
-import { answerFrom, askOnTicket, questionComment, ticketAdapter, ticketAnswers, waitOnTicket, withAsks } from "./asks"
-import { askActions, settleAndDeliver } from "./lib/asks-actions"
+import { answerFrom, questionComment, ticketAdapter, ticketAnswers, waitOnTicket, withAsks } from "./asks"
+import { ASK_THE_PERSON, askActions, settleAndDeliver } from "./lib/asks-actions"
 import type { Ask } from "./lib/asks"
 import { asksRecord } from "./lib/asks-record"
 import { emptyLedger } from "./lib/rules-engine"
@@ -43,7 +43,7 @@ const world = () => {
     return comment
   }
   const verbs = askActions<unknown, unknown>({ newId: stationIoFixture().io.newId, record, adapters: { ticket: ticketAdapter(post) }, now: clock })
-  const ctx = (sessionId: string): ActionProps => ({ machine: "local", id: "backlog", title: "Backlog", sessions: [{ id: sessionId, callsign: `called-${sessionId}`, identityRevision: 0, machine: "local", displayName: `Spec ${sessionId}`, alive: true, refs: [{ kind: "ticket", id: "THE-1" }] }], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller(sessionId), checked: null, agentChoice: { kind: "not-requested" } })
+  const ctx = (sessionId: string): ActionProps => ({ machine: "local", id: "backlog", title: "Backlog", sessions: [{ id: sessionId, callsign: `called-${sessionId}`, identityRevision: 0, asks: [], machine: "local", displayName: `Spec ${sessionId}`, alive: true, refs: [{ kind: "ticket", id: "THE-1" }] }], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller(sessionId), checked: null, agentChoice: { kind: "not-requested" } })
   const askAs = (sessionId: string, input: object) => Promise.resolve(verbs.ask.run(tend, input as never, ctx(sessionId))) as Promise<{ id: string; words: string }>
   const answerAs = (input: object) => Promise.resolve(verbs.answer.run(tend, input as never, { ...ctx("sess-spec"), caller: { kind: "user" } }))
   const read = async (tickets: Ticket[]) => {
@@ -74,7 +74,7 @@ test("the question's own comment never answers it, and neither does a comment fr
   const before: TicketComment = { id: "c0", body: "Original report.", at: "2026-09-15T09:00:00.000Z" }
   const question: TicketComment = { id: "c1", body: "Question from Spec: CSV or JSON?", at: "2026-09-15T10:01:00.000Z" }
   const reply: TicketComment = { id: "c2", body: "CSV.", at: "2026-09-15T10:02:00.000Z" }
-  const asked: Ask = { id: "ask:1", from: { kind: "session", id: "sess-spec" }, about: { kind: "ticket", id: "THE-1" }, to: { kind: "ticket", id: "THE-1", comment: "c1" }, question: "CSV or JSON?", kind: "text", options: [], askedAt: "2026-09-15T10:01:00.000Z", answer: null }
+  const asked: Ask = { id: "ask:1", from: { kind: "session", id: "sess-spec" }, about: { kind: "ticket", id: "THE-1" }, to: { kind: "ticket", id: "THE-1", comment: "c1" }, question: "CSV or JSON?", kind: "text", options: [], askedAt: "2026-09-15T10:01:00.000Z", answer: null, movedTo: null }
   expect(answerFrom(asked, [before, question])).toBeNull()
   expect(answerFrom(asked, [before, question, reply])).toEqual({ by: { kind: "ticket", id: "THE-1" }, value: "CSV.", confirmed: null })
   const untold: Ask = { ...asked, to: { kind: "ticket", id: "THE-1" } }
@@ -84,26 +84,43 @@ test("the question's own comment never answers it, and neither does a comment fr
   expect(questionComment({ question: "Split it?", kind: "confirm", options: [] }, "Spec")).toBe("Question from Spec: Split it?\n- Yes\n- No")
 })
 
-test("a builder's ask to Brian about a ticket is the ticket row's `Asks you`, refuses Start while it stands, and clears when Brian answers on the row", async () => {
+const specAsk = (over: Partial<SessionAsk> = {}): SessionAsk => ({
+  id: "ask:core-1", askedAt: "2026-09-15T10:00:00.000Z", raisedBy: { kind: "agent" }, context: "Speccing THE-1",
+  questions: [{ question: "Split the migration into two PRs?", options: [{ label: "Yes", consequence: "Two smaller reviews" }, { label: "No", consequence: "One large review" }], answer: { kind: "words" } }],
+  wait: { waits: true }, answer: null, ...over,
+})
+
+const withSpecSession = (subject: Subject, id: string): Subject =>
+  ({ ...subject, memory: { ...subject.memory, sessions: { spec: { id, handle: id, running: false, heldBy: null, checkout: "", startedAt: NOW, lastActiveAt: NOW } } } })
+
+test("a spec worker's open question on its board is the ticket row's `Asks you`, refuses Start while it stands, lists its options and what each does, opens that session, and clears when the answer lands", async () => {
   const w = world()
-  const asked = await w.askAs("sess-builder", { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" })
-  const subjects: Subject[] = [{ ticket: ticket("THE-1"), memory: { ...EMPTY_MEMORY, handled: { spec: "abc" } } }, { ticket: ticket("THE-2"), memory: EMPTY_MEMORY }]
-  const folded = withAsks(subjects, w.record.openAsks())
-  expect(askOnTicket(w.record.openAsks(), "THE-1")?.id).toBe(asked.id)
-  expect(askOnTicket(w.record.openAsks(), "THE-2")).toBeNull()
+  await expect(w.askAs("sess-spec", { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" })).rejects.toThrow(ASK_THE_PERSON)
+  const subjects: Subject[] = [withSpecSession({ ticket: ticket("THE-1"), memory: { ...EMPTY_MEMORY, handled: { spec: "abc" } } }, "sess-spec"), { ticket: ticket("THE-2"), memory: EMPTY_MEMORY }]
+  const folded = withAsks(subjects, new Map([["sess-spec", [specAsk()]]]))
   expect(waitOnTicket(w.record.openAsks(), "THE-1")).toBeNull()
   const row = rowOf(folded[0]!, "me", NOW, emptyLedger())
   expect(row.headline).toBe("Asks you · Split the migration into two PRs?")
   expect(row.press).toBe("answer")
-  expect(row.questions).toEqual([{ text: "Split the migration into two PRs?", options: [{ label: "Yes", consequence: "" }, { label: "No", consequence: "" }] }])
+  expect(row.askedOn).toBe("sess-spec")
+  expect(row.questions).toEqual([{ text: "Split the migration into two PRs?", options: [{ label: "Yes", consequence: "Two smaller reviews" }, { label: "No", consequence: "One large review" }] }])
   expect(hasNoOpenQuestion.holds(folded[0]!, "me")).toBe(false)
   expect(hasNoOpenQuestion.holds(folded[1]!, "me")).toBe(true)
-  await w.answerAs({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Yes" } })
-  expect(w.mail.map((sent) => sent.body.split("\n")[1])).toEqual(["Answer: Yes"])
-  const after = withAsks(subjects, w.record.openAsks())
+  const answered = specAsk({ answer: { at: "2026-09-15T10:05:00.000Z", by: { kind: "person" }, values: ["Yes"], delivery: { kind: "delivered", at: "2026-09-15T10:05:01.000Z" } } })
+  const after = withAsks(subjects, new Map([["sess-spec", [answered]]]))
   expect(after[0]!.memory.question).toBeNull()
+  expect(rowOf(after[0]!, "me", NOW, emptyLedger())).toMatchObject({ askedOn: null, questions: [] })
   expect(hasNoOpenQuestion.holds(after[0]!, "me")).toBe(true)
   await w.askAs("sess-spec", { to: { kind: "ticket", id: "THE-1" }, question: "Which schema?" })
   expect(waitOnTicket(w.record.openAsks(), "THE-1")?.question).toBe("Which schema?")
-  expect(withAsks(subjects, w.record.openAsks())[0]!.memory.question).toBeNull()
+  expect(withAsks(subjects, new Map())[0]!.memory.question).toBeNull()
+})
+
+test("a question on a session that is not the ticket's spec worker, or an open question already filed, is left as it was", () => {
+  const spec = withSpecSession({ ticket: ticket("THE-1"), memory: { ...EMPTY_MEMORY } }, "sess-spec")
+  expect(withAsks([spec], new Map([["sess-builder", [specAsk()]]]))[0]).toBe(spec)
+  const filed = { ...spec, memory: { ...spec.memory, question: { text: "Filed first", options: [] } } }
+  const folded = withAsks([filed], new Map([["sess-spec", [specAsk()]]]))[0]!
+  expect(folded.memory.question?.text).toBe("Filed first")
+  expect(rowOf(folded, "me", NOW, emptyLedger()).questions.map((question) => question.text)).toEqual(["Split the migration into two PRs?"])
 })

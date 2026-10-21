@@ -40,7 +40,8 @@ describe("the spec brief", () => {
     expect(brief).not.toContain("assignmentId")
     expect(brief).toContain("When a deadline lands…")
     for (const verb of ["actions.backlog.read", "actions.backlog.search", "actions.backlog.split", "actions.backlog.update", "actions.backlog.comment", "actions.backlog.ask", "actions.backlog.report"]) expect(brief).toContain(verb)
-    expect(brief).toContain('to: {kind: "you"}')
+    expect(brief).toContain("`sessions_ask` when only a person can decide")
+    expect(brief).not.toContain('to: {kind: "you"}')
     expect(brief).toContain('to: {kind: "ticket", id: "THE-1"}')
     expect(brief).toContain("#product")
     expect(brief).toContain("asks a person's permission")
@@ -51,9 +52,9 @@ describe("the spec brief", () => {
     expect(brief).not.toContain("findings")
   })
 
-  test("every ask is told to name the ticket it is about, so the row says Asks you whatever the session wears", () => {
+  test("every ask outside the board is told to name the ticket it is about, so the row waits on it whatever the session wears", () => {
     const brief = specBrief(subject({ id: "THE-1" }, "on"), SETTINGS)
-    expect(brief).toContain('`actions.backlog.ask` with `about: {kind: "ticket", id: "THE-1"}` on every ask')
+    expect(brief).toContain('`actions.backlog.ask` with `about: {kind: "ticket", id: "THE-1"}` and `to: {kind: "ticket", id: "THE-1"}`')
   })
 
   test("the brief carries the landing judgment, switch on or pressed alike, and says what landing and holding is for a spec: a comment on the ticket, or a draft for a person to post", () => {
@@ -101,9 +102,9 @@ describe("the build brief", () => {
     expect(brief).toContain("- kind `failed` with `reason`")
   })
 
-  test("its one ask names the ticket it is about, beside whom it asks", () => {
+  test("its asks: the person on its board, the reporter on the ticket named as what it is about", () => {
     const brief = buildGoal(subject({ id: "THE-4335" }, "on"), SETTINGS)
-    expect(brief).toContain('`actions.backlog.ask` with `about: {kind: "ticket", id: "THE-4335"}` and `to: {kind: "you"}`')
+    expect(brief).toContain("`sessions_ask` when only a person can decide, or `actions.backlog.ask` with `about: {kind: \"ticket\", id: \"THE-4335\"}` and `to: {kind: \"ticket\", id: \"THE-4335\"}`")
   })
 
   test("the brief carries the landing judgment, switch on or pressed alike, and says what landing and holding is for a build: the pull request opened, or the branch pushed and held until a person says Open the pull request", () => {

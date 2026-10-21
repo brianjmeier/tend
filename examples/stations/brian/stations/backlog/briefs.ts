@@ -14,10 +14,10 @@ const channelOf = (settings: Settings) => `#${settings.productChannel.replace(/^
 const aboutOf = (subject: Subject) => `about: {kind: "ticket", id: "${subject.ticket.id}"}`
 
 const asking = (settings: Settings, subject: Subject) => lines([
-  `Ask, don't assume — \`actions.backlog.ask\` with \`${aboutOf(subject)}\` on every ask, then end your turn; the answer reaches you as mail:`,
-  "- `to: {kind: \"you\"}` when only a person can decide.",
-  `- \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` to ask the reporter on the ticket; the next comment answers.`,
-  `- The product channel, ${channelOf(settings)}, for a product question: post the thread through your own Slack tool first — every post asks a person's permission on your own dialog; accept the dialog and never work around it — then record it with \`to: {kind: "slack", link}\`, the link to your message. If the Slack tool refuses or the post fails, report \`failed\` with the reason rather than skipping the thread.`,
+  "Ask, don't assume — then end your turn; the answer reaches you as mail:",
+  "- `sessions_ask` when only a person can decide: it puts your question on your board, with its options and what each would change.",
+  `- \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` to ask the reporter on the ticket; the next comment answers.`,
+  `- The product channel, ${channelOf(settings)}, for a product question: post the thread through your own Slack tool first — every post asks a person's permission on your own dialog; accept the dialog and never work around it — then record it with \`actions.backlog.ask\`, \`${aboutOf(subject)}\` and \`to: {kind: "slack", link}\`, the link to your message. If the Slack tool refuses or the post fails, report \`failed\` with the reason rather than skipping the thread.`,
 ])
 
 const SPEC_LANDING = "Landing here is the spec being commented on the ticket as you filed it: file `spec` with `land: true`. Holding is filing `spec` with `land: false`: the spec waits as a draft for a person to read and post."
@@ -27,7 +27,7 @@ const HOLDING_A_WRITE = "The same judgment holds for every write you make on the
 
 const peersOf = (subject: Subject) => subject.ticket.project !== null && `\n${projectPeerGuidance("backlog")}\n`
 
-const REVISE_ASK = "ask the person with `actions.backlog.ask`, naming the finding, the change it would force and the choices, then end your turn; the answer reaches you as mail"
+const REVISE_ASK = "ask the person with `sessions_ask`, naming the finding, the change it would force and the choices, then end your turn; the answer reaches you as mail"
 
 const revisionOf = (subject: Subject) => {
   const review = reviewOf(subject.memory)
@@ -105,7 +105,7 @@ const buildBriefOf = (subject: Subject, settings: Settings, body: string, instru
   `Build ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
   body.length > 0 && `\n${body}\n`,
   "The plan is the ticket's last spec comment: read it with `actions.backlog.read` before anything else. When the scope is not pinned, file `actions.backlog.report` with kind `unclear` and concrete `questions` — the ticket goes back to Spec with them — and end your turn; do not guess. For a small thing, ask instead:",
-  `- \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "you"}\` when only a person can decide, or \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` for the reporter; end your turn and the answer reaches you as mail.`,
+  `- \`sessions_ask\` when only a person can decide, or \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` for the reporter; end your turn and the answer reaches you as mail.`,
   `Work on branch \`${branchOf(subject, settings)}\` from the default branch; commit only this ticket's change; test and typecheck the scope you touched. Start with \`git status\`.`,
   LANDING_JUDGMENT,
   BUILD_LANDING,

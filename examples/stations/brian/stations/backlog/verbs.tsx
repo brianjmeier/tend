@@ -29,7 +29,7 @@ export const leadPressOf = (row: DrawnRow, lead: Verb | null, controls: Controls
 	if (lead !== null) return <VerbPress verb={lead} id={row.id} controls={controls} lead />;
 	if (row.press === "answer") {
 		return (
-			<Press kind="quiet" size="md" icon={PRESS_ICON.answer} className={LEAD} onClick={() => stage.open(row.id)}>
+			<Press kind="quiet" size="md" icon={PRESS_ICON.answer} className={LEAD} onClick={() => (row.askedOn === null || stage.openSession === undefined ? stage.open(row.id) : stage.openSession(row.askedOn, "replace"))}>
 				{leadWord(PRESS_LABEL.answer)}
 			</Press>
 		);

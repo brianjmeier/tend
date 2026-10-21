@@ -132,6 +132,7 @@ export const backlogIo = (world: IoWorld): Io => {
     },
     filter: () => ({ clauses: filters.selected().clauses }),
     asks: () => openAsksOf(asks),
+    sessionAsks: () => new Map(current().ctx.sessions.map((session) => [session.id, session.asks] as const)),
     conversations: () => conversationsOf(current().ctx.sessions),
     tickets: {
       get name() { return tickets().name },

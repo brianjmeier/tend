@@ -1,4 +1,5 @@
 
+import type { SessionAsk } from "tend";
 import type { ConversationAsk } from "tend/kit";
 
 import { boundedLine, isRecord, isStringArray, isTimestamp, opt } from "./decode";
@@ -39,13 +40,14 @@ export type Ask = {
 	options: readonly string[];
 	askedAt: string;
 	answer: AskAnswer | null;
+	movedTo: string | null;
 };
 
 export const QUESTION_CHARS = 2000;
 export const OPTION_CHARS = 200;
 export const OPTIONS_AT_MOST = 12;
 
-export const isOpen = (ask: Ask): boolean => ask.answer === null;
+export const isOpen = (ask: Ask): boolean => ask.answer === null && ask.movedTo === null;
 export const isAnswered = (ask: Ask): boolean => ask.answer !== null;
 export const isTo = (kind: Party["kind"]) => (ask: Ask): boolean => ask.to.kind === kind;
 export const isFromSession = (sessionId: string) => (ask: Ask): boolean => ask.from.kind === "session" && ask.from.id === sessionId;
@@ -54,11 +56,14 @@ export const isUndelivered = (ask: Ask): boolean => ask.answer !== null && ask.a
 
 export type LandingWords = { readonly again: string; readonly refused: string; readonly fresh: string };
 
-export const confirmedAsk = (asks: { find(id: string): Ask | null }, askId: string, words: LandingWords): Ask & { answer: AskAnswer } => {
-	const ask = asks.find(askId);
-	if (ask === null) throw new Error(`Ask "${askId}" is gone from the record; ${words.again} again.`);
+export const CONFIRMED_ANSWER = "Yes";
+
+export const confirmedAsk = (asks: readonly SessionAsk[], stationId: string, askId: string, words: LandingWords): SessionAsk & { answer: NonNullable<SessionAsk["answer"]> } => {
+	const ask = asks.find((candidate) => candidate.id === askId);
+	if (ask === undefined) throw new Error(`Ask "${askId}" is gone from the board; ${words.again} again.`);
+	if (ask.raisedBy.kind !== "station" || ask.raisedBy.stationId !== stationId) throw new Error(`Ask "${askId}" was not raised by ${stationId}.`);
 	if (ask.answer === null) throw new Error(`Ask "${askId}" is still open: the person has not pressed. End your turn and wait for their mail.`);
-	if (ask.answer.by.kind !== "you" || ask.answer.confirmed !== true) throw new Error(`The person refused ${words.refused} (ask ${askId}). Say so and stop; a new attempt is a new ${words.fresh} and a new ask.`);
+	if (ask.answer.by.kind !== "person" || ask.answer.values[0] !== CONFIRMED_ANSWER) throw new Error(`The person refused ${words.refused} (ask ${askId}). Say so and stop; a new attempt is a new ${words.fresh} and a new ask.`);
 	return { ...ask, answer: ask.answer };
 };
 
@@ -118,6 +123,7 @@ export const decodeAsk = (value: unknown): Ask => {
 		options: [...value.options],
 		askedAt: value.askedAt,
 		answer: decodeAnswer(value.answer ?? null),
+		movedTo: value.movedTo === undefined || value.movedTo === null ? null : isAskId(value.movedTo) ? value.movedTo : invalid("moved mark"),
 	};
 };
 
@@ -163,9 +169,7 @@ const ASKING = ofParty<AskWords>({
 
 export const wordsOf = (ask: Ask): AskWords => (isAnswered(ask) ? waits("Answered") : ASKING(ask.to));
 
-export const openAskFrom = (asks: readonly Ask[], sessionId: string): Ask | null => {
-	const standing = asks.filter(isOpen).filter(isFromSession(sessionId)).sort(byAsking);
-	return standing.find(isTo("you")) ?? standing[0] ?? null;
-};
+export const openAskFrom = (asks: readonly Ask[], sessionId: string): Ask | null =>
+	asks.filter(isOpen).filter(isFromSession(sessionId)).filter((ask) => !isTo("you")(ask)).sort(byAsking)[0] ?? null;
 
 export const byAsking = (left: Ask, right: Ask): number => left.askedAt.localeCompare(right.askedAt) || left.id.localeCompare(right.id);

@@ -148,16 +148,20 @@ still different questions asked at different moments.
   and Backlog's Start (`lib/delegate-requests.ts`) stand on it. `lib/legacy-requests.ts` carries the on-disk queue that stood
   before (`$XDG_STATE_HOME/tend/requests/<station>`) into the daemon once.
 - **Ask** (`lib/asks*.ts`, `docs/asks.md`) — a question with an answer slot:
-  who asked (a session), whom (`you` · a ticket · a Slack thread; a session
-  recipient is L7's), about what (a ref, `{kind, id, url?}`), and what came
-  back. One durable file shared by every station that mounts it,
-  `$XDG_STATE_HOME/tend/asks.json`, settled by id, once. An ask to you is the
-  row's `Asks you` with the attention dot, answered on the row through
-  `AskAnswer` (a confirm as Yes · No) by the station's user-only `answer`, and
-  delivered to the asker as mail; on a ticket or a thread it is a wait
-  (`Asked on THE-1` · `Asked #product`), answered by the ticket's next comment
-  or Brian's paste. The Backlog files no `question` report — every question
-  from a Backlog worker is an ask.
+  who asked (a session), whom (a ticket · a Slack thread), about what (a ref,
+  `{kind, id, url?}`), and what came back. One durable file shared by every
+  station that mounts it, `$XDG_STATE_HOME/tend/asks.json`, settled by id,
+  once. Only a ticket or a thread is asked here: it is a wait (`Asked on
+  THE-1` · `Asked #product`), answered by the ticket's next comment or Brian's
+  paste on the row. A question to the person lives on the asking session's
+  board (Tend's `sessions_ask`, the `tend-asks` widget); the station's `ask`
+  refuses `to: you` and says so. Stations read a held session's board
+  questions as `asks` on its props: Workers' row says `needs you` while one
+  waits, the Backlog's ticket row says `Asks you` for its spec worker's. The
+  station's user-only `answer` is how the person's double (the Lead) answers a
+  Worker's board question; the person answers on the board. A station asks the
+  person for itself the same way (a replacement's confirm), and gates on that
+  question's answer.
 - **Delegation** (`lib/delegate-requests.ts`) — the `delegate` request: a
   station asks Workers for a Worker of its own (the Backlog's builder). Workers'
   tick launches it as its own — clone, roster, lifecycle — and answers with the

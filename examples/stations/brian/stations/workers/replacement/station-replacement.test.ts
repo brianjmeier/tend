@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ActionProps, StationChange, StationLoadInput, StationLoadReceipt, Tend } from "tend";
 
-import type { Ask } from "../lib/asks";
 import { asksRecord } from "../lib/asks-record";
+import { moveOpenAsks } from "../lib/asks-move";
+import { heldSession, sessionBoard } from "../../../testing/session-board";
 import { carryConflictsRecord } from "./carried-replacement";
 import { digestTree, draftDirectory, readDraft, replacementActions, replacementsRecord } from "./station-replacement";
 
@@ -41,7 +42,7 @@ test("a draft is digested exactly as the daemon digests a transfer, and read wit
 	await expect(readDraft(root)).rejects.toThrow("has no tend.station.ts");
 });
 
-test("stationSource copies the owner's source into a draft; replaceStation refuses an unchanged draft, stages a changed one behind a confirm ask; landReplacement trusts only Brian's answer on the record and the bytes he saw", async () => {
+test("stationSource copies the owner's source into a draft; replaceStation refuses an unchanged draft, stages a changed one behind a confirm question on the Worker's board; landReplacement trusts only Brian's answer there and the bytes he saw", async () => {
 	const state = temp();
 	const environment = { XDG_STATE_HOME: state };
 	const asks = asksRecord({ path: join(state, "asks.json"), now: STAMP });
@@ -60,9 +61,10 @@ test("stationSource copies the owner's source into a draft; replaceStation refus
 			load: async (input: StationLoadInput) => { loads.push(input); return { ...receipt, requestId: input.requestId }; },
 		},
 	} as unknown as Tend<unknown, unknown>;
-	let askNumber = 0;
-	const actions = replacementActions<unknown, unknown>({ record, asks, askIdFor: () => `ask:${++askNumber}`, environment, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
-	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller("sess-1"), checked: null, agentChoice: { kind: "not-requested" } };
+	const board = sessionBoard("workers");
+	Object.assign(tend, { sessions: { ask: board.raise } });
+	const actions = replacementActions<unknown, unknown>({ record, asks, environment, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", get sessions() { return [heldSession("sess-1", board.asks())]; }, requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller("sess-1"), checked: null, agentChoice: { kind: "not-requested" } };
 	const other: ActionProps = { ...worker, caller: agentCaller("sess-2") };
 	const you: ActionProps = { ...worker, caller: { kind: "user" } };
 
@@ -81,23 +83,29 @@ test("stationSource copies the owner's source into a draft; replaceStation refus
 	await expect(actions.replaceStation.run(tend, { stationId: "workers", message: { subject: "s".repeat(73) } } as never, worker)).rejects.toThrow("one line of at most 72 characters");
 	await expect(actions.replaceStation.run(tend, { stationId: "workers", message: { subject: "Two\nlines" } } as never, worker)).rejects.toThrow("one line of at most 72 characters");
 	const staged = (await actions.replaceStation.run(tend, { stationId: "workers", message: { ...message, subject: `  ${message.subject}  ` } } as never, worker)) as { askId: string; next: string; subject: string };
-	expect(staged.askId).toBe("ask:1");
+	expect(staged.askId).toBe("ask:core-1");
 	expect(staged.subject).toBe(message.subject);
-	expect((await record.find("ask:1"))!.message).toEqual(message);
-	const ask = asks.find("ask:1") as Ask;
-	expect(ask).toMatchObject({ from: { kind: "session", id: "sess-1" }, to: { kind: "you" }, about: { kind: "station", id: "workers" }, kind: "confirm", answer: null });
-	expect(ask.question.startsWith(`Replace station workers: ${message.subject}?\n\n${message.body}\n\n`)).toBe(true);
-	expect(ask.question).toContain(`${ownerDigest.slice(0, 12)} → ${draft.sourceDigest.slice(0, 12)}`);
+	expect((await record.find("ask:core-1"))!.message).toEqual(message);
+	const [ask] = board.asks();
+	expect(board.asks()).toHaveLength(1);
+	expect(ask).toMatchObject({ raisedBy: { kind: "station", stationId: "workers" }, wait: { waits: true }, answer: null });
+	expect(ask!.questions.map((question) => [question.question, question.options.map((option) => option.label)])).toEqual([["Replace workers with this version?", ["Yes", "No"]]]);
+	expect(ask!.questions[0]!.options[0]!.consequence).toContain(message.subject);
+	expect(ask!.questions[0]!.options[1]!.consequence).toBe("Nothing changes.");
+	expect(ask!.context.startsWith(`Replacing station workers: ${message.subject}.`)).toBe(true);
+	expect(ask!.context).toContain(message.body);
+	expect(ask!.context).toContain(`${ownerDigest.slice(0, 12)} → ${draft.sourceDigest.slice(0, 12)}`);
+	expect(asks.all()).toEqual([]);
 
-	await expect(actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker)).rejects.toThrow("still open");
-	await expect(actions.landReplacement.run(tend, { askId: "ask:1" } as never, other)).rejects.toThrow("No staged replacement of yours");
+	await expect(actions.landReplacement.run(tend, { askId: "ask:core-1" } as never, worker)).rejects.toThrow("still open");
+	await expect(actions.landReplacement.run(tend, { askId: "ask:core-1" } as never, other)).rejects.toThrow("No staged replacement of yours");
 	expect(loads).toEqual([]);
 
 	writeFileSync(join(directory, "tend.station.ts"), entry("three"));
-	asks.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: true });
-	await expect(actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker)).rejects.toThrow("changed since the person saw it");
+	board.answer("ask:core-1", ["Yes"], { kind: "person" });
+	await expect(actions.landReplacement.run(tend, { askId: "ask:core-1" } as never, worker)).rejects.toThrow("changed since the person saw it");
 	writeFileSync(join(directory, "tend.station.ts"), entry("two"));
-	const landed = await actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker);
+	const landed = await actions.landReplacement.run(tend, { askId: "ask:core-1" } as never, worker);
 	expect(landed).toEqual({ ...receipt, requestId: "replace-1" });
 	expect(loads).toEqual([{
 		requestId: "replace-1",
@@ -106,12 +114,12 @@ test("stationSource copies the owner's source into a draft; replaceStation refus
 		operation: { kind: "replace", expectedStationId: "workers", expectedSourceDigest: ownerDigest },
 		change: message,
 	}]);
-	expect(await actions.landReplacement.run(tend, { askId: "ask:1" } as never, worker)).toEqual(landed);
+	expect(await actions.landReplacement.run(tend, { askId: "ask:core-1" } as never, worker)).toEqual(landed);
 	expect(loads).toHaveLength(1);
 
 	const second = (await actions.replaceStation.run(tend, { stationId: "workers", message: { subject: "Try again" } } as never, worker)) as { askId: string };
 	expect((await record.find(second.askId))!.message).toEqual({ subject: "Try again" });
-	asks.settle(second.askId, { by: { kind: "you" }, value: null, confirmed: false });
+	board.answer(second.askId, ["No"], { kind: "person" });
 	await expect(actions.landReplacement.run(tend, { askId: second.askId } as never, worker)).rejects.toThrow("The person refused the replacement of workers");
 	expect(loads).toHaveLength(1);
 
@@ -134,7 +142,7 @@ test("stationSource answers what last changed the station beside the digest, so 
 				...(input.files ? { files: encoded(owner) } : {}), ...(recorded === undefined ? {} : { latestChange: recorded }) }),
 		},
 	}) as unknown as Tend<unknown, unknown>;
-	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(state, "asks.json"), now: STAMP }), askIdFor: () => "ask:source", environment, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
+	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(state, "asks.json"), now: STAMP }), environment, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
 	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller("sess-1"), checked: null, agentChoice: { kind: "not-requested" } };
 
 	expect(await actions.stationSource.run(tendWith(latestChange), { stationId: "workers" } as never, worker)).toMatchObject({ sourceDigest: DAEMON_DIGEST_OF_OWNER, latestChange });
@@ -146,4 +154,49 @@ test("a replacement staged before the station rename is found under its old reco
 	writeFileSync(join(state, "context-replacements.json"), JSON.stringify({ version: 1, replacements: [{ askId: "ask-1", sessionId: "s", contextId: "workers", destinationName: "workers" }] }), { mode: 0o600 });
 	const record = replacementsRecord({ path: join(state, "station-replacements.json"), now: STAMP });
 	expect(await record.find("ask-1")).toMatchObject({ askId: "ask-1", stationId: "workers" });
+});
+
+test("the person's double never lands a replacement: its answer to the confirm is refused by the board, so the confirm stays open", async () => {
+	const state = temp();
+	const board = sessionBoard("workers");
+	const raised = await board.raise("sess-1", { context: "c", questions: [{ question: "Replace workers with this version?", options: [{ label: "Yes", consequence: "Lands" }, { label: "No", consequence: "Nothing changes." }] }], waits: true });
+	board.answer(raised.id, ["Yes"], { kind: "session", sessionId: "lead" });
+	const asks = asksRecord({ path: join(state, "asks.json"), now: STAMP });
+	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }), asks, environment: { XDG_STATE_HOME: state }, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
+	const directory = temp();
+	writeFileSync(join(directory, "tend.station.ts"), entry("two"));
+	const draft = await readDraft(directory);
+	await replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }).stage({ askId: raised.id, sessionId: "sess-1", stationId: "workers", destinationName: "workers", directory, carried: null, expectedSourceDigest: "0".repeat(64), sourceDigest: draft.sourceDigest, manifest: draft.manifest, message: { subject: "Two" } });
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [heldSession("sess-1", board.asks())], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller("sess-1"), checked: null, agentChoice: { kind: "not-requested" } };
+	await expect(actions.landReplacement.run({} as Tend<unknown, unknown>, { askId: raised.id } as never, worker)).rejects.toThrow("The person refused the replacement of workers");
+});
+
+test("an open replacement confirm in the old record moves to the Worker's board once, and landReplacement then trusts the board's Yes under the old askId or the new one", async () => {
+	const state = temp();
+	const asks = asksRecord({ path: join(state, "asks.json"), now: STAMP });
+	const replacements = replacementsRecord({ path: join(state, "replacements.json"), now: STAMP });
+	const directory = temp();
+	writeFileSync(join(directory, "tend.station.ts"), entry("two"));
+	const draft = await readDraft(directory);
+	asks.open({ id: "ask:old", from: { kind: "session", id: "sess-1" }, about: { kind: "station", id: "workers" }, to: { kind: "you" }, question: "Replace station workers: Two?", kind: "confirm", options: [] });
+	await replacements.stage({ askId: "ask:old", sessionId: "sess-1", stationId: "workers", destinationName: "workers", directory, carried: null, expectedSourceDigest: "0".repeat(64), sourceDigest: draft.sourceDigest, manifest: draft.manifest, message: { subject: "Two" } });
+	const board = sessionBoard("workers");
+	const world = { record: asks, sessions: [heldSession("sess-1", [])], raise: board.raise, station: "workers", title: "Workers" };
+	expect(await moveOpenAsks({ ...world, sessions: [heldSession("sess-1", board.asks())] })).toEqual([{ from: "ask:old", to: "ask:core-1" }]);
+	expect(asks.openAsks()).toEqual([]);
+	expect(asks.find("ask:old")?.movedTo).toBe("ask:core-1");
+	expect(board.asks().map((ask) => [ask.context, ask.wait, ask.questions[0]!.question, ask.questions[0]!.options.map((option) => option.label)])).toEqual([["Moved from Workers's earlier question.", { waits: true }, "Replace station workers: Two?", ["Yes", "No"]]]);
+	expect(await moveOpenAsks({ ...world, sessions: [heldSession("sess-1", board.asks())] })).toEqual([]);
+	expect(board.asks()).toHaveLength(1);
+
+	const loads: StationLoadInput[] = [];
+	const tend = { stations: { load: async (input: StationLoadInput) => { loads.push(input); return { requestId: input.requestId, stationId: "workers", sourceDigest: "x".repeat(64), destinationName: "workers", activation: { machine: "brian@dev", fingerprint: "fp", revision: 1 }, viewStatus: "built" }; } } } as unknown as Tend<unknown, unknown>;
+	const actions = replacementActions<unknown, unknown>({ record: replacements, asks, environment: { XDG_STATE_HOME: state }, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
+	const worker = (): ActionProps => ({ machine: "brian@dev", id: "workers", title: "Workers", sessions: [heldSession("sess-1", board.asks())], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller("sess-1"), checked: null, agentChoice: { kind: "not-requested" } });
+	await expect(actions.landReplacement.run(tend, { askId: "ask:old" } as never, worker())).rejects.toThrow("still open");
+	board.answer("ask:core-1", ["Yes"], { kind: "person" });
+	await actions.landReplacement.run(tend, { askId: "ask:core-1" } as never, worker());
+	expect(loads.map((load) => load.requestId)).toEqual(["replace-old"]);
+	await actions.landReplacement.run(tend, { askId: "ask:old" } as never, worker());
+	expect(loads).toHaveLength(1);
 });

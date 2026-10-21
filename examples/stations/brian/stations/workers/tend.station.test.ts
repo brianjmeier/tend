@@ -6,9 +6,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { asksPath, asksRecord } from "./lib/asks-record"
 import { stateRoot } from "./lib/private-state"
 import { itemsPath, publishItems } from "./lib/published-items"
-import type { ActionProps, Tend } from "tend"
+import type { ActionProps, SessionAsk, SessionAskRequest, Tend } from "tend"
 import { conversationTestKit, requestTestKit, type RequestTestKit, agentCaller } from "tend/testing"
 
 import { nodeStationId, UNDRAWN, workflowRecords } from "./workflows/workflow-record"
@@ -90,6 +91,12 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
       check: async (call: { operation: string }) => (call.operation.startsWith("actions.workers.") ? { ok: true } : { ok: false, refusal: "The Tend session credential has no current grant for that procedure." }),
     },
     sessions: { ...kit.sessions, send, prompt,
+    ask: async (id: string, request: SessionAskRequest): Promise<SessionAsk> => {
+      const lane = kit.get(id)
+      const raised: SessionAsk = { id: `ask:core-${lane.asks.length + 1}`, askedAt: "2026-10-21T14:02:00.000Z", raisedBy: { kind: "station", stationId: "workers" }, context: request.context, questions: request.questions.map((question) => ({ question: question.question, options: question.options, answer: { kind: "words" } })), wait: { waits: true }, answer: null }
+      lane.asks.push(raised)
+      return raised
+    },
     messages: async () => ({ messages: [], revision: 0 }),
     draw: async (id: string, card: WorkerCard) => { cards.set(id, card) },
     transcript: async (input: { id: string }) => { transcriptReads.push(input); const word = heard.get(input.id); return { items: word === undefined ? [] : [{ item: { role: "user", parts: [{ kind: "text", text: word }] } }] } },
@@ -737,14 +744,24 @@ test("the Lead Worker archives a batch only when Brian named every Worker in it"
   expect((await f.roster.entries()).filter((entry) => entry.leaving !== undefined).map((entry) => entry.slot).sort()).toEqual(["iso", "shr"])
 })
 
-test("the Lead Worker answers a Worker's question as the person, on Brian's word", async () => {
+const boardAsk = (id: string, raisedBy: SessionAsk["raisedBy"]): SessionAsk => ({
+  id, askedAt: "2026-10-21T14:02:00.000Z", raisedBy, context: "Choosing the next fix",
+  questions: [{ question: "Which small fix next?", options: [{ label: "A", consequence: "The narrow one" }, { label: "B", consequence: "The wide one" }], answer: { kind: "words" } }],
+  wait: { waits: true }, answer: null,
+})
+
+test("the Lead Worker answers a Worker's board question as the person, on Brian's word: Tend is told whose answer it is, and refuses a question that is not the Worker's own", async () => {
   const f = await fixture()
   const lead = await leadOf(f)
-  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Which small fix next?", kind: "select", options: ["A", "B"] }, agentCaller(f.isolated.id))) as { id: string }
-  expect(await f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, lead.caller)).toMatchObject({ ask: { id: asked.id, question: "Which small fix next?" } })
+  const lane = f.kit.get(f.isolated.id)
+  lane.asks.push(boardAsk("ask:core-1", { kind: "agent" }), boardAsk("ask:core-2", { kind: "station", stationId: "workers" }))
   f.heard.set(lead.id, `called-${f.isolated.id}: go with A`)
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "A" } }, lead.caller)
-  expect(f.mail.at(-1)?.body).toContain("Answer: A")
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "ask:core-1", answer: { kind: "choice", value: "A" } }, lead.caller)
+  expect(lane.asks[0]!.answer).toMatchObject({ by: { kind: "session", sessionId: lead.id }, values: ["A"] })
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "ask:core-2", answer: { kind: "choice", value: "Yes" } }, lead.caller)).rejects.toThrow("Only the person answers this question.")
+  expect(lane.asks[1]!.answer).toBeNull()
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "ask:core-2", answer: { kind: "choice", value: "Yes" } })).rejects.toThrow("The person answers a question on the session's board.")
+  expect(f.mail).toEqual([])
 })
 
 test("the Lead Worker organizes without a name in Brian's message: it renames a Worker as the person would", async () => {
@@ -886,22 +903,21 @@ test("the Lead Worker's overview is every Worker by callsign, never the lead its
   expect(workers.map((worker) => worker.sessionId)).not.toContain(lead.id)
 })
 
-test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answer settles it, mails the Worker, and pi's dialog is untouched", async () => {
+test("a Worker asks Brian on its board, not here: `ask` to you is refused with where to ask, a question that waits makes its row need him, and pi's dialog and a ticket ask are untouched", async () => {
   const f = await fixture()
   expect(f.station.actions?.ask?.access).toBe("all")
-  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" }, agentCaller(f.isolated.id))) as { id: string; words: string }
-  expect(asked.words).toContain("End your turn")
-  const drawn = f.draws.at(-1)!
-  expect(drawn.asks).toMatchObject([{ id: asked.id, from: { kind: "session", id: f.isolated.id }, to: { kind: "you" }, kind: "confirm", answer: null }])
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "Yes" } })
-  expect(f.mail).toMatchObject([{ id: f.isolated.id, body: `Your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
-  expect(f.kit.get(f.isolated.id).responses).toEqual([])
-  expect(f.draws.at(-1)!.asks).toEqual([])
-  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "No" } })).rejects.toThrow("already answered: Yes")
+  await expect(f.invoke("ask", { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" }, agentCaller(f.isolated.id))).rejects.toThrow("Ask the person with sessions_ask; it puts your question on your board.")
   await expect(f.invoke("ask", { to: { kind: "ticket", id: "THE-1" }, question: "?" }, agentCaller(f.isolated.id))).rejects.toThrow("Workers delivers no ask to a ticket")
+  const wordOf = async () => ((await f.invoke("overview", {})) as { workers: { sessionId: string | null; word: string }[] }).workers.find((worker) => worker.sessionId === f.isolated.id)?.word
+  const before = await wordOf()
+  expect(before).not.toBe("needs you")
+  const lane = f.kit.get(f.isolated.id)
+  lane.asks.push({ ...boardAsk("ask:core-1", { kind: "agent" }), wait: { waits: false, assumption: "A" } })
+  expect(await wordOf()).toBe(before)
+  lane.asks.push(boardAsk("ask:core-2", { kind: "agent" }))
+  expect(await wordOf()).toBe("needs you")
+  expect(f.kit.get(f.isolated.id).responses).toEqual([])
 })
-
-
 
 test("a Worker says it is done: only its own session may say so, the roster keeps the word and the PR, and the draw carries it on the Worker", async () => {
   const f = await fixture()
@@ -961,6 +977,24 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
   expect(asked("start-the-2-a").outcome).toMatchObject({ state: "refused", refusal: "The repository is not managed here: nowhere." })
   await f.station.loop!.run(tend, ctx())
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "station")).toHaveLength(1)
+})
+
+test("on its first pass the loop moves a Worker's open question to Brian from the old record onto the Worker's board once, and leaves a gone Worker's and a ticket's where they are", async () => {
+  const f = await fixture()
+  const record = asksRecord({ path: asksPath(environment), now: () => "2026-10-21T14:00:00.000Z" })
+  const from = (id: string) => ({ kind: "session" as const, id })
+  record.open({ id: "ask:live", from: from(f.isolated.id), about: null, to: { kind: "you" }, question: "Which small fix next?", kind: "select", options: ["A", "B"] })
+  record.open({ id: "ask:gone", from: from("sess-gone"), about: null, to: { kind: "you" }, question: "Gone?", kind: "text", options: [] })
+  record.open({ id: "ask:ticket", from: from(f.isolated.id), about: null, to: { kind: "ticket", id: "THE-1" }, question: "Ticket?", kind: "text", options: [] })
+  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: requestTestKit({ stations: ["workers"] }).handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), requests: [], asked: [], fallback: null, signal: new AbortController().signal })
+  await f.station.loop!.run(tend, ctx())
+  const lane = f.kit.get(f.isolated.id)
+  expect(lane.asks.map((ask) => [ask.raisedBy, ask.context, ask.questions[0]!.question, ask.questions[0]!.options.map((option) => option.label)])).toEqual([[{ kind: "station", stationId: "workers" }, "Moved from Workers's earlier question.", "Which small fix next?", ["A", "B"]]])
+  expect(record.find("ask:live")?.movedTo).toBe("ask:core-1")
+  expect(record.openAsks().map((ask) => ask.id)).toEqual(["ask:gone", "ask:ticket"])
+  await f.station.loop!.run(tend, ctx())
+  expect(lane.asks).toHaveLength(1)
 })
 
 test("a request naming a program Workers does not offer is refused instead of using its default", async () => {

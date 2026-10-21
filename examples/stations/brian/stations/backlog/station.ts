@@ -12,6 +12,7 @@ import { backlogDrawOf } from "./draw"
 import { filterChosen, filtersFile, type Filters } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
 import { answerIn, askActions } from "./lib/asks-actions"
+import { moveOpenAsks } from "./lib/asks-move"
 import { asksPath, asksRecord, type AsksRecord } from "./lib/asks-record"
 import { callerOf, speakerOf } from "./lib/caller"
 import { isRecord, isString } from "./lib/decode"
@@ -143,6 +144,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const { now, environment } = seams
   const stamp = () => new Date(now()).toISOString()
   const asks = seams.asks ?? asksRecord({ path: asksPath(environment), now: stamp })
+  let hasMovedAsks = false
   const filters = seams.filters ?? filtersFile(join(dirname(settings.statePath), FILTERS_FILE))
   const workersRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
   const builders = buildersOf({
@@ -548,6 +550,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       every: "30s",
       run: async (tend, props) => {
         const ctx = await carryOld(tend, props)
+        if (!hasMovedAsks) hasMovedAsks = (await quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: stationId, title: "Backlog" }))) !== undefined
         return within({ tend: tend as BacklogTend, ctx }, async () => {
           const opened = await standingOf()
           if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why))

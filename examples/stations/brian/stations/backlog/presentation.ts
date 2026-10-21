@@ -14,9 +14,7 @@ import { PLATE_LABEL, PLATES, PRESS_LABEL } from "./view-presentation"
 
 export type Ref = WornRef
 
-export type RowAsk = { readonly id: string; readonly from: string; readonly question: string; readonly kind: "text" | "select" | "confirm"; readonly options: readonly string[] }
-
-export type DrawnRow = Row & DeskFacts & { readonly ask?: RowAsk | null; readonly wait?: string | null }
+export type DrawnRow = Row & DeskFacts & { readonly wait?: string | null }
 
 export type Facet = "assignee" | "cycle" | "status" | "project"
 export const FACETS: readonly Facet[] = ["assignee", "cycle", "status", "project"]

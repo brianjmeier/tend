@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, Link, Loader, MenuButton, type MenuItem, MarkdownPreview, Press, StateDot, useStationView, useControls, useNow, useScreen } from "tend/kit";
 
-import { AskAnswer } from "./lib/ask-answer";
 import { engineFor, type Table } from "./lib/rules-engine/table";
-import { shapeOf } from "./lib/asks";
 import { ticketRows } from "./command-center";
 import { dotClassOf, RefChip } from "./marks";
 import type { LaneName, Proposal, Session } from "./memory";
@@ -21,24 +19,16 @@ function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly 
 	const state = row.state;
 	const lead = row.pending ? null : leadOf(row);
 	const press = lead === null || lead.id === "stop" ? null : lead;
-	const [refusal, setRefusal] = useState<string | null>(null);
-	const ask = row.ask ?? null;
+	const askedOn = row.askedOn;
 	const detail = detailOf(row);
 	return (
 		<div data-next="" data-state={state} className={cx("mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-3 border-t border-line px-[14px] py-3", state === "needs" ? NEEDS_BORDER : "border-line-strong")}>
 			<span className="inline-flex items-center gap-[6px] pt-[3px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint"><StateDot state={state} className={dotClassOf(state)} />Next</span>
 			<span className="flex min-w-0 flex-col gap-2">
 				<span className="text-pane-title font-medium text-ink">{stateFactOf(row)}</span>
-				{detail === "" || ask !== null ? null : <span data-detail="" className="text-meta text-muted">{detail}</span>}
+				{detail === "" ? null : <span data-detail="" className="text-meta text-muted">{detail}</span>}
 				{row.pending === null ? null : <span role="status" className="text-meta text-muted">Pending until the {PENDING_WORKER[row.pending]} starts.</span>}
-				{ask === null ? null : (
-					<span data-ask="" className="flex min-w-0 flex-col gap-2">
-						<span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-prose text-ink">{ask.question}</span>
-						<AskAnswer ask={shapeOf(ask)} sessionId={ask.from} dispatch={dispatch} onOpen={() => stage.open(row.id)} onRefusal={setRefusal} />
-						{refusal === null ? null : <span role="alert" className="text-note text-red">{refusal}</span>}
-					</span>
-				)}
-				{ask !== null ? null : row.questions.map((question) => (
+				{row.questions.map((question) => (
 					<span key={question.text} data-question="" className="flex min-w-0 flex-col gap-1">
 						<span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-prose text-ink">{question.text}</span>
 						<ul className="m-0 list-none p-0 text-meta text-muted">
@@ -46,11 +36,12 @@ function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly 
 						</ul>
 					</span>
 				))}
-				{row.instruction === null || ask !== null || row.draft !== null ? null : <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-meta text-muted">{row.instruction}</span>}
+				{row.instruction === null || row.draft !== null ? null : <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-meta text-muted">{row.instruction}</span>}
 				{row.wait === null || row.wait === undefined ? null : <span className="text-meta text-muted">{row.wait}</span>}
 			</span>
 			<span className="inline-flex items-center gap-2">
 				{press === null ? null : <VerbPress verb={press} id={row.id} controls={controls} instruction={words} onRun={onSent} />}
+				{askedOn === null || stage.openSession === undefined ? null : <Press kind="quiet" size="md" icon="send" onClick={() => stage.openSession?.(askedOn, "replace")}>Answer</Press>}
 			</span>
 		</div>
 	);

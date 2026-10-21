@@ -46,9 +46,15 @@ export type Row = {
   loop: LoopRow | null
   isInLoop: boolean
   questions: readonly OpenQuestion[]
+  askedOn: string | null
 }
 
 export type OpenQuestion = { readonly text: string; readonly options: readonly { readonly label: string; readonly consequence: string }[] }
+
+const questionsOf = (s: Subject): readonly OpenQuestion[] => {
+  if (s.asked !== undefined) return s.asked.questions
+  return s.memory.question === null ? [] : [{ text: s.memory.question.text, options: s.memory.question.options.map(({ label, consequence }) => ({ label, consequence })) }]
+}
 
 const asksYou: Holds     = (s) => s.memory.question !== null
 const isInLoop: Holds    = isLoopRunning
@@ -162,7 +168,8 @@ export const rowOf = (subject: Subject, me: string, now: number, ledger: Ledger)
     landing: memory.landing,
     loop: loopOf(subject),
     isInLoop: isLoopRunning(subject),
-    questions: memory.question === null ? [] : [{ text: memory.question.text, options: memory.question.options.map(({ label, consequence }) => ({ label, consequence })) }],
+    questions: questionsOf(subject),
+    askedOn: subject.asked === undefined ? null : subject.asked.session,
     question: memory.question?.text ?? null, draft: firstWaitingOf(subject), stacked: stackedOf(subject), instruction: memory.instruction === null ? null : memory.instruction.text,
     sessions: memory.sessions, session: currentSession(memory),
     whyNot: {

@@ -3,6 +3,7 @@ import { startWorker, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import type { Execution } from "./lib/lanes/bridge"
 import type { Filed } from "./lib/lanes/store"
 import { quietly } from "./lib/errors"
+import type { SessionAsks } from "./asks"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief, specReviewBrief } from "./briefs"
 import { reportRefusalOf } from "./report"
@@ -28,6 +29,7 @@ export type Io = LaneIo<Report> & {
   tickets: TicketSource
   filter: () => Filter
   asks: () => readonly Ask[]
+  sessionAsks: () => SessionAsks
   conversations: () => ReadonlyMap<string, string>
   /** One roster read: the sessions the lanes hold, and the tickets whose
    *  spec worker could not be archived, with why. */

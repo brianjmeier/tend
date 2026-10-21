@@ -1,7 +1,9 @@
 
 import type { AskAdapter } from "./lib/asks-actions"
-import { CONFIRM_OPTIONS, isAbout, isOpen, isTo, type Ask, type AskAnswer, type AskKind, type Party } from "./lib/asks"
-import type { Subject } from "./memory"
+import type { SessionAsk } from "tend"
+
+import { CONFIRM_OPTIONS, isOpen, isTo, type Ask, type AskAnswer, type AskKind, type Party } from "./lib/asks"
+import type { AskedQuestion, Subject } from "./memory"
 import type { Ticket, TicketComment } from "./sources/contract"
 
 const CHOICES: Readonly<Record<AskKind, (options: readonly string[]) => readonly string[]>> = {
@@ -47,16 +49,21 @@ export const ticketAnswers = (asks: readonly Ask[], tickets: readonly Ticket[]):
   })
 }
 
-const isToYou = isTo("you")
-
-export const askOnTicket = (asks: readonly Ask[], ticketId: string): Ask | null =>
-  asks.filter(isOpen).filter(isToYou).find(isAbout({ kind: "ticket", id: ticketId })) ?? null
-
 export const waitOnTicket = (asks: readonly Ask[], ticketId: string): Ask | null =>
   asks.filter(isOpen).filter(isTo("ticket")).find((ask) => (ask.to as { id: string }).id === ticketId) ?? null
 
-export const withAsks = (subjects: readonly Subject[], asks: readonly Ask[]): Subject[] =>
+export type SessionAsks = ReadonlyMap<string, readonly SessionAsk[]>
+
+const openQuestionsOf = (asks: readonly SessionAsk[]): AskedQuestion[] =>
+  asks.filter((ask) => ask.answer === null).flatMap((ask) =>
+    ask.questions.map((question) => ({ text: question.question, options: question.options.map(({ label, consequence }) => ({ label, consequence })) })))
+
+export const withAsks = (subjects: readonly Subject[], asked: SessionAsks): Subject[] =>
   subjects.map((subject) => {
-    const standing = askOnTicket(asks, subject.ticket.id)
-    return { ...subject, memory: { ...subject.memory, question: standing === null ? null : { text: standing.question, options: CHOICES[standing.kind](standing.options).map((label) => ({ label, consequence: "", press: null, guidance: null })) } } }
+    const session = subject.memory.sessions.spec
+    const questions = session === undefined ? [] : openQuestionsOf(asked.get(session.id) ?? [])
+    if (session === undefined || questions.length === 0) return subject
+    const first = questions[0]!
+    const question = subject.memory.question ?? { text: first.text, options: first.options.map((option) => ({ ...option, press: null, guidance: null })) }
+    return { ...subject, memory: { ...subject.memory, question }, asked: { session: session.id, questions } }
   })

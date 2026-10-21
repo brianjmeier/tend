@@ -38,7 +38,10 @@ export type Memory = LaneMemory<Kept, LaneName>
 export type Outcome = LaneOutcome<Kept, LaneName>
 export const EMPTY_MEMORY: Memory = emptyMemory()
 
-export type Subject = { ticket: Ticket; memory: Memory; conversation?: string; stacked?: readonly Stacked[]; unarchived?: string; buildsOnceSpecced?: true; specStalled?: string }
+export type AskedQuestion = { readonly text: string; readonly options: readonly { readonly label: string; readonly consequence: string }[] }
+export type Asked = { readonly session: string; readonly questions: readonly AskedQuestion[] }
+
+export type Subject = { ticket: Ticket; memory: Memory; conversation?: string; asked?: Asked; stacked?: readonly Stacked[]; unarchived?: string; buildsOnceSpecced?: true; specStalled?: string }
 export type Facts = Subject & { isSpecced: boolean }
 
 export type SwitchName = "speccing" | "starting"

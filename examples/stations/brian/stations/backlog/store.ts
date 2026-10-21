@@ -112,7 +112,7 @@ export const makeStore = (outer: Io) => {
       const outside = await Promise.all(heldOutside(tickets).map(readOutside))
       return [...tickets, ...outside.flat()]
     },
-    build: (tickets, memories) => withOwedSpecs(withBuilds(withStacks(withConversations(withAsks(withMemories(tickets, memories), io.asks()), io.conversations()), io.stacks.all()), io.builds), io.owedSpecs),
+    build: (tickets, memories) => withOwedSpecs(withBuilds(withStacks(withConversations(withAsks(withMemories(tickets, memories), io.sessionAsks()), io.conversations()), io.stacks.all()), io.builds), io.owedSpecs),
     keyOf: (s) => s.ticket.id,
     stampOf,
     ghost: (id, before, memory) => ({ ticket: goneTicket(id, before?.ticket), memory }),

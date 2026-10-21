@@ -1,6 +1,6 @@
 
 import { createHash } from "node:crypto";
-import type { ActionProps, ActionSection, ConversationAnswer, ConversationQuestionAnswer, InferActionInput, Tend } from "tend";
+import type { ActionProps, ActionSection, AskAnswerer, ConversationAnswer, ConversationQuestionAnswer, InferActionInput, SessionAsk, Tend } from "tend";
 
 import { callerOf, type Caller } from "./caller";
 import { ASK_KINDS, OPTIONS_AT_MOST, OPTION_CHARS, QUESTION_CHARS, answerText, channelOf, decodeParty, decodeRef, isUndelivered, ofParty, responseOf, type Ask, type AskAnswer, type Party, type Ref, type Response } from "./asks";
@@ -18,7 +18,7 @@ export type Mail = { send: (input: { id: string; body: string; delivery: "steer"
 export const askInput = {
 	to: {
 		type: "object",
-		description: 'Whom you ask: {kind: "you"} for the person (answered on your row, delivered to you as mail); {kind: "ticket", id} to post the question on a ticket and hear its next comment; {kind: "slack", link} to record a question you already posted in Slack through your own tool, naming its message link.',
+		description: 'Whom you ask: {kind: "ticket", id} to post the question on a ticket and hear its next comment; {kind: "slack", link} to record a question you already posted in Slack through your own tool, naming its message link. The person is asked with sessions_ask, never here.',
 		properties: {
 			kind: { type: "string", enum: ["you", "ticket", "slack"] },
 			id: { type: "string", optional: true, description: "The ticket's id, for a ticket." },
@@ -111,6 +111,8 @@ export const responseIn = (input: Pick<AnswerInput, "answer" | "confirmed">): Re
 	throw new Error("This station's own ask takes one of its options or a reply.");
 };
 
+export const ASK_THE_PERSON = "Ask the person with sessions_ask; it puts your question on your board.";
+
 const RELAYED = ofParty<string | null>({
 	you: () => null,
 	session: () => null,
@@ -159,7 +161,7 @@ type World = { adapters: AskAdapters; asker: string; station: string; link: stri
 const SLACK_RECORDED = "Recorded with the thread you posted. Add a monitor that watches the thread and mails you its reply; the person can also paste the reply on your row.";
 
 const DELIVERY = ofParty<(ask: Ask, world: World) => Promise<Delivered>>({
-	you: () => async (ask) => ({ to: ask.to, words: "Recorded. The person answers it on your row; the answer reaches you as mail. End your turn and wait for it." }),
+	you: () => async () => { throw new Error(ASK_THE_PERSON); },
 	ticket: (to) => async (ask, world) => {
 		const adapter = world.adapters.ticket;
 		if (adapter === undefined) throw new Error(`${world.station} delivers no ask to a ticket; ask through the station that owns the ticket.`);
@@ -171,7 +173,7 @@ const DELIVERY = ofParty<(ask: Ask, world: World) => Promise<Delivered>>({
 });
 
 const recipientOf = (input: AskInput["to"]): { to: Party; link: string | null } => {
-	if (input.kind === "you") return { to: { kind: "you" }, link: null };
+	if (input.kind === "you") throw new Error(ASK_THE_PERSON);
 	if (input.kind === "ticket") {
 		if (input.id === undefined) throw new Error("Name the ticket: {kind: \"ticket\", id}.");
 		return { to: decodeParty({ kind: "ticket", id: input.id }, "recipient"), link: null };
@@ -204,7 +206,7 @@ const aboutOf = (named: AskInput["about"], session: { refs?: readonly Ref[] } | 
 type Asker = { from: Party; name: string; session: ActionProps["sessions"][number] | undefined };
 
 const askerOf = (caller: Caller, sessions: ActionProps["sessions"]): Asker => {
-	if (caller.kind === "user") return { from: { kind: "you" }, name: "The person", session: undefined };
+	if (caller.kind === "user") throw new Error("Only a Worker asks.");
 	const session = sessions.find((candidate) => candidate.id === caller.sessionId);
 	return { from: { kind: "session", id: caller.sessionId }, name: session?.displayName ?? caller.sessionId, session };
 };
@@ -220,12 +222,14 @@ export type AskActionsOptions<Region, Card> = {
 
 export type AnswerAudience = {
 	by: Party;
+	core: Extract<AskAnswerer, { kind: "session" }> | null;
 	assertAsk(ask: Ask, input: AnswerInput): void;
 	assertDialog(ctx: ActionProps, input: AnswerInput): void;
 };
 
 const personAudience: AnswerAudience = {
 	by: { kind: "you" },
+	core: null,
 	assertAsk: () => {},
 	assertDialog: () => {},
 };
@@ -241,12 +245,36 @@ const assertDoubleDialog = (ctx: ActionProps, input: AnswerInput): void => {
 
 const doubleAudience = (sessionId: string): AnswerAudience => ({
 	by: { kind: "session", id: sessionId },
+	core: { kind: "session", sessionId },
 	assertAsk: (ask, input) => {
 		if (ask.kind === "confirm") throw new Error("The person must answer a confirmation.");
 		if (ask.to.kind !== "you" || ask.from.kind !== "session" || ask.from.id !== input.sessionId) throw new Error("This ask is not the named Worker's question to the person.");
 	},
 	assertDialog: assertDoubleDialog,
 });
+
+const valueOfLeaf = (leaf: ConversationQuestionAnswer): string => {
+	if (leaf.kind === "choice") return leaf.value;
+	if (leaf.kind === "text") return leaf.text;
+	throw new Error("A board question takes one option's label or words, never several values.");
+};
+
+export const coreValuesOf = (ask: SessionAsk, answer: ConversationAnswer): string[] => {
+	if (answer.kind === "answers") {
+		if (answer.answers.length !== ask.questions.length) throw new Error(`That ask has ${ask.questions.length} questions; answer each, naming its number as questionId.`);
+		return ask.questions.map((_, index) => {
+			const entry = answer.answers.find((candidate) => candidate.questionId === String(index + 1));
+			if (entry === undefined) throw new Error(`Answer question ${index + 1}: its questionId is "${index + 1}".`);
+			return valueOfLeaf(entry.answer);
+		});
+	}
+	if (ask.questions.length !== 1) throw new Error(`That ask has ${ask.questions.length} questions; answer with {kind: "answers"}, one leaf per question, its number as questionId.`);
+	if (answer.kind === "choice" || answer.kind === "text") return [valueOfLeaf(answer)];
+	throw new Error("A board question takes one option's label or words.");
+};
+
+const coreAskOf = (ctx: ActionProps, sessionId: string, askId: string): SessionAsk | null =>
+	ctx.sessions.find((session) => session.id === sessionId)?.asks.find((candidate) => candidate.id === askId) ?? null;
 
 export const answerAudienceFor = (ctx: ActionProps): AnswerAudience =>
 	ctx.caller.kind === "user" ? personAudience : doubleAudience(ctx.caller.sessionId);
@@ -255,7 +283,7 @@ export const answerAudienceFor = (ctx: ActionProps): AnswerAudience =>
 export const askActions = <Region, Card>({ record, adapters = {}, otherwise, audienceFor = answerAudienceFor, now, newId }: AskActionsOptions<Region, Card>) => {
 	const ask: ActionSection<Region, Card> = {
 		description:
-			"Ask a question that needs an answer before you go on, and wait for it: to the person ({kind: \"you\"} — it stands on your row until they answer; use this when only they can decide), on a ticket ({kind: \"ticket\", id} — posted as a comment; the reporter's reply answers it), or a question you already posted in a Slack thread through your own Slack tool ({kind: \"slack\", channel, thread} — record it after posting). The answer reaches you as mail: end your turn after asking. kind is text, select (with options) or confirm.",
+			"Ask a question that needs an answer before you go on, and wait for it: on a ticket ({kind: \"ticket\", id} — posted as a comment; the reporter's reply answers it), or a question you already posted in a Slack thread through your own Slack tool ({kind: \"slack\", link} — record it after posting). The answer reaches you as mail: end your turn after asking. kind is text, select (with options) or confirm. To ask the person, call sessions_ask: it puts the question on your board.",
 		input: askInput,
 		access: "all",
 		run: async (_tend, input: AskInput, ctx) => {
@@ -272,6 +300,7 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, aud
 				options: optionsOf(kind, input.options),
 				askedAt: now(),
 				answer: null,
+				movedTo: null,
 			};
 			const delivered = await DELIVERY(to)(draft, { adapters, asker: asker.name, station: ctx.title, link });
 			const opened = record.open({ ...draft, to: delivered.to });
@@ -284,7 +313,7 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, aud
 		},
 	};
 	const answer: ActionSection<Region, Card> = {
-		description: "Answer an ask or a Worker's pending dialog from its row: the common answer object — a select, permission or confirm option by its exact value, a reply by its words, a multi-select by its values, a several-question dialog by one leaf per question, or cancelled. A specifically granted agent may answer a recorded nonconfirm ask to the person or a dialog kind the owning station permits.",
+		description: "Answer an ask or a Worker's pending dialog from its row: the common answer object — a select, permission or confirm option by its exact value, a reply by its words, a multi-select by its values, a several-question dialog by one leaf per question, or cancelled. A specifically granted agent may answer a question a Worker put to the person on its board (a core ask: an option's label or words; a several-question ask by one leaf per question, its questionId the question's number) or a dialog kind the owning station permits. The person answers a board question on the board.",
 		input: answerInput,
 		access: "user",
 		delegable: true,
@@ -292,15 +321,23 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, aud
 		run: async (tend, input: AnswerInput, ctx) => {
 			const audience = audienceFor(ctx);
 			const standing = record.find(input.requestId);
-			if (standing === null) {
-				if (otherwise === undefined) throw new Error(`No ask "${input.requestId}" stands.`);
-				audience.assertDialog(ctx, input);
-				return otherwise(tend, input, ctx);
+			if (standing !== null && standing.movedTo === null) {
+				audience.assertAsk(standing, input);
+				const response = responseOf(standing, responseIn(input));
+				await settleAndDeliver(record, tend.sessions, standing.id, { by: audience.by, ...response }, now);
+				return {};
 			}
-			audience.assertAsk(standing, input);
-			const response = responseOf(standing, responseIn(input));
-			await settleAndDeliver(record, tend.sessions, standing.id, { by: audience.by, ...response }, now);
-			return {};
+			const core = coreAskOf(ctx, input.sessionId, standing === null ? input.requestId : standing.movedTo ?? input.requestId);
+			if (core !== null) {
+				if (audience.core === null) throw new Error("The person answers a question on the session's board.");
+				if (input.confirmed !== undefined) throw new Error("A board question has no confirmed: name one of its options by label, or answer in words.");
+				await tend.sessions.answerAsk(input.sessionId, { ask: core.id, values: coreValuesOf(core, decodeCommonAnswer(input.answer)), by: audience.core });
+				return {};
+			}
+			if (standing !== null) throw new Error(`The ask "${input.requestId}" moved to its session's board and is not open there.`);
+			if (otherwise === undefined) throw new Error(`No ask "${input.requestId}" stands.`);
+			audience.assertDialog(ctx, input);
+			return otherwise(tend, input, ctx);
 		},
 	};
 	return { ask, answer };

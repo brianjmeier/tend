@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { RefOutOfReach, RunningNeedsSteer, SessionNotFound, TurnNotRunning, type ActionProps, type SessionMailAmongMessage, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
+import { RefOutOfReach, RunningNeedsSteer, SessionNotFound, TurnNotRunning, type ActionProps, type SessionAsk, type SessionMailAmongMessage, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
@@ -357,7 +357,7 @@ test("the loop reads the source and draws the page: rows on their plates, the sw
   await f.loop()
   const drawn = f.lastDraw()
   expect(drawn.rows.map((row) => [row.id, row.plate, row.headline, row.project])).toEqual([["THE-1", "now", "No spec", { id: "p1", name: "Deadlines" }], ["THE-2", "next", "No spec", { id: "p1", name: "Deadlines" }]])
-  expect(drawn.rows[0]).toMatchObject({ refs: [], ask: null, wait: null })
+  expect(drawn.rows[0]).toMatchObject({ refs: [], askedOn: null, wait: null })
   expect(drawn.switches).toEqual({ speccing: "off", starting: "off" })
   expect(drawn.sources).toEqual(["Linear · THE"])
   expect(drawn.filter).toEqual({
@@ -485,7 +485,7 @@ test("a session's ask on a ticket goes onto it as a comment in the session's nam
   const asked = (await f.invoke("ask", { to: { kind: "ticket", id: "THE-1" }, question: "Emit only, or emit and deliver?", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))) as { id: string; words: string }
   expect(asked.words).toContain("Posted on THE-1")
   expect(f.happened).toEqual([{ kind: "commented", ticket: "THE-1", body: "Question from worker:spc · Spec THE-1: Emit only, or emit and deliver?" }])
-  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", wait: "Asked on THE-1", ask: null })
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", wait: "Asked on THE-1", askedOn: null })
   f.linearComments("THE-1", [{ id: "c1", body: "Question from worker:spc · Spec THE-1: Emit only, or emit and deliver?", at: "2026-09-15T10:00:00.000Z" }, { id: "c2", body: "Emit and deliver.", at: "2026-09-15T10:05:00.000Z" }])
   await f.invoke("refresh", {})
   expect(f.mail).toMatchObject([{ id: f.worker.id, body: `Your ask ${asked.id} — "Emit only, or emit and deliver?"\nAnswer: Emit and deliver.\nAnswered in a comment on THE-1.` }])
@@ -520,16 +520,27 @@ test("a Slack ask whose ticket comment fails still stands: the ask is recorded a
   expect(aboutNothing.id).toMatch(/^ask:/)
 })
 
-test("a session's ask to Brian stands on the ticket's row as Asks you, with the row's answer; his answer settles it and reaches the session as mail", async () => {
+test("the spec worker's question on its board stands on the ticket's row as Asks you with its options and what each does, refuses another spec while it stands, opens that session, and clears when the answer lands; asking `to: you` here is refused", async () => {
   const f = await fixture()
   await f.loop()
-  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split into two PRs?", kind: "confirm", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))) as { id: string }
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  await expect(f.invoke("ask", { to: { kind: "you" }, question: "Split into two PRs?", kind: "confirm", about: { kind: "ticket", id: "THE-1" } }, agentCaller(spec.id))).rejects.toThrow("Ask the person with sessions_ask; it puts your question on your board.")
+  const lane = f.kit.get(spec.id)
+  const asked: SessionAsk = {
+    id: "ask:core-1", askedAt: "2026-10-21T14:02:00.000Z", raisedBy: { kind: "agent" }, context: "Speccing THE-1",
+    questions: [{ question: "Split into two PRs?", options: [{ label: "Yes", consequence: "Two smaller reviews" }, { label: "No", consequence: "One large review" }], answer: { kind: "words" } }],
+    wait: { waits: true }, answer: null,
+  }
+  lane.asks.push(asked)
   await f.invoke("refresh", {})
-  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Asks you · Split into two PRs?", press: "answer", ask: { id: asked.id, from: f.worker.id, question: "Split into two PRs?", kind: "confirm", options: [] } })
-  await f.invoke("answer", { sessionId: f.worker.id, requestId: asked.id, confirmed: true })
-  expect(f.mail).toMatchObject([{ id: f.worker.id, body: `Your ask ${asked.id} — "Split into two PRs?"\nAnswer: Yes` }])
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Asks you · Split into two PRs?", press: "answer", askedOn: spec.id, questions: [{ text: "Split into two PRs?", options: [{ label: "Yes", consequence: "Two smaller reviews" }, { label: "No", consequence: "One large review" }] }] })
+  expect(f.lastDraw().rows[0]!.whyNot.spec.join(" ")).toContain("asks you")
+  lane.asks.splice(0, 1, { ...asked, answer: { at: "2026-10-21T14:05:00.000Z", by: { kind: "person" }, values: ["Yes"], delivery: { kind: "delivered", at: "2026-10-21T14:05:01.000Z" } } })
   await f.invoke("refresh", {})
-  expect(f.lastDraw().rows[0]).toMatchObject({ headline: "No spec", ask: null })
+  expect(f.lastDraw().rows[0]).toMatchObject({ askedOn: null, questions: [] })
+  expect(f.lastDraw().rows[0]!.headline).not.toContain("Asks you")
 })
 
 test("the spec session Brian presses for is spawned wearing its ticket — THE-1, its page, this desk — so the sidebar nests it under the row and an ask of its own is about the ticket unasked", async () => {

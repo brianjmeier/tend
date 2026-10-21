@@ -478,16 +478,26 @@ decoder) and the row's and desk's secret cases in `tend.view.test.tsx` and
 
 ## Asks (`lib/asks`, docs/asks.md)
 
-A Worker that needs the person's word before it goes on calls `ask({to: {kind:
-"you"}, question, kind, options?})` and ends its turn. The ask is one record
-shared by every station (`$XDG_STATE_HOME/tend/asks.json`); its row wears the
-amber dot and `Asks you`, the question is line two, and the answer is taken
-there in the ask's shape — a confirm as Yes · No — through this station's
-`answer`. That `answer` is one verb over a two-row table: a request the record
-knows is answered on the record and mailed to the Worker (`sessions.send`,
-tagged `ask-answer`, so a resting Worker is revived to hear it); any other request is pi's dialog
-over `sessions.respond`, as before. The open asks ride the draw as `asks`,
-each one on the asking session's row with the row's Reply.
+A Worker that needs the person's word before it goes on calls Tend's
+`sessions_ask` and ends its turn when it waits. The question stands on the
+Worker's own board in the `tend-asks` widget, and its row wears the amber dot
+and `needs you` while one waits (Tend's own `asks.waiting` count on the
+session); the row's Answer press opens the Worker, where the board stands at
+the questions page. `ask` with `to: {kind: "you"}` is refused and points the
+Worker at `sessions_ask`. The person answers on the board; the person's double
+(the Lead, by a grant on `answer`) answers a Worker's question through this
+station's `answer`, which Tend sends as the person's answer `by` that session,
+and refuses on any question that is not an agent's own. `answer` is one verb
+over a three-row table: a request the record knows (a ticket or a thread
+question) is answered on the record and mailed to the Worker (`sessions.send`,
+tagged `ask-answer`, so a resting Worker is revived to hear it); a question on
+the named session's board goes to `sessions.answerAsk`; any other request is
+pi's dialog over `sessions.respond`, as before. The open record asks ride the
+draw as `asks`, each one on the asking session's row with the row's Reply.
+The first pass of the loop moves what an older build left open to the person
+(`lib/asks-move.ts`): each question from a Worker on the board is raised on
+its board, and the record marks it moved. A replacement's confirm is one of
+them (below).
 An ask on a ticket is the backlog station's (`actions.backlog.ask`): Workers
 delivers to no ticket and says so. A Slack question is posted by the Worker
 through its own Slack tool first, behind the permission, then recorded with
@@ -498,9 +508,12 @@ fallback.
 ## The change record
 
 Every in-place replacement of a station carries a commit message —
-`replaceStation { stationId, message: { subject, body } }`: the subject is
-the one line the person presses on, the body why the change is made and what was
-tested. The daemon keeps a per-station change log, answered by
+`replaceStation { stationId, message: { subject, body } }`: the subject and
+the body are the question the person answers on the Worker's board (`Replace
+<station> with this version?`, Yes lands it, No changes nothing; a station-raised
+question the Lead cannot answer for them); the body is why the change is made and
+what was tested. `landReplacement` lands only on that question's Yes, found on
+the Worker's board. The daemon keeps a per-station change log, answered by
 `stations.history { stationId }` newest first and shown under the station
 page's ⋯ menu as **History**. A Reload from disk records itself there too.
 `landReplacement`'s receipt carries the entry it wrote.
@@ -510,7 +523,7 @@ starts one frontline Worker with the files and both digests, and is answered
 with its slot. `stationSource` and `replaceStation` take `carried: { slot,
 path }` for it: the subtree is read where the setup's `run:` step linked the
 slot (`~/.local/state/tend/carried/<station>/<slot>`), merged there, staged
-behind one confirm ask that names the changed files, and landed through
+behind one board question that names the changed files, and landed through
 `stations.load` with `operation.carried`, against the owner's tree as last
 carried. Workers reads the slot on its own machine, so the Workers paired
 with Pantry runs on Pantry's `machine`: this example's `"machine": "local"`

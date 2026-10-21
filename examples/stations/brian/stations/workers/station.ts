@@ -57,7 +57,8 @@ import { onPage } from "./lib/worker-projection";
 import { DRAFT_GOAL } from "./lib/worker-drafts";
 import { admissionPolicyOf, createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
 import { answerIn, askActions } from "./lib/asks-actions";
-import { openAskFrom, type Ask } from "./lib/asks";
+import { isTo, openAskFrom, type Ask } from "./lib/asks";
+import { moveOpenAsks } from "./lib/asks-move";
 import { asksPath, asksRecord } from "./lib/asks-record";
 import { stateRoot } from "./lib/private-state";
 import { answerCarryConflicts, CARRY_CONFLICT, carryConflictsPath, carryConflictsRecord } from "./replacement/carried-replacement";
@@ -244,7 +245,7 @@ export const createWorkersStation = (
 	const asks = asksRecord({ path: asksPath(environment), now: stamp });
 	const openAsksOrNone = (): readonly Ask[] => {
 		try {
-			return asks.openAsks();
+			return asks.openAsks().filter((ask) => !isTo("you")(ask));
 		} catch {
 			return [];
 		}
@@ -262,7 +263,7 @@ export const createWorkersStation = (
 	});
 
 	const carryConflicts = carryConflictsRecord({ path: carryConflictsPath(environment) });
-	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, askIdFor: () => `ask:${profile.execution.newId()}`, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }), conflicts: carryConflicts });
+	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }), conflicts: carryConflicts });
 	const backlogId = profile.state.stationId("backlog");
 	const readIndex = () => readProjectIndex(environment);
 	const withTicketProject = async (input: DelegateWorkerInput): Promise<DelegateWorkerInput> => {
@@ -429,6 +430,7 @@ export const createWorkersStation = (
 
 	let standing: WorkersProjection | undefined;
 	let hasHeardSpokenDrafts = false;
+	let hasMovedAsks = false;
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
 	const regionOf = async (projection: WorkersProjection, ctx: StationProps, index: ProjectIndex): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
@@ -608,6 +610,11 @@ export const createWorkersStation = (
 		"to-prs": field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
 		setMonitor: async (input) => [await monitorSlotOf(String(input.monitorId))], removeMonitor: async (input) => [await monitorSlotOf(String(input.monitorId))],
 	};
+	const isBoardQuestion = (ctx: ActionProps, input: Input): boolean => {
+		const requestId = String(input.requestId ?? "");
+		const asked = asks.find(requestId)?.movedTo ?? requestId;
+		return ctx.sessions.some((session) => session.id === input.sessionId && session.asks.some((ask) => ask.id === asked));
+	};
 	const isPress = (name: string): name is (typeof PRESSES)[number] => (PRESSES as readonly string[]).includes(name);
 	const isPersonal = (name: string): boolean => (READS as readonly string[]).includes(name) || (STARTS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name);
 	type Section = ActionSection<WorkerRegion, WorkerCard>;
@@ -616,7 +623,9 @@ export const createWorkersStation = (
 		const run = section.run as Run;
 		if (isPress(name)) {
 			const key = PRESS_KEYS[name];
-			return [name, { ...section, run: lead.press(run, async (input: Input, ctx: ActionProps) => Promise.all((await key(input)).map((named) => subjectFor(named, ctx)))) } as Section];
+			const pressed = lead.press(run, async (input: Input, ctx: ActionProps) => Promise.all((await key(input)).map((named) => subjectFor(named, ctx))));
+			const guarded = name === "answer" ? (tend: Handle, input: Input, ctx: ActionProps) => (isBoardQuestion(ctx, input) ? run(tend, input, ctx) : pressed(tend, input, ctx)) : pressed;
+			return [name, { ...section, run: guarded } as Section];
 		}
 		return [name, isPersonal(name) ? ({ ...section, run: lead.asPerson(run) } as Section) : section];
 	}));
@@ -652,6 +661,10 @@ export const createWorkersStation = (
 						workspace: { mode: "conversation" }, refs: [], requestId: conflict.requestId,
 					})).slot }) }));
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
+				if (!hasMovedAsks) {
+					const moved = await quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: id, title: "Workers" }));
+					hasMovedAsks = moved !== undefined;
+				}
 				if (!hasHeardSpokenDrafts) {
 					hasHeardSpokenDrafts = true;
 					await quietly(workerController.drafts.lockSpoken(tend, ctx));
@@ -667,7 +680,8 @@ export const createWorkersStation = (
 					isComing: async (sessionId) => (await prsRoster.entries()).some((entry) => entry.sessionId === sessionId && entry.archived !== true),
 					standing: async (sessionId, since) => {
 						const worker = projection.workers.find((candidate) => candidate.sessionId === sessionId);
-						const isAsking = openAskFrom(openAsksOrNone(), sessionId) !== null || ctx.sessions.find((session) => session.id === sessionId)?.conversation?.ask !== undefined;
+						const held = ctx.sessions.find((session) => session.id === sessionId);
+						const isAsking = openAskFrom(openAsksOrNone(), sessionId) !== null || held?.conversation?.ask !== undefined || (held?.asks ?? []).some((ask) => ask.answer === null);
 						const done = worker?.done;
 						const isDone = done !== undefined && done.at >= since;
 						return { isRunning: worker?.state === "running", isAsking, hasDone: isDone, reply: isDone ? done.summary : "" };
@@ -993,7 +1007,8 @@ export const createWorkersStation = (
 				delegable: true,
 				run: async (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => {
 					const region = await regionOf(await projectionNow(ctx), ctx, await readIndex());
-					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
+					const screened = ctx.sessions.map((session) => ({ ...session, conversation: session.conversation === undefined ? undefined : { ...session.conversation, asks: { waiting: session.asks.filter((ask) => ask.answer === null && ask.wait.waits).length } } }));
+					const rows = topRowsOf(workersScreen(region, screened), region.workers, screened, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
 					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
 					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId)) };
 				},

@@ -66,8 +66,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **briefs.ts** — what a spec worker and a builder are told (on a ticket of a
   project, `projectPeerGuidance` from `lib/projects` too: its peers, how to
   tell one, a ticket note, the R16 fence): the verbs by
-  name, `ask` before assuming (`to: you` · the ticket · the product channel,
-  posted through the worker's own Slack tool behind its per-message
+  name, ask before assuming (`sessions_ask` for the person, which puts the
+  question on the worker's own board · `ask` to the ticket · the product
+  channel, posted through the worker's own Slack tool behind its per-message
   permission and recorded as `to: {slack}`), the landing judgment
   (`lib/landing-judgment.ts`) and what landing and holding is for the lane —
   a spec commented on the ticket or held as a draft with `land: false`; a
@@ -122,8 +123,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   on `lib/revision-loop`; `changes` owe the spec worker a revision with the
   findings in its brief (a new spec worker when it is gone), three rounds at
   most, then the spec lands with its open findings under `Open findings`. The
-  brief's escape hatch says to `actions.backlog.ask` when a finding would change
-  scope or design drastically. Rows say `spec review · round k of 3`; the desk
+  brief's escape hatch says to ask the person with `sessions_ask` when a finding
+  would change scope or design drastically. Rows say `spec review · round k of 3`; the desk
   lists open findings and each open question with its options.
 - **lanes.ts** — Spec picks any listed, unmuted, unspecced ticket while its
   switch is on, or pressed. Start requires Now, mine, unblocked and specced
@@ -383,10 +384,12 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   `ticketAdapter(post)` posts a session's question on the ticket as a comment
   in its name; `answerFrom` / `ticketAnswers` read the next comment as the
   answer, for the store to settle with `settleAndDeliver` on every read;
-  `askOnTicket` is the row's `Asks you`, `waitOnTicket` the crew strip's
-  `Asked on THE-1`; `withAsks` folds the open ask to Brian into
-  `memory.question`, so `hasNoOpenQuestion` and the `Asks you · …` situation
-  read the record. `Ticket.comments?: {id, body, at}[]` is the contract's seam
+  `waitOnTicket` is the crew strip's `Asked on THE-1`; `withAsks` folds the
+  open questions on the board of the session bound to a ticket's spec lane
+  (its props' `asks`) into `memory.question` and the subject's `asked`, so
+  `hasNoOpenQuestion`, the `Asks you · …` situation and the desk's list of
+  questions with each option's consequence read the board; the Answer press
+  opens that session. `Ticket.comments?: {id, body, at}[]` is the contract's seam
   for it. A question for the reporter goes onto the ticket at once whatever
   the lane's mode: its answer is read as the next comment after it.
 - **page.ts** — rows on their own status plate, each plate filed as a

@@ -83,6 +83,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     rosterRead: async () => ({ sessions: [...roster.values()], unarchived }),
     filter: () => DEFAULT_FILTER,
     asks: () => [],
+    sessionAsks: () => new Map(),
     conversations: () => new Map(),
     stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
     ledger: { append: async (record) => { ledger.push(record) } },

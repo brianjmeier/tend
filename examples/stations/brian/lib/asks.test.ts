@@ -5,10 +5,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ActionProps, Tend } from "tend";
+import type { ActionProps, AskAnswerer, SessionAsk, Tend } from "tend";
 
-import { answerText, confirmedAsk, decodeAsk, requestIdOf, responseOf, shapeOf, shortDigest, wordsOf, type Ask } from "./asks";
-import { answerIn, askActions, responseIn, settleAndDeliver, type AnswerInput, type AskInput } from "./asks-actions";
+import { CONFIRMED_ANSWER, answerText, confirmedAsk, decodeAsk, requestIdOf, responseOf, shapeOf, shortDigest, wordsOf, type Ask } from "./asks";
+import { ASK_THE_PERSON, answerIn, askActions, coreValuesOf, responseIn, settleAndDeliver, type AnswerInput, type AskInput } from "./asks-actions";
 import { asksRecord } from "./asks-record";
 import { rowAskOf } from "./asks-rows";
 
@@ -29,7 +29,7 @@ const record = () => asksRecord({ path: join(temp(), "asks.json"), now: clock })
 
 const worker = { kind: "session" as const, id: "sess-builder" };
 
-const ask = (overrides: Partial<Ask> = {}): Omit<Ask, "askedAt" | "answer"> => ({
+const ask = (overrides: Partial<Ask> = {}): Omit<Ask, "askedAt" | "answer" | "movedTo"> => ({
 	id: "ask:1",
 	from: worker,
 	about: { kind: "ticket", id: "THE-1" },
@@ -52,7 +52,7 @@ const mailbox = (unreachable: readonly string[] = []) => {
 };
 
 describe("what the record says → what the row reads", () => {
-	test("an ask to Brian is attention with the question on the line; one on a ticket or a thread is a wait with the place in the word", () => {
+	test("an ask on a ticket or a thread is a wait with the place in the word; an ask to Brian is the board's, never the row's", () => {
 		const record1 = record();
 		const toYou = record1.open(ask());
 		const onTicket = record1.open(ask({ id: "ask:2", from: { kind: "session", id: "sess-spec" }, to: { kind: "ticket", id: "THE-1" }, kind: "text" }));
@@ -60,15 +60,16 @@ describe("what the record says → what the row reads", () => {
 		expect(wordsOf(toYou)).toEqual({ text: "Asks you", needsYou: true });
 		expect(wordsOf(onTicket)).toEqual({ text: "Asked on THE-1", needsYou: false });
 		expect(wordsOf(inThread)).toEqual({ text: "Asked #product", needsYou: false });
-		expect(rowAskOf(record1.openAsks(), "sess-builder")).toMatchObject({ id: "ask:1", headline: "Asks you", needsYou: true, hand: "Split the migration into two PRs?" });
+		expect(rowAskOf(record1.openAsks(), "sess-builder")).toBeNull();
+		expect(rowAskOf(record1.openAsks(), "sess-spec")).toMatchObject({ id: "ask:2", headline: "Asked on THE-1", needsYou: false });
 		expect(rowAskOf(record1.openAsks(), "sess-nobody")).toBeNull();
 	});
 
-	test("a newer question for Brian stays visible above an older outside wait", () => {
+	test("an outside wait stays on the row beside an ask to Brian that waits on the board", () => {
 		const record1 = record();
-		record1.open(ask({ id: "ask:older", to: { kind: "slack", channel: "#product", thread: "1.2" }, kind: "text", askedAt: "2026-09-21T12:00:00Z" }));
-		const forBrian = record1.open(ask({ id: "ask:newer", kind: "text", askedAt: "2026-09-21T12:01:00Z" }));
-		expect(rowAskOf(record1.openAsks(), "sess-builder")).toMatchObject({ id: forBrian.id, headline: "Asks you", needsYou: true });
+		const wait = record1.open(ask({ id: "ask:older", to: { kind: "slack", channel: "#product", thread: "1.2" }, kind: "text", askedAt: "2026-09-21T12:00:00Z" }));
+		record1.open(ask({ id: "ask:newer", kind: "text", askedAt: "2026-09-21T12:01:00Z" }));
+		expect(rowAskOf(record1.openAsks(), "sess-builder")).toMatchObject({ id: wait.id, needsYou: false });
 	});
 
 	test("a confirm stands on the row as a Yes/No select, a select as its options, text as a reply; the record's id is the request the answer names", () => {
@@ -86,20 +87,39 @@ describe("what the record says → what the row reads", () => {
 });
 
 describe("the record", () => {
-	test("a landing verb's ask, in Brian's words: gone from the record, still open, refused — or the confirmed ask; the request id and the short digest are spelled once", () => {
-		const record = asksRecord({ path: join(temp(), "asks.json"), now: clock });
+	test("a landing verb's ask, in Brian's words: gone from the board, another's, still open, refused — or the confirmed ask; the request id and the short digest are spelled once", () => {
 		const words = { again: "promote", refused: 'promoting node "research"', fresh: "promote" };
-		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('Ask "ask:1" is gone from the record; promote again.');
-		record.open(ask());
-		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('Ask "ask:1" is still open: the person has not pressed. End your turn and wait for their mail.');
-		record.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: false });
-		expect(() => confirmedAsk(record, "ask:1", words)).toThrow('The person refused promoting node "research" (ask ask:1). Say so and stop; a new attempt is a new promote and a new ask.');
-		const other = asksRecord({ path: join(temp(), "asks.json"), now: clock });
-		other.open(ask());
-		other.settle("ask:1", { by: { kind: "you" }, value: null, confirmed: true });
-		expect(confirmedAsk(other, "ask:1", words).answer.confirmed).toBe(true);
+		const asked = (over: Partial<SessionAsk> = {}): SessionAsk => ({
+			id: "ask:1", askedAt: "2026-09-15T12:00:00.000Z", raisedBy: { kind: "station", stationId: "workers" }, context: "c",
+			questions: [{ question: "Promote?", options: [], answer: { kind: "words" } }], wait: { waits: true }, answer: null, ...over,
+		});
+		const answered = (values: string[], by: AskAnswerer = { kind: "person" }): SessionAsk["answer"] =>
+			({ at: "2026-09-15T12:01:00.000Z", by, values, delivery: { kind: "delivered", at: "2026-09-15T12:01:01.000Z" } });
+		expect(() => confirmedAsk([], "workers", "ask:1", words)).toThrow('Ask "ask:1" is gone from the board; promote again.');
+		expect(() => confirmedAsk([asked({ raisedBy: { kind: "agent" } })], "workers", "ask:1", words)).toThrow('Ask "ask:1" was not raised by workers.');
+		expect(() => confirmedAsk([asked()], "workers", "ask:1", words)).toThrow('Ask "ask:1" is still open: the person has not pressed. End your turn and wait for their mail.');
+		expect(() => confirmedAsk([asked({ answer: answered(["No"]) })], "workers", "ask:1", words)).toThrow('The person refused promoting node "research" (ask ask:1). Say so and stop; a new attempt is a new promote and a new ask.');
+		expect(() => confirmedAsk([asked({ answer: answered([CONFIRMED_ANSWER], { kind: "session", sessionId: "lead" }) })], "workers", "ask:1", words)).toThrow("The person refused");
+		expect(confirmedAsk([asked({ answer: answered([CONFIRMED_ANSWER]) })], "workers", "ask:1", words).answer.values).toEqual(["Yes"]);
 		expect(requestIdOf("replace", "ask:1a.b")).toBe("replace-1ab");
 		expect(shortDigest("a".repeat(64))).toBe("a".repeat(12));
+	});
+
+	test("an ask marked moved is no longer open and names the board question that took its place; an older file reads as never moved", () => {
+		const path = join(temp(), "asks.json");
+		const first = asksRecord({ path, now: clock });
+		first.open(ask());
+		first.open(ask({ id: "ask:2", to: { kind: "ticket", id: "THE-1" }, kind: "text" }));
+		expect(first.openTo("you").map((each) => each.id)).toEqual(["ask:1"]);
+		first.moved("ask:1", "ask:core-1");
+		const reloaded = asksRecord({ path, now: clock });
+		expect(reloaded.openAsks().map((each) => each.id)).toEqual(["ask:2"]);
+		expect(reloaded.openTo("you")).toEqual([]);
+		expect(reloaded.movedFrom("ask:core-1")?.id).toBe("ask:1");
+		expect(reloaded.find("ask:1")?.movedTo).toBe("ask:core-1");
+		const older = JSON.parse(readFileSync(path, "utf8")) as { version: number; asks: Record<string, unknown>[] };
+		writeFileSync(path, JSON.stringify({ version: 1, asks: older.asks.map(({ movedTo: _movedTo, ...rest }) => rest) }));
+		expect(asksRecord({ path, now: clock }).openAsks().map((each) => each.id)).toEqual(["ask:1", "ask:2"]);
 	});
 
 	test("an answer survives a reload, and a second answer to a settled ask is refused with the accepted one — the same answer again is simply the standing one", () => {
@@ -133,7 +153,7 @@ describe("the record", () => {
 		const path = join(temp(), "asks.json");
 		writeFileSync(path, JSON.stringify({ version: 1, asks: [{ id: "ask:1", question: "?" }] }));
 		expect(() => asksRecord({ path, now: clock }).openAsks()).toThrow("An ask's kind does not read as one.");
-		writeFileSync(path, JSON.stringify({ version: 2, asks: [] }));
+		writeFileSync(path, JSON.stringify({ version: 3, asks: [] }));
 		expect(() => asksRecord({ path, now: clock }).openAsks()).toThrow(`The asks at ${path} do not read as a record.`);
 		const record1 = asksRecord({ path: join(temp(), "asks.json"), now: clock });
 		record1.open(ask({ to: { kind: "slack", channel: "#product", thread: "1.2" }, kind: "select", options: ["A", "B"] }));
@@ -144,56 +164,84 @@ describe("the record", () => {
 
 describe("the verbs", () => {
 	const board: ActionProps["sessions"] = [
-		{ id: "sess-builder", callsign: "called-sess-builder", identityRevision: 0, machine: "local", displayName: "Migration builder", alive: true, refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }] },
-		{ id: "sess-spec", callsign: "called-sess-spec", identityRevision: 0, machine: "local", displayName: "Spec THE-1", alive: true },
+		{ id: "sess-builder", callsign: "called-sess-builder", identityRevision: 0, asks: [], machine: "local", displayName: "Migration builder", alive: true, refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }] },
+		{ id: "sess-spec", callsign: "called-sess-spec", identityRevision: 0, asks: [], machine: "local", displayName: "Spec THE-1", alive: true },
 	];
-	const world = (unreachable: readonly string[] = []) => {
+	const world = (unreachable: readonly string[] = [], onBoard: ActionProps["sessions"] = board) => {
 		const record1 = record();
 		const mail = mailbox(unreachable);
 		const responded: { id: string; requestId: string; answer: unknown }[] = [];
+		const boardAnswers: { id: string; input: unknown }[] = [];
 		const posted: { id: string; text: string }[] = [];
-		const tend = { sessions: { send: mail.send, respond: async (input: { id: string; requestId: string; answer: unknown }) => { responded.push(input); } } } as unknown as Tend<unknown, unknown>;
+		const tend = { sessions: { send: mail.send, respond: async (input: { id: string; requestId: string; answer: unknown }) => { responded.push(input); }, answerAsk: async (id: string, input: unknown) => { boardAnswers.push({ id, input }); } } } as unknown as Tend<unknown, unknown>;
 		const actions = askActions<unknown, unknown>({ newId: stationIoFixture().io.newId,
 			record: record1,
 			adapters: { ticket: { deliver: async (asked, words) => { posted.push({ id: (asked.to as { id: string }).id, text: `Question from ${words.asker}: ${asked.question}` }); } } },
 			otherwise: async (handle, input) => { await handle.sessions.respond({ id: input.sessionId, requestId: input.requestId, answer: answerIn(input) }); return {}; },
 			now: clock,
 		});
-		const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine: "local", id: "workers", title: "Workers", sessions: board, requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller, checked: null, agentChoice: { kind: "not-requested" } });
+		const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine: "local", id: "workers", title: "Workers", sessions: onBoard, requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller, checked: null, agentChoice: { kind: "not-requested" } });
 		const askAs = (caller: ActionProps["caller"], input: AskInput) => Promise.resolve(actions.ask.run(tend, input as never, ctx(caller))) as Promise<{ id: string; words: string }>;
 		const answerAs = (caller: ActionProps["caller"], input: AnswerInput) => Promise.resolve(actions.answer.run(tend, input as never, ctx(caller)));
 		const answer = (input: AnswerInput) => answerAs({ kind: "user" }, input);
-		return { record: record1, mail, responded, posted, actions, askAs, answer, answerAs };
+		return { record: record1, mail, responded, boardAnswers, posted, actions, askAs, answer, answerAs };
 	};
 	const builder = agentCaller("sess-builder");
 
-	test("a builder asks Brian: the ask is recorded from its session, about what it is on, and its row answers it; the builder hears the answer as mail and the record says when", async () => {
+	const SLACK = "https://acme.slack.com/archives/C0123456789/p1726400000000100";
+
+	test("an ask to the person is refused with where to ask, and only a Worker asks at all; a ticket or a thread asks as before", async () => {
 		const w = world();
 		expect(w.actions.ask.access).toBe("all");
 		expect(w.actions.answer.access).toBe("user");
-		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" });
-		expect(asked.id).toBe("ask:00000000-0000-4000-8000-000000000001");
-		expect(asked.words).toContain("End your turn");
-		const standing = w.record.find(asked.id)!;
-		expect(standing).toMatchObject({ from: { kind: "session", id: "sess-builder" }, about: { kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }, to: { kind: "you" }, kind: "confirm", answer: null });
-		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asks you", ask: { requestId: asked.id, kind: "select", options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }] } });
-		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Yes" } });
-		expect(w.mail.sent).toMatchObject([{ id: "sess-builder", body: `Your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes`, delivery: "steer", tags: ["ask-answer"] }]);
-		expect(w.record.find(asked.id)?.answer).toMatchObject({ by: { kind: "you" }, confirmed: true, deliveredAt: expect.any(String), deliveryError: null });
-		expect(w.record.openAsks()).toEqual([]);
-		expect(w.responded).toEqual([]);
+		await expect(w.askAs(builder, { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" })).rejects.toThrow(ASK_THE_PERSON);
+		expect(ASK_THE_PERSON).toBe("Ask the person with sessions_ask; it puts your question on your board.");
+		await expect(w.askAs({ kind: "user" }, { to: { kind: "ticket", id: "THE-1" }, question: "Split?" })).rejects.toThrow("Only a Worker asks.");
+		expect(w.record.all()).toEqual([]);
+		const asked = await w.askAs(builder, { to: { kind: "slack", link: SLACK }, question: "Split the migration into two PRs?", kind: "confirm" });
+		expect(w.record.find(asked.id)).toMatchObject({ from: { kind: "session", id: "sess-builder" }, about: { kind: "ticket", id: "THE-1" }, to: { kind: "slack" }, kind: "confirm", answer: null, movedTo: null });
 	});
 
-	test("a granted session answers one nonconfirm ask truthfully without telling the worker it was doubled", async () => {
-		const w = world();
+	const onBoard = (asks: SessionAsk[]): ActionProps["sessions"] => [{ ...board[0]!, asks }, board[1]!];
+	const boardAsk = (over: Partial<SessionAsk> = {}): SessionAsk => ({
+		id: "ask:core-1", askedAt: "2026-10-21T14:02:00.000Z", raisedBy: { kind: "agent" }, context: "Choosing storage",
+		questions: [{ question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }], answer: { kind: "words" } }],
+		wait: { waits: true }, answer: null, ...over,
+	});
+
+	test("a granted session answers a Worker's board question for the person, as itself; the person answers it on the board, never here", async () => {
+		const w = world([], onBoard([boardAsk()]));
 		expect(w.actions.answer).toMatchObject({ access: "user", delegable: true, grantResource: "sessionId" });
-		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Which small change next?" });
-		await w.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "Take the narrow fix." } });
-		expect(w.record.find(asked.id)?.answer?.by).toEqual({ kind: "session", id: "sess-spec" });
-		expect(w.mail.sent[0]?.body).toContain(`Your ask ${asked.id}`);
-		expect(w.mail.sent[0]?.body).not.toContain("sess-spec");
-		const confirm = await w.askAs(builder, { to: { kind: "you" }, question: "Merge this?", kind: "confirm" });
-		await expect(w.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: confirm.id, answer: { kind: "choice", value: "Yes" } })).rejects.toThrow("person must answer a confirmation");
+		await w.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: "ask:core-1", answer: { kind: "choice", value: "SQLite" } });
+		expect(w.boardAnswers).toEqual([{ id: "sess-builder", input: { ask: "ask:core-1", values: ["SQLite"], by: { kind: "session", sessionId: "sess-spec" } } }]);
+		await w.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: "ask:core-1", answer: { kind: "text", text: "Take the narrow fix." } });
+		expect(w.boardAnswers[1]!.input).toMatchObject({ values: ["Take the narrow fix."] });
+		await expect(w.answer({ sessionId: "sess-builder", requestId: "ask:core-1", answer: { kind: "choice", value: "SQLite" } })).rejects.toThrow("The person answers a question on the session's board.");
+		await expect(w.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: "ask:core-1", confirmed: true })).rejects.toThrow("no confirmed");
+		expect(w.boardAnswers).toHaveLength(2);
+		expect(w.mail.sent).toEqual([]);
+	});
+
+	test("a board question that asks several is answered by one leaf per question, its number the questionId", () => {
+		const several = boardAsk({ questions: [boardAsk().questions[0]!, { question: "Name?", options: [], answer: { kind: "words" } }] });
+		expect(coreValuesOf(several, { kind: "answers", answers: [{ questionId: "2", answer: { kind: "text", text: "orders" } }, { questionId: "1", answer: { kind: "choice", value: "Postgres" } }] })).toEqual(["Postgres", "orders"]);
+		expect(() => coreValuesOf(several, { kind: "choice", value: "Postgres" })).toThrow("has 2 questions");
+		expect(() => coreValuesOf(several, { kind: "answers", answers: [{ questionId: "1", answer: { kind: "choice", value: "Postgres" } }] })).toThrow("answer each");
+		expect(() => coreValuesOf(boardAsk(), { kind: "cancelled" })).toThrow("one option's label or words");
+		expect(() => coreValuesOf(boardAsk(), { kind: "choices", values: ["a", "b"] })).toThrow("one option's label or words");
+	});
+
+	test("an ask moved to the board is answered there: the old record id reaches the board question, and is never settled or mailed on the record", async () => {
+		const w = world([], onBoard([boardAsk()]));
+		w.record.open(ask({ id: "ask:old", kind: "text" }));
+		w.record.moved("ask:old", "ask:core-1");
+		await w.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: "ask:old", answer: { kind: "choice", value: "SQLite" } });
+		expect(w.boardAnswers).toEqual([{ id: "sess-builder", input: { ask: "ask:core-1", values: ["SQLite"], by: { kind: "session", sessionId: "sess-spec" } } }]);
+		expect(w.record.find("ask:old")?.answer).toBeNull();
+		const gone = world([], board);
+		gone.record.open(ask({ id: "ask:old", kind: "text" }));
+		gone.record.moved("ask:old", "ask:core-9");
+		await expect(gone.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: "ask:old", answer: { kind: "text", text: "x" } })).rejects.toThrow("moved to its session's board");
 	});
 
 	test("one answer verb: a request the record knows is answered on the record; any other is the program's dialog, answered through the common answer object", async () => {
@@ -221,7 +269,7 @@ describe("the verbs", () => {
 		expect(w.mail.sent).toEqual([]);
 		await expect(w.answer({ sessionId: "sess-builder", requestId: "req-12", answer: { kind: "answers", answers: [{ questionId: "scope", answer: { kind: "choice", value: "shared", text: "both" } }] } })).rejects.toThrow("exactly one of");
 		await expect(w.answer({ sessionId: "sess-builder", requestId: "req-13" })).rejects.toThrow("Answer with");
-		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Squash or rebase?", kind: "select", options: ["Squash", "Rebase"] });
+		const asked = await w.askAs(builder, { to: { kind: "slack", link: SLACK }, question: "Squash or rebase?", kind: "select", options: ["Squash", "Rebase"] });
 		await expect(w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Merge" } })).rejects.toThrow("Squash, Rebase");
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "choice", value: "Rebase" } });
 		expect(w.mail.sent.map((sent) => sent.body.split("\n")[1])).toEqual(["Answer: Rebase"]);
@@ -232,7 +280,7 @@ describe("the verbs", () => {
 
 	test("an asker that cannot be reached keeps the answer on the record with the reason, and the next press delivers it", async () => {
 		const w = world(["sess-builder"]);
-		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Keep the guard fail-closed?", kind: "text" });
+		const asked = await w.askAs(builder, { to: { kind: "slack", link: SLACK }, question: "Keep the guard fail-closed?", kind: "text" });
 		await expect(w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "Yes, fail closed." } })).rejects.toThrow("recorded, but sess-builder could not be reached");
 		expect(w.record.find(asked.id)?.answer).toMatchObject({ value: "Yes, fail closed.", deliveredAt: null, deliveryError: expect.stringContaining("not on the board") });
 		expect(w.record.openAsks()).toEqual([]);
@@ -279,8 +327,8 @@ describe("the verbs", () => {
 		expect(asked.words).toContain("monitor");
 		expect(rowAskOf(w.record.openAsks(), "sess-builder")).toMatchObject({ headline: "Asked #C0123456789", needsYou: false });
 		await expect(w.askAs(builder, { to: { kind: "slack" }, question: "?" })).rejects.toThrow("Name the message");
-		await expect(w.askAs(builder, { to: { kind: "you" }, question: "?", kind: "select", options: ["Only one"] })).rejects.toThrow("at least two options");
-		await expect(w.askAs(builder, { to: { kind: "you" }, question: "   " })).rejects.toThrow("between 1 and");
+		await expect(w.askAs(builder, { to: { kind: "slack", link: SLACK }, question: "?", kind: "select", options: ["Only one"] })).rejects.toThrow("at least two options");
+		await expect(w.askAs(builder, { to: { kind: "slack", link: SLACK }, question: "   " })).rejects.toThrow("between 1 and");
 		await w.answer({ sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "CSV, they said." } });
 		expect(w.mail.sent.map((sent) => sent.body.split("\n")[1])).toEqual(["Answer: CSV, they said."]);
 	});

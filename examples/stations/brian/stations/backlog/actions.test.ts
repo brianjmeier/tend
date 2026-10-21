@@ -49,6 +49,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     rosterRead: async () => ({ sessions: [...roster.values()], unarchived: new Map() }),
     filter: () => DEFAULT_FILTER,
     asks: () => [],
+    sessionAsks: () => new Map(),
     conversations: () => new Map(),
     stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
     ledger: { append: async () => {} }, warn: () => {},

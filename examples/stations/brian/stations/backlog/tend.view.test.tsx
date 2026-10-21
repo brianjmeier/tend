@@ -60,7 +60,7 @@ function FakeConversation({ sessionId, head }: { readonly sessionId: string; rea
 
 const tickets: WorldTicket[] = [
 	{ id: "THE-1", title: "Stream the board", status: "inProgress", priority: "medium", project: "Tend", updatedHoursAgo: 3, remembered: { specced: true, sessions: { spec: { id: "spec-1", state: "resting" } }, spec: { body: "## Spec\nStream it.", hoursAgo: 2 } } },
-	{ id: "THE-2", title: "Rename the relay", status: "inProgress", priority: "high", remembered: { specced: true, sessions: { start: { id: "builder-2" } }, ask: { id: "ask-2", from: "builder-2", question: "Keep the old name as an alias?", kind: "confirm" } } },
+	{ id: "THE-2", title: "Rename the relay", status: "inProgress", priority: "high", remembered: { specced: true, sessions: { start: { id: "builder-2" } }, ask: { id: "ask-2", from: "builder-2", question: "Keep the old name as an alias?", kind: "confirm", options: ["Yes", "No"] } } },
 	{ id: "THE-3", title: "Fold the sidebar", status: "prioritized", priority: "medium", remembered: { landing: { by: "start", land: false, why: "touches auth" }, specced: true, sessions: { start: { id: "builder-3", state: "resting" } } } },
 	{ id: "THE-4", title: "Split the queue", status: "inProgress", priority: "urgent", remembered: { draft: { body: "## Spec\nSplit it." } } },
 	{ id: "THE-5", title: "Retire Planner", status: "backlog", remembered: { gaveUp: true } },
@@ -245,7 +245,7 @@ describe("the Backlog page", () => {
 		expect(lineOf(view, "THE-1").querySelector("[data-state]")?.className).not.toContain("shadow-[0_0_0_3px_");
 	});
 
-	test("the lead dispatches the situation's verb with the ticket's id; Answer opens the desk; Open PR opens the PR's desk beside, and so does the #PR chip", () => {
+	test("the lead dispatches the situation's verb with the ticket's id; Answer opens the asking session; Open PR opens the PR's desk beside, and so does the #PR chip", () => {
 		const { view, happened } = mount(drawOf(world));
 		fireEvent.click(within(lineOf(view, "THE-1")).getByText("Start"));
 		fireEvent.click(within(lineOf(view, "THE-3")).getByText("Open"));
@@ -254,7 +254,7 @@ describe("the Backlog page", () => {
 		fireEvent.click(lineOf(view, "THE-7").querySelector("[data-ref-chip='#212']") as HTMLElement);
 		expect(dispatched(happened)).toEqual([{ action: "start", input: { id: "THE-1" } }, { action: "open", input: { id: "THE-3" } }]);
 		expect(happened.filter((event) => event.kind !== "dispatched")).toEqual([
-			{ kind: "opened", key: "THE-2" },
+			{ kind: "sessionOpened", id: "builder-2", how: "replace" },
 			{ kind: "deskOpened", station: "prs", desk: "212", how: "beside" },
 			{ kind: "deskOpened", station: "prs", desk: "212", how: "beside" },
 		]);
@@ -648,16 +648,17 @@ describe("the ticket desk", () => {
 		expect(view.container.querySelector("[data-facts]")?.textContent).toBe("PriorityNoneProjectTendStatusIn progress · NowCycle42Sub-issues2 · 1 buildingAssigneeMe");
 	});
 
-	test("asks you: the Next card wears the dot in its eyebrow and the amber border, the question and Yes · No; an answer dispatches `answer` for the asking session", async () => {
+	test("asks you: the Next card wears the dot in its eyebrow and the amber border, lists the question and its options, and its Answer opens the asking session", () => {
 		const { view, happened } = mountDesk("THE-2");
 		const next = view.container.querySelector("[data-next]") as HTMLElement;
 		expect(next.getAttribute("data-state")).toBe("needs");
 		expect(next.className).toContain("border-amber");
 		expect(next.textContent).toContain("Asks you");
-		expect(next.textContent).toContain("Keep the old name as an alias?");
-		fireEvent.click(within(next).getByText("Yes"));
-		await Promise.resolve();
-		expect(dispatched(happened)).toContainEqual({ action: "answer", input: { sessionId: "builder-2", requestId: "ask-2", answer: { kind: "choice", value: "Yes" } } });
+		const question = next.querySelector("[data-question]") as HTMLElement;
+		expect(question.textContent).toBe("Keep the old name as an alias?YesNo");
+		fireEvent.click(within(next).getByText("Answer"));
+		expect(happened.filter((event) => event.kind !== "dispatched")).toContainEqual({ kind: "sessionOpened", id: "builder-2", how: "replace" });
+		expect(dispatched(happened)).not.toContainEqual(expect.objectContaining({ action: "answer" }));
 	});
 
 	test("spec drafted: the draft with Post and Discard, the Next card leading with Post", () => {
