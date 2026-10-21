@@ -1,5 +1,5 @@
 ID: SPEND-02
-Status: needs-info
+Status: wontfix
 Type: task
 Created: 2026-10-21
 Spec: [Agent spend review, 2026-10-21](https://claude.ai/artifact/Wz8vSRjnzNHmVfCFzMuk4q)
@@ -21,3 +21,5 @@ On hold: Brian leans "steer for everyone". If steer also revives resting session
 Does "steer for everyone" include reviving a resting session, or only reaching a session mid-turn?
 
 ## Comments
+
+2026-10-21, Brian: steer for everyone, and yes, steer revives a resting session. Closed. Mail cost is carried by SPEND-03 (reach), SPEND-11 (bulletins once per pass) and SPEND-01 (compaction at 600k).

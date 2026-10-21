@@ -10,7 +10,7 @@ Spec: [Agent spend review, 2026-10-21](https://claude.ai/artifact/Wz8vSRjnzNHmVf
 
 **What**: In one pass, a station bundles every bulletin it has for one session into a single message. Briefs stay separate.
 
-**How**: Plain station code where the station already collects its sends. If SPEND-02 closes on its open question, this becomes a direct lever on mail cost rather than a follow-up.
+**How**: Plain station code where the station already collects its sends. SPEND-02 is closed (steer revives a resting session), so every bulletin wakes a turn, which makes this a direct lever on mail cost.
 
 **Ref**: `examples/stations/brian/stations/workers/lib/supervisor-mail.ts`, `examples/stations/brian/stations/prs/io.ts:259`
 
