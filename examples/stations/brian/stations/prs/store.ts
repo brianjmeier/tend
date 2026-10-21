@@ -4,7 +4,7 @@ import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
-import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
+import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
@@ -12,11 +12,12 @@ import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker }
 import { makeLaneStore, NotOwed, Resting, SEEDED_WORD, UNCERTAIN_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
-import { assignmentOf, explainPr, isSelfReviewApprovedIn, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
+import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
+import { openSelfReviewOf } from "./obligations"
 import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
@@ -673,11 +674,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
           await core.write(n, { ...core.memoryOf(n), actionError: `The rebase was pushed, but #${n} was not marked ready: ${error instanceof Error ? error.message : String(error)}. Check the branch before marking it ready.` })
           core.quicken()
         }
-        const promoted = core.subjectOf(n)
-        if (promoted !== undefined && promoted.gh.promoteFrom === null && isSelfReviewApprovedIn(promoted, io.settings.me, core.read().engine)) {
-          try { await io.github.autoMerge(n, true) }
-          catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `#${n} is ready on main and its self-review approved it, but auto merge was not turned on: ${messageOf(error)}.` }) }
-        }
       }
       if (isApproval(lane, outcome)) await tellAuthorOfApproval(n)
     },
@@ -702,10 +698,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return core.isSeeded() ? seen.map((row) => ({ ...row, press: null, canSendToWorkers: false })) : seen
   }
   const projectsOf = (rows: readonly Row[]): Project[] => projectsNamed(filing.index.projects, rows)
-  const replyTextOf = (request: Exclude<RevisionRequest, { state: "pending" }>): string => {
-    if (request.state === "refused") return `Workers could not take the findings: ${request.refusal}`
-    return request.answer.reply === "" ? "It finished its turn without a word." : request.answer.reply
-  }
+  const replyTextOf = (request: Extract<RevisionRequest, { state: "answered" }>): string => request.answer.reply === "" ? "It finished its turn without a word." : request.answer.reply
+  const isOpenAt = (memory: Memory, head: Head) => memory.kept !== null && !memory.kept.land && memory.kept.head === head && memory.kept.workerReply === undefined
   const settleRevisions = async (): Promise<void> => {
     const standing = await outer.revisions.standing()
     const stranded = standing.filter((request) => request.state === "pending" && request.revision.movingSession !== null && departures.get(request.revision.pr)?.sessionId !== request.revision.movingSession)
@@ -713,11 +707,23 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const finished = standing.filter((request) => request.state !== "pending")
     for (const request of finished) {
       const { revision } = request
-      const pr = core.subjectOf(revision.pr)
-      const isCurrent = pr !== undefined && pr.gh.head === revision.head
-      const text = replyTextOf(request)
-      if (isCurrent) await core.update(revision.pr, (memory) => memory.kept === null || memory.kept.head !== revision.head || memory.kept.workerReply !== undefined ? memory : { ...memory, kept: { ...memory.kept, workerReply: { id: request.id, text } } })
+      if (request.state === "refused") await core.update(revision.pr, (memory) => isOpenAt(memory, revision.head) ? { ...memory, actionError: `Workers could not take the self-review's findings: ${request.refusal}` } : memory)
+      else await core.update(revision.pr, (memory) => isOpenAt(memory, revision.head) ? { ...memory, kept: { ...memory.kept!, workerReply: { id: request.id, text: replyTextOf(request) } } } : memory)
       await outer.revisions.forget(request.id)
+    }
+  }
+  const NOT_READIED = "The self-review's findings were answered, but marking it ready failed; it is tried again each tick:"
+  /** An answer to the findings settles the self-review: the draft goes ready, tried on every tick until it does. */
+  const readyAnswered = async (): Promise<void> => {
+    for (const pr of openPrs().filter((each) => openSelfReviewOf(each)?.workerReply !== undefined)) {
+      const n = pr.gh.number
+      try {
+        await readied(pr, io)
+        await core.update(n, (memory) => ({ ...memory, kept: null, actionError: memory.actionError?.startsWith(NOT_READIED) === true ? null : memory.actionError }))
+      } catch (error) {
+        await core.update(n, (memory) => ({ ...memory, actionError: `${NOT_READIED} ${messageOf(error)}` }))
+      }
+      core.quicken()
     }
   }
   const tick = async () => {
@@ -727,6 +733,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await io.sessions.stamp(sessions, filing.index, (session) => laneTicketOf(session.id))
     await settleDepartures()
     await settleRevisions()
+    await readyAnswered()
     await syncFilings()
     try { await core.tick() }
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
@@ -1091,7 +1098,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     core.quicken()
   }
 
-  const adopt = (n: number, session: Session) => core.actions.adopt(n, "fix", { ...session, adopted: true })
+  /** A fixer someone sent to Workers comes back with new work: its PR is self-reviewed once more. */
+  const adopt = async (n: number, session: Session) => {
+    const departure = departures.get(n)
+    if (departure?.left === true && departure.by !== "station") await core.actions.reopen(n, policyRouteOf(n, "self-review"))
+    await core.actions.adopt(n, "fix", { ...session, adopted: true })
+  }
 
   const owesFixOnPress = (pr: PullRequest, pressed: PullRequest["memory"]) => {
     const evaluated = standingOf({ ...pr, memory: pressed }, "fix", io.settings.me, core.read().engine, fixLane.rules)

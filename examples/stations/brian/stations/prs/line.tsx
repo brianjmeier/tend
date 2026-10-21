@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { type AgeTone, controlKey, type Controls, cx, Icon, LandingBar, type LifeState, Link, Loader, MenuButton, type RegionProps, StateDot, Switch, Tip, useRuntime } from "tend/kit";
 
 import { countOf as countOfTree } from "./lib/lanes/tree";
+import { controlOf, isAutoMergeOn } from "./intents";
 import { attentionOf, type Node } from "./page";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor, ProjectChip } from "./PrFilters";
@@ -83,8 +84,8 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 
 export const COLUMNS = cx(
 	"grid gap-x-[10px] pl-[10px] pr-2",
-	"grid-cols-[14px_42px_minmax(0,1fr)_260px_169px_44px_212px]",
-	"@max-[1100px]/prs:grid-cols-[14px_42px_minmax(0,1fr)_44px_212px]",
+	"grid-cols-[14px_42px_minmax(0,1fr)_260px_169px_44px_316px]",
+	"@max-[1100px]/prs:grid-cols-[14px_42px_minmax(0,1fr)_44px_316px]",
 	"@max-[640px]/prs:grid-cols-[14px_42px_minmax(0,1fr)_44px_140px]",
 );
 const LINE = cx(
@@ -94,7 +95,7 @@ const LINE = cx(
 );
 const REFUSAL = "col-start-2 -col-end-1";
 const NARROW = { dot: "justify-self-center @max-[1100px]/prs:col-[1] @max-[1100px]/prs:row-[1]", num: "@max-[1100px]/prs:col-[2] @max-[1100px]/prs:row-[1]", words: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[1]", next: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[2]", age: "@max-[1100px]/prs:col-[4] @max-[1100px]/prs:row-[1]", acts: "@max-[1100px]/prs:col-[5] @max-[1100px]/prs:row-[1/3]" };
-const ACTS_W = "w-[212px] @max-[640px]/prs:w-[140px]";
+const ACTS_W = "w-[316px] @max-[640px]/prs:w-[140px]";
 
 export function Line({ node, depth, project = null, controls, stage, folds, onFold }: { readonly node: Node; readonly depth: number; readonly project?: Project | null; readonly controls: Controls; readonly stage: Stage; readonly folds: ReadonlySet<number>; readonly onFold: (pr: number) => void }) {
 	const row = node.row;
@@ -111,6 +112,7 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 	const refusal = row.actionError ?? [...(lead === null ? [] : [lead]), ...hovered, ...rewriteVerbsOf(row), ...closeVerbsOf(row)].map(failureOf(controls, row.number)).find(Boolean);
 	const leadPress = leadPressOf(row, lead, controls, () => stage.open(key));
 	const draftKey = controlKey("set-draft", key);
+	const autoMergeKey = controlOf("auto-merge", row.number);
 	const line = (
 		<>
 			<div
@@ -150,15 +152,25 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 				<span className="@max-[1100px]/prs:hidden">{row.isMine ? <LandingBar size="table" steps={row.gates.map((gate) => gate.tone)} title={barLabelOf(row.gates)} /> : null}</span>
 				<span className={cx("text-right font-mono text-fact tabular-nums", AGE_TONE[ageToneOf(row)], NARROW.age)}>{ageOf(row)}</span>
 				<span data-acts="" className={cx("flex items-center justify-between self-center", ACTS_W, NARROW.acts)} onClick={(event) => event.stopPropagation()}>
-					<span className="@max-[640px]/prs:hidden">
+					<span className="flex items-center gap-3 @max-[640px]/prs:hidden">
 						{row.isMine ? (
-							<Switch
-								label="Draft"
-								labelClassName="font-mono text-fact text-faint"
-								on={row.isDraft}
-								title={row.isDraft ? "Mark ready for review" : "Convert to draft"}
-								onFlip={(on) => controls.run(draftKey, "set-draft", { pr: row.number, draft: on })}
-							/>
+							<>
+								<Switch
+									label="Draft"
+									labelClassName="font-mono text-fact text-faint"
+									on={row.isDraft}
+									title={row.isDraft ? "Mark ready for review" : "Convert to draft"}
+									onFlip={(on) => controls.run(draftKey, "set-draft", { pr: row.number, draft: on })}
+								/>
+								<Switch
+									label="Auto merge"
+									labelClassName="font-mono text-fact text-faint"
+									on={isAutoMergeOn(row)}
+									busy={controls.state(autoMergeKey).busy === true}
+									title={isAutoMergeOn(row) ? "Turn auto merge off" : "Turn auto merge on"}
+									onFlip={(on) => controls.run(autoMergeKey, "auto-merge", { pr: row.number, on })}
+								/>
+							</>
 						) : null}
 					</span>
 					<span className="flex items-center gap-1">

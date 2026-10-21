@@ -133,7 +133,9 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   hands words to the worker the lane would wake, or keeps them for the
   worker to come, and presses nothing; `tell`
   sends words to the worker a lane holds the subject with (Push it · Open
-  the pull request), whoever owns the session. Every outcome that carries a
+  the pull request), whoever owns the session; `reopen(key, route)` starts a
+  route's next generation (its held work let go), so its obligations are owed
+  afresh. Every outcome that carries a
   `landing` is appended to the ledger (`spec.ledger`: the station's name
   and the subject as a record names it) once it has folded into the memory
   and been written; a line the ledger refuses is said on the subject's row

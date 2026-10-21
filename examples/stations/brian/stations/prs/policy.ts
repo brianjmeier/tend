@@ -5,7 +5,7 @@ import { presses } from "./lib/lanes/memory"
 import { approvalIdOf, EJECTION, MANUAL_FOLLOWUPS, SELF_REVIEW_ROUND_AT, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, REAL, reviewObligations, reviseObligations } from "./obligations"
 import { isFixable, isFixSwitchedOn } from "./rules"
 import { flakeFilingOf } from "./filings"
-import { APPROVED, isApprovedIn, isRoundOwed, MAX_ROUNDS, roundsIn } from "./lib/revision-loop"
+import { APPROVED, roundsIn } from "./lib/revision-loop"
 import type { Lane } from "./lanes"
 import type { LaneName, PullRequest, Switches } from "./memory"
 
@@ -13,7 +13,6 @@ const EXTERNAL_CUTOFF = "external-review-cutoff:"
 const DRAFT_AT_START = "draft-at-start:"
 const SELF_REVIEW_ROUND = "self-review:"
 export const SELF_REVIEW_APPROVED = APPROVED
-export const MAX_SELF_REVIEW_ROUNDS = MAX_ROUNDS
 
 export const routeOf = (number: number, lane: LaneName): string => `pr:${number}:${lane}`
 
@@ -36,18 +35,12 @@ const receiptsOn = (f: OwedFacts, lane: LaneName) => {
   return f.ledger.receipts.filter((receipt) => receipt.route === route && receipt.generation === generation)
 }
 const isCreditedOn = (f: OwedFacts, lane: LaneName, scope: (scope: string) => boolean) => receiptsOn(f, lane).some((receipt) => scope(receipt.scope))
-const selfReviewReceiptsOf = (f: OwedFacts) => receiptsOn(f, "self-review")
-const isSelfReviewApproved = (f: OwedFacts) => isApprovedIn(selfReviewReceiptsOf(f))
-export const isSelfReviewApprovedIn = (pr: PullRequest, me: string, ledger: Ledger) => isSelfReviewApproved({ pr, me, ledger })
-export const selfReviewRoundsIn = (pr: PullRequest, me: string, ledger: Ledger) => selfReviewRoundsOf({ pr, me, ledger })
-const selfReviewRoundsOf = (f: OwedFacts) => roundsIn(selfReviewReceiptsOf(f))
-const roundIdAtHead = (f: OwedFacts) => {
-  const { kept } = f.pr.memory
-  if (kept?.workerReply !== undefined && kept.head === f.pr.gh.head) return `${SELF_REVIEW_ROUND}${f.pr.gh.head}:${kept.workerReply.id}`
-  return roundCreditedAtHead(f)
+const selfReviewRoundsOf = (f: OwedFacts) => roundsIn(receiptsOn(f, "self-review"))
+const hasReturned = (f: OwedFacts) => generationOf(f.ledger, routeOf(f.pr.gh.number, "self-review")) > 0
+const hasRound = (f: OwedFacts) => {
+  const route = routeOf(f.pr.gh.number, "self-review")
+  return f.ledger.assignments.some((assignment) => assignment.route === route && assignment.generation === generationOf(f.ledger, route) && assignment.status !== "abandoned")
 }
-const roundCreditedAtHead = (f: OwedFacts) =>
-  selfReviewReceiptsOf(f).find((receipt) => receipt.scope === f.pr.gh.head && receipt.id.startsWith(SELF_REVIEW_ROUND))?.id ?? `${SELF_REVIEW_ROUND}${f.pr.gh.head}`
 const isFixTaken = (f: OwedFacts) => f.pr.memory.pending === "fix" || doesPass([isFixable, isFixSwitchedOn], f.pr, f.me)
 const isFixWaitedOn = (f: SelfReviewFacts) => f.fix.assigned.length > 0 || (f.fix.outstanding.length > 0 && isFixTaken(f))
 const fixAssignmentIds = (f: SelfReviewFacts) => f.fix.assigned.flatMap((standing) => standing.assignmentIds)
@@ -55,7 +48,7 @@ const isReviseWaitedOn = (f: SelfReviewFacts) => f.revise.assigned.length > 0 ||
 const reviseAssignmentIds = (f: SelfReviewFacts) => f.revise.assigned.flatMap((standing) => standing.assignmentIds)
 const waitedIdsOf = (f: SelfReviewFacts) => [...fixAssignmentIds(f), ...reviseAssignmentIds(f)]
 const SELF_REVIEW_OWED = obligations<SelfReviewFacts>([
-  { name: "round", when: (f) => isRoundOwed({ approved: isSelfReviewApproved(f), rounds: selfReviewRoundsOf(f) }), owed: (f) => [{ id: roundIdAtHead(f), reason: "self-review of this head" }] },
+  { name: "round", when: (f) => !hasRound(f), owed: (f) => [{ id: `${SELF_REVIEW_ROUND}${f.pr.gh.head}`, reason: hasReturned(f) ? "self-review of the work back from Workers" : "self-review as it opens" }] },
   manualReview("self-review"),
 ], [{
   name: "fixNotOwed",

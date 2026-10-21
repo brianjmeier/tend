@@ -1085,6 +1085,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       for (const session of running) issueHalt(key, session)
     }),
     adopt:   async (key: K, lane: L, session: Session) => { await update(key, (memory) => presses.adopt(memory, lane, session)) },
+    reopen:  (key: K, route: string) => commit((current) => {
+      const retired = retireHeldAt(memoryIn(current, key), current.engine, route)
+      return { next: withSubjectMemory({ ...current, engine: reopen(retired.engine, route) }, key, retired.memory), result: undefined }
+    }),
     refuse:  async (key: K, why: string) => { await update(key, (memory) => refused(memory, why)) },
     setSwitch,
   }

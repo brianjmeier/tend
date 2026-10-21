@@ -16,7 +16,6 @@ import type { ProjectIndex, TicketKey } from "./lib/projects"
 import { withProjectPeers } from "./lib/projects/peer-guidance"
 import { APPROVAL, approvalIdOf, approverOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf as eventOfEjection, FLAKY, findingsAtHeadOf, openSelfReviewOf, REAL, refusedRebaseAt, roundAtOf } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
-import { MAX_SELF_REVIEW_ROUNDS } from "./policy"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
@@ -142,7 +141,7 @@ const tellHeld = (pr: PullRequest, review: Review, io: Io) => {
   return commentBestEffort(pr, io, heldComment(review, io.settings.me, since))
 }
 
-export type ReviewLanding = { kind: "landed"; kept: Review | null } | { kind: "moved" }
+export type ReviewLanding = { kind: "landed"; kept: Review | null }
 export type ReviewRoute = {
   readonly lane: "review" | "self-review"
   readonly isPublic: boolean
@@ -180,7 +179,7 @@ const draftSwitchOf = (io: Io) => {
   if (setDraft === undefined) throw new Error("Changing draft status is unavailable. Refresh and try again.")
   return setDraft
 }
-const markedReady = async (pr: PullRequest, review: Review, io: Io): Promise<ReviewLanding | null> => {
+const markedReady = async (pr: PullRequest, head: Head, io: Io): Promise<void> => {
   const setDraft = draftSwitchOf(io)
   await setDraft(pr.gh.number, false)
   let after: Current
@@ -190,28 +189,17 @@ const markedReady = async (pr: PullRequest, review: Review, io: Io): Promise<Rev
     catch (restore) { throw new AggregateError([error, restore], "Could not verify or restore the draft after marking it ready.") }
     throw notApplied(error)
   }
-  if (after.head !== review.head) {
+  if (after.head !== head) {
     if (!after.isDraft) await setDraft(pr.gh.number, true)
-    return { kind: "moved" }
+    throw new SettlementNotApplied("The head moved while the pull request was marked ready, so it went back to draft. Retry this self-review settlement.")
   }
   if (after.isDraft) throw new SettlementNotApplied("GitHub has not confirmed the pull request is ready. Retry this self-review settlement.")
-  return null
 }
-const armed = async (pr: PullRequest, io: Io): Promise<void> => {
-  try { await io.github.autoMerge(pr.gh.number, true) }
-  catch (error) { throw notApplied(error) }
-}
-const approvedOnGitHub = async (pr: PullRequest, review: Review, io: Io): Promise<ReviewLanding> => {
+/** Marks a draft on main ready at the head GitHub shows; a stacked draft waits for its base. */
+export const readied = async (pr: PullRequest, io: Io): Promise<void> => {
   const current = await currentOf(pr, io)
-  if (isStacked(pr.gh) || current.baseRef !== "main") return { kind: "landed", kept: review }
-  if (current.head !== review.head) {
-    if (pr.gh.isDraft && !current.isDraft) await draftSwitchOf(io)(pr.gh.number, true)
-    return { kind: "moved" }
-  }
-  const moved = current.isDraft ? await markedReady(pr, review, io) : null
-  if (moved !== null) return moved
-  await armed(pr, io)
-  return { kind: "landed", kept: review }
+  if (isStacked(pr.gh) || current.baseRef !== "main" || !current.isDraft) return
+  await markedReady(pr, current.head, io)
 }
 
 const inTend: ReviewRoute = {
@@ -219,11 +207,7 @@ const inTend: ReviewRoute = {
   isPublic: false,
   launch: (settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
   brief: (pr, settings) => selfReviewBrief(pr, settings.me, openSelfReviewOf(pr)),
-  land: async (pr, review, io, effectId) => {
-    const landed = await approvedOnGitHub(pr, review, io)
-    if (landed.kind === "landed" && isLeftOpen(review)) await notedOnce(pr, review, io, findingsLeftMarker(effectId))
-    return landed
-  },
+  land: async (pr, review, io) => { await readied(pr, io); return { kind: "landed", kept: review } },
   hold: async () => {},
 }
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
@@ -422,7 +406,6 @@ export const rerequestLane: Lane = {
 
 export const lanes: Lane[] = [fixLane, reviseLane, reviewLane, selfReviewLane, verdictLane, followupsLane, rebaseLane, requeueLane, nudgeLane, rerequestLane, heldReplyLane, cleanupLane]
 
-const NOT_REVIEWED_HEAD = ""
 const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict, heldFor: report.heldFor })
 export const postedReviewOutcomeOf = (report: Review, session: Session): Outcome => ({ kind: "handled", session: { ...session, running: false }, stamp: report.head, by: "review", landing: landingOf(report), kept: null })
 export const draftedReviewOutcomeOf = (report: Review, session: Session): Outcome => ({ kind: "drafted", session: { ...session, running: false }, stamp: report.head, draft: report, kept: null, landing: landingOf(report) })
@@ -432,28 +415,12 @@ const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
   return { ...report, land: false, heldFor: report.heldFor.includes("reaches-someone") ? report.heldFor : [...report.heldFor, "reaches-someone"] }
 }
 
-const notedOnce = async (pr: PullRequest, review: Review, io: Io, marker: string): Promise<void> => {
-  try {
-    if (!(await io.github.hasComment(pr.gh.number, marker))) await io.github.comment(pr.gh.number, findingsLeftComment(review, marker))
-  } catch (error) { throw notApplied(error) }
-}
-const isLeftOpen = (review: Review) => review.verdict === "REQUEST_CHANGES" && review.findings.length > 0
-const findingsLeftMarker = (effectId: string) => `<!-- ${AGENT}:findings-left effect=${encodeURIComponent(effectId)} -->`
-export const findingsLeftComment = (review: Review, marker: string): string => lines([
-  marker,
-  `🤖 ${NAME}'s self-review landed head ${short(review.head)} after ${review.round ?? 1} rounds with these findings still open:`,
-  ...review.findings.map((finding) => `- ${finding}`),
-])
-
-const isRoundLast = (round: number) => round >= MAX_SELF_REVIEW_ROUNDS
 const isApproved = (report: Review) => report.land || report.verdict === "APPROVE"
 
 const settleSelfReview = async (pr: PullRequest, report: Review, session: Session, io: Io, effectId: string, round: number): Promise<Outcome> => {
-  const lands = isApproved(report) || isRoundLast(round)
-  if (!lands) return { kind: "handled", session, stamp: report.head, by: inTend.lane, kept: { ...report, round } }
+  if (!isApproved(report)) return { kind: "handled", session, stamp: report.head, by: inTend.lane, kept: { ...report, round } }
   const landing = { ...report, land: true, round }
   const landed = await inTend.land(pr, landing, io, effectId)
-  if (landed.kind === "moved") return { kind: "handled", session, stamp: NOT_REVIEWED_HEAD, by: inTend.lane, acted: true, keepDraft: true }
   return { kind: "handled", session, stamp: report.head, by: inTend.lane, landing: landingOf(landing), kept: landed.kept }
 }
 

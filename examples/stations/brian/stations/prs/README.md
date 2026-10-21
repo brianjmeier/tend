@@ -141,17 +141,15 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   (`lanes.ts`): someone else's PR hears it on GitHub (`onGitHub` — a claim
   before the start, a `land` posted as filed, a hold waiting as a draft for
   Post, a give-up closing the claim); a draft of mine hears it inside Tend
-  alone (`inTend` — no claim or review posted: a `land` at the current head
-  marks a draft ready, turns auto-merge on, and stays on the desk as `kept`
-  to read — a stacked draft (based on another PR's branch, or mid stack
-  rebase) stays a draft with auto-merge off, since it waits for its base:
-  the stack rebase's push marks it ready and, when its last self-review
-  approved, turns auto-merge on (a refusal is written on the row) — and
-  a PR something else marked ready is never drafted again; a land whose head
-  moved changes nothing and the new head is reviewed. A hold is kept, never a
-  draft to post: its findings are the fix lane's `self-review:<head>`
-  obligation, which `fixBrief` carries to the PR's fixer — a new one where
-  none stands — on a draft and with Fixing off alike). A self-review never
+  alone (`inTend` — no claim or review posted: a `land` marks a draft ready
+  at the head GitHub shows and stays on the desk as `kept` to read — a
+  stacked draft (based on another PR's branch, or mid stack rebase) stays a
+  draft, since it waits for its base: the stack rebase's push marks it ready —
+  and a PR something else marked ready is never drafted again. Nothing here
+  turns auto merge on: that is the person's switch beside Draft on the row.
+  A hold is kept, never a draft to post: its findings are the revise lane's
+  work, handed back to Workers, and the Worker's answer marks the draft
+  ready). A self-review never
   waits for a click and offers no Send or Discard; a land is mailed to the
   authoring worker where there is one. Every landing and hold goes to the
   ledger (`lib/ledger.ts`, `ledger/prs.jsonl` under the state root) for the
@@ -263,21 +261,24 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     outstanding there the fix lane would take (external feedback, CI), nor
     its own findings still going back to Workers · no fix
     held for Push · not muted · nobody on it · no open question · no held
-    review at this head · a round owed: none credited at this head, the last
-    round did not approve (an approval is credited at the scope `approved`;
-    an APPROVE verdict lands whatever `land` says, and a draft stays a draft
-    only when stacked), and fewer than `MAX_SELF_REVIEW_ROUNDS` (three)
-    rounds in the work ledger. Findings of a round (`kept`, land false) are
+    review at this head · a round owed: no round assigned on the self-review
+    route in its current generation — one as the PR opens, and one more each
+    time a fixer someone sent to Workers is handed back (adopting it reopens
+    the route, so the ledger counts afresh; a Worker the station moved for
+    findings reopens nothing). A push, a fix or a rebase owes none (an
+    APPROVE verdict lands whatever `land` says, and a draft stays a draft
+    only when stacked). Findings of a round (`kept`, land false) are
     owed by the **revise** lane, which hands them to Workers: if PRs holds
     the PR's author-side session it is told the findings and moves to
     Workers (the `to-workers` departure, by `station`); otherwise PRs opens a
     `revise` request (`lib/revise-requests.ts`) and Workers resolves who
     works it — the Worker wearing the PR's ref, else the Lead Worker, which
-    binds a Worker by starting it with the PR ref. The new head the Worker
-    pushes (whoever pushes) starts the next round. A third round that still
-    asks for changes lands anyway (undraft unless stacked, auto merge on)
-    and a PR comment lists the open findings; the fixer never sees
-    self-review findings. Review runs another past a give-up · not given up
+    binds a Worker by starting it with the PR ref. The Worker's answer —
+    pushed or not — settles the round: the draft is marked ready at the head
+    GitHub shows, tried again on every tick until it is (the row says why
+    meanwhile), and no second round follows. Findings Workers could not take
+    are written on the row. The fixer never sees self-review findings.
+    Review runs another past a give-up · not given up
     → no claim — the self-review itself stays inside Tend even when the
     reviewer pushes code — and a new reviewer each round that never saw the
     author's reasoning: a conversation of its own, never the fixer's or a
@@ -297,21 +298,15 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     The review's `simplification` tells the author what stayed, what was
     discarded, which candidates were taken or left and why, or why the pass
     did not run.
-    Only its `land: true` at the freshly point-read current head marks a draft
-    ready and turns auto-merge on (no review posted); a second read after
-    undrafting returns it to draft if the head moved meanwhile, and auto-merge
-    is armed only once the PR is confirmed ready at the reviewed head — an arm
-    GitHub refuses leaves the report for the next tick. A ready PR stays ready
-    and is armed the same way. A landing cut off mid-settle (a restart) is
-    settled again on the next tick, ready or draft; if the head moved
-    meanwhile, only a PR that was a draft when its round started is returned
-    to draft. A newer head keeps the draft and is reviewed
-    when the GitHub feed catches up. A hold becomes the fixer's work (the row
-    reads `fixing`), and the fixer's pushed head starts the next round
-    (`self-review` while it runs). Three rounds that still ask for changes, or
-    a fixer that answered `nothing` to them, leave the PR under Needs you as
-    `self-review · 2 findings open` with Review as its press; Brian reads each
-    review on the PR's desk.
+    An approval marks a draft ready at the head GitHub shows (no review
+    posted); a second read after undrafting returns it to draft if the head
+    moved meanwhile, and the report is settled again on the next tick, which
+    marks the new head ready. A ready PR stays ready. A landing cut off
+    mid-settle (a restart) is settled again on the next tick, ready or draft;
+    if the head moved meanwhile, only a PR that was a draft when its round
+    started is returned to draft. While findings are with Workers the row
+    reads `self-review · 2 findings open`; Brian reads each review on the PR's
+    desk.
     An ADR is never reviewed by the switch (`ADR gated`): asked, it stands
     under Needs you for a Review press; unasked, under Later. A pressed
     review of one gives its verdict like any other.
@@ -424,8 +419,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   aborts the turn and keeps the conversation (one that stalls again after its
   lane gave up goes to the archive, so it cannot hold the PR busy), and only
   the merge or close lets it go, to the archive, where it stays. A babysat
-  draft whose Worker went to the archive keeps it as its author: the
-  self-review still runs at each head, and its findings restore that Worker. A
+  draft whose Worker went to the archive keeps it as its author: a
+  self-review's findings restore that Worker. A
   conversation woken after resting past the prompt cache's life
   (`PROMPT_CACHE_LIFE_MS`, five minutes) is compacted first — nobody is at
   the keyboard to choose — when its own context reading is at least the
@@ -577,9 +572,9 @@ posts by itself, the landing rules are unchanged.
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
 | mine, a change request at an older head and none at this one | Yours | — | `waiting for @x to re-review` · `re-review asked of @x` where the re-request already went out (asking it from the row is a follow-up; no GitHub write here) |
 | mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` until the fresh GitHub read and green CI start independent self-review; new blocking feedback or red CI wakes the fixer instead |
-| mine, its self-review's findings left open (three rounds, or the fixer answered nothing) | Needs you | Review | `self-review · 2 findings open` |
+| mine, its self-review's findings with Workers | Working | — | `self-review · 2 findings open` |
 | mine, ready to land (approved, CI green, no conflict, not dropped from the queue, based on main) | Ready to merge (first on the page) | Merge | `ready — turn auto merge on` — it owes no fix for review feedback, open review-bot threads included, so no fixer starts or wakes, no Next asks him to answer them, and a give-up at its head no longer shows; a stacked PR is never ready and its Next reads `lands after #<base>` |
-| mine, its self-review landed at this head (marked ready, auto-merge on) | Landed | — | `Ready · Approved · clean and small` (until the head moves) |
+| mine, its self-review landed at this head (marked ready; auto merge is the row's switch) | Landed | — | `Ready · Approved · clean and small` (until the head moves) |
 | mine, otherwise | Yours | — | the Next |
 | theirs, the reviewer posted at this head | Landed | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |
 | theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |

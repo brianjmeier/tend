@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { explainRow, NO_FILING, rowOf, SITUATIONS } from "./view"
-import { begin, complete, emptyLedger, engineFor, type Ledger } from "./lib/rules-engine"
+import { emptyLedger, engineFor, type Ledger } from "./lib/rules-engine"
 import { DEV, NOW, headOf } from "./testing/world"
 import { pullsOf } from "./testing/board"
 
@@ -118,24 +118,14 @@ test("copied PR checks carry their evidence root into a view table", () => {
   }
 })
 
-const withRounds = (rounds: number): Ledger => {
-  let ledger = emptyLedger()
-  for (let round = 1; round <= rounds; round += 1) {
-    const begun = begin(ledger, { route: "pr:3803:self-review", scope: headOf(3803), ids: [`round-${round}`] })
-    ledger = complete(begun.state, { route: "pr:3803:self-review", assignmentId: begun.assignment.id, scope: headOf(3803) })
-  }
-  return ledger
-}
-
-test("findings still standing at the third round keep the findings row and its words, as before the revision loop module", () => {
+test("findings standing with Workers say how many are open; the row counts no rounds", () => {
   const [pr] = pullsOf({ now: NOW, prs: [{ number: 3803, author: DEV, remembered: { kept: { event: "REQUEST_CHANGES", summary: "s", findings: 2, why: "two findings" } } }] })
   const held = { ...pr!, memory: { ...pr!.memory, kept: { ...pr!.memory.kept!, land: false } } }
-  expect(render(held, withRounds(3))).toMatchObject({ plate: "working", state: "working", headline: "self-review · round 3 of 3 · 2 findings open" })
-  expect(render(held, withRounds(1))).toMatchObject({ headline: "self-review · round 1 of 3 · 2 findings open" })
+  expect(render(held, emptyLedger())).toMatchObject({ plate: "working", state: "working", headline: "self-review · 2 findings open" })
 })
 
-test("a self-review running at the third round says round 4 of 3 as it always did", () => {
+test("a running self-review says self-review", () => {
   const [bare] = pullsOf({ now: NOW, prs: [{ number: 3803, author: DEV }] })
   const pr = { ...bare!, memory: { ...bare!.memory, sessions: { "self-review": { id: "s", running: true, checkout: "", startedAt: 0, lastActiveAt: 0, heldBy: null } } } }
-  expect(render(pr, withRounds(3))).toMatchObject({ headline: "self-review · round 4 of 3" })
+  expect(render(pr, emptyLedger())).toMatchObject({ headline: "self-review" })
 })

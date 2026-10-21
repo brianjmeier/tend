@@ -814,7 +814,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     workersRefuse: (refusal: string) => {
       for (const [id, request] of revisionRequests) if (request.state === "pending") revisionRequests.set(id, { id, revision: request.revision, state: "refused", refusal })
     },
-    adopt: (number: number, session = `author-${number}`) => store.actions.adopt(number, { id: session, running: true, heldBy: null, checkout: `/clones/hand-${number}`, startedAt: nowMs, lastActiveAt: nowMs }),
+    adopt: (number: number, session = `author-${number}`) => {
+      const handed: Session = { id: session, running: true, heldBy: null, checkout: `/clones/hand-${number}`, startedAt: nowMs, lastActiveAt: nowMs }
+      if (arrived.delete(session)) roster.set(session, handed)
+      return store.actions.adopt(number, handed)
+    },
     worker: (session: string, state: WorkerState, error?: Session["error"]) => {
       const live = roster.get(session)
       if (live === undefined) throw new Error(`No worker ${session} on the roster.`)

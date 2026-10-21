@@ -14,8 +14,8 @@ import { NO_PROJECTS, projectFiled, type Project, type ProjectIndex, type Ticket
 import { pick, pickAll } from "./lib/rules-engine/rules"
 import { isWaitingForMemory, type Failure } from "./lib/lanes/memory"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
-import { selfReviewRoundsIn, standingOf } from "./policy"
-import { loopHeadline, type LoopNouns, type Stage } from "./lib/revision-loop"
+import { standingOf } from "./policy"
+import { findingsOpenWord } from "./lib/revision-loop"
 import { findingsAtHeadOf } from "./obligations"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
@@ -260,7 +260,7 @@ const saysNext: Says = (pr, me) => {
   return { headline: nearest.says(pr, me), tone: nearest.tone, gate: nearest.gate }
 }
 
-type Facts = { pr: PullRequest; me: string; rounds: number; fix: ObligationEvaluation; review: ObligationEvaluation; verdict: ObligationEvaluation; followups: ObligationEvaluation }
+type Facts = { pr: PullRequest; me: string; fix: ObligationEvaluation; review: ObligationEvaluation; verdict: ObligationEvaluation; followups: ObligationEvaluation }
 const prs = engineFor<Facts>()
 const on = (name: string, reason: string, holds: Holds): Check<Facts> => prs.check(name, reason, (f) => holds(f.pr, f.me))
 const owesFix = prs.check("owesFix", "nothing owed", (f) => f.fix.outstanding.length > 0)
@@ -268,8 +268,7 @@ const owesReview = prs.check("owesReview", "nothing owed", (f) => f.review.outst
 const owesVerdict = prs.check("owesVerdict", "no verdict owed", (f) => f.verdict.outstanding.length > 0)
 const owesFollowups = prs.check("owesFollowups", "no approval to read", (f) => f.followups.outstanding.length > 0)
 const hasFindingsWithWorkers = prs.check("hasFindingsWithWorkers", "no self-review findings at this head", (f) => isAuthor(f.pr, f.me) && findingsAtHeadOf(f.pr) !== null)
-const SELF_REVIEW_NOUNS: LoopNouns = { subject: "PR", review: "self-review" }
-const loopHeadlineIn = (stage: Stage) => (f: Facts) => loopHeadline(SELF_REVIEW_NOUNS, { stage, rounds: f.rounds, findings: findingsAtHeadOf(f.pr)?.findings.length ?? 0 })
+const findingsHeadline = (f: Facts) => `self-review · ${findingsOpenWord(findingsAtHeadOf(f.pr)?.findings.length ?? 0)}`
 const ruled = (rule: Rule<PullRequest>): Check<Facts> => on(rule.name, rule.reason, rule.holds)
 const notHeld = ruled(isNotWaitingOnSubWorker)
 const working = on("isWorking", "no worker running", isWorking)
@@ -309,7 +308,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Judging the ejection", [on("isJudgingEjection", "no verdict worker running", isJudgingEjection), notHeld], "working", "stop", "working", says(() => "asking whether the queue's failure is flaky", "ok", null)),
   row("Reading the approvals", [readingApprovals, notHeld, cannotLand], "working", "stop", "working", says(() => "reading the approvals for follow-ups", "ok", null)),
   row("Ready to land while its approvals are read", [readingApprovals, on("canLand", "not ready to land", canLand)], "ready", "autoMerge", "needs", saysNext),
-  rowFrom("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", saysFrom(loopHeadlineIn("reviewing"), "ok", null)),
+  rowFrom("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", saysFrom(() => "self-review", "ok", null)),
   row("Fixing", [on("isFixing", "no fixer running", isFixing), notHeld], "working", "stop", "working", says(() => "fixing", "ok", null)),
   row("Reviewing", [working, notHeld], "working", "stop", "working", says(() => "reviewing", "ok", null)),
   row("Waiting on its sub-Worker", [working], "working", "stop", "working", says(() => "waiting on its sub-Worker", "ok", null)),
@@ -317,7 +316,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Reviewing again", [on("isReviewRedone", "no released review to redo", isReviewRedone)], "working", null, "working", says(() => "Reviewing again · the head moved", "ok", null)),
   row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn", null)),
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
-  rowFrom("Self-review findings with Workers", [hasFindingsWithWorkers], "working", null, "working", saysFrom(loopHeadlineIn("revising"), "ok", null)),
+  rowFrom("Self-review findings with Workers", [hasFindingsWithWorkers], "working", null, "working", saysFrom(findingsHeadline, "ok", null)),
   row("Gave up on the verdict", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesVerdict], "needsYou", "retryVerdict", "needs", says(gaveUpReason, "bad", null)),
   row("Gave up on the follow-ups", [on("gaveUpReadingMine", "not given up reading yours", gaveUpReadingMine), owesFollowups], "needsYou", "retryFollowups", "needs", says(gaveUpReadingReason, "bad", null)),
   row("Gave up, fix refused",[on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused), cannotLand], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
@@ -357,7 +356,7 @@ const factsOfRow = (bare: PullRequest, me: string, switches: Switches, ledger: L
   const review = standingOf(route.isPublic ? reviewing : pr, route.lane, me, ledger, reviewLaneFor.rules)
   const verdict = standingOf(pr, "verdict", me, ledger, verdictLane.rules)
   const followups = standingOf(pr, "followups", me, ledger, followupsLane.rules)
-  return { pr, me, rounds: selfReviewRoundsIn(pr, me, ledger), fix, review, verdict, followups }
+  return { pr, me, fix, review, verdict, followups }
 }
 
 const evidenceOf = <F extends Facts, R>(table: Table<F, R>, shown: Shown<R>, facts: F) => {
