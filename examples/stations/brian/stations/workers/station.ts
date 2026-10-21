@@ -623,8 +623,13 @@ export const createWorkersStation = (
 		const run = section.run as Run;
 		if (isPress(name)) {
 			const key = PRESS_KEYS[name];
-			const pressed = lead.press(run, async (input: Input, ctx: ActionProps) => Promise.all((await key(input)).map((named) => subjectFor(named, ctx))));
-			const guarded = name === "answer" ? (tend: Handle, input: Input, ctx: ActionProps) => (isBoardQuestion(ctx, input) ? run(tend, input, ctx) : pressed(tend, input, ctx)) : pressed;
+			const subjects = async (input: Input, ctx: ActionProps) => Promise.all((await key(input)).map((named) => subjectFor(named, ctx)));
+			const guarded = name === "answer"
+				? (tend: Handle, input: Input, ctx: ActionProps) => {
+					const called = ctx.caller;
+					return lead.press((t: Handle, i: Input, c: ActionProps) => run(t, i, isBoardQuestion(c, i) ? { ...c, caller: called } : c), subjects)(tend, input, ctx);
+				}
+				: lead.press(run, subjects);
 			return [name, { ...section, run: guarded } as Section];
 		}
 		return [name, isPersonal(name) ? ({ ...section, run: lead.asPerson(run) } as Section) : section];
