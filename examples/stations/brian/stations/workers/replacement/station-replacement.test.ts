@@ -51,7 +51,7 @@ test("stationSource copies the owner's source into a draft; replaceStation refus
 	const ownerDigest = DAEMON_DIGEST_OF_OWNER;
 	expect(digestTree(bytesOf(owner))).toBe(ownerDigest);
 	const loads: StationLoadInput[] = [];
-	const receipt: StationLoadReceipt = { requestId: "replace-1", stationId: "workers", sourceDigest: "x".repeat(64), destinationName: "workers",
+	const receipt: StationLoadReceipt = { requestId: "replace-core-1", stationId: "workers", sourceDigest: "x".repeat(64), destinationName: "workers",
 		activation: { machine: "brian@dev", fingerprint: "fp-2", revision: 9 }, viewStatus: "built" };
 	const tend = {
 		stations: {
@@ -106,9 +106,9 @@ test("stationSource copies the owner's source into a draft; replaceStation refus
 	await expect(actions.landReplacement.run(tend, { askId: "ask:core-1" } as never, worker)).rejects.toThrow("changed since the person saw it");
 	writeFileSync(join(directory, "tend.station.ts"), entry("two"));
 	const landed = await actions.landReplacement.run(tend, { askId: "ask:core-1" } as never, worker);
-	expect(landed).toEqual({ ...receipt, requestId: "replace-1" });
+	expect(landed).toEqual({ ...receipt, requestId: "replace-core-1" });
 	expect(loads).toEqual([{
-		requestId: "replace-1",
+		requestId: "replace-core-1",
 		source: { machine: "brian@dev", directory, expectedManifest: draft.manifest },
 		destinationName: "workers",
 		operation: { kind: "replace", expectedStationId: "workers", expectedSourceDigest: ownerDigest },
