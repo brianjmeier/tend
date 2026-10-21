@@ -5,6 +5,7 @@ import { boardShapeBounds } from "../../../boards/src/board-layout"
 import { boxTextLines } from "../../../boards/src/board-text"
 import { applyBoardPatch } from "../../../../apps/daemon/src/sessions/session-boards"
 import { boardTable, TABLE_FIT_MAX_WIDTH, type TableCell, type TableInput } from "./board-table"
+import { measureBoard } from "../../../boards/src/board-anchors"
 
 type Cell = Extract<BoardShape, { kind: "rect" }>
 
@@ -146,4 +147,10 @@ test("a ragged row, mismatched widths, an oversized cell or a taken id refuses b
   expect(() => boardTable(ledger({ namespace: "9bad" }))).toThrow("Table: namespace")
   const taken: BoardReadBoard = { revision: 1, shapes: [{ id: "ledger:cell:0:0", kind: "rect", x: -900, y: -900, w: 10, h: 10 }] }
   expect(() => boardTable(ledger({ board: taken }))).toThrow("Table: shape ID collision: ledger:cell:0:0")
+})
+
+test("a table whose origin falls inside a page as it is drawn moves below the page's drawn height, not below its first frame", () => {
+  const written = { revision: 3, shapes: [{ id: "doc", kind: "html" as const, x: 0, y: 0, w: 900, h: 600, html: "<p>A long document</p>" }] }
+  const drawn = measureBoard(written, { id: "doc", part: "height", h: 2400 })
+  expect(boardTable(ledger({ board: drawn as BoardReadBoard, origin: { x: 100, y: 700 } })).origin.y).toBeGreaterThanOrEqual(2400)
 })

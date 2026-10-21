@@ -3,6 +3,7 @@ import type { BoardReadBoard } from "../../../tend/src/handle"
 import { boardArrowRoute, boardDrawingBounds } from "../../../boards/src/board-fit"
 import { mermaidFlowchart } from "./mermaid-flowchart"
 import { placeBeside, relativePlacement } from "./relative-placement"
+import { measureBoard } from "../../../boards/src/board-anchors"
 
 const board = (): BoardReadBoard => ({ revision: 7, shapes: [
   { id: "plan", kind: "rect", x: 100, y: 50, w: 200, h: 100, text: "Plan" },
@@ -203,4 +204,16 @@ test("a walk past ink lands on whole units, so the half-stroke does not carry in
   const next = placeBeside({ revision: 2, shapes: [...board.shapes, { id: "a", kind: "rect", ...placed }] },
     { anchor: "a", relation: "below", gap: 20, alignment: "start", size: { w: 80, h: 60 } })
   expect(next).toMatchObject({ x: placed.x, y: placed.y + 60 + 20, side: "below" })
+})
+
+test("a box asked for below another stays clear of a page by the height the page is drawn at, not the first frame it was written with", () => {
+  const written: BoardReadBoard = { revision: 4, shapes: [
+    { id: "plan", kind: "rect", x: 0, y: -200, w: 200, h: 100, text: "Plan" },
+    { id: "doc", kind: "html", x: 0, y: 0, w: 900, h: 600, html: "<p>A long document</p>" },
+  ] }
+  const drawn = measureBoard(written as Parameters<typeof measureBoard>[0], { id: "doc", part: "height", h: 2400 }) as BoardReadBoard
+  const placed = placeBeside(drawn, { anchor: "plan", relation: "below", gap: 30, alignment: "start", size: { w: 200, h: 100 } })
+  const clearOfPage = placed.x >= 900 || placed.x + placed.w <= 0 || placed.y >= 2400 || placed.y + placed.h <= 0
+  expect(clearOfPage).toBe(true)
+  expect(placed.y + placed.h).toBeLessThanOrEqual(0)
 })

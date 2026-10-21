@@ -288,7 +288,10 @@ absence as `null`. What a colour means is the station's to say, in its brief.
 ## Pages
 
 A page is an `html` shape. Tend draws it as tall as its content at the width it
-was given, so a page is planned by its width alone.
+was given, so a page is planned by its width alone. The person's app stores the
+height it draws back as the page's `h` (a person-only `measure` with
+`part: "height"`), whenever it differs, so every placer reading the board sees
+the page as tall as it is drawn.
 
 - One board holds one piece of work: an index page first, then one page per
   item.

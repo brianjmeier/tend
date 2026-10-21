@@ -761,6 +761,26 @@ describe("an HTML page on the board (D4)", () => {
   })
 })
 
+describe("a page's drawn height", () => {
+  const heightMeasures = (it: ReturnType<typeof world>) => it.calls.patches.flatMap((patch) => patch.ops.filter((op) => op.op === "measure" && op.part === "height"))
+
+  test("is stored on the board as the page's h, so every placer reads the page as tall as it is drawn; a height already stored or already sent writes nothing more", async () => {
+    const it = world()
+    const pages = bridgedPages(headingAbove(30))
+    open(it, drawing([]), { pageFrames: pages.frames })
+    await waitFor(() => expect(pages.pages).toHaveLength(1))
+    act(() => pages.latest().report(640.4))
+    await waitFor(() => expect(heightMeasures(it)).toEqual([{ op: "measure", id: "page", part: "height", h: 641 }]))
+    expect(it.calls.patches.at(-1)).toMatchObject({ session: "sess-plan", board: "plan", expectedRevision: 3 })
+    act(() => pages.latest().report(640.4))
+    act(() => pages.latest().report(400))
+    act(() => pages.latest().report(0))
+    act(() => pages.latest().report(1200))
+    await waitFor(() => expect(heightMeasures(it)).toHaveLength(2))
+    expect(heightMeasures(it).map((op) => op.op === "measure" && op.part === "height" && op.h)).toEqual([641, 1200])
+  })
+})
+
 describe("on a sheet too narrow for the band", () => {
   test("the desk's board beside its chat, the iPad's: the batch rides the bar, and the list opens afloat inside the sheet — never a window-wide sheet over the chat", () => {
     const it = world()

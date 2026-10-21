@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { settleBoardAnchors, measureBoardAnchor, layoutAnchoredBoard, pageIds } from "./board-anchors"
+import { settleBoardAnchors, measureBoard, measureBoardAnchor, layoutAnchoredBoard, pageIds } from "./board-anchors"
 import type { BoardRecord } from "./board-geometry"
 const board: BoardRecord = { revision: 1, shapes: [
   { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 700, html: '<h1 id="title">Finding</h1><p id="row">Row 3806</p>' },
@@ -49,4 +49,17 @@ test("an automatic arrow between two doc elements routes in board coordinates af
   if (arrow.kind !== "arrow") throw new Error("Expected an arrow")
   expect(arrow.points?.[0]!.x).toBeGreaterThan(100)
   expect(arrow.points?.at(-1)!.y).toBeGreaterThan(600)
+})
+
+test("a page's measured height becomes its stored height, so every reader of the board sees the page as tall as it is drawn; the same height, or a shape that is not a page, leaves the board as it was", () => {
+  const board: BoardRecord = { revision: 1, shapes: [
+    { id: "doc", kind: "html", x: 0, y: 0, w: 900, h: 600, html: "<p>long</p>" },
+    { id: "box", kind: "rect", x: 1000, y: 0, w: 100, h: 50 },
+  ] }
+  const measured = measureBoard(board, { id: "doc", part: "height", h: 2400 })
+  expect(measured.shapes[0]).toMatchObject({ id: "doc", h: 2400, w: 900 })
+  expect(measured.shapes[1]).toBe(board.shapes[1])
+  expect(measureBoard(measured, { id: "doc", part: "height", h: 2400 })).toBe(measured)
+  expect(measureBoard(board, { id: "box", part: "height", h: 900 })).toBe(board)
+  expect(measureBoard(board, { id: "gone", part: "height", h: 900 })).toBe(board)
 })

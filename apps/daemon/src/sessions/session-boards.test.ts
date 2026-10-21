@@ -2328,6 +2328,19 @@ test("anchors require an HTML page, and only the person supplies guarded measure
   expect(boardsOf("sess-plan")!["anchor-validation"]!.shapes).toEqual(before!.shapes)
 })
 
+test("the person's app stores a page's drawn height as its h, once per change: an agent cannot, the same height writes nothing, and a height that is not a positive number is refused", async () => {
+  const { boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "page-height" }
+  await boards.patch({ ...on, create: true, ops: [{ op: "add", shape: { id: "doc", kind: "html", x: 0, y: 0, w: 900, h: 600, html: "<p>A long document</p>" } }] }, own)
+  await expect(boards.patch({ ...on, ops: [{ op: "measure", id: "doc", part: "height", h: 2400 }] }, own)).rejects.toThrow("Only the person")
+  await expect(boards.patch({ ...on, ops: [{ op: "measure", id: "doc", part: "height", h: 0 }] }, user)).rejects.toThrow("positive")
+  await boards.patch({ ...on, ops: [{ op: "measure", id: "doc", part: "height", h: 2400 }] }, user)
+  const measured = boardsOf("sess-plan")!["page-height"]!
+  expect(measured.shapes[0]).toMatchObject({ id: "doc", w: 900, h: 2400 })
+  await boards.patch({ ...on, ops: [{ op: "measure", id: "doc", part: "height", h: 2400 }] }, user)
+  expect(boardsOf("sess-plan")!["page-height"]!.revision).toBe(measured.revision)
+})
+
 test("a person's guarded leaf edit persists source and a draft carrying the exact edit", async () => {
   const { boards, boardsOf } = await world()
   const on = { session: "sess-plan", board: "label-edit" }

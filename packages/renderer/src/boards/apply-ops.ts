@@ -1,4 +1,4 @@
-import { measureBoardAnchor, layoutAnchoredBoard, routeAcrossAnchors } from "../../../boards/src/board-anchors"
+import { measureBoard, layoutAnchoredBoard, routeAcrossAnchors } from "../../../boards/src/board-anchors"
 
 import { isBoxKind, linkOf, mergeShapeFields, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import { fitBoxToText } from "../../../boards/src/board-text"
@@ -31,7 +31,7 @@ export const applyOpsLocally = (
       case "mark":
         break
       case "measure":
-        held = measureBoardAnchor(held, op)
+        held = measureBoard(held, op)
         break
       case "add": {
         touched.add(op.shape.id)

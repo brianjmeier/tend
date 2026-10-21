@@ -297,8 +297,9 @@ such as \`A:::accent\` where the diagram supports them. Keep its labels readable
   (\`pages\`); fix those in the same page. Embed images and fonts as \`data:\`
   URIs or draw them in SVG.
 - Tend draws a page as tall as its content at the width you give. Choose the
-  width (720–1100 for reading); \`h\` only frames it at first. Never measure
-  or guess pixel heights, and never split one page into several to fit.
+  width (720–1100 for reading); \`h\` only frames it at first, until the
+  person's app stores the drawn height back as \`h\`. Never measure or guess
+  pixel heights, and never split one page into several to fit.
 - A page holds at most 131072 characters. If one item needs more, it is two
   items: give each its own page and link them from the index.
 

@@ -1,7 +1,7 @@
 import { replacePageLabel } from "../boards/page-source"
 import { personArtifact } from "../../../../packages/boards/src/board-person-artifacts"
 import { decodeBoardCommentElement, BOARD_COMMENT_MAX_CHARS } from "../../../../packages/boards/src/board-comments"
-import { layoutAnchoredBoard, routeAcrossAnchors, boardAnchorParts, measureBoardAnchor, settleBoardAnchors, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
+import { layoutAnchoredBoard, routeAcrossAnchors, boardAnchorParts, measureBoard, settleBoardAnchors, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
 
 import {
   BOARD_MAX_BYTES,
@@ -150,8 +150,13 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
         return { op: "mark", id: id(entry.id, `${where}.id`), part: entry.part, quote: decodeBoardCommentElement(entry.quote, `${where}.quote`, refuse) }
       }
       case "measure": {
+        if (entry.part === "height") {
+          only(entry, ["id", "part", "h"], where)
+          if (typeof entry.h !== "number" || !Number.isFinite(entry.h) || entry.h <= 0) speakably(`${where}.h must be a positive number.`)
+          return { op: "measure", id: id(entry.id, `${where}.id`), part: "height", h: entry.h }
+        }
         only(entry, ["id", "part", "anchor", "placement", "gone"], where)
-        if (entry.part !== "shape" && entry.part !== "from" && entry.part !== "to") speakably(`${where}.part must be shape, from or to.`)
+        if (entry.part !== "shape" && entry.part !== "from" && entry.part !== "to") speakably(`${where}.part must be shape, from, to or height.`)
         if (typeof entry.gone !== "boolean") speakably(`${where}.gone must be a boolean.`)
         const probe = decodeBoardShape({ id: "probe", kind: "text", x: 0, y: 0, text: "", anchor: entry.anchor }, where, refuse)
         if (probe.anchor === undefined) speakably(`${where} needs an anchor.`)
@@ -701,9 +706,9 @@ export const applyBoardPatch = (
         board = personArtifact(board, op, options.artifacts.at, options.artifacts.mintId())
         break
       case "measure": {
-        if (selector !== "user") speakably("Only the person measures page anchors.")
-        const next = measureBoardAnchor(board, op)
-        if (next !== board && op.gone) {
+        if (selector !== "user") speakably("Only the person measures pages and their anchors.")
+        const next = measureBoard(board, op)
+        if (next !== board && op.part !== "height" && op.gone) {
           options.anchorReports?.push({ id: op.id, element: op.anchor.element, gone: true })
           unmarked.add(op.id)
         }

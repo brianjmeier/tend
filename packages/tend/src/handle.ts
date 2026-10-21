@@ -1,4 +1,4 @@
-import type { BoardAnchorMeasure, BoardAnchorReport } from "../../boards/src/board-anchors"
+import type { BoardAnchorReport, BoardMeasure } from "../../boards/src/board-anchors"
 
 import type { AskAnswerSource, AskCounts, SessionAsk } from "../../protocol/src/session-ask"
 import type { Skills } from "./skills"
@@ -1383,7 +1383,7 @@ export interface Tend<Region = unknown, Card = unknown> {
 export type BoardOp =
   | { op: "edit"; id: string; element: string; before: string; after: string }
   | { op: "mark"; id: string; part: "shape" | "from" | "to"; quote: BoardCommentElement }
-  | ({ op: "measure" } & BoardAnchorMeasure)
+  | ({ op: "measure" } & BoardMeasure)
   | { op: "add"; shape: BoardShape; at?: number }
   | { op: "set"; id: string; fields: Record<string, unknown> }
   | { op: "replace"; shape: BoardShape }

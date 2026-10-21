@@ -3,6 +3,8 @@ import { routeBoard, routeArrow } from "./board-route"
 import { freeBoardShape, transformBoardShape, type BoardAnchor, type BoardAttachment, type BoardElementAnchor, type BoardPlacement, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 
 export type BoardAnchorMeasure = { id: string; part: "shape" | "from" | "to"; anchor: BoardElementAnchor; placement: BoardPlacement; gone: boolean }
+export type BoardPageMeasure = { id: string; part: "height"; h: number }
+export type BoardMeasure = BoardAnchorMeasure | BoardPageMeasure
 export type BoardAnchorReport = { id: string; element: string; gone: boolean }
 
 export const sameElementAnchor = (a: BoardElementAnchor, b: BoardElementAnchor): boolean => a.page === b.page && a.element === b.element
@@ -78,6 +80,15 @@ export const measureBoardAnchor = (board: BoardRecord, measure: BoardAnchorMeasu
   if (measure.gone) next = detachPart(next, measure.part, board)
   return { ...board, shapes: board.shapes.map(held => held.id === shape.id ? next : held) }
 }
+
+export const measureBoardPage = (board: BoardRecord, measure: BoardPageMeasure): BoardRecord => {
+  const page = board.shapes.find(shape => shape.id === measure.id)
+  if (page?.kind !== "html" || page.h === measure.h) return board
+  return { ...board, shapes: board.shapes.map(held => held.id === page.id ? { ...page, h: measure.h } : held) }
+}
+
+export const measureBoard = (board: BoardRecord, measure: BoardMeasure): BoardRecord =>
+  measure.part === "height" ? measureBoardPage(board, measure) : measureBoardAnchor(board, measure)
 
 const detachPart = (shape: BoardShape, part: BoardAnchorMeasure["part"], board: BoardRecord): BoardShape => {
   const value = boardAnchorParts(shape).find(entry => entry.part === part)?.value
