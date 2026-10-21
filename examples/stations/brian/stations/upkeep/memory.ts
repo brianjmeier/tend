@@ -75,6 +75,7 @@ export const WATCH_EVERY_MS = 5 * 60 * 1000
 export const BUILDERS_AT_ONCE = 3
 export const HANDED_AT_ONCE = 8
 export const RETRY_START_MS = 30 * 60 * 1000
+export const BUILDER_IDLE_MS = 2 * 60 * 60 * 1000
 export const REPORTER_ANSWERS_MS = 2 * 60 * 60 * 1000
 
 const reportKey = (machine: string, number: number): string => `${machine}#${number}`
@@ -108,7 +109,7 @@ export const caseNamed = (state: State, id: string): Case => {
 }
 
 export const caseOfBuilder = (state: State, sessionId: string): Case => {
-  const found = state.cases.find((held) => held.builder === sessionId && BUILDING.includes(held.phase))
+  const found = state.cases.find((held) => held.builder === sessionId && !isClosed(held.phase))
   if (found === undefined) throw new Error("No report Upkeep is building belongs to this session.")
   return found
 }
@@ -117,7 +118,7 @@ export const keeperOnly = (state: State, sessionId: string): void => {
   if (state.keeper !== sessionId) throw new Error("Only Upkeep's keeper works the backlog.")
 }
 
-const keeperCase = (state: State, id: string): Case => {
+export const keeperCase = (state: State, id: string): Case => {
   const held = caseNamed(state, id)
   if (!KEEPERS.includes(held.phase)) throw new Error(`${held.id} is ${held.phase}; it is not the keeper's to change.`)
   return held
@@ -238,7 +239,7 @@ export const builderStopped = (state: State, id: string, session: string, gone: 
   return { state: replaced(state, next), held: next }
 }
 
-export const STOPPED = "Its builder stopped without landing or holding."
+export const STOPPED = "Its builder has rested two hours without landing or holding."
 
 export const specWritten = (state: State, id: string, title: string, spec: Spec, at: number): { state: State; held: Case } => {
   const next: Case = { ...keeperCase(state, id), title, spec, phase: "queued", question: null, asked: null, queuedAt: at, startFailure: null }
@@ -266,7 +267,7 @@ export const buildRefused = (state: State, id: string, at: number, message: stri
 
 export const held = (state: State, session: string, reason: string): { state: State; held: Case } => {
   const building = caseOfBuilder(state, session)
-  if (building.phase !== "building") throw new Error(`${building.id} has landed; it waits for Brian's install.`)
+  if (building.phase === "installing") throw new Error(`${building.id} has landed; it waits for Brian's install.`)
   const next: Case = { ...building, phase: "reading", question: reason, queuedAt: null }
   return { state: replaced(state, next), held: next }
 }
@@ -280,7 +281,7 @@ export const dismissed = (state: State, target: Case, by: "keeper" | "you", reas
 
 export const landed = (state: State, session: string, commit: string, size: Size): { state: State; held: Case } => {
   const building = caseOfBuilder(state, session)
-  if (building.phase !== "building") throw new Error(`${building.id} is ${building.phase}; only a build lands.`)
+  if (building.phase === "installing") throw new Error(`${building.id} has landed; it waits for Brian's install.`)
   const next: Case = { ...building, phase: size === "reload" ? "done" : "installing", outcome: { kind: "landed", commit, size } }
   return { state: replaced(state, next), held: next }
 }

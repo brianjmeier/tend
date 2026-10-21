@@ -498,7 +498,7 @@ test("the uplifters of an older Upkeep rest, and their reports go to the keeper"
   expect(f.rested).toEqual(["sess-old-1", "sess-old-2"])
 })
 
-test("a builder that is gone frees its slot and its spec gets a new builder; one that stopped without a word goes back to the keeper", async () => {
+test("a builder that is gone frees its slot and its spec gets a new builder; one resting two hours goes back to the keeper, and may still land", async () => {
   const f = fixture()
   f.file(reportOf(1, [agentFiling("fixer-1", "lucky-otter")]), reportOf(2, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
@@ -513,8 +513,16 @@ test("a builder that is gone frees its slot and its spec gets a new builder; one
   expect(f.builders().map((session) => session.id)).not.toContain(first!.id)
   expect(f.builders()).toHaveLength(2)
   expect(f.tierOf("R-1")).toBe("Building")
+  expect(f.tierOf("R-2")).toBe("Building")
+  f.later(60 * 60 * 1000)
+  await f.loop()
+  expect(f.tierOf("R-2")).toBe("Building")
+  f.later(60 * 60 * 1000)
+  await f.loop()
   expect(f.tierOf("R-2")).toBe("Keeper reading")
-  expect(f.wordsTo(keeper)).toContain("R-2: its builder holds — Its builder stopped without landing or holding.")
+  expect(f.wordsTo(keeper)).toContain("R-2: its builder holds — Its builder has rested two hours without landing or holding.")
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(second!.id))
+  expect(f.tierOf("R-2")).toBe("Done")
 })
 
 test("a reply read after Brian closed the report changes nothing, and a transcript without Upkeep's question is no answer", async () => {
