@@ -1,8 +1,5 @@
 
-export const shortMachine = (machine: string): string => {
-  const at = machine.lastIndexOf("@")
-  return at === -1 ? machine : machine.slice(at + 1)
-}
+export { shortMachine } from "../../../protocol/src/machine-names"
 
 const REGION_WORD = /^(?:US|EU|UK|GB|CA|JP|KR|CN|IN|AU|SG|DE|FR|BR|APAC|EMEA|LATAM)$/
 const REGION_ID = /^(?:us|eu|ap|ca|sa|me|af|asia|europe|northamerica|southamerica|australia)-?(?:east|west|central|north|south|northeast|northwest|southeast|southwest)\d*(?:-\d+)?$/i

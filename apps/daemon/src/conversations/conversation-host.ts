@@ -4461,22 +4461,22 @@ export const createConversationHost = (options: {
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
     const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
     const isSignedOut = current.program === "claude-code" && limit.window === SIGNED_OUT_WINDOW
-    const raiseSignIn = (wait: AskWait): Promise<void> => {
-      if (!isSignedOut) return Promise.resolve()
-      return agentPolicy.signedOut({ sessionId: id, program: current.program, account: current.account ?? OWN_ACCOUNT, accountWords: accountWordsOf(current.account), wait })
-        .catch((error: unknown) => diagnose(`[tend] the sign-in question of "${id}" could not be raised:`, messageOf(error)))
+    const raiseSignIn = (wait: AskWait): void => {
+      if (!isSignedOut) return
+      report(operations, () => agentPolicy.signedOut({ sessionId: id, program: current.program, account: current.account ?? OWN_ACCOUNT, accountWords: accountWordsOf(current.account), wait }),
+        `[tend] the sign-in question of "${id}" could not be raised:`)
     }
     if (target === undefined && fallback !== undefined && limit.exhausted) {
       const until = armHeldWake(agentPolicy, entry, candidatesOf(agentPolicy, found.stationId, current))
       entry.heldForAgent = { limit, failedPrompt, until }
       noteOn(id, heldNoteOf(label, limit))
       writeSummaryReported(entry)
-      await raiseSignIn({ waits: true })
+      raiseSignIn({ waits: true })
       return
     }
     if (target === undefined || fallback === undefined) {
       if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
-      await raiseSignIn({ waits: true })
+      raiseSignIn({ waits: true })
       return
     }
     const warned = `${warnedPrefixOf(current)}${limit.window}`
@@ -4502,7 +4502,7 @@ export const createConversationHost = (options: {
     if (hasStood && !limit.exhausted) movedOnWarning.add(id)
     const rung = agentPolicy.programOf(found.stationId, target.program)
     const next = limitLabelOf(rung?.label ?? target.program, target, SIGNED_OUT_WINDOW)
-    await raiseSignIn(hasStood ? { waits: false, assumption: `Work goes on with ${next}.` } : { waits: true })
+    raiseSignIn(hasStood ? { waits: false, assumption: `Work goes on with ${next}.` } : { waits: true })
   }
 
   type SpawnLanding = { readonly input: ConversationSpawnInput; readonly fallbackFrom: ConversationFallbackFrom | undefined }

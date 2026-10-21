@@ -111,6 +111,7 @@ import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-gro
 import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
 import { createMachineMemory } from "../machines/machine-memory"
 import { realMemoryProbe } from "../machines/memory-probe"
+import { bindAccounts } from "./account-bindings"
 import { report as daemonReport } from "../runtime/report"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
@@ -478,11 +479,7 @@ const boot = bootDaemonWithRollback({
         signedOut: (notice) => sessions.signedOut(notice),
       },
     })
-    sessions.wireAccounts(agentAccounts)
-    runtime.own(agentAccounts.onSignedIn((program, account) => { conversations.accountSignedIn(program, account) }), "services")
-    runtime.own(agentAccounts.onSignedIn((program, account) => {
-      sessions.accountSignedIn(program, account).catch((error: unknown) => daemonReport("[tend] the sign-in questions could not be closed:", error))
-    }), "services")
+    for (const unbind of bindAccounts({ accounts: agentAccounts, sessions, conversations, report: daemonReport })) runtime.own(unbind, "services")
     await conversations.bootReconcile()
     stamp("conversations reconciled")
     sessions.wireConversations(conversations)

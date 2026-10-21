@@ -65,8 +65,8 @@ export const pageShellOf = (nonce: string): string => `<!doctype html><html data
 
 const PAGE_SANITIZER = { elements: [...PAGE_REMOVED_ELEMENTS], attributes: [...PAGE_NAVIGATING_ATTRIBUTES] }
 
-const pageOrderOf = (html: string, revision: number, picking: boolean, picked: string | null): PageOrder =>
-  ({ kind: "page", revision, html, policy: PAGE_SANITIZER, tokens: readTokens(), picking, picked })
+const pageOrderOf = (html: string, revision: number, picking: boolean, picked: string | null, passwords: boolean): PageOrder =>
+  ({ kind: "page", revision, html, policy: PAGE_SANITIZER, tokens: readTokens(), picking, picked, passwords })
 
 export const PLAIN_GOES = (to: BoardTarget): BoardGoMark => ({ board: to.board, title: to.board, standing: { kind: "live" } })
 
@@ -156,6 +156,7 @@ export type HtmlShapeHooks = {
   readonly onFrame: (frame: HtmlFrame | undefined) => void
   readonly onHeight: (height: number) => void
   readonly onSubmit: (html: string, form: string, fields: readonly PageSubmitField[]) => void
+  readonly passwords: boolean
   readonly onButton: (html: string, element: string) => void
 }
 

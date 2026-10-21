@@ -7,7 +7,7 @@ import { speakably } from "../../../../packages/protocol/src/errors"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import type { TendBoardSession } from "../../../../packages/protocol/src/client"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import type { SignInStatus } from "../conversations/agent-accounts"
+import { SIGN_IN_ALREADY_ANSWERED, type SignInStatus } from "../conversations/agent-accounts"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { projectStation, type SessionRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
@@ -54,46 +54,61 @@ const sessionOf = (id: string, root: string): SessionRecord => ({
 })
 
 const fakeAccounts = () => {
-  const runs = new Map<string, { url: string; status: SignInStatus }>()
+  const runs = new Map<string, { url: string; status: SignInStatus; settled: ReturnType<typeof Promise.withResolvers<SignInStatus>>; answered: boolean }>()
   const listeners: ((program: string, account: string) => void)[] = []
   const begun: string[] = []
   const signedIn: string[] = []
+  const marks: { program: string; account: string; window: string; until: string | null }[] = []
   let refusal: string | undefined
+  let pendingKey: string | undefined
+  const finish = (key: string, status: SignInStatus): void => {
+    const run = runs.get(key)!
+    run.status = status
+    run.settled.resolve(status)
+    if (pendingKey === key) pendingKey = undefined
+  }
   const accounts: SignInAccounts = {
     beginSignIn: async (program, name) => {
       if (refusal !== undefined) return speakably(refusal)
       const key = `run-${begun.length + 1}`
       const url = `https://claude.ai/oauth/authorize?state=${key}`
-      runs.set(key, { url, status: { state: "pending" } })
+      runs.set(key, { url, status: { state: "pending" }, settled: Promise.withResolvers<SignInStatus>(), answered: false })
       begun.push(`${program}/${name}`)
+      pendingKey = key
       return { key, url }
     },
+    pendingSignIn: async () => (pendingKey === undefined ? null : { key: pendingKey, url: runs.get(pendingKey)!.url }),
     completeSignIn: async (key, code) => {
       const run = runs.get(key) ?? speakably("No sign-in is known under that key.")
       if (run.status.state !== "pending") return speakably("That sign-in has already ended.")
+      if (run.answered) return speakably(SIGN_IN_ALREADY_ANSWERED)
+      run.answered = true
+      await Promise.resolve()
       if (code !== GOOD_CODE) {
-        run.status = { state: "failed", detail: "invalid code" }
+        finish(key, { state: "failed", detail: "invalid code" })
         return run.status
       }
-      run.status = { state: "signed-in" }
+      finish(key, { state: "signed-in" })
       signedIn.push("claude-code/own")
       for (const listener of listeners) listener("claude-code", "own")
       return run.status
     },
-    signInStatus: (key) => runs.get(key)?.status ?? speakably("No sign-in is known under that key."),
+    signInSettled: (key) => runs.get(key)!.settled.promise,
+    exhaustedAt: () => marks,
   }
   return {
     accounts,
     begun,
     signedIn,
-    end: (key: string) => { runs.get(key)!.status = { state: "failed", detail: "ended" } },
+    marks,
+    end: (key: string) => { finish(key, { state: "failed", detail: "ended" }) },
     refuse: (words: string | undefined) => { refusal = words },
     signInFromSettings: () => { for (const listener of listeners) listener("claude-code", "own") },
     onSignedIn: (listener: (program: string, account: string) => void) => { listeners.push(listener) },
   }
 }
 
-const world = async (ids: readonly string[] = ["s1"]) => {
+const world = async (ids: readonly string[] = ["s1"], machineId = "local") => {
   const root = await mkdtemp(join(tmpdir(), "tend-sign-in-asks-"))
   directories.push(root)
   const clock = testClock({ startsAt: Date.parse("2026-10-21T14:02:00.000Z") })
@@ -102,7 +117,7 @@ const world = async (ids: readonly string[] = ["s1"]) => {
     ...document,
     stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: ids.map((id) => sessionOf(id, root)) }],
   }))
-  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock", machineId })
   const accounts = fakeAccounts()
   host.wireAccounts(accounts.accounts)
   const closing: Promise<void>[] = []
@@ -253,5 +268,44 @@ test("a sign-in answered from one session settles the same account's question on
   await host.signedOut({ sessionId: "s2", ...NOTICE, wait: { waits: true } })
   await host.userVerbs().answerAsk("s1", { ask: stored("s1").asks[0]!.id, values: [GOOD_CODE], source: { kind: "verb" } })
   await closed()
+  expect(stored("s2").asks[0]!.answer!.values).toEqual(["Signed in"])
+})
+
+test("two signed-out events at once for one session and account raise exactly one question", async () => {
+  const { host, stored, accounts } = await world()
+  await Promise.all([
+    host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } }),
+    host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } }),
+  ])
+  expect(stored("s1").asks).toHaveLength(1)
+  expect(accounts.begun).toHaveLength(1)
+})
+
+test("the question names the machine by its host, never by user@host", async () => {
+  const { host, stored } = await world(["s1"], "brian@devbox")
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  expect(stored("s1").asks[0]!.context).toBe("Claude Code (your own account) is signed out on devbox.")
+})
+
+test("two codes at once: the one that finds the run already answered waits for it, and settles as Signed in when it signed in", async () => {
+  const { host, stored, accounts } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  const ask = stored("s1").asks[0]!
+  const answer = () => host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })
+  await Promise.all([answer(), answer()])
+  expect(stored("s1").asks[0]!.answer!.values).toEqual(["Signed in"])
+  expect(accounts.signedIn).toEqual(["claude-code/own"])
+})
+
+test("at boot a sign-in question whose account is no longer marked signed out is closed, and one still marked stays open", async () => {
+  const { host, stored, accounts } = await world(["s1", "s2"])
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  await host.signedOut({ sessionId: "s2", ...NOTICE, wait: { waits: true } })
+  accounts.marks.push({ program: "claude-code", account: "own", window: "signed_out", until: null })
+  await host.reconcileSignIns()
+  expect(stored("s1").asks[0]!.answer).toBeNull()
+  accounts.marks.length = 0
+  await host.reconcileSignIns()
+  expect(stored("s1").asks[0]!.answer!.values).toEqual(["Signed in"])
   expect(stored("s2").asks[0]!.answer!.values).toEqual(["Signed in"])
 })

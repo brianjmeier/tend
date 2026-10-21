@@ -1353,7 +1353,9 @@ export const buildProcedures = (options: {
       requireUser(execution)
       const body = expectOnly(input, "accounts.signIn.begin", ["machine", "program", "name"])
       const accounts = accountsOn(body)
-      return accounts.beginSignIn(expectString(body.program, "program"), expectString(body.name, "name"))
+      const program = expectString(body.program, "program")
+      const name = expectString(body.name, "name")
+      return (await accounts.pendingSignIn(program, name)) ?? accounts.beginSignIn(program, name)
     },
     "accounts.signIn.complete": async (input, execution) => {
       requireUser(execution)

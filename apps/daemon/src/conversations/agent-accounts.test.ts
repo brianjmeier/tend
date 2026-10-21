@@ -329,6 +329,31 @@ describe("signing in", () => {
     expect(accounts.signInStatus(second.key)).toEqual({ state: "pending" })
   })
 
+  test("the pending sign-in of an account is the one begun, until it ends; another account has none", async () => {
+    await installFake("claude", STUCK_CLAUDE_SCRIPT)
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    expect(await accounts.pendingSignIn("claude-code", "work")).toBeNull()
+    const started = await accounts.beginSignIn("claude-code", "work")
+    expect(await accounts.pendingSignIn("claude-code", "work")).toEqual(started)
+    expect(await accounts.pendingSignIn("claude-code", "other")).toBeNull()
+    await accounts.remove("claude-code", "work")
+    expect(await accounts.pendingSignIn("claude-code", "work")).toBeNull()
+  })
+
+  test("clearing a signed-out mark tells the listeners, whoever cleared it; clearing another window's mark or none does not", async () => {
+    const accounts = await open()
+    const heard: string[] = []
+    accounts.onSignedOutCleared((program, account) => { heard.push(`${program}/${account}`) })
+    await accounts.markExhausted("claude-code", undefined, { window: "five_hour", until: "2099-01-01T00:00:00Z" })
+    await accounts.clearExhausted("claude-code", undefined)
+    await accounts.clearExhausted("claude-code", undefined)
+    expect(heard).toEqual([])
+    await accounts.markExhausted("claude-code", undefined, { window: "signed_out", until: null })
+    await accounts.clearExhausted("claude-code", undefined)
+    expect(heard).toEqual(["claude-code/own"])
+  })
+
   test("a sign-in not finished within ten minutes is stopped", async () => {
     await installFake("claude", STUCK_CLAUDE_SCRIPT)
     const clock = manualTimers({ startsAt: 0, settle: () => {} })

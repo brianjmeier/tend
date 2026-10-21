@@ -4,6 +4,7 @@ import { lstat, mkdir, readFile, rm, symlink } from "node:fs/promises"
 import { join } from "node:path"
 
 import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
+import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   OWN_ACCOUNT,
@@ -21,6 +22,7 @@ import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { writeOwnerFile } from "../state/owner-file"
 
 export { OWN_ACCOUNT }
+export const SIGN_IN_ALREADY_ANSWERED = "That sign-in already has its code."
 export const SIGN_IN_DEADLINE_MS = 10 * 60 * 1000
 
 export type Exhaustion = { readonly window: string; readonly until: string | null }
@@ -62,10 +64,12 @@ export type AgentAccounts = {
   isExhausted(program: string, account: string | undefined): boolean
   exhaustedAt(at: Date): readonly ExhaustionEntry[]
   beginSignIn(program: string, name: string): Promise<SignInStarted>
+  pendingSignIn(program: string, name: string): Promise<SignInStarted | null>
   completeSignIn(key: string, code: string): Promise<SignInStatus>
   signInStatus(key: string): SignInStatus
   signInSettled(key: string): Promise<SignInStatus>
   onSignedIn(listener: (program: string, account: string) => void): () => void
+  onSignedOutCleared(listener: (program: string, account: string) => void): () => void
 }
 
 type RegistryFile = {
@@ -218,8 +222,10 @@ export const openAgentAccounts = async (options: {
   let exhaustion: readonly ExhaustionEntry[] = loaded.exhaustion
   let queue: Promise<void> = Promise.resolve()
   const signedInListeners: ((program: string, account: string) => void)[] = []
+  const clearedListeners: ((program: string, account: string) => void)[] = []
   const runs = new Map<string, SignInRun>()
   const pendingKeys = new Map<string, string>()
+  const offers = new Map<string, Promise<SignInStarted>>()
 
   const homeOf = (kind: ProgramAccounts, name: string): string => join(accountsDirectory, kind.program, name)
   const accountKeyOf = (kind: ProgramAccounts, name: string): string => `${kind.program}/${name}`
@@ -332,8 +338,10 @@ export const openAgentAccounts = async (options: {
   const clearExhausted = (program: string, account: string | undefined): Promise<void> =>
     serially(async () => {
       const name = account ?? OWN_ACCOUNT
+      const wasSignedOut = exhaustion.some((entry) => entry.program === program && entry.account === name && entry.window === SIGNED_OUT_WINDOW)
       exhaustion = exhaustion.filter((entry) => !(entry.program === program && entry.account === name))
       await commit()
+      if (wasSignedOut) for (const listener of clearedListeners) listener(program, name)
     })
 
   const isExhausted = (program: string, account: string | undefined): boolean =>
@@ -417,7 +425,7 @@ export const openAgentAccounts = async (options: {
       status: { state: "pending" },
       settled,
       answer: async (code) => {
-        if (answered !== "") speakably("That sign-in already has its code.")
+        if (answered !== "") speakably(SIGN_IN_ALREADY_ANSWERED)
         answered = code
         child.stdin.write(`${code}\n`)
         await child.stdin.end()
@@ -449,11 +457,23 @@ export const openAgentAccounts = async (options: {
     const { run, offered } = startSignIn(kind, name, executable)
     runs.set(run.key, run)
     pendingKeys.set(accountKeyOf(kind, name), run.key)
-    const started = await Promise.race([offered, run.settled])
-    if ("url" in started) return { key: run.key, ...started }
-    runs.delete(run.key)
-    const detail = "detail" in started ? started.detail : "it ended before offering one"
-    return speakably(`${kind.label} did not offer a sign-in address: ${detail}`)
+    const offer = Promise.race([offered, run.settled]).then((started): SignInStarted => {
+      if ("url" in started) return { key: run.key, ...started }
+      runs.delete(run.key)
+      offers.delete(run.key)
+      const detail = "detail" in started ? started.detail : "it ended before offering one"
+      return speakably(`${kind.label} did not offer a sign-in address: ${detail}`)
+    })
+    offers.set(run.key, offer)
+    return offer
+  }
+
+  const pendingSignIn = async (program: string, name: string): Promise<SignInStarted | null> => {
+    const kind = accountsOf(program)
+    const key = pendingKeys.get(accountKeyOf(kind, name))
+    const offer = key === undefined ? undefined : offers.get(key)
+    if (offer === undefined) return null
+    return offer.then((started) => (runs.get(started.key)?.status.state === "pending" ? started : null), () => null)
   }
 
   const runOf = (key: string): SignInRun =>
@@ -483,9 +503,14 @@ export const openAgentAccounts = async (options: {
     isExhausted,
     exhaustedAt,
     beginSignIn,
+    pendingSignIn,
     completeSignIn,
     signInStatus,
     signInSettled,
+    onSignedOutCleared: (listener) => {
+      clearedListeners.push(listener)
+      return () => { clearedListeners.splice(clearedListeners.indexOf(listener), 1) }
+    },
     onSignedIn: (listener) => {
       signedInListeners.push(listener)
       return () => { signedInListeners.splice(signedInListeners.indexOf(listener), 1) }

@@ -1,4 +1,5 @@
 import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
+import { shortMachine } from "../../../../packages/protocol/src/machine-names"
 import {
   ASK_NO_PAGE,
   ASK_SIGNED_IN_WORDS,
@@ -6,22 +7,23 @@ import {
   type SessionAsk,
   type SignInPurpose,
 } from "../../../../packages/protocol/src/session-ask"
-import type { AgentAccounts } from "../conversations/agent-accounts"
+import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
+import { SIGN_IN_ALREADY_ANSWERED, type AgentAccounts } from "../conversations/agent-accounts"
 import type { SignedOutNotice } from "../conversations/conversation-host"
 import type { Report } from "../runtime/report"
 import type { SessionRecord } from "../state/state-document"
 import type { AskAnswerHandler, SessionAsks } from "./session-asks"
 
-export type SignInAccounts = Pick<AgentAccounts, "beginSignIn" | "completeSignIn" | "signInStatus">
+export type SignInAccounts = Pick<AgentAccounts, "beginSignIn" | "pendingSignIn" | "completeSignIn" | "signInSettled" | "exhaustedAt">
 
 export type SignInAsks = {
   raise(notice: SignedOutNotice): Promise<void>
   open(sessionId: string, askId: string): Promise<{ readonly url: string }>
   accountSignedIn(program: string, account: string): Promise<void>
+  reconcile(): Promise<void>
   handler: AskAnswerHandler
 }
 
-type Run = { readonly key: string; readonly url: string }
 type Slot = Omit<SignInPurpose, "kind">
 
 export const SIGN_IN_ENDED = "That sign-in ended; open the sign-in page again."
@@ -35,44 +37,30 @@ export const createSignInAsks = (options: {
   readonly asks: Pick<SessionAsks, "raise" | "close">
   readonly read: (sessionId: string) => SessionRecord
   readonly sessions: () => readonly SessionRecord[]
+  readonly now: () => Date
   readonly report: Report
 }): SignInAsks => {
-  const runs = new Map<string, Run>()
-  const starting = new Map<string, Promise<Run>>()
-  const machineWords = options.machine === "local" ? "this machine" : options.machine
+  const starting = new Map<string, Promise<{ readonly key: string; readonly url: string }>>()
+  const raising = new Map<string, Promise<void>>()
+  const machineWords = options.machine === "local" ? "this machine" : shortMachine(options.machine)
   const slotOf = (slot: Slot): string => `${slot.machine}/${slot.program}/${slot.account}`
 
-  const pending = (slot: Slot): Run | undefined => {
-    const run = runs.get(slotOf(slot))
-    if (run === undefined) return undefined
-    try {
-      return options.accounts().signInStatus(run.key).state === "pending" ? run : undefined
-    } catch {
-      return undefined
-    }
-  }
-
-  const begin = (slot: Slot): Promise<Run> => {
+  const current = (slot: Slot): Promise<{ readonly key: string; readonly url: string }> => {
     const named = slotOf(slot)
     const under = starting.get(named)
     if (under !== undefined) return under
-    const started = options.accounts().beginSignIn(slot.program, slot.account).then((offered) => {
-      const run = { key: offered.key, url: offered.url }
-      runs.set(named, run)
-      return run
-    })
-    const guarded = started.finally(() => { starting.delete(named) })
-    starting.set(named, guarded)
-    return guarded
+    const accounts = options.accounts()
+    const started = accounts.pendingSignIn(slot.program, slot.account)
+      .then((pending) => pending ?? accounts.beginSignIn(slot.program, slot.account))
+      .finally(() => { starting.delete(named) })
+    starting.set(named, started)
+    return started
   }
-
-  const current = async (slot: Slot): Promise<Run> => pending(slot) ?? begin(slot)
 
   const purposeOf = (ask: SessionAsk): Slot =>
     ask.raisedBy.kind === "tend" ? ask.raisedBy.purpose : speakably(ASK_NO_PAGE)
 
-  const raise = async (notice: SignedOutNotice): Promise<void> => {
-    const slot: Slot = { machine: options.machine, program: notice.program, account: notice.account }
+  const raiseOnce = async (notice: SignedOutNotice, slot: Slot): Promise<void> => {
     const refusal = await current(slot).then(() => "", (error: unknown) => ` ${messageOf(error)}`)
     if (options.read(notice.sessionId).asks.some((ask) => ask.answer === null && isSignInOf(ask, slot))) return
     await options.asks.raise(notice.sessionId, { kind: "tend", purpose: { kind: "sign-in", ...slot } }, {
@@ -86,6 +74,16 @@ export const createSignInAsks = (options: {
     })
   }
 
+  const raise = (notice: SignedOutNotice): Promise<void> => {
+    const slot: Slot = { machine: options.machine, program: notice.program, account: notice.account }
+    const named = `${notice.sessionId}/${slotOf(slot)}`
+    const under = raising.get(named)
+    if (under !== undefined) return under
+    const raised = raiseOnce(notice, slot).finally(() => { raising.delete(named) })
+    raising.set(named, raised)
+    return raised
+  }
+
   const open = async (sessionId: string, askId: string): Promise<{ readonly url: string }> => {
     const ask = options.read(sessionId).asks.find((candidate) => candidate.id === askId)
     if (ask === undefined || ask.answer !== null || ask.raisedBy.kind !== "tend") return speakably(ASK_NO_PAGE)
@@ -93,29 +91,40 @@ export const createSignInAsks = (options: {
   }
 
   const refusedAfterRestart = async (slot: Slot, message: string): Promise<never> => {
-    const refusal = await begin(slot).then(() => "", (error: unknown) => ` ${messageOf(error)}`)
+    const refusal = await current(slot).then(() => "", (error: unknown) => ` ${messageOf(error)}`)
     return speakably(`${message}${refusal}`)
   }
 
   const deliver: AskAnswerHandler["deliver"] = async ({ ask, values }) => {
     const slot = purposeOf(ask)
-    const run = pending(slot)
-    if (run === undefined) return refusedAfterRestart(slot, SIGN_IN_ENDED)
-    const status = await options.accounts().completeSignIn(run.key, values[0]!)
+    const accounts = options.accounts()
+    const run = await accounts.pendingSignIn(slot.program, slot.account)
+    if (run === null) return refusedAfterRestart(slot, SIGN_IN_ENDED)
+    const status = await accounts.completeSignIn(run.key, values[0]!).catch((error: unknown) =>
+      messageOf(error) === SIGN_IN_ALREADY_ANSWERED ? accounts.signInSettled(run.key) : Promise.reject(error))
     if (status.state === "signed-in") return
     return refusedAfterRestart(slot, refusedCode(status.state === "failed" ? status.detail : "it did not finish"))
   }
 
-  const accountSignedIn = async (program: string, account: string): Promise<void> => {
-    const slot: Slot = { machine: options.machine, program, account }
-    runs.delete(slotOf(slot))
+  const closeOpen = async (matches: (slot: Slot) => boolean): Promise<void> => {
     const open = options.sessions().flatMap((session) =>
-      session.asks.filter((ask) => ask.answer === null && isSignInOf(ask, slot)).map((ask) => ({ session: session.id, ask: ask.id })))
+      session.asks.flatMap((ask) =>
+        ask.answer === null && ask.raisedBy.kind === "tend" && ask.raisedBy.purpose.machine === options.machine && matches(ask.raisedBy.purpose)
+          ? [{ session: session.id, ask: ask.id }]
+          : []))
     for (const settled of open) {
       await options.asks.close(settled.session, settled.ask, [ASK_SIGNED_IN_WORDS]).catch((error: unknown) =>
         options.report(`[tend] the sign-in question "${settled.ask}" of "${settled.session}" could not be closed:`, error))
     }
   }
 
-  return { raise, open, accountSignedIn, handler: { accepts: () => undefined, deliver } }
+  const accountSignedIn = (program: string, account: string): Promise<void> =>
+    closeOpen((slot) => slot.program === program && slot.account === account)
+
+  const reconcile = async (): Promise<void> => {
+    const marked = options.accounts().exhaustedAt(options.now()).filter((entry) => entry.window === SIGNED_OUT_WINDOW)
+    await closeOpen((slot) => !marked.some((entry) => entry.program === slot.program && entry.account === slot.account))
+  }
+
+  return { raise, open, accountSignedIn, reconcile, handler: { accepts: () => undefined, deliver } }
 }

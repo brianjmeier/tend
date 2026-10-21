@@ -178,6 +178,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var port = null;
   var revision = 0;
   var picking = false;
+  var passwords = false;
   var picked = null;
   var watched = [];
   var linked = [];
@@ -625,6 +626,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
         revision = order.revision;
         lastHeight = -1;
         picking = order.picking;
+        passwords = order.passwords === true;
         picked = order.picked;
         try {
           place(sanitize(order.html, order.policy));
@@ -881,7 +883,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     for (var i = 0; i < inputs.length; i += 1) {
       var kind = inputTypeOf(inputs[i]);
       var value = inputValueOf(inputs[i]);
-      var chosen = kind === "radio" ? inputCheckedOf(inputs[i]) : (kind === "text" || kind === "password") && value !== "";
+      var chosen = kind === "radio" ? inputCheckedOf(inputs[i]) : (kind === "text" || (kind === "password" && passwords)) && value !== "";
       if (chosen) {
         var name = inputNameOf(inputs[i]);
         if (name === "" || name.length > SUBMIT_FORM_MAX || value.length > SUBMIT_TEXT_MAX) sendable = false;

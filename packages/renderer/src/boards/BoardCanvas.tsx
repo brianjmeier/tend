@@ -3652,6 +3652,7 @@ export function BoardCanvas({
       live,
       frames: pageFrames,
       onSubmit: held?.onSubmit ?? ((html, form, fields) => submitAsk(id, html, form, fields)),
+      passwords: shape.id === ASKS_WIDGET_SHAPE && shape.drawnBy === "tend",
       onButton: held?.onButton ?? ((html, element) => openAskPage(id, html, element)),
       onHeight: held?.onHeight ?? ((height) => setPageHeights((standing) => (standing.get(id) === height ? standing : new Map(standing).set(id, height)))),
       onFrame: held?.onFrame ?? ((frame) => {

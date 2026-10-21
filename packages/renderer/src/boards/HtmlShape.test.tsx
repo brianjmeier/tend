@@ -54,6 +54,7 @@ const hooksOf = (frames: PageFrames, heard: Heard = { heights: [], frames: [] },
   diagrams: NO_PAGE_DIAGRAMS,
   onHeight: (height) => heard.heights.push(height),
   onSubmit: () => {},
+  passwords: false,
   onButton: () => {},
   onFrame: (frame) => heard.frames.push(frame),
   ...more,
@@ -263,7 +264,7 @@ describe("input over the page", () => {
     await waitFor(() => expect(presses).toEqual(["down 12,6", "up", "down 13,7", "up"]))
   })
 
-  test("a trusted form submit hands the board the form's id with its checked radios and filled text and password fields only; an untrusted submit and a form never submitted say nothing", async () => {
+  test("a trusted form submit hands the board the form's id with its checked radios and filled text fields only, never a password; an untrusted submit and a form never submitted say nothing", async () => {
     const submitted: { form: string; fields: readonly { name: string; value: string }[] }[] = []
     const { page } = await mount(
       '<form id="ask:1"><input type="radio" name="q0" value="Postgres"><input type="radio" name="q0" value="SQLite"><input type="text" name="q0-own"><input type="text" name="q1-own"><input type="password" name="secret" value="hunter2"></form><form id="other"><input type="text" name="note" value="kept"></form>',
@@ -275,10 +276,21 @@ describe("input over the page", () => {
     const view = page.doc.defaultView as unknown as typeof window
     act(() => { page.doc.getElementById("ask:1")!.dispatchEvent(new view.Event("submit", { bubbles: true, cancelable: true })) })
     act(() => { page.submit("ask:1") })
-    await waitFor(() => expect(submitted).toEqual([{ form: "ask:1", fields: [{ name: "q0", value: "SQLite" }, { name: "q0-own", value: "in my words" }, { name: "secret", value: "hunter2" }] }]))
+    await waitFor(() => expect(submitted).toEqual([{ form: "ask:1", fields: [{ name: "q0", value: "SQLite" }, { name: "q0-own", value: "in my words" }] }]))
     act(() => { page.submit("other") })
     await waitFor(() => expect(submitted.at(-1)).toEqual({ form: "other", fields: [{ name: "note", value: "kept" }] }))
     expect(submitted).toHaveLength(2)
+  })
+
+  test("a page the board marked as the questions page sends its password field in a submit", async () => {
+    const submitted: { name: string; value: string }[][] = []
+    const { page } = await mount(
+      '<form id="ask:1"><input type="password" name="q0-own" value="the-code"></form>',
+      byRows,
+      { passwords: true, onSubmit: (_html, _form, fields) => submitted.push([...fields]) },
+    )
+    act(() => { page.submit("ask:1") })
+    await waitFor(() => expect(submitted).toEqual([[{ name: "q0-own", value: "the-code" }]]))
   })
 
   test("a trusted click on a button of type button hands the board its id, once; a submit button, a button without an id and an untrusted click say nothing", async () => {

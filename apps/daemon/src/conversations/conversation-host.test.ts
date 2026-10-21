@@ -52,6 +52,8 @@ import { captureTranscriptAccess, intendedTranscriptRoots } from "./transcript-a
 import { readHandoffRows, writeHandoffFiles } from "./handoff-file"
 import { HANDOFF_HISTORY_FILE, HANDOFF_OPEN, handoffNonce } from "./conversation-handoff"
 import { openAgentAccounts, type ExhaustionEntry } from "./agent-accounts"
+import { bindAccounts } from "../bootstrap/account-bindings"
+import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import { ReplayRefusal } from "./fanout"
 import { decodeProgramFace } from "../../../../packages/protocol/src/decode"
 import { decodeConversationItem } from "../../../../packages/protocol/src/conversation-wire"
@@ -10474,6 +10476,122 @@ describe("a usage limit", () => {
       const lines = await sessionLinesOf(writer, id, "claude-code", 5)
       expect(lines.filter(line => line.who === "user").map(line => line.text)).toEqual(["first attempt", "the first cue", "the first cue"])
       expect(runOf(writer, id).summary.waitingForAgent).toBeUndefined()
+      await host.rest(id, "person")
+    }, 20_000)
+  })
+
+  describe("the sign-in question end to end", () => {
+    const SIGNED_OUT: UsageLimit = { window: SIGNED_OUT_WINDOW, exhausted: true, detail: "Claude Code is signed out" }
+    const signInWorld = async (program: (signedIn: () => boolean) => AgentProgram) => {
+      const clock = manualTimers({ startsAt: 0 })
+      const directory = fixtureDirectory("tend-sign-in-ask-")
+      const bin = join(directory, "bin")
+      mkdirSync(bin, { recursive: true })
+      mkdirSync(join(directory, "accounts-state"), { recursive: true })
+      const signedInFile = join(directory, "signed-in")
+      const runsFile = join(directory, "runs")
+      const script = join(bin, "claude")
+      writeFileSync(script, `#!/bin/sh\necho run >> "$RUNS_FILE"\nprintf 'https://claude.ai/oauth/authorize?code=true&state=abc\\n\\nPaste code here if prompted > '\nIFS= read -r code\nif [ "$code" = "good-code" ]; then echo '{}' > "$SIGNED_IN_FILE"; else echo "invalid code" >&2; exit 1; fi\n`)
+      await chmod(script, 0o755)
+      const accountsRuntime = createDaemonRuntime()
+      const accounts = await openAgentAccounts({
+        spawn: (argv, options) => Bun.spawn(argv, options),
+        randomId: testIds(0),
+        stateDirectory: join(directory, "accounts-state"),
+        scope: accountsRuntime.scope("services"),
+        launchEnvironment: launchEnvironmentOf({ PATH: `${bin}:/bin:/usr/bin`, HOME: join(directory, "home"), SIGNED_IN_FILE: signedInFile, RUNS_FILE: runsFile }),
+        timers: realTimers,
+        clock: realClock,
+      })
+      const source = program(() => existsSync(signedInFile))
+      let sessions: ReturnType<typeof createSessionHost> | undefined
+      const policy: ConversationPolicy = {
+        accounts,
+        programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined,
+        strategies: () => [],
+        signedOut: (notice) => sessions!.signedOut(notice),
+      }
+      const { host, writer, runtime } = await world({ policy, ...turnedBy(clock, STARTED) })
+      sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock: { now: realClock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: join(directory, "sessions.sock") })
+      sessions.wireConversations(host)
+      const unbound = bindAccounts({ accounts, sessions, conversations: host, report: () => {} })
+      const runs = (): number => (existsSync(runsFile) ? readFileSync(runsFile, "utf8").split("\n").filter((line) => line !== "").length : 0)
+      const asksOf = (id: string) => recordOf(writer, id)!.asks
+      return { host, writer, sessions, accounts, clock, runs, asksOf, source, unbound }
+    }
+
+    const signedOutProgram = (signedIn: () => boolean): AgentProgram => {
+      const base = limitedAgent("claude-code", SIGNED_OUT, true, 40, ["first cue"])
+      return Object.freeze({
+        ...base,
+        transport: { ...base.transport, decode: ((frame, memo, state) => signedIn() ? plainAgent("claude-code").transport.decode(frame, memo, state) : base.transport.decode(frame, memo, state)) satisfies ChildTransport["decode"] },
+      })
+    }
+
+    test("a held worker gets a waiting question; a good code answered from the questions page clears the mark, re-sends the failed prompt and closes the question", async () => {
+      const { host, writer, sessions, accounts, asksOf, source, unbound } = await signInWorld(signedOutProgram)
+      await governedBy(writer, [{ program: "claude-code" }, { program: "fake-gone" }])
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Held signed out", program: source }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" }, PERSON)
+      const ask = await until(() => asksOf(id)[0], "the sign-in question")
+      expect(ask.wait).toEqual({ waits: true })
+      expect(askCountsOf(asksOf(id))).toEqual({ waiting: 1, open: 1 })
+      expect(accounts.isExhausted("claude-code", undefined)).toBe(true)
+      const boards = runOf(writer, id).boards ?? {}
+      const [board, held] = Object.entries(boards).find(([, candidate]) => candidate.shapes.some((shape) => shape.id === "tend-asks"))!
+      await sessions.userVerbs().answerAsk(id, { ask: ask.id, values: ["good-code"], source: { kind: "widget", board, revision: held.revision } })
+      expect(asksOf(id)[0]!.answer!.values).toEqual(["Signed in"])
+      expect(JSON.stringify(recordOf(writer, id))).not.toContain("good-code")
+      expect(accounts.isExhausted("claude-code", undefined)).toBe(false)
+      const lines = await sessionLinesOf(writer, id, "claude-code", 5)
+      expect(lines.filter(line => line.who === "user").map(line => line.text)).toEqual(["first attempt", "the first cue", "the first cue"])
+      expect(runOf(writer, id).summary.waitingForAgent).toBeUndefined()
+      expect(recordOf(writer, id)!.mail?.messages ?? []).toEqual([])
+      for (const unbind of unbound) unbind()
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a sign-in Settings already started is the one the question uses: same address, one run, and a code pasted in Settings closes the question", async () => {
+      const { host, writer, sessions, accounts, runs, asksOf, unbound } = await signInWorld(() => plainAgent("claude-code"))
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Plain", program: plainAgent("claude-code") }, "first attempt")
+      const started = (await accounts.pendingSignIn("claude-code", "own")) ?? await accounts.beginSignIn("claude-code", "own")
+      await sessions.signedOut({ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: true } })
+      const ask = asksOf(id)[0]!
+      expect(await sessions.userVerbs().askOpen(id, ask.id)).toEqual({ url: started.url })
+      expect(runs()).toBe(1)
+      expect(await accounts.completeSignIn(started.key, "good-code")).toEqual({ state: "signed-in" })
+      await until(() => asksOf(id)[0]!.answer ?? undefined, "the question closing")
+      expect(asksOf(id)[0]!.answer!.values).toEqual(["Signed in"])
+      for (const unbind of unbound) unbind()
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a code pasted into the question completes the sign-in Settings started", async () => {
+      const { host, writer, sessions, accounts, runs, asksOf, unbound } = await signInWorld(() => plainAgent("claude-code"))
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Plain", program: plainAgent("claude-code") }, "first attempt")
+      const started = await accounts.beginSignIn("claude-code", "own")
+      await sessions.signedOut({ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: true } })
+      const ask = asksOf(id)[0]!
+      await sessions.userVerbs().answerAsk(id, { ask: ask.id, values: ["good-code"], source: { kind: "verb" } })
+      expect(runs()).toBe(1)
+      expect(accounts.signInStatus(started.key)).toEqual({ state: "signed-in" })
+      for (const unbind of unbound) unbind()
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a sign-in process that never offers an address does not hold back the worker that moved on", async () => {
+      const source = limitedAgent("claude-code", SIGNED_OUT)
+      const { policy, notices } = policyOf([source, plainAgent("fake-b")])
+      const gate = Promise.withResolvers<void>()
+      const slow: ConversationPolicy = { ...policy, signedOut: async (notice) => { notices.push(notice); await gate.promise } }
+      const { host, writer } = await world({ policy: slow, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await governedBy(writer, [{ program: "claude-code" }, { program: "fake-b" }])
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Signed out", program: source }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      const lines = await sessionLinesOf(writer, id, "fake-b", 5)
+      expect(lines.filter(line => line.who === "user").map(line => line.text)).toContain(CUE)
+      expect(notices).toHaveLength(1)
+      gate.resolve()
       await host.rest(id, "person")
     }, 20_000)
   })

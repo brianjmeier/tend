@@ -63,7 +63,7 @@ export type PageOrder =
   | { readonly kind: "regions"; readonly regions: readonly PageRegion[]; readonly view: PageRegionView }
   | { readonly kind: "region-scroll"; readonly request: number; readonly at: PagePoint; readonly dx: number }
   | { readonly kind: "drawings"; readonly hits: readonly PageHit[] }
-  | { readonly kind: "page"; readonly revision: number; readonly html: string; readonly policy: PagePolicy; readonly tokens: Readonly<Record<string, string>>; readonly picking: boolean; readonly picked: string | null }
+  | { readonly kind: "page"; readonly revision: number; readonly html: string; readonly policy: PagePolicy; readonly tokens: Readonly<Record<string, string>>; readonly picking: boolean; readonly picked: string | null; readonly passwords: boolean }
   | { readonly kind: "tokens"; readonly tokens: Readonly<Record<string, string>> }
   | { readonly kind: "marks"; readonly picking: boolean; readonly picked: string | null }
   | { readonly kind: "link-marks"; readonly marks: readonly (PageLinkMark | null)[] }

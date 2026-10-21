@@ -565,6 +565,7 @@ export type SessionHost = {
   wireAccounts(accounts: SignInAccounts): void
   signedOut(notice: SignedOutNotice): Promise<void>
   accountSignedIn(program: string, account: string): Promise<void>
+  reconcileSignIns(): Promise<void>
   /** The working folders a reveal names a file in. */
   wireFiles(files: Pick<SessionFiles, "kindOf">): void
   attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
@@ -744,6 +745,7 @@ export const createSessionHost = (options: {
     asks,
     read: (sessionId) => requireSession(sessionId).session,
     sessions: () => writer.current().stations.flatMap((station) => station.sessions),
+    now: () => new Date(options.clock.now()),
     report,
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
@@ -3975,6 +3977,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     },
     signedOut: (notice) => signIns.raise(notice),
     accountSignedIn: (program, account) => signIns.accountSignedIn(program, account),
+    reconcileSignIns: () => signIns.reconcile(),
     attachCommandFor,
     registerAdapter: (stationId, terminal) => {
       prepareAdapterRegistry({

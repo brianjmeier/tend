@@ -20,7 +20,7 @@ import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
 import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
 
-export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "beginSignIn" | "completeSignIn" | "signInStatus">
+export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "beginSignIn" | "pendingSignIn" | "completeSignIn" | "signInStatus">
 
 export type AgentStationsPort = {
   stationAgents(input: { stationId: string }): StationAgents

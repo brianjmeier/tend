@@ -107,7 +107,7 @@ export type PageDocumentProps = {
   readonly shell: string
   readonly shown: boolean
   readonly hooks: RefObject<HtmlShapeHooks>
-  readonly pageOrder: (html: string, revision: number, picking: boolean, picked: string | null) => PageOrder
+  readonly pageOrder: (html: string, revision: number, picking: boolean, picked: string | null, passwords: boolean) => PageOrder
   readonly tokens: () => Readonly<Record<string, string>>
   readonly targetOf: (attributes: PageLinkAttributes) => BoardTarget | undefined
   readonly drawnOf: (result: Awaited<ReturnType<HtmlShapeHooks["diagrams"]["draw"]>>) => PageDrawn
@@ -153,7 +153,7 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
       stopWaiting.current?.()
       stopWaiting.current = null
       revision.current += 1
-      bridge.current?.send(pageOrder(html, revision.current, latest().picking, latest().picked ?? null))
+      bridge.current?.send(pageOrder(html, revision.current, latest().picking, latest().picked ?? null, latest().passwords))
       send({ kind: "regions", regions: latest().regions, view: latest().regionView })
       if (held.watched().length > 0) bridge.current?.send({ kind: "watch", selectors: held.watched() })
       return

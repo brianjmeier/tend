@@ -157,7 +157,7 @@ test("Settings reports the station's and machine default's actual policy choice 
   }
   const unavailable = async (): Promise<never> => { throw new Error("unused") }
   const accounts: AgentAccountsPort = {
-    list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable,
+    list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, pendingSignIn: async () => null, completeSignIn: unavailable,
     signInStatus: () => { throw new Error("unused") },
   }
   const settings = createAgentSettings({
@@ -199,7 +199,7 @@ test("two machines preview their own configured program variants, not a shared s
     return createAgentSettings({
       machine,
       writer: { current: () => document, write: async () => document },
-      accounts: { list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
+      accounts: { list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, pendingSignIn: async () => null, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
       stations: {
         stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["claude-code"] }),
         stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),
@@ -223,7 +223,7 @@ test("a machine with different station variants does not pretend its global defa
   const programs = { workers: claudeCode({ model: "opus", effort: "high" }), prs: claudeCode({ model: "sonnet", effort: "low" }) }
   const settings = createAgentSettings({
     machine: "devbox", writer: { current: () => document, write: async () => document },
-    accounts: { list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
+    accounts: { list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, pendingSignIn: async () => null, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
     stations: {
       stationAgents: ({ stationId }) => ({ stationId, declared: "claude-code", offered: ["claude-code"] }),
       stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),

@@ -2290,6 +2290,7 @@ describe("Settings › Agents procedures", () => {
         calls.push(["begin", program, name])
         return { key: "k-1", url: "https://claude.ai/oauth/authorize?code=true" }
       },
+      pendingSignIn: async () => null,
       completeSignIn: async (key, code) => {
         calls.push(["complete", key, code])
         return { state: "signed-in" }
@@ -2536,7 +2537,7 @@ test("sessions.askOpen is the person's: an agent is refused, and a question with
   const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
   const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
   const asked = await procedures["sessions.ask"]!({ context: "c", questions: [{ question: "Q?", options: [] }], waits: true }, as(first)) as { ask: string }
-  await expect(procedures["sessions.askOpen"]!({ id: first, ask: asked.ask }, as(first))).rejects.toThrow()
+  await expect(procedures["sessions.askOpen"]!({ id: first, ask: asked.ask }, as(first))).rejects.toThrow("The Tend session credential cannot reach that procedure.")
   await expect(procedures["sessions.askOpen"]!({ id: first, ask: asked.ask })).rejects.toThrow("That question has no page to open.")
 })
 
