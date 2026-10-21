@@ -10,11 +10,6 @@ export { ASKS_WIDGET_CHANGED }
 
 export const ASKS_WIDGET_OPEN_SHOWN = 8
 export const ASKS_WIDGET_BUDGET_CHARS = 110_000
-const CONTEXT_CHARS = 600
-const QUESTION_CHARS = 600
-const LABEL_CHARS = 80
-const CONSEQUENCE_CHARS = 200
-const ASSUMPTION_CHARS = 300
 const VALUE_CHARS = 300
 
 const WIDGET_HEIGHT = 400
@@ -28,8 +23,6 @@ const escaped = (text: string): string => text.replace(/[&<>"']/g, (character) =
 
 const clipped = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
-const shown = (text: string, max: number): string => escaped(clipped(text, max))
-
 const clockOf = (stamp: string): string => `${stamp.slice(11, 16)} UTC`
 
 const deliveryWords = (answer: NonNullable<SessionAsk["answer"]>): string => {
@@ -39,28 +32,28 @@ const deliveryWords = (answer: NonNullable<SessionAsk["answer"]>): string => {
 }
 
 const standingWords = (ask: SessionAsk): string =>
-  ask.wait.waits ? "waiting on you" : `going on assuming: ${shown(ask.wait.assumption, ASSUMPTION_CHARS)}`
+  ask.wait.waits ? "waiting on you" : `going on assuming: ${escaped(ask.wait.assumption)}`
 
 const optionHtml = (index: number, option: SessionAsk["questions"][number]["options"][number], recommended: boolean): string => {
-  const label = shown(option.label, LABEL_CHARS)
-  return `<label><input type="radio" name="q${index}" value="${label}"> ${label} — ${shown(option.consequence, CONSEQUENCE_CHARS)}${recommended ? ' <span class="tend-chip">recommended</span>' : ""}</label>`
+  const label = escaped(option.label)
+  return `<label><input type="radio" name="q${index}" value="${label}"> ${label} — ${escaped(option.consequence)}${recommended ? ' <span class="tend-chip">recommended</span>' : ""}</label>`
 }
 
 const questionHtml = (question: SessionAsk["questions"][number], index: number): string => [
-  `<p><strong>${index + 1}. ${shown(question.question, QUESTION_CHARS)}</strong></p>`,
+  `<p><strong>${index + 1}. ${escaped(question.question)}</strong></p>`,
   ...question.options.map((option, at) => `<div>${optionHtml(index, option, at === 0)}</div>`),
   `<p><input type="text" name="q${index}-own" maxlength="4000" placeholder="${OWN_WORDS}"></p>`,
 ].join("")
 
 const openHtml = (ask: SessionAsk): string =>
   `<form id="${escaped(ask.id)}" class="tend-callout${ask.wait.waits ? " is-warn" : ""}">` +
-  `<p class="tend-meta">${shown(ask.context, CONTEXT_CHARS)} · asked ${clockOf(ask.askedAt)} · ${standingWords(ask)}</p>` +
+  `<p class="tend-meta">${escaped(ask.context)} · asked ${clockOf(ask.askedAt)} · ${standingWords(ask)}</p>` +
   ask.questions.map(questionHtml).join("") +
   `<p><button type="submit">Answer</button></p></form>`
 
 const answeredHtml = (ask: SessionAsk, answer: NonNullable<SessionAsk["answer"]>): string =>
-  `<details><summary>${shown(ask.questions[0]!.question, QUESTION_CHARS)} · answered ${clockOf(answer.at)}</summary>` +
-  ask.questions.map((question, index) => `<p>${shown(question.question, QUESTION_CHARS)} → ${shown(answer.values[index] ?? "", VALUE_CHARS)}</p>`).join("") +
+  `<details><summary>${escaped(ask.questions[0]!.question)} · answered ${clockOf(answer.at)}</summary>` +
+  ask.questions.map((question, index) => `<p>${escaped(question.question)} → ${escaped(clipped(answer.values[index] ?? "", VALUE_CHARS))}</p>`).join("") +
   `<p class="tend-meta">${escaped(deliveryWords(answer))}</p></details>`
 
 export const asksWidgetHtmlOf = (asks: readonly SessionAsk[]): string => {

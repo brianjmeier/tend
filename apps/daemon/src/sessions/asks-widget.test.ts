@@ -77,11 +77,11 @@ test("everything an asker wrote is escaped", () => {
 })
 
 const heavy = (id: string, over: Partial<SessionAsk> = {}): SessionAsk => ask(id, {
-  context: "&".repeat(2000),
-  wait: { waits: false, assumption: "&".repeat(1000) },
+  context: "&".repeat(600),
+  wait: { waits: false, assumption: "&".repeat(300) },
   questions: Array.from({ length: 5 }, () => ({
-    question: "&".repeat(2000),
-    options: Array.from({ length: 6 }, () => ({ label: "&".repeat(80), consequence: "&".repeat(300) })),
+    question: "&".repeat(600),
+    options: Array.from({ length: 6 }, () => ({ label: "&".repeat(80), consequence: "&".repeat(200) })),
   })),
   ...over,
 })
@@ -93,14 +93,17 @@ test("asks at every limit, many of them and heavy with characters that escape, s
   expect(html.length).toBeLessThanOrEqual(131_072)
   expect(html).toContain("…")
   expect(html).toContain('id="ask:0"')
+  expect(html.match(/<form /g)!.length).toBeLessThanOrEqual(8)
   expect(html.match(/<form /g)!.length).toBeLessThan(30)
   expect(html).toMatch(/and \d+ more open questions/)
   expect(html).toContain("30 open")
 })
 
-test("a single ask at every limit is shown whole in its place, with its texts shortened", () => {
+test("a single ask at every limit is shown whole in its place, nothing of it shortened", () => {
   const html = asksWidgetHtmlOf([heavy("ask:1")])
   expect(html.length).toBeLessThanOrEqual(131_072)
   expect(html).not.toContain("more open")
-  expect(html).toContain(`${"&amp;".repeat(599)}…`)
+  expect(html).toContain("&amp;".repeat(600))
+  expect(html).toContain("&amp;".repeat(300))
+  expect(html).toContain("&amp;".repeat(200))
 })

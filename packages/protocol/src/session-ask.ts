@@ -34,12 +34,12 @@ export const ASKS_WIDGET_ANSWERED_SHOWN = 5
 export type AskCounts = { readonly waiting: number; readonly open: number }
 
 export const ASK_QUESTIONS_MAX = 5
-export const ASK_QUESTION_MAX = 2000
+export const ASK_QUESTION_MAX = 600
 export const ASK_OPTIONS_MAX = 6
 export const ASK_LABEL_MAX = 80
-export const ASK_CONSEQUENCE_MAX = 300
-export const ASK_CONTEXT_MAX = 2000
-export const ASK_ASSUMPTION_MAX = 1000
+export const ASK_CONSEQUENCE_MAX = 200
+export const ASK_CONTEXT_MAX = 600
+export const ASK_ASSUMPTION_MAX = 300
 export const ASK_VALUE_MAX = 4000
 export const ASKS_ANSWERED_KEPT = 20
 

@@ -109,6 +109,11 @@ test("asks that break the limits refuse in words and store nothing", async () =>
   await expect(agent.ask({ context: "c", questions: [question], waits: true, assumption: "x" })).rejects.toThrow("An ask that waits names no assumption")
   await expect(agent.ask({ context: "c", questions: [], waits: true })).rejects.toThrow("An ask holds 1 to 5 questions.")
   await expect(agent.ask({ context: "c", questions: Array.from({ length: 6 }, () => question), waits: true })).rejects.toThrow("An ask holds 1 to 5 questions.")
+  await expect(agent.ask({ context: "c".repeat(601), questions: [question], waits: true })).rejects.toThrow("context is 601 characters; it keeps at most 600.")
+  await expect(agent.ask({ context: "c", questions: [{ ...question, question: "q".repeat(601) }], waits: true })).rejects.toThrow("Question 1 is 601 characters; it keeps at most 600.")
+  await expect(agent.ask({ context: "c", questions: [{ ...question, options: [{ label: "l", consequence: "c".repeat(201) }] }], waits: true })).rejects.toThrow("Question 1 option 1 consequence is 201 characters; it keeps at most 200.")
+  await expect(agent.ask({ context: "c", questions: [{ ...question, options: [{ label: "l".repeat(81), consequence: "c" }] }], waits: true })).rejects.toThrow("Question 1 option 1 label is 81 characters; it keeps at most 80.")
+  await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a".repeat(301) })).rejects.toThrow("assumption is 301 characters; it keeps at most 300.")
   expect(stored().asks).toEqual([])
 })
 
@@ -167,7 +172,7 @@ test("an answer stranded at pending is sent by the person's retry, once", async 
 test("an answer too long for mail is refused up front and the ask stays open", async () => {
   const { host, stored } = await world()
   const long = "x".repeat(4000)
-  const many = await host.agentVerbs("s1", TOKEN).ask({ context: "c".repeat(2000), questions: Array.from({ length: 5 }, () => ({ question: "q".repeat(2000), options: [] })), waits: true })
+  const many = await host.agentVerbs("s1", TOKEN).ask({ context: "c".repeat(600), questions: Array.from({ length: 5 }, () => ({ question: "q".repeat(600), options: [] })), waits: true })
   await expect(host.userVerbs().answerAsk("s1", { ask: many.ask, values: Array.from({ length: 5 }, () => long), source: { kind: "verb" } })).rejects.toThrow("too long to send")
   expect(stored().asks.find((ask) => ask.id === many.ask)!.answer).toBeNull()
 })
