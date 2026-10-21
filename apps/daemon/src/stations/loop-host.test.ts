@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { startLoopHost, type LoopHost } from "./loop-host"
+import { loopPassDeadlineMs, startLoopHost, type LoopHost } from "./loop-host"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import type { StationRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
@@ -36,14 +36,14 @@ const bareStation = (id: string): StationRecord => ({
 
 type Scheduled = { callback: () => void; delayMs: number; cleared: boolean }
 
-const fakeTimers = () => {
+const fakeTimers = (everyMs = 30_000) => {
   const scheduled: Scheduled[] = []
   return {
     scheduled,
     timers: {
       setTimeout: (callback: () => void, delayMs: number) => {
         const entry: Scheduled = { callback, delayMs, cleared: false }
-        scheduled.push(entry)
+        if (delayMs !== loopPassDeadlineMs(everyMs)) scheduled.push(entry)
         return entry
       },
       clearTimeout: (handle: unknown) => {
@@ -290,7 +290,7 @@ describe("startLoopHost", () => {
 
   test("an every above the five-minute cap is its own cap", async () => {
     const { writer, handle, props } = await openLoopWorld()
-    const { timers, scheduled } = fakeTimers()
+    const { timers, scheduled } = fakeTimers(600_000)
     const host = startLoopHost({ scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 600_000,
@@ -388,6 +388,92 @@ describe("startLoopHost", () => {
     await writer.close()
   })
 
+  test("a pass past its deadline is reported once, wears the loop frame, has its signal aborted, and the next pass waits for it to end", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const clock = testClock({ startsAt: 0 })
+    const logged: string[] = []
+    const signals: AbortSignal[] = []
+    let finish!: () => void
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: (_tend, ctx) => {
+        signals.push(ctx.signal)
+        return signals.length === 1 ? new Promise<void>((resolve) => { finish = resolve }) : undefined
+      },
+      handle,
+      writer,
+      stationProps: props,
+      timers: clock.timers,
+      report: (message) => { logged.push(message) },
+    })
+    const deadline = loopPassDeadlineMs(30_000)
+    expect(deadline).toBe(10 * 60_000)
+    await clock.whenPending((pending) => pending.includes(deadline))
+    await clock.advance(deadline - 1)
+    expect(signals[0]?.aborted).toBe(false)
+    expect(logged).toEqual([])
+
+    const aborted = new Promise((resolve) => signals[0]?.addEventListener("abort", resolve))
+    await clock.advance(1)
+    await aborted
+    expect(logged).toEqual(["[tend] the c loop pass has run for 10 minutes; its signal was aborted."])
+    expect(conditionsOf(writer)).toEqual([
+      { kind: "loop-failing", detail: "The loop pass ran past 10 minutes and was asked to stop." },
+    ])
+    expect(signals).toHaveLength(1)
+
+    finish()
+    await host.settled()
+    expect(conditionsOf(writer)).toEqual([])
+    await clock.advance(30_000)
+    await host.settled()
+    expect(signals).toHaveLength(2)
+    expect(logged).toHaveLength(1)
+    await host.stop()
+    await writer.close()
+  })
+
+  test("a pass that ignores its aborted signal is let go one more deadline later, and the next pass starts after the failure wait", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const clock = testClock({ startsAt: 0 })
+    const logged: string[] = []
+    let runs = 0
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: () => {
+        runs += 1
+        return runs === 1 ? new Promise<never>(() => {}) : undefined
+      },
+      handle,
+      writer,
+      stationProps: props,
+      timers: clock.timers,
+      report: (message) => { logged.push(message) },
+    })
+    const deadline = loopPassDeadlineMs(30_000)
+    await clock.whenPending((pending) => pending.includes(deadline))
+    await clock.advance(deadline)
+    await clock.whenPending((pending) => pending.includes(deadline))
+    await clock.advance(deadline)
+    await host.settled()
+    expect(logged).toEqual([
+      "[tend] the c loop pass has run for 10 minutes; its signal was aborted.",
+      "[tend] the c loop pass ignored its aborted signal for 10 minutes and was let go; the next pass starts.",
+    ])
+    expect(conditionsOf(writer)).toEqual([
+      { kind: "loop-failing", detail: "The loop pass ran past 20 minutes and was let go." },
+    ])
+    expect(runs).toBe(1)
+    await clock.advance(60_000)
+    await host.settled()
+    expect(runs).toBe(2)
+    expect(conditionsOf(writer)).toEqual([])
+    await host.stop()
+    await writer.close()
+  })
+
   test("other conditions on the station survive the loop's narration", async () => {
     const { writer, handle, props } = await openLoopWorld()
     await writer.write((document) => ({
@@ -482,7 +568,7 @@ describe("startLoopHost", () => {
       timers: failureAt === "run" ? timers : {
         ...timers,
         setTimeout: (callback: () => void, delayMs: number) => {
-          if (delayMs === OWNER_STOP_BOUND_MS) return timers.setTimeout(callback, delayMs)
+          if (delayMs === OWNER_STOP_BOUND_MS || delayMs === loopPassDeadlineMs(30_000)) return timers.setTimeout(callback, delayMs)
           throw new Error("scheduler failed")
         },
       },

@@ -6,6 +6,7 @@ import { type ActionProps, type InferActionInput, type Tend } from "tend";
 import { callerOf, handOf, speakerOf } from "./lib/caller";
 import type { Speaker } from "./lib/lanes/lane";
 import { messageOf, quietly } from "./lib/errors";
+import { passSteps } from "./lib/pass-step";
 import { subWorkerActions } from "./lib/sub-worker-actions";
 import { boardActions } from "tend/kit";
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
@@ -226,13 +227,14 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		loop: {
 			every: "30s",
 			run: (tend, ctx) => within(activationOf(tend, ctx), async () => {
-				const opened = await standingOf();
+				const step = passSteps(ctx.signal);
+				const opened = await step("opening the store", standingOf());
 				if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why));
 				const standing = opened.store;
-				await answerGitHubRequests(tend.requests, ctx.requests, githubRunnerOf({ tend: tend as PrsTend, ctx }), {
+				await step("answering GitHub requests", answerGitHubRequests(tend.requests, ctx.requests, githubRunnerOf({ tend: tend as PrsTend, ctx }), {
 					workers: profile.state.stationId("workers"), repository,
-				});
-				await babysitting.advance({
+				}));
+				await step("advancing babysitting", babysitting.advance({
 					pass: { tend, ctx },
 					sessions: ctx.sessions,
 					move: (sessionId) => tend.sessions.move(sessionId, stationId),
@@ -244,19 +246,19 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, heldBy: null, checkout: item.checkout, startedAt: at, lastActiveAt: at });
 					},
 					legacy: legacyQueue(stationId, legacyRequestsRoot(environment)),
-				});
-				for (const item of babysitting.standing({ tend, ctx }, ctx.sessions)) await quietly(registerBabysitter(roster, item));
-				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests"));
-				await quietly(lead.tick(tend, ctx.sessions));
-				await lead.passWatches(tend, ctx.sessions);
-				await quietly(lead.passTalkBack(tend, ctx.sessions));
-				const { monitor: reading } = await tickStation(standing, monitor, now());
+				}));
+				for (const item of babysitting.standing({ tend, ctx }, ctx.sessions)) await step("registering babysitters", quietly(registerBabysitter(roster, item)));
+				await step("refusing unread requests", quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests")));
+				await step("the lead's tick", quietly(lead.tick(tend, ctx.sessions)));
+				await step("the lead's watches", lead.passWatches(tend, ctx.sessions));
+				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
+				const { monitor: reading } = await step("the pull requests tick", tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
 					await quietly(tend.draw(drawOf(standing)));
 				});
-				await quietly(publishRows(standing));
-				await tend.draw(drawOf(standing));
+				await step("publishing rows", quietly(publishRows(standing)));
+				await step("drawing", tend.draw(drawOf(standing)));
 			}),
 		},
 		arrival: {

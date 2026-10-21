@@ -147,7 +147,7 @@ test("a prs.json an older Tend wrote, without a rules ledger, leaves the board u
     const station = createPrsStation(profile, settings, { now: () => 100, environment, sleep: async () => {}, random: () => 0 })
     const draws: PrsDraw[] = []
     const tend = { draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
-    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" } } as unknown as StationProps & ActionProps
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, signal: new AbortController().signal } as unknown as StationProps & ActionProps
     const sentence = "prs.json was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename prs.json away and start this one again."
     await station.loop!.run(tend, ctx)
     expect(draws.at(-1)).toMatchObject({ unreadable: sentence, rows: [] })
@@ -258,7 +258,7 @@ test("the explain action takes only a PR and returns current work and opening mo
     const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
     const draws: PrsDraw[] = []
     const tend = { sessions: kit.sessions, requests: requests.handle("prs"), draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
-    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" } } as unknown as StationProps & ActionProps
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, signal: new AbortController().signal } as unknown as StationProps & ActionProps
     await station.loop!.run(tend, ctx)
     const before = await Bun.file(settings.statePath).text()
     const calls = commands.length
@@ -319,7 +319,7 @@ test("the station's report action files a worker's report naming its own PR, and
     const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
     const draws: PrsDraw[] = []
     const tend = { sessions: kit.sessions, requests: requests.handle("prs"), board: { read: async ({ session }: { session: string }) => ({ boards: session === "sess-1" ? { [PR_BOARD]: { shapes: [{ id: "ask", kind: "text", group: HELD_SECTION.ask }] } } : {} }) }, draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
-    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" } } as unknown as StationProps & ActionProps
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, signal: new AbortController().signal } as unknown as StationProps & ActionProps
     const question = { kind: "question", question: "Rename the export or keep it?", head: headOf(1), options: [], assignmentId } as never
     await station.loop!.run(tend, ctx)
     await expect(Promise.resolve(station.actions!.report!.run(tend, question, ctx))).rejects.toThrow("Only a worker files a report.")
@@ -351,7 +351,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
     const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
     const tend = { sessions: conversationTestKit().sessions, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }) }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
-    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null } as unknown as StationProps & ActionProps
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal } as unknown as StationProps & ActionProps
     await station.loop!.run(tend, ctx)
     await station.actions!.fix!.run(tend, { pr: 1, instruction: "look at the flake" } as never, { ...ctx, caller: { kind: "agent", sessionId: "sess-worker", callsign: "swift-heron" } })
     const instruction = JSON.parse(await readFile(settings.statePath, "utf8")).memories["1"].instruction
@@ -363,7 +363,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
   }
 })
 
-test("each GitHub read publishes the open pull requests as drawn, each with its ticket, the project its row files under, its state dot and plate word, beside the station and when it read, for Backlog's project desk to read without asking GitHub again", async () => {
+test("each GitHub read publishes the open pull requests as drawn, each with its ticket, the project its row files under, its state dot and plate word, beside the station and when it read, for Backlog's project desk to read without asking GitHub again; a pass stopped while it hangs names the step it waited on", async () => {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-published-")))
   try {
     let now = Date.parse(NOW)
@@ -383,7 +383,7 @@ test("each GitHub read publishes the open pull requests as drawn, each with its 
     const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
     const draws: PrsDraw[] = []
     const tend = { sessions: conversationTestKit().sessions, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }) }, draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
-    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null } as unknown as StationProps
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, signal: new AbortController().signal } as unknown as StationProps
     expect(await readPrs(prsPath(environment, "prs"))).toEqual({ kind: "unpublished" })
     await station.loop!.run(tend, ctx)
     const row = draws.at(-1)!.rows[0]!
@@ -393,6 +393,9 @@ test("each GitHub read publishes the open pull requests as drawn, each with its 
     now += 10 * 60_000
     await station.loop!.run(tend, ctx)
     expect(await readPrs(prsPath(environment, "prs"))).toEqual(published(now))
+    const pass = new AbortController()
+    const hanging = { ...tend, draw: () => { pass.abort(new Error("past its deadline")); return new Promise<never>(() => {}) } } as unknown as Tend<PrsDraw, WorkerCard>
+    await expect(Promise.resolve(station.loop!.run(hanging, { ...ctx, signal: pass.signal }))).rejects.toThrow("the pass was stopped while it waited on drawing")
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }
@@ -407,7 +410,7 @@ test("a session moved into PRs wearing a ticket of a project is stamped with it 
     const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), { now: () => 100, environment, sleep: async () => {}, random: () => 0 })
     const kit = conversationTestKit()
     const tend = { sessions: kit.sessions } as unknown as Tend<PrsDraw, WorkerCard>
-    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], asked: [], fallback: null } as unknown as StationProps
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal } as unknown as StationProps
     const arrive = async (refs: { kind: string; id: string }[]) => {
       const { id } = await kit.sessions.spawn({ displayName: "Moved in", refs, conversation: { keepAlive: false } })
       await station.arrival!.run(tend, { id, displayName: "Moved in", refs, alive: true }, ctx)

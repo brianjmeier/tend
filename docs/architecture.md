@@ -582,6 +582,15 @@ subprocesses; `tend.manage` and `tend.sessions.await` already end with the
 activation. A loop pass that ignores it is let go after `OWNER_STOP_BOUND_MS`
 and reported, so a planned stop never waits on authored code
 ([daemon runtime ownership](daemon-runtime-ownership.md#cancelling-authored-work)).
+A pass also has a deadline, `loopPassDeadlineMs(every)` = max(10 min,
+10 × `every`): past it the host reports once (`[tend] the <station> loop pass
+has run for …`), wears `loop-failing`, and aborts the pass's signal. Passes
+never overlap: the next one waits for the hung one to end, and one that still
+ignores its aborted signal a second deadline later is let go, reported, and
+followed by the next pass after the failure wait. Which step a pass hung on is
+the station's to say: an authored loop can race its awaits against the signal
+so the pass ends with an error naming the step (the PRs station's
+`lib/pass-step.ts`).
 
 `apps/daemon/src/sessions/tend-handle.ts` implements the handle per activation. `toJsonPaint`
 is the single JSON-serializability gate for every draw — it refuses with a
@@ -637,7 +646,7 @@ activation's stale closures are fenced from writing through old handles.
   Hosting does not depend on the HTTP server to describe its view store.
 - `apps/daemon/src/stations/loop-host.ts` — one-shot timer chains (a loop never overlaps
   itself), failure backoff (2×, 4×… capped at max(5 min, `every`)),
-  `loop-failing` narration, on the injected clock from
+  `loop-failing` narration, the pass deadline, on the injected clock from
   `runtime/timers.ts`.
 - `apps/daemon/src/stations/condition-narration.ts` — the one way any module speaks on a frame:
   replace exactly your own kind, write nothing when unchanged. Per-kind
