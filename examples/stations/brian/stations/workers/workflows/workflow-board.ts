@@ -36,9 +36,13 @@ const isOurs = (record: Pick<WorkflowRecord, "owner" | "drawing">, drawnBy: stri
 	return (shape) => shape.id.startsWith(prefix) && (adopting || shape.drawnBy === drawnBy);
 };
 
-const othersOf = (record: WorkflowRecord, board: Board, drawnBy: string): Obstacle[] => {
+type Others = { readonly pages: Obstacle[]; readonly rest: Obstacle[] };
+
+const othersOf = (record: WorkflowRecord, board: Board, drawnBy: string): Others => {
 	const loose = new Set(looseText(record, board, drawnBy).map((shape) => shape.id));
-	return occupiedBy(board.shapes.filter((shape) => shape.anchor === undefined && !isOurs(record, drawnBy)(shape) && !record.drawing.replaced.includes(shape.id) && !loose.has(shape.id)), board.shapes);
+	const ours = isOurs(record, drawnBy);
+	const others = board.shapes.filter((shape) => shape.anchor === undefined && !ours(shape) && !record.drawing.replaced.includes(shape.id) && !loose.has(shape.id));
+	return { pages: occupiedBy(others.filter((shape) => shape.kind === "html"), board.shapes), rest: occupiedBy(others.filter((shape) => shape.kind !== "html"), board.shapes) };
 };
 
 const hullOf = (occupied: readonly Obstacle[]): Box => {
@@ -58,19 +62,22 @@ const freshPlace = (record: WorkflowRecord, board: Board, occupied: readonly Obs
 	return besideAll(occupied);
 };
 
-const heldPlace = (record: WorkflowRecord, board: Board, drawnBy: string, place: Point): Point => {
+const draggedTo = (record: WorkflowRecord, board: Board, drawnBy: string, place: Point): Point | null => {
 	const top = board.shapes.find((shape) => shape.id === frameSideShapeId(record, "top") && isOurs(record, drawnBy)(shape));
 	const corner = top?.kind === "line" && typeof top.from === "object" ? top.from : null;
-	return corner === null ? place : { x: corner.x, y: corner.y };
+	return corner === null || (corner.x === place.x && corner.y === place.y) ? null : { x: corner.x, y: corner.y };
 };
 
 const placeOf = (record: WorkflowRecord, board: Board, drawnBy: string): Point => {
-	const occupied = othersOf(record, board, drawnBy);
+	const { pages, rest } = othersOf(record, board, drawnBy);
+	const occupied = [...pages, ...rest];
 	const place = record.drawing.place;
 	if (place.kind === "unplaced") return freshPlace(record, board, occupied);
-	const at = heldPlace(record, board, drawnBy, { x: place.x, y: place.y });
+	const at = { x: place.x, y: place.y };
+	const dragged = draggedTo(record, board, drawnBy, at);
+	if (dragged !== null) return dragged;
 	const standing = occupiedBy(board.shapes.filter(isOurs(record, drawnBy)), board.shapes);
-	const kept = standing.length === 0 ? [] : blocking(hullOf(standing), occupied);
+	const kept = standing.length === 0 ? [] : blocking(hullOf(standing), rest);
 	const met = blocking(layoutWorkflow(record, at).frame, occupied);
 	return met.every((other) => kept.includes(other)) ? at : besideAll(occupied);
 };

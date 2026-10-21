@@ -288,6 +288,58 @@ test("a drawing that grows into a shape drawn beside it since is placed afresh, 
 	expect(overlaps(frameOf(f, record), note as unknown as Box)).toBe(true);
 });
 
+test("a page above the drawing that is drawn taller than it was framed, down into the drawing, sends the drawing to stand clear of it", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	const record = await f.record();
+	const frame = frameOf(f, record);
+	const above = page("doc", frame.x, frame.y - 700);
+	f.shapes.push(above);
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	expect(frameOf(f, record)).toMatchObject({ x: frame.x, y: frame.y });
+
+	const tall = { ...above, h: 2400 } as BoardShape;
+	f.shapes.splice(f.shapes.indexOf(above), 1, tall);
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	expect(overlaps(frameOf(f, record), tall as unknown as Box)).toBe(false);
+	expect(f.shape("doc")).toEqual(tall);
+});
+
+test("a drawing the person drags onto a page stays where it was put on the redraw right after the drag; a later redraw sends it clear of the page", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	const record = await f.record();
+	const frame = frameOf(f, record);
+	const doc = page("doc", frame.x, frame.y + frame.h + 400);
+	f.shapes.push(doc);
+	f.shapes.splice(0, f.shapes.length, ...f.shapes.map((shape) => (shape.drawnBy === "workers" ? moved(shape, 10, frame.h + 420) : shape)));
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	expect(frameOf(f, record)).toMatchObject({ x: frame.x + 10, y: frame.y + frame.h + 420 });
+	expect(overlaps(frameOf(f, record), doc as unknown as Box)).toBe(true);
+
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	expect(overlaps(frameOf(f, record), doc as unknown as Box)).toBe(false);
+});
+
+test("a drawing dragged into open space keeps that place until it grows into something it did not meet there: then it is placed afresh, clear of everything", async () => {
+	const f = fixture();
+	const two = { ...stages, nodes: stages.nodes.slice(0, 2), edges: [stages.edges[0], ROOTED[0], ROOTED[1]] };
+	await f.actions.defineWorkflow.run(f.tend, two as never, props(OWNER));
+	const record = await f.record();
+	f.shapes.splice(0, f.shapes.length, ...f.shapes.map((shape) => (shape.drawnBy === "workers" ? moved(shape, 0, 3000) : shape)));
+	await f.actions.defineWorkflow.run(f.tend, two as never, props(OWNER));
+	const dragged = frameOf(f, record);
+	const later = box("later", "beside it", dragged.x + dragged.w + 40, dragged.y);
+	f.shapes.push(later);
+	await f.actions.defineWorkflow.run(f.tend, two as never, props(OWNER));
+	expect(frameOf(f, record)).toMatchObject({ x: dragged.x, y: dragged.y });
+
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	const grown = frameOf(f, record);
+	expect(grown.w).toBeGreaterThan(dragged.w);
+	expect(overlaps(grown, later as unknown as Box)).toBe(false);
+});
+
 test("moving the workflow's frame moves the whole drawing there, and an unchanged draw writes nothing", async () => {
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));

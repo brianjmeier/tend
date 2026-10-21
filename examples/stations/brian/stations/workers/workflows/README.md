@@ -23,8 +23,12 @@ Workers offers the workflow tool; the orchestrator lends it the drawing.
   stands to the right of all that is there, top-aligned, never below it: a
   page is drawn as tall as its content, so nothing may go below a page. The
   bounds are the kit's (`occupiedBy`): every shape, text and arrows included.
-  A drawing that grows into a shape it did not meet before is placed afresh
-  the same way; one the agent or person put over its own shapes stays put. A `defineWorkflow` naming
+  A drawing the person drags stays where it was put on the next draw, even
+  over a page. After that, a drawing that meets a page, or a shape it did
+  not already lie over, is placed afresh the same way: a page drawn taller
+  than it was framed sends the drawing clear of it. A drawing put over the
+  agent's own shapes stays there until it grows into something new.
+- **It moves boards on request.** A `defineWorkflow` naming
   another board draws the workflow there and removes Workers' drawing
   (`drawnBy` and prefix) from the old board, saying so in `movedFrom`; the
   agent's own shapes there stay.
