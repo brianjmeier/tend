@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, troubled, unstarted, untroubled, without, type TroubleKind, type TroubleSeen, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, isWaitingOut, unstarted, untroubled, without, type TroubleKind, type TroubleSeen, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -213,6 +213,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
    *  the pass goes on to the others. Resting (the source asked to wait) ends the
    *  pass, and an uncertain effect goes to the caller that reconciles it. */
   const guarded = async (key: K, kind: TroubleKind, lane: L | null, work: () => Promise<boolean | void>, clears = true): Promise<void> => {
+    if (isWaitingOut(memoryOf(key), kind, lane)) return
     let ended: boolean | void
     try { ended = await work() }
     catch (error) {
@@ -845,7 +846,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
 
   const startOwed = (subject: S, lane: Lane<S, D, Io, W, L, C>) => guarded(source.keyOf(subject), "start", lane.name, async () => {
-    try { return await perform(source.keyOf(subject), lane.name, lane.work) !== null }
+    try {
+      if (await perform(source.keyOf(subject), lane.name, lane.work) !== null) return true
+      throw new Error(memoryOf(source.keyOf(subject)).actionError ?? `${lane.name} did not start`)
+    }
     catch (error) {
       if (!(error instanceof NotOwed) && !(error instanceof UncertainEffect)) throw error
       io.warn(error.message)
@@ -857,7 +861,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const subjects = state.subjects.map((subject) => viewOf(lane, subject))
     await failStoppedPresses(lane, subjects)
     const picked = candidates(lane, subjects, io.settings.me, source.order).filter((subject) => {
-      if (unresolvedEffect(subject.memory) !== null || stoppedNow.has(source.keyOf(subject))) return false
+      if (unresolvedEffect(subject.memory) !== null || stoppedNow.has(source.keyOf(subject)) || isWaitingOut(subject.memory, "start", lane.name)) return false
       if (spec.accounting.kind === "identity") return true
       if (subject.memory.reserved[lane.name] !== undefined || resumable(subject.memory, lane.name, state.engine) !== null) return true
       return spec.accounting.assignment(subject, lane.name, state.engine, "work") !== null
@@ -903,7 +907,13 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     return { ...memory, sessions: Object.fromEntries(sessionsOf(memory).map(([lane, session]) => [lane, session.id === sessionId ? { ...session, lastActiveAt: now } : session])) as Memory<D, L, C>["sessions"] }
   }
 
+  const ageTroubles = async () => {
+    const waiting = [...state.memories].filter(([, memory]) => (memory.trouble?.wait ?? 0) > 0).map(([key]) => key)
+    if (waiting.length > 0) await commit((current) => ({ next: waiting.reduce((next, key) => withSubjectMemory(next, key, aged(memoryIn(next, key))), current), result: undefined }))
+  }
+
   const pass = async () => {
+    await ageTroubles()
     if (isRefreshDue()) await refreshUnlessResting()
     else await syncRoster()
     if (isSeededOnly) return

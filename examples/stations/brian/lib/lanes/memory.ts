@@ -80,7 +80,9 @@ export type Memory<D, L extends string = string, C extends string = string> = {
 export type Failure = { at: Stamp; count: number; why: string; retryable: boolean }
 
 export type TroubleKind = "start" | "settle" | "ack" | "halt" | "effect" | "ledger"
-export type Trouble<L extends string = string> = { kind: TroubleKind; lane: L | null; since: number; attempts: number; retryable: boolean; why: string }
+/** `wait` is how many passes go by before the failed step runs again: 1, 2, 4, 8… after each failure. */
+export type Trouble<L extends string = string> = { kind: TroubleKind; lane: L | null; since: number; attempts: number; retryable: boolean; why: string; wait: number }
+export const TROUBLE_ATTEMPTS = 5
 export type TroubleSeen<L extends string = string> = Pick<Trouble<L>, "kind" | "lane" | "why" | "retryable">
 
 const isTroubleOf = <L extends string>(trouble: Trouble<L> | null, kind: TroubleKind, lane: L | null): trouble is Trouble<L> =>
@@ -88,8 +90,14 @@ const isTroubleOf = <L extends string>(trouble: Trouble<L> | null, kind: Trouble
 
 export const troubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, seen: TroubleSeen<L>, now: number): Memory<D, L, C> => {
   const standing = isTroubleOf(memory.trouble, seen.kind, seen.lane) ? memory.trouble : null
-  return { ...memory, trouble: { ...seen, why: seen.why.slice(0, 240), since: standing?.since ?? now, attempts: (standing?.attempts ?? 0) + 1 } }
+  const attempts = (standing?.attempts ?? 0) + 1
+  return { ...memory, trouble: { ...seen, why: seen.why.slice(0, 240), since: standing?.since ?? now, attempts, wait: 2 ** (Math.min(attempts, TROUBLE_ATTEMPTS) - 1) } }
 }
+/** A pass went by: the trouble's wait shrinks by one. */
+export const aged = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Memory<D, L, C> =>
+  memory.trouble === null || memory.trouble.wait === 0 ? memory : { ...memory, trouble: { ...memory.trouble, wait: memory.trouble.wait - 1 } }
+export const isWaitingOut = <D, L extends string, C extends string>(memory: Memory<D, L, C>, kind: TroubleKind, lane: L | null): boolean =>
+  isTroubleOf(memory.trouble, kind, lane) && memory.trouble.wait > 0
 export const untroubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, kind: TroubleKind, lane: L | null): Memory<D, L, C> =>
   isTroubleOf(memory.trouble, kind, lane) ? { ...memory, trouble: null } : memory
 const NO_FAILURE = { failures: {} } as const
@@ -323,7 +331,7 @@ const instructionIn = (value: unknown): Said | null => {
 const TROUBLE_KINDS: readonly TroubleKind[] = ["start", "settle", "ack", "halt", "effect", "ledger"]
 const troubleIn = <L extends string>(value: unknown): Trouble<L> | null => {
   if (value === null || value === undefined) return null
-  if (isRecord(value) && TROUBLE_KINDS.includes(value.kind as TroubleKind) && (value.lane === null || typeof value.lane === "string") && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string") return value as Trouble<L>
+  if (isRecord(value) && TROUBLE_KINDS.includes(value.kind as TroubleKind) && (value.lane === null || typeof value.lane === "string") && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string" && typeof value.wait === "number") return value as Trouble<L>
   throw new Error("Invalid lane trouble")
 }
 

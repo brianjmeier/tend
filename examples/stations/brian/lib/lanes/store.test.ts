@@ -57,6 +57,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   let followUps = 0
   const warnings: string[] = []
   let started = 0
+  let startRefusal: string | null = null
+  let refusedStarts = 0
   const reports: { id: string; session: string; report: Report }[] = []
   const io: LaneIo<Report> = {
     settings: { me: "me", capacity: 3, statePath: "state.json" },
@@ -108,6 +110,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   const lane: Lane<Subject, null, LaneIo<Report>, "working", Name> = {
     name: "fix", switch: "working", needsWorker: true, get rebrief() { return rebrief }, rules: [rule("allowed", "", (subject) => subject.memory.mode === "on" || subject.memory.pressed), rule("retry", "gave up", (subject) => !hasGivenUp(subject.memory, subject.scope))],
     work: async (subject, io, _handoff, execution) => {
+      if (startRefusal !== null) { refusedStarts += 1; throw new Error(startRefusal) }
       started += 1
       const worker = session(subject.id === "one" ? "worker" : `worker-${subject.id}`)
       roster = [...roster.filter((entry) => entry.id !== worker.id), worker]
@@ -169,6 +172,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     failSettlement: (error: Error | null) => { settleRefusal = error },
     failSettlementOf: (id: string, error: Error | null) => { if (error === null) refusalsBySubject.delete(id); else refusalsBySubject.set(id, error) },
     starts: () => started,
+    refuseStarts: (why: string | null) => { startRefusal = why },
+    refusedStarts: () => refusedStarts,
     warnings: () => [...warnings],
     now: (value: number) => { now = value },
   }
@@ -206,7 +211,7 @@ describe("one subject's failure stays with that subject", () => {
     setup.report({ kind: "done", assignmentId: assignmentOf("two:fix") }, "b-report", "worker-two")
     setup.failSettlementOf("one", new SettlementNotApplied("the source refused the comment"))
     await store.tick()
-    expect(store.memoryOf("one").trouble).toEqual({ kind: "settle", lane: "fix", since: 100, attempts: 1, retryable: true, why: "the source refused the comment" })
+    expect(store.memoryOf("one").trouble).toEqual({ kind: "settle", lane: "fix", since: 100, attempts: 1, retryable: true, why: "the source refused the comment", wait: 1 })
     expect(store.memoryOf("two").trouble).toBeNull()
     expect(setup.pendingReportIds()).toEqual(["a-report"])
     expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["B"])
@@ -215,9 +220,32 @@ describe("one subject's failure stays with that subject", () => {
     expect(store.memoryOf("one").trouble).toMatchObject({ kind: "settle", since: 100, attempts: 2 })
     setup.failSettlementOf("one", null)
     await store.tick()
+    expect(store.memoryOf("one").trouble).toMatchObject({ attempts: 2, wait: 1 })
+    await store.tick()
     expect(store.memoryOf("one").trouble).toBeNull()
     expect(setup.pendingReportIds()).toEqual([])
     expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["B", "A"])
+  })
+
+  test("a failed step runs again after 1, 2, 4 and 8 passes, and a refused start counts on the same ladder instead of retrying every pass", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    setup.refuseStarts("the workspace policy refuses this branch")
+    await store.actions.setSwitch("working", "on")
+    const tried: number[] = []
+    for (let pass = 1; pass <= 8; pass += 1) {
+      const before = setup.refusedStarts()
+      await store.tick()
+      if (setup.refusedStarts() > before) tried.push(pass)
+    }
+    expect(tried).toEqual([1, 2, 4, 8])
+    expect(store.memoryOf("one").trouble).toMatchObject({ kind: "start", lane: "fix", attempts: 4, wait: 8 })
+    expect(store.memoryOf("one").trouble?.why).toContain("the workspace policy refuses this branch")
+    setup.refuseStarts(null)
+    for (let pass = 9; pass <= 16; pass += 1) await store.tick()
+    expect(store.memoryOf("one").trouble).toBeNull()
+    expect(setup.starts()).toBe(1)
   })
 
   test("trouble outlives a restart, and a file that carries a malformed trouble is refused", async () => {

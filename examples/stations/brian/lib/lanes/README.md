@@ -148,7 +148,10 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   · ack · halt · effect · ledger, lane, since, attempts, retryable, why}`),
   logged through `io.warn`, and the pass goes on to every other subject. The
   step that failed clears it when it next succeeds; a whole-memory `write`
-  keeps it. Only the source asking to rest ends a pass early, and a failed
+  keeps it. A failed step waits out a ladder counted in passes (`wait`: it
+  runs again 1, 2, 4, 8… passes later, capped at `TROUBLE_ATTEMPTS`), and a
+  start the lane's work refused counts on the same ladder, so a refused start
+  is not tried — nor its claim comment posted — on every pass. Only the source asking to rest ends a pass early, and a failed
   read of the source still fails the tick, since no subject owns it.
   The store's `io` is the station's with its source's writes wrapped: every
   one stamps the act on its subject. A `Source` says how to read, build,
