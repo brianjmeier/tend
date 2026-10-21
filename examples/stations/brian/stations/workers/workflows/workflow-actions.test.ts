@@ -15,7 +15,7 @@ import type { RosterEntry } from "../lib/roster-entry";
 import { workflowActions } from "./workflow-actions";
 import type { NodeSpawn, SpawnLaunch } from "./workflow-launch";
 import { handoffStore } from "./workflow-handoff";
-import { chipShapeId, edgeShapeId, frameShapeId, frameSideShapeId, queuedShapeId, rootShapeId, shapePrefix, stageShapeId, taskArrowShapeId, type BoardShape } from "./workflow-layout";
+import { chipShapeId, edgeShapeId, frameShapeId, frameSideShapeId, queuedShapeId, rootShapeId, shapePrefix, stageShapeId, taskArrowShapeId, type BoardShape, type Box } from "./workflow-layout";
 import { nodeStationId, workflowRecords, type WorkflowRecord } from "./workflow-record";
 
 const temps: string[] = [];
@@ -218,7 +218,6 @@ test("delegate { node } and enter start work only where an edge from the orchest
 	expect(chipShape(f, "review", "sess-x")).toMatchObject({ link: { session: "sess-x" } });
 });
 
-type Box = { x: number; y: number; w: number; h: number };
 const page = (id: string, x: number, y: number): BoardShape => ({ id, kind: "html", x, y, w: 900, h: 600, html: "<h1>A long document</h1>" } as BoardShape);
 const frameOf = (f: ReturnType<typeof fixture>, record: WorkflowRecord): Box => {
 	const top = f.shape(frameSideShapeId(record, "top")) as unknown as { from: { x: number; y: number }; to: { x: number } };

@@ -60,7 +60,7 @@ const replacePart = (shape: BoardShape, part: BoardAnchorMeasure["part"], value:
   return part === "from" ? { ...shape, from: value } : { ...shape, to: value }
 }
 
-export const measureBoardAnchor = (board: BoardRecord, measure: BoardAnchorMeasure): BoardRecord => {
+const measureBoardAnchor = (board: BoardRecord, measure: BoardAnchorMeasure): BoardRecord => {
   const shape = board.shapes.find(shape => shape.id === measure.id)
   const value = shape === undefined ? undefined : boardAnchorParts(shape).find(part => part.part === measure.part)?.value
   if (shape === undefined || value?.anchor === undefined || !sameElementAnchor(value.anchor, measure.anchor)) return board
@@ -81,7 +81,7 @@ export const measureBoardAnchor = (board: BoardRecord, measure: BoardAnchorMeasu
   return { ...board, shapes: board.shapes.map(held => held.id === shape.id ? next : held) }
 }
 
-export const measureBoardPage = (board: BoardRecord, measure: BoardPageMeasure): BoardRecord => {
+const measureBoardPage = (board: BoardRecord, measure: BoardPageMeasure): BoardRecord => {
   const page = board.shapes.find(shape => shape.id === measure.id)
   if (page?.kind !== "html" || page.h === measure.h) return board
   return { ...board, shapes: board.shapes.map(held => held.id === page.id ? { ...page, h: measure.h } : held) }

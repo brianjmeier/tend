@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 import { expect, test } from "bun:test"
 import { anchoredBoard, anchoredEdits, anchorMeasurements, hitDrawingShape } from "./BoardCanvas"
-import { measureBoardAnchor } from "../../../boards/src/board-anchors"
+import { measureBoard } from "../../../boards/src/board-anchors"
 import { pageMirrorOf } from "./page-document"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 
@@ -87,7 +87,7 @@ test("a region anchor measured across scroll offsets and phone scales sends one 
   page.boxes(regionBoxes({ x: -120, y: 180 }, 1))
   const first = anchorMeasurements(regionBoard, frames)
   expect(first).toEqual([{ id: "box", part: "shape", anchor: { page: "doc", element: "flow" }, placement: { x: 32, y: 180, scale: 1 }, gone: false }])
-  const settled = measureBoardAnchor(regionBoard, first[0]!)
+  const settled = measureBoard(regionBoard, first[0]!)
   page.boxes(regionBoxes({ x: 32, y: 396 }, 2))
   expect(anchorMeasurements(settled, frames)).toEqual([])
 })

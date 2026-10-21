@@ -1218,12 +1218,12 @@ export const anchorDrawing = async (shape: BoardShape, board: BoardRecord, frame
 
 export type SentPageHeight = { readonly html: string; readonly h: number }
 
-export const pageHeightMeasurements = (board: BoardRecord, heights: ReadonlyMap<string, number>, sent: ReadonlyMap<string, SentPageHeight>): (BoardPageMeasure & SentPageHeight)[] => board.shapes.flatMap((shape): (BoardPageMeasure & SentPageHeight)[] => {
+export const pageHeightMeasurements = (board: BoardRecord, heights: ReadonlyMap<string, number>, sent: ReadonlyMap<string, SentPageHeight>): { readonly measure: BoardPageMeasure; readonly html: string }[] => board.shapes.flatMap((shape) => {
   const measured = heights.get(shape.id)
   if (shape.kind !== "html" || measured === undefined || measured <= 0) return []
   const h = Math.ceil(measured)
   const already = sent.get(shape.id)
-  return h === shape.h || (already?.h === h && already.html === shape.html) ? [] : [{ id: shape.id, part: "height", h, html: shape.html }]
+  return h === shape.h || (already?.h === h && already.html === shape.html) ? [] : [{ measure: { id: shape.id, part: "height", h }, html: shape.html }]
 })
 
 export const anchorMeasurements = (board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): BoardAnchorMeasure[] => board.shapes.flatMap(shape => boardAnchorParts(shape).flatMap(({ part, value }) => {
@@ -2088,15 +2088,15 @@ export function BoardCanvas({
     if (sentHeights.current.board !== activeId) sentHeights.current = { board: activeId, heights: new Map() }
     const sent = sentHeights.current.heights
     const heights = pageHeightMeasurements(painting, pageHeights, sent).slice(0, 200)
-    const measures = [...heights.map(({ id, part, h }) => ({ id, part, h })), ...anchorMeasurements(fitted, htmlFrames.current)].slice(0, 200)
+    const measures = [...heights.map(({ measure }) => measure), ...anchorMeasurements(fitted, htmlFrames.current)].slice(0, 200)
     if (measures.length === 0) return
     measuring.current = true
-    for (const { id, h, html } of heights) sent.set(id, { h, html })
+    for (const { measure, html } of heights) sent.set(measure.id, { h: measure.h, html })
     void client.patchBoard({ ...selector, board: activeId, expectedRevision: fitted.revision, ops: measures.map(measure => ({ op: "measure", ...measure })) }).then(
       () => { measuring.current = false; setHtmlTick(tick => tick + 1) },
       error => {
         measuring.current = false
-        for (const { id } of heights) sent.delete(id)
+        for (const { measure } of heights) sent.delete(measure.id)
         if (!(error instanceof Error && error.message.includes("revision"))) setRefusal(error instanceof Error ? error.message : String(error))
       },
     )
