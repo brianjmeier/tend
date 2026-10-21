@@ -38,7 +38,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' blob: 'sha256-vbQJMjjevprVJOzGEMZJaXLxDBDJDwEU2lG8/MLc8DI='; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self' blob: 'sha256-06gPWgX4aE2gmyH3dnaYBxlwuIs9tduUFf6jrvvxf0I='; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
   "plugins": {

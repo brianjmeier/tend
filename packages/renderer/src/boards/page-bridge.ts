@@ -29,7 +29,10 @@ export type PageHit = PageHitArea & ({ readonly clip?: never } | { readonly clip
 
 export type PageAnchorPick = { readonly element: string; readonly text: string; readonly box: PageMeasuredBox }
 
+export type PageSubmitField = { readonly name: string; readonly value: string }
+
 export type PageEvent =
+  | { readonly kind: "submit"; readonly form: string; readonly fields: readonly PageSubmitField[] }
   | ({ readonly kind: "edited"; readonly request: number } & PageLabelEdit)
   | { readonly kind: "editing"; readonly active: boolean }
   | { readonly kind: "edit-started"; readonly request: number; readonly started: boolean }
@@ -86,6 +89,9 @@ const ATTRIBUTE_MAX_CHARS = 256
 const DIAGRAM_MAX_CHARS = 64 * 1024
 const KEY_MAX_CHARS = 32
 const NONCE_MAX_CHARS = 64
+export const PAGE_SUBMIT_FIELDS_MAX = 12
+export const PAGE_SUBMIT_VALUE_MAX_CHARS = 4000
+const SUBMIT_NAME_MAX_CHARS = 80
 const PINCH_RATIO_MAX = 10
 const COORDINATE_MAX = 1_000_000
 const DELTA_MAX = 100_000
@@ -176,9 +182,23 @@ const decodeLinks = (value: unknown): PageEvent | null => {
   return { kind: "links", links }
 }
 
+const decodeSubmit = (value: Record<string, unknown>): PageEvent | null => {
+  const { form, fields } = value
+  if (!exactly(value, "fields,form,kind") || !text(form, SUBMIT_NAME_MAX_CHARS) || form.length === 0) return null
+  if (!Array.isArray(fields) || fields.length > PAGE_SUBMIT_FIELDS_MAX) return null
+  const decoded: PageSubmitField[] = []
+  for (const field of fields) {
+    if (!record(field) || !exactly(field, "name,value") || !text(field.name, SUBMIT_NAME_MAX_CHARS) || field.name.length === 0 || !text(field.value, PAGE_SUBMIT_VALUE_MAX_CHARS)) return null
+    decoded.push({ name: field.name, value: field.value })
+  }
+  return { kind: "submit", form, fields: decoded }
+}
+
 export const decodePageEvent = (value: unknown): PageEvent | null => {
   if (!record(value)) return null
   switch (value.kind) {
+    case "submit":
+      return decodeSubmit(value)
     case "editing":
       return exactly(value, "active,kind") && typeof value.active === "boolean" ? { kind: "editing", active: value.active } : null
     case "edit-started": {

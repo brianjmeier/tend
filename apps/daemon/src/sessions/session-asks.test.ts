@@ -82,21 +82,21 @@ test("the person's answer reaches the agent once, as one steered message, and a 
   const agent = host.agentVerbs("s1", TOKEN)
   const user = host.userVerbs()
   const waits = await agent.ask({ context: "Choosing storage", questions: [question, { question: "Name?", options: [] }], waits: true })
-  await user.answerAsk("s1", { ask: waits.ask, values: ["Postgres", "orders"] })
+  await user.answerAsk("s1", { ask: waits.ask, values: ["Postgres", "orders"], source: { kind: "verb" } })
   expect(mailed()).toEqual([
     `[tend answer] ${waits.ask} — asked 14:02 UTC, while: Choosing storage\n1. Which database? → Postgres\n2. Name? → orders\nCheck the work since then that relied on this, redo what the answer changes, and say what changed.`,
   ])
   expect(stored().asks[0]!.answer!.delivery.kind).toBe("delivered")
   expect(wired().conversation!.asks).toEqual({ waiting: 0, open: 0 })
-  await user.answerAsk("s1", { ask: waits.ask, values: ["Postgres", "orders"] })
+  await user.answerAsk("s1", { ask: waits.ask, values: ["Postgres", "orders"], source: { kind: "verb" } })
   expect(mailed()).toHaveLength(1)
-  await expect(user.answerAsk("s1", { ask: waits.ask, values: ["SQLite", "orders"] })).rejects.toThrow("was already answered with other words.")
+  await expect(user.answerAsk("s1", { ask: waits.ask, values: ["SQLite", "orders"], source: { kind: "verb" } })).rejects.toThrow("was already answered with other words.")
 })
 
 test("an ask that went on assuming says so in its answer", async () => {
   const { host, mailed } = await world()
   const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: [question], waits: false, assumption: "Postgres" })
-  await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["SQLite"] })
+  await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["SQLite"], source: { kind: "verb" } })
   expect(mailed()).toEqual([
     `[tend answer] ${asked.ask} — asked 14:02 UTC, while: Choosing storage\n1. Which database? → SQLite\nYou went on assuming: Postgres.\nCheck the work since then that relied on this, redo what the answer changes, and say what changed.`,
   ])
@@ -115,8 +115,8 @@ test("asks that break the limits refuse in words and store nothing", async () =>
 test("an answer needs one value per question, and only the right credential asks", async () => {
   const { host } = await world()
   const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })
-  await expect(host.userVerbs().answerAsk("s1", { ask: asked.ask, values: [] })).rejects.toThrow("has 1 question; answer each with one value.")
-  await expect(host.userVerbs().answerAsk("s1", { ask: "ask:none", values: ["x"] })).rejects.toThrow('has no ask "ask:none"')
+  await expect(host.userVerbs().answerAsk("s1", { ask: asked.ask, values: [], source: { kind: "verb" } })).rejects.toThrow("has 1 question; answer each with one value.")
+  await expect(host.userVerbs().answerAsk("s1", { ask: "ask:none", values: ["x"], source: { kind: "verb" } })).rejects.toThrow('has no ask "ask:none"')
   await expect(host.agentVerbs("s1", "b".repeat(32)).ask({ context: "c", questions: [question], waits: true })).rejects.toThrow("The Tend session credential is invalid.")
 })
 
@@ -126,7 +126,7 @@ test("only the last twenty answered asks are kept, and open ones never drop", as
   const open = await agent.ask({ context: "c", questions: [question], waits: false, assumption: "a" })
   for (let n = 0; n < 22; n += 1) {
     const asked = await agent.ask({ context: "c", questions: [question], waits: false, assumption: "a" })
-    await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["Postgres"] })
+    await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["Postgres"], source: { kind: "verb" } })
   }
   expect(stored().asks.filter((ask) => ask.answer !== null)).toHaveLength(20)
   expect(stored().asks.some((ask) => ask.id === open.ask)).toBe(true)
@@ -141,6 +141,7 @@ test("an answer stranded at pending is sent by the person's retry, once", async 
     patch: async (_id, change) => { session = change(session) },
     now: () => "2026-10-21T14:02:00.000Z",
     mintId: () => "1",
+    redraw: async () => undefined,
     handlers: {
       agent: {
         accepts: () => undefined,
@@ -167,7 +168,7 @@ test("an answer too long for mail is refused up front and the ask stays open", a
   const { host, stored } = await world()
   const long = "x".repeat(4000)
   const many = await host.agentVerbs("s1", TOKEN).ask({ context: "c".repeat(2000), questions: Array.from({ length: 5 }, () => ({ question: "q".repeat(2000), options: [] })), waits: true })
-  await expect(host.userVerbs().answerAsk("s1", { ask: many.ask, values: Array.from({ length: 5 }, () => long) })).rejects.toThrow("too long to send")
+  await expect(host.userVerbs().answerAsk("s1", { ask: many.ask, values: Array.from({ length: 5 }, () => long), source: { kind: "verb" } })).rejects.toThrow("too long to send")
   expect(stored().asks.find((ask) => ask.id === many.ask)!.answer).toBeNull()
 })
 
@@ -177,9 +178,9 @@ test("answering an old open ask after twenty newer answers keeps it and delivers
   const old = await agent.ask({ context: "c", questions: [question], waits: false, assumption: "a" })
   for (let n = 0; n < 21; n += 1) {
     const asked = await agent.ask({ context: "c", questions: [question], waits: false, assumption: "a" })
-    await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["Postgres"] })
+    await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["Postgres"], source: { kind: "verb" } })
   }
-  await host.userVerbs().answerAsk("s1", { ask: old.ask, values: ["SQLite"] })
+  await host.userVerbs().answerAsk("s1", { ask: old.ask, values: ["SQLite"], source: { kind: "verb" } })
   expect(stored().asks.find((ask) => ask.id === old.ask)!.answer!.delivery.kind).toBe("delivered")
   expect(mailed().at(-1)).toContain(old.ask)
   expect(stored().asks.filter((ask) => ask.answer !== null)).toHaveLength(20)

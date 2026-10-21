@@ -218,6 +218,7 @@ const neverVerbs = {
   delete: async () => {},
   deleteArchived: async () => ({ deleted: 0, alreadyDeleting: 0, refused: [] }),
   desk: async () => {},
+  answerAsk: async () => {},
   files: { list: async () => { throw new Error("no files here") }, read: async () => { throw new Error("no files here") } },
   rename: async () => {},
   send: async () => {},

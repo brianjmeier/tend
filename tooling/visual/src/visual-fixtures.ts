@@ -2670,6 +2670,7 @@ const unstagedVerbs = {
   archive: refuseSpeakably,
   rename: refuseSpeakably,
   desk: () => Promise.resolve(),
+  answerAsk: () => Promise.resolve(),
   files: fixtureSessionFiles,
   restore: refuseSpeakably,
   delete: refuseSpeakably,

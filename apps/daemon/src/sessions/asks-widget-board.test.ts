@@ -1,0 +1,180 @@
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { testClock } from "../../../../packages/protocol/src/test-clock"
+import type { BoardShape, BoardsRecord } from "../../../../packages/boards/src/board-geometry"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import type { SessionRecord } from "../state/state-document"
+import { openStateWriter } from "../state/state-writer"
+import { testIds } from "../test-support/ids"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { createSessionHost } from "./session-host"
+import { ASKS_WIDGET_CHANGED, asksWidgetHtmlOf } from "./asks-widget"
+
+let runtime: DaemonRuntime
+const directories: string[] = []
+beforeEach(() => { runtime = createDaemonRuntime() })
+afterEach(async () => {
+  await runtime.dispose()
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
+})
+
+const TOKEN = "a".repeat(32)
+const AGENT = { kind: "agent", sessionId: "s1" } as const
+const PERSON = { kind: "user" } as const
+
+const boardsHeld = (session: SessionRecord): BoardsRecord => (session.run as unknown as { boards?: BoardsRecord }).boards ?? {}
+
+const question = { question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }] }
+
+const world = async (boards: BoardsRecord | undefined) => {
+  const root = await mkdtemp(join(tmpdir(), "tend-asks-widget-"))
+  directories.push(root)
+  const session: SessionRecord = {
+    id: "s1",
+    callsign: "quiet-otter",
+    identityRevision: 0,
+    displayName: "Worker",
+    alive: true,
+    machine: "local",
+    terminal: "fake",
+    terminalSessionId: null,
+    token: TOKEN,
+    launch: { executable: "sh", cwd: root },
+    card: { station: null, agent: null },
+    asks: [],
+    run: {
+      kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
+      program: "pi",
+      sessionFile: "/state/s1.jsonl",
+      summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
+      ...(boards === undefined ? {} : { boards }),
+    },
+  }
+  const clock = testClock({ startsAt: Date.parse("2026-10-21T14:02:00.000Z") })
+  const writer = await openStateWriter({ now: clock.now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
+  await writer.write((document) => ({
+    ...document,
+    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [session] }],
+  }))
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
+  const stored = () => writer.current().stations[0]!.sessions[0]!
+  const held = () => boardsHeld(stored())
+  const widgetOf = () => Object.values(held()).flatMap((board) => board.shapes).filter((shape) => shape.id === "tend-asks")
+  const html = () => {
+    const shape = widgetOf()[0]
+    return shape?.kind === "html" ? shape.html : undefined
+  }
+  const rewrite = (change: (boards: BoardsRecord) => BoardsRecord) =>
+    writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((candidate) => ({ ...candidate, run: { ...candidate.run, boards: change(boardsHeld(candidate)) } }) as SessionRecord),
+      })),
+    }))
+  const tampered = (change: (shape: BoardShape) => BoardShape) =>
+    rewrite((boards) => Object.fromEntries(Object.entries(boards).map(([id, board]) => [id, { ...board, shapes: board.shapes.map((shape) => (shape.id === "tend-asks" ? change(shape) : shape)) }])))
+  return { host, stored, held, widgetOf, html, tampered, rewrite }
+}
+
+test("an ask draws the questions page on the session's board, creating the board when there is none, and shows it to the person", async () => {
+  const { host, stored, held, widgetOf } = await world(undefined)
+  expect(widgetOf()).toEqual([])
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: [question], waits: true })
+  const boards = Object.entries(held())
+  expect(boards).toHaveLength(1)
+  const [boardId, board] = boards[0]!
+  expect(board.shapes).toHaveLength(1)
+  expect(board.shapes[0]).toMatchObject({ id: "tend-asks", kind: "html", x: 0, y: 0, w: 480, drawnBy: "tend" })
+  expect(stored().reveal).toEqual({ nonce: 1, target: { kind: "board", board: boardId, shape: "tend-asks", element: null } })
+  expect(asked.ask).toStartWith("ask:")
+})
+
+test("a second ask updates the same shape and is shown again; an answer redraws it with the ask beneath, and shows nothing", async () => {
+  const { host, stored, widgetOf, html } = await world(undefined)
+  const agent = host.agentVerbs("s1", TOKEN)
+  const first = await agent.ask({ context: "First", questions: [question], waits: true })
+  const second = await agent.ask({ context: "Second", questions: [question], waits: false, assumption: "Postgres" })
+  expect(widgetOf()).toHaveLength(1)
+  expect(html()).toBe(asksWidgetHtmlOf(stored().asks))
+  expect(html()).toContain(`id="${second.ask}"`)
+  expect(stored().reveal!.nonce).toBe(2)
+  await host.userVerbs().answerAsk("s1", { ask: first.ask, values: ["SQLite"], source: { kind: "verb" } })
+  expect(widgetOf()).toHaveLength(1)
+  expect(html()).toBe(asksWidgetHtmlOf(stored().asks))
+  expect(html()).toContain("<details>")
+  expect(html()).toContain("Which database? → SQLite")
+  expect(html()).toContain("1 open")
+  expect(stored().reveal!.nonce).toBe(2)
+})
+
+test("the page goes beside the drawing on a board that already has one, top-aligned and clear of every shape", async () => {
+  const { host, widgetOf } = await world({ plan: { revision: 1, shapes: [{ id: "box", kind: "rect", x: 100, y: 50, w: 200, h: 80 }, { id: "far", kind: "rect", x: 500, y: 300, w: 100, h: 40 }] } })
+  await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })
+  expect(widgetOf()[0]).toMatchObject({ x: 640, y: 50 })
+})
+
+test("a session with no asks never gets the page, whoever draws", async () => {
+  const { host, widgetOf } = await world({ plan: { revision: 1, shapes: [] } })
+  await host.boards.patch({ board: "plan", ops: [{ op: "add", shape: { id: "box", kind: "rect", x: 0, y: 0, w: 10, h: 10 } }] }, AGENT)
+  expect(widgetOf()).toEqual([])
+})
+
+test("an agent that removes the page finds it back, and an agent that rewrites its words finds Tend's again", async () => {
+  const { host, held, widgetOf, html, stored } = await world(undefined)
+  await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: [question], waits: true })
+  const [boardId] = Object.keys(held())
+  const drawn = html()
+  await host.boards.patch({ board: boardId, ops: [{ op: "remove", id: "tend-asks" }] }, AGENT)
+  expect(widgetOf()).toHaveLength(1)
+  expect(html()).toBe(drawn)
+  await host.boards.patch({ board: boardId, ops: [{ op: "set", id: "tend-asks", fields: { html: "<p>Nothing to see</p>" } }] }, AGENT)
+  expect(html()).toBe(drawn)
+  expect(html()).toBe(asksWidgetHtmlOf(stored().asks))
+  expect(stored().reveal!.nonce).toBe(1)
+})
+
+test("the person's move of the page stays; only its words and presence are Tend's", async () => {
+  const { host, held, widgetOf } = await world(undefined)
+  await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: [question], waits: true })
+  const [boardId] = Object.keys(held())
+  await host.boards.patch({ session: "s1", board: boardId, ops: [{ op: "set", id: "tend-asks", fields: { x: 700, y: 90 } }] }, PERSON)
+  expect(widgetOf()[0]).toMatchObject({ x: 700, y: 90 })
+  await host.agentVerbs("s1", TOKEN).ask({ context: "More", questions: [question], waits: true })
+  expect(widgetOf()[0]).toMatchObject({ x: 700, y: 90 })
+})
+
+test("an answer from the page is taken when the page is Tend's, and refused with Tend drawing it again when another hand changed it", async () => {
+  const { host, held, stored, tampered, html } = await world(undefined)
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "Choosing storage", questions: [question], waits: true })
+  const [boardId, board] = Object.entries(held())[0]!
+  await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["Postgres"], source: { kind: "widget", board: boardId, revision: board.revision } })
+  expect(stored().asks[0]!.answer!.values).toEqual(["Postgres"])
+
+  const again = await host.agentVerbs("s1", TOKEN).ask({ context: "Another", questions: [question], waits: true })
+  await tampered((shape) => (shape.kind === "html" ? { ...shape, html: `<form id="${again.ask}"><input type="text" name="q0-own"></form>` } : shape))
+  const current = Object.entries(held())[0]!
+  await expect(host.userVerbs().answerAsk("s1", { ask: again.ask, values: ["x"], source: { kind: "widget", board: current[0], revision: current[1].revision } })).rejects.toThrow(ASKS_WIDGET_CHANGED)
+  expect(stored().asks.find((ask) => ask.id === again.ask)!.answer).toBeNull()
+  expect(html()).toBe(asksWidgetHtmlOf(stored().asks))
+})
+
+test("an answer naming a board with no page of Tend's is refused the same way", async () => {
+  const { host } = await world({ plan: { revision: 1, shapes: [] }, other: { revision: 1, shapes: [] } })
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })
+  await expect(host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["x"], source: { kind: "widget", board: "other", revision: 1 } })).rejects.toThrow(ASKS_WIDGET_CHANGED)
+})
+
+test("asks already stored when the daemon starts get their page back once polling begins", async () => {
+  const { host, rewrite, widgetOf, stored } = await world({ plan: { revision: 1, shapes: [] } })
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })
+  await rewrite(() => ({ plan: { revision: 9, shapes: [] } }))
+  expect(widgetOf()).toEqual([])
+  host.startPolling()
+  for (let turn = 0; turn < 2000 && widgetOf().length === 0; turn += 1) await Bun.sleep(1)
+  expect(widgetOf()).toHaveLength(1)
+  expect(stored().asks.map((ask) => ask.id)).toEqual([asked.ask])
+})

@@ -5,7 +5,7 @@ import { BOARD_COLORS, type BoardTarget } from "../../../boards/src/board-geomet
 import type { BoardGoMark } from "../../../kit/src/board"
 import { PAGE_LINK_ATTRIBUTES, PAGE_NAVIGATING_ATTRIBUTES, PAGE_POLICY, PAGE_REMOVED_ELEMENTS, pageLinkTargetOf } from "../../../boards/src/page-policy"
 import type { DiagramResult } from "./mermaid-render"
-import { PAGE_BRIDGE_SCRIPT, type PageAnchorPick, type PageDrawn, type PageFrames, type PageHit, type PageRegion, type PageRegionView, type PageBox, type PageLabelEdit, type PageLinkAttributes, type PageOrder, type PagePoint } from "./page-bridge"
+import { PAGE_BRIDGE_SCRIPT, type PageAnchorPick, type PageDrawn, type PageFrames, type PageHit, type PageRegion, type PageRegionView, type PageBox, type PageLabelEdit, type PageLinkAttributes, type PageOrder, type PagePoint, type PageSubmitField } from "./page-bridge"
 import { PageDocument, type PageDocumentNews } from "./page-document"
 import { PAGE_KIT_STYLE } from "./page-kit"
 
@@ -155,6 +155,7 @@ export type HtmlShapeHooks = {
   readonly diagrams: PageDiagrams
   readonly onFrame: (frame: HtmlFrame | undefined) => void
   readonly onHeight: (height: number) => void
+  readonly onSubmit: (form: string, fields: readonly PageSubmitField[]) => void
 }
 
 type ShownDocument = { readonly nonce: string; readonly html: string; readonly theme: string }

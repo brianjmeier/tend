@@ -1,5 +1,6 @@
 import type { BoardAnchorMeasure, BoardAnchorReport } from "../../boards/src/board-anchors"
 
+import type { AskAnswerSource } from "../../protocol/src/session-ask"
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
@@ -413,7 +414,7 @@ export type SessionAskRequest = {
 
 export type SessionAskAnswer = { ask: string; message: string }
 
-export type SessionAnswerAskInput = { ask: string; values: string[] }
+export type SessionAnswerAskInput = { ask: string; values: string[]; source: AskAnswerSource }
 
 /** What follows a revive. `continue` speaks "Continue the interrupted work."
  *  when the daemon had cut the conversation's turn short; `words` leaves the

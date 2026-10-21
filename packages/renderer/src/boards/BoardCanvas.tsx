@@ -4,7 +4,8 @@ import { dragRegion, type RegionDrag } from "./region-drag"
 import { boardAnchorParts, boardPageOrigin, lineAnchorPages, pageIds, sameElementAnchor, type BoardAnchorMeasure } from "../../../boards/src/board-anchors"
 
 import { elementBoxIn, HtmlPageStandIn, HtmlShape, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
-import { browserPageFrames, type PageFrames, type PageHit, type PageRegion, type PageLabelEdit } from "./page-bridge"
+import { browserPageFrames, type PageFrames, type PageHit, type PageRegion, type PageLabelEdit, type PageSubmitField } from "./page-bridge"
+import { askSubmissionOf } from "./asks-answer"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { useCommentOutbox } from "./comment-outboxes"
@@ -3568,6 +3569,21 @@ export function BoardCanvas({
     return [[page.id, hits] as const]
   })), [shapes, byId, regionClips])
   const pagesLive = (tool === "select" || tool === "comment") && restCamera.scale >= PAGE_INPUT_SCALE && handleHand === "fine" && !touchUi && !spaceDown
+  const submitAsk = (shapeId: string, form: string, fields: readonly PageSubmitField[]) => {
+    const current = editWorld.current
+    const page = current.board?.shapes.find(shape => shape.id === shapeId)
+    if (page?.kind !== "html" || current.board === undefined || current.boardId === undefined || !("session" in current.selector)) return
+    const submission = askSubmissionOf(page, form, fields)
+    if (submission === null) return
+    if ("refusal" in submission) {
+      setRefusal(submission.refusal)
+      return
+    }
+    void client.sessions.answerAsk(current.selector.session, { ask: submission.ask, values: [...submission.values], source: { kind: "widget", board: current.boardId, revision: current.board.revision } }).then(
+      () => setRefusal(undefined),
+      error => setRefusal(error instanceof Error ? error.message : String(error)),
+    )
+  }
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
@@ -3606,6 +3622,7 @@ export function BoardCanvas({
       ...(picked === undefined ? {} : { picked }),
       live,
       frames: pageFrames,
+      onSubmit: held?.onSubmit ?? ((form, fields) => submitAsk(id, form, fields)),
       onHeight: held?.onHeight ?? ((height) => setPageHeights((standing) => (standing.get(id) === height ? standing : new Map(standing).set(id, height)))),
       onFrame: held?.onFrame ?? ((frame) => {
         if (frame === undefined) htmlFrames.current.delete(id)

@@ -22,6 +22,14 @@ export type SessionAsk = {
   readonly answer: AskAnswer | null
 }
 
+export type AskAnswerSource =
+  | { readonly kind: "verb" }
+  | { readonly kind: "widget"; readonly board: string; readonly revision: number }
+
+export const ASKS_WIDGET_SHAPE = "tend-asks"
+export const ASKS_WIDGET_WIDTH = 480
+export const ASKS_WIDGET_ANSWERED_SHOWN = 5
+
 export type AskCounts = { readonly waiting: number; readonly open: number }
 
 export const ASK_QUESTIONS_MAX = 5
@@ -195,4 +203,20 @@ export const askAnswerValuesOf = (ask: SessionAsk, input: unknown, refuse: Refus
     refuse(`${ask.id} has ${ask.questions.length} ${ask.questions.length === 1 ? "question" : "questions"}; answer each with one value.`)
   }
   return input.map((value: unknown, index: number) => boundedText(value, `Answer ${index + 1}`, ASK_VALUE_MAX, refuse))
+}
+
+export const askAnswerSourceOf = (input: unknown, refuse: Refuse): AskAnswerSource => {
+  const d = decoderWith(refuse)
+  const record = d.expectRecord(input, "source")
+  const kind = d.expectOneOf(record.kind, ["verb", "widget"] as const, "source.kind")
+  if (kind === "verb") {
+    d.expectExactKeys(record, ["kind"], "source")
+    return { kind }
+  }
+  d.expectExactKeys(record, ["kind", "board", "revision"], "source")
+  return {
+    kind,
+    board: d.expectNonEmptyString(record.board, "source.board"),
+    revision: d.expectNonNegativeInteger(record.revision, "source.revision"),
+  }
 }

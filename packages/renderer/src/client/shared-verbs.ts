@@ -562,6 +562,9 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       desk: async (id, desk) => {
         await call("sessions.desk", { id, desk })
       },
+      answerAsk: async (id, input) => {
+        await call("sessions.answerAsk", { id, ...input })
+      },
       files: {
         list: async (id, path) =>
           decodeSessionFolderListing(await call("sessions.files.list", { id, path }), "sessions.files.list", refuseFilesAnswer),

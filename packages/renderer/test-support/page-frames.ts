@@ -21,6 +21,7 @@ export type BridgedPage = {
   readonly hover: (at: PagePoint | null) => void
   readonly key: (key: string, keys?: PageKeys) => void
   readonly forge: (event: Event) => void
+  readonly submit: (formId: string) => boolean
   readonly say: (message: unknown) => void
   readonly handOff: (from: "board" | "page", port: MessagePort) => void
   readonly gesture: (type: "gesturestart" | "gesturechange", scale: number, at: PagePoint) => void
@@ -138,6 +139,7 @@ export const bridgedPages = (layout: PageLayout) => {
           target.dispatchEvent(trusted(new win.KeyboardEvent("keyup", { bubbles: true, cancelable: true, key, ...keys }) as unknown as Event))
         },
         forge: (event) => doc.body.dispatchEvent(event),
+        submit: (formId) => doc.getElementById(formId)!.dispatchEvent(trusted(new win.Event("submit", { bubbles: true, cancelable: true }) as unknown as Event)),
         say: (message) => port.postMessage(message),
         handOff: (from, handed) => win.dispatchEvent(new win.MessageEvent("message", { data: { kind: "tend-page-port" }, ports: [handed as never], source: (from === "board" ? parent : win) as never })),
         gesture: (type, scale, at) => {

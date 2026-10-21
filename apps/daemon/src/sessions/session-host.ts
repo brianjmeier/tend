@@ -12,6 +12,8 @@ import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/prot
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
+import { boardsKeepingAsks, createAsksWidget } from "./asks-widget"
+import { ASKS_WIDGET_SHAPE } from "../../../../packages/protocol/src/session-ask"
 import { askAnswerBody, askAnswerRequestId, askUnhandled, createSessionAsks } from "./session-asks"
 import { MAIL_MAX_BODY_BYTES, messageBodyBytes, createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
@@ -705,6 +707,14 @@ export const createSessionHost = (options: {
     }, change),
     now: stamp,
     mintId: randomId,
+    redraw: async (sessionId, reveal) => {
+      try {
+        const board = await asksWidget.keep(sessionId)
+        if (reveal && board !== undefined) await revealSession(sessionId, { board, shape: ASKS_WIDGET_SHAPE })
+      } catch (error) {
+        report("[tend] the questions widget could not be drawn:", error)
+      }
+    },
     handlers: {
       agent: {
         accepts: (ask, values) => {
@@ -743,7 +753,9 @@ export const createSessionHost = (options: {
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
   const mintCommentId = () => `bc-${randomId().replaceAll("-", "").slice(0, 12)}`
   const captures = createPageCaptures({ scope, clock: options.clock, mintId: () => `capture-${randomId()}`, listenMs: PAGE_CAPTURE_LISTEN_MS, answerMs: PAGE_CAPTURE_ANSWER_MS, graceMs: PAGE_CAPTURE_GRACE_MS })
-  const boards = createSessionBoards({ writer, now: () => new Date(options.clock.now()), mintId: mintCommentId, capturePages: captures.capture })
+  const drawnBoards = createSessionBoards({ writer, now: () => new Date(options.clock.now()), mintId: mintCommentId, capturePages: captures.capture })
+  const asksWidget = createAsksWidget({ writer, boards: drawnBoards, mintBoardId: () => `b-${randomId().replaceAll("-", "").slice(0, 12)}`, report })
+  const boards = boardsKeepingAsks(drawnBoards, asksWidget, report)
   const boardComments = createBoardComments({ writer, instant: () => new Date(options.clock.now()).toISOString(),
     mintMessageId: () => `msg-${randomId().slice(0, 13)}`,
   })
@@ -3659,11 +3671,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const timer = timers.setTimeout(() => resume(Effect.void), ALIVE_POLL_MS)
     return Effect.sync(() => timers.clearTimeout(timer))
   })
-  const ownedPoll = Effect.async<void, unknown>(resume => {
-    const running = pollOnce()
+  const owned = (run: () => Promise<void>) => Effect.async<void, unknown>(resume => {
+    const running = run()
     void running.then(() => resume(Effect.void), error => resume(Effect.fail(error)))
     return Effect.promise(() => running)
   })
+  const ownedPoll = owned(pollOnce)
+  const ownedAsksReconcile = Effect.catchAll(owned(() => asksWidget.keepAll()), error => Effect.sync(() => {
+    report("[tend] the questions widget could not be drawn at start:", error)
+  }))
   const pollLoop = Effect.gen(function*() {
     while (scope.accepting) {
       yield* waitForPoll
@@ -3823,7 +3839,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "station"),
       reveal: (id, what) => revealSession(id, what),
-      answerAsk: (id, input) => asks.answer(id, input.ask, input.values),
+      answerAsk: async (id, input) => {
+        if (input.source.kind === "widget") await asksWidget.assertTends(id, input.source.board)
+        await asks.answer(id, input.ask, input.values)
+      },
       prompt: (input) => conversationPrompt(input, "words", PERSON),
       draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
@@ -3951,6 +3970,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     startPolling: () => {
       if (pollingStarted || !scope.accepting) return
       pollingStarted = true
+      polling.runFork(ownedAsksReconcile)
       polling.runFork(pollLoop)
     },
     stop: () => scope.close(),

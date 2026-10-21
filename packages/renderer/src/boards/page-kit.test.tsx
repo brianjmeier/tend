@@ -34,6 +34,7 @@ const page = (diagrams: PageDiagrams, frames = pages()): HtmlShapeHooks & { read
   diagrams,
   onFrame: () => {},
   onHeight: () => {},
+  onSubmit: () => {},
   docOf: () => frames.pages.at(-1)?.doc,
 })
 

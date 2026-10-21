@@ -73,6 +73,7 @@ import type { AgentModel, AgentOverride, ReviveThen } from "../../../../packages
 import type { PermissionAllowOnceInput, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
+import { askAnswerSourceOf } from "../../../../packages/protocol/src/session-ask"
 import { CREDENTIAL_CANNOT_REACH } from "../../../../packages/protocol/src/station-refusals"
 import { isRearmRequest, REARM_REQUESTS, type RearmRequest } from "../../../../packages/protocol/src/connection-state"
 import type { UpdateLine } from "./update-status"
@@ -614,8 +615,8 @@ export const buildProcedures = (options: {
     },
     "sessions.answerAsk": async (input, execution) => {
       requireUser(execution)
-      const body = input as { id: string; ask: string; values: string[] }
-      await user.answerAsk(body.id, { ask: body.ask, values: body.values })
+      const body = input as { id: string; ask: string; values: string[]; source: unknown }
+      await user.answerAsk(body.id, { ask: body.ask, values: body.values, source: askAnswerSourceOf(body.source, (detail) => speakably(`${detail}.`)) })
     },
     "sessions.archive": async (input, execution) => {
       if (execution?.caller?.kind === "agent") {

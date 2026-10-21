@@ -115,6 +115,11 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var stopNow = method(w.Event.prototype, "stopImmediatePropagation");
   var prevent = method(w.Event.prototype, "preventDefault");
   var typeOf = getter(w.Event.prototype, "type");
+  var eventTargetOf = getter(w.Event.prototype, "target");
+  var inputTypeOf = getter(w.HTMLInputElement.prototype, "type");
+  var inputNameOf = getter(w.HTMLInputElement.prototype, "name");
+  var inputValueOf = getter(w.HTMLInputElement.prototype, "value");
+  var inputCheckedOf = getter(w.HTMLInputElement.prototype, "checked");
   var detailOf = getter(w.UIEvent.prototype, "detail");
   var M = w.MouseEvent.prototype;
   var clientX = getter(M, "clientX");
@@ -851,6 +856,33 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   };
   listen(w, "keydown", forwardKey("keydown"), true);
   listen(w, "keyup", forwardKey("keyup"), true);
+
+  var SUBMIT_FIELDS_MAX = 12;
+  var SUBMIT_TEXT_MAX = 4000;
+  var SUBMIT_FORM_MAX = 80;
+  listen(w, "submit", function (event) {
+    prevent(event);
+    stopNow(event);
+    if (!isTrusted(event)) return;
+    var form = eventTargetOf(event);
+    if (form === null || nodeTypeOf(form) !== 1 || localNameOf(form) !== "form") return;
+    var formId = idOf(form);
+    if (formId === "" || formId.length > SUBMIT_FORM_MAX) return;
+    var inputs = all(form, "input");
+    var fields = [];
+    var sendable = true;
+    for (var i = 0; i < inputs.length; i += 1) {
+      var kind = inputTypeOf(inputs[i]);
+      var value = inputValueOf(inputs[i]);
+      var chosen = kind === "radio" ? inputCheckedOf(inputs[i]) : kind === "text" && value !== "";
+      if (chosen) {
+        var name = inputNameOf(inputs[i]);
+        if (name === "" || name.length > SUBMIT_FORM_MAX || value.length > SUBMIT_TEXT_MAX) sendable = false;
+        put(fields, { name: name, value: value });
+      }
+    }
+    if (sendable && fields.length <= SUBMIT_FIELDS_MAX) send({ kind: "submit", form: formId, fields: fields });
+  }, true);
 
   if (Observer !== undefined) {
     observe(new Observer(function () { reportLayout(); }), rootOf(doc));

@@ -46,6 +46,7 @@ export type SessionAsksOptions = {
   patch(sessionId: string, change: (session: SessionRecord) => SessionRecord): Promise<void>
   now(): string
   mintId(): string
+  redraw(sessionId: string, reveal: boolean): Promise<void>
   handlers: AskAnswerHandlers
 }
 
@@ -63,8 +64,8 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     asks: session.asks.map((candidate) => (candidate.id === next.id ? next : candidate)),
   })
 
-  const settle = (sessionId: string, askId: string, values: readonly string[]): Promise<void> =>
-    options.patch(sessionId, (session) => {
+  const settle = async (sessionId: string, askId: string, values: readonly string[]): Promise<void> => {
+    await options.patch(sessionId, (session) => {
       const ask = findAsk(session, askId)
       if (ask.answer !== null) {
         if (!sameValues(ask.answer.values, values)) refuse(`${askId} was already answered with other words.`)
@@ -73,14 +74,18 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
       const answered: SessionAsk = { ...ask, answer: { at: options.now(), values, delivery: { kind: "pending" } } }
       return { ...session, asks: keptAsks(session.asks.map((candidate) => (candidate.id === askId ? answered : candidate))) }
     })
+    await options.redraw(sessionId, false)
+  }
 
-  const record = (sessionId: string, askId: string, delivery: NonNullable<SessionAsk["answer"]>["delivery"]): Promise<void> =>
-    options.patch(sessionId, (session) => {
+  const record = async (sessionId: string, askId: string, delivery: NonNullable<SessionAsk["answer"]>["delivery"]): Promise<void> => {
+    await options.patch(sessionId, (session) => {
       const ask = findAsk(session, askId)
       if (ask.answer === null) return session
       const next = replaceAsk(session, { ...ask, answer: { ...ask.answer, delivery } })
       return { ...next, asks: keptAsks(next.asks) }
     })
+    await options.redraw(sessionId, false)
+  }
 
   const raise = async (sessionId: string, raisedBy: AskRaiser, input: SessionAskInput): Promise<SessionAsk> => {
     options.read(sessionId)
@@ -94,6 +99,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
       answer: null,
     }
     await options.patch(sessionId, (session) => ({ ...session, asks: keptAsks([...session.asks, ask]) }))
+    await options.redraw(sessionId, true)
     return ask
   }
 

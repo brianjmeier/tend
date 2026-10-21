@@ -41,6 +41,7 @@ import type {
   MessageDelivery,
   MessageMeta,
   ReviveThen,
+  SessionAnswerAskInput,
   SettingField,
 } from "../../tend/src/index"
 import type { ConversationProgressEvent } from "./conversation-wire"
@@ -475,6 +476,7 @@ export interface TendSessionVerbsPort {
     identity: { displayName: string; subtitle?: string | null; refs?: WireSessionRef[] | null; expectedIdentityRevision: number },
   ) => Promise<void>
   readonly desk: (id: string, desk: string | null) => Promise<void>
+  readonly answerAsk: (id: string, input: SessionAnswerAskInput) => Promise<void>
   /** The session's working folder on its machine, read for the person. */
   readonly files: TendSessionFilesPort
   readonly send: (id: string, body: string, delivery: TendMessageDelivery) => Promise<void>
@@ -753,6 +755,7 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
   deleteArchived: noDaemon,
   rename: noDaemon,
   desk: noDaemon,
+  answerAsk: noDaemon,
   files: { list: noDaemon, read: noDaemon },
   send: noDaemon,
   messages: (_id, afterRevision) =>

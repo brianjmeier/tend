@@ -49,6 +49,20 @@ test("a frame message is one of seven typed events, each bounded; anything else 
   expect(decodePageEvent("height")).toBeNull()
 })
 
+test("a form submission is one form id and at most twelve bounded name-value fields; extra keys, more fields or longer words are nothing", () => {
+  const field = { name: "q0", value: "Postgres" }
+  expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: [field] })).toEqual({ kind: "submit", form: "ask:1", fields: [field] })
+  expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: [] })).toEqual({ kind: "submit", form: "ask:1", fields: [] })
+  expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: [field], extra: 1 })).toBeNull()
+  expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: [{ ...field, extra: 1 }] })).toBeNull()
+  expect(decodePageEvent({ kind: "submit", form: "", fields: [field] })).toBeNull()
+  expect(decodePageEvent({ kind: "submit", form: "f".repeat(81), fields: [field] })).toBeNull()
+  expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: Array.from({ length: 12 }, (_, index) => ({ name: `q${index}`, value: "x" })) })).not.toBeNull()
+  expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: Array.from({ length: 13 }, (_, index) => ({ name: `q${index}`, value: "x" })) })).toBeNull()
+  expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: [{ name: "q0", value: "x".repeat(4001) }] })).toBeNull()
+  expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: [{ name: "q0", value: 7 }] })).toBeNull()
+})
+
 test("a region box without a stored origin is refused", () => {
   expect(decodePageEvent({ kind: "boxes", boxes: [{ selector: "#a", box: { x: 1, y: 2, w: 3, h: 4, text: "A", region: { origin: { x: 0, y: 0 }, scale: 1, clip: { x: 0, y: 0, w: 1, h: 1 } } } }] })).toBeNull()
 })
