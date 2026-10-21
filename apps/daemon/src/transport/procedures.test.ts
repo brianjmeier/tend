@@ -2529,3 +2529,25 @@ describe("Settings › Agents procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 })
+
+test("sessions.ask is the agent's own: its id input is ignored, and the person alone answers", async () => {
+  const { writer, procedures, sessions } = await openWorld()
+  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+  const first = await spawn("First")
+  const other = await spawn("Other")
+  const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
+  await expect(procedures["sessions.ask"]!({ id: other, context: "c", questions: [{ question: "Q?", options: [] }], waits: true }, as(first))).rejects.toThrow('does not know the key "id"')
+  expect(sessionOf(other).asks).toEqual([])
+  const asked = await procedures["sessions.ask"]!({ context: "c", questions: [{ question: "Q?", options: [] }], waits: true }, as(first)) as { ask: string }
+  expect(sessionOf(first).asks.map((ask) => ask.id)).toEqual([asked.ask])
+  expect(sessionOf(other).asks).toEqual([])
+  await expect(procedures["sessions.answerAsk"]!({ id: first, ask: asked.ask, values: ["A"] }, as(first))).rejects.toThrow()
+  expect(sessionOf(first).asks[0]!.answer).toBeNull()
+  await expect(procedures["sessions.answerAsk"]!({ id: first, ask: asked.ask, values: ["A"] })).rejects.toThrow()
+  expect(sessionOf(first).asks[0]!.answer!.delivery.kind).toBe("failed")
+  sessions.wireConversations({ canSteer: () => false } as never)
+  await procedures["sessions.answerAsk"]!({ id: first, ask: asked.ask, values: ["A"] })
+  expect(sessionOf(first).asks[0]!.answer!.delivery.kind).toBe("delivered")
+  expect(sessionOf(first).mail!.messages).toHaveLength(1)
+})

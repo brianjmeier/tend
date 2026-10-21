@@ -13,7 +13,7 @@ import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgen
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { askAnswerBody, askAnswerRequestId, askUnhandled, createSessionAsks } from "./session-asks"
-import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
+import { MAIL_MAX_BODY_BYTES, messageBodyBytes, createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
@@ -707,7 +707,11 @@ export const createSessionHost = (options: {
     mintId: randomId,
     handlers: {
       agent: {
-        accepts: () => undefined,
+        accepts: (ask, values) => {
+          if (messageBodyBytes(askAnswerBody(ask, values)) > MAIL_MAX_BODY_BYTES) {
+            speakably(`That answer is too long to send; mail holds at most ${MAIL_MAX_BODY_BYTES / 1024} KiB. Shorten it.`)
+          }
+        },
         deliver: async ({ sessionId, ask, values }) => {
           await mail.send({ id: sessionId, body: askAnswerBody(ask, values), delivery: "steer", when: "now", requestId: askAnswerRequestId(ask) }, { kind: "user" })
         },

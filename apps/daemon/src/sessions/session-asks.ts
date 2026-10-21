@@ -11,7 +11,7 @@ import type { SessionRecord } from "../state/state-document"
 import type { SessionAskAnswer } from "../../../../packages/tend/src/index"
 
 export type AskAnswerHandler = {
-  accepts(ask: SessionAsk): void
+  accepts(ask: SessionAsk, values: readonly string[]): void
   deliver(answered: { readonly sessionId: string; readonly ask: SessionAsk; readonly values: readonly string[] }): Promise<void>
 }
 
@@ -77,7 +77,9 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
   const record = (sessionId: string, askId: string, delivery: NonNullable<SessionAsk["answer"]>["delivery"]): Promise<void> =>
     options.patch(sessionId, (session) => {
       const ask = findAsk(session, askId)
-      return ask.answer === null ? session : replaceAsk(session, { ...ask, answer: { ...ask.answer, delivery } })
+      if (ask.answer === null) return session
+      const next = replaceAsk(session, { ...ask, answer: { ...ask.answer, delivery } })
+      return { ...next, asks: keptAsks(next.asks) }
     })
 
   const raise = async (sessionId: string, raisedBy: AskRaiser, input: SessionAskInput): Promise<SessionAsk> => {
@@ -108,8 +110,8 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     const values = askAnswerValuesOf(ask, input, refuse)
     const handler = options.handlers[ask.raisedBy.kind]
     if (ask.answer !== null && !sameValues(ask.answer.values, values)) refuse(`${askId} was already answered with other words.`)
-    if (ask.answer !== null && ask.answer.delivery.kind !== "failed") return
-    handler.accepts(ask)
+    if (ask.answer !== null && ask.answer.delivery.kind === "delivered") return
+    handler.accepts(ask, values)
     await settle(sessionId, askId, values)
     try {
       await handler.deliver({ sessionId, ask, values })

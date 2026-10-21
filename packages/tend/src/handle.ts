@@ -404,8 +404,6 @@ export type SessionRevealInput =
   | { readonly file: string; readonly line?: number }
   | { readonly board: string; readonly shape?: string; readonly element?: string }
 
-/** An agent's ask as it crosses the wire: `assumption` is required when
- *  `waits` is false and refused when it is true. */
 export type SessionAskRequest = {
   context: string
   questions: { question: string; options: { label: string; consequence: string }[] }[]

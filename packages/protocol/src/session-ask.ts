@@ -40,8 +40,10 @@ export const askCountsOf = (asks: readonly SessionAsk[]): AskCounts => {
 }
 
 export const keptAsks = (asks: readonly SessionAsk[]): readonly SessionAsk[] => {
-  const answered = asks.filter((ask) => ask.answer !== null)
-  const dropped = new Set(answered.slice(0, Math.max(0, answered.length - ASKS_ANSWERED_KEPT)).map((ask) => ask.id))
+  const settled = asks
+    .filter((ask) => ask.answer !== null && ask.answer.delivery.kind === "delivered")
+    .sort((left, right) => right.answer!.at.localeCompare(left.answer!.at))
+  const dropped = new Set(settled.slice(ASKS_ANSWERED_KEPT).map((ask) => ask.id))
   return asks.filter((ask) => !dropped.has(ask.id))
 }
 

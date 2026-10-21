@@ -175,6 +175,7 @@ export type ToolJsonSchema = {
   readonly maxLength?: number
   readonly pattern?: string
   readonly items?: ToolJsonSchema
+  readonly minItems?: number
   readonly maxItems?: number
   readonly properties?: Readonly<Record<string, ToolJsonSchema>>
   readonly required?: readonly string[]
@@ -330,6 +331,9 @@ const decodeToolNode = (
         speakably("The launch args must be an array of strings.")
       }
       speakably(`${path} must be an array.`)
+    }
+    if (schema.minItems !== undefined && value.length < schema.minItems) {
+      speakably(`${path} carries at least ${schema.minItems} entries.`)
     }
     if (schema.maxItems !== undefined && value.length > schema.maxItems) {
       speakably(`${path} carries at most ${schema.maxItems} entries.`)

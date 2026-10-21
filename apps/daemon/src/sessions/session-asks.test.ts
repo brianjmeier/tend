@@ -9,6 +9,8 @@ import { projectStation, type SessionRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
 import { createSessionHost } from "./session-host"
+import { askAnswerBody, askUnhandled, createSessionAsks } from "./session-asks"
+import type { SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import type { TendBoardSession } from "../../../../packages/protocol/src/client"
 
@@ -128,4 +130,57 @@ test("only the last twenty answered asks are kept, and open ones never drop", as
   }
   expect(stored().asks.filter((ask) => ask.answer !== null)).toHaveLength(20)
   expect(stored().asks.some((ask) => ask.id === open.ask)).toBe(true)
+})
+
+test("an answer stranded at pending is sent by the person's retry, once", async () => {
+  const sent: string[] = []
+  let session = { id: "s1", asks: [] as SessionAsk[] } as unknown as SessionRecord
+  let crash = true
+  const asks = createSessionAsks({
+    read: () => session,
+    patch: async (_id, change) => { session = change(session) },
+    now: () => "2026-10-21T14:02:00.000Z",
+    mintId: () => "1",
+    handlers: {
+      agent: {
+        accepts: () => undefined,
+        deliver: async ({ ask, values }) => {
+          if (crash) { crash = false; throw new Error("down") }
+          sent.push(askAnswerBody(ask, values))
+        },
+      },
+      station: askUnhandled("station"),
+      tend: askUnhandled("tend"),
+    },
+  })
+  const asked = await asks.askAsAgent("s1", { context: "c", questions: [question], waits: true })
+  await expect(asks.answer("s1", asked.ask, ["Postgres"])).rejects.toThrow("down")
+  expect(session.asks[0]!.answer!.delivery.kind).toBe("failed")
+  session = { ...session, asks: [{ ...session.asks[0]!, answer: { ...session.asks[0]!.answer!, delivery: { kind: "pending" } } }] } as unknown as SessionRecord
+  await asks.answer("s1", asked.ask, ["Postgres"])
+  await asks.answer("s1", asked.ask, ["Postgres"])
+  expect(sent).toHaveLength(1)
+  expect(session.asks[0]!.answer!.delivery.kind).toBe("delivered")
+})
+
+test("an answer too long for mail is refused up front and the ask stays open", async () => {
+  const { host, stored } = await world()
+  const long = "x".repeat(4000)
+  const many = await host.agentVerbs("s1", TOKEN).ask({ context: "c".repeat(2000), questions: Array.from({ length: 5 }, () => ({ question: "q".repeat(2000), options: [] })), waits: true })
+  await expect(host.userVerbs().answerAsk("s1", { ask: many.ask, values: Array.from({ length: 5 }, () => long) })).rejects.toThrow("too long to send")
+  expect(stored().asks.find((ask) => ask.id === many.ask)!.answer).toBeNull()
+})
+
+test("answering an old open ask after twenty newer answers keeps it and delivers", async () => {
+  const { host, stored, mailed } = await world()
+  const agent = host.agentVerbs("s1", TOKEN)
+  const old = await agent.ask({ context: "c", questions: [question], waits: false, assumption: "a" })
+  for (let n = 0; n < 21; n += 1) {
+    const asked = await agent.ask({ context: "c", questions: [question], waits: false, assumption: "a" })
+    await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["Postgres"] })
+  }
+  await host.userVerbs().answerAsk("s1", { ask: old.ask, values: ["SQLite"] })
+  expect(stored().asks.find((ask) => ask.id === old.ask)!.answer!.delivery.kind).toBe("delivered")
+  expect(mailed().at(-1)).toContain(old.ask)
+  expect(stored().asks.filter((ask) => ask.answer !== null)).toHaveLength(20)
 })

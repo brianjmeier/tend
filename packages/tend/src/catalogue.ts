@@ -466,6 +466,7 @@ export const TEND_TOOL_DEFINITIONS = [
         context: { type: "string", description: "What you were doing and why you ask." },
         questions: {
           type: "array",
+          minItems: 1,
           maxItems: 5,
           description: "One to five questions.",
           items: {
