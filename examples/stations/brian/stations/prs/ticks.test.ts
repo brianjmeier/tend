@@ -889,7 +889,7 @@ describe("a fix worker's report", () => {
 		expect(spoken(tend)).toEqual([]);
 	});
 
-	test("a ledger that refuses the line never costs the landing: the push stands in memory and on the row, the tick goes on, and the row says what the ledger refused", async () => {
+	test("a ledger that refuses the line never costs the landing: the push stands in memory and on the row, the tick goes on, and the PR carries what the ledger refused as its trouble", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.tick();
 		tend.ledgerRefuses("EACCES: permission denied");
@@ -898,7 +898,8 @@ describe("a fix worker's report", () => {
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		await tend.tick();
 		expect(tend.ledger).toEqual([]);
-		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · one-line fix, tests green", refusal: "Could not write #3260's landing to the ledger: EACCES: permission denied." });
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · one-line fix, tests green" });
+		expect(tend.troubles()).toBe("#3260 ledger: Could not write #3260's landing to the ledger: EACCES: permission denied.");
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
 	});
@@ -2084,7 +2085,7 @@ describe("self review runs to completion on its own", () => {
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "the change is sound" });
 		tend.worker("sess-1", "resting");
 		tend.fileRefusesIn(3, "the station was replaced mid-settle");
-		await expect(tend.tickSoon()).rejects.toThrow("the station was replaced mid-settle");
+		await tend.tickSoon(); expect(tend.troubles()).toContain("the station was replaced mid-settle");
 		await tend.reboot();
 		await tend.tickSoon();
 		await tend.tickSoon();
@@ -2099,7 +2100,7 @@ describe("self review runs to completion on its own", () => {
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "the change is sound" });
 		tend.worker("sess-1", "resting");
 		tend.fileRefusesIn(3, "the station was replaced mid-settle");
-		await expect(tend.tickSoon()).rejects.toThrow("the station was replaced mid-settle");
+		await tend.tickSoon(); expect(tend.troubles()).toContain("the station was replaced mid-settle");
 		tend.github(9, { head: PUSHED, lastCommitBy: ME });
 		await tend.reboot();
 		await tend.tickSoon();
@@ -2535,7 +2536,7 @@ describe("self review runs to completion on its own", () => {
 		tend.githubRefusesRestoreOnce("GitHub temporarily refused draft restoration");
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: headOf(9), why: "the old head was fine" });
 		tend.worker("sess-1", "resting");
-		await expect(tend.tickSoon()).rejects.toThrow("GitHub temporarily refused draft restoration");
+		await tend.tickSoon(); expect(tend.troubles()).toContain("GitHub temporarily refused draft restoration");
 		expect(draftsFlipped(tend)).toEqual([READY]);
 		expect(autoMerged(tend)).toEqual([]);
 		await tend.tickSoon();
@@ -2550,7 +2551,7 @@ describe("self review runs to completion on its own", () => {
 		tend.duringUndraft(() => tend.github(9, { head: PUSHED, lastCommitBy: ME }));
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: headOf(9), why: "the old head was fine" });
 		tend.worker("sess-1", "resting");
-		await expect(tend.tickSoon()).rejects.toThrow("The head moved");
+		await tend.tickSoon(); expect(tend.troubles()).toContain("The head moved");
 		expect(draftsFlipped(tend)).toEqual([READY, { kind: "setDraft", pr: 9, draft: true }]);
 		expect(autoMerged(tend)).toEqual([]);
 		await tend.tickSoon();
@@ -2565,7 +2566,7 @@ describe("self review runs to completion on its own", () => {
 		tend.duringUndraft(() => tend.githubRefusesHeadOnce("network unavailable"));
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
 		tend.worker("sess-1", "resting");
-		await expect(tend.tickSoon()).rejects.toThrow("network unavailable");
+		await tend.tickSoon(); expect(tend.troubles()).toContain("network unavailable");
 		expect(draftsFlipped(tend)).toEqual([READY, { kind: "setDraft", pr: 9, draft: true }]);
 		await tend.tickSoon();
 		expect(draftsFlipped(tend).at(-1)).toEqual(READY);
@@ -2579,7 +2580,7 @@ describe("self review runs to completion on its own", () => {
 		tend.githubRefusesUndraftAfterEffectOnce("transport failed after changing draft status");
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
 		tend.worker("sess-1", "resting");
-		await expect(tend.tickSoon()).rejects.toThrow("transport failed after changing draft status");
+		await tend.tickSoon(); expect(tend.troubles()).toContain("transport failed after changing draft status");
 		expect(draftsFlipped(tend)).toEqual([READY]);
 		expect(autoMerged(tend)).toEqual([]);
 		await tend.tickSoon();
@@ -2595,7 +2596,7 @@ describe("self review runs to completion on its own", () => {
 		tend.githubRefusesUndraftAfterEffectOnce("transport failed after changing draft status");
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
 		tend.worker("sess-1", "resting");
-		await expect(tend.tickSoon()).rejects.toThrow("transport failed after changing draft status");
+		await tend.tickSoon(); expect(tend.troubles()).toContain("transport failed after changing draft status");
 		tend.github(9, { head: PUSHED, lastCommitBy: ME });
 		await tend.tickSoon();
 		await tend.tickSoon();
@@ -2610,7 +2611,7 @@ describe("self review runs to completion on its own", () => {
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
 		tend.worker("sess-1", "resting");
 		tend.githubRefusesHeadOnce("GitHub is temporarily unavailable");
-		await expect(tend.tickSoon()).rejects.toThrow("GitHub is temporarily unavailable");
+		await tend.tickSoon(); expect(tend.troubles()).toContain("GitHub is temporarily unavailable");
 		expect(draftsFlipped(tend)).toEqual([]);
 		await tend.tickSoon();
 		expect(draftsFlipped(tend)).toEqual([READY]);

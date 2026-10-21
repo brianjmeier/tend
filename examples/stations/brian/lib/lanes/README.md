@@ -138,8 +138,18 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   afresh. Every outcome that carries a
   `landing` is appended to the ledger (`spec.ledger`: the station's name
   and the subject as a record names it) once it has folded into the memory
-  and been written; a line the ledger refuses is said on the subject's row
-  (`actionError`) and costs nothing else.
+  and been written; a line the ledger refuses is the subject's trouble and
+  costs nothing else.
+
+  **One subject's failure stays with that subject.** The station's own steps
+  on a subject — starting a lane, settling a report or a quit, acknowledging
+  a report, halting a stalled worker, writing the ledger — run apart: one that
+  throws is written on that subject as its `trouble` (`{kind: start · settle
+  · ack · halt · effect · ledger, lane, since, attempts, retryable, why}`),
+  logged through `io.warn`, and the pass goes on to every other subject. The
+  step that failed clears it when it next succeeds; a whole-memory `write`
+  keeps it. Only the source asking to rest ends a pass early, and a failed
+  read of the source still fails the tick, since no subject owns it.
   The store's `io` is the station's with its source's writes wrapped: every
   one stamps the act on its subject. A `Source` says how to read, build,
   key, stamp and ghost a subject; a `Pace` lets a priced source stretch the

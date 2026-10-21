@@ -32,7 +32,7 @@ const interruptedReview = async (options: { findings?: string[]; hold?: boolean 
   tend.githubRefusesPostAfterEffectOnce("response lost")
   await tend.reports.review("sess-1", { pr: n, ...options })
   tend.worker("sess-1", "resting")
-  await expect(tend.tick()).rejects.toThrow("response lost")
+  await tend.tick(); expect(tend.troubles()).toContain("response lost")
   return { tend, assignment }
 }
 
@@ -93,7 +93,7 @@ const heldNoticeInterrupted = async () => {
   tend.fileRefusesIn(3, "disk full after held notice")
   await tend.reports.review("sess-1", { pr: n, hold: true })
   tend.worker("sess-1", "resting")
-  await expect(tend.tick()).rejects.toThrow("disk full after held notice")
+  await tend.tick(); expect(tend.troubles()).toContain("disk full after held notice")
   const comments = () => tend.happened.filter((event) => event.kind === "commented" && event.body.includes(":held head="))
   expect(comments()).toHaveLength(1)
   return { tend, comments }
@@ -231,8 +231,9 @@ test("one PR whose check finds a mismatch does not stop another PR's freed revie
     const session = (await tend.remembered(pr)).session!
     await tend.reports.review(session, { pr })
     tend.worker(session, "resting")
-    await expect(tend.tick()).rejects.toThrow("response lost")
   }
+  await tend.tick()
+  expect(tend.troubles()).toBe(`#${n} settle: response lost\n#${other} settle: response lost`)
   await tend.rebootRemembering(n, claimsAs({ sessionId: "someone-else" }))
   const postsFor = (pr: number) => posts(tend).filter((event) => event.pr === pr)
   await tend.tick()

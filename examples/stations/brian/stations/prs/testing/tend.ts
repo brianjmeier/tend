@@ -273,7 +273,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const startRefusals = new Map<number, string>()
   let commentRefusal: string | null = null
   let headRefusal: string | null = null
-  let postRefusalAfterEffect: string | null = null
+  const postRefusalsAfterEffect: string[] = []
   let postHold: Promise<string | null> | null = null
   let nestedCursorFault: "missing" | "stalled" | "cyclic" | null = null
   let cyclicFirstCursor: string | null = null
@@ -487,9 +487,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           const lost = await held
           if (lost !== null) throw new Error(lost)
         }
-        if (postRefusalAfterEffect !== null) {
-          const reason = postRefusalAfterEffect
-          postRefusalAfterEffect = null
+        const reason = postRefusalsAfterEffect.shift()
+        if (reason !== undefined) {
           throw new Error(reason)
         }
       },
@@ -787,7 +786,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       postHold = new Promise<string | null>((resolve) => { release = resolve })
       return release
     },
-    githubRefusesPostAfterEffectOnce: (reason: string) => { postRefusalAfterEffect = reason },
+    githubRefusesPostAfterEffectOnce: (reason: string) => { postRefusalsAfterEffect.push(reason) },
     githubRefusesAckOnce: (reason: string) => { acknowledgeRefusal = reason },
     acknowledgedReports: () => [...acknowledgedReports],
     githubBreaksNestedCursorOnce: (how: "missing" | "stalled" | "cyclic") => { nestedCursorFault = how },
@@ -905,6 +904,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       files.set(statePath, JSON.stringify(state));
     },
     store: () => store,
+    troubles: (): string => [...store.read().memories].flatMap(([pr, memory]) => memory.trouble === null ? [] : [`#${pr} ${memory.trouble.kind}: ${memory.trouble.why}`]).join("\n"),
     warnings: () => warnings,
     explain: (pr: number) => store.explain(pr),
     remembered: async (pr: number): Promise<Memory> => {

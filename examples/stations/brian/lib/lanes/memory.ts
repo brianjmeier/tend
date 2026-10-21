@@ -67,6 +67,8 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   /** Each lane's worker failures at the stamp they happened at, until the subject settles. */
   failures: Partial<Record<L, Failure>>
   mutedAt: Stamp | "*" | null
+  /** The station's own failure on this subject, kept apart from every other subject's. */
+  trouble: Trouble<L> | null
   pending: L | null
   actionError: string | null
   pressed: boolean
@@ -76,10 +78,24 @@ export type Memory<D, L extends string = string, C extends string = string> = {
 }
 
 export type Failure = { at: Stamp; count: number; why: string; retryable: boolean }
+
+export type TroubleKind = "start" | "settle" | "ack" | "halt" | "effect" | "ledger"
+export type Trouble<L extends string = string> = { kind: TroubleKind; lane: L | null; since: number; attempts: number; retryable: boolean; why: string }
+export type TroubleSeen<L extends string = string> = Pick<Trouble<L>, "kind" | "lane" | "why" | "retryable">
+
+const isTroubleOf = <L extends string>(trouble: Trouble<L> | null, kind: TroubleKind, lane: L | null): trouble is Trouble<L> =>
+  trouble !== null && trouble.kind === kind && trouble.lane === lane
+
+export const troubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, seen: TroubleSeen<L>, now: number): Memory<D, L, C> => {
+  const standing = isTroubleOf(memory.trouble, seen.kind, seen.lane) ? memory.trouble : null
+  return { ...memory, trouble: { ...seen, why: seen.why.slice(0, 240), since: standing?.since ?? now, attempts: (standing?.attempts ?? 0) + 1 } }
+}
+export const untroubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, kind: TroubleKind, lane: L | null): Memory<D, L, C> =>
+  isTroubleOf(memory.trouble, kind, lane) ? { ...memory, trouble: null } : memory
 const NO_FAILURE = { failures: {} } as const
 
 export const emptyMemory = <D, L extends string = string, C extends string = string>(): Memory<D, L, C> =>
-  ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
+  ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, trouble: null, pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
 
 export type Remembered<D, L extends string = string, C extends string = string> = { memory: Memory<D, L, C>; readAt?: number }
 
@@ -286,7 +302,7 @@ const known = <D, L extends string, C extends string>(raw: Record<string, unknow
   if ((typeof raw.reserved !== "object" || raw.reserved === null || Array.isArray(raw.reserved) || !Object.values(raw.reserved).every((id) => typeof id === "string" && id.length > 0))) throw new Error("Invalid lane assignment reservations")
   if (typeof raw.uncertainEffects !== "object" || raw.uncertainEffects === null || Array.isArray(raw.uncertainEffects)) throw new Error("Invalid uncertain effect history")
   if (!Object.entries(memory.uncertainEffects).every(([id, value]) => id.length > 0 && uncertainIn(value))) throw new Error("Invalid uncertain effect history")
-  return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords) }
+  return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), trouble: troubleIn<L>(memory.trouble) }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -302,6 +318,13 @@ const instructionIn = (value: unknown): Said | null => {
   if (value.by === "agent" && typeof value.callsign === "string") return { text: value.text, by: "agent", callsign: value.callsign }
   if (value.by === "agent") return { text: value.text, by: "station" }
   throw new Error("Invalid lane instruction")
+}
+
+const TROUBLE_KINDS: readonly TroubleKind[] = ["start", "settle", "ack", "halt", "effect", "ledger"]
+const troubleIn = <L extends string>(value: unknown): Trouble<L> | null => {
+  if (value === null || value === undefined) return null
+  if (isRecord(value) && TROUBLE_KINDS.includes(value.kind as TroubleKind) && (value.lane === null || typeof value.lane === "string") && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string") return value as Trouble<L>
+  throw new Error("Invalid lane trouble")
 }
 
 const heardIn = (value: unknown): HeardWords | null => {

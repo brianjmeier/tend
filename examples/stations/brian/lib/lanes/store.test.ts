@@ -52,6 +52,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   const messages: { kind: "brief" | "words"; session: string; body: string }[] = []
   let beforeSend: ((body: string) => Promise<void>) | null = null
   let settleRefusal: Error | null = null
+  const refusalsBySubject = new Map<string, Error>()
   let afterSettleError: Error | null = null
   let followUps = 0
   const warnings: string[] = []
@@ -131,6 +132,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
         await gate.promise
       }
       if (settleRefusal !== null) throw settleRefusal
+      const refusedHere = refusalsBySubject.get(subject.id)
+      if (refusedHere !== undefined) throw refusedHere
       settlements += 1
       if (report.kind === "question") return { kind: "question", session: filed.session, question: { text: "Need a choice", options: [] }, draft: null }
       if (report.kind === "failed") return { kind: "failed", session: filed.session, stamp: subject.scope }
@@ -164,11 +167,15 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     rebriefWith: (next: NonNullable<typeof rebrief>) => { rebrief = next },
     failAfterSettle: (error: Error | null) => { afterSettleError = error },
     failSettlement: (error: Error | null) => { settleRefusal = error },
+    failSettlementOf: (id: string, error: Error | null) => { if (error === null) refusalsBySubject.delete(id); else refusalsBySubject.set(id, error) },
     starts: () => started,
     warnings: () => [...warnings],
     now: (value: number) => { now = value },
   }
 }
+
+const troublesOf = (store: { read: () => { memories: Map<unknown, Memory<null, Name>> } }): string =>
+  [...store.read().memories.values()].flatMap((memory) => memory.trouble === null ? [] : [`${memory.trouble.kind}: ${memory.trouble.why}`]).join("\n")
 
 const start = async (setup: ReturnType<typeof fixture>) => {
   const store = setup.create()
@@ -187,6 +194,44 @@ const noted = (scope: string, credit: "confirm" | "complete"): Effect<LaneIo<Rep
   run: async (_io, effectId) => `posted-${effectId}`,
   then: (memory, posted) => ({ ...memory, handledSources: { ...memory.handledSources, fix: posted } }),
   credit,
+})
+
+describe("one subject's failure stays with that subject", () => {
+  test("a settlement that throws is written on its own subject as trouble; the other subject's report settles in the same pass, and the pass that settles it clears the trouble", async () => {
+    const setup = fixture()
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A"] }, { id: "two", scope: "head-b", ids: ["B"] }])
+    const { store } = await start(setup)
+    const assignmentOf = (route: string) => store.read().engine.assignments.find((entry) => entry.route === route)!.id
+    setup.report({ kind: "done", assignmentId: assignmentOf("one:fix") }, "a-report", "worker")
+    setup.report({ kind: "done", assignmentId: assignmentOf("two:fix") }, "b-report", "worker-two")
+    setup.failSettlementOf("one", new SettlementNotApplied("the source refused the comment"))
+    await store.tick()
+    expect(store.memoryOf("one").trouble).toEqual({ kind: "settle", lane: "fix", since: 100, attempts: 1, retryable: true, why: "the source refused the comment" })
+    expect(store.memoryOf("two").trouble).toBeNull()
+    expect(setup.pendingReportIds()).toEqual(["a-report"])
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["B"])
+    setup.now(200)
+    await store.tick()
+    expect(store.memoryOf("one").trouble).toMatchObject({ kind: "settle", since: 100, attempts: 2 })
+    setup.failSettlementOf("one", null)
+    await store.tick()
+    expect(store.memoryOf("one").trouble).toBeNull()
+    expect(setup.pendingReportIds()).toEqual([])
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["B", "A"])
+  })
+
+  test("trouble outlives a restart, and a file that carries a malformed trouble is refused", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "a-report")
+    setup.failSettlementOf("one", new Error("refused"))
+    await store.tick()
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.memoryOf("one").trouble).toMatchObject({ kind: "settle", why: "refused" })
+    setup.seedFile(setup.file()!.replace('"kind": "settle"', '"kind": "nonsense"'))
+    await expect(setup.create().load()).rejects.toThrow("Invalid lane trouble")
+  })
 })
 
 describe("lane runtime commits and assignments", () => {
@@ -333,7 +378,8 @@ describe("lane runtime commits and assignments", () => {
     await entered
     setup.fail()
     gate.resolve()
-    await expect(first).rejects.toThrow("disk refused")
+    await first
+    expect(troublesOf(store)).toContain("disk refused")
     expect(setup.effects()).toBe(1)
     setup.setFacts([{ id: "one", scope: "head-a", ids: ["A"] }, { id: "two", scope: "head-b", ids: ["B"] }])
     await store.refresh()
@@ -365,7 +411,7 @@ describe("lane runtime commits and assignments", () => {
     setup.setFacts([{ id: "one", scope: "head-a", ids: ["A"] }, { id: "two", scope: "head-b", ids: ["B"] }])
     const { store } = await start(setup)
     setup.io.reports.peek = async () => { throw new Error("mailbox unreadable") }
-    await expect(store.tick()).rejects.toThrow("mailbox unreadable")
+    await store.tick(); expect(troublesOf(store)).toContain("mailbox unreadable")
     expect(store.memoryOf("one").uncertainEffects).toEqual({})
     expect(store.memoryOf("two").uncertainEffects).toEqual({})
   })
@@ -375,7 +421,7 @@ describe("lane runtime commits and assignments", () => {
     const { store, assignment } = await start(setup)
     setup.report({ kind: "done", assignmentId: assignment.id }, "read-refused")
     setup.failSettlement(new SettlementNotApplied("The current head could not be read"))
-    await expect(store.tick()).rejects.toThrow("current head")
+    await store.tick(); expect(troublesOf(store)).toContain("current head")
     expect(store.memoryOf("one").uncertainEffects).toEqual({})
     setup.failSettlement(null)
     await store.tick()
@@ -392,7 +438,7 @@ describe("lane runtime commits and assignments", () => {
     await entered
     setup.fail()
     gate.resolve()
-    await expect(reporting).rejects.toThrow("disk refused")
+    await reporting; expect(troublesOf(store)).toContain("disk refused")
     expect(setup.effects()).toBe(1)
     const restarted = setup.create()
     await restarted.load()
@@ -436,7 +482,7 @@ describe("lane runtime commits and assignments", () => {
     const { store, assignment } = await start(setup)
     setup.report({ kind: "done", assignmentId: assignment.id }, "follow-on")
     setup.failAfterSettle(new Error("follow-on refused"))
-    await expect(store.tick()).rejects.toThrow("follow-on refused")
+    await store.tick(); expect(troublesOf(store)).toContain("follow-on refused")
     expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
     expect(store.memoryOf("one").uncertainEffects["follow-on"]).toMatchObject({ assignmentId: assignment.id })
     setup.failAfterSettle(null)
@@ -454,7 +500,7 @@ describe("lane runtime commits and assignments", () => {
     await entered
     setup.fail()
     gate.resolve()
-    await expect(reporting).rejects.toThrow("disk refused")
+    await reporting; expect(troublesOf(store)).toContain("disk refused")
     await store.reconcileReport("one", "fix", "retry", { kind: "retry" })
     await store.tick()
     expect(setup.effects()).toBe(2)
@@ -474,7 +520,7 @@ describe("lane runtime commits and assignments", () => {
       if (refuse) { refuse = false; throw new Error("ack refused") }
       await acknowledge(id)
     }
-    await expect(store.tick()).rejects.toThrow("ack refused")
+    await store.tick(); expect(troublesOf(store)).toContain("ack refused")
     expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
     expect(store.memoryOf("one").uncertainEffects.first).toMatchObject({ status: "acknowledging" })
     expect(store.memoryOf("one").actionError).toBeNull()
@@ -503,7 +549,7 @@ describe("lane runtime commits and assignments", () => {
     await entered
     setup.fail()
     gate.resolve()
-    await expect(reporting).rejects.toThrow("disk refused")
+    await reporting; expect(troublesOf(store)).toContain("disk refused")
     const restarted = setup.create()
     await restarted.load()
     await restarted.refresh()
@@ -523,7 +569,7 @@ describe("lane runtime commits and assignments", () => {
     setup.report({ kind: "done", assignmentId: assignment.id }, "reconcile-ack")
     const acknowledge = setup.io.reports.ack!
     setup.io.reports.ack = async () => { throw new Error("ack refused") }
-    await expect(store.tick()).rejects.toThrow("ack refused")
+    await store.tick(); expect(troublesOf(store)).toContain("ack refused")
     setup.io.reports.ack = acknowledge
 
     await store.reconcileReport("one", "fix", "reconcile-ack", { kind: "retry" })
@@ -542,7 +588,7 @@ describe("lane runtime commits and assignments", () => {
       await acknowledge(id)
       setup.fail()
     }
-    await expect(store.tick()).rejects.toThrow("disk refused")
+    await store.tick(); expect(troublesOf(store)).toContain("disk refused")
     expect(setup.pendingReportIds()).toEqual([])
     expect(setup.effects()).toBe(1)
     expect(setup.followUps()).toBe(1)
@@ -563,7 +609,7 @@ describe("lane runtime commits and assignments", () => {
     setup.report({ kind: "done", assignmentId: assignment.id }, "stopped")
     const acknowledge = setup.io.reports.ack!
     setup.io.reports.ack = async () => { throw new Error("ack refused") }
-    await expect(store.tick()).rejects.toThrow("ack refused")
+    await store.tick(); expect(troublesOf(store)).toContain("ack refused")
     setup.io.reports.ack = acknowledge
     setup.setRoster([])
 
@@ -583,7 +629,7 @@ describe("lane runtime commits and assignments", () => {
     const { store, assignment } = await start(setup)
     setup.report({ kind: "done", assignmentId: assignment.id }, "retired")
     setup.failAfterSettle(new Error("follow-up refused"))
-    await expect(store.tick()).rejects.toThrow("follow-up refused")
+    await store.tick(); expect(troublesOf(store)).toContain("follow-up refused")
     expect(store.memoryOf("one").uncertainEffects.retired).toMatchObject({ status: "uncertain", sessionId: "worker" })
     expect(setup.effects()).toBe(1)
     expect(setup.followUps()).toBe(1)
