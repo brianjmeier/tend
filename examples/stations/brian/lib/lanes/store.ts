@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, isWaitingOut, unstarted, untroubled, without, type TroubleKind, type TroubleSeen, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, isWaitingOut, unstarted, untroubled, without, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -56,6 +56,9 @@ export type Effect<Io, M, T> = {
   credit: "confirm" | "complete"
 }
 export type Settled<T> = { kind: "verified"; result: T } | { kind: "absent"; why: string }
+/** What a station's check of an uncertain effect found: it reached its source, it did not, or the check cannot tell. */
+export type Verified = "landed" | "absent" | "unknown"
+export type Uncertain<L extends string> = { id: string; effect: UncertainClaim<L> }
 
 export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>, C extends string = string> = {
   io: Io | ((acting: Acting<K>) => Io)
@@ -70,6 +73,10 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
   handoff?: Handoff<S, L>
   onGiveUp?: (subject: S, lane: L, outcome: Outcome<D, L, C>, io: Io) => Promise<void>
   afterSettle?: (key: K, lane: L, outcome: Outcome<D, L, C>) => Promise<void>
+  /** Checks an uncertain effect against its source. It may settle the claim itself;
+   *  otherwise the store finishes a `landed` one, frees an `absent` one to run
+   *  again, and keeps an `unknown` one on its subject's trouble ladder. */
+  verify?: (subject: S, uncertain: Uncertain<L>, io: Io) => Promise<Verified>
   keepsConversations?: boolean
 }
 
@@ -912,6 +919,47 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (waiting.length > 0) await commit((current) => ({ next: waiting.reduce((next, key) => withSubjectMemory(next, key, aged(memoryIn(next, key))), current), result: undefined }))
   }
 
+  const isUnsettled = (key: K, id: string): boolean => {
+    const claim = memoryOf(key).uncertainEffects[id]
+    return claim !== undefined && isUnresolvedEffect(claim)
+  }
+  const uncertainOf = (memory: Memory<D, L, C>): Uncertain<L>[] =>
+    Object.entries(memory.uncertainEffects).filter(([, effect]) => effect.status === "uncertain").map(([id, effect]) => ({ id, effect }))
+  const verifyEffect = async (subject: S, uncertain: Uncertain<L>): Promise<void> => {
+    const key = source.keyOf(subject)
+    const { id, effect: claim } = uncertain
+    const verdict = spec.verify === undefined ? "unknown" : await spec.verify(subject, uncertain, io)
+    if (!isUnsettled(key, id)) return
+    if (verdict === "unknown") {
+      const cause = memoryOf(key).trouble
+      const began = cause === null || cause.kind === "effect" ? "" : ` after ${cause.why}`
+      throw new Error(`Tend cannot tell whether ${source.label(key)}'s ${claim.lane} ${claim.kind === "report" ? "report" : "write"} reached its source${began}; it checks again.`)
+    }
+    if (claim.kind === "manual") {
+      if (verdict === "landed") throw new Error(`${source.label(key)}'s ${claim.lane} write reached its source, but its check left it unsettled.`)
+      await retract(key, claim.lane, manualEffectId(id))
+    } else if (verdict === "absent") await reconcileReport(key, claim.lane, id, { kind: "retry-if-uncertain" })
+    else {
+      await update(key, (memory) => {
+        const standing = memory.uncertainEffects[id]
+        return standing?.kind === "report" ? { ...memory, uncertainEffects: { ...memory.uncertainEffects, [id]: { ...standing, status: "acknowledging" } } } : memory
+      })
+      await acknowledgeReport(key, claim.lane, claim.sessionId, id, true)
+    }
+    await update(key, (memory) => (memory.actionError === UNCERTAIN_WORD && unresolvedEffect(memory) === null ? { ...memory, actionError: null } : memory))
+  }
+  /** Every uncertain effect is checked on its subject's ladder, so none waits for a person. */
+  const verifyEffects = async () => {
+    for (const subject of state.subjects) {
+      const key = source.keyOf(subject)
+      const uncertain = uncertainOf(memoryOf(key))
+      const standing = memoryOf(key).trouble
+      if (uncertain.length === 0 && standing?.kind === "effect") await clearTrouble(key, "effect", standing.lane)
+      if (inFlight.has(key)) continue
+      for (const each of uncertain) await guarded(key, "effect", each.effect.lane, () => verifyEffect(subject, each))
+    }
+  }
+
   const pass = async () => {
     await ageTroubles()
     if (isRefreshDue()) await refreshUnlessResting()
@@ -924,6 +972,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     await applyHolds()
     for (const lane of lanes) await tickLane(lane)
     await releaseOrphans()
+    await verifyEffects()
   }
 
   let ticking: Promise<void> | null = null

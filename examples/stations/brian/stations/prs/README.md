@@ -441,7 +441,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   longer lists at all as the same failure: archived from outside is a quit
   nobody heard — reap stalled sessions (20
   minutes silent or 2 hours old), then run every lane in order within
-  capacity.
+  capacity. One PR's failure in any of these steps is that PR's trouble
+  (`lib/lanes`): the pass goes on to the others, and the step runs again on
+  the trouble's ladder. A review or a Post cut off on its way to GitHub is
+  checked by the store's `verify` hook against a fresh GitHub read: it
+  settles when GitHub shows it, is freed to post again when GitHub shows it
+  absent, and stays the PR's trouble ("Tend could not check whether this post
+  reached GitHub: …") while the read fails or does not match.
 - **mailbox.ts** — the workers' reports on disk (`prs.reports.json` beside
   the state) until the tick settles and acknowledges a self-review, so a
   refused current-head check can be retried after a reload. Public reviews

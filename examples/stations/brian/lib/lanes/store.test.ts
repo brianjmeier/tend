@@ -4,7 +4,7 @@ import type { Accounting } from "./bridge"
 import type { Lane, LaneIo } from "./lane"
 import { emptyMemory, hasGivenUp, type Memory, type Outcome, type Session } from "./memory"
 import { rule } from "../rules-engine/rules"
-import { makeLaneStore, SettlementNotApplied, type Effect } from "./store"
+import { makeLaneStore, SettlementNotApplied, type Effect, type Verified } from "./store"
 
 type Name = "fix" | "cleanup"
 type Report = { kind: "done" | "ready" | "drafted" | "unclear" | "question" | "failed"; assignmentId?: string; phase?: "initial" | "continuation" | "either"; scope?: string }
@@ -54,6 +54,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   let settleRefusal: Error | null = null
   const refusalsBySubject = new Map<string, Error>()
   let afterSettleError: Error | null = null
+  let verdict: Verified = "unknown"
+  let checks = 0
   let followUps = 0
   const warnings: string[] = []
   let started = 0
@@ -149,6 +151,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     pace: { afterAct },
     keepsConversations,
     afterSettle: async () => { followUps += 1; if (afterSettleError !== null) throw afterSettleError },
+    verify: async () => { checks += 1; return verdict },
   })
   return {
     create, io, source, lane,
@@ -173,6 +176,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     failSettlementOf: (id: string, error: Error | null) => { if (error === null) refusalsBySubject.delete(id); else refusalsBySubject.set(id, error) },
     starts: () => started,
     refuseStarts: (why: string | null) => { startRefusal = why },
+    verifyAs: (next: Verified) => { verdict = next },
+    checks: () => checks,
     refusedStarts: () => refusedStarts,
     warnings: () => [...warnings],
     now: (value: number) => { now = value },
@@ -246,6 +251,56 @@ describe("one subject's failure stays with that subject", () => {
     for (let pass = 9; pass <= 16; pass += 1) await store.tick()
     expect(store.memoryOf("one").trouble).toBeNull()
     expect(setup.starts()).toBe(1)
+  })
+
+  test("an uncertain report the station's check finds landed is acknowledged without settling again or replaying its follow-up", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "follow-on")
+    setup.failAfterSettle(new Error("follow-on refused"))
+    await store.tick()
+    expect(store.memoryOf("one").trouble).toMatchObject({ kind: "effect", lane: "fix" })
+    expect(store.memoryOf("one").trouble?.why).toContain("after follow-on refused")
+    setup.failAfterSettle(null)
+    setup.verifyAs("landed")
+    await store.tick()
+    expect(setup.pendingReportIds()).toEqual([])
+    expect(store.memoryOf("one").uncertainEffects).toEqual({})
+    expect(store.memoryOf("one").actionError).toBeNull()
+    expect(store.memoryOf("one").trouble).toBeNull()
+    expect([setup.effects(), setup.followUps()]).toEqual([1, 1])
+  })
+
+  test("an uncertain report the check finds absent is freed: the next pass reads it again and its settled assignment acknowledges it", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "follow-on")
+    setup.failAfterSettle(new Error("follow-on refused"))
+    await store.tick()
+    setup.failAfterSettle(null)
+    setup.verifyAs("absent")
+    await store.tick()
+    expect(store.memoryOf("one").uncertainEffects).toEqual({})
+    await store.tick()
+    expect(setup.pendingReportIds()).toEqual([])
+    expect(setup.effects()).toBe(1)
+    expect(store.memoryOf("one").trouble).toBeNull()
+  })
+
+  test("an uncertain effect the check cannot tell about is checked again on the ladder, never left for a person", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "follow-on")
+    setup.failAfterSettle(new Error("follow-on refused"))
+    await store.tick()
+    const checked: number[] = []
+    for (let pass = 1; pass <= 8; pass += 1) {
+      const before = setup.checks()
+      await store.tick()
+      if (setup.checks() > before) checked.push(pass)
+    }
+    expect(checked).toEqual([1, 3, 7])
+    expect(store.memoryOf("one").trouble).toMatchObject({ kind: "effect", attempts: 4 })
   })
 
   test("trouble outlives a restart, and a file that carries a malformed trouble is refused", async () => {

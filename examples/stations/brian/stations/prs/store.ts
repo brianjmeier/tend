@@ -9,7 +9,7 @@ import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRe
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
-import { makeLaneStore, NotOwed, Resting, SEEDED_WORD, UNCERTAIN_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
+import { makeLaneStore, NotOwed, Resting, SEEDED_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
@@ -499,6 +499,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     stackWatches = nextWatches
     return facts
   }
+  let freshRead: Promise<GitHubFacts[]> | null = null
   const readAllPages = async (): Promise<GitHubFacts[]> => {
     for (let attempt = 1; ; attempt += 1) {
       try {
@@ -618,6 +619,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       },
     },
     settle: (pr, report, filed, io) => settleGuided(pr, report, filed, io),
+    verify: (pr, uncertain) => verifyUncertain(pr, uncertain),
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
       if (category === "budget" || category === "authentication") {
@@ -735,9 +737,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await settleRevisions()
     await readyAnswered()
     await syncFilings()
+    freshRead = null
     try { await core.tick() }
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
-    await verifyInterrupted()
   }
   const explain = (n: number) => {
     const pr = core.subjectOf(n)
@@ -886,38 +888,18 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     core.quicken()
   }
 
-  const CHECK_FAILED = "Tend could not check whether this post reached GitHub: "
-  const isCheckNote = (note: string | null | undefined): boolean => note !== null && note !== undefined && note.startsWith(CHECK_FAILED)
-  const noteCheckFailed = async (n: number, why: string): Promise<void> => {
-    const current = core.memoryOf(n).actionError ?? null
-    const note = `${CHECK_FAILED}${why}`
-    if (current !== note && (current === null || current === UNCERTAIN_WORD || isCheckNote(current))) await core.update(n, (memory) => ({ ...memory, actionError: note }))
-  }
-  const clearStaleChecks = async (): Promise<void> => {
-    for (const [n, memory] of core.read().memories) {
-      if (isCheckNote(memory.actionError) && uncertainReview(n) === null) await core.update(n, (current) => (isCheckNote(current.actionError) ? { ...current, actionError: null } : current))
-    }
-  }
-
-  const verifyInterrupted = async () => {
-    const owed = [...core.read().memories.keys()].filter((n) => verifiable(n) !== null)
-    if (owed.length > 0 && core.restingUntil() === null) {
-      const facts = await readAllPages().catch((error: unknown) => {
-        console.warn(`[prs] could not read GitHub to check interrupted posts on ${owed.map((n) => `#${n}`).join(", ")}: ${messageOf(error)}`)
-        return null
-      })
-      for (const n of facts === null ? [] : owed) {
-        const source = facts?.find((entry) => entry.number === n)
-        if (source === undefined) console.warn(`[prs] #${n} is missing from the GitHub read, so its interrupted post waits.`)
-        else {
-          try { await verify(n, source) }
-          catch (error) {
-            if (uncertainReview(n) !== null) await noteCheckFailed(n, messageOf(error))
-          }
-        }
-      }
-    }
-    await clearStaleChecks()
+  /** A Post or a review report cut off on its way to GitHub is checked against a fresh read: it settles when GitHub shows it, is freed when GitHub shows it absent, and stays this PR's trouble while the read fails. */
+  const verifyUncertain = async (pr: PullRequest, uncertain: Uncertain<LaneName>): Promise<Verified> => {
+    const n = pr.gh.number
+    if (uncertainReview(n)?.key !== uncertain.id || core.restingUntil() !== null) return "unknown"
+    freshRead ??= readAllPages()
+    const facts = await freshRead.catch((error: unknown) => { if (error instanceof Resting) return null; throw new Error(`Tend could not read GitHub to check the interrupted post: ${messageOf(error)}`) })
+    if (facts === null) return "unknown"
+    const source = facts.find((entry) => entry.number === n)
+    if (source === undefined) throw new Error(`#${n} is missing from the GitHub read, so its interrupted post waits.`)
+    try { await verify(n, source) }
+    catch (error) { throw new Error(`Tend could not check whether this post reached GitHub: ${messageOf(error)}`) }
+    return "unknown"
   }
 
   const answered = (n: number) => core.write(n, { ...core.memoryOf(n), question: null })

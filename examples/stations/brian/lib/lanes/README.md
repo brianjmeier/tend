@@ -151,7 +151,19 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   keeps it. A failed step waits out a ladder counted in passes (`wait`: it
   runs again 1, 2, 4, 8… passes later, capped at `TROUBLE_ATTEMPTS`), and a
   start the lane's work refused counts on the same ladder, so a refused start
-  is not tried — nor its claim comment posted — on every pass. Only the source asking to rest ends a pass early, and a failed
+  is not tried — nor its claim comment posted — on every pass.
+
+  **Effects verify themselves.** At the end of every pass each uncertain
+  effect (a report whose settlement or follow-up was cut off, a manual write
+  whose answer was lost) is checked on its subject's ladder through the
+  station's `verify(subject, {id, effect}, io)` → `landed · absent ·
+  unknown`. The hook may settle the claim itself; otherwise the store
+  acknowledges a `landed` report, frees an `absent` report to be read again
+  (its settled assignment then acknowledges it) or retracts an `absent`
+  write so its lane may run again, and keeps an `unknown` one as `effect`
+  trouble — naming the failure that began it — to check again later. With no
+  hook every check is `unknown`: the store never guesses that a write reached
+  its source. Only the source asking to rest ends a pass early, and a failed
   read of the source still fails the tick, since no subject owns it.
   The store's `io` is the station's with its source's writes wrapped: every
   one stamps the act on its subject. A `Source` says how to read, build,
