@@ -1216,11 +1216,14 @@ export const anchorDrawing = async (shape: BoardShape, board: BoardRecord, frame
   return found === undefined ? shape : { ...shape, anchor: found.anchor, placement: found.placement }
 }
 
-export const pageHeightMeasurements = (board: BoardRecord, heights: ReadonlyMap<string, number>, sent: ReadonlyMap<string, number>): BoardPageMeasure[] => board.shapes.flatMap((shape): BoardPageMeasure[] => {
+export type SentPageHeight = { readonly html: string; readonly h: number }
+
+export const pageHeightMeasurements = (board: BoardRecord, heights: ReadonlyMap<string, number>, sent: ReadonlyMap<string, SentPageHeight>): (BoardPageMeasure & SentPageHeight)[] => board.shapes.flatMap((shape): (BoardPageMeasure & SentPageHeight)[] => {
   const measured = heights.get(shape.id)
   if (shape.kind !== "html" || measured === undefined || measured <= 0) return []
   const h = Math.ceil(measured)
-  return h === shape.h || h === sent.get(shape.id) ? [] : [{ id: shape.id, part: "height", h }]
+  const already = sent.get(shape.id)
+  return h === shape.h || (already?.h === h && already.html === shape.html) ? [] : [{ id: shape.id, part: "height", h, html: shape.html }]
 })
 
 export const anchorMeasurements = (board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): BoardAnchorMeasure[] => board.shapes.flatMap(shape => boardAnchorParts(shape).flatMap(({ part, value }) => {
@@ -2079,16 +2082,16 @@ export function BoardCanvas({
   editWorld.current = { board: fitted, boardId: activeId, selector }
   const board = useMemo(() => fitted === undefined ? undefined : anchoredBoard(fitted, htmlFrames.current), [fitted, htmlTick])
   const measuring = useRef(false)
-  const sentHeights = useRef<{ board: string | undefined; heights: Map<string, number> }>({ board: undefined, heights: new Map() })
+  const sentHeights = useRef<{ board: string | undefined; heights: Map<string, SentPageHeight> }>({ board: undefined, heights: new Map() })
   useEffect(() => {
     if (fitted === undefined || painting === undefined || activeId === undefined || measuring.current) return
     if (sentHeights.current.board !== activeId) sentHeights.current = { board: activeId, heights: new Map() }
     const sent = sentHeights.current.heights
-    const heights = pageHeightMeasurements(painting, pageHeights, sent)
-    const measures = [...heights, ...anchorMeasurements(fitted, htmlFrames.current)].slice(0, 200)
+    const heights = pageHeightMeasurements(painting, pageHeights, sent).slice(0, 200)
+    const measures = [...heights.map(({ id, part, h }) => ({ id, part, h })), ...anchorMeasurements(fitted, htmlFrames.current)].slice(0, 200)
     if (measures.length === 0) return
     measuring.current = true
-    for (const { id, h } of heights) sent.set(id, h)
+    for (const { id, h, html } of heights) sent.set(id, { h, html })
     void client.patchBoard({ ...selector, board: activeId, expectedRevision: fitted.revision, ops: measures.map(measure => ({ op: "measure", ...measure })) }).then(
       () => { measuring.current = false; setHtmlTick(tick => tick + 1) },
       error => {

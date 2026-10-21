@@ -779,6 +779,30 @@ describe("a page's drawn height", () => {
     await waitFor(() => expect(heightMeasures(it)).toHaveLength(2))
     expect(heightMeasures(it).map((op) => op.op === "measure" && op.part === "height" && op.h)).toEqual([641, 1200])
   })
+
+  test("is stored again when the agent rewrites the page with its first-frame h, though it draws as tall as before; another viewer's height for the same page is not fought over", async () => {
+    const it = world()
+    const pages = bridgedPages(headingAbove(30))
+    const first = drawing([])
+    const opened = open(it, first, { pageFrames: pages.frames })
+    await waitFor(() => expect(pages.pages).toHaveLength(1))
+    act(() => pages.latest().report(641))
+    await waitFor(() => expect(heightMeasures(it)).toHaveLength(1))
+    const showing = (board: BoardRecord) => {
+      const session = planner(board)
+      opened.view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={() => session} pageFrames={pages.frames} />)
+    }
+    const withPage = (revision: number, fields: { h: number; html?: string }): BoardRecord =>
+      ({ ...first, revision, shapes: first.shapes.map((shape) => (shape.kind === "html" ? { ...shape, ...fields } : shape)) })
+    showing(withPage(4, { h: 652 }))
+    await act(async () => pages.latest().report(641))
+    expect(heightMeasures(it)).toHaveLength(1)
+    showing(withPage(5, { h: 400, html: "<h1 id='t'>Title</h1><p>Body, reworded</p>" }))
+    await waitFor(() => expect(pages.pages.length).toBeGreaterThan(1))
+    act(() => pages.latest().report(641))
+    await waitFor(() => expect(heightMeasures(it)).toHaveLength(2))
+    expect(it.calls.patches.at(-1)).toMatchObject({ expectedRevision: 5, ops: [{ op: "measure", id: "page", part: "height", h: 641 }] })
+  })
 })
 
 describe("on a sheet too narrow for the band", () => {
