@@ -298,7 +298,10 @@ const TROUBLE_WORDS: Readonly<Record<TroubleKind, string>> = {
   effect: "the station cannot tell whether what it posted reached GitHub",
   ledger: "the station could not record what landed",
   worker: "its worker gave up",
+  station: "a step the station runs itself kept failing",
 }
+
+const stationAsks = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [], by: "station" }, draft: null })
 
 /** The task the PRs lead gets when a PR's trouble is stuck. */
 export const stuckMailOf = (pr: PullRequest, trouble: Trouble<LaneName>): string => {
@@ -565,7 +568,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         if (filed.lane === "review") return { kind: "drafted", session, stamp: draft.head, draft, kept: null, landing: { land: false, why: draft.why, verdict: draft.verdict, heldFor: draft.heldFor } }
         return { kind: "failed", session, stamp: pr.gh.head, why: `The worker's report ${refusal}.` }
       }
-      return { kind: "question", session, question: { text: `The worker's report ${refusal}. Ask for a report matching this assignment.`, options: [], by: "station" }, draft: null }
+      return stationAsks(session, `The worker's report ${refusal}. Ask for a report matching this assignment.`)
     }
     const approval = pushApprovals.get(pr.gh.number)
     const approvalMatches = approval !== undefined && approval.sessionId === filed.session.id && filed.execution.kind === "assignment" && filed.execution.assignment.id === approval.assignmentId
@@ -573,15 +576,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       const held = pr.memory.landing
       const isHeldFixApproved = approval?.via === "held-fix" && approval.heldHead === held?.stamp && held.by === "fix" && held.land === false
       if (filed.lane !== "fix" || !approvalMatches || approval.baseRef !== pr.gh.baseRef || (approval.via === "held-fix" && !isHeldFixApproved))
-        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [], by: "station" }, draft: null }
+        return stationAsks(filed.session, "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.")
       let current: Awaited<ReturnType<typeof io.github.head>>
       try { current = await io.github.head(pr.gh.number) }
       catch {
-        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.", options: [], by: "station" }, draft: null }
+        return stationAsks(filed.session, "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.")
       }
       if (current.head !== report.head || current.baseRef !== approval.baseRef) {
         await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
-        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.", options: [], by: "station" }, draft: null }
+        return stationAsks(filed.session, "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.")
       }
       await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
     } else if (pr.gh.isAdr && filed.lane === "fix" && approvalMatches) {
@@ -740,18 +743,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       await outer.revisions.forget(request.id)
     }
   }
-  const NOT_READIED = "The self-review's findings were answered, but marking it ready failed; it is tried again each tick:"
-  /** An answer to the findings settles the self-review: the draft goes ready, tried on every tick until it does. */
+  /** An answer to the findings settles the self-review: the draft goes ready, retried on the PR's trouble ladder until it does. */
   const readyAnswered = async (): Promise<void> => {
     for (const pr of openPrs().filter((each) => openSelfReviewOf(each)?.workerReply !== undefined)) {
-      const n = pr.gh.number
-      try {
+      await core.step(pr.gh.number, "self-review", async () => {
         await readied(pr, io)
-        await core.update(n, (memory) => ({ ...memory, kept: null, actionError: memory.actionError?.startsWith(NOT_READIED) === true ? null : memory.actionError }))
-      } catch (error) {
-        await core.update(n, (memory) => ({ ...memory, actionError: `${NOT_READIED} ${messageOf(error)}` }))
-      }
-      core.quicken()
+        await core.update(pr.gh.number, (memory) => ({ ...memory, kept: null }))
+        core.quicken()
+      })
     }
   }
   const tick = async () => {

@@ -159,7 +159,9 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   ladder counted in passes (`wait`: it runs again 1, 2, 4, 8… passes later,
   capped at `TROUBLE_ATTEMPTS`), and a start the lane's work refused counts
   on the same ladder, so a refused start is not tried — nor its claim comment
-  posted — on every pass.
+  posted — on every pass. A step the station runs itself outside a lane's
+  work goes through the store's `step(subject, lane, work)` and fails as
+  `station` trouble on the same ladder.
 
   **Nothing is left stuck.** A lane whose worker failed until it gave up is
   `worker` trouble at that stamp (each later failure there renews it, and it

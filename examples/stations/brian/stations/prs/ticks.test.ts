@@ -2256,16 +2256,16 @@ describe("self review runs to completion on its own", () => {
 		expect((await tend.remembered(9)).kept).toBeNull();
 	});
 
-	test("an answered self-review whose ready mark fails says so on the row and is marked ready on a later tick", async () => {
+	test("an answered self-review whose ready mark fails is the PR's trouble and is marked ready on a later tick, which clears it", async () => {
 		const tend = await handedBack();
 		tend.workersAnswer("Added the guard.");
 		tend.githubRefusesHeadOnce("GitHub is briefly down");
 		await tend.tick();
 		expect(draftsFlipped(tend)).toEqual([]);
-		expect(row(tend, 9).refusal).toContain("marking it ready failed; it is tried again each tick: GitHub is briefly down");
+		expect(tend.troubles()).toContain("#9 station: GitHub is briefly down");
 		await tend.tick();
 		expect(draftsFlipped(tend)).toEqual([READY]);
-		expect(row(tend, 9).refusal).toBeNull();
+		expect(tend.troubles()).toBe("");
 	});
 
 	test("a done-only answer from the PR's own babysitter, moved to Workers for the findings, settles them too", async () => {

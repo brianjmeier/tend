@@ -5,7 +5,7 @@ import { sessionsOf, type Memory } from "./memory";
 import { attentionOf } from "./page";
 import type { Row } from "./view";
 
-export { LEAD_NAME, LEAD_REF, STATION_TROUBLE_TAG } from "./lead-ref";
+export { LEAD_NAME, LEAD_REF } from "./lead-ref";
 import { LEAD_NAME, LEAD_REF, STATION_TROUBLE_TAG } from "./lead-ref";
 
 export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";

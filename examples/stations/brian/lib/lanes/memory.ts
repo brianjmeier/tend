@@ -81,8 +81,10 @@ export type Memory<D, L extends string = string, C extends string = string> = {
 
 export type Failure = { at: Stamp; count: number; why: string; retryable: boolean }
 
-/** `worker`: the lane's own worker failed until it gave up at this stamp. */
-export type TroubleKind = "start" | "settle" | "ack" | "halt" | "effect" | "ledger" | "worker"
+/** `worker`: the lane's own worker failed until it gave up at this stamp.
+ *  `station`: a step the station runs itself through the store's `step`. */
+export const TROUBLE_KINDS = ["start", "settle", "ack", "halt", "effect", "ledger", "worker", "station"] as const
+export type TroubleKind = typeof TROUBLE_KINDS[number]
 /** `wait` is how many passes go by before the failed step runs again: 1, 2, 4, 8… after each failure.
  *  `at`: the subject's stamp when it last failed; trouble retrying cannot fix ends when the stamp moves.
  *  `routed`: the station handed it on once it was stuck (`isStuck`). */
@@ -90,7 +92,7 @@ export type Trouble<L extends string = string> = { kind: TroubleKind; lane: L | 
 export const TROUBLE_ATTEMPTS = 5
 export type TroubleSeen<L extends string = string> = Pick<Trouble<L>, "kind" | "lane" | "why" | "retryable">
 
-const isTroubleOf = <L extends string>(trouble: Trouble<L> | null, kind: TroubleKind, lane: L | null): trouble is Trouble<L> =>
+export const isTroubleOf = <L extends string>(trouble: Trouble<L> | null, kind: TroubleKind, lane: L | null): trouble is Trouble<L> =>
   trouble !== null && trouble.kind === kind && trouble.lane === lane
 
 export const troubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, seen: TroubleSeen<L>, at: Stamp, now: number): Memory<D, L, C> => {
@@ -344,10 +346,9 @@ const instructionIn = (value: unknown): Said | null => {
   throw new Error("Invalid lane instruction")
 }
 
-const TROUBLE_KINDS: readonly TroubleKind[] = ["start", "settle", "ack", "halt", "effect", "ledger", "worker"]
 const troubleIn = <L extends string>(value: unknown): Trouble<L> | null => {
   if (value === null || value === undefined) return null
-  if (isRecord(value) && TROUBLE_KINDS.includes(value.kind as TroubleKind) && (value.lane === null || typeof value.lane === "string") && typeof value.at === "string" && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string" && typeof value.wait === "number" && typeof value.routed === "boolean") return value as Trouble<L>
+  if (isRecord(value) && (TROUBLE_KINDS as readonly unknown[]).includes(value.kind) && (value.lane === null || typeof value.lane === "string") && typeof value.at === "string" && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string" && typeof value.wait === "number" && typeof value.routed === "boolean") return value as Trouble<L>
   throw new Error("Invalid lane trouble")
 }
 

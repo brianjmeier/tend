@@ -3,6 +3,7 @@ import { Cause, Effect, Either, Exit } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { foreignCallback, foreignPromise } from "../runtime/foreign-work"
 import type { Timers } from "../runtime/timers"
+import { withDeadline } from "../runtime/deadline"
 import { reporterOf, type Report } from "../runtime/report"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { narrateCondition } from "./condition-narration"
@@ -28,7 +29,7 @@ export const clampDetail = (
 const failureDetail = (error: unknown): string =>
   clampDetail(error instanceof Error ? error.message : String(error))
 
-export const LOOP_PASS_DEADLINE_FLOOR_MS = 10 * 60_000
+const LOOP_PASS_DEADLINE_FLOOR_MS = 10 * 60_000
 
 export const loopPassDeadlineMs = (everyMs: number): number =>
   Math.max(LOOP_PASS_DEADLINE_FLOOR_MS, 10 * everyMs)
@@ -38,28 +39,6 @@ const minutesOf = (ms: number): string => {
   return minutes === 1 ? "1 minute" : `${minutes} minutes`
 }
 
-type PassWatch = { readonly overran: Promise<void>; readonly released: Promise<void>; clear(): void }
-
-const watchPass = (timers: Timers, deadlineMs: number): PassWatch => {
-  const overran = Promise.withResolvers<void>()
-  const released = Promise.withResolvers<void>()
-  let release: unknown
-  const overrun = timers.setTimeout(() => {
-    overran.resolve()
-    release = timers.setTimeout(() => released.resolve(), deadlineMs)
-  }, deadlineMs)
-  return {
-    overran: overran.promise,
-    released: released.promise,
-    clear: () => {
-      timers.clearTimeout(overrun)
-      if (release !== undefined) timers.clearTimeout(release)
-    },
-  }
-}
-
-const ended = (work: Promise<void>, bound: Promise<void>): Promise<boolean> =>
-  Promise.race([work.then(() => true), bound.then(() => false)])
 
 export type LoopHost = {
   start(): void
@@ -132,14 +111,14 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
     const pass = new AbortController()
     const forward = () => pass.abort(signal.reason)
     signal.addEventListener("abort", forward, { once: true })
-    const watch = watchPass(timers, deadlineMs)
     try {
       const work = (async () => options.run(options.handle, { ...options.stationProps(), signal: pass.signal }))()
-      if (!await ended(work, watch.overran) && scope.accepting) {
+      const ended = () => withDeadline(work.then(() => true), { ms: deadlineMs, timers, expired: () => false })
+      if (!await ended() && scope.accepting) {
         reportFailure(`[tend] the ${stationId} loop pass has run for ${minutesOf(deadlineMs)}; its signal was aborted.`)
         await narrate(`The loop pass ran past ${minutesOf(deadlineMs)} and was asked to stop.`)
         pass.abort(new Error(`The ${stationId} loop pass ran past ${minutesOf(deadlineMs)}.`))
-        if (!await ended(work, watch.released) && scope.accepting) {
+        if (!await ended() && scope.accepting) {
           reportFailure(`[tend] the ${stationId} loop pass ignored its aborted signal for ${minutesOf(deadlineMs)} and was let go; the next pass starts.`)
           await narrate(`The loop pass ran past ${minutesOf(2 * deadlineMs)} and was let go.`)
           return failureBackoff.next()
@@ -156,7 +135,6 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
       await narrate(failureDetail(error))
       return failureBackoff.next()
     } finally {
-      watch.clear()
       signal.removeEventListener("abort", forward)
     }
   }, runBound)

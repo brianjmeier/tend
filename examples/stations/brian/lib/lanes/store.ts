@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asDecision, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, isStuck, isWaitingOut, unstarted, untroubled, without, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asDecision, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, isStuck, isTroubleOf, isWaitingOut, unstarted, untroubled, without, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -220,13 +220,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     await update(key, (memory) => troubled(memory, seen, subject === undefined ? "" : source.stampOf(subject), io.now()))
   }
   const clearTrouble = async (key: K, kind: TroubleKind, lane: L | null): Promise<void> => {
-    const trouble = memoryOf(key).trouble
-    if (trouble !== null && trouble.kind === kind && trouble.lane === lane) await update(key, (memory) => untroubled(memory, kind, lane))
+    if (isTroubleOf(memoryOf(key).trouble, kind, lane)) await update(key, (memory) => untroubled(memory, kind, lane))
   }
   /** One subject's step: its failure is written on that subject as trouble and
    *  the pass goes on to the others. Resting (the source asked to wait) ends the
    *  pass, and an uncertain effect goes to the caller that reconciles it. */
-  const guarded = async (key: K, kind: TroubleKind, lane: L | null, work: () => Promise<boolean | void>, clears = true): Promise<void> => {
+  const guarded = async (key: K, kind: TroubleKind, lane: L | null, work: () => Promise<boolean | void>, success: "clears" | "keeps"): Promise<void> => {
     if (isWaitingOut(memoryOf(key), kind, lane)) return
     let ended: boolean | void
     try { ended = await work() }
@@ -235,7 +234,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       await noteTrouble(key, { kind, lane, why: messageOf(error), retryable: true })
       return
     }
-    if (clears && ended !== false) await clearTrouble(key, kind, lane)
+    if (success === "clears" && ended !== false) await clearTrouble(key, kind, lane)
   }
   const recordLanding = async (key: K, outcome: Outcome<D, L, C>, lane: L) => {
     const landing = landingOf(outcome)
@@ -544,7 +543,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       await guarded(key, "settle", lane, async () => {
         const report = await io.reports.take(session)
         if (report !== null) await settleReport(key, lane, session, report, null)
-      })
+      }, "clears")
       return
     }
     if (peek === undefined || ack === undefined) throw new Error("Obligation reports need durable peek and acknowledgement")
@@ -552,9 +551,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     await guarded(key, "settle", lane, async () => {
       const pending = await peek(session)
       if (pending !== null) settled = { id: pending.id, requiresClaim: await settleReport(key, lane, session, pending.report, pending.id) }
-    })
+    }, "clears")
     const toAck = settled as { id: string; requiresClaim: boolean } | null
-    if (toAck !== null) await guarded(key, "ack", lane, () => acknowledgeReport(key, lane, session.id, toAck.id, toAck.requiresClaim))
+    if (toAck !== null) await guarded(key, "ack", lane, () => acknowledgeReport(key, lane, session.id, toAck.id, toAck.requiresClaim), "clears")
   }
   const settleReports = async () => {
     for (const subject of state.subjects) {
@@ -631,7 +630,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     for (const [key, lanes] of quit) for (const [lane, stopped] of lanes) await guarded(key, "settle", lane, async () => {
       try { await settleQuit(key, lane, stopped) }
       catch (error) { noteStopped(key, lane, stopped); throw error }
-    }, false)
+    }, "keeps")
   }
 
   const halt = async (session: Session) => {
@@ -668,7 +667,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const reapStalled = async () => {
     for (const subject of state.subjects.filter((item) => unresolvedEffect(item.memory) === null)) {
       const stalled = sessionsOf(subject.memory).filter(([lane, session]) => isOwned(lane) && isStalled(session, io.now()))
-      for (const [lane, session] of stalled) await guarded(source.keyOf(subject), "halt", lane, () => reap(subject, lane, session))
+      for (const [lane, session] of stalled) await guarded(source.keyOf(subject), "halt", lane, () => reap(subject, lane, session), "clears")
     }
   }
 
@@ -875,7 +874,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       io.warn(error.message)
       return false
     }
-  })
+  }, "clears")
 
   const tickLane = async (lane: Lane<S, D, Io, W, L, C>) => {
     const subjects = state.subjects.map((subject) => viewOf(lane, subject))
@@ -917,7 +916,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
             const released = { ...memory, bindings: { ...memory.bindings, [lane]: { ...orphan.binding, phase: "completed" as const } }, reserved: without(memory.reserved, lane), actionError: `${source.label(key)}'s ${lane} worker died; its work was let go.` }
             return { next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, orphan.standing, "closed") }, key, released), result: undefined }
           })
-        }), false)
+        }), "keeps")
       }
     }
   }
@@ -929,7 +928,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const ageTroubles = async () => {
     const waiting = [...state.memories].filter(([, memory]) => (memory.trouble?.wait ?? 0) > 0).map(([key]) => key)
-    if (waiting.length > 0) await commit((current) => ({ next: waiting.reduce((next, key) => withSubjectMemory(next, key, aged(memoryIn(next, key))), current), result: undefined }))
+    if (waiting.length > 0) await commit((current) => ({ next: waiting.reduce((next, key) => withSubjectMemory(next, key, aged(memoryIn(next, key))), current), result: undefined, durable: false }))
   }
 
   const isUnsettled = (key: K, id: string): boolean => {
@@ -969,7 +968,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const standing = memoryOf(key).trouble
       if (uncertain.length === 0 && standing?.kind === "effect") await clearTrouble(key, "effect", standing.lane)
       if (inFlight.has(key)) continue
-      for (const each of uncertain) await guarded(key, "effect", each.effect.lane, () => verifyEffect(subject, each))
+      for (const each of uncertain) await guarded(key, "effect", each.effect.lane, () => verifyEffect(subject, each), "clears")
     }
   }
 
@@ -987,7 +986,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       if (trouble.routed || !isStuck(trouble) || spec.onStuck === undefined) continue
       try { await spec.onStuck(withMemory(subject, memory), trouble, io) }
       catch (error) { io.warn(`${source.label(key)}: its stuck ${trouble.kind} could not be handed on: ${messageOf(error)}`); continue }
-      await update(key, (current) => current.trouble?.kind === trouble.kind && current.trouble.lane === trouble.lane ? { ...current, trouble: { ...current.trouble, routed: true } } : current)
+      await update(key, (current) => isTroubleOf(current.trouble, trouble.kind, trouble.lane) ? { ...current, trouble: { ...current.trouble, routed: true } } : current)
     }
   }
 
@@ -1216,5 +1215,5 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, reportOfSession, perform, effect, settle, retract, isOccupied: (key: K) => inFlight.has(key), holdLanes, reconcileReport, actions }
+  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, reportOfSession, perform, effect, settle, retract, step: (key: K, lane: L, work: () => Promise<void>) => guarded(key, "station", lane, work, "clears"), isOccupied: (key: K) => inFlight.has(key), holdLanes, reconcileReport, actions }
 }
