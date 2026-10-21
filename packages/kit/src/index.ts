@@ -255,6 +255,7 @@ export type { StationPresenter, StationPresentation, StationNavigationRow, Stati
 export { NOTICE_HEADLINE_MAX, NOTICES_MAX } from "../../protocol/src/presentation"
 export { readWidgetHeading, readWidgetLine, type WidgetHeading, type WidgetLine, type WidgetReading } from "./widget-lines"
 export {
+  blocking,
   boardActions,
   boardTable,
   classSource,
@@ -264,6 +265,7 @@ export {
   mermaidClass,
   mermaidFlowchart,
   mermaidRoute,
+  occupiedBy,
   placeBeside,
   readDestination,
   readWholeBoard,
@@ -284,6 +286,7 @@ export {
   type ErRelationship,
   type ErRevisionSummary,
   type FlowchartInput,
+  type Obstacle,
   type PlacementSide,
   type RelativePlacementInput,
   type RevisionInput,

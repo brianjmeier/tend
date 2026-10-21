@@ -218,15 +218,31 @@ test("delegate { node } and enter start work only where an edge from the orchest
 	expect(chipShape(f, "review", "sess-x")).toMatchObject({ link: { session: "sess-x" } });
 });
 
-test("the drawing goes below what is already on the board and never touches it; a shape of the workflow moved or removed by hand is drawn back and the next answer says so, while the agent's own shapes stay as they are", async () => {
+type Box = { x: number; y: number; w: number; h: number };
+const page = (id: string, x: number, y: number): BoardShape => ({ id, kind: "html", x, y, w: 900, h: 600, html: "<h1>A long document</h1>" } as BoardShape);
+const frameOf = (f: ReturnType<typeof fixture>, record: WorkflowRecord): Box => {
+	const top = f.shape(frameSideShapeId(record, "top")) as unknown as { from: { x: number; y: number }; to: { x: number } };
+	const right = f.shape(frameSideShapeId(record, "right")) as unknown as { from: { y: number }; to: { y: number } };
+	return { x: top.from.x, y: top.from.y, w: top.to.x - top.from.x, h: right.to.y - right.from.y };
+};
+const moved = (shape: BoardShape, dx: number, dy: number): BoardShape => {
+	const by = (point: unknown) => (typeof point === "object" && point !== null ? { x: (point as { x: number }).x + dx, y: (point as { y: number }).y + dy } : point);
+	const held = shape as unknown as Record<string, unknown>;
+	if ("x" in held) return { ...held, x: (held.x as number) + dx, y: (held.y as number) + dy } as unknown as BoardShape;
+	return { ...held, from: by(held.from), to: by(held.to), ...(held.points === undefined ? {} : { points: (held.points as unknown[]).map(by) }) } as unknown as BoardShape;
+};
+const sharesColumn = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w;
+const overlaps = (a: Box, b: Box): boolean => sharesColumn(a, b) && a.y < b.y + b.h && b.y < a.y + a.h;
+
+test("the drawing goes beside what is already on the board, top-aligned to its right, and never touches it; a shape of the workflow moved or removed by hand is drawn back and the next answer says so, while the agent's own shapes stay as they are", async () => {
 	const note = box("note", "Queued: the next fix", 40, 160);
 	const f = fixture([note]);
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
 	for (const index of [1, 2, 3, 4]) await land(f, `slot-r${index}`, `sess-r${index}`, "research");
 	const record = await f.record();
-	const corner = (f.shape(frameSideShapeId(record, "top")) as unknown as { from: { x: number; y: number } }).from;
-	expect(corner.y).toBeGreaterThanOrEqual(160 + 72);
-	expect(corner.x).toBe(40);
+	const frame = frameOf(f, record);
+	expect(frame.x).toBeGreaterThan(40 + 160);
+	expect(frame.y).toBe(160);
 	expect(f.shape("note")).toEqual(note);
 
 	const stage = stageShape(f, "build") as unknown as { x: number; y: number };
@@ -239,6 +255,38 @@ test("the drawing goes below what is already on the board and never touches it; 
 	expect(f.shape("note")).toEqual(note);
 	const again = await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER)) as { redrew?: string };
 	expect(again).not.toHaveProperty("redrew");
+});
+
+test("pages are drawn as tall as their content, so the drawing never goes below a page: it stands to the right of the pages, clear of every page's column", async () => {
+	const pages = [page("journey", 0, 0), page("identity", 980, 0)];
+	const f = fixture([...pages]);
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	const frame = frameOf(f, await f.record());
+	for (const each of pages) expect(sharesColumn(frame, each as unknown as Box)).toBe(false);
+	expect(frame).toMatchObject({ y: 0 });
+	expect(frame.x).toBeGreaterThan(980 + 900);
+});
+
+test("a drawing that grows into a shape drawn beside it since is placed afresh, clear of everything; one moved by hand onto the agent's shapes stays where it was put", async () => {
+	const f = fixture();
+	const two = { ...stages, nodes: stages.nodes.slice(0, 2), edges: [stages.edges[0], ROOTED[0], ROOTED[1]] };
+	await f.actions.defineWorkflow.run(f.tend, two as never, props(OWNER));
+	const record = await f.record();
+	const before = frameOf(f, record);
+	const later = page("citation", before.x + before.w + 40, before.y);
+	f.shapes.push(later);
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	const grown = frameOf(f, record);
+	expect(grown.w).toBeGreaterThan(before.w);
+	expect(sharesColumn(grown, later as unknown as Box)).toBe(false);
+	expect(f.shape("citation")).toEqual(later);
+
+	const note = box("note", "mine", grown.x, grown.y + grown.h + 400);
+	f.shapes.push(note);
+	f.shapes.splice(0, f.shapes.length, ...f.shapes.map((shape) => (shape.drawnBy === "workers" ? moved(shape, -20, grown.h + 380) : shape)));
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	expect(frameOf(f, record)).toMatchObject({ x: grown.x - 20, y: grown.y + grown.h + 380 });
+	expect(overlaps(frameOf(f, record), note as unknown as Box)).toBe(true);
 });
 
 test("moving the workflow's frame moves the whole drawing there, and an unchanged draw writes nothing", async () => {
@@ -273,13 +321,7 @@ test("dragging the whole drawing by any distance, fractions included, moves it t
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
 	await land(f, "slot-r1", "sess-r1", "research");
 	await f.actions.planTasks.run(f.tend, { tasks: [{ id: "a", node: "research", goal: "g", after: [] }, { id: "b", node: "build", goal: "g", after: [{ task: "a", kind: "spawn" }] }, { id: "c", node: "review", goal: "g", after: [{ task: "a", kind: "spawn" }, { task: "b", kind: "spawn" }] }] } as never, props(OWNER));
-	const by = (point: unknown) => (typeof point === "object" && point !== null ? { x: (point as { x: number }).x + 13.37, y: (point as { y: number }).y + 7.1 } : point);
-	const dragged = f.shapes.map((shape) => {
-		const held = shape as unknown as Record<string, unknown>;
-		if ("x" in held) return { ...held, x: (held.x as number) + 13.37, y: (held.y as number) + 7.1 } as unknown as BoardShape;
-		return { ...held, from: by(held.from), to: by(held.to), ...(held.points === undefined ? {} : { points: (held.points as unknown[]).map(by) }) } as unknown as BoardShape;
-	});
-	f.shapes.splice(0, f.shapes.length, ...dragged);
+	f.shapes.splice(0, f.shapes.length, ...f.shapes.map((shape) => moved(shape, 13.37, 7.1)));
 	const patched = f.patches.length;
 	const answer = await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
 	expect(answer).not.toHaveProperty("redrew");

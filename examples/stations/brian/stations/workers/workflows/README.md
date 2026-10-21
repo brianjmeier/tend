@@ -18,7 +18,13 @@ Workers offers the workflow tool; the orchestrator lends it the drawing.
   next `defineWorkflow` or `planTasks` answer says how many (`redrew`).
   A drawing the board refuses leaves the structure saved, and that answer
   says why (`notDrawn`). Moving the frame moves the drawing: the frame's
-  position is adopted as the workflow's place. A `defineWorkflow` naming
+  position is adopted as the workflow's place.
+- **Its place is clear of everything else on the board.** A first drawing
+  stands to the right of all that is there, top-aligned, never below it: a
+  page is drawn as tall as its content, so nothing may go below a page. The
+  bounds are the kit's (`occupiedBy`): every shape, text and arrows included.
+  A drawing that grows into a shape it did not meet before is placed afresh
+  the same way; one the agent or person put over its own shapes stays put. A `defineWorkflow` naming
   another board draws the workflow there and removes Workers' drawing
   (`drawnBy` and prefix) from the old board, saying so in `movedFrom`; the
   agent's own shapes there stay.

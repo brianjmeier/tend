@@ -4,6 +4,7 @@ export {
   readDestination,
   readWholeBoard,
 } from "./board-actions"
+export { blocking, occupiedBy, type Obstacle } from "./occupied-space"
 export { planLegacyConversion, type LegacyConversionInput } from "./legacy-conversion"
 export {
   placeBeside,

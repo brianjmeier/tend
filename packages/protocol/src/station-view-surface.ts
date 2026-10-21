@@ -313,6 +313,8 @@ export const STATION_VIEW_MODULES: Readonly<
     "boardArrowLabel",
     "relativePlacement",
     "placeBeside",
+    "occupiedBy",
+    "blocking",
     "mermaidFlowchart",
     "mermaidRoute",
     "flowchartSource",

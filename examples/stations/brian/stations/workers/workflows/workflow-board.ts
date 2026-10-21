@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { BoardOp, Tend } from "tend";
-import { BOARD_MAX_OPS_PER_PATCH, readWholeBoard } from "tend/kit";
+import { BOARD_MAX_OPS_PER_PATCH, blocking, occupiedBy, readWholeBoard, type Obstacle } from "tend/kit";
 
 import { messageOf } from "../lib/errors";
 import { frameShapeId, frameSideShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
@@ -25,8 +25,6 @@ const fingerprint = (shape: unknown): string => createHash("sha256").update(cano
 
 const isBox = (shape: BoardShape): shape is BoardShape & Box => "w" in shape && "h" in shape && "x" in shape && "y" in shape;
 
-const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
 const readWorkflowBoard = (tend: Pick<Tend, "board">, record: Pick<WorkflowRecord, "owner" | "board">): Promise<Board> =>
 	readWholeBoard(tend, { session: record.owner, board: record.board });
 
@@ -38,22 +36,43 @@ const isOurs = (record: Pick<WorkflowRecord, "owner" | "drawing">, drawnBy: stri
 	return (shape) => shape.id.startsWith(prefix) && (adopting || shape.drawnBy === drawnBy);
 };
 
-const freshPlace = (record: WorkflowRecord, board: Board, drawnBy: string): Point => {
-	const others = board.shapes.filter((shape) => isBox(shape) && !isOurs(record, drawnBy)(shape) && !record.drawing.replaced.includes(shape.id)) as (BoardShape & Box)[];
+const othersOf = (record: WorkflowRecord, board: Board, drawnBy: string): Obstacle[] => {
+	const loose = new Set(looseText(record, board, drawnBy).map((shape) => shape.id));
+	return occupiedBy(board.shapes.filter((shape) => shape.anchor === undefined && !isOurs(record, drawnBy)(shape) && !record.drawing.replaced.includes(shape.id) && !loose.has(shape.id)), board.shapes);
+};
+
+const hullOf = (occupied: readonly Obstacle[]): Box => {
+	const [x, y] = [Math.min(...occupied.map((other) => other.x)), Math.min(...occupied.map((other) => other.y))];
+	return { x, y, w: Math.max(...occupied.map((other) => other.x + other.w)) - x, h: Math.max(...occupied.map((other) => other.y + other.h)) - y };
+};
+
+const besideAll = (occupied: readonly Obstacle[]): Point => {
+	if (occupied.length === 0) return { x: 0, y: 0 };
+	const hull = hullOf(occupied);
+	return { x: hull.x + hull.w + FRESH_GAP, y: hull.y };
+};
+
+const freshPlace = (record: WorkflowRecord, board: Board, occupied: readonly Obstacle[]): Point => {
 	const held = adoptedFrame(record, board);
-	const wasAt = held === null ? null : { x: held.x, y: held.y };
-	if (wasAt !== null && !others.some((other) => overlaps(other, layoutWorkflow(record, wasAt).frame))) return wasAt;
-	if (others.length === 0) return wasAt ?? { x: 0, y: 0 };
-	return { x: wasAt?.x ?? Math.min(...others.map((other) => other.x)), y: Math.max(...others.map((other) => other.y + other.h)) + FRESH_GAP };
+	if (held !== null && blocking(layoutWorkflow(record, held).frame, occupied).length === 0) return { x: held.x, y: held.y };
+	return besideAll(occupied);
+};
+
+const heldPlace = (record: WorkflowRecord, board: Board, drawnBy: string, place: Point): Point => {
+	const top = board.shapes.find((shape) => shape.id === frameSideShapeId(record, "top") && isOurs(record, drawnBy)(shape));
+	const corner = top?.kind === "line" && typeof top.from === "object" ? top.from : null;
+	return corner === null ? place : { x: corner.x, y: corner.y };
 };
 
 const placeOf = (record: WorkflowRecord, board: Board, drawnBy: string): Point => {
+	const occupied = othersOf(record, board, drawnBy);
 	const place = record.drawing.place;
-	if (place.kind === "unplaced") return freshPlace(record, board, drawnBy);
-	const top = board.shapes.find((shape) => shape.id === frameSideShapeId(record, "top") && isOurs(record, drawnBy)(shape));
-	const corner = top?.kind === "line" && typeof top.from === "object" ? top.from : null;
-	if (corner !== null && (corner.x !== place.x || corner.y !== place.y)) return { x: corner.x, y: corner.y };
-	return { x: place.x, y: place.y };
+	if (place.kind === "unplaced") return freshPlace(record, board, occupied);
+	const at = heldPlace(record, board, drawnBy, { x: place.x, y: place.y });
+	const standing = occupiedBy(board.shapes.filter(isOurs(record, drawnBy)), board.shapes);
+	const kept = standing.length === 0 ? [] : blocking(hullOf(standing), occupied);
+	const met = blocking(layoutWorkflow(record, at).frame, occupied);
+	return met.every((other) => kept.includes(other)) ? at : besideAll(occupied);
 };
 
 const adoptedFrame = (record: WorkflowRecord, board: Board): Box | null => {
