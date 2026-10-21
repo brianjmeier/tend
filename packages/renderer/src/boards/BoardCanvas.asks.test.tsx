@@ -1,0 +1,108 @@
+import "../../test-support/test-dom"
+import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, render, waitFor } from "../../test-support/render"
+
+import type { BoardRecord } from "../../../boards/src/board-geometry"
+import type { SessionAnswerAskInput } from "../../../tend/src/index"
+import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
+import { BoardCanvas } from "./BoardCanvas"
+import { bridgedPages, type BridgedPage } from "../../test-support/page-frames"
+
+afterEach(cleanup)
+
+const FORM = '<form id="ask:1"><input type="radio" name="q0" value="Postgres"><input type="radio" name="q0" value="SQLite"><input type="text" name="q0-own"><button type="submit">Answer</button></form>'
+
+const board: BoardRecord = {
+  name: "plan",
+  revision: 5,
+  shapes: [
+    { id: "tend-asks", kind: "html", x: 0, y: 0, w: 480, h: 400, html: FORM, drawnBy: "tend" },
+    { id: "notes", kind: "html", x: 600, y: 0, w: 480, h: 400, html: FORM },
+  ],
+}
+
+const planner = (): TendBoardSession => ({
+  id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "rpc",
+  mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards: { plan: board } } as unknown as NonNullable<TendBoardSession["conversation"]>,
+})
+
+const open = (refusal: string | undefined, extra: Partial<Parameters<typeof BoardCanvas>[0]> = {}) => {
+  const calls: { id: string; input: SessionAnswerAskInput }[] = []
+  const base = createFakeTendClient({ status: "ready" } as never)
+  const client = createFakeTendClient({ status: "ready" } as never, {
+    sessions: {
+      ...base.sessions,
+      answerAsk: (id, input) => {
+        calls.push({ id, input })
+        return refusal === undefined ? Promise.resolve() : Promise.reject(new Error(refusal))
+      },
+    },
+  })
+  const pages = bridgedPages({ elementAt: () => null, height: 0 })
+  const session = planner()
+  const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={() => session} pageFrames={pages.frames} {...extra} />)
+  return { view, calls, pages }
+}
+
+const pageOf = async (view: ReturnType<typeof open>["view"], pages: ReturnType<typeof open>["pages"], shape: string): Promise<BridgedPage> => {
+  await waitFor(() => expect(pages.pages).toHaveLength(2))
+  const frame = view.container.querySelector(`[data-page-frame="${shape}"] iframe`)
+  const page = pages.pages.find((candidate) => candidate.frame === frame)!
+  await waitFor(() => expect(page.doc.querySelector("form")).not.toBeNull())
+  return page
+}
+
+describe("the questions page on a board", () => {
+  test("is live to touch at rest, as the person answers on a phone; every other page stays as it was", async () => {
+    const { view } = open(undefined, { companion: "phone" })
+    const classes = (shape: string) => view.container.querySelector(`[data-page-frame="${shape}"] iframe`)!.className.split(" ")
+    expect(classes("tend-asks")).toContain("pointer-events-auto")
+    expect(classes("notes")).toContain("pointer-events-none")
+  })
+
+  test("answers from the board: own words over a chosen option, with the board and revision the frame painted", async () => {
+    const { view, calls, pages } = open(undefined)
+    const page = await pageOf(view, pages, "tend-asks")
+    ;(page.doc.querySelector("input[value=SQLite]") as HTMLInputElement).checked = true
+    ;(page.doc.querySelector("input[type=text]") as HTMLInputElement).value = "my own words"
+    act(() => { page.click("button[type=submit]") })
+    await waitFor(() => expect(calls).toEqual([{ id: "sess-plan", input: { ask: "ask:1", values: ["my own words"], source: { kind: "widget", board: "plan", revision: 5 } } }]))
+  })
+
+  test("a chosen option answers when no words are written", async () => {
+    const { view, calls, pages } = open(undefined)
+    const page = await pageOf(view, pages, "tend-asks")
+    ;(page.doc.querySelector("input[value=SQLite]") as HTMLInputElement).checked = true
+    act(() => { page.click("button[type=submit]") })
+    await waitFor(() => expect(calls.map((call) => call.input.values)).toEqual([["SQLite"]]))
+  })
+
+  test("a question with neither is not sent, and the toast says to answer every one", async () => {
+    const { view, calls, pages } = open(undefined)
+    const page = await pageOf(view, pages, "tend-asks")
+    act(() => { page.click("button[type=submit]") })
+    await waitFor(() => expect(view.getByText("Answer every question.")).toBeTruthy())
+    expect(calls).toEqual([])
+  })
+
+  test("the daemon's refusal reaches the toast in its own words", async () => {
+    const { view, pages } = open("These questions changed; Tend drew them again. Answer there.")
+    const page = await pageOf(view, pages, "tend-asks")
+    ;(page.doc.querySelector("input[value=SQLite]") as HTMLInputElement).checked = true
+    act(() => { page.click("button[type=submit]") })
+    await waitFor(() => expect(view.getByText("These questions changed; Tend drew them again. Answer there.")).toBeTruthy())
+  })
+
+  test("a form on any other page is never forwarded", async () => {
+    const { view, calls, pages } = open(undefined)
+    const page = await pageOf(view, pages, "notes")
+    ;(page.doc.querySelector("input[value=SQLite]") as HTMLInputElement).checked = true
+    act(() => { page.click("button[type=submit]") })
+    await act(async () => { await Promise.resolve() })
+    expect(calls).toEqual([])
+    expect(view.queryByText("Answer every question.")).toBeNull()
+  })
+})

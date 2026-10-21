@@ -709,7 +709,7 @@ export const createSessionHost = (options: {
     mintId: randomId,
     redraw: async (sessionId, reveal) => {
       try {
-        const board = await asksWidget.keep(sessionId)
+        const board = await asksWidget.keep(sessionId, reveal ? "anywhere" : "where-it-stands")
         if (reveal && board !== undefined) await revealSession(sessionId, { board, shape: ASKS_WIDGET_SHAPE })
       } catch (error) {
         report("[tend] the questions widget could not be drawn:", error)
@@ -3840,7 +3840,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       draw: (id, card) => drawCard(id, card, "station"),
       reveal: (id, what) => revealSession(id, what),
       answerAsk: async (id, input) => {
-        if (input.source.kind === "widget") await asksWidget.assertTends(id, input.source.board)
+        if (input.source.kind === "widget") await asksWidget.assertTends(id, input.source.board, input.source.revision)
         await asks.answer(id, input.ask, input.values)
       },
       prompt: (input) => conversationPrompt(input, "words", PERSON),

@@ -31,6 +31,20 @@ const rect = (id: string, x: number, text?: string) => ({
   ...(text === undefined ? {} : { text }),
 })
 
+describe("describeBoards and Tend's questions page", () => {
+  const page = (html: string) => ({ id: "tend-asks", kind: "html" as const, x: 0, y: 0, w: 480, h: 400, html })
+
+  test("a redraw of the questions page alone says nothing, while a change to any other shape beside it is still told without it", () => {
+    const first = describeBoards({ b: plan(1, [rect("a", 0), page("<p>one</p>")]) }, new Map(), "s")
+    const redrawn = describeBoards({ b: plan(2, [rect("a", 0), page("<p>two</p>")]) }, first.next, "s")
+    expect(redrawn.text).toBe("")
+    expect(redrawn.rows).toEqual([{ board: "b", label: "pipeline", revision: 2, changes: 0, unchanged: true }])
+    const moved = describeBoards({ b: plan(3, [rect("a", 10), page("<p>three</p>")]) }, redrawn.next, "s")
+    expect(moved.text).toContain("a rect")
+    expect(moved.text).not.toContain("tend-asks")
+  })
+})
+
 describe("describeBoards", () => {
   test("a board link names its target by id, and by name only when the reader holds that board", () => {
     const index = plan(1, [

@@ -860,11 +860,8 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var SUBMIT_FIELDS_MAX = 12;
   var SUBMIT_TEXT_MAX = 4000;
   var SUBMIT_FORM_MAX = 80;
-  listen(w, "submit", function (event) {
-    prevent(event);
-    stopNow(event);
-    if (!isTrusted(event)) return;
-    var form = eventTargetOf(event);
+  var buttonTypeOf = getter(w.HTMLButtonElement.prototype, "type");
+  var submitForm = function (form) {
     if (form === null || nodeTypeOf(form) !== 1 || localNameOf(form) !== "form") return;
     var formId = idOf(form);
     if (formId === "" || formId.length > SUBMIT_FORM_MAX) return;
@@ -882,6 +879,34 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
       }
     }
     if (sendable && fields.length <= SUBMIT_FIELDS_MAX) send({ kind: "submit", form: formId, fields: fields });
+  };
+  listen(w, "submit", function (event) {
+    prevent(event);
+    stopNow(event);
+    if (isTrusted(event)) submitForm(eventTargetOf(event));
+  }, true);
+  listen(w, "click", function (event) {
+    if (!isTrusted(event)) return;
+    var target = eventTargetOf(event);
+    if (target === null || nodeTypeOf(target) !== 1) return;
+    var control = closest(target, "button, input");
+    if (control === null) return;
+    var submits = localNameOf(control) === "button" ? buttonTypeOf(control) === "submit" : inputTypeOf(control) === "submit";
+    var form = closest(control, "form");
+    if (!submits || form === null) return;
+    prevent(event);
+    stopNow(event);
+    submitForm(form);
+  }, true);
+  listen(w, "keydown", function (event) {
+    if (!isTrusted(event) || keyOf(event) !== "Enter") return;
+    var target = eventTargetOf(event);
+    if (target === null || nodeTypeOf(target) !== 1 || localNameOf(target) !== "input") return;
+    var form = closest(target, "form");
+    if (form === null) return;
+    prevent(event);
+    stopNow(event);
+    submitForm(form);
   }, true);
 
   if (Observer !== undefined) {

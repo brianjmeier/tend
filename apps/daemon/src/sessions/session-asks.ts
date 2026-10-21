@@ -56,7 +56,7 @@ const sameValues = (left: readonly string[], right: readonly string[]): boolean 
   left.length === right.length && left.every((value, index) => value === right[index])
 
 const findAsk = (session: SessionRecord, askId: string): SessionAsk =>
-  session.asks.find((candidate) => candidate.id === askId) ?? refuse(`The session "${session.id}" has no ask "${askId}".`)
+  session.asks.find((candidate) => candidate.id === askId) ?? refuse("That question is no longer open.")
 
 export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
   const replaceAsk = (session: SessionRecord, next: SessionAsk): SessionRecord => ({
@@ -68,7 +68,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     await options.patch(sessionId, (session) => {
       const ask = findAsk(session, askId)
       if (ask.answer !== null) {
-        if (!sameValues(ask.answer.values, values)) refuse(`${askId} was already answered with other words.`)
+        if (!sameValues(ask.answer.values, values)) refuse("That question was already answered with other words.")
         return session
       }
       const answered: SessionAsk = { ...ask, answer: { at: options.now(), values, delivery: { kind: "pending" } } }
@@ -115,7 +115,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     const ask = findAsk(options.read(sessionId), askId)
     const values = askAnswerValuesOf(ask, input, refuse)
     const handler = options.handlers[ask.raisedBy.kind]
-    if (ask.answer !== null && !sameValues(ask.answer.values, values)) refuse(`${askId} was already answered with other words.`)
+    if (ask.answer !== null && !sameValues(ask.answer.values, values)) refuse("That question was already answered with other words.")
     if (ask.answer !== null && ask.answer.delivery.kind === "delivered") return
     handler.accepts(ask, values)
     await settle(sessionId, askId, values)

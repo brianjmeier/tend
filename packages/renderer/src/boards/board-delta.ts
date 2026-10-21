@@ -1,4 +1,5 @@
 
+import { ASKS_WIDGET_SHAPE } from "../../../protocol/src/session-ask"
 import { BOARD_FILE_NAME, boardFileNote } from "../../../protocol/src/conversation-pages"
 import { boardTargetHolderWords, linkWords, type BoardLineShape, type LinkVoice, type BoardRecord, type BoardShape, type BoardTarget } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
@@ -130,10 +131,15 @@ export const describeBoards = (
     }
     const changed: string[] = []
     for (const shape of board.shapes) {
-      if (before?.shapes.get(shape.id) !== fingerprint(shape)) changed.push(describedShape(shape, voice))
+      if (shape.id !== ASKS_WIDGET_SHAPE && before?.shapes.get(shape.id) !== fingerprint(shape)) changed.push(describedShape(shape, voice))
     }
-    const removed = before === undefined ? [] : [...before.shapes.keys()].filter((held) => !current.has(held))
+    const removed = before === undefined ? [] : [...before.shapes.keys()].filter((held) => held !== ASKS_WIDGET_SHAPE && !current.has(held))
     const changes = changed.length + removed.length
+    const tendOnly = before !== undefined && changes === 0 && before.shapes.get(ASKS_WIDGET_SHAPE) !== current.get(ASKS_WIDGET_SHAPE) && (board.selection?.length ?? 0) === 0
+    if (tendOnly) {
+      rows.push({ board: id, label, revision: board.revision, changes: 0, unchanged: true })
+      continue
+    }
     rows.push({ board: id, label, revision: board.revision, changes, unchanged: false })
     lines.push(`${head} @${board.revision}`)
     lines.push(...changed)

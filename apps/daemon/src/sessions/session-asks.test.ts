@@ -116,7 +116,7 @@ test("an answer needs one value per question, and only the right credential asks
   const { host } = await world()
   const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })
   await expect(host.userVerbs().answerAsk("s1", { ask: asked.ask, values: [], source: { kind: "verb" } })).rejects.toThrow("has 1 question; answer each with one value.")
-  await expect(host.userVerbs().answerAsk("s1", { ask: "ask:none", values: ["x"], source: { kind: "verb" } })).rejects.toThrow('has no ask "ask:none"')
+  await expect(host.userVerbs().answerAsk("s1", { ask: "ask:none", values: ["x"], source: { kind: "verb" } })).rejects.toThrow("That question is no longer open.")
   await expect(host.agentVerbs("s1", "b".repeat(32)).ask({ context: "c", questions: [question], waits: true })).rejects.toThrow("The Tend session credential is invalid.")
 })
 

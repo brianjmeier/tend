@@ -1,21 +1,34 @@
-import type { BoardsRecord } from "../../../../packages/boards/src/board-geometry"
+import type { BoardRecord, BoardsRecord, BoardShape } from "../../../../packages/boards/src/board-geometry"
 import { boardDrawingBounds } from "../../../../packages/boards/src/board-fit"
-import { ASKS_WIDGET_ANSWERED_SHOWN, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import { ASKS_WIDGET_ANSWERED_SHOWN, ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { Report } from "../runtime/report"
 import type { StateWriter } from "../state/state-writer"
 import { findLive, type BoardCaller, type SessionBoards } from "./session-boards"
 
-export const ASKS_WIDGET_CHANGED = "The questions widget was changed; Tend drew it again. Answer there."
+export { ASKS_WIDGET_CHANGED }
+
+export const ASKS_WIDGET_OPEN_SHOWN = 8
+export const ASKS_WIDGET_BUDGET_CHARS = 110_000
+const CONTEXT_CHARS = 600
+const QUESTION_CHARS = 600
+const LABEL_CHARS = 80
+const CONSEQUENCE_CHARS = 200
+const ASSUMPTION_CHARS = 300
+const VALUE_CHARS = 300
 
 const WIDGET_HEIGHT = 400
 const WIDGET_GAP = 40
 const WIDGET_HAND = "tend"
-const TEND_HANDS: BoardCaller = { kind: "user" }
+const TEND_HANDS: BoardCaller = { kind: "station", stationId: "tend" }
 const OWN_WORDS = "Or answer in your own words"
 const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }
 
 const escaped = (text: string): string => text.replace(/[&<>"']/g, (character) => ESCAPES[character]!)
+
+const clipped = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+
+const shown = (text: string, max: number): string => escaped(clipped(text, max))
 
 const clockOf = (stamp: string): string => `${stamp.slice(11, 16)} UTC`
 
@@ -26,26 +39,28 @@ const deliveryWords = (answer: NonNullable<SessionAsk["answer"]>): string => {
 }
 
 const standingWords = (ask: SessionAsk): string =>
-  ask.wait.waits ? "waiting on you" : `going on assuming: ${ask.wait.assumption}`
+  ask.wait.waits ? "waiting on you" : `going on assuming: ${shown(ask.wait.assumption, ASSUMPTION_CHARS)}`
 
-const optionHtml = (index: number, ask: SessionAsk["questions"][number]["options"][number], recommended: boolean): string =>
-  `<label><input type="radio" name="q${index}" value="${escaped(ask.label)}"> ${escaped(ask.label)} — ${escaped(ask.consequence)}${recommended ? ' <span class="tend-chip">recommended</span>' : ""}</label>`
+const optionHtml = (index: number, option: SessionAsk["questions"][number]["options"][number], recommended: boolean): string => {
+  const label = shown(option.label, LABEL_CHARS)
+  return `<label><input type="radio" name="q${index}" value="${label}"> ${label} — ${shown(option.consequence, CONSEQUENCE_CHARS)}${recommended ? ' <span class="tend-chip">recommended</span>' : ""}</label>`
+}
 
 const questionHtml = (question: SessionAsk["questions"][number], index: number): string => [
-  `<p><strong>${index + 1}. ${escaped(question.question)}</strong></p>`,
+  `<p><strong>${index + 1}. ${shown(question.question, QUESTION_CHARS)}</strong></p>`,
   ...question.options.map((option, at) => `<div>${optionHtml(index, option, at === 0)}</div>`),
   `<p><input type="text" name="q${index}-own" maxlength="4000" placeholder="${OWN_WORDS}"></p>`,
 ].join("")
 
 const openHtml = (ask: SessionAsk): string =>
   `<form id="${escaped(ask.id)}" class="tend-callout${ask.wait.waits ? " is-warn" : ""}">` +
-  `<p class="tend-meta">${escaped(ask.context)} · asked ${clockOf(ask.askedAt)} · ${escaped(standingWords(ask))}</p>` +
+  `<p class="tend-meta">${shown(ask.context, CONTEXT_CHARS)} · asked ${clockOf(ask.askedAt)} · ${standingWords(ask)}</p>` +
   ask.questions.map(questionHtml).join("") +
   `<p><button type="submit">Answer</button></p></form>`
 
 const answeredHtml = (ask: SessionAsk, answer: NonNullable<SessionAsk["answer"]>): string =>
-  `<details><summary>${escaped(ask.questions[0]!.question)} · answered ${clockOf(answer.at)}</summary>` +
-  ask.questions.map((question, index) => `<p>${escaped(question.question)} → ${escaped(answer.values[index] ?? "")}</p>`).join("") +
+  `<details><summary>${shown(ask.questions[0]!.question, QUESTION_CHARS)} · answered ${clockOf(answer.at)}</summary>` +
+  ask.questions.map((question, index) => `<p>${shown(question.question, QUESTION_CHARS)} → ${shown(answer.values[index] ?? "", VALUE_CHARS)}</p>`).join("") +
   `<p class="tend-meta">${escaped(deliveryWords(answer))}</p></details>`
 
 export const asksWidgetHtmlOf = (asks: readonly SessionAsk[]): string => {
@@ -55,17 +70,35 @@ export const asksWidgetHtmlOf = (asks: readonly SessionAsk[]): string => {
     .sort((left, right) => right.answer.at.localeCompare(left.answer.at))
     .slice(0, ASKS_WIDGET_ANSWERED_SHOWN)
   const waiting = open.some((ask) => ask.wait.waits)
-  return [
-    `<h1>Questions <span class="tend-chip${waiting ? " is-warn" : ""}">${open.length} open</span></h1>`,
-    ...open.map(openHtml),
-    ...answered.map(({ ask, answer }) => answeredHtml(ask, answer)),
-  ].join("")
+  const head = `<h1>Questions <span class="tend-chip${waiting ? " is-warn" : ""}">${open.length} open</span></h1>`
+  const parts: string[] = [head]
+  let used = head.length
+  let hidden = 0
+  for (const [index, ask] of open.entries()) {
+    const part = openHtml(ask)
+    const fits = index === 0 || (index < ASKS_WIDGET_OPEN_SHOWN && used + part.length <= ASKS_WIDGET_BUDGET_CHARS)
+    if (fits) {
+      parts.push(part)
+      used += part.length
+    } else hidden += 1
+  }
+  if (hidden > 0) parts.push(`<p class="tend-meta">and ${hidden} more open ${hidden === 1 ? "question" : "questions"}</p>`)
+  for (const { ask, answer } of answered) {
+    const part = answeredHtml(ask, answer)
+    if (used + part.length <= ASKS_WIDGET_BUDGET_CHARS) {
+      parts.push(part)
+      used += part.length
+    }
+  }
+  return parts.join("")
 }
 
+export type AsksPlacing = "anywhere" | "where-it-stands" | { readonly board: string }
+
 export type AsksWidget = {
-  keep(sessionId: string): Promise<string | undefined>
+  keep(sessionId: string, placing: AsksPlacing): Promise<string | undefined>
   keepAll(): Promise<void>
-  assertTends(sessionId: string, board: string): Promise<void>
+  assertTends(sessionId: string, board: string, revision: number): Promise<void>
 }
 
 type Standing = { readonly asks: readonly SessionAsk[]; readonly boards: BoardsRecord }
@@ -76,24 +109,44 @@ const standingOf = (document: Parameters<typeof findLive>[0], sessionId: string)
   return { asks: session.asks, boards: session.run.boards ?? {} }
 }
 
+const holderOf = (boards: BoardsRecord): readonly [string, BoardRecord] | undefined =>
+  Object.entries(boards).find(([, candidate]) => candidate.shapes.some((shape) => shape.id === ASKS_WIDGET_SHAPE))
+
 export const createAsksWidget = (options: {
   readonly writer: StateWriter
   readonly boards: Pick<SessionBoards, "patch">
   readonly mintBoardId: () => string
   readonly report: Report
 }): AsksWidget => {
-  const draw = async (sessionId: string): Promise<string | undefined> => {
+  const target = (boards: BoardsRecord, placing: AsksPlacing): readonly [string, BoardRecord | undefined] | undefined => {
+    const holder = holderOf(boards)
+    if (holder !== undefined) return holder
+    if (placing === "where-it-stands") return undefined
+    if (placing !== "anywhere") return Object.hasOwn(boards, placing.board) ? [placing.board, boards[placing.board]!] : undefined
+    return Object.entries(boards)[0] ?? [options.mintBoardId(), undefined]
+  }
+
+  const draw = async (sessionId: string, placing: AsksPlacing): Promise<string | undefined> => {
     const standing = standingOf(options.writer.current(), sessionId)
     if (standing === undefined) return undefined
+    const found = target(standing.boards, placing)
+    if (found === undefined) return undefined
+    const [boardId, board] = found
     const html = asksWidgetHtmlOf(standing.asks)
-    const held = Object.entries(standing.boards)
-    const [boardId, board] = held.find(([, candidate]) => candidate.shapes.some((shape) => shape.id === ASKS_WIDGET_SHAPE)) ?? held[0] ?? [options.mintBoardId(), undefined]
     const shape = board?.shapes.find((candidate) => candidate.id === ASKS_WIDGET_SHAPE)
     if (shape?.kind === "html" && shape.html === html) return boardId
-    const bounds = board === undefined ? undefined : boardDrawingBounds(board.shapes)
-    const at = bounds === undefined ? { x: 0, y: 0 } : { x: bounds.x + bounds.w + WIDGET_GAP, y: bounds.y }
-    const added = { id: ASKS_WIDGET_SHAPE, kind: "html", ...at, w: ASKS_WIDGET_WIDTH, h: WIDGET_HEIGHT, html, drawnBy: WIDGET_HAND }
-    const ops = shape === undefined ? [{ op: "add", shape: added }] : [{ op: "set", id: ASKS_WIDGET_SHAPE, fields: { html } }]
+    const others = board?.shapes.filter((candidate) => candidate.id !== ASKS_WIDGET_SHAPE) ?? []
+    const bounds = boardDrawingBounds(others)
+    const own = shape === undefined ? undefined : boardDrawingBounds([shape])
+    const standingAt = own === undefined ? { x: 0, y: 0 } : { x: own.x, y: own.y }
+    const placed = bounds === undefined ? { x: 0, y: 0 } : { x: bounds.x + bounds.w + WIDGET_GAP, y: bounds.y }
+    const full = (at: { x: number; y: number }): BoardShape =>
+      ({ id: ASKS_WIDGET_SHAPE, kind: "html", ...at, w: ASKS_WIDGET_WIDTH, h: WIDGET_HEIGHT, html, drawnBy: WIDGET_HAND }) as BoardShape
+    const ops = (() => {
+      if (shape === undefined) return [{ op: "add", shape: full(placed) }]
+      if (shape.kind === "html") return [{ op: "set", id: ASKS_WIDGET_SHAPE, fields: { html } }]
+      return [{ op: "replace", shape: full(standingAt) }]
+    })()
     const naming = board === undefined ? [{ op: "rename", name: "Board 1" }] : []
     await options.boards.patch(
       { session: sessionId, board: boardId, create: board === undefined, expectedRevision: board?.revision ?? 0, ops: [...naming, ...ops] },
@@ -102,34 +155,34 @@ export const createAsksWidget = (options: {
     return boardId
   }
 
-  const keep = async (sessionId: string): Promise<string | undefined> => {
+  const keep = async (sessionId: string, placing: AsksPlacing): Promise<string | undefined> => {
     try {
-      return await draw(sessionId)
+      return await draw(sessionId, placing)
     } catch {
-      return draw(sessionId)
+      return draw(sessionId, placing)
     }
   }
 
   const keepAll = async (): Promise<void> => {
     const sessions = options.writer.current().stations.flatMap((station) => station.sessions.filter((session) => session.asks.length > 0))
     for (const session of sessions) {
-      await keep(session.id).catch((error: unknown) => options.report("[tend] the questions widget could not be drawn:", error))
+      await keep(session.id, "where-it-stands").catch((error: unknown) => options.report("[tend] the questions widget could not be drawn:", error))
     }
   }
 
-  const assertTends = async (sessionId: string, boardId: string): Promise<void> => {
+  const assertTends = async (sessionId: string, boardId: string, revision: number): Promise<void> => {
     const standing = standingOf(options.writer.current(), sessionId)
     const board = standing !== undefined && Object.hasOwn(standing.boards, boardId) ? standing.boards[boardId] : undefined
     const shape = board?.shapes.find((candidate) => candidate.id === ASKS_WIDGET_SHAPE)
-    if (standing !== undefined && shape?.kind === "html" && shape.html === asksWidgetHtmlOf(standing.asks)) return
-    await keep(sessionId)
+    if (standing !== undefined && board?.revision === revision && shape?.kind === "html" && shape.html === asksWidgetHtmlOf(standing.asks)) return
+    await keep(sessionId, "where-it-stands").catch((error: unknown) => options.report("[tend] the questions widget could not be drawn again:", error))
     speakably(ASKS_WIDGET_CHANGED)
   }
 
   return { keep, keepAll, assertTends }
 }
 
-const sessionOf = (input: unknown, caller: BoardCaller): string | undefined => {
+const patchedSession = (input: unknown, caller: BoardCaller): string | undefined => {
   if (typeof input !== "object" || input === null) return undefined
   const asked = input as { readonly session?: unknown; readonly station?: unknown }
   if (typeof asked.station === "string") return undefined
@@ -137,13 +190,20 @@ const sessionOf = (input: unknown, caller: BoardCaller): string | undefined => {
   return caller.kind === "agent" ? caller.sessionId : undefined
 }
 
+const placingAfter = (input: unknown): AsksPlacing => {
+  const patch = input as { readonly board?: unknown; readonly ops?: unknown }
+  const ops = Array.isArray(patch.ops) ? (patch.ops as readonly { readonly op?: unknown; readonly id?: unknown }[]) : []
+  const takesIt = ops.some((op) => op.op === "clear" || (op.op === "remove" && op.id === ASKS_WIDGET_SHAPE))
+  return takesIt && typeof patch.board === "string" ? { board: patch.board } : "where-it-stands"
+}
+
 export const boardsKeepingAsks = (inner: SessionBoards, widget: AsksWidget, report: Report): SessionBoards => ({
   ...inner,
   patch: async (input, caller, callOptions) => {
     const answer = await inner.patch(input, caller, callOptions)
-    const sessionId = sessionOf(input, caller)
+    const sessionId = patchedSession(input, caller)
     if (sessionId !== undefined) {
-      await widget.keep(sessionId).catch((error: unknown) => report("[tend] the questions widget could not be kept in step:", error))
+      await widget.keep(sessionId, placingAfter(input)).catch((error: unknown) => report("[tend] the questions widget could not be kept in step:", error))
     }
     return answer
   },

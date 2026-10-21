@@ -75,3 +75,32 @@ test("everything an asker wrote is escaped", () => {
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;")
   expect(html).toContain("&quot;&gt;&lt;script&gt;l&lt;/script&gt;")
 })
+
+const heavy = (id: string, over: Partial<SessionAsk> = {}): SessionAsk => ask(id, {
+  context: "&".repeat(2000),
+  wait: { waits: false, assumption: "&".repeat(1000) },
+  questions: Array.from({ length: 5 }, () => ({
+    question: "&".repeat(2000),
+    options: Array.from({ length: 6 }, () => ({ label: "&".repeat(80), consequence: "&".repeat(300) })),
+  })),
+  ...over,
+})
+
+test("asks at every limit, many of them and heavy with characters that escape, still draw a page under the board's cap, shortened with an ellipsis and with the rest counted", () => {
+  const opens = Array.from({ length: 30 }, (_, index) => heavy(`ask:${index}`, { askedAt: `2026-10-21T14:${String(index).padStart(2, "0")}:00.000Z` }))
+  const answered = Array.from({ length: 20 }, (_, index) => heavy(`done:${index}`, { answer: { at: `2026-10-21T15:${String(index).padStart(2, "0")}:00.000Z`, values: Array.from({ length: 5 }, () => "&".repeat(4000)), delivery: { kind: "delivered", at: "2026-10-21T16:00:00.000Z" } } }))
+  const html = asksWidgetHtmlOf([...opens, ...answered])
+  expect(html.length).toBeLessThanOrEqual(131_072)
+  expect(html).toContain("…")
+  expect(html).toContain('id="ask:0"')
+  expect(html.match(/<form /g)!.length).toBeLessThan(30)
+  expect(html).toMatch(/and \d+ more open questions/)
+  expect(html).toContain("30 open")
+})
+
+test("a single ask at every limit is shown whole in its place, with its texts shortened", () => {
+  const html = asksWidgetHtmlOf([heavy("ask:1")])
+  expect(html.length).toBeLessThanOrEqual(131_072)
+  expect(html).not.toContain("more open")
+  expect(html).toContain(`${"&amp;".repeat(599)}…`)
+})

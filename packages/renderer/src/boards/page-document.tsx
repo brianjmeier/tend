@@ -166,7 +166,7 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
         latest().onEditing(event.active)
         return
       case "submit":
-        latest().onSubmit(event.form, event.fields)
+        latest().onSubmit(html, event.form, event.fields)
         return
       case "edit-started": {
         const pending = editingRequests.current.get(event.request)

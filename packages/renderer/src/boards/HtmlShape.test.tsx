@@ -267,7 +267,7 @@ describe("input over the page", () => {
     const { page } = await mount(
       '<form id="ask:1"><input type="radio" name="q0" value="Postgres"><input type="radio" name="q0" value="SQLite"><input type="text" name="q0-own"><input type="text" name="q1-own"><input type="password" name="secret" value="hunter2"></form><form id="other"><input type="text" name="note" value="kept"></form>',
       byRows,
-      { onSubmit: (form, fields) => submitted.push({ form, fields }) },
+      { onSubmit: (_html, form, fields) => submitted.push({ form, fields }) },
     )
     ;(page.doc.querySelector("input[value=SQLite]") as HTMLInputElement).checked = true
     ;(page.doc.querySelector("input[name=q0-own]") as HTMLInputElement).value = "in my words"
@@ -278,6 +278,20 @@ describe("input over the page", () => {
     act(() => { page.submit("other") })
     await waitFor(() => expect(submitted.at(-1)).toEqual({ form: "other", fields: [{ name: "note", value: "kept" }] }))
     expect(submitted).toHaveLength(2)
+  })
+
+  test("a trusted click on a form's submit button and Enter in its text field each hand the board the form once, where no submit event fires", async () => {
+    const submitted: string[] = []
+    const { page } = await mount(
+      '<form id="ask:1"><input type="radio" name="q0" value="A" checked><input type="text" name="q0-own"><button type="submit">Answer</button></form><button id="loose" type="submit">Loose</button>',
+      byRows,
+      { onSubmit: (_html, form, fields) => submitted.push(`${form}:${fields.map((field) => field.value).join("|")}`) },
+    )
+    act(() => { page.click("button[type=submit]") })
+    ;(page.doc.querySelector("input[type=text]") as HTMLInputElement).value = "mine"
+    act(() => { page.enter("input[type=text]") })
+    act(() => { page.click("#loose") })
+    await waitFor(() => expect(submitted).toEqual(["ask:1:A", "ask:1:A|mine"]))
   })
 
   test("under the Comment tool, a still press picks the element under it — the page itself names none — with its id or path and words, and the page's handler never sees it", async () => {

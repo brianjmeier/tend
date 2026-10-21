@@ -27,6 +27,7 @@ export type AskAnswerSource =
   | { readonly kind: "widget"; readonly board: string; readonly revision: number }
 
 export const ASKS_WIDGET_SHAPE = "tend-asks"
+export const ASKS_WIDGET_CHANGED = "These questions changed; Tend drew them again. Answer there."
 export const ASKS_WIDGET_WIDTH = 480
 export const ASKS_WIDGET_ANSWERED_SHOWN = 5
 
@@ -200,7 +201,7 @@ export const askInputOf = (input: Record<string, unknown>, refuse: Refuse): Sess
 
 export const askAnswerValuesOf = (ask: SessionAsk, input: unknown, refuse: Refuse): readonly string[] => {
   if (!Array.isArray(input) || input.length !== ask.questions.length) {
-    refuse(`${ask.id} has ${ask.questions.length} ${ask.questions.length === 1 ? "question" : "questions"}; answer each with one value.`)
+    refuse(`That ask has ${ask.questions.length} ${ask.questions.length === 1 ? "question" : "questions"}; answer each with one value.`)
   }
   return input.map((value: unknown, index: number) => boundedText(value, `Answer ${index + 1}`, ASK_VALUE_MAX, refuse))
 }
