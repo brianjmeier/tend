@@ -3,7 +3,7 @@ import type { LogGroupListing, Report, ReportListing } from "tend"
 import { decoderRefusing } from "./file-decoder"
 import type { StoredFile } from "./stored"
 
-export type Phase = "speccing" | "ready" | "building" | "installing" | "done" | "dismissed"
+export type Phase = "reading" | "asking" | "waiting" | "queued" | "building" | "installing" | "done" | "dismissed" | "joined"
 export type Size = "reload" | "install"
 
 export type Spec = { problem: string; cause: string; change: string; tests: string; size: Size }
@@ -26,19 +26,29 @@ export const isLiteLLM = (pick: AgentPick): boolean => pick.model.startsWith("li
 
 export type Outcome =
   | { kind: "open" }
-  | { kind: "dismissed"; by: "uplifter" | "you"; reason: string }
+  | { kind: "dismissed"; by: "keeper" | "you"; reason: string }
+  | { kind: "joined"; into: string }
   | { kind: "landed"; commit: string; size: Size }
+
+export type Asked = { sessions: readonly string[]; question: string; at: number }
+
+export type StartFailure = { at: number; message: string }
 
 export type Case = {
   id: string
   origin: Origin
   title: string
   phase: Phase
-  uplifter: string | null
+  builder: string | null
   spec: Spec | null
   outcome: Outcome
   filings: number
   told: readonly string[]
+  handed: boolean
+  question: string | null
+  asked: Asked | null
+  queuedAt: number | null
+  startFailure: StartFailure | null
 }
 
 export type Watcher = {
@@ -50,16 +60,22 @@ export type Watcher = {
   sent: number
 }
 
-export type State = { next: number; cases: readonly Case[]; watcher: Watcher; agents: Agents }
+export type State = { next: number; cases: readonly Case[]; keeper: string | null; retired: readonly string[]; watcher: Watcher; agents: Agents }
 
 const EMPTY_STATE: State = {
   next: 1,
   cases: [],
+  keeper: null,
+  retired: [],
   watcher: { on: true, session: null, seen: [], lastPassAt: null, filtered: 0, sent: 0 },
   agents: DEFAULT_AGENTS,
 }
 
 export const WATCH_EVERY_MS = 5 * 60 * 1000
+export const BUILDERS_AT_ONCE = 3
+export const HANDED_AT_ONCE = 8
+export const RETRY_START_MS = 30 * 60 * 1000
+export const REPORTER_ANSWERS_MS = 2 * 60 * 60 * 1000
 
 const reportKey = (machine: string, number: number): string => `${machine}#${number}`
 const originKey = (origin: Origin): string | null => origin.kind === "report" ? reportKey(origin.machine, origin.number) : null
@@ -72,9 +88,18 @@ export const reportOfCase = (listing: ReportListing, held: Case): Report | null 
   return reportsOf(listing).find((report) => report.machine === machine && report.number === number) ?? null
 }
 
-const isClosed = (phase: Phase): boolean => phase === "done" || phase === "dismissed"
+const CLOSED: readonly Phase[] = ["done", "dismissed", "joined"]
+const BUILDING: readonly Phase[] = ["building", "installing"]
+const KEEPERS: readonly Phase[] = ["reading", "asking", "waiting", "queued"]
+
+export const isClosed = (phase: Phase): boolean => CLOSED.includes(phase)
 
 const replaced = (state: State, next: Case): State => ({ ...state, cases: state.cases.map((held) => held.id === next.id ? next : held) })
+
+const opened = (id: string, origin: Origin, title: string, filings: number): Case => ({
+  id, origin, title, phase: "reading", builder: null, spec: null, outcome: { kind: "open" }, filings, told: [],
+  handed: false, question: null, asked: null, queuedAt: null, startFailure: null,
+})
 
 export const caseNamed = (state: State, id: string): Case => {
   const found = state.cases.find((held) => held.id === id)
@@ -82,11 +107,24 @@ export const caseNamed = (state: State, id: string): Case => {
   return found
 }
 
-export const caseOfUplifter = (state: State, sessionId: string): Case => {
-  const found = state.cases.find((held) => held.uplifter === sessionId)
-  if (found === undefined) throw new Error("No report in Upkeep belongs to this session.")
+export const caseOfBuilder = (state: State, sessionId: string): Case => {
+  const found = state.cases.find((held) => held.builder === sessionId && BUILDING.includes(held.phase))
+  if (found === undefined) throw new Error("No report Upkeep is building belongs to this session.")
   return found
 }
+
+export const keeperOnly = (state: State, sessionId: string): void => {
+  if (state.keeper !== sessionId) throw new Error("Only Upkeep's keeper works the backlog.")
+}
+
+const keeperCase = (state: State, id: string): Case => {
+  const held = caseNamed(state, id)
+  if (!KEEPERS.includes(held.phase)) throw new Error(`${held.id} is ${held.phase}; it is not the keeper's to change.`)
+  return held
+}
+
+export const joinedTo = (state: State, id: string): readonly Case[] =>
+  state.cases.filter((held) => held.outcome.kind === "joined" && held.outcome.into === id)
 
 export type Arrivals = { state: State; reopened: readonly Case[]; joinedDismissed: readonly Case[] }
 
@@ -102,13 +140,11 @@ export const withReports = (state: State, listing: ReportListing): Arrivals => {
   for (const report of reportsOf(listing)) {
     const held = known.get(reportKey(report.machine, report.number))
     if (held === undefined) {
-      const opened: Case = { id: `R-${next}`, origin: { kind: "report", machine: report.machine, number: report.number }, title: report.title,
-        phase: "speccing", uplifter: null, spec: null, outcome: { kind: "open" }, filings: report.count, told: [] }
+      cases = [...cases, opened(`R-${next}`, { kind: "report", machine: report.machine, number: report.number }, report.title, report.count)]
       next += 1
-      cases = [...cases, opened]
     } else if (report.count > held.filings) {
       const joined: Case = held.phase === "done"
-        ? { ...held, phase: "speccing", spec: null, outcome: { kind: "open" }, filings: report.count, told: [] }
+        ? { ...opened(held.id, held.origin, held.title, report.count), builder: held.builder }
         : { ...held, filings: report.count }
       if (held.phase === "done") reopened.push(joined)
       if (held.phase === "dismissed") joinedDismissed.push(joined)
@@ -118,11 +154,17 @@ export const withReports = (state: State, listing: ReportListing): Arrivals => {
   return { state: { ...state, next, cases }, reopened, joinedDismissed }
 }
 
-export const needsUplifter = (held: Case): boolean => held.phase === "speccing" && held.uplifter === null
+export const toHand = (state: State): readonly Case[] =>
+  state.cases.filter((held) => !held.handed && (held.phase === "reading" || held.phase === "asking")).slice(0, HANDED_AT_ONCE)
 
-export const roleOf = (phase: Phase): "spec" | "build" => phase === "building" || phase === "installing" ? "build" : "spec"
+export const handed = (state: State, ids: readonly string[]): State =>
+  ({ ...state, cases: state.cases.map((held) => ids.includes(held.id) ? { ...held, handed: true } : held) })
 
-export const uplifterName = (held: Case): string => `${held.id} · ${roleOf(held.phase)} · ${held.title}`
+export const keeperStood = (state: State, session: string): State => ({ ...state, keeper: session })
+
+export const roleOf = (phase: Phase): "build" | "keeper" => BUILDING.includes(phase) ? "build" : "keeper"
+
+export const builderName = (held: Case): string => `${held.id} · build · ${held.title}`
 
 const pickable = (picks: readonly AgentPick[], offered: readonly AgentPick[]): void => {
   for (const pick of picks) {
@@ -131,11 +173,14 @@ const pickable = (picks: readonly AgentPick[], offered: readonly AgentPick[]): v
   }
 }
 
+export const offeredLadder = (state: State, offered: readonly AgentPick[]): readonly AgentPick[] =>
+  state.agents.uplifters.filter((pick) => offered.some((candidate) => pickId(candidate) === pickId(pick)))
+
 export const uplifterLadderSet = (state: State, ladder: readonly AgentPick[], offered: readonly AgentPick[]): State => {
   if (ladder.length === 0 || ladder.length > 2) throw new Error("Uplifters run on one model, or one then another.")
   if (ladder.length === 2 && pickId(ladder[0]!) === pickId(ladder[1]!)) throw new Error("The second model must differ from the first.")
   pickable(ladder, offered)
-  return { ...state, agents: { ...state.agents, uplifters: ladder } }
+  return { ...state, agents: { ...state.agents, uplifters: ladder }, cases: state.cases.map((held) => ({ ...held, startFailure: null })) }
 }
 
 export const watcherPicked = (state: State, pick: AgentPick, offered: readonly AgentPick[]): State => {
@@ -143,53 +188,92 @@ export const watcherPicked = (state: State, pick: AgentPick, offered: readonly A
   return { ...state, agents: { ...state.agents, watcher: pick }, watcher: { ...state.watcher, session: null } }
 }
 
+export const YOUR_QUESTION = "What went wrong, and where?"
+
 export const startedByYou = (state: State, at: number, page: string | null): { state: State; opened: Case } => {
-  const opened: Case = { id: `R-${state.next}`, origin: { kind: "you", at, page }, title: "New report from you", phase: "speccing", uplifter: null,
-    spec: null, outcome: { kind: "open" }, filings: 1, told: [] }
-  return { state: { ...state, next: state.next + 1, cases: [...state.cases, opened] }, opened }
+  const made: Case = { ...opened(`R-${state.next}`, { kind: "you", at, page }, "New report from you", 1), phase: "asking", question: YOUR_QUESTION, handed: true }
+  return { state: { ...state, next: state.next + 1, cases: [...state.cases, made] }, opened: made }
 }
 
-export const withUplifter = (state: State, id: string, session: string): State => replaced(state, { ...caseNamed(state, id), uplifter: session })
+export const merged = (state: State, id: string, into: string): { state: State; held: Case } => {
+  if (id === into) throw new Error(`${id} cannot join itself.`)
+  const target = caseNamed(state, into)
+  if (isClosed(target.phase)) throw new Error(`${into} is ${target.phase}; join ${id} to an open report.`)
+  const next: Case = { ...keeperCase(state, id), phase: "joined", outcome: { kind: "joined", into }, question: null, asked: null }
+  const moved = joinedTo(state, id).map((held): Case => ({ ...held, outcome: { kind: "joined", into } }))
+  return { state: [next, ...moved].reduce(replaced, state), held: next }
+}
 
-export const specWritten = (state: State, session: string, title: string, spec: Spec): { state: State; held: Case } => {
-  const held = caseOfUplifter(state, session)
-  if (held.phase !== "speccing" && held.phase !== "ready") throw new Error(`${held.id} is ${held.phase}; its spec is settled.`)
-  const next: Case = { ...held, title, spec, phase: "ready" }
+export const askedYou = (state: State, id: string, question: string): { state: State; held: Case } => {
+  const next: Case = { ...keeperCase(state, id), phase: "asking", question, asked: null }
   return { state: replaced(state, next), held: next }
 }
 
-export const dismissed = (state: State, held: Case, by: "uplifter" | "you", reason: string): { state: State; held: Case } => {
-  if (isClosed(held.phase)) throw new Error(`${held.id} is already ${held.phase}.`)
-  if (held.phase === "building" || held.phase === "installing") throw new Error(`${held.id} is being built; it lands or is stopped by its uplifter.`)
-  const next: Case = { ...held, phase: "dismissed", outcome: { kind: "dismissed", by, reason } }
+export const askedReporters = (state: State, id: string, question: string, sessions: readonly string[], at: number): { state: State; held: Case } => {
+  if (sessions.length === 0) throw new Error(`${id} has no agent that reported it to ask; ask Brian, or read the code.`)
+  const next: Case = { ...keeperCase(state, id), phase: "waiting", question, asked: { sessions, question, at } }
   return { state: replaced(state, next), held: next }
 }
 
-export const wentAhead = (state: State, id: string): { state: State; held: Case } => {
-  const held = caseNamed(state, id)
-  if (held.phase !== "ready") throw new Error(`${held.id} has no spec waiting for your go-ahead.`)
-  const next: Case = { ...held, phase: "building" }
+export const reporterAnswered = (state: State, id: string): State =>
+  replaced(state, { ...caseNamed(state, id), phase: "reading", question: null, asked: null })
+
+export const specWritten = (state: State, id: string, title: string, spec: Spec, at: number): { state: State; held: Case } => {
+  const next: Case = { ...keeperCase(state, id), title, spec, phase: "queued", question: null, asked: null, queuedAt: at, startFailure: null }
+  return { state: replaced(state, next), held: next }
+}
+
+export const toBuild = (state: State, at: number): readonly Case[] => {
+  const room = BUILDERS_AT_ONCE - state.cases.filter((held) => held.phase === "building").length
+  if (room <= 0) return []
+  return state.cases
+    .filter((held) => held.phase === "queued" && (held.startFailure === null || at - held.startFailure.at >= RETRY_START_MS))
+    .sort((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0))
+    .slice(0, room)
+}
+
+export const buildStarted = (state: State, id: string, session: string): { state: State; held: Case } => {
+  const next: Case = { ...caseNamed(state, id), phase: "building", builder: session, startFailure: null }
+  return { state: replaced(state, next), held: next }
+}
+
+export const buildRefused = (state: State, id: string, at: number, message: string): State =>
+  replaced(state, { ...caseNamed(state, id), startFailure: { at, message } })
+
+export const held = (state: State, session: string, reason: string): { state: State; held: Case } => {
+  const building = caseOfBuilder(state, session)
+  if (building.phase !== "building") throw new Error(`${building.id} has landed; it waits for Brian's install.`)
+  const next: Case = { ...building, phase: "reading", question: reason, queuedAt: null }
+  return { state: replaced(state, next), held: next }
+}
+
+export const dismissed = (state: State, target: Case, by: "keeper" | "you", reason: string): { state: State; held: Case } => {
+  if (isClosed(target.phase)) throw new Error(`${target.id} is already ${target.phase}.`)
+  if (BUILDING.includes(target.phase)) throw new Error(`${target.id} is being built; its builder lands it or holds it.`)
+  const next: Case = { ...target, phase: "dismissed", outcome: { kind: "dismissed", by, reason }, question: null, asked: null }
   return { state: replaced(state, next), held: next }
 }
 
 export const landed = (state: State, session: string, commit: string, size: Size): { state: State; held: Case } => {
-  const held = caseOfUplifter(state, session)
-  if (held.phase !== "building") throw new Error(`${held.id} is ${held.phase}; only a go-ahead build lands.`)
-  const next: Case = { ...held, phase: size === "reload" ? "done" : "installing", outcome: { kind: "landed", commit, size } }
+  const building = caseOfBuilder(state, session)
+  if (building.phase !== "building") throw new Error(`${building.id} is ${building.phase}; only a build lands.`)
+  const next: Case = { ...building, phase: size === "reload" ? "done" : "installing", outcome: { kind: "landed", commit, size } }
   return { state: replaced(state, next), held: next }
 }
 
 export const installed = (state: State, id: string): { state: State; held: Case } => {
-  const held = caseNamed(state, id)
-  if (held.phase !== "installing") throw new Error(`${held.id} is not waiting for an install.`)
-  const next: Case = { ...held, phase: "done" }
+  const waiting = caseNamed(state, id)
+  if (waiting.phase !== "installing") throw new Error(`${waiting.id} is not waiting for an install.`)
+  const next: Case = { ...waiting, phase: "done" }
   return { state: replaced(state, next), held: next }
 }
 
 export const toldAll = (state: State, id: string, sessions: readonly string[]): State => {
-  const held = caseNamed(state, id)
-  return replaced(state, { ...held, told: [...new Set([...held.told, ...sessions])] })
+  const told = caseNamed(state, id)
+  return replaced(state, { ...told, told: [...new Set([...told.told, ...sessions])] })
 }
+
+export const retiredAll = (state: State, rested: readonly string[]): State => ({ ...state, retired: state.retired.filter((session) => !rested.includes(session)) })
 
 export const watcherSwitched = (state: State, on: boolean): State => ({ ...state, watcher: { ...state.watcher, on } })
 
@@ -213,11 +297,11 @@ export const watcherPassed = (state: State, at: number, listing: LogGroupListing
   }
 }
 
-const STATE = { name: "upkeep.json", version: 1 }
+const STATE = { name: "upkeep.json", version: 2 }
 
 const { refused, record, text, textOrNull, instant, instantOrNull, list, texts, flag, oneOf } = decoderRefusing(`${STATE.name} does not hold Upkeep's state.`)
 
-const PHASES: readonly Phase[] = ["speccing", "ready", "building", "installing", "done", "dismissed"]
+const PHASES: readonly Phase[] = ["reading", "asking", "waiting", "queued", "building", "installing", "done", "dismissed", "joined"]
 const SIZES: readonly Size[] = ["reload", "install"]
 
 const decodeOrigin = (value: unknown): Origin => {
@@ -236,35 +320,76 @@ const decodeSpec = (value: unknown): Spec | null => {
 const decodeOutcome = (value: unknown): Outcome => {
   const outcome = record(value)
   if (outcome.kind === "open") return { kind: "open" }
-  if (outcome.kind === "dismissed") return { kind: "dismissed", by: oneOf(outcome.by, ["uplifter", "you"] as const), reason: text(outcome.reason) }
+  if (outcome.kind === "dismissed") return { kind: "dismissed", by: outcome.by === "you" ? "you" : "keeper", reason: text(outcome.reason) }
+  if (outcome.kind === "joined") return { kind: "joined", into: text(outcome.into) }
   if (outcome.kind === "landed") return { kind: "landed", commit: text(outcome.commit), size: oneOf(outcome.size, SIZES) }
   return refused()
 }
 
+const decodeAsked = (value: unknown): Asked | null => {
+  if (value === null) return null
+  const asked = record(value)
+  return { sessions: texts(asked.sessions), question: text(asked.question), at: instant(asked.at) }
+}
+
+const decodeStartFailure = (value: unknown): StartFailure | null => {
+  if (value === null) return null
+  const failure = record(value)
+  return { at: instant(failure.at), message: text(failure.message) }
+}
+
 const decodeCase = (value: unknown): Case => {
   const held = record(value)
-  return { id: text(held.id), origin: decodeOrigin(held.origin), title: text(held.title), phase: oneOf(held.phase, PHASES), uplifter: textOrNull(held.uplifter),
-    spec: decodeSpec(held.spec), outcome: decodeOutcome(held.outcome), filings: instant(held.filings), told: texts(held.told) }
+  return { id: text(held.id), origin: decodeOrigin(held.origin), title: text(held.title), phase: oneOf(held.phase, PHASES), builder: textOrNull(held.builder),
+    spec: decodeSpec(held.spec), outcome: decodeOutcome(held.outcome), filings: instant(held.filings), told: texts(held.told), handed: flag(held.handed),
+    question: textOrNull(held.question), asked: decodeAsked(held.asked), queuedAt: instantOrNull(held.queuedAt), startFailure: decodeStartFailure(held.startFailure) }
+}
+
+const V1_PHASES = ["speccing", "ready", "building", "installing", "done", "dismissed"] as const
+
+const V1_PHASE: Readonly<Record<(typeof V1_PHASES)[number], Phase>> = {
+  speccing: "reading", ready: "reading", building: "building", installing: "installing", done: "done", dismissed: "dismissed",
+}
+
+const decodeV1Case = (value: unknown): { held: Case; retired: string | null } => {
+  const held = record(value)
+  const phase = V1_PHASE[oneOf(held.phase, V1_PHASES)]
+  const uplifter = textOrNull(held.uplifter)
+  const keeps = phase !== "reading"
+  return {
+    held: { ...opened(text(held.id), decodeOrigin(held.origin), text(held.title), instant(held.filings)), phase, builder: keeps ? uplifter : null,
+      spec: decodeSpec(held.spec), outcome: decodeOutcome(held.outcome), told: texts(held.told), handed: false },
+    retired: keeps ? null : uplifter,
+  }
+}
+
+const decodeCases = (version: unknown, value: unknown): { cases: readonly Case[]; retired: readonly string[] } => {
+  if (version === STATE.version) return { cases: list(value).map(decodeCase), retired: [] }
+  if (version !== 1) return refused()
+  const decoded = list(value).map(decodeV1Case)
+  return { cases: decoded.map((entry) => entry.held), retired: decoded.flatMap((entry) => entry.retired === null ? [] : [entry.retired]) }
 }
 
 const decodeState = (value: unknown): State => {
   const stored = record(value)
-  if (stored.version !== STATE.version) refused()
   const watcher = record(stored.watcher)
   const agents = record(stored.agents)
   const pickOf = (value: unknown): AgentPick => {
     const pick = record(value)
     return { program: text(pick.program), model: text(pick.model) }
   }
+  const { cases, retired } = decodeCases(stored.version, stored.cases)
   return {
     agents: { uplifters: list(agents.uplifters).map(pickOf), watcher: pickOf(agents.watcher) },
     next: instant(stored.next),
-    cases: list(stored.cases).map(decodeCase),
+    cases,
+    keeper: stored.version === STATE.version ? textOrNull(stored.keeper) : null,
+    retired: stored.version === STATE.version ? texts(stored.retired) : retired,
     watcher: { on: flag(watcher.on), session: textOrNull(watcher.session), seen: texts(watcher.seen), lastPassAt: instantOrNull(watcher.lastPassAt),
       filtered: instant(watcher.filtered), sent: instant(watcher.sent) },
   }
 }
 
-const encodeState = (state: State): unknown => ({ version: STATE.version, next: state.next, cases: state.cases, watcher: state.watcher, agents: state.agents })
+const encodeState = (state: State): unknown => ({ version: STATE.version, next: state.next, cases: state.cases, keeper: state.keeper, retired: state.retired, watcher: state.watcher, agents: state.agents })
 
 export const STATE_FILE: StoredFile<State> = { name: STATE.name, decode: decodeState, encode: encodeState, empty: EMPTY_STATE }

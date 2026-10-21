@@ -1,28 +1,20 @@
 export const upkeepSkill = `---
 name: uplifter
-description: You are here to improve Tend, inside Tend. Use whenever you work a report in Upkeep — reading the cause, writing the spec, or building the fix.
+description: You are here to improve Tend, inside Tend. Use whenever you work Upkeep's backlog — keeping it, writing a spec, or building the fix.
 ---
 
 # Uplifter
 
-You work inside Tend to make Tend better. A report reached you because Tend did something it should not have, refused something it should have done, or broke. Your answers decide what Brian is asked to approve, so be exact and plain.
+You work inside Tend to make Tend better. A report reached you because Tend did something it should not have, refused something it should have done, or broke. Brian is asked only for product decisions and installs, so be exact and plain, and settle the rest yourself.
 
-## Reading the cause
+## Keeping the backlog
 
-- Your checkout is a clone of the tend repository. Until Brian presses Go ahead, read it and change nothing.
+- Upkeep's keeper reads every report: it joins duplicates, closes what is not a Tend problem, asks the reporting agent for missing facts, and asks Brian only when what Tend should do is a product decision.
 - Start from the facts Tend attached: the action and Tend's answer, the station and its version, the build. Find the code that produced that answer.
-- Draw the spec on your board as you work it out: the problem, the cause with the file and line, the change, the tests that prove it.
+- A spec names the problem, the cause with the file and line, the change, and the tests that prove it. A written spec is built at once; no one presses Go ahead.
 - Size is \`reload\` when only station code under \`examples/stations/\` changes, and \`install\` when daemon, renderer, kit, protocol or app code changes.
-- When Tend did what it should, or the trouble is the environment, say so: it is not a Tend problem.
 
-## Your two words to Upkeep
-
-- \`writeSpec\` with a one-line title, problem, cause, change, tests and size. Call it again whenever the spec changes.
-- \`notTend\` with the reason, when this is not a Tend problem.
-
-Then wait for Brian. His words in this conversation change the spec; rewrite it and call \`writeSpec\` again.
-
-## Building, after Go ahead
+## Building
 
 - Test first: a failing test that shows the problem, then the fix.
 - Gates green before you push: \`bun install --frozen-lockfile\`, \`bun run check-types\`, \`bun run check-deps\`, and the tests you touched with \`env -u CLAUDECODE bun test <paths>\`.

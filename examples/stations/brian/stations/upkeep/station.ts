@@ -2,7 +2,10 @@ import { local, OWN_ACCOUNT, skillNameOf, type ActionProps, type InferActionInpu
 import { agentProgramsFor, withSkills } from "tend/agents"
 import { zellij } from "tend/terminals"
 
-import { closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, goAheadWords, groupsWords, healthyWords, joinedWords, landedWords, reportBrief, WATCHER_BRIEF, yourBrief } from "./brief"
+import {
+  buildBrief, closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, groupsWords, handedWords, healthyWords, holdWords, KEEPER_NAME, keeperBrief, landedKeeperWords,
+  landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, reporterQuestionWords, WATCHER_BRIEF, yourReportWords,
+} from "./brief"
 import { afterHealth, cannotFix, failingStationsOf, failureOf, FIXES_FILE, fixNamed, landable, landedFix, letGo, openFixOf, opened, stationOn, withFixer, type Fix, type Moved } from "./fixes"
 import { changeOf, landFixFrom, type LandingIo } from "./landing"
 import { titled } from "./lib/action-titles"
@@ -17,9 +20,11 @@ import { renamedTo, renameSession } from "./lib/session-identity"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
 import type { WorkflowProfile } from "./lib/workflow-profile"
+import { finalMessageOf, type WorkerTranscript } from "./lib/worker-diagnostics"
 import {
-  caseNamed, caseOfUplifter, dismissed, installed, isWatchDue, landed, needsUplifter, reportOfCase, specWritten, startedByYou, STATE_FILE,
-  toldAll, wentAhead, watcherPassed, watcherSession, watcherSwitched, withReports, withUplifter, isLiteLLM, pickId, uplifterName, uplifterLadderSet, watcherPicked,
+  askedReporters, askedYou, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperStood,
+  landed, merged, offeredLadder, pickId, REPORTER_ANSWERS_MS, reporterAnswered, reportOfCase, retiredAll, specWritten, startedByYou, STATE_FILE, toBuild, toHand, toldAll,
+  uplifterLadderSet, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports,
   type AgentPick, type Case, type GroupSeen, type State,
 } from "./memory"
 import { setupStationsOf, type Settings } from "./settings"
@@ -40,7 +45,7 @@ export type UpkeepSeams = {
 
 const UPKEEP_TITLES: Readonly<Record<string, string>> = {
   report: "Report a problem",
-  goAhead: "Go ahead",
+  keeper: "Open the keeper",
   dismiss: "Not a Tend problem",
   installed: "Installed",
   watch: "Log watcher on or off",
@@ -69,20 +74,25 @@ const NO_REPORTS: ReportListing = { hosts: [], unreachable: [] }
 const NO_HEALTH: StationHealthListing = { hosts: [], unreachable: [] }
 const HISTORY_SHOWN = 3
 
+const caseInput = { report: { type: "string", description: "The report's id as the page names it, like R-14." } } as const
 const specInput = {
+  ...caseInput,
   title: { type: "string", description: "One line naming the problem, as Brian will read it in the list." },
   problem: { type: "string", description: "What goes wrong, in plain words." },
   cause: { type: "string", description: "Why: the code that does it, with file and line." },
-  change: { type: "string", description: "What you will change." },
+  change: { type: "string", description: "What the builder will change." },
   tests: { type: "string", description: "The tests that prove it: the one that fails today and passes after." },
   size: { type: "string", enum: ["reload", "install"], description: "reload when only station code under examples/stations changes; install when daemon, renderer, kit, protocol or app code changes." },
 } as const
-const reasonInput = { reason: { type: "string", description: "Why this is not a Tend problem, in one or two sentences." } } as const
+const reasonInput = { ...caseInput, reason: { type: "string", description: "Why this is not a Tend problem, in one or two sentences." } } as const
+const mergeInput = { ...caseInput, into: { type: "string", description: "The open report of the same trouble it joins, like R-9." } } as const
+const askInput = { ...caseInput, question: { type: "string", description: "The question, plain and short, with the facts it needs." } } as const
+const holdInput = { reason: { type: "string", description: "What stops the build, in one or two sentences the keeper can act on." } } as const
 const landedInput = {
   commit: { type: "string", description: "The tend commit on main that carries the fix." },
   size: { type: "string", enum: ["reload", "install"], description: "reload for station code, install for app code." },
 } as const
-const caseInput = { report: { type: "string", description: "The report's id as the page names it, like R-14." } } as const
+const ANSWER_READ_AFTER_MS = 60 * 1000
 const dismissInput = { ...caseInput, reason: { type: "string", description: "Why this is not a Tend problem." } } as const
 const pickInput = { type: "object", properties: { program: { type: "string" }, model: { type: "string" } } } as const
 const laddersInput = { ladder: { type: "array", items: pickInput, description: "The models uplifters start on, in order: one, or one then another to fall back to. Each must be offered on this Mac; never LiteLLM." } } as const
@@ -125,15 +135,11 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const tell = (tend: UpkeepTend, ctx: StationProps, id: string, words: string): Promise<void> =>
     continueSession(tend.sessions, { id, running: isRunning(ctx, id) }, words, [], `upkeep-${profile.execution.newId()}`)
 
-  const briefOf = (held: Case): string => {
-    const report = reportOfCase(listing, held)
-    if (report !== null) return reportBrief(held, report)
-    return yourBrief(held, held.origin.kind === "you" ? held.origin.page : null)
-  }
-
   const delegateOnLadder = async (tend: UpkeepTend, ctx: StationProps, brief: string, repository: ManagedRepository): Promise<string> => {
+    const standing = await upkeepFile.read()
+    const ladder = offeredLadder(standing, offered)
     const failures: string[] = []
-    for (const pick of (await upkeepFile.read()).agents.uplifters) {
+    for (const pick of ladder.length === 0 ? standing.agents.uplifters : ladder) {
       try {
         const worker = await delegation.delegate(tend, ctx, {
           role: "frontline",
@@ -150,17 +156,27 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     throw new Error(`No uplifter could start — ${failures.join("; ")}`)
   }
 
-  const nameUplifter = async (tend: UpkeepTend, held: Case): Promise<void> => {
-    if (held.uplifter === null) return
-    try { await renameSession(tend.sessions, held.uplifter, renamedTo(uplifterName(held))) }
-    catch (error) { console.error(`[upkeep] ${held.id}: could not name its uplifter:`, error) }
+  const rename = async (tend: UpkeepTend, session: string, name: string): Promise<void> => {
+    try { await renameSession(tend.sessions, session, renamedTo(name)) }
+    catch (error) { console.error(`[upkeep] could not name ${session}:`, error) }
   }
 
-  const startUplifter = async (tend: UpkeepTend, ctx: StationProps, held: Case): Promise<string> => {
-    const session = await delegateOnLadder(tend, ctx, briefOf(held), settings.workspaceRepo)
-    await upkeepFile.update((standing) => ({ next: withUplifter(standing, held.id, session), value: null }))
-    await nameUplifter(tend, { ...held, uplifter: session })
-    return session
+  const spawnKeeper = async (tend: UpkeepTend, ctx: StationProps, first: string): Promise<{ id: string }> => {
+    const session = await delegateOnLadder(tend, ctx, `${keeperBrief(setupStationsOf(settings.setup))}\n\n${first}`, settings.workspaceRepo)
+    await upkeepFile.update((standing) => ({ next: keeperStood(standing, session), value: null }))
+    await rename(tend, session, KEEPER_NAME)
+    return { id: session }
+  }
+
+  const toKeeper = async (tend: UpkeepTend, ctx: StationProps, words: string): Promise<string> => {
+    const provided = await findOrCreateSession(tend.sessions, (await upkeepFile.read()).keeper, () => spawnKeeper(tend, ctx, words))
+    if (provided.how !== "created") await tell(tend, ctx, provided.id, words)
+    return provided.id
+  }
+
+  const tellKeeper = async (tend: UpkeepTend, ctx: StationProps, words: string): Promise<void> => {
+    try { await toKeeper(tend, ctx, words) }
+    catch (error) { console.error("[upkeep] could not tell the keeper:", error) }
   }
 
   const takeOffers = async (tend: UpkeepTend): Promise<void> => {
@@ -174,39 +190,100 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     offered = found
   }
 
+  const reportersOf = (standing: State, held: Case): { held: Case; sessions: readonly string[] }[] =>
+    [held, ...joinedTo(standing, held.id)].map((one) => {
+      const report = reportOfCase(listing, one)
+      const sessions = report === null ? [] : report.filings.flatMap((filing) => filing.by === "agent" && filing.session.id !== standing.watcher.session ? [filing.session.id] : [])
+      return { held: one, sessions: [...new Set(sessions)] }
+    })
+
   const tellReporters = async (tend: UpkeepTend, held: Case, words: string): Promise<void> => {
     listing = await tend.reports.list()
-    const watcher = (await upkeepFile.read()).watcher.session
-    const report = reportOfCase(listing, held)
-    const sessions = report === null ? [] : [...new Set(report.filings.flatMap((filing) => filing.by === "agent" && filing.session.id !== watcher ? [filing.session.id] : []))]
-    const told: string[] = []
-    for (const session of sessions.filter((candidate) => !held.told.includes(candidate))) {
-      try {
-        await tend.sessions.send({ id: session, body: words, delivery: "steer", when: "now", requestId: `upkeep-told-${held.id}-${session}` })
-        told.push(session)
-      } catch (error) {
-        console.error(`[upkeep] ${held.id}: could not tell ${session}:`, error)
+    for (const { held: one, sessions } of reportersOf(await upkeepFile.read(), held)) {
+      const told: string[] = []
+      for (const session of sessions.filter((candidate) => !one.told.includes(candidate))) {
+        try {
+          await tend.sessions.send({ id: session, body: words, delivery: "steer", when: "now", requestId: `upkeep-told-${one.id}-${session}` })
+          told.push(session)
+        } catch (error) {
+          console.error(`[upkeep] ${one.id}: could not tell ${session}:`, error)
+        }
       }
+      if (told.length > 0) await upkeepFile.update((standing) => ({ next: toldAll(standing, one.id, told), value: null }))
     }
-    if (told.length > 0) await upkeepFile.update((standing) => ({ next: toldAll(standing, held.id, told), value: null }))
   }
 
-  const takeReports = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+  const takeReports = async (tend: UpkeepTend): Promise<void> => {
     if (tend.reports === undefined) throw new Error("This Tend build keeps no reports: Upkeep starts with the build after alpha.89 — install it.")
     listing = await tend.reports.list()
     const arrivals = await upkeepFile.update((standing) => {
       const arrived = withReports(standing, listing)
       return { next: arrived.state, value: arrived }
     })
-    for (const held of (await upkeepFile.read()).cases.filter(needsUplifter)) await startUplifter(tend, ctx, held)
-    for (const back of arrivals.reopened) {
-      if (back.uplifter === null) continue
-      const report = reportOfCase(listing, back)!
-      const provided = await findOrCreateSession(tend.sessions, back.uplifter, async () => ({ id: await startUplifter(tend, ctx, back) }))
-      if (provided.how !== "created") await tell(tend, ctx, provided.id, joinedWords(back, report))
-    }
     for (const closed of arrivals.joinedDismissed) {
       if (closed.outcome.kind === "dismissed") await tellReporters(tend, closed, closedWords(closed, closed.outcome.reason))
+    }
+  }
+
+  const retire = async (tend: UpkeepTend): Promise<void> => {
+    const rested: string[] = []
+    for (const session of (await upkeepFile.read()).retired) {
+      try { await tend.sessions.rest(session) }
+      catch (error) { console.error(`[upkeep] could not rest the retired uplifter ${session}:`, error) }
+      rested.push(session)
+    }
+    if (rested.length > 0) await upkeepFile.update((standing) => ({ next: retiredAll(standing, rested), value: null }))
+  }
+
+  const handToKeeper = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+    const standing = await upkeepFile.read()
+    if (standing.keeper !== null && isRunning(ctx, standing.keeper)) return
+    const batch = toHand(standing)
+    if (batch.length === 0) return
+    await toKeeper(tend, ctx, handedWords(batch.map((held) => ({ held, report: reportOfCase(listing, held), back: held.builder !== null }))))
+    await upkeepFile.update((current) => ({ next: handed(current, batch.map((held) => held.id)), value: null }))
+  }
+
+  const hearReporters = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+    const at = now()
+    for (const waiting of (await upkeepFile.read()).cases.filter((held) => held.phase === "waiting" && held.asked !== null)) {
+      const asked = waiting.asked!
+      if (at - asked.at >= REPORTER_ANSWERS_MS) {
+        await upkeepFile.update((standing) => ({ next: reporterAnswered(standing, waiting.id), value: null }))
+        await tellKeeper(tend, ctx, noAnswerWords(waiting))
+        continue
+      }
+      if (at - asked.at < ANSWER_READ_AFTER_MS) continue
+      for (const session of asked.sessions) {
+        const answer = await tend.sessions.transcript({ id: session }).then((transcript) => transcript.status === "running" ? null : finalMessageOf(transcript as WorkerTranscript), () => null)
+        if (answer === null) continue
+        await upkeepFile.update((standing) => ({ next: reporterAnswered(standing, waiting.id), value: null }))
+        await tellKeeper(tend, ctx, reporterAnswerWords(waiting, session, answer))
+        break
+      }
+    }
+  }
+
+  const startBuilder = async (tend: UpkeepTend, ctx: StationProps, queued: Case): Promise<void> => {
+    const spec = queued.spec!
+    const setupStations = setupStationsOf(settings.setup)
+    const spawn = async () => ({ id: await delegateOnLadder(tend, ctx, buildBrief(queued, spec, reportOfCase(listing, queued), setupStations), settings.workspaceRepo) })
+    const provided = await findOrCreateSession(tend.sessions, queued.builder, spawn)
+    if (provided.how !== "created") await tell(tend, ctx, provided.id, rebuildWords(queued, spec, setupStations))
+    const started = await upkeepFile.update((standing) => {
+      const built = buildStarted(standing, queued.id, provided.id)
+      return { next: built.state, value: built.held }
+    })
+    await rename(tend, provided.id, builderName(started))
+  }
+
+  const startBuilders = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+    for (const queued of toBuild(await upkeepFile.read(), now())) {
+      try { await startBuilder(tend, ctx, queued) }
+      catch (error) {
+        console.error(`[upkeep] ${queued.id}: no builder could start:`, error)
+        await upkeepFile.update((standing) => ({ next: buildRefused(standing, queued.id, now(), messageOf(error)), value: null }))
+      }
     }
   }
 
@@ -316,7 +393,11 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       try { await work() } catch (error) { failures.push(error) }
     }
     await step(() => takeOffers(tend))
-    await step(() => takeReports(tend, ctx))
+    await step(() => takeReports(tend))
+    await step(() => retire(tend))
+    await step(() => handToKeeper(tend, ctx))
+    await step(() => hearReporters(tend, ctx))
+    await step(() => startBuilders(tend, ctx))
     await step(() => watch(tend, ctx))
     await step(() => moveFixes(tend, ctx))
     await draw(tend)
@@ -349,98 +430,157 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     },
     actions: titled(UPKEEP_TITLES, {}, {
       report: {
-        description: "Start an uplifter that waits for your words about what went wrong with Tend: it finds the place, writes the spec on its board, and waits for your go-ahead.",
+        description: "Report a problem with Tend: Upkeep's keeper asks you what went wrong in its conversation, writes it up and keeps it in the backlog until its fix lands.",
         input: {}, access: "user", delegable: true,
         run: async (tend, _input, ctx: ActionProps) => {
-          const opened = await upkeepFile.update((standing) => {
+          const made = await upkeepFile.update((standing) => {
             const started = startedByYou(standing, now(), ctx.from?.page ?? null)
             return { next: started.state, value: started.opened }
           })
-          const session = await startUplifter(tend as UpkeepTend, ctx, opened)
+          const session = await toKeeper(tend as UpkeepTend, ctx, yourReportWords(made))
           await draw(tend)
-          return { report: opened.id, session, open: { session } }
+          return { report: made.id, session, open: { session } }
+        },
+      },
+      keeper: {
+        description: "Open Upkeep's keeper: the one conversation that keeps the backlog, asks you its product questions, and starts the builders.",
+        input: {}, access: "user", delegable: true,
+        run: async (tend, _input, ctx: ActionProps) => {
+          const standing = (await upkeepFile.read()).keeper
+          const provided = await findOrCreateSession(tend.sessions, standing, () => spawnKeeper(tend as UpkeepTend, ctx, "No report waits yet; Upkeep mails you each one as it arrives."))
+          await draw(tend)
+          return { session: provided.id, open: { session: provided.id } }
+        },
+      },
+      merge: {
+        description: "Join a report to an open report of the same trouble. Its reporters hear when the fix of the other lands.",
+        input: mergeInput,
+        run: async (tend, input: InferActionInput<typeof mergeInput>, ctx: ActionProps) => {
+          const session = agentSessionOf(ctx.caller, "Only Upkeep's keeper joins reports.")
+          const joined = await changed(tend, (standing) => {
+            keeperOnly(standing, session)
+            const made = merged(standing, input.report, input.into)
+            return { next: made.state, value: made.held }
+          })
+          return { report: joined.id, joined: input.into }
+        },
+      },
+      ask: {
+        description: "Mark a report as waiting on Brian's product decision, with the question; then ask him in your conversation, and write the spec once he answers.",
+        input: askInput,
+        run: async (tend, input: InferActionInput<typeof askInput>, ctx: ActionProps) => {
+          const session = agentSessionOf(ctx.caller, "Only Upkeep's keeper asks Brian.")
+          const asked = await changed(tend, (standing) => {
+            keeperOnly(standing, session)
+            const made = askedYou(standing, input.report, input.question)
+            return { next: made.state, value: made.held }
+          })
+          return { report: asked.id, waiting: "Brian's answer in this conversation" }
+        },
+      },
+      askReporter: {
+        description: "Ask the agents that filed a report for the facts only they have. Upkeep mails them and mails you their answer, or tells you when none came in two hours.",
+        input: askInput,
+        run: async (tend, input: InferActionInput<typeof askInput>, ctx: ActionProps) => {
+          const session = agentSessionOf(ctx.caller, "Only Upkeep's keeper asks a reporter.")
+          keeperOnly(await upkeepFile.read(), session)
+          listing = await (tend as UpkeepTend).reports.list()
+          const standing = await upkeepFile.read()
+          const sessions = [...new Set(reportersOf(standing, caseNamed(standing, input.report)).flatMap((one) => one.sessions))]
+          const asked = await changed(tend, (current) => {
+            const made = askedReporters(current, input.report, input.question, sessions, now())
+            return { next: made.state, value: made.held }
+          })
+          for (const reporter of sessions) {
+            await tend.sessions.send({ id: reporter, body: reporterQuestionWords(asked, input.question), delivery: "steer", when: "now", requestId: `upkeep-asked-${asked.id}-${reporter}-${now()}` })
+          }
+          return { report: asked.id, asked: sessions.length }
         },
       },
       writeSpec: {
-        description: "Write or rewrite the spec of the report you work: the title, problem, cause, change, tests and size. Brian reads it and presses Go ahead, or tells you what to change.",
+        description: "Write the settled spec of a report: the title, problem, cause, change, tests and size. Upkeep starts a builder on it at once, three at most at a time; no one presses Go ahead.",
         input: specInput,
         run: async (tend, input: InferActionInput<typeof specInput>, ctx: ActionProps) => {
-          const session = agentSessionOf(ctx.caller, "Only the report's uplifter writes its spec.")
+          const session = agentSessionOf(ctx.caller, "Only Upkeep's keeper writes a spec.")
           const spec = { problem: input.problem, cause: input.cause, change: input.change, tests: input.tests, size: input.size as "reload" | "install" }
-          const held = await changed(tend, (standing) => {
-            const written = specWritten(standing, session, input.title, spec)
+          const queued = await changed(tend, (standing) => {
+            keeperOnly(standing, session)
+            const written = specWritten(standing, input.report, input.title, spec, now())
             return { next: written.state, value: written.held }
           })
-          await nameUplifter(tend as UpkeepTend, held)
-          return { report: held.id, waiting: "Brian's go-ahead" }
+          await startBuilders(tend as UpkeepTend, ctx)
+          await draw(tend)
+          return { report: queued.id, queued: true }
         },
       },
       notTend: {
-        description: "Close the report you work as not a Tend problem, with the reason. Brian sees it, and the sessions that reported it are told.",
+        description: "Close a report as not a Tend problem, with the reason. Brian sees it, and the sessions that reported it are told.",
         input: reasonInput,
         run: async (tend, input: InferActionInput<typeof reasonInput>, ctx: ActionProps) => {
-          const session = agentSessionOf(ctx.caller, "Only the report's uplifter closes it; Brian presses Not a Tend problem.")
-          const held = await changed(tend, (standing) => {
-            const closed = dismissed(standing, caseOfUplifter(standing, session), "uplifter", input.reason)
-            return { next: closed.state, value: closed.held }
+          const session = agentSessionOf(ctx.caller, "Only Upkeep's keeper closes a report; Brian presses Not a Tend problem.")
+          const closed = await changed(tend, (standing) => {
+            keeperOnly(standing, session)
+            const made = dismissed(standing, caseNamed(standing, input.report), "keeper", input.reason)
+            return { next: made.state, value: made.held }
           })
-          await tellReporters(tend as UpkeepTend, held, closedWords(held, input.reason))
-          return { report: held.id, closed: true }
+          await tellReporters(tend as UpkeepTend, closed, closedWords(closed, input.reason))
+          return { report: closed.id, closed: true }
         },
       },
-      goAhead: {
-        description: "Go ahead: the uplifter builds its spec test-first, pushes to tend main, and lands it.",
-        input: caseInput, access: "user",
-        run: async (tend, input: InferActionInput<typeof caseInput>, ctx: ActionProps) => {
-          const waiting = wentAhead(await upkeepFile.read(), input.report).held
-          if (waiting.uplifter === null) throw new Error(`${waiting.id} has no uplifter to build it.`)
-          await tell(tend as UpkeepTend, ctx, waiting.uplifter, goAheadWords(waiting, setupStationsOf(settings.setup)))
-          const held = await changed(tend, (standing) => {
-            const went = wentAhead(standing, input.report)
-            return { next: went.state, value: went.held }
+      hold: {
+        description: "Hold the build you were started on, with the reason: the spec is wrong, or a question only Brian or the reporter can answer. The keeper settles it and you hear back.",
+        input: holdInput,
+        run: async (tend, input: InferActionInput<typeof holdInput>, ctx: ActionProps) => {
+          const session = agentSessionOf(ctx.caller, "Only a report's builder holds it.")
+          const holding = await changed(tend, (standing) => {
+            const made = held(standing, session, input.reason)
+            return { next: made.state, value: made.held }
           })
-          await nameUplifter(tend as UpkeepTend, held)
-          return { report: held.id, building: true }
+          await tellKeeper(tend as UpkeepTend, ctx, holdWords(holding, input.reason))
+          return { report: holding.id, waiting: "the keeper" }
         },
       },
       dismiss: {
-        description: "Not a Tend problem: close the report; its uplifter stops and the sessions that reported it are told.",
+        description: "Not a Tend problem: close the report; the keeper drops it and the sessions that reported it are told.",
         input: dismissInput, access: "user",
         run: async (tend, input: InferActionInput<typeof dismissInput>, ctx: ActionProps) => {
-          const held = await changed(tend, (standing) => {
-            const closed = dismissed(standing, caseNamed(standing, input.report), "you", input.reason)
-            return { next: closed.state, value: closed.held }
+          const closed = await changed(tend, (standing) => {
+            const made = dismissed(standing, caseNamed(standing, input.report), "you", input.reason)
+            return { next: made.state, value: made.held }
           })
-          if (held.uplifter !== null) await tell(tend as UpkeepTend, ctx, held.uplifter, dismissedWords(held, input.reason))
-          await tellReporters(tend as UpkeepTend, held, closedWords(held, input.reason))
-          return { report: held.id, closed: true }
+          if ((await upkeepFile.read()).keeper !== null) await tellKeeper(tend as UpkeepTend, ctx, dismissedWords(closed, input.reason))
+          await tellReporters(tend as UpkeepTend, closed, closedWords(closed, input.reason))
+          return { report: closed.id, closed: true }
         },
       },
       landed: {
-        description: "Say the fix of the report you work is on tend main: the commit and the size. Station code is done with its reload; app code waits for Brian's install.",
+        description: "Say the fix you built is on tend main: the commit and the size. Station code is done with its reload; app code waits for Brian's install.",
         input: landedInput,
         run: async (tend, input: InferActionInput<typeof landedInput>, ctx: ActionProps) => {
-          const session = agentSessionOf(ctx.caller, "Only the report's uplifter says its fix landed.")
+          const session = agentSessionOf(ctx.caller, "Only the report's builder says its fix landed.")
           const size = input.size as "reload" | "install"
-          const held = await changed(tend, (standing) => {
-            const done = landed(standing, session, input.commit, size)
-            return { next: done.state, value: done.held }
+          const done = await changed(tend, (standing) => {
+            const made = landed(standing, session, input.commit, size)
+            return { next: made.state, value: made.held }
           })
-          if (size === "reload") await tellReporters(tend as UpkeepTend, held, fixedWords(held, input.commit, size))
-          return { report: held.id, waiting: size === "reload" ? "nothing" : "Brian's install" }
+          if (size === "reload") await tellReporters(tend as UpkeepTend, done, fixedWords(done, input.commit, size))
+          await tellKeeper(tend as UpkeepTend, ctx, landedKeeperWords(done, input.commit, size))
+          await startBuilders(tend as UpkeepTend, ctx)
+          await draw(tend)
+          return { report: done.id, waiting: size === "reload" ? "nothing: you can stop" : "Brian's install: you can stop" }
         },
       },
       installed: {
         description: "Installed: the app now carries the fix; the sessions that reported it are told.",
         input: caseInput, access: "user",
         run: async (tend, input: InferActionInput<typeof caseInput>) => {
-          const held = await changed(tend, (standing) => {
-            const done = installed(standing, input.report)
-            return { next: done.state, value: done.held }
+          const done = await changed(tend, (standing) => {
+            const made = installed(standing, input.report)
+            return { next: made.state, value: made.held }
           })
-          const commit = held.outcome.kind === "landed" ? held.outcome.commit : ""
-          await tellReporters(tend as UpkeepTend, held, fixedWords(held, commit, "install"))
-          return { report: held.id, done: true }
+          const commit = done.outcome.kind === "landed" ? done.outcome.commit : ""
+          await tellReporters(tend as UpkeepTend, done, fixedWords(done, commit, "install"))
+          return { report: done.id, done: true }
         },
       },
       uplifters: {

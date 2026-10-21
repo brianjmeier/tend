@@ -5,22 +5,18 @@ import type { Phase } from "./memory"
 import type { DrawnWatcher, StationPhase, UpkeepDraw } from "./view"
 
 export const PHASE_DOT: Readonly<Record<Phase, DotState>> = {
-  ready: "needs",
+  asking: "needs",
   installing: "needs",
-  speccing: "working",
+  waiting: "working",
+  reading: "working",
+  queued: "working",
   building: "working",
   done: "settled",
   dismissed: "gone",
+  joined: "gone",
 }
 
-export const PHASE_WORD: Readonly<Record<Phase, string>> = {
-  ready: "Needs your go-ahead",
-  installing: "Needs your install",
-  speccing: "Writing the spec",
-  building: "Building",
-  done: "Done",
-  dismissed: "Not a Tend problem",
-}
+export { TIER_LABEL as PHASE_WORD } from "./view"
 
 export type StationPress = "fix" | "letGo"
 
@@ -62,4 +58,4 @@ export const needsWordOf = (draw: UpkeepDraw): string =>
   draw.needs === 0 ? "nothing needs you" : `${draw.needs} ${draw.needs === 1 ? "needs" : "need"} you`
 
 export const presentUpkeep: StationPresenter<UpkeepDraw | null> = ({ draw }) =>
-  draw === null ? {} : { subtitle: `${needsWordOf(draw)} · uplifters on ${draw.agents.uplifters.map((pick) => pick.label).join(", then ")} · this Mac` }
+  draw === null ? {} : { subtitle: `${needsWordOf(draw)} · ${draw.keeper.open} open · keeper and builders on ${draw.agents.uplifters.map((pick) => pick.label).join(", then ")} · this Mac` }

@@ -84,6 +84,7 @@ const fixture = () => {
   let reports: Report[] = []
   let groups: LogGroup[] = []
   let devboxGroups: LogGroup[] = []
+  const transcripts = new Map<string, { status: string; items: unknown[] }>()
   let groupReads = 0
   let healthReads = 0
   let local: StationHealth[] = []
@@ -121,7 +122,12 @@ const fixture = () => {
       ...kit.sessions,
       spawn,
       send: async (input: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }) => { mail.push({ id: input.id, body: input.body }); if (input.id.startsWith("sess-test")) await kit.sessions.send(input) },
-      rest: async (id: string) => { rested.push(id); kit.rest(id) },
+      rest: async (id: string) => { rested.push(id); if (id.startsWith("sess-test")) kit.rest(id) },
+      transcript: async ({ id }: { id: string }) => {
+        const held = transcripts.get(id)
+        if (held === undefined) throw new Error(`No transcript for ${id}`)
+        return held
+      },
       restore: async (id: string) => { kit.get(id) },
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
@@ -135,12 +141,15 @@ const fixture = () => {
   const as = (sessionId: string): ActionProps["caller"] => agentCaller(sessionId)
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const heard = async () => station.stationHealth!.run(tend, await tend.stations.health(), ctx({ kind: "user" }))
-  const uplifter = () => kit.props().find((session) => session.displayName.startsWith("R-"))!
+  const keeper = () => kit.props().find((session) => session.displayName === "Upkeep keeper")!
+  const builders = () => kit.props().filter((session) => session.displayName.startsWith("R-"))
+  const wordsTo = (id: string) => { const lane = kit.get(id); return [...lane.prompts.map((prompt) => prompt.message), ...lane.sends.map((sent) => sent.body)].join("\n") }
   const lastDraw = () => draws.at(-1)!
   const tierOf = (id: string) => lastDraw().tiers.find((tier) => tier.cases.some((drawn) => drawn.id === id))?.label
-  const spec = { title: "Push on an ADR question refused although Brian pressed it", problem: "p", cause: "c", change: "ch", tests: "t", size: "reload" }
+  const spec = { report: "R-1", title: "Push on an ADR question refused although Brian pressed it", problem: "p", cause: "c", change: "ch", tests: "t", size: "reload" }
   return {
-    station, reactivate: () => { station = make() }, kit, mail, rested, invoke, as, loop, heard, uplifter, lastDraw, tierOf, spec,
+    station, reactivate: () => { station = make() }, kit, mail, rested, invoke, as, loop, heard, keeper, builders, wordsTo, lastDraw, tierOf, spec,
+    answer: (id: string, text: string) => { transcripts.set(id, { status: "idle", items: [{ item: { role: "user", parts: [{ kind: "text", text: "question" }] } }, { item: { role: "agent", parts: [{ kind: "text", text }] } }] }) },
     file: (...next: Report[]) => { reports = next },
     failNextSpawn: () => { failing = 1 },
     failSpawns: (count: number) => { failing = count },
@@ -167,36 +176,100 @@ const fixture = () => {
   }
 }
 
-test("Upkeep stands on this Mac; Brian's presses are his, the uplifter's words are its own, and the watcher switch is a press agents can be granted", () => {
+test("Upkeep stands on this Mac; Brian's presses are his, the keeper's and builders' words are their own, and the watcher switch is a press agents can be granted", () => {
   const f = fixture()
   expect(f.station.machine.transport).toBe("local")
   expect(Object.fromEntries(Object.entries(f.station.actions ?? {}).map(([name, action]) => [name, [action.access ?? "station", action.delegable === true]]))).toEqual({
-    switchProgram: ["user", true], report: ["user", true], writeSpec: ["station", false], notTend: ["station", false], goAhead: ["user", false], dismiss: ["user", false],
-    landed: ["station", false], installed: ["user", false], uplifters: ["user", true], watcherModel: ["user", true], fix: ["user", false], landFix: ["station", false],
-    cannotFix: ["station", false], letGo: ["user", true], watch: ["user", true],
+    switchProgram: ["user", true], report: ["user", true], keeper: ["user", true], merge: ["station", false], ask: ["station", false], askReporter: ["station", false],
+    writeSpec: ["station", false], notTend: ["station", false], hold: ["station", false], dismiss: ["user", false], landed: ["station", false], installed: ["user", false],
+    uplifters: ["user", true], watcherModel: ["user", true], fix: ["user", false], landFix: ["station", false], cannotFix: ["station", false], letGo: ["user", true], watch: ["user", true],
   })
   expect(f.station.offers).toEqual({ stationFailure: "fix" })
   const programs = [f.station.machine.agent!, ...(f.station.machine.agents ?? [])]
   expect(programs.every((program) => program.skills?.uplifter?.includes("You are here to improve Tend, inside Tend.") === true)).toBe(true)
 })
 
-test("a new report starts its uplifter on Claude Code with Brian's own account, briefed with the report, named for it, and drawn as writing the spec", async () => {
+test("new reports start no agent of their own: one keeper on Claude Code with Brian's own account hears them, and they read as the keeper reading", async () => {
   const f = fixture()
-  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
-  const uplifter = f.uplifter()
-  expect(uplifter.displayName).toBe("R-1 · spec · Push refused on an ADR")
-  expect(f.kit.get(uplifter.id).details).toMatchObject({ program: "claude-code", account: "own" })
-  const brief = f.kit.get(uplifter.id).prompts[0]!.message
-  expect(brief).toContain("you are here to improve Tend, inside Tend")
-  expect(brief).toContain(`actions.prs.choose {"pr":3820,"option":0} → unknown: ${ADR}`)
-  expect(f.tierOf("R-1")).toBe("Writing the spec")
-  expect(f.lastDraw().tiers[0]!.cases[0]).toMatchObject({ source: "agent", count: 1, uplifter: uplifter.id, byline: "Reported by #3820 fixer (Claude Code)" })
+  expect(f.kit.props().map((session) => session.displayName)).toEqual(["Upkeep keeper"])
+  const keeper = f.keeper()
+  expect(f.kit.get(keeper.id).details).toMatchObject({ program: "claude-code", account: "own" })
+  const words = f.wordsTo(keeper.id)
+  expect(words).toContain("you own Tend's backlog")
+  expect(words).toContain("2 reports for the backlog")
+  expect(words).toContain(`actions.prs.choose {"pr":3820,"option":0} → unknown: ${ADR}`)
+  expect(f.tierOf("R-1")).toBe("Keeper reading")
+  expect(f.lastDraw().tiers[0]!.cases[0]).toMatchObject({ source: "agent", count: 1, session: keeper.id })
   await f.loop()
   expect(f.kit.props()).toHaveLength(1)
 })
 
-test("Brian picks the uplifters' models from what this Mac offers, never LiteLLM, and the next uplifter starts on the first", async () => {
+test("the keeper hears at most eight reports at a time, and the next ones only once its turn is done", async () => {
+  const f = fixture()
+  f.file(...Array.from({ length: 10 }, (_, index) => reportOf(index + 1, [agentFiling(`fixer-${index}`, "lucky-otter")])))
+  await f.loop()
+  const keeper = f.keeper().id
+  expect(f.wordsTo(keeper)).toContain("8 reports for the backlog")
+  await f.loop()
+  expect(f.wordsTo(keeper)).not.toContain("2 reports for the backlog")
+  f.kit.settle(keeper)
+  await f.loop()
+  expect(f.wordsTo(keeper)).toContain("2 reports for the backlog")
+})
+
+test("only the keeper works the backlog; a written spec starts a builder at once on its own clone, with no Go ahead", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await expect(f.invoke("writeSpec", f.spec)).rejects.toThrow("Only Upkeep's keeper writes a spec.")
+  await expect(f.invoke("writeSpec", f.spec, f.as("stranger"))).rejects.toThrow("Only Upkeep's keeper works the backlog.")
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  const builder = f.builders()[0]!
+  expect(builder.displayName).toBe("R-1 · build · Push on an ADR question refused although Brian pressed it")
+  expect(f.kit.get(builder.id).details).toMatchObject({ program: "claude-code", account: "own" })
+  const brief = f.wordsTo(builder.id)
+  expect(brief).toContain("No one presses Go ahead")
+  expect(brief).toContain("Cause: c")
+  expect(brief).toContain("/setup/brian-setup/tend/contexts/<station>/")
+  expect(f.tierOf("R-1")).toBe("Building")
+  expect(f.lastDraw().needs).toBe(0)
+})
+
+test("three builders run at once; the fourth spec waits until one lands", async () => {
+  const f = fixture()
+  f.file(...[1, 2, 3, 4].map((number) => reportOf(number, [agentFiling(`fixer-${number}`, "lucky-otter")])))
+  await f.loop()
+  const keeper = f.keeper().id
+  for (const id of ["R-1", "R-2", "R-3", "R-4"]) await f.invoke("writeSpec", { ...f.spec, report: id }, f.as(keeper))
+  expect(f.builders()).toHaveLength(3)
+  expect(f.tierOf("R-4")).toBe("Queued for a builder")
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(f.builders()[0]!.id))
+  expect(f.builders()).toHaveLength(4)
+  expect(f.tierOf("R-4")).toBe("Building")
+})
+
+test("the ladder skips a model this Mac does not offer, and a builder that cannot start waits half an hour before it is tried again", async () => {
+  const f = fixture()
+  await f.loop()
+  await f.invoke("uplifters", { ladder: [{ program: "claude-code", model: "claude-opus-5-5" }, { program: "pi", model: "openai-codex/gpt-6-luna" }] })
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  f.failSpawns(2)
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  expect(f.builders()).toHaveLength(0)
+  expect(f.lastDraw().tiers.find((tier) => tier.phase === "queued")!.cases[0]!.meta).toContain("no builder could start: No uplifter could start — Claude Code · claude-opus-5-5: no room; Pi · openai-codex/gpt-6-luna: no room")
+  await f.loop()
+  expect(f.builders()).toHaveLength(0)
+  f.later(30 * 60 * 1000)
+  await f.loop()
+  expect(f.builders()).toHaveLength(1)
+})
+
+test("Brian picks the uplifters' models from what this Mac offers, never LiteLLM, and the keeper starts on the first", async () => {
   const f = fixture()
   await f.loop()
   expect(f.lastDraw().agents.offered.map((pick) => pick.id)).toEqual(["claude-code:claude-opus-5-5", "claude-code:claude-haiku-4-5", "pi:openai-codex/gpt-6.1-sol", "pi:openai-codex/gpt-6-luna"])
@@ -206,15 +279,15 @@ test("Brian picks the uplifters' models from what this Mac offers, never LiteLLM
   expect(f.lastDraw().agents.uplifters.map((pick) => pick.label)).toEqual(["Pi · openai-codex/gpt-6.1-sol"])
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   await f.loop()
-  expect(f.kit.get(f.uplifter().id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" } })
+  expect(f.kit.get(f.keeper().id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" } })
 })
 
-test("when the first model cannot start an uplifter, the next one in the ladder does", async () => {
+test("when the first model cannot start the keeper, the next one in the ladder does", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   f.failNextSpawn()
   await f.loop()
-  expect(f.kit.get(f.uplifter().id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6-luna" } })
+  expect(f.kit.get(f.keeper().id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6-luna" } })
 })
 
 test("a new watcher model rests the watcher running now; the next one starts on the new model", async () => {
@@ -231,50 +304,36 @@ test("a new watcher model rests the watcher running now; the next one starts on 
   expect(f.kit.get(second.id).details).toMatchObject({ program: "claude-code", account: "own" })
 })
 
-test("the uplifter's spec waits for Brian's go-ahead; only its own uplifter writes it, and only Brian goes ahead", async () => {
+test("a joined report leaves the page into the other; a station fix lands done, every reporter of both hears once, the keeper hears, and the builder may stop", async () => {
   const f = fixture()
-  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter"), agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
-  const uplifter = f.uplifter().id
-  await expect(f.invoke("writeSpec", f.spec)).rejects.toThrow("Only the report's uplifter writes its spec.")
-  await expect(f.invoke("writeSpec", f.spec, f.as("stranger"))).rejects.toThrow("No report in Upkeep belongs to this session.")
-  await expect(f.invoke("goAhead", { report: "R-1" })).rejects.toThrow("has no spec waiting for your go-ahead")
-  await f.invoke("writeSpec", f.spec, f.as(uplifter))
-  expect(f.tierOf("R-1")).toBe("Needs your go-ahead")
-  expect(f.lastDraw().needs).toBe(1)
-  expect(f.kit.get(uplifter).displayName).toBe("R-1 · spec · Push on an ADR question refused although Brian pressed it")
-  await f.invoke("goAhead", { report: "R-1" })
-  expect(f.tierOf("R-1")).toBe("Building")
-  expect(f.kit.get(uplifter).displayName).toBe("R-1 · build · Push on an ADR question refused although Brian pressed it")
-  expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("Go ahead with R-1")
-  expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("/setup/brian-setup/tend/contexts/<station>/")
-})
-
-test("a station fix lands done and every reporting session hears once; the watcher is never told", async () => {
-  const f = fixture()
-  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter"), agentFiling("fixer-2", "brave-heron"), agentFiling("fixer-1", "lucky-otter")]))
-  await f.loop()
-  const uplifter = f.uplifter().id
-  await f.invoke("writeSpec", f.spec, f.as(uplifter))
-  await f.invoke("goAhead", { report: "R-1" })
+  const keeper = f.keeper().id
+  await expect(f.invoke("merge", { report: "R-2", into: "R-2" }, f.as(keeper))).rejects.toThrow("cannot join itself")
+  await f.invoke("merge", { report: "R-2", into: "R-1" }, f.as(keeper))
+  expect(f.tierOf("R-2")).toBeUndefined()
+  expect(f.lastDraw().tiers[0]!.cases[0]).toMatchObject({ id: "R-1", count: 3 })
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  const builder = f.builders()[0]!.id
   await expect(f.invoke("landed", { commit: "abc1234def", size: "reload" })).rejects.toThrow()
-  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(uplifter))
+  const answer = await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder))
+  expect(answer).toMatchObject({ waiting: "nothing: you can stop" })
   expect(f.tierOf("R-1")).toBe("Done")
   expect(f.mail.filter((sent) => sent.id.startsWith("fixer"))).toEqual([
     { id: "fixer-1", body: "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend abc1234def; the station has reloaded, so it should work now." },
     { id: "fixer-2", body: "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend abc1234def; the station has reloaded, so it should work now." },
   ])
+  expect(f.wordsTo(keeper)).toContain("R-1 landed in tend abc1234def.")
 })
 
 test("an app fix waits for Brian's install, and Installed tells the reporters", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   await f.loop()
-  const uplifter = f.uplifter().id
-  await f.invoke("writeSpec", { ...f.spec, size: "install" }, f.as(uplifter))
-  await f.invoke("goAhead", { report: "R-1" })
-  await f.invoke("landed", { commit: "abc1234def", size: "install" }, f.as(uplifter))
+  await f.invoke("writeSpec", { ...f.spec, size: "install" }, f.as(f.keeper().id))
+  await f.invoke("landed", { commit: "abc1234def", size: "install" }, f.as(f.builders()[0]!.id))
   expect(f.tierOf("R-1")).toBe("Needs your install")
+  expect(f.lastDraw().needs).toBe(1)
   expect(f.mail.filter((sent) => sent.id === "fixer-1")).toEqual([])
   await f.invoke("installed", { report: "R-1" })
   expect(f.tierOf("R-1")).toBe("Done")
@@ -283,48 +342,101 @@ test("an app fix waits for Brian's install, and Installed tells the reporters", 
   ])
 })
 
-test("Not a Tend problem closes the report, stops its uplifter, and the reporters are told why; the uplifter may close it the same way", async () => {
+test("a product question needs Brian's answer on the page and in the keeper's conversation; the spec he settles is built", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("ask", { report: "R-1", question: "Should a lead press Push on an ADR?" }, f.as(keeper))
+  expect(f.tierOf("R-1")).toBe("Needs your answer")
+  expect(f.lastDraw().needs).toBe(1)
+  expect(f.lastDraw().tiers[0]!.cases[0]).toMatchObject({ question: "Should a lead press Push on an ADR?", session: keeper })
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  expect(f.tierOf("R-1")).toBe("Building")
+})
+
+test("the keeper asks the reporting agent; its reply reaches the keeper, and no reply in two hours is said too", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
-  const [first, second] = f.kit.props().filter((session) => session.displayName.startsWith("R-"))
+  const keeper = f.keeper().id
+  f.kit.settle(keeper)
+  await f.invoke("askReporter", { report: "R-1", question: "Which PR were you on?" }, f.as(keeper))
+  await f.invoke("askReporter", { report: "R-2", question: "Which branch?" }, f.as(keeper))
+  expect(f.mail.find((sent) => sent.id === "fixer-1")!.body).toContain("Which PR were you on?")
+  expect(f.tierOf("R-1")).toBe("Asking the reporter")
+  f.answer("fixer-1", "It was #3820, on its fix lane.")
+  await f.loop()
+  expect(f.tierOf("R-1")).toBe("Asking the reporter")
+  f.later(60 * 1000)
+  await f.loop()
+  expect(f.wordsTo(keeper)).toContain("R-1: fixer-1, which reported it, answered your question:\n\nIt was #3820, on its fix lane.")
+  expect(f.tierOf("R-1")).toBe("Keeper reading")
+  f.later(2 * 60 * 60 * 1000)
+  await f.loop()
+  expect(f.wordsTo(keeper)).toContain("R-2: the agents that reported it did not answer in two hours.")
+  expect(f.tierOf("R-2")).toBe("Keeper reading")
+})
+
+test("a builder that holds goes back to the keeper; the spec written again goes to the same builder", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  const builder = f.builders()[0]!.id
+  await expect(f.invoke("hold", { reason: "x" }, f.as("stranger"))).rejects.toThrow("No report Upkeep is building belongs to this session.")
+  await f.invoke("hold", { reason: "The cause is in the daemon, not the station." }, f.as(builder))
+  expect(f.tierOf("R-1")).toBe("Keeper reading")
+  expect(f.wordsTo(keeper)).toContain("R-1: its builder holds — The cause is in the daemon, not the station.")
+  f.kit.settle(builder)
+  await f.invoke("writeSpec", { ...f.spec, size: "install" }, f.as(keeper))
+  expect(f.builders()).toHaveLength(1)
+  expect(f.wordsTo(builder)).toContain("R-1: the keeper settled what you held on.")
+  expect(f.tierOf("R-1")).toBe("Building")
+})
+
+test("Not a Tend problem closes the report and the reporters are told why; the keeper may close it the same way", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+  await f.loop()
+  const keeper = f.keeper().id
   await f.invoke("dismiss", { report: "R-1", reason: "The refusal was right: an agent pressed it." })
   expect(f.tierOf("R-1")).toBe("Not a Tend problem")
-  expect(f.kit.get(first!.id).prompts.at(-1)!.message).toContain("Brian closed R-1: not a Tend problem")
+  expect(f.wordsTo(keeper)).toContain("Brian closed R-1: not a Tend problem")
   expect(f.mail).toContainEqual({ id: "fixer-1", body: "Upkeep closed what you reported (Push refused on an ADR): not a Tend problem — The refusal was right: an agent pressed it.." })
-  await f.invoke("notTend", { reason: "dev-brian ran out of disk." }, f.as(second!.id))
+  await f.invoke("notTend", { report: "R-2", reason: "dev-brian ran out of disk." }, f.as(keeper))
   expect(f.tierOf("R-2")).toBe("Not a Tend problem")
   expect(f.mail).toContainEqual({ id: "fixer-2", body: "Upkeep closed what you reported (Push refused on an ADR): not a Tend problem — dev-brian ran out of disk.." })
 })
 
-test("the same trouble after a fix landed reopens it with the same uplifter; after Brian's Not a Tend problem it stays closed and the new reporter hears why", async () => {
+test("the same trouble after a fix landed goes back to the keeper; after Brian's Not a Tend problem it stays closed and the new reporter hears why", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
-  const [fixed, refused] = f.kit.props().filter((session) => session.displayName.startsWith("R-"))
-  await f.invoke("writeSpec", f.spec, f.as(fixed!.id))
-  await f.invoke("goAhead", { report: "R-1" })
-  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(fixed!.id))
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(f.builders()[0]!.id))
   await f.invoke("dismiss", { report: "R-2", reason: "Looked right." })
+  f.kit.settle(keeper)
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter"), agentFiling("fixer-3", "quiet-wren")]), reportOf(15, [agentFiling("fixer-2", "brave-heron"), agentFiling("fixer-4", "pale-moth")]))
   await f.loop()
-  expect(f.tierOf("R-1")).toBe("Writing the spec")
-  expect(f.kit.get(fixed!.id).prompts.at(-1)!.message).toContain("R-1 came back")
+  expect(f.tierOf("R-1")).toBe("Keeper reading")
+  expect(f.wordsTo(keeper)).toContain("R-1 came back")
   expect(f.tierOf("R-2")).toBe("Not a Tend problem")
-  expect(f.kit.get(refused!.id).prompts.map((prompt) => prompt.message).join("\n")).not.toContain("R-2 came back")
+  expect(f.wordsTo(keeper)).not.toContain("R-2 came back")
   expect(f.mail.filter((sent) => sent.id === "fixer-4")).toEqual([{ id: "fixer-4", body: "Upkeep closed what you reported (Push refused on an ADR): not a Tend problem — Looked right.." }])
-  expect(f.kit.props().filter((session) => session.displayName.startsWith("R-"))).toHaveLength(2)
 })
 
-test("a report whose uplifter could not start gets one on the next pass", async () => {
+test("a keeper that could not start is started on the next pass", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   f.failSpawns(2)
   await expect(f.loop()).rejects.toThrow("no room")
-  expect(f.tierOf("R-1")).toBe("Writing the spec")
+  expect(f.tierOf("R-1")).toBe("Keeper reading")
   expect(f.kit.props()).toHaveLength(0)
   await f.loop()
-  expect(f.uplifter().displayName).toBe("R-1 · spec · Push refused on an ADR")
+  expect(f.wordsTo(f.keeper().id)).toContain("One report for the backlog")
 })
 
 test("a press during a pass is kept: the pass saves onto the newest state", async () => {
@@ -337,19 +449,49 @@ test("a press during a pass is kept: the pass saves onto the newest state", asyn
   f.releaseSpawn()
   await pass
   expect(f.lastDraw().watcher.on).toBe(false)
-  expect(f.uplifter().displayName).toBe("R-1 · spec · Push refused on an ADR")
+  expect(f.keeper().displayName).toBe("Upkeep keeper")
 })
 
-test("Report a problem starts an uplifter that waits for Brian's words, carrying the page he pressed it from, and opens it", async () => {
+test("Report a problem hands Brian's report to the keeper, carrying the page he pressed it from, and opens the keeper", async () => {
   const f = fixture()
   const answer = await f.invoke("report", {}, { kind: "user" }, { page: "Pull requests · #3851" }) as { report: string; session: string; open: { session: string } }
   expect(answer.report).toBe("R-1")
+  expect(answer.session).toBe(f.keeper().id)
   expect(answer.open).toEqual({ session: answer.session })
-  expect(f.kit.get(answer.session).prompts[0]!.message).toContain("He pressed Report a problem on this page: Pull requests · #3851.")
+  expect(f.wordsTo(answer.session)).toContain("He pressed Report a problem on this page: Pull requests · #3851.")
   expect(f.lastDraw().tiers[0]!.cases[0]!.facts).toEqual([{ k: "Page", v: "Pull requests · #3851" }])
-  expect(f.kit.get(answer.session).displayName).toBe("R-1 · spec · New report from you")
-  expect(f.kit.get(answer.session).prompts[0]!.message).toContain("Brian is telling you what went wrong in this conversation.")
-  expect(f.lastDraw().tiers[0]!.cases[0]).toMatchObject({ id: "R-1", source: "you", said: { kind: "conversation" }, byline: "Started by you" })
+  expect(f.lastDraw().tiers[0]!.cases[0]).toMatchObject({ id: "R-1", source: "you", said: { kind: "conversation" }, byline: "Started by you", phase: "asking" })
+  await f.loop()
+  expect(f.wordsTo(answer.session).split("R-1 — a report from Brian")).toHaveLength(2)
+})
+
+test("Open the keeper opens the one standing, or starts it", async () => {
+  const f = fixture()
+  const first = await f.invoke("keeper", {}) as { session: string }
+  const again = await f.invoke("keeper", {}) as { session: string }
+  expect(again.session).toBe(first.session)
+  expect(f.kit.props()).toHaveLength(1)
+})
+
+test("the uplifters of an older Upkeep rest, and their reports go to the keeper", async () => {
+  const f = fixture()
+  writeFileSync(f.settings.statePath, JSON.stringify({
+    version: 1, next: 3,
+    cases: [
+      { id: "R-1", origin: { kind: "report", machine: "brian@dev-brian", number: 14 }, title: "Push refused on an ADR", phase: "speccing", uplifter: "sess-old-1", spec: null, outcome: { kind: "open" }, filings: 1, told: [] },
+      { id: "R-2", origin: { kind: "report", machine: "brian@dev-brian", number: 15 }, title: "Done one", phase: "done", uplifter: "sess-old-2", spec: null, outcome: { kind: "landed", commit: "abc", size: "reload" }, filings: 1, told: [] },
+    ],
+    watcher: { on: false, session: null, seen: [], lastPassAt: null, filtered: 0, sent: 0 },
+    agents: { uplifters: [{ program: "claude-code", model: "claude-opus-5-5" }], watcher: { program: "pi", model: "openai-codex/gpt-6-luna" } },
+  }))
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+  await f.loop()
+  expect(f.rested).toEqual(["sess-old-1"])
+  expect(f.wordsTo(f.keeper().id)).toContain("One report for the backlog")
+  expect(f.tierOf("R-1")).toBe("Keeper reading")
+  expect(f.tierOf("R-2")).toBe("Done")
+  await f.loop()
+  expect(f.rested).toEqual(["sess-old-1"])
 })
 
 test("the watcher hands only new log groups to Luna, at most every five minutes", async () => {
@@ -386,22 +528,22 @@ test("off, the watcher reads no logs and rests Luna; reports still arrive; on ag
   await f.loop()
   expect(f.groupReads()).toBe(1)
   expect(f.lastDraw().watcher.on).toBe(false)
-  expect(f.tierOf("R-1")).toBe("Writing the spec")
+  expect(f.tierOf("R-1")).toBe("Keeper reading")
   await f.invoke("watch", { on: true })
   await f.loop()
   expect(f.groupReads()).toBe(2)
 })
 
-test("a new activation keeps the reports, their uplifters and the switch: nothing starts twice", async () => {
+test("a new activation keeps the reports, the keeper and the switch: nothing starts twice", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   await f.loop()
   await f.invoke("watch", { on: false })
   f.reactivate()
   await f.loop()
-  expect(f.kit.props().filter((session) => session.displayName.startsWith("R-"))).toHaveLength(1)
+  expect(f.kit.props().map((session) => session.displayName)).toEqual(["Upkeep keeper"])
   expect(f.lastDraw().watcher.on).toBe(false)
-  expect(f.lastDraw().tiers.map((tier) => tier.label)).toEqual(["Writing the spec"])
+  expect(f.lastDraw().tiers.map((tier) => tier.label)).toEqual(["Keeper reading"])
 })
 
 const landedOnce = async (f: ReturnType<typeof fixture>) => {

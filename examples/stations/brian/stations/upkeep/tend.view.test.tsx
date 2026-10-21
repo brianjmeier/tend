@@ -31,15 +31,16 @@ const stageOf = (happened: Happened[]): RegionStage => ({
 });
 
 const ready: DrawnCase = {
-	id: "R-14", title: "Push on an ADR question refused although Brian pressed it", phase: "ready", source: "agent", count: 2,
-	meta: "spec ready · from #3820 fixer in prs", byline: "Reported by #3820 fixer (Claude Code) · joined by 1 other", uplifter: "sess-14",
+	id: "R-14", title: "Push on an ADR question refused although Brian pressed it", phase: "asking", source: "agent", count: 2,
+	meta: "keeper asks you · from #3820 fixer in prs", byline: "Reported by #3820 fixer (Claude Code) · joined by 1 other", session: "sess-keeper",
+	question: "Should Push on an ADR be Brian's own, or may the lead press it?",
 	said: { kind: "report", tried: "Brian pressed Push on my question.", happened: "Tend refused it.", expected: "His Push approves the held commit.", evidence: [] },
 	facts: [{ k: "Action", v: "actions.prs.choose {\"pr\":3820,\"option\":0}" }, { k: "Build", v: "0.0.1-alpha.89 · station prs 7621" }],
 	spec: { problem: "p", cause: "c", change: "ch", tests: "t", size: "reload" }, outcome: { kind: "open" },
 };
-const speccing: DrawnCase = { ...ready, id: "R-15", title: "Tend ran git outside a repository", phase: "speccing", source: "log watcher", count: 3, uplifter: "sess-15",
+const speccing: DrawnCase = { ...ready, id: "R-15", title: "Tend ran git outside a repository", phase: "building", source: "log watcher", count: 3, session: "sess-15", question: null,
 	said: { kind: "report", tried: "pushPrepared on #3820", happened: "git exited 128", expected: "a push from the clone", evidence: ["fatal: not a git repository"] }, spec: null }
-const installing: DrawnCase = { ...ready, id: "R-13", title: "The fold reads as a heavy band", phase: "installing", source: "you", count: 1, uplifter: "sess-13", said: { kind: "conversation" }, outcome: { kind: "landed", commit: "abc1234", size: "install" } };
+const installing: DrawnCase = { ...ready, id: "R-13", title: "The fold reads as a heavy band", phase: "installing", source: "you", count: 1, session: "sess-13", question: null, said: { kind: "conversation" }, outcome: { kind: "landed", commit: "abc1234", size: "install" } };
 
 const watching: DrawnWatcher = { on: true, session: "sess-luna", lastPassAt: "2026-10-09T11:58:00.000Z", filtered: 41, sent: 3, filed: 1,
 	groups: [{ key: "local\ngit", machine: "local", kind: "git", message: "fatal: not a git repository", count: 3, detail: [] }] };
@@ -51,11 +52,12 @@ const stuck: DrawnStation = { ...failingPrs, key: "F-2", stationId: "backlog", t
 const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching, stations: readonly DrawnStation[] = []): UpkeepDraw => ({
 	stations,
 	tiers: [
-		{ phase: "ready" as const, label: "Needs your go-ahead", cases: cases.filter((drawn) => drawn.phase === "ready") },
+		{ phase: "asking" as const, label: "Needs your answer", cases: cases.filter((drawn) => drawn.phase === "asking") },
 		{ phase: "installing" as const, label: "Needs your install", cases: cases.filter((drawn) => drawn.phase === "installing") },
-		{ phase: "speccing" as const, label: "Writing the spec", cases: cases.filter((drawn) => drawn.phase === "speccing") },
+		{ phase: "building" as const, label: "Building", cases: cases.filter((drawn) => drawn.phase === "building") },
 	].filter((tier) => tier.cases.length > 0),
-	needs: cases.filter((drawn) => drawn.phase === "ready" || drawn.phase === "installing").length,
+	needs: cases.filter((drawn) => drawn.phase === "asking" || drawn.phase === "installing").length,
+	keeper: { session: "sess-keeper", open: cases.length },
 	agents: {
 		uplifters: [{ id: "claude-code:claude-opus-5-5", label: "Claude Code · claude-opus-5-5" }, { id: "pi:openai-codex/gpt-6.1-sol", label: "Pi · openai-codex/gpt-6.1-sol" }],
 		watcher: { id: "pi:openai-codex/gpt-6-luna", label: "Pi · openai-codex/gpt-6-luna" },
@@ -99,34 +101,28 @@ const pressIn = (root: ParentNode, label: string): HTMLButtonElement => [...root
 const dispatched = (happened: Happened[]) => happened.flatMap((event) => event.kind === "dispatched" ? [{ action: event.action, input: event.input }] : []);
 
 describe("the Upkeep page", () => {
-	test("reports stand in tiers, what needs Brian first; each row names its source and count and opens its uplifter's desk", () => {
+	test("reports stand in tiers, what needs Brian first; each row names its source and count, a keeper's question, and opens who works it", () => {
 		const { view, happened } = mount(drawOf([speccing, ready, installing]));
-		expect([...view.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["ready", "installing", "speccing"]);
+		expect([...view.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["asking", "installing", "building"]);
 		const row = view.container.querySelector("[data-report=\"R-15\"]") as HTMLButtonElement;
 		expect(row.textContent).toContain("Tend ran git outside a repository");
 		expect(row.textContent).toContain("log watcher");
 		expect(row.textContent).toContain("×3");
 		fireEvent.click(row);
 		expect(happened).toEqual([{ kind: "sessionOpened", id: "sess-15", how: "replace" }]);
+		const asking = view.container.querySelector("[data-report=\"R-14\"]") as HTMLButtonElement;
+		expect(asking.textContent).toContain("Should Push on an ADR be Brian's own");
+		expect(pressIn(view.container, "Go ahead")).toBeUndefined();
+		fireEvent.click(asking);
+		expect(happened.at(-1)).toEqual({ kind: "sessionOpened", id: "sess-keeper", how: "replace" });
 	});
 
-	test("a specced report's row offers Go ahead: the press starts the build without opening the desk, and the row still opens it", () => {
-		const { view, happened } = mount(drawOf([ready, speccing]));
-		const row = view.container.querySelector("[data-report=\"R-14\"]") as HTMLButtonElement;
-		fireEvent.click(pressIn(row.parentElement as HTMLElement, "Go ahead"));
-		expect(dispatched(happened)).toEqual([{ action: "goAhead", input: { report: "R-14" } }]);
-		expect(happened.filter((event) => event.kind === "sessionOpened")).toEqual([]);
-		fireEvent.click(row);
-		expect(happened.filter((event) => event.kind === "sessionOpened")).toEqual([{ kind: "sessionOpened", id: "sess-14", how: "replace" }]);
-		const writing = view.container.querySelector("[data-report=\"R-15\"]") as HTMLButtonElement;
-		expect(pressIn(writing.parentElement as HTMLElement, "Go ahead")).toBeUndefined();
-	});
-
-	test("Report a problem starts an uplifter and opens it", async () => {
-		const { slot, happened } = mount(drawOf([ready]), { report: "R-16", session: "sess-16" });
+	test("Report a problem opens the keeper on Brian's report, and Open the keeper opens it", async () => {
+		const { slot, happened } = mount(drawOf([ready]), { report: "R-16", session: "sess-keeper" });
 		fireEvent.click(pressIn(slot, "Report a problem"));
-		await waitFor(() => expect(happened).toContainEqual({ kind: "sessionOpened", id: "sess-16", how: "replace" }));
-		expect(dispatched(happened)).toEqual([{ action: "report", input: {} }]);
+		await waitFor(() => expect(happened).toContainEqual({ kind: "sessionOpened", id: "sess-keeper", how: "replace" }));
+		fireEvent.click(pressIn(slot, "Open the keeper"));
+		await waitFor(() => expect(dispatched(happened)).toEqual([{ action: "report", input: {} }, { action: "keeper", input: {} }]));
 	});
 
 	test("the watcher strip says what it reads, and its switch turns it off", () => {
@@ -178,26 +174,32 @@ describe("the Upkeep page", () => {
 	});
 
 	test("the station's subtitle counts what needs Brian", () => {
-		expect(present({ draw: drawOf([ready, installing, speccing]) } as never)).toEqual({ subtitle: "2 need you · uplifters on Claude Code · claude-opus-5-5, then Pi · openai-codex/gpt-6.1-sol · this Mac" });
+		expect(present({ draw: drawOf([ready, installing, speccing]) } as never)).toEqual({ subtitle: "2 need you · 3 open · keeper and builders on Claude Code · claude-opus-5-5, then Pi · openai-codex/gpt-6.1-sol · this Mac" });
 	});
 });
 
-describe("an uplifter's desk", () => {
-	test("the report stands at the top of the uplifter's conversation with what Tend attached, and Go ahead is Brian's press", () => {
-		const drawn = drawOf([ready]);
-		const { view, happened } = mountDesk(drawn, "sess-14", [sessionOf("sess-14", "R-14 · Push on an ADR question")]);
-		const head = view.container.querySelector("[data-conversation=\"sess-14\"] [data-report-head=\"R-14\"]") as HTMLElement;
-		expect(head.textContent).toContain("R-14 · Needs your go-ahead");
-		expect(head.textContent).toContain("Brian pressed Push on my question.");
+describe("a builder's desk", () => {
+	test("the report stands at the top of the builder's conversation with what Tend attached and the spec it builds", () => {
+		const drawn = drawOf([{ ...speccing, spec: ready.spec }]);
+		const { view, happened } = mountDesk(drawn, "sess-15", [sessionOf("sess-15", "R-15 · build · Tend ran git")]);
+		const head = view.container.querySelector("[data-conversation=\"sess-15\"] [data-report-head=\"R-15\"]") as HTMLElement;
+		expect(head.textContent).toContain("R-15 · Building");
+		expect(head.textContent).toContain("pushPrepared on #3820");
 		expect(head.querySelector("[aria-label=\"Attached by Tend\"]")?.textContent).toContain("actions.prs.choose");
-		fireEvent.click(pressIn(head, "Go ahead"));
-		expect(dispatched(happened)).toEqual([{ action: "goAhead", input: { report: "R-14" } }]);
+		expect(head.querySelector("[data-spec]")?.textContent).toContain("Cause");
+		expect(pressIn(head, "Not a Tend problem")).toBeUndefined();
 		fireEvent.click(pressIn(head, "Upkeep"));
 		expect(happened.at(-1)).toEqual({ kind: "closed" });
 	});
 
+	test("the keeper's desk is its conversation with no report on top", () => {
+		const { view } = mountDesk(drawOf([ready]), "sess-keeper", [sessionOf("sess-keeper", "Upkeep keeper")]);
+		expect(view.container.querySelector("[data-conversation=\"sess-keeper\"]")?.textContent).toBe("");
+	});
+
 	test("Not a Tend problem asks why before it closes, because the reporters are told", () => {
-		const { view, happened } = mountDesk(drawOf([ready]), "sess-14", [sessionOf("sess-14", "R-14")]);
+		const queued = { ...ready, phase: "queued" as const, session: "sess-14" };
+		const { view, happened } = mountDesk({ ...drawOf([]), tiers: [{ phase: "queued", label: "Queued for a builder", cases: [queued] }] }, "sess-14", [sessionOf("sess-14", "R-14")]);
 		fireEvent.click(pressIn(view.container, "Not a Tend problem"));
 		const close = pressIn(view.container, "Close it");
 		fireEvent.click(close);
@@ -228,6 +230,6 @@ describe("an uplifter's desk", () => {
 		expect(view.container.querySelector("[data-conversation=\"sess-luna\"]")?.textContent).toBe("");
 		cleanup();
 		const gone = mountDesk(drawOf([ready]), "sess-14", []);
-		expect(gone.view.container.textContent).toContain("This uplifter is no longer on the board");
+		expect(gone.view.container.textContent).toContain("This agent is no longer on the board");
 	});
 });

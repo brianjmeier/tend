@@ -2,7 +2,7 @@ import { join } from "node:path"
 import type { LogGroup, Report, ReportCall, ReportFiling, StationChange, StationChangeAuthor } from "tend"
 
 import { FIX_HOLD_MS, type Failure, type Fix } from "./fixes"
-import type { Case, GroupSeen } from "./memory"
+import type { Case, GroupSeen, Spec } from "./memory"
 import type { Setup } from "./settings"
 
 const callLine = (call: ReportCall): string =>
@@ -40,46 +40,106 @@ const reportBlock = (report: Report): string[] => [
   ...report.filings.flatMap((filing, index) => [...filingBlock(filing, index), ""]),
 ]
 
-const WORK = [
-  "You are an uplifter in Upkeep, on Brian's Mac: you are here to improve Tend, inside Tend. Load the `uplifter` skill and follow it.",
+export const KEEPER_NAME = "Upkeep keeper"
+
+export const keeperBrief = (setupStations: string): string => [
+  `${KEEPER_NAME}`,
   "",
-  "Your checkout is a clone of tend. Read the code; change nothing until Brian presses Go ahead.",
-  "Find the cause, draw the spec on your board as you go, then call Upkeep's `writeSpec` — or `notTend` with the reason when this is not a Tend problem. Then wait for Brian.",
+  "You are Upkeep's keeper, on Brian's Mac: you own Tend's backlog of reported problems and keep the fixes coming. Load the `uplifter` skill for how Brian works.",
+  "Your checkout is a clone of tend: read the code there to find causes; never change or push from it. Builders Upkeep starts do the fixing.",
+  "",
+  "## What reaches you",
+  "Upkeep mails you reports in batches as they arrive, the answers of the agents you asked, and builders that hold. Each report has an id like R-14.",
+  "",
+  "## What you do with each report",
+  "- Same trouble as another open report: `actions.upkeep.merge` with `{report, into}`. The reporters of both hear when the fix lands.",
+  "- Not a Tend problem (the environment, the person's own repository, or Tend did what it should): `actions.upkeep.notTend` with `{report, reason}`.",
+  "- Missing facts only the reporting agent has: `actions.upkeep.askReporter` with `{report, question}`. Upkeep mails the agents that filed it and mails you their answer.",
+  "- What Tend should do is a product decision — behaviour Brian has not ruled on, a trade-off between two good outcomes: `actions.upkeep.ask` with `{report, question}`, then ask Brian here in this conversation. Gather the questions you have and ask them together, each with two to four options and your recommendation first. When he answers, write the spec.",
+  "- Otherwise find the cause in the code and write the spec: `actions.upkeep.writeSpec` with `{report, title, problem, cause, change, tests, size}`. A written spec is built at once: never wait for Brian's go-ahead, and never write one that holds an open product question.",
+  "",
+  "Work the oldest and the most-reported first. Never ask Brian what the code or the reporter can tell you.",
+  `Builders push to tend main and mirror station code into ${setupStations}/<station>/; you never build.`,
+  "Keep one board that maps the backlog — what needs Brian, what is asked, what is queued and building — and update it as things move.",
+].join("\n")
+
+const caseBlock = (held: Case, report: Report | null): string[] => {
+  if (held.origin.kind === "you") return [`## ${held.id} — a report from Brian`, "", "He is telling you what went wrong in this conversation: ask him what he tried, what happened and what he expected, and where.", ...(held.origin.page === null ? [] : [`He pressed Report a problem on this page: ${held.origin.page}.`]), ""]
+  if (report === null) return [`## ${held.id} — ${held.title}`, "", "Its report is no longer listed by Tend: read what you can, or close it.", ""]
+  return [`## ${held.id}`, "", ...reportBlock(report)]
+}
+
+export const handedWords = (cases: readonly { held: Case; report: Report | null; back: boolean }[]): string => [
+  `${cases.length === 1 ? "One report" : `${cases.length} reports`} for the backlog:`,
+  "",
+  ...cases.flatMap(({ held, report, back }) => [...(back ? [`${held.id} came back: the same trouble was reported again after its fix landed.`, ""] : []), ...caseBlock(held, report)]),
+].join("\n")
+
+export const yourReportWords = (held: Case): string => handedWords([{ held, report: null, back: false }])
+
+export const reporterQuestionWords = (held: Case, question: string): string => [
+  `Upkeep's keeper asks about what you reported (${held.title}):`,
+  "",
+  question,
+  "",
+  "Answer in your reply; Upkeep carries it to the keeper.",
+].join("\n")
+
+export const reporterAnswerWords = (held: Case, session: string, answer: string): string =>
+  [`${held.id}: ${session}, which reported it, answered your question:`, "", answer].join("\n")
+
+export const noAnswerWords = (held: Case): string =>
+  `${held.id}: the agents that reported it did not answer in two hours. Work it from what you have, ask Brian, or close it.`
+
+export const holdWords = (held: Case, reason: string): string =>
+  [`${held.id}: its builder holds — ${reason}`, "", "Settle it: ask the reporter or Brian, then write the spec again (the same builder picks it up), or close it."].join("\n")
+
+export const landedKeeperWords = (held: Case, commit: string, size: "reload" | "install"): string =>
+  `${held.id} landed in tend ${commit}${size === "install" ? "; it waits for Brian's install" : ""}.`
+
+const BUILD = [
+  "You are an uplifter builder in Upkeep, on Brian's Mac: you are here to improve Tend, inside Tend. Load the `uplifter` skill and follow it.",
+  "",
+  "Your checkout is a clone of tend. The spec below is settled: build it now, test first, and land it. No one presses Go ahead.",
 ]
 
-export const reportBrief = (held: Case, report: Report): string => [
-  `${held.id} — ${report.title}`,
+const specBlock = (spec: Spec): string[] => [
+  "## The spec",
   "",
-  ...WORK,
-  "",
-  ...reportBlock(report),
-].join("\n")
+  `Problem: ${spec.problem}`,
+  `Cause: ${spec.cause}`,
+  `Change: ${spec.change}`,
+  `Tests: ${spec.tests}`,
+  `Size: ${spec.size}`,
+]
 
-export const yourBrief = (held: Case, page: string | null): string => [
-  `${held.id} — a report from Brian`,
-  "",
-  ...WORK,
-  "",
-  "Brian is telling you what went wrong in this conversation. Write his words up as the report — what he tried, what happened, what he expected — and ask him where and what he pressed when that is not clear, then find the place in the code.",
-  ...(page === null ? [] : ["", `He pressed Report a problem on this page: ${page}.`]),
-].join("\n")
-
-export const joinedWords = (held: Case, report: Report): string => [
-  `${held.id} came back: the same trouble was reported again after it closed. Work it again from the start.`,
-  "",
-  ...reportBlock(report),
-].join("\n")
-
-export const goAheadWords = (held: Case, setupStations: string): string => [
-  `Go ahead with ${held.id}: build the spec you wrote, as the \`upkeep\` skill says.`,
+const landingLines = (setupStations: string): string[] => [
   "",
   "Test first in your clone, the gates green, then push to tend main.",
   `When station code under examples/stations/brian/ changes, mirror it into ${setupStations}/<station>/ and push ai-sharing main.`,
-  "Commit the done ticket with the fix, then call `landed` with the commit and the size.",
+  "Commit the done ticket with the fix, then call `actions.upkeep.landed` with the commit and the size.",
+  "When the spec is wrong, or the build meets a question only Brian or the reporter can answer, call `actions.upkeep.hold` with the reason and stop: the keeper settles it and you hear back.",
+]
+
+export const buildBrief = (held: Case, spec: Spec, report: Report | null, setupStations: string): string => [
+  `${held.id} — ${held.title}`,
+  "",
+  ...BUILD,
+  "",
+  ...specBlock(spec),
+  ...landingLines(setupStations),
+  ...(report === null ? [] : ["", ...reportBlock(report)]),
+].join("\n")
+
+export const rebuildWords = (held: Case, spec: Spec, setupStations: string): string => [
+  `${held.id}: the keeper settled what you held on. Build the spec as it stands now.`,
+  "",
+  ...specBlock(spec),
+  ...landingLines(setupStations),
 ].join("\n")
 
 export const dismissedWords = (held: Case, reason: string): string =>
-  `Brian closed ${held.id}: not a Tend problem — ${reason}. Stop work on it; change nothing more.`
+  `Brian closed ${held.id}: not a Tend problem — ${reason}. Drop it from the backlog.`
 
 export const fixedWords = (held: Case, commit: string, size: "reload" | "install"): string =>
   size === "reload"

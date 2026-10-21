@@ -54,7 +54,7 @@ function UplifterModels({ agents, dispatch }: { readonly agents: DrawnAgents; re
 	];
 	return (
 		<span className="flex items-center gap-1" data-uplifter-models="">
-			<span className="text-meta text-muted">Uplifters run on</span>
+			<span className="text-meta text-muted">Keeper and builders run on</span>
 			<MenuButton label="Uplifters' first model" icon="brain" press={{ word: first?.label ?? "no model", kind: "quiet", size: "sm" }} disabled={agents.offered.length === 0} width={300}
 				items={choicesOf(agents.offered, first?.id ?? null, (pick) => set(second === undefined || second.id === pick.id ? [pick] : [pick, second]))} />
 			<span className="text-meta text-muted">then</span>
@@ -103,23 +103,21 @@ function WatcherStrip({ watcher, agents, dispatch }: { readonly watcher: DrawnWa
 	);
 }
 
-function CaseRow({ drawn, stage, dispatch }: { readonly drawn: DrawnCase; readonly stage: Stage; readonly dispatch: RegionProps["dispatch"] }) {
-	const controls = useControls(dispatch);
-	const goKey = controlKey("goAhead", drawn.id);
-	const open = drawn.uplifter === null || stage.openSession === undefined ? null : () => stage.openSession!(drawn.uplifter!, "replace");
-	const row = (
+function CaseRow({ drawn, stage }: { readonly drawn: DrawnCase; readonly stage: Stage }) {
+	const open = drawn.session === null || stage.openSession === undefined ? null : () => stage.openSession!(drawn.session!, "replace");
+	return (
 		<button
 			type="button"
 			data-report={drawn.id}
 			data-phase={drawn.phase}
 			disabled={open === null}
-			className={cx("grid min-h-[44px] w-full cursor-pointer appearance-none items-center gap-3 border-0 bg-transparent px-3 py-1.5 text-left [grid-template-columns:auto_minmax(0,1fr)_auto] hover:bg-hover focus-visible:outline-accent", drawn.phase === "ready" ? "" : "border-b border-solid border-line", open === null && "cursor-default")}
+			className={cx("grid min-h-[44px] w-full cursor-pointer appearance-none items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-3 py-1.5 text-left [grid-template-columns:auto_minmax(0,1fr)_auto] hover:bg-hover focus-visible:outline-accent", open === null && "cursor-default")}
 			onClick={() => open?.()}
 		>
 			<StateDot state={PHASE_DOT[drawn.phase]} />
 			<span className="flex min-w-0 flex-col">
 				<span className="truncate text-row-title text-ink">{drawn.title}</span>
-				<span className="truncate text-meta text-muted">{drawn.id} · {drawn.meta}</span>
+				<span className="truncate text-meta text-muted">{drawn.id} · {drawn.question ?? drawn.meta}</span>
 			</span>
 			<span className="flex items-center gap-2">
 				<Chip>{drawn.source}</Chip>
@@ -127,12 +125,14 @@ function CaseRow({ drawn, stage, dispatch }: { readonly drawn: DrawnCase; readon
 			</span>
 		</button>
 	);
-	if (drawn.phase !== "ready") return row;
+}
+
+function KeeperPress({ dispatch, stage }: { readonly dispatch: RegionProps["dispatch"]; readonly stage: Stage }) {
+	const { busy, failure, press } = useOpening(dispatch, stage, "keeper", {});
 	return (
-		<div className="flex items-center gap-1 border-b border-solid border-line pr-1">
-			{row}
-			<Press kind="primary" size="sm" icon="check" busy={controls.state(goKey).busy === true} onClick={() => controls.run(goKey, "goAhead", { report: drawn.id })}>Go ahead</Press>
-		</div>
+		<Press kind="quiet" size="sm" icon="users" busy={busy} {...(failure === null ? {} : { title: failure })} onClick={press}>
+			Open the keeper
+		</Press>
 	);
 }
 
@@ -176,11 +176,11 @@ function StationsBlock({ rows, stage, dispatch }: { readonly rows: readonly Draw
 	);
 }
 
-function TierBlock({ tier, stage, dispatch }: { readonly tier: Tier; readonly stage: Stage; readonly dispatch: RegionProps["dispatch"] }) {
+function TierBlock({ tier, stage }: { readonly tier: Tier; readonly stage: Stage }) {
 	return (
 		<div data-tier={tier.phase}>
 			<div className="sticky top-0 z-[1] bg-surface"><Plate label={tier.label} count={tier.cases.length} /></div>
-			{tier.cases.map((drawn) => <CaseRow key={drawn.id} drawn={drawn} stage={stage} dispatch={dispatch} />)}
+			{tier.cases.map((drawn) => <CaseRow key={drawn.id} drawn={drawn} stage={stage} />)}
 		</div>
 	);
 }
@@ -191,6 +191,7 @@ export default function UpkeepView({ draw, dispatch, stage }: RegionProps<Upkeep
 		<>
 			<RegionActions>
 				<UplifterModels agents={draw.agents} dispatch={dispatch} />
+				<KeeperPress dispatch={dispatch} stage={stage} />
 				<ReportPress dispatch={dispatch} stage={stage} kind="quiet" />
 			</RegionActions>
 			<div data-upkeep-page="" className="px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0">
@@ -198,7 +199,7 @@ export default function UpkeepView({ draw, dispatch, stage }: RegionProps<Upkeep
 				<StationsBlock rows={draw.stations} stage={stage} dispatch={dispatch} />
 				{draw.tiers.length === 0
 					? <EmptyState icon="wrench" verb={<ReportPress dispatch={dispatch} stage={stage} kind="primary" />}>No reports of problems with Tend</EmptyState>
-					: draw.tiers.map((tier) => <TierBlock key={tier.phase} tier={tier} stage={stage} dispatch={dispatch} />)}
+					: draw.tiers.map((tier) => <TierBlock key={tier.phase} tier={tier} stage={stage} />)}
 			</div>
 		</>
 	);

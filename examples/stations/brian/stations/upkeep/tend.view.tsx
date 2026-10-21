@@ -20,7 +20,7 @@ export function Desk(props: DeskProps<UpkeepDraw>) {
 	if (session === undefined) {
 		return (
 			<EmptyState icon="users" verb={<Press kind="quiet" size="sm" icon="back" onClick={() => props.stage.close()}>Back to the reports</Press>}>
-				This uplifter is no longer on the board
+				This agent is no longer on the board
 			</EmptyState>
 		);
 	}

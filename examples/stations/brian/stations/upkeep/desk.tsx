@@ -2,13 +2,27 @@ import { useState } from "react";
 import { Banner, controlKey, cx, FOCUS_RING, Press, type RegionProps, StateWord, useControls } from "tend/kit";
 
 import { failureWordOf, PHASE_DOT, PHASE_WORD, STATION_PHASE } from "./presentation";
+import type { Phase, Spec } from "./memory";
 import type { DrawnCase, DrawnStation } from "./view";
 
 const LABEL = "text-meta font-medium text-muted";
 
+const CLOSABLE: readonly Phase[] = ["reading", "asking", "waiting", "queued"];
+
+function SpecBlock({ spec }: { readonly spec: Spec }) {
+	return (
+		<dl data-spec="" className="m-0 grid gap-1.5 [grid-template-columns:84px_minmax(0,1fr)]">
+			<dt className={LABEL}>Problem</dt><dd className="m-0 text-ui text-ink">{spec.problem}</dd>
+			<dt className={LABEL}>Cause</dt><dd className="m-0 text-ui text-ink">{spec.cause}</dd>
+			<dt className={LABEL}>Change</dt><dd className="m-0 text-ui text-ink">{spec.change}</dd>
+			<dt className={LABEL}>Tests</dt><dd className="m-0 text-ui text-ink">{spec.tests}</dd>
+		</dl>
+	);
+}
+
 function SaidBlock({ drawn }: { readonly drawn: DrawnCase }) {
 	const said = drawn.said;
-	if (said.kind === "conversation") return <p className="m-0 text-ui text-muted">Tell the uplifter what went wrong, and where. It finds the place, writes the spec on its board, and waits for your go-ahead.</p>;
+	if (said.kind === "conversation") return <p className="m-0 text-ui text-muted">Tell the keeper what went wrong, and where. It finds the place, writes the spec, and a builder fixes it.</p>;
 	return (
 		<dl data-said="" className="m-0 grid gap-1.5 [grid-template-columns:84px_minmax(0,1fr)]">
 			<dt className={LABEL}>Tried</dt><dd className="m-0 text-ui text-ink">{said.tried}</dd>
@@ -23,10 +37,9 @@ function Decisions({ drawn, dispatch }: { readonly drawn: DrawnCase; readonly di
 	const controls = useControls(dispatch);
 	const [closing, setClosing] = useState(false);
 	const [reason, setReason] = useState("");
-	const goKey = controlKey("goAhead", drawn.id);
 	const closeKey = controlKey("dismiss", drawn.id);
 	const installKey = controlKey("installed", drawn.id);
-	const failure = controls.state(goKey).failure ?? controls.state(closeKey).failure ?? controls.state(installKey).failure;
+	const failure = controls.state(closeKey).failure ?? controls.state(installKey).failure;
 	if (drawn.phase === "installing") {
 		return (
 			<div className="flex flex-wrap items-center gap-2">
@@ -35,11 +48,10 @@ function Decisions({ drawn, dispatch }: { readonly drawn: DrawnCase; readonly di
 			</div>
 		);
 	}
-	if (drawn.phase !== "ready" && drawn.phase !== "speccing") return null;
+	if (!CLOSABLE.includes(drawn.phase)) return null;
 	return (
 		<div className="grid gap-2">
 			<div className="flex flex-wrap items-center gap-2">
-				{drawn.phase === "ready" ? <Press kind="primary" size="sm" icon="check" busy={controls.state(goKey).busy === true} onClick={() => controls.run(goKey, "goAhead", { report: drawn.id })}>Go ahead</Press> : null}
 				<Press kind="quiet" size="sm" icon="x" onClick={() => setClosing(!closing)}>Not a Tend problem</Press>
 			</div>
 			{!closing ? null : (
@@ -78,7 +90,9 @@ export function ReportHead({ drawn, dispatch, back }: { readonly drawn: DrawnCas
 					{drawn.facts.map((fact) => <div key={fact.k} className="contents"><dt className={LABEL}>{fact.k}</dt><dd className="m-0 break-words font-mono text-fact text-ink">{fact.v}</dd></div>)}
 				</dl>
 			)}
-			{drawn.outcome.kind === "dismissed" ? <p className="m-0 text-ui text-muted">Not a Tend problem, said {drawn.outcome.by === "you" ? "you" : "the uplifter"}: {drawn.outcome.reason}</p> : null}
+			{drawn.question === null ? null : <p className="m-0 text-ui text-ink">{drawn.question}</p>}
+			{drawn.spec === null ? null : <SpecBlock spec={drawn.spec} />}
+			{drawn.outcome.kind === "dismissed" ? <p className="m-0 text-ui text-muted">Not a Tend problem, said {drawn.outcome.by === "you" ? "you" : "the keeper"}: {drawn.outcome.reason}</p> : null}
 			<Decisions drawn={drawn} dispatch={dispatch} />
 		</div>
 	);

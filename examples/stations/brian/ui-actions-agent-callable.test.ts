@@ -24,7 +24,7 @@ const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 		verdict: "a check's verdict field the page reads; verdict is the Safety reviewer's own answer",
 	},
 	upkeep: {
-		landed: "a report's outcome kind on the page; landed is the uplifter's own word",
+		landed: "a report's outcome kind on the page; landed is the builder's own word",
 	},
 }
 
@@ -43,8 +43,7 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 		rule: "an agent must never edit the rules that judge it",
 	},
 	upkeep: {
-		goAhead: "Go ahead is the only gate before an uplifter builds and pushes to tend main: Brian's alone (ruling 2026-10-09)",
-		dismiss: "Not a Tend problem is Brian's word on a report; its uplifter closes one through notTend (ruling 2026-10-09)",
+		dismiss: "Not a Tend problem is Brian's word on a report; the keeper closes one through notTend (ruling 2026-10-21)",
 		installed: "Installed says Brian ran the install the fix waits on; only he does that",
 		fix: "A fixer starts only when Brian presses Fix in Upkeep, never on its own (ruling 2026-10-15)",
 	},

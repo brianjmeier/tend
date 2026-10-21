@@ -5,15 +5,20 @@ Uplifters: workers that make Tend better, inside Tend. Upkeep runs on this Mac, 
 ## What comes in
 
 - **Reports** from Tend core (`tend.reports.list`): an agent's `reports.file`, Brian's Report a problem (⌘K or any page), or station code. Tend attaches the facts and folds reports of the same refusal; Upkeep reads both machines' reports every minute.
-- **Brian's own words**: Report a problem in Upkeep's header starts an uplifter that waits in its conversation.
-- **The log watcher**: every five minutes while it is on, Upkeep reads both daemons' log groups (`tend.logs.groups`) and hands only groups it has not seen to Luna (Pi · `openai-codex/gpt-6-luna`), which files Tend bugs through `reports.file`. Off reads no logs and rests Luna.
+- **Brian's own words**: Report a problem hands his report to the keeper, which asks him in its conversation what went wrong.
+- **The log watcher**: every five minutes while it is on, Upkeep reads both daemons' log groups (`tend.logs.groups`) and hands only groups it has not seen to the watcher, which files Tend bugs through `reports.file`. Off reads no logs and rests it.
 
 ## A report's way
 
-1. **Writing the spec** — an uplifter starts on its own in an isolated clone of tend (Claude Code, Brian's own account, Opus 5.5; or Pi · `openai-codex/gpt-6-luna` with `UPKEEP_PROGRAM=pi`). It reads, draws the spec on its board, and calls `writeSpec` — or `notTend` with the reason.
-2. **Needs your go-ahead** — Brian presses **Go ahead**, tells the uplifter what to change in its conversation, or presses **Not a Tend problem** with a reason.
-3. **Building** — the same uplifter builds test-first, pushes to tend main, mirrors station code into the setup's station folders, commits the done ticket under `backlog/upkeep/`, and calls `landed`.
-4. **Done**, or **Needs your install** until Brian presses **Installed**. Every reporting session hears once.
+One standing **keeper** owns the backlog; Brian talks to one conversation, never one agent per report.
+
+1. **Keeper reading** — Upkeep mails new reports to the keeper, at most eight at a time and the next ones once its turn is done. The keeper joins duplicates (`merge`), closes what is not Tend (`notTend`), and reads the code in its clone of tend.
+2. **Asking the reporter** — `askReporter` mails the agents that filed it; Upkeep reads each one's reply once it rests and mails it to the keeper, or says none came in two hours.
+3. **Needs your answer** — only a product decision goes to Brian: `ask` marks it, and the keeper asks him in its conversation.
+4. **Queued, then Building** — `writeSpec` settles the spec and Upkeep starts a builder on it at once, three at most at a time, on the uplifters' models (a model this Mac does not offer is skipped; a builder that cannot start is tried again after half an hour). No one presses Go ahead. The builder builds test-first, pushes to tend main, mirrors station code into the setup's station folders, commits the done ticket under `backlog/upkeep/`, and calls `landed` — or `hold` with the reason, which goes back to the keeper; the spec written again goes to the same builder.
+5. **Done**, or **Needs your install** until Brian presses **Installed**. Every reporting session, of the report and of the ones joined to it, hears once. Done and closed reports leave the page after the last five.
+
+State from the per-report Upkeep (version 1) migrates on read: its uplifters rest and their reports go to the keeper.
 
 ## A failing station's way
 
@@ -26,12 +31,12 @@ Uplifters: workers that make Tend better, inside Tend. Upkeep runs on this Mac, 
 
 - `fixes.ts` — the fixes (`fixes.json` beside `upkeep.json`): each failing station's fix, its landings and its phase; the phase moves by one table over the health read.
 - `landing.ts` — what `landFix` does: the tests in the clone, the guarded replace, the commit and the push.
-- `memory.ts` — the state (`upkeep.json` under the roster root): reports as cases, their phase and uplifter, the watcher switch and the groups it has seen; every transition is a pure function.
-- `station.ts` — the minute loop, the uplifters, the actions, the watcher.
-- `brief.ts`, `skill.ts` — what an uplifter and Luna are told; the `uplifter` skill every Upkeep agent carries.
+- `memory.ts` — the state (`upkeep.json` under the roster root): reports as cases, their phase, the keeper and each case's builder, the watcher switch and the groups it has seen; every transition is a pure function.
+- `station.ts` — the minute loop, the keeper and builders, the actions, the watcher.
+- `brief.ts`, `skill.ts` — what the keeper, a builder and the watcher are told; the `uplifter` skill every Upkeep agent carries.
 - `settings.ts` — the agents and the paths.
-- `view.ts`, `region.tsx`, `desk.tsx`, `presentation.ts`, `tend.view.tsx` — the page (tiers, the watcher strip) and an uplifter's desk: its board and conversation with the report on top.
+- `view.ts`, `region.tsx`, `desk.tsx`, `presentation.ts`, `tend.view.tsx` — the page (tiers, the watcher strip) and a builder's desk: its board and conversation with the report and spec on top.
 
 ## Agent policy
 
-Upkeep's agents never run on LiteLLM. Each spawn names its program and model; a Claude Code uplifter that meets a limit walks Settings › Agents' ladder, whose first fallback rung is Pi on the ChatGPT plan.
+Upkeep's agents never run on LiteLLM. Each spawn names its program and model; a Claude Code agent that meets a limit walks Settings › Agents' ladder, whose first fallback rung is Pi on the ChatGPT plan.
