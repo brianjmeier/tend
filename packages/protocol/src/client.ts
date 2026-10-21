@@ -477,6 +477,7 @@ export interface TendSessionVerbsPort {
   ) => Promise<void>
   readonly desk: (id: string, desk: string | null) => Promise<void>
   readonly answerAsk: (id: string, input: SessionAnswerAskInput) => Promise<void>
+  readonly askOpen: (id: string, ask: string) => Promise<{ readonly url: string }>
   /** The session's working folder on its machine, read for the person. */
   readonly files: TendSessionFilesPort
   readonly send: (id: string, body: string, delivery: TendMessageDelivery) => Promise<void>
@@ -756,6 +757,7 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
   rename: noDaemon,
   desk: noDaemon,
   answerAsk: noDaemon,
+  askOpen: noDaemon,
   files: { list: noDaemon, read: noDaemon },
   send: noDaemon,
   messages: (_id, afterRevision) =>

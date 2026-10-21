@@ -881,7 +881,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     for (var i = 0; i < inputs.length; i += 1) {
       var kind = inputTypeOf(inputs[i]);
       var value = inputValueOf(inputs[i]);
-      var chosen = kind === "radio" ? inputCheckedOf(inputs[i]) : kind === "text" && value !== "";
+      var chosen = kind === "radio" ? inputCheckedOf(inputs[i]) : (kind === "text" || kind === "password") && value !== "";
       if (chosen) {
         var name = inputNameOf(inputs[i]);
         if (name === "" || name.length > SUBMIT_FORM_MAX || value.length > SUBMIT_TEXT_MAX) sendable = false;
@@ -902,6 +902,11 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var control = closest(target, "button, input");
     if (control === null) return;
     var submits = localNameOf(control) === "button" ? buttonTypeOf(control) === "submit" : inputTypeOf(control) === "submit";
+    if (localNameOf(control) === "button" && buttonTypeOf(control) === "button") {
+      var buttonId = idOf(control);
+      if (buttonId !== "" && buttonId.length <= SUBMIT_FORM_MAX) send({ kind: "button", element: buttonId });
+      return;
+    }
     var form = closest(control, "form");
     if (!submits || form === null) return;
     prevent(event);

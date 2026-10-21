@@ -2,7 +2,20 @@ import "../../test-support/test-dom"
 
 import { expect, test } from "bun:test"
 
-import { ANSWER_EVERY_QUESTION, askSubmissionOf, QUESTION_NOT_OPEN } from "./asks-answer"
+import { ANSWER_EVERY_QUESTION, askOpeningOf, askSubmissionOf, QUESTION_NOT_OPEN } from "./asks-answer"
+
+const secretHtml = '<form id="ask:1"><input type="password" name="q0-own"><button type="button" id="open-ask:1">Open</button></form><button type="button" id="open-ask:2">Stray</button>'
+
+test("a secret question's code is its one value", () => {
+  expect(askSubmissionOf({ id: "tend-asks", html: secretHtml }, "ask:1", [{ name: "q0-own", value: "the-code" }])).toEqual({ ask: "ask:1", values: ["the-code"] })
+})
+
+test("only a button of type button inside an ask's form, named for that ask, on the questions page opens a sign-in page", () => {
+  expect(askOpeningOf({ id: "tend-asks", html: secretHtml }, "open-ask:1")).toBe("ask:1")
+  expect(askOpeningOf({ id: "tend-asks", html: secretHtml }, "open-ask:2")).toBeNull()
+  expect(askOpeningOf({ id: "tend-asks", html: secretHtml }, "open-ask:9")).toBeNull()
+  expect(askOpeningOf({ id: "notes", html: secretHtml }, "open-ask:1")).toBeNull()
+})
 
 const html = '<form id="ask:1"><input type="radio" name="q0" value="Postgres"><input type="text" name="q0-own"><input type="radio" name="q1" value="Yes"><input type="text" name="q1-own"></form>'
 const widget = { id: "tend-asks", html }

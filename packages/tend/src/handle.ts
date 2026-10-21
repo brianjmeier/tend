@@ -1232,6 +1232,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     ask(id: string, input: SessionAskRequest): Promise<SessionAskAnswer>
     /** Verb, the person's: answer an ask with one value per question. */
     answerAsk(id: string, input: SessionAnswerAskInput): Promise<void>
+    /** Verb, the person's: the sign-in page a sign-in question stands for. */
+    askOpen(id: string, ask: string): Promise<{ url: string }>
     /** Verb: archive a session — off the board into the document's
      *  archive, record kept whole; the terminal's session is killed. */
     archive(id: string): Promise<void>

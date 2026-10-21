@@ -8,7 +8,7 @@ const ask = (id: string, over: Partial<SessionAsk> = {}): SessionAsk => ({
   askedAt: "2026-10-21T14:02:00.000Z",
   raisedBy: { kind: "agent" },
   context: "Choosing storage",
-  questions: [{ question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }] }],
+  questions: [{ question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }], answer: { kind: "words" } }],
   wait: { waits: true },
   answer: null,
   ...over,
@@ -29,7 +29,7 @@ test("an open ask that waits reads as waiting on the person, with its options, t
 })
 
 test("an ask that went on assuming says what it assumed, and the open count stays quiet when nothing waits", () => {
-  const html = asksWidgetHtmlOf([ask("ask:1", { wait: { waits: false, assumption: "Postgres" }, questions: [{ question: "Name?", options: [] }] })])
+  const html = asksWidgetHtmlOf([ask("ask:1", { wait: { waits: false, assumption: "Postgres" }, questions: [{ question: "Name?", options: [], answer: { kind: "words" } }] })])
   expect(textOf(html)).toBe("Questions 1 open Choosing storage · asked 14:02 UTC · going on assuming: Postgres 1. Name? Answer")
   expect(html).toContain('<span class="tend-chip">1 open</span>')
   expect(html).not.toContain('type="radio"')
@@ -66,7 +66,7 @@ test("everything an asker wrote is escaped", () => {
     ask("ask:<x>", {
       context: "<script>alert(1)</script>",
       wait: { waits: false, assumption: "<img src=x onerror=1>" },
-      questions: [{ question: "<script>q</script>", options: [{ label: '"><script>l</script>', consequence: "<b>c</b>" }] }],
+      questions: [{ question: "<script>q</script>", options: [{ label: '"><script>l</script>', consequence: "<b>c</b>" }], answer: { kind: "words" } }],
     }),
   ])
   expect(html).not.toContain("<script")
@@ -81,6 +81,7 @@ const heavy = (id: string, over: Partial<SessionAsk> = {}): SessionAsk => ask(id
   wait: { waits: false, assumption: "&".repeat(300) },
   questions: Array.from({ length: 5 }, () => ({
     question: "&".repeat(600),
+    answer: { kind: "words" as const },
     options: Array.from({ length: 6 }, () => ({ label: "&".repeat(80), consequence: "&".repeat(200) })),
   })),
   ...over,
@@ -106,4 +107,27 @@ test("a single ask at every limit is shown whole in its place, nothing of it sho
   expect(html).toContain("&amp;".repeat(600))
   expect(html).toContain("&amp;".repeat(300))
   expect(html).toContain("&amp;".repeat(200))
+})
+
+const signIn = (id: string, over: Partial<SessionAsk> = {}): SessionAsk => ask(id, {
+  raisedBy: { kind: "tend", purpose: { kind: "sign-in", machine: "local", program: "claude-code", account: "own" } },
+  context: "Claude Code (your own account) is signed out on this machine.",
+  questions: [{ question: "Sign in to Claude Code (your own account): open the sign-in page, sign in there, and paste the code it shows.", options: [], answer: { kind: "secret" } }],
+  ...over,
+})
+
+test("a sign-in question shows a code field, the button that opens the sign-in page and the Answer button, and carries no address", () => {
+  const html = asksWidgetHtmlOf([signIn("ask:s1")])
+  expect(html).toContain('<input type="password" name="q0-own"')
+  expect(html).toContain("<label>Code ")
+  expect(html).toContain('<button type="button" id="open-ask:s1" class="tend-chip">Open the sign-in page</button>')
+  expect(html).toContain('<button type="submit">Answer</button>')
+  expect(html).not.toContain('type="text"')
+  expect(html).not.toContain("http")
+})
+
+test("an answered sign-in question reads Signed in", () => {
+  const html = asksWidgetHtmlOf([signIn("ask:s1", { answer: { at: "2026-10-21T14:05:00.000Z", values: ["Signed in"], delivery: { kind: "delivered", at: "2026-10-21T14:05:00.000Z" } } })])
+  expect(textOf(html)).toContain("→ Signed in")
+  expect(html).not.toContain('type="password"')
 })

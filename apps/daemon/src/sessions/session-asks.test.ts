@@ -117,6 +117,12 @@ test("asks that break the limits refuse in words and store nothing", async () =>
   expect(stored().asks).toEqual([])
 })
 
+test("an agent's question cannot ask for a secret", async () => {
+  const { host, stored } = await world()
+  await expect(host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [{ ...question, answer: { kind: "secret" } }], waits: true })).rejects.toThrow("Question 1 is answered in words; leave out answer.")
+  expect(stored().asks).toEqual([])
+})
+
 test("an answer needs one value per question, and only the right credential asks", async () => {
   const { host } = await world()
   const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })

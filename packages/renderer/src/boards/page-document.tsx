@@ -168,6 +168,9 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
       case "submit":
         latest().onSubmit(html, event.form, event.fields)
         return
+      case "button":
+        latest().onButton(html, event.element)
+        return
       case "edit-started": {
         const pending = editingRequests.current.get(event.request)
         if (pending !== undefined) { editingRequests.current.delete(event.request); pending.stop(); pending.answer(event.started) }

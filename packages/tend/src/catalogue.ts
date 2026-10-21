@@ -525,6 +525,20 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "sessions.askOpen",
+    kind: "verb",
+    description: "Give the person the page that answers an open sign-in question of a session: the address of the sign-in Tend started. Any other question has no page to open.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "ask"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        ask: nonEmptyStringToolSchema,
+      },
+    },
+  },
+  {
     name: "sessions.archive",
     kind: "verb",
     description:

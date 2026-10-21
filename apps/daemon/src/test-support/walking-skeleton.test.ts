@@ -659,6 +659,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.reveal",
       "sessions.ask",
       "sessions.answerAsk",
+      "sessions.askOpen",
       "sessions.archive",
       "sessions.restore",
       "sessions.delete",

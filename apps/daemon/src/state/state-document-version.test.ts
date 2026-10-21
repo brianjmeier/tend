@@ -1543,7 +1543,7 @@ describe("the questions a session asked the person", () => {
     askedAt: "2026-10-21T14:02:00.000Z",
     raisedBy: { kind: "agent" as const },
     context: "Choosing storage",
-    questions: [{ question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }] }],
+    questions: [{ question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }], answer: { kind: "words" as const } }],
     wait: { waits: false as const, assumption: "Postgres" },
     answer: { at: "2026-10-21T14:05:00.000Z", values: ["Postgres"], delivery: { kind: "failed" as const, detail: "no mailbox" } },
   }
@@ -1552,6 +1552,26 @@ describe("the questions a session asked the person", () => {
     const document = documentOf([session("a", { asks: [asked] })])
     const restored = restoreStateDocument(JSON.parse(encodeStateDocumentFile(document, BUILD)), { now: NOW, buildId: BUILD })
     expect(restored.document.stations[0]!.sessions[0]!.asks).toEqual([asked])
+  })
+
+  test("a sign-in question with its secret answer kind and tend purpose survives a round trip", () => {
+    const signIn = {
+      ...asked,
+      id: "ask:2",
+      raisedBy: { kind: "tend" as const, purpose: { kind: "sign-in" as const, machine: "local", program: "claude-code", account: "own" } },
+      questions: [{ question: "Sign in?", options: [], answer: { kind: "secret" as const } }],
+      answer: null,
+    }
+    const document = documentOf([session("a", { asks: [signIn] })])
+    const restored = restoreStateDocument(JSON.parse(encodeStateDocumentFile(document, BUILD)), { now: NOW, buildId: BUILD })
+    expect(restored.document.stations[0]!.sessions[0]!.asks).toEqual([signIn])
+  })
+
+  test("a question stored before questions named how they are answered is answered in words", () => {
+    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { asks: [asked] })]), BUILD)) as { stations: { sessions: { asks: { questions: Record<string, unknown>[] }[] }[] }[] }
+    for (const question of written.stations[0]!.sessions[0]!.asks[0]!.questions) delete question.answer
+    const restored = restoreStateDocument(written, { now: NOW, buildId: BUILD })
+    expect(restored.document.stations[0]!.sessions[0]!.asks[0]!.questions[0]!.answer).toEqual({ kind: "words" })
   })
 
   test("are none in a document written before sessions kept them", () => {

@@ -5,7 +5,8 @@ import { boardAnchorParts, boardPageOrigin, lineAnchorPages, pageIds, sameElemen
 
 import { elementBoxIn, HtmlPageStandIn, HtmlShape, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
 import { browserPageFrames, type PageFrames, type PageHit, type PageRegion, type PageLabelEdit, type PageSubmitField } from "./page-bridge"
-import { askSubmissionOf } from "./asks-answer"
+import { askOpeningOf, askSubmissionOf } from "./asks-answer"
+import { openExternalHref } from "../platform/external-links"
 import { ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE } from "../../../protocol/src/session-ask"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
@@ -3593,6 +3594,24 @@ export function BoardCanvas({
       error => setRefusal(error instanceof Error ? error.message : String(error)),
     )
   }
+  const openAskPage = (shapeId: string, painted: string, element: string) => {
+    const current = editWorld.current
+    const page = current.board?.shapes.find(shape => shape.id === shapeId)
+    if (page?.kind !== "html" || !("session" in current.selector)) return
+    const ask = askOpeningOf(page, element)
+    if (ask === null) return
+    if (page.html !== painted) {
+      setRefusal(ASKS_WIDGET_CHANGED)
+      return
+    }
+    void client.sessions.askOpen(current.selector.session, ask).then(
+      ({ url }) => {
+        setRefusal(undefined)
+        openExternalHref(url)
+      },
+      error => setRefusal(error instanceof Error ? error.message : String(error)),
+    )
+  }
   const asksLive = (tool === "select" || tool === "comment") && restCamera.scale >= PAGE_INPUT_SCALE && !spaceDown
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
@@ -3633,6 +3652,7 @@ export function BoardCanvas({
       live,
       frames: pageFrames,
       onSubmit: held?.onSubmit ?? ((html, form, fields) => submitAsk(id, html, form, fields)),
+      onButton: held?.onButton ?? ((html, element) => openAskPage(id, html, element)),
       onHeight: held?.onHeight ?? ((height) => setPageHeights((standing) => (standing.get(id) === height ? standing : new Map(standing).set(id, height)))),
       onFrame: held?.onFrame ?? ((frame) => {
         if (frame === undefined) htmlFrames.current.delete(id)

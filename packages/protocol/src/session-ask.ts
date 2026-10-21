@@ -1,12 +1,23 @@
 import { decoderWith, type Refuse } from "./decode"
 
 export type AskOption = { readonly label: string; readonly consequence: string }
-export type AskQuestion = { readonly question: string; readonly options: readonly AskOption[] }
+export type AskQuestionAnswer = { readonly kind: "words" } | { readonly kind: "secret" }
+export type AskQuestion = {
+  readonly question: string
+  readonly options: readonly AskOption[]
+  readonly answer: AskQuestionAnswer
+}
 export type AskWait = { readonly waits: true } | { readonly waits: false; readonly assumption: string }
+export type SignInPurpose = {
+  readonly kind: "sign-in"
+  readonly machine: string
+  readonly program: string
+  readonly account: string
+}
 export type AskRaiser =
   | { readonly kind: "agent" }
   | { readonly kind: "station"; readonly stationId: string }
-  | { readonly kind: "tend"; readonly purpose: string }
+  | { readonly kind: "tend"; readonly purpose: SignInPurpose }
 export type AskDelivery =
   | { readonly kind: "pending" }
   | { readonly kind: "delivered"; readonly at: string }
@@ -27,6 +38,9 @@ export type AskAnswerSource =
   | { readonly kind: "widget"; readonly board: string; readonly revision: number }
 
 export const ASKS_WIDGET_SHAPE = "tend-asks"
+export const ASK_SIGNED_IN_WORDS = "Signed in"
+export const ASK_NO_PAGE = "That question has no page to open."
+export const askOpenElementOf = (askId: string): string => `open-${askId}`
 export const ASKS_WIDGET_CHANGED = "These questions changed; Tend drew them again. Answer there."
 export const ASKS_WIDGET_WIDTH = 480
 export const ASKS_WIDGET_ANSWERED_SHOWN = 5
@@ -42,6 +56,14 @@ export const ASK_CONTEXT_MAX = 600
 export const ASK_ASSUMPTION_MAX = 300
 export const ASK_VALUE_MAX = 4000
 export const ASKS_ANSWERED_KEPT = 20
+
+export const askHoldsSecret = (ask: SessionAsk): boolean => ask.questions.some((question) => question.answer.kind === "secret")
+
+export const isSignInOf = (ask: SessionAsk, purpose: Omit<SignInPurpose, "kind">): boolean =>
+  ask.raisedBy.kind === "tend" &&
+  ask.raisedBy.purpose.machine === purpose.machine &&
+  ask.raisedBy.purpose.program === purpose.program &&
+  ask.raisedBy.purpose.account === purpose.account
 
 export const askCountsOf = (asks: readonly SessionAsk[]): AskCounts => {
   const open = asks.filter((ask) => ask.answer === null)
@@ -78,7 +100,23 @@ const decodeRaiser = (value: unknown, where: string, refuse: Refuse): AskRaiser 
     return { kind, stationId: d.expectNonEmptyString(record.stationId, `${where}.stationId`) }
   }
   d.expectExactKeys(record, ["kind", "purpose"], where)
-  return { kind, purpose: d.expectNonEmptyString(record.purpose, `${where}.purpose`) }
+  const purpose = d.expectExactRecord(record.purpose, ["kind", "machine", "program", "account"], `${where}.purpose`)
+  return {
+    kind,
+    purpose: {
+      kind: d.expectOneOf(purpose.kind, ["sign-in"] as const, `${where}.purpose.kind`),
+      machine: d.expectNonEmptyString(purpose.machine, `${where}.purpose.machine`),
+      program: d.expectNonEmptyString(purpose.program, `${where}.purpose.program`),
+      account: d.expectNonEmptyString(purpose.account, `${where}.purpose.account`),
+    },
+  }
+}
+
+const decodeQuestionAnswer = (value: unknown, where: string, refuse: Refuse): AskQuestionAnswer => {
+  const d = decoderWith(refuse)
+  const record = d.expectRecord(value, where)
+  d.expectExactKeys(record, ["kind"], where)
+  return { kind: d.expectOneOf(record.kind, ["words", "secret"] as const, `${where}.kind`) }
 }
 
 const decodeWait = (value: unknown, where: string, refuse: Refuse): AskWait => {
@@ -122,10 +160,14 @@ const decodeAnswer = (value: unknown, where: string, refuse: Refuse): AskAnswer 
 
 const decodeQuestion = (value: unknown, where: string, refuse: Refuse): AskQuestion => {
   const d = decoderWith(refuse)
-  const record = d.expectExactRecord(value, ["question", "options"], where)
+  const record = d.expectRecord(value, where)
+  d.expectExactKeys(record, "answer" in record ? ["question", "options", "answer"] : ["question", "options"], where)
   if (!Array.isArray(record.options)) refuse(`${where}.options must be an array`)
+  const answer: AskQuestionAnswer = "answer" in record ? decodeQuestionAnswer(record.answer, `${where}.answer`, refuse) : { kind: "words" }
+  if (answer.kind === "secret" && record.options.length > 0) refuse(`${where} is a secret question and offers no options`)
   return {
     question: d.expectNonEmptyString(record.question, `${where}.question`),
+    answer,
     options: record.options.map((entry, index) => {
       const option = d.expectExactRecord(entry, ["label", "consequence"], `${where}.options[${index}]`)
       return {
@@ -176,9 +218,11 @@ export const askInputOf = (input: Record<string, unknown>, refuse: Refuse): Sess
     const name = `Question ${index + 1}`
     if (typeof entry !== "object" || entry === null) refuse(`${name} must be an object with a question and its options.`)
     const record = entry as Record<string, unknown>
+    if ("answer" in record) refuse(`${name} is answered in words; leave out answer.`)
     const options = record.options
     if (!Array.isArray(options) || options.length > ASK_OPTIONS_MAX) refuse(`${name} lists its options (none is []), at most ${ASK_OPTIONS_MAX}.`)
     return {
+      answer: { kind: "words" },
       question: boundedText(record.question, `${name}`, ASK_QUESTION_MAX, refuse),
       options: options.map((option: unknown, number: number): AskOption => {
         const at = `${name} option ${number + 1}`
@@ -220,4 +264,13 @@ export const askAnswerSourceOf = (input: unknown, refuse: Refuse): AskAnswerSour
     board: d.expectNonEmptyString(record.board, "source.board"),
     revision: d.expectNonNegativeInteger(record.revision, "source.revision"),
   }
+}
+
+export const decodeAskOpened = (value: unknown): { readonly url: string } => {
+  const refuse: Refuse = (detail) => {
+    throw new Error(`The daemon answered a malformed sign-in page: ${detail}`)
+  }
+  const d = decoderWith(refuse)
+  const record = d.expectExactRecord(value, ["url"], "page")
+  return { url: d.expectNonEmptyString(record.url, "page.url") }
 }

@@ -159,6 +159,7 @@ import {
 import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile } from "./handoff-file"
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
+import type { AskWait } from "../../../../packages/protocol/src/session-ask"
 import { exhaustedUntilOf, fallbackLadderOf, isExhausted, isSameAccount, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
 import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
@@ -964,6 +965,14 @@ export const answerOf = (ask: ConversationAskRequest, given: ConversationAnswer)
 
 export type ProgramAtHand = { program?: AgentProgram }
 
+export type SignedOutNotice = {
+  readonly sessionId: string
+  readonly program: string
+  readonly account: string
+  readonly accountWords: string
+  readonly wait: AskWait
+}
+
 export type ConversationPolicy = {
   readonly accounts: AccountHomes & {
     markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string | null }): Promise<void>
@@ -972,6 +981,7 @@ export type ConversationPolicy = {
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
   strategies(): readonly HandoffStrategy[]
+  signedOut(notice: SignedOutNotice): Promise<void>
 }
 export type ReviveOptions = ProgramAtHand & SessionReviveOptions & { by: StartedBy }
 export type RelaunchOptions = {
@@ -4450,15 +4460,23 @@ export const createConversationHost = (options: {
     const offered = ladder.filter(rung => agentPolicy.programOf(found.stationId, rung.program) !== undefined)
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
     const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
+    const isSignedOut = current.program === "claude-code" && limit.window === SIGNED_OUT_WINDOW
+    const raiseSignIn = (wait: AskWait): Promise<void> => {
+      if (!isSignedOut) return Promise.resolve()
+      return agentPolicy.signedOut({ sessionId: id, program: current.program, account: current.account ?? OWN_ACCOUNT, accountWords: accountWordsOf(current.account), wait })
+        .catch((error: unknown) => diagnose(`[tend] the sign-in question of "${id}" could not be raised:`, messageOf(error)))
+    }
     if (target === undefined && fallback !== undefined && limit.exhausted) {
       const until = armHeldWake(agentPolicy, entry, candidatesOf(agentPolicy, found.stationId, current))
       entry.heldForAgent = { limit, failedPrompt, until }
       noteOn(id, heldNoteOf(label, limit))
       writeSummaryReported(entry)
+      await raiseSignIn({ waits: true })
       return
     }
     if (target === undefined || fallback === undefined) {
       if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
+      await raiseSignIn({ waits: true })
       return
     }
     const warned = `${warnedPrefixOf(current)}${limit.window}`
@@ -4482,6 +4500,9 @@ export const createConversationHost = (options: {
       rules: fallback.rules,
     })
     if (hasStood && !limit.exhausted) movedOnWarning.add(id)
+    const rung = agentPolicy.programOf(found.stationId, target.program)
+    const next = limitLabelOf(rung?.label ?? target.program, target, SIGNED_OUT_WINDOW)
+    await raiseSignIn(hasStood ? { waits: false, assumption: `Work goes on with ${next}.` } : { waits: true })
   }
 
   type SpawnLanding = { readonly input: ConversationSpawnInput; readonly fallbackFrom: ConversationFallbackFrom | undefined }

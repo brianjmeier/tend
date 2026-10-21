@@ -1,6 +1,6 @@
 import type { BoardRecord, BoardsRecord, BoardShape } from "../../../../packages/boards/src/board-geometry"
 import { boardDrawingBounds } from "../../../../packages/boards/src/board-fit"
-import { ASKS_WIDGET_ANSWERED_SHOWN, ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import { ASKS_WIDGET_ANSWERED_SHOWN, askOpenElementOf, ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { Report } from "../runtime/report"
@@ -40,16 +40,25 @@ const optionHtml = (index: number, option: SessionAsk["questions"][number]["opti
   return `<label><input type="radio" name="q${index}" value="${label}"> ${label} — ${escaped(option.consequence)}${recommended ? ' <span class="tend-chip">recommended</span>' : ""}</label>`
 }
 
-const questionHtml = (question: SessionAsk["questions"][number], index: number): string => [
-  `<p><strong>${index + 1}. ${escaped(question.question)}</strong></p>`,
+const wordsFieldsHtml = (question: SessionAsk["questions"][number], index: number): string[] => [
   ...question.options.map((option, at) => `<div>${optionHtml(index, option, at === 0)}</div>`),
   `<p><input type="text" name="q${index}-own" maxlength="4000" placeholder="${OWN_WORDS}"></p>`,
+]
+
+const secretFieldsHtml = (askId: string, index: number): string[] => [
+  `<p><label>Code <input type="password" name="q${index}-own" maxlength="4000" autocomplete="off"></label></p>`,
+  `<p><button type="button" id="${escaped(askOpenElementOf(askId))}" class="tend-chip">Open the sign-in page</button></p>`,
+]
+
+const questionHtml = (askId: string) => (question: SessionAsk["questions"][number], index: number): string => [
+  `<p><strong>${index + 1}. ${escaped(question.question)}</strong></p>`,
+  ...(question.answer.kind === "secret" ? secretFieldsHtml(askId, index) : wordsFieldsHtml(question, index)),
 ].join("")
 
 const openHtml = (ask: SessionAsk): string =>
   `<form id="${escaped(ask.id)}" class="tend-callout tend-form${ask.wait.waits ? " is-warn" : ""}">` +
   `<p class="tend-meta">${escaped(ask.context)} · asked ${clockOf(ask.askedAt)} · ${standingWords(ask)}</p>` +
-  ask.questions.map(questionHtml).join("") +
+  ask.questions.map(questionHtml(ask.id)).join("") +
   `<p><button type="submit">Answer</button></p></form>`
 
 const answeredHtml = (ask: SessionAsk, answer: NonNullable<SessionAsk["answer"]>): string =>

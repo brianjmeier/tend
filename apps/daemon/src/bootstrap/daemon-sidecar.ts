@@ -475,9 +475,14 @@ const boot = bootDaemonWithRollback({
         accounts: agentAccounts,
         programOf: (stationId, programId) => hosting.agentPrograms(stationId).find((program) => program.id === programId),
         strategies: () => hosting.handoffStrategies(),
+        signedOut: (notice) => sessions.signedOut(notice),
       },
     })
+    sessions.wireAccounts(agentAccounts)
     runtime.own(agentAccounts.onSignedIn((program, account) => { conversations.accountSignedIn(program, account) }), "services")
+    runtime.own(agentAccounts.onSignedIn((program, account) => {
+      sessions.accountSignedIn(program, account).catch((error: unknown) => daemonReport("[tend] the sign-in questions could not be closed:", error))
+    }), "services")
     await conversations.bootReconcile()
     stamp("conversations reconciled")
     sessions.wireConversations(conversations)

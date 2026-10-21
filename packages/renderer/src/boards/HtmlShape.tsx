@@ -156,6 +156,7 @@ export type HtmlShapeHooks = {
   readonly onFrame: (frame: HtmlFrame | undefined) => void
   readonly onHeight: (height: number) => void
   readonly onSubmit: (html: string, form: string, fields: readonly PageSubmitField[]) => void
+  readonly onButton: (html: string, element: string) => void
 }
 
 type ShownDocument = { readonly nonce: string; readonly html: string; readonly theme: string }

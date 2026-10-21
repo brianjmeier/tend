@@ -568,6 +568,7 @@ export const makeTendHandle = (options: {
       },
       ask: async () => speakably("Station code does not raise asks through sessions.ask."),
       answerAsk: async () => speakably("Only the person answers an ask."),
+      askOpen: async () => speakably("Only the person opens a sign-in page."),
       archive: async (id) => {
         assertLive()
         return sessionVerbs.archive(id)

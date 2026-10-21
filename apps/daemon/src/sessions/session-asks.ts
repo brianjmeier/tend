@@ -1,5 +1,7 @@
 import {
+  ASK_SIGNED_IN_WORDS,
   askAnswerValuesOf,
+  askHoldsSecret,
   askInputOf,
   keptAsks,
   type AskRaiser,
@@ -39,6 +41,7 @@ export type SessionAsks = {
   raise(sessionId: string, raisedBy: AskRaiser, input: SessionAskInput): Promise<SessionAsk>
   askAsAgent(sessionId: string, input: Record<string, unknown>): Promise<SessionAskAnswer>
   answer(sessionId: string, askId: string, values: unknown): Promise<void>
+  close(sessionId: string, askId: string, values: readonly string[]): Promise<void>
 }
 
 export type SessionAsksOptions = {
@@ -111,9 +114,23 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     return { ask: ask.id, message }
   }
 
+  const close = async (sessionId: string, askId: string, values: readonly string[]): Promise<void> => {
+    await settle(sessionId, askId, values)
+    await record(sessionId, askId, { kind: "delivered", at: options.now() })
+  }
+
+  const answerSecret = async (sessionId: string, ask: SessionAsk, values: readonly string[]): Promise<void> => {
+    if (ask.answer !== null) return
+    const handler = options.handlers[ask.raisedBy.kind]
+    handler.accepts(ask, values)
+    await handler.deliver({ sessionId, ask, values })
+    await close(sessionId, ask.id, [ASK_SIGNED_IN_WORDS])
+  }
+
   const answer = async (sessionId: string, askId: string, input: unknown): Promise<void> => {
     const ask = findAsk(options.read(sessionId), askId)
     const values = askAnswerValuesOf(ask, input, refuse)
+    if (askHoldsSecret(ask)) return answerSecret(sessionId, ask, values)
     const handler = options.handlers[ask.raisedBy.kind]
     if (ask.answer !== null && !sameValues(ask.answer.values, values)) refuse("That question was already answered with other words.")
     if (ask.answer !== null && ask.answer.delivery.kind === "delivered") return
@@ -128,5 +145,5 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     await record(sessionId, askId, { kind: "delivered", at: options.now() })
   }
 
-  return { raise, askAsAgent, answer }
+  return { raise, askAsAgent, answer, close }
 }

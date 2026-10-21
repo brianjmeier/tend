@@ -42,6 +42,7 @@ import {
   type ConversationChild,
   type ConversationHost,
   type ConversationPolicy,
+  type SignedOutNotice,
   type ConversationStreamLine,
   type TranscriptFileOps,
   type TranscriptFileStat,
@@ -5069,6 +5070,7 @@ describe("configured agent launch storage", () => {
       accounts: { ...accounts, markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [] },
       programOf: () => undefined,
       strategies: () => [],
+      signedOut: async () => {},
     }
     const { host, writer } = await world({ policy, spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const program: AgentProgram = {
@@ -5115,6 +5117,7 @@ describe("configured agent launch storage", () => {
       accounts: { overlayOf: () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [] },
       programOf: (_stationId, programId) => programId === program.id ? program : undefined,
       strategies: () => [],
+      signedOut: async () => {},
     }
     const { host, writer } = await world({ policy })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Launch effort", program, thinkingLevel: "low" })
@@ -9622,6 +9625,7 @@ describe("a usage limit", () => {
 
   const policyOf = (programs: readonly AgentProgram[], strategies: readonly HandoffStrategy[] = []) => {
     const marks: ExhaustionEntry[] = []
+    const notices: SignedOutNotice[] = []
     const policy: ConversationPolicy = {
       accounts: {
         markExhausted: async (program, account, exhaustion) => { marks.push({ program, account: account ?? "own", ...exhaustion }) },
@@ -9634,8 +9638,9 @@ describe("a usage limit", () => {
       },
       programOf: (_stationId, programId) => programs.find(program => program.id === programId),
       strategies: () => strategies,
+      signedOut: async (notice) => { notices.push(notice) },
     }
-    return { policy, marks }
+    return { policy, marks, notices }
   }
 
   const turnedBy = (clock: ManualTimers, startsAt: number) =>
@@ -10393,7 +10398,7 @@ describe("a usage limit", () => {
 
     test("moves to the next rung, leaves a mark that lasts until a sign-in, and says it is signed out", async () => {
       const source = limitedAgent("fake-a", SIGNED_OUT)
-      const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+      const { policy, marks, notices } = policyOf([source, plainAgent("fake-b")])
       const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
       await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Signed out", program: source }, "first attempt")
@@ -10402,6 +10407,20 @@ describe("a usage limit", () => {
       expect(marks).toEqual([{ program: "fake-a", account: "own", window: SIGNED_OUT_WINDOW, until: null }])
       expect(runOf(writer, id).program).toBe("fake-b")
       expect(notesOf(host.transcript(id)?.items).some(note => note.includes("is signed out"))).toBe(true)
+      expect(notices).toEqual([])
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("Claude Code signed out with a free rung moves on and raises a sign-in question that does not wait, naming the rung it went on with", async () => {
+      const source = limitedAgent("claude-code", SIGNED_OUT)
+      const { policy, notices } = policyOf([source, plainAgent("fake-b")])
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await governedBy(writer, [{ program: "claude-code" }, { program: "fake-b" }])
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Signed out", program: source }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await sessionLinesOf(writer, id, "fake-b", 5)
+      await until(() => notices.length === 1 ? true : undefined, "the raised question")
+      expect(notices).toEqual([{ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: false, assumption: expect.stringMatching(/^Work goes on with .+ \(your own account\)\.$/) } }])
       await host.rest(id, "person")
     }, 20_000)
 
@@ -10430,7 +10449,8 @@ describe("a usage limit", () => {
         timers: realTimers,
         clock: realClock,
       })
-      const policy: ConversationPolicy = { accounts, programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, strategies: () => [] }
+      const notices: SignedOutNotice[] = []
+      const policy: ConversationPolicy = { accounts, programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, strategies: () => [], signedOut: async (notice) => { notices.push(notice) } }
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
       accounts.onSignedIn((program, account) => { host.accountSignedIn(program, account) })
       await governedBy(writer, [{ program: "claude-code" }, { program: "fake-gone" }])
@@ -10440,6 +10460,7 @@ describe("a usage limit", () => {
       expect(note).toBe("Claude Code (your own account) is signed out; sign in to it from Settings › Agents › Accounts and this conversation resumes.")
       await until(() => runOf(writer, id).summary.waitingForAgent, "the glance saying it waits")
       expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: null })
+      expect(notices).toEqual([{ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: true } }])
 
       await clock.advance(1000 * 60 * 60 * 1000)
       expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: null })

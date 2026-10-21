@@ -2530,6 +2530,16 @@ describe("Settings › Agents procedures", () => {
   })
 })
 
+test("sessions.askOpen is the person's: an agent is refused, and a question with no page to open is refused in words", async () => {
+  const { writer, procedures } = await openWorld()
+  const first = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "First", launch: { executable: "sh" } })) as { id: string }).id
+  const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
+  const asked = await procedures["sessions.ask"]!({ context: "c", questions: [{ question: "Q?", options: [] }], waits: true }, as(first)) as { ask: string }
+  await expect(procedures["sessions.askOpen"]!({ id: first, ask: asked.ask }, as(first))).rejects.toThrow()
+  await expect(procedures["sessions.askOpen"]!({ id: first, ask: asked.ask })).rejects.toThrow("That question has no page to open.")
+})
+
 test("sessions.ask is the agent's own: its id input is ignored, and the person alone answers", async () => {
   const { writer, procedures, sessions } = await openWorld()
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id

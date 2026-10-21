@@ -15,6 +15,7 @@ import { createProgramAdapterPathPolicy } from "../agents/source"
 import { boardsKeepingAsks, createAsksWidget } from "./asks-widget"
 import { ASKS_WIDGET_SHAPE } from "../../../../packages/protocol/src/session-ask"
 import { askAnswerBody, askAnswerRequestId, askUnhandled, createSessionAsks } from "./session-asks"
+import { createSignInAsks, type SignInAccounts } from "./sign-in-asks"
 import { MAIL_MAX_BODY_BYTES, messageBodyBytes, createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
@@ -131,7 +132,7 @@ import {
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type RestingConversationSpawnInput, type TranscriptSource } from "../conversations/conversation-host"
+import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type RestingConversationSpawnInput, type SignedOutNotice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
@@ -366,6 +367,7 @@ export type UserSessionVerbs = {
   draw(id: string, card: unknown): Promise<void>
   reveal(id: string, what: SessionRevealInput): Promise<void>
   answerAsk(id: string, input: SessionAnswerAskInput): Promise<void>
+  askOpen(id: string, ask: string): Promise<{ readonly url: string }>
   archived(): Array<{ stationId: string; id: string; callsign: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
   prompt(input: ConversationPromptInput): Promise<ConversationPromptAnswer>
   draft(input: ConversationDraftInput): Promise<void>
@@ -560,6 +562,9 @@ export type SessionHost = {
   captures: PageCaptures
   wireHosting(port: HostingPort): void
   wireConversations(custody: ConversationCustody): void
+  wireAccounts(accounts: SignInAccounts): void
+  signedOut(notice: SignedOutNotice): Promise<void>
+  accountSignedIn(program: string, account: string): Promise<void>
   /** The working folders a reveal names a file in. */
   wireFiles(files: Pick<SessionFiles, "kindOf">): void
   attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
@@ -727,8 +732,19 @@ export const createSessionHost = (options: {
         },
       },
       station: askUnhandled("station"),
-      tend: askUnhandled("tend"),
+      tend: {
+        accepts: (ask, values) => signIns.handler.accepts(ask, values),
+        deliver: (answered) => signIns.handler.deliver(answered),
+      },
     },
+  })
+  const signIns = createSignInAsks({
+    machine: machineId,
+    accounts: () => signInAccounts ?? speakably("Sign-in is not ready on this daemon yet."),
+    asks,
+    read: (sessionId) => requireSession(sessionId).session,
+    sessions: () => writer.current().stations.flatMap((station) => station.sessions),
+    report,
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
@@ -764,6 +780,7 @@ export const createSessionHost = (options: {
   let byTerminalId = new Map<string, Terminal>()
   let hostingPort: HostingPort | undefined
   let conversationCustody: ConversationCustody | undefined
+  let signInAccounts: SignInAccounts | undefined
   const programAdapterPaths =
     options.programAdapterBinDirectory === undefined
       ? undefined
@@ -3843,6 +3860,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         if (input.source.kind === "widget") await asksWidget.assertTends(id, input.source.board, input.source.revision)
         await asks.answer(id, input.ask, input.values)
       },
+      askOpen: (id, ask) => signIns.open(id, ask),
       prompt: (input) => conversationPrompt(input, "words", PERSON),
       draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
@@ -3952,6 +3970,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       conversationCustody = custody
       mailDelivery.recheck()
     },
+    wireAccounts: (accounts) => {
+      signInAccounts = accounts
+    },
+    signedOut: (notice) => signIns.raise(notice),
+    accountSignedIn: (program, account) => signIns.accountSignedIn(program, account),
     attachCommandFor,
     registerAdapter: (stationId, terminal) => {
       prepareAdapterRegistry({

@@ -33,6 +33,7 @@ export type PageSubmitField = { readonly name: string; readonly value: string }
 
 export type PageEvent =
   | { readonly kind: "submit"; readonly form: string; readonly fields: readonly PageSubmitField[] }
+  | { readonly kind: "button"; readonly element: string }
   | ({ readonly kind: "edited"; readonly request: number } & PageLabelEdit)
   | { readonly kind: "editing"; readonly active: boolean }
   | { readonly kind: "edit-started"; readonly request: number; readonly started: boolean }
@@ -194,9 +195,16 @@ const decodeSubmit = (value: Record<string, unknown>): PageEvent | null => {
   return { kind: "submit", form, fields: decoded }
 }
 
+const decodeButton = (value: Record<string, unknown>): PageEvent | null => {
+  const { element } = value
+  return exactly(value, "element,kind") && text(element, SUBMIT_NAME_MAX_CHARS) && element.length > 0 ? { kind: "button", element } : null
+}
+
 export const decodePageEvent = (value: unknown): PageEvent | null => {
   if (!record(value)) return null
   switch (value.kind) {
+    case "button":
+      return decodeButton(value)
     case "submit":
       return decodeSubmit(value)
     case "editing":

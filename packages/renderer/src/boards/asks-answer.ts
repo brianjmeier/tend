@@ -1,4 +1,4 @@
-import { ASKS_WIDGET_SHAPE } from "../../../protocol/src/session-ask"
+import { ASKS_WIDGET_SHAPE, askOpenElementOf } from "../../../protocol/src/session-ask"
 import type { PageSubmitField } from "./page-bridge"
 
 export const ANSWER_EVERY_QUESTION = "Answer every question."
@@ -10,7 +10,7 @@ export const askSubmissionOf = (page: { readonly id: string; readonly html: stri
   if (page.id !== ASKS_WIDGET_SHAPE) return null
   const held = [...new window.DOMParser().parseFromString(page.html, "text/html").forms].find((candidate) => candidate.id === form)
   if (held === undefined) return { refusal: QUESTION_NOT_OPEN }
-  const questions = held.querySelectorAll("input[type=text]").length
+  const questions = held.querySelectorAll("input[type=text], input[type=password]").length
   const values: string[] = []
   for (let index = 0; index < questions; index += 1) {
     const value = fields.find((field) => field.name === `q${index}-own`) ?? fields.find((field) => field.name === `q${index}`)
@@ -18,4 +18,11 @@ export const askSubmissionOf = (page: { readonly id: string; readonly html: stri
     values.push(value.value)
   }
   return { ask: form, values }
+}
+
+export const askOpeningOf = (page: { readonly id: string; readonly html: string }, element: string): string | null => {
+  if (page.id !== ASKS_WIDGET_SHAPE) return null
+  const button = [...new window.DOMParser().parseFromString(page.html, "text/html").querySelectorAll("form button[type=button]")].find((candidate) => candidate.id === element)
+  const form = button?.closest("form")
+  return form !== null && form !== undefined && element === askOpenElementOf(form.id) ? form.id : null
 }

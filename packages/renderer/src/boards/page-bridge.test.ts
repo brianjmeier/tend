@@ -63,6 +63,14 @@ test("a form submission is one form id and at most twelve bounded name-value fie
   expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: [{ name: "q0", value: 7 }] })).toBeNull()
 })
 
+test("a button press is one element id of at most eighty characters and nothing else", () => {
+  expect(decodePageEvent({ kind: "button", element: "open-ask:1" })).toEqual({ kind: "button", element: "open-ask:1" })
+  expect(decodePageEvent({ kind: "button", element: "" })).toBeNull()
+  expect(decodePageEvent({ kind: "button", element: "e".repeat(81) })).toBeNull()
+  expect(decodePageEvent({ kind: "button", element: 7 })).toBeNull()
+  expect(decodePageEvent({ kind: "button", element: "open-ask:1", extra: 1 })).toBeNull()
+})
+
 test("a region box without a stored origin is refused", () => {
   expect(decodePageEvent({ kind: "boxes", boxes: [{ selector: "#a", box: { x: 1, y: 2, w: 3, h: 4, text: "A", region: { origin: { x: 0, y: 0 }, scale: 1, clip: { x: 0, y: 0, w: 1, h: 1 } } } }] })).toBeNull()
 })

@@ -1,0 +1,257 @@
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { speakably } from "../../../../packages/protocol/src/errors"
+import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
+import type { TendBoardSession } from "../../../../packages/protocol/src/client"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
+import type { SignInStatus } from "../conversations/agent-accounts"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { projectStation, type SessionRecord } from "../state/state-document"
+import { openStateWriter } from "../state/state-writer"
+import { testIds } from "../test-support/ids"
+import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { createSessionHost } from "./session-host"
+import type { SignInAccounts } from "./sign-in-asks"
+
+let runtime: DaemonRuntime
+const directories: string[] = []
+beforeEach(() => { runtime = createDaemonRuntime() })
+afterEach(async () => {
+  await runtime.dispose()
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
+})
+
+const GOOD_CODE = "good-code-1234"
+const SIGNED_OUT_WORDS = "Claude Code (your own account) is signed out on this machine."
+const SIGN_IN_QUESTION = "Sign in to Claude Code (your own account): open the sign-in page, sign in there, and paste the code it shows."
+const MOVED = { waits: false, assumption: "Work goes on with Pi (your own account)." } as const
+const NOTICE = { program: "claude-code", account: "own", accountWords: "your own account" } as const
+
+const tokenOf = (id: string): string => id.padEnd(32, id)
+
+const sessionOf = (id: string, root: string): SessionRecord => ({
+  id,
+  callsign: `called-${id}`,
+  identityRevision: 0,
+  displayName: `Worker ${id}`,
+  alive: true,
+  machine: "local",
+  terminal: "fake",
+  terminalSessionId: null,
+  token: tokenOf(id),
+  launch: { executable: "sh", cwd: root },
+  card: { station: null, agent: null },
+  asks: [],
+  run: {
+    kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
+    program: "pi",
+    sessionFile: `/state/${id}.jsonl`,
+    summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
+  },
+})
+
+const fakeAccounts = () => {
+  const runs = new Map<string, { url: string; status: SignInStatus }>()
+  const listeners: ((program: string, account: string) => void)[] = []
+  const begun: string[] = []
+  const signedIn: string[] = []
+  let refusal: string | undefined
+  const accounts: SignInAccounts = {
+    beginSignIn: async (program, name) => {
+      if (refusal !== undefined) return speakably(refusal)
+      const key = `run-${begun.length + 1}`
+      const url = `https://claude.ai/oauth/authorize?state=${key}`
+      runs.set(key, { url, status: { state: "pending" } })
+      begun.push(`${program}/${name}`)
+      return { key, url }
+    },
+    completeSignIn: async (key, code) => {
+      const run = runs.get(key) ?? speakably("No sign-in is known under that key.")
+      if (run.status.state !== "pending") return speakably("That sign-in has already ended.")
+      if (code !== GOOD_CODE) {
+        run.status = { state: "failed", detail: "invalid code" }
+        return run.status
+      }
+      run.status = { state: "signed-in" }
+      signedIn.push("claude-code/own")
+      for (const listener of listeners) listener("claude-code", "own")
+      return run.status
+    },
+    signInStatus: (key) => runs.get(key)?.status ?? speakably("No sign-in is known under that key."),
+  }
+  return {
+    accounts,
+    begun,
+    signedIn,
+    end: (key: string) => { runs.get(key)!.status = { state: "failed", detail: "ended" } },
+    refuse: (words: string | undefined) => { refusal = words },
+    signInFromSettings: () => { for (const listener of listeners) listener("claude-code", "own") },
+    onSignedIn: (listener: (program: string, account: string) => void) => { listeners.push(listener) },
+  }
+}
+
+const world = async (ids: readonly string[] = ["s1"]) => {
+  const root = await mkdtemp(join(tmpdir(), "tend-sign-in-asks-"))
+  directories.push(root)
+  const clock = testClock({ startsAt: Date.parse("2026-10-21T14:02:00.000Z") })
+  const writer = await openStateWriter({ now: clock.now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
+  await writer.write((document) => ({
+    ...document,
+    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: ids.map((id) => sessionOf(id, root)) }],
+  }))
+  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
+  const accounts = fakeAccounts()
+  host.wireAccounts(accounts.accounts)
+  const closing: Promise<void>[] = []
+  accounts.onSignedIn((program, account) => { closing.push(host.accountSignedIn(program, account)) })
+  const closed = async (): Promise<void> => { await Promise.all(closing) }
+  const stored = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const wired = (id: string) => projectStation(writer.current().stations[0]!).sessions.find((session) => session.id === id) as unknown as TendBoardSession
+  const widget = (id: string): string => {
+    const run = stored(id).run
+    const shapes = run?.kind === "conversation" ? Object.values(run.boards ?? {}).flatMap((board) => board.shapes) : []
+    const shape = shapes.find((candidate) => candidate.id === "tend-asks")
+    return shape?.kind === "html" ? shape.html : ""
+  }
+  const mailed = (id: string) => (stored(id).mail?.messages ?? []).map((message) => message.body)
+  return { host, accounts, stored, wired, widget, mailed, closed }
+}
+
+test("signed out with a free rung: the worker's session holds one open sign-in question that does not wait, in the exact words, and its page has the code field and the button but no address", async () => {
+  const { host, stored, wired, widget, accounts } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: MOVED })
+  const asks = stored("s1").asks
+  expect(asks).toHaveLength(1)
+  const ask = asks[0]!
+  expect(ask.raisedBy).toEqual({ kind: "tend", purpose: { kind: "sign-in", machine: "local", program: "claude-code", account: "own" } })
+  expect(ask.context).toBe(SIGNED_OUT_WORDS)
+  expect(ask.questions).toEqual([{ question: SIGN_IN_QUESTION, options: [], answer: { kind: "secret" } }])
+  expect(ask.wait).toEqual(MOVED)
+  expect(wired("s1").conversation!.asks).toEqual({ waiting: 0, open: 1 })
+  const html = widget("s1")
+  expect(html).toContain('type="password" name="q0-own"')
+  expect(html).toContain(`id="open-${ask.id}"`)
+  expect(html).toContain("Open the sign-in page")
+  expect(html).not.toContain("claude.ai")
+  expect(html).not.toContain("https://")
+  expect(accounts.begun).toEqual(["claude-code/own"])
+})
+
+test("signed out with no free rung: the question waits and the session needs the person", async () => {
+  const { host, stored, wired } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  expect(stored("s1").asks[0]!.wait).toEqual({ waits: true })
+  expect(wired("s1").conversation!.asks).toEqual({ waiting: 1, open: 1 })
+})
+
+test("a second signed-out event for the same account on the same session raises no second question and starts no second sign-in", async () => {
+  const { host, stored, accounts } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  expect(stored("s1").asks).toHaveLength(1)
+  expect(accounts.begun).toHaveLength(1)
+})
+
+test("a sign-in the account cannot start still raises the question, with the refusal in its context, and answering retries the sign-in", async () => {
+  const { host, stored, accounts } = await world()
+  accounts.refuse("Claude Code is not installed on this machine.")
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  const ask = stored("s1").asks[0]!
+  expect(ask.context).toBe(`${SIGNED_OUT_WORDS} Claude Code is not installed on this machine.`)
+  await expect(host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })).rejects.toThrow("That sign-in ended; open the sign-in page again. Claude Code is not installed on this machine.")
+  accounts.refuse(undefined)
+  await expect(host.userVerbs().askOpen("s1", ask.id)).resolves.toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
+})
+
+test("askOpen gives the pending run's address, and a fresh one once that run ended", async () => {
+  const { host, stored, accounts } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  const ask = stored("s1").asks[0]!
+  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
+  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
+  accounts.end("run-1")
+  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-2" })
+  expect(accounts.begun).toHaveLength(2)
+})
+
+test("askOpen refuses a question that is not a sign-in, one that is answered, and one that is not there", async () => {
+  const { host, stored } = await world()
+  const agent = await host.agentVerbs("s1", tokenOf("s1")).ask({ context: "c", questions: [{ question: "Which?", options: [] }], waits: true })
+  await expect(host.userVerbs().askOpen("s1", agent.ask)).rejects.toThrow("That question has no page to open.")
+  await expect(host.userVerbs().askOpen("s1", "ask:none")).rejects.toThrow("That question has no page to open.")
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  const signIn = stored("s1").asks.find((ask) => ask.raisedBy.kind === "tend")!
+  await host.userVerbs().answerAsk("s1", { ask: signIn.id, values: [GOOD_CODE], source: { kind: "verb" } })
+  await expect(host.userVerbs().askOpen("s1", signIn.id)).rejects.toThrow("That question has no page to open.")
+})
+
+test("a good code signs in: the question settles as Signed in, the stored answer is not the code, the sign-in completes, and the agent hears nothing", async () => {
+  const { host, stored, wired, mailed, accounts, widget } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  const ask = stored("s1").asks[0]!
+  await host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })
+  const answered = stored("s1").asks[0]!.answer!
+  expect(answered.values).toEqual(["Signed in"])
+  expect(answered.delivery.kind).toBe("delivered")
+  expect(JSON.stringify(stored("s1"))).not.toContain(GOOD_CODE)
+  expect(accounts.signedIn).toEqual(["claude-code/own"])
+  expect(mailed("s1")).toEqual([])
+  expect(askCountsOf(stored("s1").asks)).toEqual({ waiting: 0, open: 0 })
+  expect(wired("s1").conversation!.asks).toEqual({ waiting: 0, open: 0 })
+  expect(widget("s1")).toContain("Signed in")
+  expect(widget("s1")).not.toContain(GOOD_CODE)
+})
+
+test("a bad code is refused in words, the question stays open, and a new sign-in is started for the next try", async () => {
+  const { host, stored, accounts } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  const ask = stored("s1").asks[0]!
+  await expect(host.userVerbs().answerAsk("s1", { ask: ask.id, values: ["wrong-code"], source: { kind: "verb" } })).rejects.toThrow(
+    "Claude Code did not accept that code: invalid code. Open the sign-in page again and paste the new code.",
+  )
+  expect(stored("s1").asks[0]!.answer).toBeNull()
+  expect(accounts.begun).toHaveLength(2)
+  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-2" })
+  expect(accounts.begun).toHaveLength(2)
+  await host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })
+  expect(stored("s1").asks[0]!.answer!.values).toEqual(["Signed in"])
+})
+
+test("a sign-in that ended is replaced and the answer refused, leaving the question open", async () => {
+  const { host, stored, accounts } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  const ask = stored("s1").asks[0]!
+  accounts.end("run-1")
+  await expect(host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })).rejects.toThrow("That sign-in ended; open the sign-in page again.")
+  expect(stored("s1").asks[0]!.answer).toBeNull()
+  expect(accounts.begun).toHaveLength(2)
+})
+
+test("a sign-in made from Settings settles every open sign-in question of that account on every session, and leaves other questions alone", async () => {
+  const { host, stored, wired, accounts, closed } = await world(["s1", "s2"])
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  await host.signedOut({ sessionId: "s2", ...NOTICE, wait: MOVED })
+  const other = await host.agentVerbs("s2", tokenOf("s2")).ask({ context: "c", questions: [{ question: "Which?", options: [] }], waits: false, assumption: "A" })
+  accounts.signInFromSettings()
+  await closed()
+  for (const id of ["s1", "s2"]) {
+    const signIn = stored(id).asks.find((ask) => ask.raisedBy.kind === "tend")!
+    expect(signIn.answer!.values).toEqual(["Signed in"])
+    expect(signIn.answer!.delivery.kind).toBe("delivered")
+  }
+  expect(stored("s2").asks.find((ask) => ask.id === other.ask)!.answer).toBeNull()
+  expect(wired("s1").conversation!.asks).toEqual({ waiting: 0, open: 0 })
+  expect(wired("s2").conversation!.asks).toEqual({ waiting: 0, open: 1 })
+})
+
+test("a sign-in answered from one session settles the same account's question on another", async () => {
+  const { host, stored, closed } = await world(["s1", "s2"])
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  await host.signedOut({ sessionId: "s2", ...NOTICE, wait: { waits: true } })
+  await host.userVerbs().answerAsk("s1", { ask: stored("s1").asks[0]!.id, values: [GOOD_CODE], source: { kind: "verb" } })
+  await closed()
+  expect(stored("s2").asks[0]!.answer!.values).toEqual(["Signed in"])
+})

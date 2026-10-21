@@ -618,6 +618,11 @@ export const buildProcedures = (options: {
       const body = input as { id: string; ask: string; values: string[]; source: unknown }
       await user.answerAsk(body.id, { ask: body.ask, values: body.values, source: askAnswerSourceOf(body.source, (detail) => speakably(`${detail}.`)) })
     },
+    "sessions.askOpen": async (input, execution) => {
+      requireUser(execution)
+      const body = input as { id: string; ask: string }
+      return user.askOpen(body.id, body.ask)
+    },
     "sessions.archive": async (input, execution) => {
       if (execution?.caller?.kind === "agent") {
         await options.sessions
