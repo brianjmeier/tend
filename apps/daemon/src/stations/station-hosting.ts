@@ -700,6 +700,7 @@ export const startStationHosting = (options: {
         ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
         ...(session.refs === undefined ? {} : { refs: cloneRefs(session.refs) }),
         alive: session.alive,
+        asks: session.asks,
         ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
         ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
         ...(session.lastPromptAt === undefined ? {} : { lastPromptAt: session.lastPromptAt }),

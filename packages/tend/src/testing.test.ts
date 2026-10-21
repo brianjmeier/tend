@@ -37,6 +37,7 @@ describe("the conversation test kit", () => {
         displayName: "worker:one · fix the loop",
         subtitle: "fix the loop",
         alive: true,
+        asks: [],
         inputRevision: 0,
         identityRevision: 0,
         conversation: {

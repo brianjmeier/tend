@@ -10,6 +10,7 @@ import { openStateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
 import { createSessionHost } from "./session-host"
 import { askAnswerBody, askUnhandled, createSessionAsks } from "./session-asks"
+import { asksWidgetHtmlOf } from "./asks-widget"
 import type { SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import type { TendBoardSession } from "../../../../packages/protocol/src/client"
@@ -27,11 +28,11 @@ const TOKEN = "a".repeat(32)
 const world = async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-session-asks-"))
   directories.push(root)
-  const session: SessionRecord = {
-    id: "s1",
-    callsign: "quiet-otter",
+  const sessionOf = (id: string, callsign: string, displayName: string): SessionRecord => ({
+    id,
+    callsign,
     identityRevision: 0,
-    displayName: "Worker",
+    displayName,
     alive: true,
     machine: "local",
     terminal: "fake",
@@ -46,18 +47,22 @@ const world = async () => {
       sessionFile: "/state/s1.jsonl",
       summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
     },
-  }
+  })
+  const session = sessionOf("s1", "quiet-otter", "Worker")
   const clock = testClock({ startsAt: Date.parse("2026-10-21T14:02:00.000Z") })
   const writer = await openStateWriter({ now: clock.now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
   await writer.write((document) => ({
     ...document,
-    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [session] }],
+    stations: [
+      { id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [session, sessionOf("lead", "calm-heron", "Lead")] },
+      { id: "elsewhere", title: "Elsewhere", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [sessionOf("away", "far-crane", "Away")] },
+    ],
   }))
   const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
   const stored = () => writer.current().stations[0]!.sessions[0]!
   const wired = (): TendBoardSession => projectStation(writer.current().stations[0]!).sessions[0] as unknown as TendBoardSession
   const mailed = () => (stored().mail?.messages ?? []).map((message) => message.body)
-  return { host, stored, wired, mailed }
+  return { host, stored, wired, mailed, workers: host.verbsFor("workers"), elsewhere: host.verbsFor("elsewhere") }
 }
 
 const question = { question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }] }
@@ -151,6 +156,7 @@ test("an answer stranded at pending is sent by the person's retry, once", async 
     read: () => session,
     patch: async (_id, change) => { session = change(session) },
     now: () => "2026-10-21T14:02:00.000Z",
+    nameOf: (sessionId) => sessionId,
     mintId: () => "1",
     redraw: async () => undefined,
     handlers: {
@@ -158,7 +164,7 @@ test("an answer stranded at pending is sent by the person's retry, once", async 
         accepts: () => undefined,
         deliver: async ({ ask, values }) => {
           if (crash) { crash = false; throw new Error("down") }
-          sent.push(askAnswerBody(ask, values))
+          sent.push(askAnswerBody(ask, values, null))
         },
       },
       station: askUnhandled("station"),
@@ -166,11 +172,11 @@ test("an answer stranded at pending is sent by the person's retry, once", async 
     },
   })
   const asked = await asks.askAsAgent("s1", { context: "c", questions: [question], waits: true })
-  await expect(asks.answer("s1", asked.ask, ["Postgres"])).rejects.toThrow("down")
+  await expect(asks.answer("s1", asked.ask, ["Postgres"], { kind: "person" })).rejects.toThrow("down")
   expect(session.asks[0]!.answer!.delivery.kind).toBe("failed")
   session = { ...session, asks: [{ ...session.asks[0]!, answer: { ...session.asks[0]!.answer!, delivery: { kind: "pending" } } }] } as unknown as SessionRecord
-  await asks.answer("s1", asked.ask, ["Postgres"])
-  await asks.answer("s1", asked.ask, ["Postgres"])
+  await asks.answer("s1", asked.ask, ["Postgres"], { kind: "person" })
+  await asks.answer("s1", asked.ask, ["Postgres"], { kind: "person" })
   expect(sent).toHaveLength(1)
   expect(session.asks[0]!.answer!.delivery.kind).toBe("delivered")
 })
@@ -195,4 +201,49 @@ test("answering an old open ask after twenty newer answers keeps it and delivers
   expect(stored().asks.find((ask) => ask.id === old.ask)!.answer!.delivery.kind).toBe("delivered")
   expect(mailed().at(-1)).toContain(old.ask)
   expect(stored().asks.filter((ask) => ask.answer !== null)).toHaveLength(20)
+})
+
+const askRequest = { context: "Moving the ledger", questions: [question], waits: true }
+const double = { kind: "session" as const, sessionId: "lead" }
+
+test("a station raises an ask on a session it holds, and not on one another station holds", async () => {
+  const { stored, wired, workers, elsewhere } = await world()
+  const raised = await workers.ask("s1", askRequest)
+  expect(raised.raisedBy).toEqual({ kind: "station", stationId: "workers" })
+  expect(stored().asks.map((ask) => ask.id)).toEqual([raised.id])
+  expect(wired().conversation!.asks).toEqual({ waiting: 1, open: 1 })
+  await expect(elsewhere.ask("s1", askRequest)).rejects.toThrow('The session "s1" belongs to "workers"')
+  expect(stored().asks).toHaveLength(1)
+})
+
+test("the person's answer to a station's ask reaches the asking session as the same steered message", async () => {
+  const { stored, mailed, workers, host } = await world()
+  const raised = await workers.ask("s1", askRequest)
+  await host.userVerbs().answerAsk("s1", { ask: raised.id, values: ["SQLite"], source: { kind: "verb" } })
+  expect(mailed()).toEqual([
+    `[tend answer] ${raised.id} — asked 14:02 UTC, while: Moving the ledger\n1. Which database? → SQLite\nCheck the work since then that relied on this, redo what the answer changes, and say what changed.`,
+  ])
+  expect(stored().asks[0]!.answer!.by).toEqual({ kind: "person" })
+})
+
+test("the person's double answers an agent's ask: the agent hears who answered, and the widget says so", async () => {
+  const { host, stored, mailed, workers } = await world()
+  const asked = await host.agentVerbs("s1", TOKEN).ask(askRequest)
+  await workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by: double })
+  expect(mailed()).toEqual([
+    `[tend answer] ${asked.ask} — asked 14:02 UTC, while: Moving the ledger\n1. Which database? → SQLite\nAnswered by Lead for the person.\nCheck the work since then that relied on this, redo what the answer changes, and say what changed.`,
+  ])
+  expect(stored().asks[0]!.answer!.by).toEqual(double)
+  expect(asksWidgetHtmlOf(stored().asks, () => "Lead")).toContain("answered by Lead")
+})
+
+test("the double is refused on a station's ask and on a Tend question, and a station cannot answer as the person", async () => {
+  const { host, stored, mailed, workers, elsewhere } = await world()
+  const raised = await workers.ask("s1", askRequest)
+  await expect(workers.answerAsk("s1", { ask: raised.id, values: ["SQLite"], by: double })).rejects.toThrow("Only the person answers this question.")
+  const agent = await host.agentVerbs("s1", TOKEN).ask(askRequest)
+  await expect(workers.answerAsk("s1", { ask: agent.ask, values: ["SQLite"], by: { kind: "person" } } as never)).rejects.toThrow("Only the person answers this question.")
+  await expect(elsewhere.answerAsk("s1", { ask: agent.ask, values: ["SQLite"], by: double })).rejects.toThrow('belongs to "workers"')
+  expect(stored().asks.every((ask) => ask.answer === null)).toBe(true)
+  expect(mailed()).toEqual([])
 })

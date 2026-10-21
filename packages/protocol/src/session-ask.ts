@@ -22,7 +22,13 @@ export type AskDelivery =
   | { readonly kind: "pending" }
   | { readonly kind: "delivered"; readonly at: string }
   | { readonly kind: "failed"; readonly detail: string }
-export type AskAnswer = { readonly at: string; readonly values: readonly string[]; readonly delivery: AskDelivery }
+export type AskAnswerer = { readonly kind: "person" } | { readonly kind: "session"; readonly sessionId: string }
+export type AskAnswer = {
+  readonly at: string
+  readonly by: AskAnswerer
+  readonly values: readonly string[]
+  readonly delivery: AskDelivery
+}
 export type SessionAsk = {
   readonly id: string
   readonly askedAt: string
@@ -33,6 +39,8 @@ export type SessionAsk = {
   readonly answer: AskAnswer | null
 }
 
+export const askAnswererOf = (input: unknown, refuse: Refuse): AskAnswerer => decodeAnswerer(input, "by", refuse)
+
 export type AskAnswerSource =
   | { readonly kind: "verb" }
   | { readonly kind: "widget"; readonly board: string; readonly revision: number }
@@ -41,6 +49,7 @@ export const ASKS_WIDGET_SHAPE = "tend-asks"
 export const ASK_SIGNED_IN_WORDS = "Signed in"
 export const ASK_ACCOUNT_REMOVED_WORDS = "Closed: the account was removed."
 export const ASK_NOTHING_SIGNED_OUT_WORDS = "Closed: nothing was signed out any more."
+export const ASK_PERSON_ONLY = "Only the person answers this question."
 export const ASK_NO_PAGE = "That question has no page to open."
 export const askOpenElementOf = (askId: string): string => `open-${askId}`
 export const ASKS_WIDGET_CHANGED = "These questions changed; Tend drew them again. Answer there."
@@ -148,13 +157,26 @@ const decodeDelivery = (value: unknown, where: string, refuse: Refuse): AskDeliv
   return { kind, detail: d.expectString(record.detail, `${where}.detail`) }
 }
 
+const decodeAnswerer = (value: unknown, where: string, refuse: Refuse): AskAnswerer => {
+  const d = decoderWith(refuse)
+  const record = d.expectRecord(value, where)
+  if (d.expectOneOf(record.kind, ["person", "session"] as const, `${where}.kind`) === "person") {
+    d.expectExactKeys(record, ["kind"], where)
+    return { kind: "person" }
+  }
+  d.expectExactKeys(record, ["kind", "sessionId"], where)
+  return { kind: "session", sessionId: d.expectNonEmptyString(record.sessionId, `${where}.sessionId`) }
+}
+
 const decodeAnswer = (value: unknown, where: string, refuse: Refuse): AskAnswer | null => {
   if (value === null) return null
   const d = decoderWith(refuse)
-  const record = d.expectExactRecord(value, ["at", "values", "delivery"], where)
+  const record = d.expectRecord(value, where)
+  d.expectExactKeys(record, "by" in record ? ["at", "by", "values", "delivery"] : ["at", "values", "delivery"], where)
   if (!Array.isArray(record.values)) refuse(`${where}.values must be an array`)
   return {
     at: d.expectNonEmptyString(record.at, `${where}.at`),
+    by: "by" in record ? decodeAnswerer(record.by, `${where}.by`, refuse) : { kind: "person" },
     values: record.values.map((entry, index) => d.expectNonEmptyString(entry, `${where}.values[${index}]`)),
     delivery: decodeDelivery(record.delivery, `${where}.delivery`, refuse),
   }

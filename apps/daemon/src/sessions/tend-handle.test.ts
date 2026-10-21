@@ -47,6 +47,8 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     move: refuse,
     draw: refuse,
     reveal: refuse,
+    ask: refuse,
+    answerAsk: refuse,
     archive: refuse,
     restore: refuse,
     delete: refuse,

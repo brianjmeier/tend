@@ -13,8 +13,8 @@ import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgen
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { boardsKeepingAsks, createAsksWidget } from "./asks-widget"
-import { ASKS_WIDGET_SHAPE } from "../../../../packages/protocol/src/session-ask"
-import { askAnswerBody, askAnswerRequestId, askUnhandled, createSessionAsks } from "./session-asks"
+import { ASKS_WIDGET_SHAPE, ASK_PERSON_ONLY, askInputOf, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import { askAnswerBody, askAnswerRequestId, createSessionAsks, type AskAnswerHandler } from "./session-asks"
 import { createSignInAsks, type SignInAccounts } from "./sign-in-asks"
 import { MAIL_MAX_BODY_BYTES, messageBodyBytes, createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
@@ -706,8 +706,19 @@ export const createSessionHost = (options: {
     relations: (stationId, sender, recipient) => hostingPort === undefined ? [] : hostingPort.mailRelations(stationId, sender, recipient),
     heard: (id, through) => mailDelivery.heard(id, through),
   })
+  const agentAnswers: AskAnswerHandler = {
+    accepts: (ask, values, answeredBy) => {
+      if (messageBodyBytes(askAnswerBody(ask, values, answeredBy)) > MAIL_MAX_BODY_BYTES) {
+        speakably(`That answer is too long to send; mail holds at most ${MAIL_MAX_BODY_BYTES / 1024} KiB. Shorten it.`)
+      }
+    },
+    deliver: async ({ sessionId, ask, values, answeredBy }) => {
+      await mail.send({ id: sessionId, body: askAnswerBody(ask, values, answeredBy), delivery: "steer", when: "now", requestId: askAnswerRequestId(ask) }, { kind: "user" })
+    },
+  }
   const asks = createSessionAsks({
     read: (sessionId) => requireSession(sessionId).session,
+    nameOf: (sessionId) => requireSession(sessionId).session.displayName,
     patch: (sessionId, change) => patchOwnedSession(sessionId, undefined, undefined, {
       clause: "an ask belongs to its own session",
       departed: `The session "${sessionId}" left the board mid-ask.`,
@@ -723,19 +734,10 @@ export const createSessionHost = (options: {
       }
     },
     handlers: {
-      agent: {
-        accepts: (ask, values) => {
-          if (messageBodyBytes(askAnswerBody(ask, values)) > MAIL_MAX_BODY_BYTES) {
-            speakably(`That answer is too long to send; mail holds at most ${MAIL_MAX_BODY_BYTES / 1024} KiB. Shorten it.`)
-          }
-        },
-        deliver: async ({ sessionId, ask, values }) => {
-          await mail.send({ id: sessionId, body: askAnswerBody(ask, values), delivery: "steer", when: "now", requestId: askAnswerRequestId(ask) }, { kind: "user" })
-        },
-      },
-      station: askUnhandled("station"),
+      agent: agentAnswers,
+      station: agentAnswers,
       tend: {
-        accepts: (ask, values) => signIns.handler.accepts(ask, values),
+        accepts: (ask, values, answeredBy) => signIns.handler.accepts(ask, values, answeredBy),
         deliver: (answered) => signIns.handler.deliver(answered),
       },
     },
@@ -773,7 +775,7 @@ export const createSessionHost = (options: {
   const mintCommentId = () => `bc-${randomId().replaceAll("-", "").slice(0, 12)}`
   const captures = createPageCaptures({ scope, clock: options.clock, mintId: () => `capture-${randomId()}`, listenMs: PAGE_CAPTURE_LISTEN_MS, answerMs: PAGE_CAPTURE_ANSWER_MS, graceMs: PAGE_CAPTURE_GRACE_MS })
   const drawnBoards = createSessionBoards({ writer, now: () => new Date(options.clock.now()), mintId: mintCommentId, capturePages: captures.capture })
-  const asksWidget = createAsksWidget({ writer, boards: drawnBoards, mintBoardId: () => `b-${randomId().replaceAll("-", "").slice(0, 12)}`, report })
+  const asksWidget = createAsksWidget({ writer, boards: drawnBoards, mintBoardId: () => `b-${randomId().replaceAll("-", "").slice(0, 12)}`, nameOf: (sessionId) => requireSession(sessionId).session.displayName, report })
   const boards = boardsKeepingAsks(drawnBoards, asksWidget, report)
   const boardComments = createBoardComments({ writer, instant: () => new Date(options.clock.now()).toISOString(),
     mintMessageId: () => `msg-${randomId().slice(0, 13)}`,
@@ -3827,6 +3829,18 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       draw: (id, card) =>
         drawCard(id, card, "station", stationId, lease),
       reveal: (id, what) => revealSession(id, what, stationId, lease),
+      ask: async (id, input) => {
+        lease?.assertLive()
+        requireOwnership(id, requireSession(id).stationId, stationId, "a station asks only on its own sessions' boards")
+        return asks.raise(id, { kind: "station", stationId }, askInputOf(input as unknown as Record<string, unknown>, (detail) => speakably(detail)))
+      },
+      answerAsk: async (id, input) => {
+        lease?.assertLive()
+        if (input.by.kind !== "session") speakably(ASK_PERSON_ONLY)
+        requireOwnership(id, requireSession(id).stationId, stationId, "a station answers only on its own sessions' boards")
+        requireSession(input.by.sessionId)
+        await asks.answer(id, input.ask, input.values, input.by)
+      },
       prompt: (input, running) => conversationPrompt(input, "continue", stationPromptVoiceOf(input, stationId, running), stationId),
       draft: (input) => conversationDraft(input, stationId),
       fork: (input) => conversationFork(input, stationId),
@@ -3861,7 +3875,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       reveal: (id, what) => revealSession(id, what),
       answerAsk: async (id, input) => {
         if (input.source.kind === "widget") await asksWidget.assertTends(id, input.source.board, input.source.revision)
-        await asks.answer(id, input.ask, input.values)
+        await asks.answer(id, input.ask, input.values, { kind: "person" })
       },
       askOpen: (id, ask) => signIns.open(id, ask),
       prompt: (input) => conversationPrompt(input, "words", PERSON),

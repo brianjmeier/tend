@@ -34,6 +34,7 @@ export {
   type TurnEnd,
   type TurnStopper,
 } from "../../protocol/src/wire-vocabulary"
+export type { AskAnswer, AskAnswerer, AskRaiser, SessionAsk } from "../../protocol/src/session-ask"
 export type {
   ActionInputSchema,
   InferActionInput,

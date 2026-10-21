@@ -5392,6 +5392,40 @@ export default defineStation({
     ).toEqual(["actions.workers.machines", "actions.workers.who"])
   })
 
+  test("a station reads the questions each session it holds has raised, in full", async () => {
+    const { stationsRoot, host, sessions } = await openWorld({ grants: true })
+    await writeStationDirectory(
+      stationsRoot,
+      "workers",
+      `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        actions: {
+          asked: {
+            description: "Read the asks of each session.", input: {},
+            run(_tend, _input, ctx) { return ctx.sessions.map(session => session.asks.map(ask => ({ id: ask.id, raisedBy: ask.raisedBy, open: ask.answer === null, question: ask.questions[0].question }))) },
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    const { id } = await sessions.userVerbs().spawnInto("workers", { displayName: "Agent", launch: { executable: "sh" } })
+    expect(await host.invokeAction("workers", "asked", {})).toEqual([[]])
+    const raised = await sessions.verbsFor("workers").ask(id, { context: "c", questions: [{ question: "Which?", options: [] }], waits: true })
+    expect(await host.invokeAction("workers", "asked", {})).toEqual([[{ id: raised.id, raisedBy: { kind: "station", stationId: "workers" }, open: true, question: "Which?" }]])
+  })
+
   test("a published all-access action needs an exact session capability across stations", async () => {
     const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
     const source = (id: string, actions: string) => `

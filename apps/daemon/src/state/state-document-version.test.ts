@@ -1545,7 +1545,7 @@ describe("the questions a session asked the person", () => {
     context: "Choosing storage",
     questions: [{ question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }], answer: { kind: "words" as const } }],
     wait: { waits: false as const, assumption: "Postgres" },
-    answer: { at: "2026-10-21T14:05:00.000Z", values: ["Postgres"], delivery: { kind: "failed" as const, detail: "no mailbox" } },
+    answer: { at: "2026-10-21T14:05:00.000Z", by: { kind: "person" as const }, values: ["Postgres"], delivery: { kind: "failed" as const, detail: "no mailbox" } },
   }
 
   test("survive a round trip through the file", () => {
@@ -1572,6 +1572,13 @@ describe("the questions a session asked the person", () => {
     for (const question of written.stations[0]!.sessions[0]!.asks[0]!.questions) delete question.answer
     const restored = restoreStateDocument(written, { now: NOW, buildId: BUILD })
     expect(restored.document.stations[0]!.sessions[0]!.asks[0]!.questions[0]!.answer).toEqual({ kind: "words" })
+  })
+
+  test("an answer stored before answers named who gave them was the person's", () => {
+    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { asks: [asked] })]), BUILD)) as { stations: { sessions: { asks: { answer: Record<string, unknown> }[] }[] }[] }
+    delete written.stations[0]!.sessions[0]!.asks[0]!.answer.by
+    const restored = restoreStateDocument(written, { now: NOW, buildId: BUILD })
+    expect(restored.document.stations[0]!.sessions[0]!.asks[0]!.answer!.by).toEqual({ kind: "person" })
   })
 
   test("are none in a document written before sessions kept them", () => {

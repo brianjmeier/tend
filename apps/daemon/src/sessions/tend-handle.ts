@@ -83,7 +83,8 @@ import type {
 import type { ManagedWorkScope } from "../stations/managed-work"
 import type { StationMailRun } from "./session-mail"
 
-import type { DeleteArchivedAnswer, SessionRevealInput } from "../../../../packages/tend/src/handle"
+import type { DeleteArchivedAnswer, SessionAskRequest, SessionDoubleAnswerInput, SessionRevealInput } from "../../../../packages/tend/src/handle"
+import { ASK_PERSON_ONLY, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 export { sameJsonPaint, toJsonPaint }
 
 const paint = (value: unknown, what: string): unknown => {
@@ -117,6 +118,8 @@ export type SessionVerbs = {
   move(id: string, stationId: string): Promise<void>
   draw(id: string, card: unknown): Promise<void>
   reveal(id: string, what: SessionRevealInput): Promise<void>
+  ask(id: string, input: SessionAskRequest): Promise<SessionAsk>
+  answerAsk(id: string, input: SessionDoubleAnswerInput): Promise<void>
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
@@ -187,6 +190,8 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   move: () => notBuilt("move"),
   draw: () => notBuilt("draw"),
   reveal: () => notBuilt("reveal"),
+  ask: () => notBuilt("ask"),
+  answerAsk: () => notBuilt("answerAsk"),
   archive: () => notBuilt("archive"),
   restore: () => notBuilt("restore"),
   delete: () => notBuilt("delete"),
@@ -566,8 +571,15 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.reveal(id, what)
       },
-      ask: async () => speakably("Station code does not raise asks through sessions.ask."),
-      answerAsk: async () => speakably("Only the person answers an ask."),
+      ask: async (id, input) => {
+        assertLive()
+        return sessionVerbs.ask(id, input)
+      },
+      answerAsk: async (id, input) => {
+        assertLive()
+        if (!("by" in input)) return speakably(ASK_PERSON_ONLY)
+        return sessionVerbs.answerAsk(id, input)
+      },
       askOpen: async () => speakably("Only the person opens a sign-in page."),
       archive: async (id) => {
         assertLive()

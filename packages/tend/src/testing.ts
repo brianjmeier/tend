@@ -37,6 +37,8 @@ import type {
   RequestOpenInput,
   RequestProgressInput,
   RequestSettleInput,
+  SessionAsk,
+  SessionDoubleAnswerInput,
   SessionRef,
   SessionIdentityAt,
   SessionRename,
@@ -93,6 +95,8 @@ export type TestConversation = {
   details: ConversationSpawnDetails
   /** How the spawn began it: its program started, or recorded resting. */
   begins: "running" | "resting"
+  /** The questions on the lane's board, as `StationProps` shows them. */
+  asks: SessionAsk[]
   /** The glance the props answer — the test scripts it via settle/rest. */
   glance: ConversationGlance
   /** The spawn's first prompt carries no delivery; every sessions.prompt does. */
@@ -176,6 +180,9 @@ export type ConversationTestKit = {
      *  no message waits to be steered. */
     steer(input: ConversationSteerInput): Promise<void>
     respond(input: { id: string; requestId: string; answer: ConversationAnswer }): Promise<void>
+    /** The daemon's answer to an ask for the person's double: only an ask
+     *  an agent raised, answered `by` the session named. */
+    answerAsk(id: string, input: SessionDoubleAnswerInput): Promise<void>
     configure(input: { id: string } & TestConversationConfigure): Promise<void>
     /** The daemon's revive: `then` is recorded in `revives`;
      *  `expectedInputRevision` refuses a moved revision. */
@@ -200,6 +207,7 @@ export type ConversationTestKit = {
     subtitle?: string
     refs?: SessionRef[]
     alive: boolean
+    asks: readonly SessionAsk[]
     inputRevision: number
     identityRevision: number
     conversation: ConversationGlance
@@ -300,6 +308,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       keepAlive: details.keepAlive,
       details,
       begins: isResting ? "resting" : "running",
+      asks: [],
       glance: {
         program: "test",
         status: laneStatusOf(isResting, details.prompt),
@@ -407,6 +416,14 @@ export const conversationTestKit = (): ConversationTestKit => {
         )
         if (lane.glance.pendingRequests === 0) lane.glance.status = "running"
       },
+      answerAsk: async (id, input) => {
+        const lane = get(id)
+        const index = lane.asks.findIndex((candidate) => candidate.id === input.ask)
+        if (index === -1) speakably("That question is no longer open.")
+        const ask = lane.asks[index]!
+        if (ask.raisedBy.kind !== "agent") speakably("Only the person answers this question.")
+        lane.asks.splice(index, 1, { ...ask, answer: { at: "2026-01-01T00:00:00.000Z", by: input.by, values: input.values, delivery: { kind: "delivered", at: "2026-01-01T00:00:00.000Z" } } })
+      },
       configure: async ({ id, ...change }) => {
         const lane = get(id)
         lane.configures.push(change)
@@ -473,6 +490,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           displayName: lane.displayName,
           ...identityOf(lane),
           alive: lane.alive,
+          asks: lane.asks,
           inputRevision: lane.inputRevision,
           identityRevision: lane.identityRevision,
           conversation: { ...lane.glance },

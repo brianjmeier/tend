@@ -80,9 +80,9 @@ describe("the Workers station", () => {
       id: "workers",
       title: "Workers",
       sessions: [
-        { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, displayName: "TEN-15 · Ship workers", subtitle: "Old title", alive: true },
-        { machine: "local", id: "worker-done", callsign: "called-worker-done", identityRevision: 0, displayName: "TEN-14 · Done", alive: false },
-        { machine: "local", id: "manual", callsign: "called-manual", identityRevision: 0, displayName: "scratch", alive: true },
+        { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, asks: [], displayName: "TEN-15 · Ship workers", subtitle: "Old title", alive: true },
+        { machine: "local", id: "worker-done", callsign: "called-worker-done", identityRevision: 0, asks: [], displayName: "TEN-14 · Done", alive: false },
+        { machine: "local", id: "manual", callsign: "called-manual", identityRevision: 0, asks: [], displayName: "scratch", alive: true },
       ],
       requests: [],
       asked: [], fallback: null, signal: new AbortController().signal,
@@ -107,8 +107,8 @@ describe("the Workers station", () => {
         id: "workers",
         title: "Workers",
         sessions: [
-          { machine: "local", id: "manual", callsign: "called-manual", identityRevision: 0, displayName: "server · logs", alive: true },
-          { machine: "local", id: "worker-done", callsign: "called-worker-done", identityRevision: 0, displayName: "TEN-14 · Done", alive: false },
+          { machine: "local", id: "manual", callsign: "called-manual", identityRevision: 0, asks: [], displayName: "server · logs", alive: true },
+          { machine: "local", id: "worker-done", callsign: "called-worker-done", identityRevision: 0, asks: [], displayName: "TEN-14 · Done", alive: false },
         ],
         requests: [],
         asked: [], fallback: null, signal: new AbortController().signal,
@@ -142,7 +142,7 @@ describe("the Workers station", () => {
           id: "workers",
           title: "Workers",
           sessions: [
-            { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, displayName: "TEN-15 · Ship workers", alive: true },
+            { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, asks: [], displayName: "TEN-15 · Ship workers", alive: true },
           ],
           requests: [],
           asked: [], fallback: null, signal: new AbortController().signal,
@@ -160,7 +160,7 @@ describe("the Workers station", () => {
         id: "workers",
         title: "Workers",
         sessions: [
-          { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, displayName: "TEN-15 · Ship workers", alive: true },
+          { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, asks: [], displayName: "TEN-15 · Ship workers", alive: true },
         ],
         requests: [],
         asked: [], fallback: null, signal: new AbortController().signal,
@@ -182,7 +182,7 @@ describe("the Workers station", () => {
           id: "workers",
           title: "Workers",
           sessions: [
-            { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, displayName: "TEN-15 · Ship workers", alive: true },
+            { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, asks: [], displayName: "TEN-15 · Ship workers", alive: true },
           ],
           requests: [],
           asked: [], fallback: null, signal: new AbortController().signal,
@@ -216,7 +216,7 @@ describe("the Workers station", () => {
         id: "workers",
         title: "Workers",
         sessions: [
-          { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, displayName: "TEN-15 · Short", alive: true },
+          { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, asks: [], displayName: "TEN-15 · Short", alive: true },
         ],
         requests: [],
         asked: [], fallback: null, signal: new AbortController().signal,
@@ -237,7 +237,7 @@ describe("the Workers station", () => {
           id: "workers",
           title: "Workers",
           sessions: [
-            { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, displayName: "TEN-15 · Ship workers", alive: true },
+            { machine: "local", id: "worker-live", callsign: "called-worker-live", identityRevision: 0, asks: [], displayName: "TEN-15 · Ship workers", alive: true },
           ],
           requests: [],
           asked: [], fallback: null, signal: new AbortController().signal,
@@ -260,7 +260,7 @@ describe("the Workers station", () => {
         id: "workers",
         title: "Workers",
         sessions: [
-          { machine: "local", id: "worker-dead", callsign: "called-worker-dead", identityRevision: 0, displayName: "TEN-15 · Ship workers", alive: false },
+          { machine: "local", id: "worker-dead", callsign: "called-worker-dead", identityRevision: 0, asks: [], displayName: "TEN-15 · Ship workers", alive: false },
         ],
         requests: [],
         asked: [], fallback: null, signal: new AbortController().signal,
@@ -330,7 +330,7 @@ second line`)
     const readIdentifiers: string[] = []
     await delegateWorker(recording.tend, { goal: "TEN-9 · Investigate this manually" })
     const [spawned] = recording.spawned as Array<{ displayName: string }>
-    const manual = { machine: "local", id: "worker-1", callsign: "called-worker-1", identityRevision: 0, displayName: spawned!.displayName, alive: true }
+    const manual = { machine: "local", id: "worker-1", callsign: "called-worker-1", identityRevision: 0, asks: [], displayName: spawned!.displayName, alive: true }
 
     await synchronizeWorkers(
       recording.tend,

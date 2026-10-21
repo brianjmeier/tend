@@ -1,6 +1,6 @@
 import type { BoardAnchorMeasure, BoardAnchorReport } from "../../boards/src/board-anchors"
 
-import type { AskAnswerSource } from "../../protocol/src/session-ask"
+import type { AskAnswerSource, SessionAsk } from "../../protocol/src/session-ask"
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
@@ -413,6 +413,8 @@ export type SessionAskRequest = {
 }
 
 export type SessionAskAnswer = { ask: string; message: string }
+
+export type SessionDoubleAnswerInput = { ask: string; values: string[]; by: { kind: "session"; sessionId: string } }
 
 export type SessionAnswerAskInput = { ask: string; values: string[]; source: AskAnswerSource }
 
@@ -1229,9 +1231,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     reveal(id: string, what: SessionRevealInput): Promise<void>
     /** Verb: ask the person questions without stopping work. The answer
      *  arrives later as a message from the person. */
-    ask(id: string, input: SessionAskRequest): Promise<SessionAskAnswer>
-    /** Verb, the person's: answer an ask with one value per question. */
-    answerAsk(id: string, input: SessionAnswerAskInput): Promise<void>
+    ask(id: string, input: SessionAskRequest): Promise<SessionAsk>
+    /** Verb, the person's: answer an ask with one value per question. A
+     *  station answers only for the person's double, `by` a session it holds,
+     *  and only an ask an agent raised. */
+    answerAsk(id: string, input: SessionAnswerAskInput | SessionDoubleAnswerInput): Promise<void>
     /** Verb, the person's: the sign-in page a sign-in question stands for. */
     askOpen(id: string, ask: string): Promise<{ url: string }>
     /** Verb: archive a session — off the board into the document's
@@ -1697,6 +1701,9 @@ export type StationProps = {
     subtitle?: string
     refs?: SessionRef[]
     alive: boolean
+    /** The questions to the person this session holds on its board, open and
+     *  recently answered, oldest first. */
+    asks: readonly SessionAsk[]
     /** Present exactly when the session is a conversation. */
     conversation?: ConversationGlance
     /** When it was spawned / last moved (ISO); the wire's clocks. */
