@@ -42,6 +42,24 @@ Brian prioritized the [UI and information architecture audit](ui-audit-2026-10-0
 | [MR-01 — An agent mails only a session it shares a ref with](mail-reach/issues/01-send-reach-by-shared-ref.md) | task | needs-triage |
 | [CA-01 — Claude Code: account fallbacks and sign-in again when auth expires](claude-accounts/issues/01-account-fallbacks-and-relogin.md) | task | ready-for-agent |
 
+## Agent spend — 2026-10-21 budget-out
+
+Both $400 LiteLLM keys ran out on 2026-10-21. Turns woken by mail between agents were 76% of Pi cost; Leads themselves were 11%. [Review and debate](https://claude.ai/artifact/Wz8vSRjnzNHmVfCFzMuk4q).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [SPEND-01 — A session past 300k tokens raises a warning to Brian and its Lead](agent-spend/issues/01-context-warning-at-300k.md) | task | needs-info |
+| [SPEND-02 — Mail from an agent waits for the receiver's next turn instead of waking it](agent-spend/issues/02-agent-mail-waits-for-next-turn.md) | task | needs-info |
+| [SPEND-03 — Within its station, a Worker can mail only its supervisor, its own children and its station's Lead](agent-spend/issues/03-worker-mail-reach-within-a-station.md) | task | needs-triage |
+| [SPEND-04 — A brief already delivered at the same head is not delivered again](agent-spend/issues/04-brief-once-per-head.md) | bug | needs-triage |
+| [SPEND-05 — Brian's go to start work is a press that shows on the board](agent-spend/issues/05-go-is-a-press-on-the-board.md) | task | needs-triage |
+| [SPEND-06 — A Lead can watch each Worker's context size and spend](agent-spend/issues/06-lead-watches-context-and-spend.md) | task | needs-triage |
+| [SPEND-07 — A session runs at most three delegated children at once](agent-spend/issues/07-fan-out-cap.md) | task | needs-info |
+| [SPEND-08 — Tend stops new starts and tells Brian before the daily budget runs out](agent-spend/issues/08-global-spend-tripwire.md) | task | needs-info |
+| [SPEND-09 — "Supervisor" is a relation the station records, not a role a brief gives](agent-spend/issues/09-supervisor-is-a-roster-relation.md) | task | needs-triage |
+| [SPEND-10 — Brian says go once; the station records a scoped grant every session acting under it can use](agent-spend/issues/10-go-is-a-scoped-grant.md) | task | needs-info |
+| [SPEND-11 — A station's bulletins reach a session once per pass, not one turn each](agent-spend/issues/11-bulletins-once-per-pass.md) | task | needs-triage |
+
 ## Saved code — a session keeps code it reuses
 
 A session saves a renderer, a gather or a check once and runs it again with new arguments through its own tools; it goes when the session is archived, and the person's press locks it into a kit. Brief: [tendy-path/saved-code-brief.md](tendy-path/saved-code-brief.md). [Spec, options and debate](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1) · [folder README](saved-code/README.md).
