@@ -268,3 +268,18 @@ test("a redraw that loses to a concurrent patch tries again on the new revision"
   expect(widgetOf()).toHaveLength(1)
   expect(held().plan!.shapes.map((shape) => shape.id).sort()).toEqual(["late", ASKS_WIDGET_SHAPE].sort())
 })
+
+test("a widget answer to a changed page whose redraw fails is still refused with the same words, and the failure is logged", async () => {
+  const { host, writer, held, tampered } = await world(undefined)
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })
+  await tampered((shape) => (shape.kind === "html" ? { ...shape, html: "<p>changed</p>" } : shape))
+  const [boardId, board] = Object.entries(held())[0]!
+  const logged: { message: string; detail: unknown }[] = []
+  const failing = { patch: () => Promise.reject(new Error("the board is full")) }
+  const widget = createAsksWidget({ writer, boards: failing, mintBoardId: () => "b-unused", report: (message, detail) => logged.push({ message, detail }) })
+  await expect(widget.assertTends("s1", boardId, board.revision)).rejects.toThrow(ASKS_WIDGET_CHANGED)
+  expect(logged).toHaveLength(1)
+  expect(logged[0]!.message).toBe("[tend] the questions widget could not be drawn again:")
+  expect((logged[0]!.detail as Error).message).toBe("the board is full")
+  expect(asked.ask).toStartWith("ask:")
+})
