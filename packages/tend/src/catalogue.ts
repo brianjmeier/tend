@@ -137,7 +137,7 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
  *  share a ref with it — their list, their transcripts and the mail among
  *  them. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.reveal", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "updates.status", "reports.file",
+  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "updates.status", "reports.file",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
@@ -451,6 +451,66 @@ export const TEND_TOOL_DEFINITIONS = [
       },
     },
     agent: { omit: ["id"] },
+  },
+  {
+    name: "sessions.ask",
+    kind: "verb",
+    description:
+      "Ask the person one or more questions without stopping your work. Set waits to true only when you cannot go on without the answer: then finish what does not depend on it and end your turn. Otherwise set waits to false and give the assumption you go ahead with. Put the recommended option first; the person can always answer in their own words. context says what you were doing and why you ask. The answer arrives later as a message from the person; elapsed time is never an answer.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "context", "questions", "waits"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        context: { type: "string", description: "What you were doing and why you ask." },
+        questions: {
+          type: "array",
+          maxItems: 5,
+          description: "One to five questions.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["question", "options"],
+            properties: {
+              question: { type: "string" },
+              options: {
+                type: "array",
+                maxItems: 6,
+                description: "The answers you suggest, the recommended one first; [] when only words answer it.",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["label", "consequence"],
+                  properties: {
+                    label: { type: "string" },
+                    consequence: { type: "string", description: "What choosing it would change." },
+                  },
+                },
+              },
+            },
+          },
+        },
+        waits: { type: "boolean", description: "True only when you cannot go on without the answer." },
+        assumption: { type: "string", description: "What you go ahead with; required when waits is false, refused when it is true." },
+      },
+    },
+    agent: { omit: ["id"] },
+  },
+  {
+    name: "sessions.answerAsk",
+    kind: "verb",
+    description: "Answer a session's ask: one value per question, an option's label or the person's own words. The asking agent hears the answer as a message from the person.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "ask", "values"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        ask: nonEmptyStringToolSchema,
+        values: { type: "array", items: { type: "string" } },
+      },
+    },
   },
   {
     name: "sessions.archive",

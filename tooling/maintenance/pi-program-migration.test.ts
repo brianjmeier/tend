@@ -29,7 +29,7 @@ test("the stopped-state operator plan accepts the canonical devbox machine id", 
 const session = (id: string, program: string, over: Partial<SessionRecord> = {}): SessionRecord => ({
   id, callsign: `called-${id}`, identityRevision: 0, displayName: id, alive: false, machine: "brian@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept-token", launch: { executable: "/bin/sh", args: ["-c", "old shell", "/old/session.jsonl"] },
-  card: { station: null, agent: null },
+  card: { station: null, agent: null }, asks: [],
   run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program, sessionFile: `/state/conversations/${id}.jsonl`, summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words" },
   ...over,
 } as SessionRecord)

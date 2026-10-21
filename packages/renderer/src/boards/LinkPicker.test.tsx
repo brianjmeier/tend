@@ -15,7 +15,7 @@ const conversation = (id: string, displayName: string, boards?: Record<string, B
     id,
     displayName,
     alive: true,
-    conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, ...(boards === undefined ? {} : { boards }) },
+    conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, ...(boards === undefined ? {} : { boards }) },
   }) as unknown as TendBoardSession
 
 const stations = [

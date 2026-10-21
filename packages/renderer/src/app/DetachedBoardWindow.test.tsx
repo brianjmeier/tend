@@ -42,11 +42,11 @@ const drawing: { id: string; name: string; revision: number; shapes: readonly Bo
 const fileCard: BoardShape = { id: "s3", kind: "file", x: 10, y: 200, w: 200, h: 40, source: { machine: "brian@local", root: "tend", path: "apps/focus.ts" } }
 const worker = (board: typeof drawing = drawing): TendBoardSession => ({
   ...aSession("ses_1", "tend:abc · the chat prints"),
-  conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, boards: { b1: board as never } },
+  conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, boards: { b1: board as never } },
 })
 const other = (): TendBoardSession => ({
   ...aSession("ses_2", "rank worker"),
-  conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0 },
+  conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 })
 const aStation = (sessions: readonly TendBoardSession[]): TendBoardStation => ({
   id: "workers",

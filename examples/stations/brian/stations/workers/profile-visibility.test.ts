@@ -83,8 +83,8 @@ describe("presentProfileWorkers", () => {
 		machine: "local",
 		terminal: "zellij",
 		mail: { revision: 0, count: 0 },
-		card: { station: null, agent: null },
-		conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0 },
+		card: { station: null, agent: null }, asks: [],
+		conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 		createdAt: ago(14),
 		lastActiveAt: ago(2),
 	});
@@ -119,7 +119,7 @@ describe("presentProfileWorkers", () => {
 
 	test("a parent whose background child asks is amber in the sidebar and ⌘K, and says the count the page's row says", () => {
 		const parent = { ...one, conversation: { ...one.conversation, status: "idle" as const } };
-		const child = { ...session("w2", "Check the deadline"), conversation: { program: "pi", status: "waiting" as const, revision: 1, epoch: 1, pendingRequests: 1, question: "Which deadline?" } };
+		const child = { ...session("w2", "Check the deadline"), conversation: { program: "pi", status: "waiting" as const, revision: 1, epoch: 1, pendingRequests: 1, asks: { waiting: 0, open: 0 }, question: "Which deadline?" } };
 		const inside: WorkerSummary = { ...worker("s-2", child.id, child.displayName), role: "background", supervisor: parent.id, root: "s-1", depth: 1 };
 		const nested: WorkerRegion = {
 			...draw,

@@ -16,7 +16,7 @@ import type { BoardPlace } from "./board-places"
 afterEach(cleanup)
 
 const conversation = (boards: Record<string, BoardRecord>) =>
-  ({ program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards }) as unknown as NonNullable<TendBoardSession["conversation"]>
+  ({ program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, boards }) as unknown as NonNullable<TendBoardSession["conversation"]>
 
 const sessionOf = (id: string, name: string, boards: Record<string, BoardRecord>): TendBoardSession => ({
   id,

@@ -36,6 +36,7 @@ import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
 import { emptyRecord } from "./state-records"
 import { decodeSessionRevealed, type SessionRevealed } from "../../../../packages/protocol/src/session-reveal"
+import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
 export { emptyRecord } from "./state-records"
 import {
@@ -220,6 +221,7 @@ type SessionRecordCommon = {
   parentId?: string
   desk?: string
   reveal?: SessionRevealed
+  asks: readonly SessionAsk[]
   unlisted?: true
 }
 
@@ -499,6 +501,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
             programLabel: programLabelOf(session.run),
             ...(session.run.programIcon === undefined ? {} : { programIcon: session.run.programIcon }),
             ...session.run.summary,
+            asks: askCountsOf(session.asks),
             ...(session.run.interruptedTurn === undefined ? {} : { interruptedTurn: { ...session.run.interruptedTurn } }),
             ...(session.run.rest.kind === "released" && !session.alive ? { released: true as const } : {}),
             ...(session.run.boards === undefined
@@ -1190,6 +1193,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "token",
       "launch",
       "card",
+      "asks",
     ],
     [
       "mail",
@@ -1229,6 +1233,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
         : expectString(record.terminalSessionId, `${where}.terminalSessionId`),
     token: expectString(record.token, `${where}.token`),
     card: decodeCard(record.card, `${where}.card`),
+    asks: decodeSessionAsks(record.asks, `${where}.asks`, refuse),
     ...(Object.hasOwn(record, "mail")
       ? { mail: decodeMailbox(record.mail, `${where}.mail`) }
       : {}),

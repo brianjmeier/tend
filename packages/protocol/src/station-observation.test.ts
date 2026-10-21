@@ -15,7 +15,7 @@ test("a disconnected view retains only its last observed station facts and conne
         sessions: [{
           id: "worker", callsign: "called-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "fixture",
           mail: { revision: 4, count: 2 }, card: { station: "opaque station", agent: "opaque agent" },
-          conversation: { program: "peer", status: "idle", revision: 3, epoch: 1, pendingRequests: 0,
+          conversation: { program: "peer", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 },
             model: "fixture", statusLine: "private authored text" },
           parentId: "caller",
         }],
@@ -61,7 +61,7 @@ test("connection transitions stay visible even when the last snapshot revision i
 
 test("a later snapshot moves the observed identity without changing an earlier observation", () => {
   const session = { id: "same-worker", callsign: "called-same-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "fixture",
-    mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+    mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, asks: [],
     createdAt: "2026-09-06T00:00:00Z", lastActiveAt: "2026-09-06T01:00:00Z" }
   const station = { id: "source", title: "Source", updatedRevision: 1, draw: null, view: null, frame: null, sessions: [session] }
   const initial = observeStations({ status: "connecting", snapshot: { revision: 1, stations: [station] } })!
@@ -77,7 +77,7 @@ test("a later snapshot moves the observed identity without changing an earlier o
 
 test("a session's prompt clock rides the observation when present and is absent when not", () => {
   const base = { callsign: "called-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "fixture",
-    mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }
+    mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, asks: [] }
   const station = { id: "source", title: "Source", updatedRevision: 1, draw: null, view: null, frame: null, sessions: [
     { ...base, id: "stamped", lastPromptAt: "2026-09-06T02:00:00Z" },
     { ...base, id: "plain" },

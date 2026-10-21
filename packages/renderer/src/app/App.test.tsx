@@ -727,7 +727,7 @@ describe("a station's desk", () => {
       status: "idle",
       revision: 0,
       epoch: 0,
-      pendingRequests: 0,
+      pendingRequests: 0, asks: { waiting: 0, open: 0 },
     },
   }
   const spoken: string[] = []
@@ -1158,7 +1158,7 @@ describe("a station's desk", () => {
         status: "idle",
         revision: 1,
         epoch: 1,
-        pendingRequests: 0,
+        pendingRequests: 0, asks: { waiting: 0, open: 0 },
         boards: { priorities: { name: "priorities", revision: 1, shapes: [] } },
       },
     }
@@ -2637,7 +2637,7 @@ describe("session affordances", () => {
         status: "idle",
         revision: 1,
         epoch: 1,
-        pendingRequests: 0,
+        pendingRequests: 0, asks: { waiting: 0, open: 0 },
         boards: { priorities: { name: "priorities", revision: 1, shapes: [] } },
       },
     }
@@ -2667,7 +2667,7 @@ describe("session affordances", () => {
         status: "idle",
         revision: 1,
         epoch: 1,
-        pendingRequests: 0,
+        pendingRequests: 0, asks: { waiting: 0, open: 0 },
       },
     }
     const view = renderBoard(
@@ -2849,7 +2849,7 @@ describe("the Archive page", () => {
         status: "idle",
         revision: 1,
         epoch: 1,
-        pendingRequests: 0,
+        pendingRequests: 0, asks: { waiting: 0, open: 0 },
       },
     }
     const shelf: TendArchivedBoard[] = [

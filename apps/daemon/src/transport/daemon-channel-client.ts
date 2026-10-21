@@ -47,6 +47,7 @@ import {
   type ForwardedAgent,
 } from "./daemon-forwarded-agent"
 import { reporterOf, type Report } from "../runtime/report"
+import { decodeAskCounts } from "../../../../packages/protocol/src/session-ask"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 type UnixFetch = (
@@ -122,7 +123,7 @@ const decodeConversation = (
   value: unknown,
 ): NonNullable<WireSession["conversation"]> => {
   if (!isRecord(value)) refuse()
-  const required = ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS]
+  const required = ["program", "asks", ...CONVERSATION_SUMMARY_REQUIRED_KEYS]
   const optional: readonly string[] = [
     ...CONVERSATION_SUMMARY_OPTIONAL_KEYS,
     ...CONVERSATION_PROGRAM_FACE_KEYS,
@@ -145,6 +146,7 @@ const decodeConversation = (
     revision: expectRevision(value.revision),
     epoch: expectRevision(value.epoch),
     pendingRequests: expectRevision(value.pendingRequests),
+    asks: decodeAskCounts(value.asks, "asks", refuse),
   }
   if (Object.hasOwn(value, "model")) {
     summary.model = expectString(value.model)

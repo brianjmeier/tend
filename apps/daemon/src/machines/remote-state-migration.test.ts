@@ -77,6 +77,7 @@ const conversation = (id: string): RawLaunchSessionRecord => {
       station: { opaque: `${sourceRoot}/opaque-card` },
       agent: null,
     },
+    asks: [],
     run: {
       kind: "conversation", keepAlive: false, rest: { kind: "released" },
       program: "pi",

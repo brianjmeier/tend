@@ -75,6 +75,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
       revision: number
       epoch: number
       pendingRequests: number
+      asks: { waiting: number; open: number }
       model?: string
       contextPercent?: number
       statusLine?: string

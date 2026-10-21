@@ -38,7 +38,7 @@ const conversation = (boards?: Record<string, BoardRecord>, status = "idle") =>
     status,
     revision: 1,
     epoch: 1,
-    pendingRequests: 0,
+    pendingRequests: 0, asks: { waiting: 0, open: 0 },
     ...(boards === undefined ? {} : { boards }),
   }) as unknown as NonNullable<TendBoardSession["conversation"]>
 

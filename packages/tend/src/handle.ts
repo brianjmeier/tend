@@ -404,6 +404,19 @@ export type SessionRevealInput =
   | { readonly file: string; readonly line?: number }
   | { readonly board: string; readonly shape?: string; readonly element?: string }
 
+/** An agent's ask as it crosses the wire: `assumption` is required when
+ *  `waits` is false and refused when it is true. */
+export type SessionAskRequest = {
+  context: string
+  questions: { question: string; options: { label: string; consequence: string }[] }[]
+  waits: boolean
+  assumption?: string
+}
+
+export type SessionAskAnswer = { ask: string; message: string }
+
+export type SessionAnswerAskInput = { ask: string; values: string[] }
+
 /** What follows a revive. `continue` speaks "Continue the interrupted work."
  *  when the daemon had cut the conversation's turn short; `words` leaves the
  *  turn to the prompt the caller sends next — the person's words win. */
@@ -1215,6 +1228,11 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  own boards (framed on a shape, when given). A Desk on screen opens
      *  it at once; otherwise the next time the session is opened. */
     reveal(id: string, what: SessionRevealInput): Promise<void>
+    /** Verb: ask the person questions without stopping work. The answer
+     *  arrives later as a message from the person. */
+    ask(id: string, input: SessionAskRequest): Promise<SessionAskAnswer>
+    /** Verb, the person's: answer an ask with one value per question. */
+    answerAsk(id: string, input: SessionAnswerAskInput): Promise<void>
     /** Verb: archive a session — off the board into the document's
      *  archive, record kept whole; the terminal's session is killed. */
     archive(id: string): Promise<void>

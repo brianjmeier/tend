@@ -25,7 +25,7 @@ const snapshot = (revision: number, comments: BoardComment[]): WireSnapshot => (
       id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Plan", alive: true, machine: "local", terminal: "fake",
       mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
       conversation: {
-        program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0,
+        program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 },
         boards: { review: { revision: 3, shapes: [], comments } },
       },
     }],

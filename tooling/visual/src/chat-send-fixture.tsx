@@ -45,7 +45,7 @@ function scenario(changed: () => void, resting: boolean) {
   const session: TendBoardSession = {
     id: "send-fixture", callsign: "called-send-fixture", identityRevision: 0, displayName: "Message delivery", alive: true, machine: "local", terminal: "pi",
     mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
-    conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
+    conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
   }
   const station = presentFixtureStation({ id: "send-fixture", title: "Send feedback", updatedRevision: 0, draw: null, view: null, frame: null, sessions: [session] })
   const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } }, { chat, machineFiles: {

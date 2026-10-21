@@ -16,7 +16,7 @@ const session = (id: string, parentId?: string, alive = true): Session => ({
 })
 
 test("a session whose turn ended in an error reads broken, never settled", () => {
-  const conversation = (status: "idle" | "failed") => ({ program: "pi", status, revision: 2, epoch: 1, pendingRequests: 0 })
+  const conversation = (status: "idle" | "failed") => ({ program: "pi", status, revision: 2, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } })
   expect(stateOf({ ...session("ok"), conversation: conversation("idle") })).toBe("settled")
   expect(stateOf({ ...session("failed"), conversation: conversation("failed") })).toBe("broken")
 })

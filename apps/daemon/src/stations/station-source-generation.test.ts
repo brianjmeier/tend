@@ -938,7 +938,7 @@ test("an authored action can replace its own activation without waiting for its 
 }, 30_000)
 
 const historicalSession = { id: "survivor", callsign: "called-survivor", identityRevision: 0, displayName: "Survivor", alive: true, machine: "local", terminal: "old-terminal",
-  terminalSessionId: "old-session", token: "historical-token", launch: { executable: "sh" }, card: { station: null, agent: null } }
+  terminalSessionId: "old-session", token: "historical-token", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [] }
 
 test("prepared replacement changing ID preserves historical sessions and the old unavailable region", async () => {
   const setup = await replacementWorld({ ...sourceFiles, "tend.station.ts": controller.replace('id: "generation"', 'id: "successor"'), "tend.view.tsx": view })

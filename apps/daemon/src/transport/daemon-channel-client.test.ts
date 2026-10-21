@@ -1043,7 +1043,7 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
     sessions: [session(conversation)],
     frame: null,
   })
-  const summary = { program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
+  const summary = { program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } }
   const board = {
     revision: 1,
     shapes: [
@@ -1090,7 +1090,7 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
 })
 
 test("a remote conversation's reboot interruption crosses the board stream and malformed notices are refused", async () => {
-  const summary = { program: "pi", status: "idle", revision: 0, epoch: 4, pendingRequests: 0 }
+  const summary = { program: "pi", status: "idle", revision: 0, epoch: 4, pendingRequests: 0, asks: { waiting: 0, open: 0 } }
   const read = async (interruptedTurn: unknown, present = true) => {
     const seen: unknown[] = []
     const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
@@ -1126,7 +1126,7 @@ test("a remote conversation's reboot interruption crosses the board stream and m
 })
 
 test("a remote conversation waiting for an agent says so across the board stream, and a malformed wait is refused", async () => {
-  const summary = { program: "pi", status: "idle", revision: 0, epoch: 4, pendingRequests: 0 }
+  const summary = { program: "pi", status: "idle", revision: 0, epoch: 4, pendingRequests: 0, asks: { waiting: 0, open: 0 } }
   const read = async (waitingForAgent: unknown) => {
     const seen: unknown[] = []
     const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
@@ -1158,7 +1158,7 @@ test("a remote conversation waiting for an agent says so across the board stream
 })
 
 test("a hosting daemon's glance names its conversation's program by id and name, with an authored mark, and a malformed face refuses the stream", async () => {
-  const summary = { program: "house-agent", status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
+  const summary = { program: "house-agent", status: "idle", revision: 0, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } }
   const read = async (conversation: unknown) => {
     const seen: unknown[] = []
     const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,

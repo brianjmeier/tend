@@ -331,7 +331,7 @@ describe("Verbs (CK-04)", () => {
 describe("Needs you (L1)", () => {
   const needs = (id: string, displayName: string): TendBoardSession => ({
     ...session(id, displayName),
-    conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1 },
+    conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, asks: { waiting: 0, open: 0 } },
   })
   const backlog = station("backlog", "Backlog", [], { presentation: { navigation: { label: "Backlog", rows: [
     { id: "TEN-12", title: "TEN-12 · Deadline notifications", state: "needs", target: { desk: "TEN-12" } },

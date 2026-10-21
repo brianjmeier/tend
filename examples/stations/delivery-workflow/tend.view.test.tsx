@@ -70,7 +70,7 @@ const talking = (status: "idle" | "running" | "compacting" | "waiting" | "exited
   status,
   revision: 1,
   epoch: 1,
-  pendingRequests: 0,
+  pendingRequests: 0, asks: { waiting: 0, open: 0 },
   ...(model === undefined ? {} : { model }),
 })
 

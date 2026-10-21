@@ -47,7 +47,7 @@ const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSess
   terminal: "pi",
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
-  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
+  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 })
 
 const boardStation = (draw: unknown = null): TendBoardStation => presentFixtureStation({
@@ -1975,7 +1975,7 @@ describe("the transcript", () => {
         draw,
         also: [
           { ...session("c1"), displayName: "rank the boxes", subtitle: "Ranked separately", conversation: { ...session("c1").conversation!, programLabel: "Pi", status: "running", model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "ranking by project now" } },
-          { ...session("c2"), displayName: "scope THE-4335", conversation: { ...session("c2").conversation!, status: "idle", pendingRequests: 1, model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "MCP: 0/3 servers", question: "two scopes for THE-4335 — which one?" } },
+          { ...session("c2"), displayName: "scope THE-4335", conversation: { ...session("c2").conversation!, status: "idle", pendingRequests: 1, asks: { waiting: 0, open: 0 }, model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "MCP: 0/3 servers", question: "two scopes for THE-4335 — which one?" } },
         ],
         onOpenSession: (id, how) => opened.push(`${id}:${how}`),
       },

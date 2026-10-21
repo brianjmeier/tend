@@ -1,0 +1,196 @@
+import { decoderWith, type Refuse } from "./decode"
+
+export type AskOption = { readonly label: string; readonly consequence: string }
+export type AskQuestion = { readonly question: string; readonly options: readonly AskOption[] }
+export type AskWait = { readonly waits: true } | { readonly waits: false; readonly assumption: string }
+export type AskRaiser =
+  | { readonly kind: "agent" }
+  | { readonly kind: "station"; readonly stationId: string }
+  | { readonly kind: "tend"; readonly purpose: string }
+export type AskDelivery =
+  | { readonly kind: "pending" }
+  | { readonly kind: "delivered"; readonly at: string }
+  | { readonly kind: "failed"; readonly detail: string }
+export type AskAnswer = { readonly at: string; readonly values: readonly string[]; readonly delivery: AskDelivery }
+export type SessionAsk = {
+  readonly id: string
+  readonly askedAt: string
+  readonly raisedBy: AskRaiser
+  readonly context: string
+  readonly questions: readonly AskQuestion[]
+  readonly wait: AskWait
+  readonly answer: AskAnswer | null
+}
+
+export type AskCounts = { readonly waiting: number; readonly open: number }
+
+export const ASK_QUESTIONS_MAX = 5
+export const ASK_QUESTION_MAX = 2000
+export const ASK_OPTIONS_MAX = 6
+export const ASK_LABEL_MAX = 80
+export const ASK_CONSEQUENCE_MAX = 300
+export const ASK_CONTEXT_MAX = 2000
+export const ASK_ASSUMPTION_MAX = 1000
+export const ASK_VALUE_MAX = 4000
+export const ASKS_ANSWERED_KEPT = 20
+
+export const askCountsOf = (asks: readonly SessionAsk[]): AskCounts => {
+  const open = asks.filter((ask) => ask.answer === null)
+  return { waiting: open.filter((ask) => ask.wait.waits).length, open: open.length }
+}
+
+export const keptAsks = (asks: readonly SessionAsk[]): readonly SessionAsk[] => {
+  const answered = asks.filter((ask) => ask.answer !== null)
+  const dropped = new Set(answered.slice(0, Math.max(0, answered.length - ASKS_ANSWERED_KEPT)).map((ask) => ask.id))
+  return asks.filter((ask) => !dropped.has(ask.id))
+}
+
+export const decodeAskCounts = (value: unknown, where: string, refuse: Refuse): AskCounts => {
+  const d = decoderWith(refuse)
+  const record = d.expectExactRecord(value, ["waiting", "open"], where)
+  const waiting = d.expectNonNegativeInteger(record.waiting, `${where}.waiting`)
+  const open = d.expectNonNegativeInteger(record.open, `${where}.open`)
+  if (waiting > open) refuse(`${where} waits on more asks than are open`)
+  return { waiting, open }
+}
+
+const decodeRaiser = (value: unknown, where: string, refuse: Refuse): AskRaiser => {
+  const d = decoderWith(refuse)
+  const record = d.expectRecord(value, where)
+  const kind = d.expectOneOf(record.kind, ["agent", "station", "tend"] as const, `${where}.kind`)
+  if (kind === "agent") {
+    d.expectExactKeys(record, ["kind"], where)
+    return { kind }
+  }
+  if (kind === "station") {
+    d.expectExactKeys(record, ["kind", "stationId"], where)
+    return { kind, stationId: d.expectNonEmptyString(record.stationId, `${where}.stationId`) }
+  }
+  d.expectExactKeys(record, ["kind", "purpose"], where)
+  return { kind, purpose: d.expectNonEmptyString(record.purpose, `${where}.purpose`) }
+}
+
+const decodeWait = (value: unknown, where: string, refuse: Refuse): AskWait => {
+  const d = decoderWith(refuse)
+  const record = d.expectRecord(value, where)
+  if (d.expectBoolean(record.waits, `${where}.waits`)) {
+    d.expectExactKeys(record, ["waits"], where)
+    return { waits: true }
+  }
+  d.expectExactKeys(record, ["waits", "assumption"], where)
+  return { waits: false, assumption: d.expectNonEmptyString(record.assumption, `${where}.assumption`) }
+}
+
+const decodeDelivery = (value: unknown, where: string, refuse: Refuse): AskDelivery => {
+  const d = decoderWith(refuse)
+  const record = d.expectRecord(value, where)
+  const kind = d.expectOneOf(record.kind, ["pending", "delivered", "failed"] as const, `${where}.kind`)
+  if (kind === "pending") {
+    d.expectExactKeys(record, ["kind"], where)
+    return { kind }
+  }
+  if (kind === "delivered") {
+    d.expectExactKeys(record, ["kind", "at"], where)
+    return { kind, at: d.expectNonEmptyString(record.at, `${where}.at`) }
+  }
+  d.expectExactKeys(record, ["kind", "detail"], where)
+  return { kind, detail: d.expectString(record.detail, `${where}.detail`) }
+}
+
+const decodeAnswer = (value: unknown, where: string, refuse: Refuse): AskAnswer | null => {
+  if (value === null) return null
+  const d = decoderWith(refuse)
+  const record = d.expectExactRecord(value, ["at", "values", "delivery"], where)
+  if (!Array.isArray(record.values)) refuse(`${where}.values must be an array`)
+  return {
+    at: d.expectNonEmptyString(record.at, `${where}.at`),
+    values: record.values.map((entry, index) => d.expectNonEmptyString(entry, `${where}.values[${index}]`)),
+    delivery: decodeDelivery(record.delivery, `${where}.delivery`, refuse),
+  }
+}
+
+const decodeQuestion = (value: unknown, where: string, refuse: Refuse): AskQuestion => {
+  const d = decoderWith(refuse)
+  const record = d.expectExactRecord(value, ["question", "options"], where)
+  if (!Array.isArray(record.options)) refuse(`${where}.options must be an array`)
+  return {
+    question: d.expectNonEmptyString(record.question, `${where}.question`),
+    options: record.options.map((entry, index) => {
+      const option = d.expectExactRecord(entry, ["label", "consequence"], `${where}.options[${index}]`)
+      return {
+        label: d.expectNonEmptyString(option.label, `${where}.options[${index}].label`),
+        consequence: d.expectString(option.consequence, `${where}.options[${index}].consequence`),
+      }
+    }),
+  }
+}
+
+export const decodeSessionAsks = (value: unknown, where: string, refuse: Refuse): readonly SessionAsk[] => {
+  const d = decoderWith(refuse)
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  return value.map((entry, index) => {
+    const at = `${where}[${index}]`
+    const record = d.expectExactRecord(entry, ["id", "askedAt", "raisedBy", "context", "questions", "wait", "answer"], at)
+    if (!Array.isArray(record.questions)) refuse(`${at}.questions must be an array`)
+    return {
+      id: d.expectNonEmptyString(record.id, `${at}.id`),
+      askedAt: d.expectNonEmptyString(record.askedAt, `${at}.askedAt`),
+      raisedBy: decodeRaiser(record.raisedBy, `${at}.raisedBy`, refuse),
+      context: d.expectString(record.context, `${at}.context`),
+      questions: record.questions.map((question, number) => decodeQuestion(question, `${at}.questions[${number}]`, refuse)),
+      wait: decodeWait(record.wait, `${at}.wait`, refuse),
+      answer: decodeAnswer(record.answer, `${at}.answer`, refuse),
+    }
+  })
+}
+
+export type SessionAskInput = {
+  readonly context: string
+  readonly questions: readonly AskQuestion[]
+  readonly wait: AskWait
+}
+
+const boundedText = (value: unknown, name: string, max: number, refuse: Refuse): string => {
+  if (typeof value !== "string" || value.trim() === "") refuse(`${name} must be words.`)
+  if (value.length > max) refuse(`${name} is ${value.length} characters; it keeps at most ${max}.`)
+  return value
+}
+
+export const askInputOf = (input: Record<string, unknown>, refuse: Refuse): SessionAskInput => {
+  const context = boundedText(input.context, "context", ASK_CONTEXT_MAX, refuse)
+  if (!Array.isArray(input.questions) || input.questions.length < 1 || input.questions.length > ASK_QUESTIONS_MAX) {
+    refuse(`An ask holds 1 to ${ASK_QUESTIONS_MAX} questions.`)
+  }
+  const questions = input.questions.map((entry: unknown, index: number): AskQuestion => {
+    const name = `Question ${index + 1}`
+    if (typeof entry !== "object" || entry === null) refuse(`${name} must be an object with a question and its options.`)
+    const record = entry as Record<string, unknown>
+    const options = record.options
+    if (!Array.isArray(options) || options.length > ASK_OPTIONS_MAX) refuse(`${name} lists its options (none is []), at most ${ASK_OPTIONS_MAX}.`)
+    return {
+      question: boundedText(record.question, `${name}`, ASK_QUESTION_MAX, refuse),
+      options: options.map((option: unknown, number: number): AskOption => {
+        const at = `${name} option ${number + 1}`
+        if (typeof option !== "object" || option === null) refuse(`${at} must be an object with a label and a consequence.`)
+        const fields = option as Record<string, unknown>
+        return {
+          label: boundedText(fields.label, `${at} label`, ASK_LABEL_MAX, refuse),
+          consequence: boundedText(fields.consequence, `${at} consequence`, ASK_CONSEQUENCE_MAX, refuse),
+        }
+      }),
+    }
+  })
+  if (typeof input.waits !== "boolean") refuse("waits must say whether you cannot go on without the answer.")
+  if (input.waits) {
+    if (input.assumption !== undefined) refuse("An ask that waits names no assumption; give one only when waits is false.")
+    return { context, questions, wait: { waits: true } }
+  }
+  return { context, questions, wait: { waits: false, assumption: boundedText(input.assumption, "assumption", ASK_ASSUMPTION_MAX, refuse) } }
+}
+
+export const askAnswerValuesOf = (ask: SessionAsk, input: unknown, refuse: Refuse): readonly string[] => {
+  if (!Array.isArray(input) || input.length !== ask.questions.length) {
+    refuse(`${ask.id} has ${ask.questions.length} ${ask.questions.length === 1 ? "question" : "questions"}; answer each with one value.`)
+  }
+  return input.map((value: unknown, index: number) => boundedText(value, `Answer ${index + 1}`, ASK_VALUE_MAX, refuse))
+}

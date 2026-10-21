@@ -25,7 +25,7 @@ const session = (id: string, displayName: string, extra: Partial<TendBoardSessio
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
-  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
+  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
   ...extra,
 })
 
@@ -53,7 +53,7 @@ const rowNames = (view: ReturnType<typeof mount>): string[] =>
 
 describe("the default interior's rows", () => {
   test("default rows carry the persisted subtitle independently of the agent line", () => {
-    const view = mount(station([session("p", "Literal", { subtitle: "Persisted description", conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, statusLine: "Agent line" } })]), START)
+    const view = mount(station([session("p", "Literal", { subtitle: "Persisted description", conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, statusLine: "Agent line" } })]), START)
     expect(view.getByText("Persisted description")).toBeDefined()
     expect(view.getByText("Agent line")).toBeDefined()
   })

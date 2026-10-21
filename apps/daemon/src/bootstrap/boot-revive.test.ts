@@ -18,7 +18,7 @@ const conversation = (
   terminalSessionId: null,
   token: "t",
   launch: { executable: "bun", args: [] },
-  card: { station: null, agent: null },
+  card: { station: null, agent: null }, asks: [],
   run: {
     kind: "conversation", keepAlive: false, rest: extra.released === true ? { kind: "released" } : { kind: "none" },
     program: "pi",

@@ -67,7 +67,7 @@ const session = (
   terminalSessionId: null,
   token: `tok-${id}`,
   launch: { executable: "sh" },
-  card: { station: null, agent: null },
+  card: { station: null, agent: null }, asks: [],
   ...(run === undefined ? {} : { run }),
 })
 

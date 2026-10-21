@@ -81,6 +81,7 @@ const SCOPED: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^native\/tend-shell\/src\/desktop\/initial-sources\.rs$/, /contextsRoot/, "a receipt written before the rename"],
   [/^native\/tend-shell\/src\/desktop\/settings\.rs$/, /legacy_root|legacy root|pre-rename `contexts` root/, "the default keeps a pre-rename root"],
   [/^packages\/tend\/src\/catalogue\.ts$/, /deprecated `contexts` alias/, "the one-alpha tool alias"],
+  [/^packages\/tend\/src\/(catalogue|handle)\.ts$/, /context says what you were doing|required: \["id", "context", "questions", "waits"\]|context: \{ type: "string", description: "What you were doing|^  context: string$/, "the field of an ask that says what the agent was doing"],
   [/^apps\/daemon\/src\/machines\/(remote-daemon-plan\.ts|remote-user-service(\.test)?\.ts|persistent-remote-daemon-adoption\.test\.ts|machine-provisioner\.test\.ts)$/, /contexts-directory/, "the before-station-rename-v1 unit rung launches with the old flag"],
   [/^apps\/daemon\/src\/machines\/(remote-daemon-plan|machine-provisioner)(\.test)?\.ts$/, /\/contexts[`"]/, "a devbox's persistent unit keeps its pre-rename stations root"],
   [/^examples\/stations\/brian\/carry-declaration\.test\.ts$/, /"tend", "contexts"|"tend\/contexts\//, "the setup's station folders still sit under their pre-rename folder on disk"],

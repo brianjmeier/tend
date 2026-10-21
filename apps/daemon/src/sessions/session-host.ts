@@ -12,6 +12,7 @@ import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/prot
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
+import { askAnswerBody, askAnswerRequestId, askUnhandled, createSessionAsks } from "./session-asks"
 import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
@@ -43,7 +44,7 @@ const NO_LONGER_GATED = "This session was started under Tend's gate, which no lo
 import type { SessionFiles } from "./session-files"
 import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal"
 import { pageIds } from "../../../../packages/boards/src/board-anchors"
-import type { DeleteArchivedAnswer, SessionRevealInput } from "../../../../packages/tend/src/handle"
+import type { DeleteArchivedAnswer, SessionAnswerAskInput, SessionAskAnswer, SessionRevealInput } from "../../../../packages/tend/src/handle"
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
 export type ProgramCallAnswer = ProgramJudgment
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput } from "../../../../packages/tend/src/permissions"
@@ -362,6 +363,7 @@ export type UserSessionVerbs = {
   desk(id: string, desk: string | null): Promise<void>
   draw(id: string, card: unknown): Promise<void>
   reveal(id: string, what: SessionRevealInput): Promise<void>
+  answerAsk(id: string, input: SessionAnswerAskInput): Promise<void>
   archived(): Array<{ stationId: string; id: string; callsign: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
   prompt(input: ConversationPromptInput): Promise<ConversationPromptAnswer>
   draft(input: ConversationDraftInput): Promise<void>
@@ -401,6 +403,7 @@ export type AgentSessionVerbs = {
   archive(): Promise<void>
   draw(card: unknown): Promise<void>
   reveal(what: SessionRevealInput): Promise<void>
+  ask(input: Record<string, unknown>): Promise<SessionAskAnswer>
 }
 
 export type HostingPort = {
@@ -693,6 +696,25 @@ export const createSessionHost = (options: {
     canSteer: (id) => conversationCustody !== undefined && conversationCustody.canSteer(id),
     relations: (stationId, sender, recipient) => hostingPort === undefined ? [] : hostingPort.mailRelations(stationId, sender, recipient),
     heard: (id, through) => mailDelivery.heard(id, through),
+  })
+  const asks = createSessionAsks({
+    read: (sessionId) => requireSession(sessionId).session,
+    patch: (sessionId, change) => patchOwnedSession(sessionId, undefined, undefined, {
+      clause: "an ask belongs to its own session",
+      departed: `The session "${sessionId}" left the board mid-ask.`,
+    }, change),
+    now: stamp,
+    mintId: randomId,
+    handlers: {
+      agent: {
+        accepts: () => undefined,
+        deliver: async ({ sessionId, ask, values }) => {
+          await mail.send({ id: sessionId, body: askAnswerBody(ask, values), delivery: "steer", when: "now", requestId: askAnswerRequestId(ask) }, { kind: "user" })
+        },
+      },
+      station: askUnhandled("station"),
+      tend: askUnhandled("tend"),
+    },
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
@@ -2583,6 +2605,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                         token,
                         launch,
                         card: { station: null, agent: null },
+                        asks: [],
                         ...(lifecycleOwner === undefined
                           ? {}
                           : { lifecycleOwner }),
@@ -3796,6 +3819,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "station"),
       reveal: (id, what) => revealSession(id, what),
+      answerAsk: (id, input) => asks.answer(id, input.ask, input.values),
       prompt: (input) => conversationPrompt(input, "words", PERSON),
       draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
@@ -3890,6 +3914,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           token,
         ),
       reveal: (what) => revealSession(sessionId, what, undefined, undefined, token),
+      ask: async (input) => {
+        if (requireSession(sessionId).session.token !== token) speakably(CREDENTIAL_INVALID)
+        return asks.askAsAgent(sessionId, input)
+      },
     }),
     wireFiles: (files) => {
       sessionFiles = files

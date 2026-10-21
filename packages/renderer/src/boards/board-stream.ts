@@ -19,6 +19,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
+import { decodeAskCounts } from "../../../protocol/src/session-ask"
 import { decoderWith, decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
@@ -103,7 +104,7 @@ const decodeConversation = (
   const record = value
   expectKeys(
     record,
-    ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS],
+    ["program", "asks", ...CONVERSATION_SUMMARY_REQUIRED_KEYS],
     [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, ...CONVERSATION_PROGRAM_FACE_KEYS, "boards", "boardViewers", "interruptedTurn", "released"],
     where,
   )
@@ -123,6 +124,7 @@ const decodeConversation = (
       record.pendingRequests,
       `${where}.pendingRequests`,
     ),
+    asks: decodeAskCounts(record.asks, `${where}.asks`, refuse),
   }
   if (Object.hasOwn(record, "model")) {
     summary.model = expectString(record.model, `${where}.model`)

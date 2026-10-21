@@ -23,6 +23,7 @@ const session = (id: string, displayName: string, status: "running" | "waiting" 
     revision: 1,
     epoch: 1,
     pendingRequests: status === "waiting" ? 1 : 0,
+    asks: { waiting: 0, open: 0 },
     ...(statusLine === undefined ? {} : { statusLine }),
   },
 })

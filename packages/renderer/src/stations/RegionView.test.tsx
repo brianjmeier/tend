@@ -284,7 +284,7 @@ test("a peer station holding a large roster and draw still loads its isolated vi
   const sessions = Array.from({ length: 220 }, (_, index): TendBoardSession => ({
     ...aSession(`worker-${index}`, `Worker ${index}`),
     subtitle: "s".repeat(4_000),
-    conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards: { plan: { revision: 1, name: "plan", shapes } } },
+    conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, boards: { plan: { revision: 1, name: "plan", shapes } } },
   }))
   const draw = { workers: Array.from({ length: 816 }, (_, index) => ({ workerId: `worker-${index}`, notes: "n".repeat(3_000) })) }
   const station = aStation("workers", "large-roster", { sessions, draw })
@@ -2007,7 +2007,7 @@ describe("what a view is told of a session's whiteboards (DK-08)", () => {
     )
   const conversing = (id: string, boards: NonNullable<TendBoardSession["conversation"]>["boards"]): TendBoardSession => ({
     ...aSession(id, id),
-    conversation: { program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, ...(boards === undefined ? {} : { boards }) },
+    conversation: { program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, ...(boards === undefined ? {} : { boards }) },
   })
 
   test("a session holding a drawing says so as one fact — and hands over none of the geometry", async () => {
@@ -2024,7 +2024,7 @@ describe("what a view is told of a session's whiteboards (DK-08)", () => {
     const told = JSON.parse(view.container.querySelector("[data-region-props]")?.textContent ?? "") as Array<Record<string, unknown>>
     expect(told.map((conversation) => conversation.drawing)).toEqual([true, false, false])
     expect(told.every((conversation) => !("boards" in conversation))).toBe(true)
-    expect(told[0]).toEqual({ program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, drawing: true })
+    expect(told[0]).toEqual({ program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, drawing: true })
   })
 })
 

@@ -605,6 +605,18 @@ export const buildProcedures = (options: {
       }
       await user.reveal(id as string, what as SessionRevealInput)
     },
+    "sessions.ask": async (input, execution) => {
+      const { id, ...asked } = input as Record<string, unknown>
+      if (execution?.caller?.kind !== "agent") speakably("Only an agent asks the person through sessions.ask.")
+      return options.sessions
+        .agentVerbs(execution.caller.sessionId, localAgentToken(execution.caller))
+        .ask(asked)
+    },
+    "sessions.answerAsk": async (input, execution) => {
+      requireUser(execution)
+      const body = input as { id: string; ask: string; values: string[] }
+      await user.answerAsk(body.id, { ask: body.ask, values: body.values })
+    },
     "sessions.archive": async (input, execution) => {
       if (execution?.caller?.kind === "agent") {
         await options.sessions

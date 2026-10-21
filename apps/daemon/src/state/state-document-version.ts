@@ -598,6 +598,11 @@ const conversationRest: StateDocumentRung = {
   }))),
 }
 
+const sessionAsks: StateDocumentRung = {
+  summary: "a session keeps the questions it asked the person; sessions from before asked none",
+  apply: (raw) => everySession(raw, ifRecord((session) => ({ asks: [], ...session }))),
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -626,6 +631,7 @@ const LADDER: readonly StateDocumentRung[] = [
   sessionIdentityRevisions,
   mailWhen,
   conversationRest,
+  sessionAsks,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

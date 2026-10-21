@@ -438,6 +438,7 @@ const conversationGlance = (
   revision: 3,
   epoch: 1,
   pendingRequests: status === "waiting" ? 1 : 0,
+  asks: { waiting: 0, open: 0 },
   model: "litellm/gpt-5.6-sol",
 })
 

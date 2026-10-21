@@ -22,7 +22,7 @@ const session = (id: string, parentId?: string): TendBoardSession => ({
   terminal: "pi",
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
-  conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0 },
+  conversation: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
   ...(parentId === undefined ? {} : { parentId }),
 })
 

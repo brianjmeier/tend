@@ -61,7 +61,7 @@ const session = (id: string): SessionRecord => ({
   terminalSessionId: null,
   token: `tok-${id}`,
   launch: { executable: "pi" },
-  card: { station: null, agent: null },
+  card: { station: null, agent: null }, asks: [],
 })
 
 const steppingClock = () => {

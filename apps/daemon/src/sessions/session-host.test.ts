@@ -2256,7 +2256,7 @@ describe("the alive poll", () => {
           terminalSessionId: `terminal-session-${index}`,
           token: `token-${index}`,
           launch: { executable: "sh" },
-          card: { station: null, agent: null },
+          card: { station: null, agent: null }, asks: [],
         },
       ],
     }))
@@ -5039,7 +5039,7 @@ describe("the user's procedures", () => {
                       terminalSessionId: "old-1",
                       token: "token",
                       launch: { executable: "sh" },
-                      card: { station: null, agent: null },
+                      card: { station: null, agent: null }, asks: [],
                     },
                   ],
                 }
@@ -5085,7 +5085,7 @@ describe("the user's procedures", () => {
                   terminalSessionId: "old-1",
                   token: "token",
                   launch: { executable: "sh" },
-                  card: { station: null, agent: null },
+                  card: { station: null, agent: null }, asks: [],
                 },
               ],
             }
@@ -5586,7 +5586,7 @@ describe("the user's procedures", () => {
                   terminalSessionId: null,
                   token: "tok-plan",
                   launch: { executable: "sh" },
-                  card: { station: null, agent: null },
+                  card: { station: null, agent: null }, asks: [],
                   run: {
                     kind: "conversation" as const,
                     keepAlive: false, rest: { kind: "none" as const },
@@ -5703,7 +5703,7 @@ describe("the user's procedures", () => {
                   terminalSessionId: null,
                   token: "tok-chooser",
                   launch: { executable: "sh" },
-                  card: { station: null, agent: null },
+                  card: { station: null, agent: null }, asks: [],
                   run: {
                     kind: "conversation" as const,
                     keepAlive: false, rest: { kind: "none" as const },
@@ -6411,7 +6411,7 @@ describe("daemon-owned session polling", () => {
     await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
       id: "worker", callsign: "called-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "held",
       terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
-      card: { station: null, agent: null },
+      card: { station: null, agent: null }, asks: [],
     }] }] }))
     let reenterStop = () => {}
     let reentrantStop: Promise<void> | undefined
@@ -6491,7 +6491,7 @@ describe("daemon-owned session polling", () => {
       await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
         id: "worker", callsign: "called-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "held",
         terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
-        card: { station: null, agent: null },
+        card: { station: null, agent: null }, asks: [],
       }] }] }))
       const spawning = host.verbsFor("workers").spawn({ displayName: "Pending", launch: { executable: "sh" } })
       const spawnFailure = spawning.catch(error => error)
@@ -6580,7 +6580,7 @@ describe("a program switch through sessions.configure", () => {
     terminalSessionId: null,
     token: "tok-switch",
     launch: { executable: "sh" },
-    card: { station: null, agent: null },
+    card: { station: null, agent: null }, asks: [],
     run: {
       kind: "conversation" as const,
       keepAlive: false, rest: { kind: "none" as const },

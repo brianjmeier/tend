@@ -2324,6 +2324,7 @@ export const createConversationHost = (options: {
                       token,
                       launch: recordedLaunch,
                       card: { station: null, agent: null },
+                      asks: [],
                       ...(input.lifecycleOwner === undefined
                         ? {}
                         : { lifecycleOwner: input.lifecycleOwner }),

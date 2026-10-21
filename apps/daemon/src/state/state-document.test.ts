@@ -63,6 +63,7 @@ const populatedDocument = (): StateDocument => ({
             station: { title: "PR #15", tone: "active" },
             agent: null,
           },
+          asks: [],
         },
       ],
     },
@@ -82,7 +83,7 @@ const populatedDocument = (): StateDocument => ({
         terminalSessionId: null,
         token: "tok-old",
         launch: { executable: "sh" },
-        card: { station: null, agent: null },
+        card: { station: null, agent: null }, asks: [],
       },
     },
   ],
@@ -813,6 +814,7 @@ describe("decodeStateDocument", () => {
       revision: 4,
       epoch: 1,
       pendingRequests: 0,
+      asks: { waiting: 0, open: 0 },
     })
     expect(JSON.stringify(projected)).not.toContain("sessionFile")
     expect(JSON.stringify(projected)).not.toContain("unfinished daemon-owned words")
@@ -869,6 +871,7 @@ describe("decodeStateDocument", () => {
       revision: 4,
       epoch: 1,
       pendingRequests: 0,
+      asks: { waiting: 0, open: 0 },
       model: "Opus 5",
       thinkingLevel: "High",
     })
@@ -933,6 +936,7 @@ describe("decodeStateDocument", () => {
       revision: 4,
       epoch: 1,
       pendingRequests: 1,
+      asks: { waiting: 0, open: 0 },
       model: "Kimi K3",
       thinkingLevel: "xhigh",
       question: "two scopes for THE-4335 — which one?",
@@ -1294,7 +1298,7 @@ describe("the run helpers", () => {
       terminalSessionId: null,
       token: "tok-1",
       launch: { kind: "configured-agent" },
-      card: { station: null, agent: null },
+      card: { station: null, agent: null }, asks: [],
       run: { ...base, ...overrides },
     }
   }
@@ -1676,7 +1680,7 @@ describe("a conversation's captured transcript authority", () => {
               terminalSessionId: null,
               token: "tok",
               launch: { kind: "configured-agent" },
-              card: { station: null, agent: null },
+              card: { station: null, agent: null }, asks: [],
               run: {
                 kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
                 program: "pi",

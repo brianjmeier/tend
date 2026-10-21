@@ -81,7 +81,7 @@ const cardWorld = async () => {
 				return kit.sessions.spawn({ ...input, conversation: input.conversation });
 			},
 			draw: async (session, card) => { cards.set(session, card); },
-			reveal: unavailable,
+			reveal: unavailable, ask: unavailable, answerAsk: unavailable,
 			move: unavailable, restore: unavailable, deleteArchived: unavailable, transcript: unavailable, peers: unavailable, mailAmong: unavailable, agentInfo: unavailable, programs: unavailable,
 			messages: async () => ({ messages: [], nextRevision: 0 }), await: async () => ({ kind: "timeout" }),
 		},

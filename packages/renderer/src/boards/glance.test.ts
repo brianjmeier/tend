@@ -22,6 +22,7 @@ const session = (
       revision: 1,
       epoch: 1,
       pendingRequests: status === "waiting" ? 1 : 0,
+      asks: { waiting: 0, open: 0 },
       ...(statusLine === undefined ? {} : { statusLine }),
     },
   }) as unknown as TendBoardSession
@@ -99,5 +100,16 @@ describe("the glance", () => {
     expect(fitLine("running · ranking the feed", GLANCE_CHAR_PX * 10)).toBe("running ·…")
     expect(fitLine("running", GLANCE_CHAR_PX)).toBe("…")
     expect(fitLine("running", 0)).toBe("…")
+  })
+})
+
+describe("the glance and the asks a session waits on", () => {
+  const withAsks = (waiting: number, open: number): TendBoardSession => {
+    const base = session("idle")
+    return { ...base, conversation: { ...base.conversation!, asks: { waiting, open } } }
+  }
+  test("says needs you only while an ask waits for the person", () => {
+    expect(glanceOf("sess-w1", withAsks(1, 1), undefined).word).toBe("needs you")
+    expect(glanceOf("sess-w1", withAsks(0, 1), undefined).word).toBe("settled")
   })
 })

@@ -4,6 +4,7 @@ import { sameJsonPaint, toJsonPaint } from "../../../../packages/tend/src/json-p
 import { decodeTendToolInput } from "../../../../packages/tend/src/catalogue"
 import type { AgentOverride } from "../../../../packages/tend/src/index"
 
+import { speakably } from "../../../../packages/protocol/src/errors"
 import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type {
@@ -565,6 +566,8 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.reveal(id, what)
       },
+      ask: async () => speakably("Station code does not raise asks through sessions.ask."),
+      answerAsk: async () => speakably("Only the person answers an ask."),
       archive: async (id) => {
         assertLive()
         return sessionVerbs.archive(id)

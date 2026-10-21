@@ -854,7 +854,7 @@ describe("/v1/board/stream", () => {
               terminalSessionId: "z-1",
               token: "secret",
               launch: { executable: "/bin/zsh" },
-              card: { station: null, agent: null },
+              card: { station: null, agent: null }, asks: [],
             },
           ],
         },
@@ -1310,6 +1310,7 @@ describe("starting agent authorization", () => {
     const directReach = [
       expect.objectContaining({ name: "sessions.draw" }),
       expect.objectContaining({ name: "sessions.reveal" }),
+      expect.objectContaining({ name: "sessions.ask" }),
       expect.objectContaining({ name: "sessions.archive" }),
       expect.objectContaining({ name: "sessions.send" }),
       expect.objectContaining({ name: "sessions.transcript" }),
@@ -3152,7 +3153,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
     conditions: [], sessions: [{
       id: "local-conversation", callsign: "called-local-conversation", identityRevision: 0, displayName: "Local", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
-      launch: { executable: "test" }, card: { station: null, agent: null },
+      launch: { executable: "test" }, card: { station: null, agent: null }, asks: [],
       run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/unused/test.jsonl",
         summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
     }],
@@ -3842,7 +3843,7 @@ describe("board comments over the wire", () => {
     terminalSessionId: null,
     token,
     launch: { executable: "sh" },
-    card: { station: null, agent: null },
+    card: { station: null, agent: null }, asks: [],
     run: {
       kind: "conversation" as const,
       keepAlive: false, rest: { kind: "none" as const },

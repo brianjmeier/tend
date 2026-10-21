@@ -207,7 +207,7 @@ describe("createBoardStreamConsumer", () => {
       status: "waiting" as const,
       revision: 7,
       epoch: 2,
-      pendingRequests: 1,
+      pendingRequests: 1, asks: { waiting: 0, open: 0 },
       model: "gpt-5.4",
       thinkingLevel: "xhigh",
       contextPercent: 61,
@@ -349,7 +349,7 @@ describe("createBoardStreamConsumer", () => {
       )
       return world
     }
-    const summary = { program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
+    const summary = { program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } }
     const board = {
       name: "plan",
       revision: 3,
@@ -443,7 +443,7 @@ describe("createBoardStreamConsumer", () => {
       status: "idle",
       revision: 0,
       epoch: 1,
-      pendingRequests: 0,
+      pendingRequests: 0, asks: { waiting: 0, open: 0 },
     }
 
     expect(

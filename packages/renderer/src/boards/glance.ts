@@ -6,7 +6,7 @@ export const sessionStateWord = (session: TendBoardSession): string => {
   const conversation = session.conversation
   if (conversation !== undefined && session.alive) {
     if (conversation.status === "stopping") return "stopping"
-    if (conversation.status === "waiting") return "needs you"
+    if (conversation.status === "waiting" || conversation.asks.waiting > 0) return "needs you"
     if (
       conversation.status === "running" ||
       conversation.status === "compacting"

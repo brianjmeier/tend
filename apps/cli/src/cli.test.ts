@@ -80,7 +80,7 @@ const SNAPSHOT = {
           machine: "brian@dev-brian",
           terminal: "zellij",
           mail: { revision: 0, count: 0 },
-          card: { station: null, agent: null },
+          card: { station: null, agent: null }, asks: [],
           conversation: {
             program: "devbox-pi",
             status: "idle",
@@ -105,7 +105,7 @@ const SNAPSHOT = {
           machine: "local",
           terminal: "zellij",
           mail: { revision: 0, count: 0 },
-          card: { station: null, agent: null },
+          card: { station: null, agent: null }, asks: [],
         },
       ],
     },
@@ -705,7 +705,7 @@ describe("the person's drafts, from a session's shell", () => {
         id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [],
         sessions: [{
           id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
-          token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null },
+          token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [],
           run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
         }],
       }],

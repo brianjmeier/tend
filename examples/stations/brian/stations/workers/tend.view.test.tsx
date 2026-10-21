@@ -31,7 +31,7 @@ const session = (id: string, displayName: string, status: "idle" | "running" = "
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
-  conversation: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0 },
+  conversation: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
   createdAt: new Date(AT - 14 * 60_000).toISOString(),
 })
 const fix = session("w-fix", "Fix the wheel focus ring", "running")
@@ -258,7 +258,7 @@ describe("the Workers page", () => {
 
   test("tiers by attention — Needs you · Running · Idle, folded — Archive all N on Idle archives its slots in one call, in its order, done before quiet", async () => {
     const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
-    const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which schema should the migration target?" } as Session["conversation"], lastActiveAt: hours(1) }
+    const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, asks: { waiting: 0, open: 0 }, question: "Which schema should the migration target?" } as Session["conversation"], lastActiveAt: hours(1) }
     const runs: Session = { ...session("w-runs", "Upgrade Bun", "running"), lastActiveAt: hours(1) }
     const done: Session = { ...session("w-done", "Inspect the trace"), lastActiveAt: hours(13) }
     const idleA: Session = { ...session("w-idle-a", "Old brief A"), lastActiveAt: hours(24 * 6) }
@@ -307,7 +307,7 @@ describe("the Workers page", () => {
   })
 
   test("a tier's fold is the person's, kept for the station across a remount: a folded Running stays folded and an opened Idle stays open; with nothing kept Idle stands folded and the rest open", () => {
-    const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which schema?" } as Session["conversation"] }
+    const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, asks: { waiting: 0, open: 0 }, question: "Which schema?" } as Session["conversation"] }
     const runs = session("w-runs", "Upgrade Bun", "running")
     const idle = { ...session("w-idle", "Old brief"), lastActiveAt: new Date(AT - 24 * 6 * 3_600_000).toISOString() }
     const all = [asks, runs, idle]
@@ -430,7 +430,7 @@ describe("the Workers page", () => {
   test("a background child's ask files its parent under Needs you with the count; Answer stands on the asking row without hover and opens its desk", () => {
     const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const parent: Session = { ...session("w-parent", "Extract sprint grooming"), lastActiveAt: hours(2) }
-    const asks: Session = { ...session("w-child", "deadline worker"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which deadline counts?" } as Session["conversation"], lastActiveAt: hours(1) }
+    const asks: Session = { ...session("w-child", "deadline worker"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, asks: { waiting: 0, open: 0 }, question: "Which deadline counts?" } as Session["conversation"], lastActiveAt: hours(1) }
     const quiet: Session = { ...session("w-quiet", "spike worker"), lastActiveAt: hours(1) }
     const head = worker("s-parent", parent.id, parent.displayName, { mode: "isolated", cwd: "/clones/parent", repository: "tend", branch: "main" })
     const inside = [asks, quiet].map((each): WorkerSummary => ({ ...worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" }), role: "background", supervisor: parent.id, root: "s-parent", depth: 1 }))
@@ -791,10 +791,10 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   type Ask = { readonly requestId: string; readonly kind: "select" | "permission" | "text" | "secret" | "questions"; readonly options?: readonly { readonly value: string; readonly label: string }[]; readonly allowFreeform?: boolean; readonly multiple?: boolean; readonly open?: string; readonly questions?: readonly { readonly id: string; readonly kind: "select" | "text" | "secret"; readonly title?: string; readonly message?: string; readonly options?: readonly { readonly value: string; readonly label: string }[]; readonly allowFreeform?: boolean; readonly multiple?: boolean; readonly open?: string }[] }
   const asking = (id: string, name: string, question: string, ask: Ask, statusLine?: string): Session => ({
     ...session(id, name),
-    conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question, ask, ...(statusLine === undefined ? {} : { statusLine }) } as Session["conversation"],
+    conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, asks: { waiting: 0, open: 0 }, question, ask, ...(statusLine === undefined ? {} : { statusLine }) } as Session["conversation"],
     lastActiveAt: new Date(AT - 3_600_000).toISOString(),
   })
-  const answered = (asked: Session): Session => ({ ...asked, conversation: { program: "pi", status: "running", revision: 2, epoch: 1, pendingRequests: 0 } })
+  const answered = (asked: Session): Session => ({ ...asked, conversation: { program: "pi", status: "running", revision: 2, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } })
   const regionOf = (all: readonly Session[]) => draw({
     groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}` }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running" }] })),
     workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" })),
@@ -1300,7 +1300,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   })
 
   test("a needs row without a dialog keeps Answer, the desk; the phone's one line says the ask where the state word stood and the tap opens the desk", () => {
-    const wrote = { ...session("w-wrote", "Grooming"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which deadline counts?" } as Session["conversation"], lastActiveAt: new Date(AT - 3_600_000).toISOString() }
+    const wrote = { ...session("w-wrote", "Grooming"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, asks: { waiting: 0, open: 0 }, question: "Which deadline counts?" } as Session["conversation"], lastActiveAt: new Date(AT - 3_600_000).toISOString() }
     const asks = asking("w-phone", "Previews V2", "Two scopes fit THE-4335 — dashboard-only, or shared with the notifications worker?", { requestId: "r1", kind: "select", options: [{ value: "dashboard", label: "dashboard-only" }, { value: "shared", label: "shared" }] })
     const opened: Array<{ key: string; how: string | undefined }> = []
     const view = render(
@@ -1525,7 +1525,7 @@ describe("New worker at the press", () => {
   const claude = (id: string, displayName: string, createdAt: string, model: string, thinkingLevel: string): Session => ({
     ...session(id, displayName),
     createdAt,
-    conversation: { program: "claude-code", programLabel: "Claude Code", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, model, thinkingLevel } as Session["conversation"],
+    conversation: { program: "claude-code", programLabel: "Claude Code", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, model, thinkingLevel } as Session["conversation"],
   })
   const older = claude("w-old", "An older Worker", "2026-10-01T10:00:00.000Z", "Sonnet 5.5", "low")
   const newest = claude("w-newest", "The newest Worker", "2026-10-02T10:00:00.000Z", "Opus 5.5 (Claude Code's default)", "medium")

@@ -4,6 +4,7 @@ import type { TendBoardCapturesPort } from "./page-capture-wire"
 import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { WireMachineUpdate } from "./board-snapshot"
+import type { AskCounts } from "./session-ask"
 import type { CredentialListing } from "./credentials-wire"
 import type {
   AgentAccountListing,
@@ -79,6 +80,7 @@ export interface TendBoardConversation {
   readonly revision: number
   readonly epoch: number
   readonly pendingRequests: number
+  readonly asks: AskCounts
   readonly interruptedTurn?: ConversationInterruption
   /** The daemon released it after its idle time: the next words wake it. */
   readonly released?: true

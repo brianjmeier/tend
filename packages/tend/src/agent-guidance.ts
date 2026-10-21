@@ -169,6 +169,13 @@ sketch of at most a dozen boxes. For anything with layout, code beside a
 diagram, a mockup, or several items that each need detail, write pages:
 read the ${TEND_PAGES_SKILL_NAME} skill before you draw or write one.
 
+To ask the person anything, call sessions.ask instead of your program's own
+ask tool. Ask early and keep doing what does not depend on the answer. Set
+waits only when you cannot go on without it: then end your turn, and never
+treat elapsed time as an answer. Otherwise name the assumption you go ahead
+with. When the answer arrives as a message, check the work that relied on the
+assumption.
+
 Board comments belong to the person. On a [tend board comments]
 message, read the named comments, re-check a shape if the comment's revision
 is stale, reply under each comment with what you changed, and resolve it only

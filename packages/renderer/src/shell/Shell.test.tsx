@@ -45,7 +45,7 @@ const session = (id: string, displayName: string, alive = true): TendBoardSessio
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
   card: { station: null, agent: null },
-  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
+  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 })
 
 const boardStation = (

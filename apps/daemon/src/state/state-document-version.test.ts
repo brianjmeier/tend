@@ -35,7 +35,7 @@ const session = (id: string, extra: Partial<RawLaunchSessionRecord> = {}): RawLa
   terminalSessionId: null,
   token: `tok-${id}`,
   launch: { executable: "pi" },
-  card: { station: null, agent: null },
+  card: { station: null, agent: null }, asks: [],
   identityRevision: 0,
   ...extra,
   callsign: extra.callsign ?? `called-${extra.id ?? id}`,
@@ -61,7 +61,7 @@ const configuredSession = (
 /** A climbed document as its fixture spelled it: the callsign and identity
  *  revision rungs are asserted on their own, so the fixture need not predict them. */
 const uncalled = (document: StateDocument): unknown => {
-  const strip = ({ callsign: _callsign, identityRevision: _identityRevision, ...rest }: SessionRecord) => rest
+  const strip = ({ callsign: _callsign, identityRevision: _identityRevision, asks: _asks, ...rest }: SessionRecord) => rest
   return {
     ...document,
     stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map(strip) })),
@@ -1259,7 +1259,7 @@ describe("the identity revision rung", () => {
   }
 
   test("comes just before the mail-when rung", () => {
-    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
+    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
   })
 
   test("every session written before it, live and archived, starts at identity revision zero", () => {
@@ -1342,7 +1342,7 @@ describe("the mail-spoken rung", () => {
   })
 
   test("comes just before the session-reveals rung", () => {
-    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
+    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 8)
   })
 
   test("mail written before it counts as spoken, live and archived alike, so a restart never repeats it", () => {
@@ -1369,7 +1369,7 @@ describe("the session-reveals rung", () => {
   const revealRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the last thing it revealed"))
 
   test("comes just before the mail-pressed-by rung, and a document from before it climbs unchanged", () => {
-    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
+    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
     const legacy = documentOf([configuredSession("talk")])
     const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
     raw.schemaVersion = revealRung
@@ -1386,7 +1386,7 @@ describe("the mail-pressed-by rung", () => {
   const mailbox = (messages: readonly unknown[]) => ({ revision: messages.length, bytes: messages.length, spoken: messages.length, messages })
 
   test("comes just before the conversation-keepAlive rung", () => {
-    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
+    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
   })
 
   test("an action's mail from before it was signed by whoever pressed, so that hand becomes the press, live and archived alike", () => {
@@ -1425,7 +1425,7 @@ describe("the conversation-keepAlive rung", () => {
   }
 
   test("comes just before the identity revision rung", () => {
-    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
+    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
   })
 
   test("no conversation written before it is kept alive, live and archived alike; a terminal run stays as it was", () => {
@@ -1459,7 +1459,7 @@ describe("the mail-when rung", () => {
   const mailbox = (...messages: Record<string, unknown>[]) => ({ revision: messages.length, bytes: messages.length, spoken: 0, messages })
 
   test("comes just before the conversation-rest rung", () => {
-    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
+    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
   })
 
   test("mail written before it that names no when is sent now, live and archived alike, and mail sent only into a running turn keeps it", () => {
@@ -1492,7 +1492,7 @@ describe("the conversation-rest rung", () => {
   }
 
   test("is the newest rung", () => {
-    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
   })
 
   test("a document written before it loads unchanged: the daemon's release flag becomes a released rest and silence becomes none, live and archived alike", () => {
@@ -1534,5 +1534,29 @@ describe("the conversation-rest rung", () => {
     expect(() => restore(raw)).toThrow(/rest/)
     raw.stations[0].sessions[0].run.restedByDaemon = true
     expect(() => restore(raw)).toThrow(/restedByDaemon/)
+  })
+})
+
+describe("the questions a session asked the person", () => {
+  const asked = {
+    id: "ask:1",
+    askedAt: "2026-10-21T14:02:00.000Z",
+    raisedBy: { kind: "agent" as const },
+    context: "Choosing storage",
+    questions: [{ question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }] }],
+    wait: { waits: false as const, assumption: "Postgres" },
+    answer: { at: "2026-10-21T14:05:00.000Z", values: ["Postgres"], delivery: { kind: "failed" as const, detail: "no mailbox" } },
+  }
+
+  test("survive a round trip through the file", () => {
+    const document = documentOf([session("a", { asks: [asked] })])
+    const restored = restoreStateDocument(JSON.parse(encodeStateDocumentFile(document, BUILD)), { now: NOW, buildId: BUILD })
+    expect(restored.document.stations[0]!.sessions[0]!.asks).toEqual([asked])
+  })
+
+  test("are none in a document written before sessions kept them", () => {
+    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { stations: { sessions: Record<string, unknown>[] }[]; schemaVersion: number }
+    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 1, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
+    expect(restoreStateDocument(older, { now: NOW, buildId: BUILD }).document.stations[0]!.sessions[0]!.asks).toEqual([])
   })
 })

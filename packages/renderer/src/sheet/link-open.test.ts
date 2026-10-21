@@ -16,7 +16,7 @@ const session = (id: string, boards?: Readonly<Record<string, BoardRecord>>): Te
   card: { station: null, agent: null },
   ...(boards === undefined
     ? {}
-    : { conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards } }),
+    : { conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, boards } }),
 })
 const station = (id: string, sessions: readonly TendBoardSession[]): TendBoardStation => ({
   id,

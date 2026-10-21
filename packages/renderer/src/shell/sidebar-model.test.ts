@@ -41,6 +41,7 @@ const glance = (
   revision: 1,
   epoch: 1,
   pendingRequests,
+  asks: { waiting: 0, open: 0 },
 })
 
 const station = (

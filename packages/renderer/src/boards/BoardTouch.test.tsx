@@ -36,7 +36,7 @@ const session = (): TendBoardSession => ({
     status: "idle",
     revision: 1,
     epoch: 1,
-    pendingRequests: 0,
+    pendingRequests: 0, asks: { waiting: 0, open: 0 },
     boards: {
       plan: {
         name: "rollout",

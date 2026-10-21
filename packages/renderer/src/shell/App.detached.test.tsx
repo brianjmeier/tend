@@ -316,7 +316,7 @@ describe("the sheet in a window of its own (h4)", () => {
       status: "running",
       revision: 1,
       epoch: 1,
-      pendingRequests: 0,
+      pendingRequests: 0, asks: { waiting: 0, open: 0 },
       boards: { b1: drawing as never },
     },
   })

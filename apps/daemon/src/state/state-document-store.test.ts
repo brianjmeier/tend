@@ -128,6 +128,7 @@ const sessionNamed = (id: string, displayName: string) => ({
   token: `token-${id}`,
   launch: { executable: "sh" },
   card: { station: null, agent: null },
+  asks: [],
 })
 
 const documentWith = (revision: number, names: Readonly<Record<string, string>>): StateDocument =>
