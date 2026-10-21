@@ -46,7 +46,7 @@ const questionHtml = (question: SessionAsk["questions"][number], index: number):
 ].join("")
 
 const openHtml = (ask: SessionAsk): string =>
-  `<form id="${escaped(ask.id)}" class="tend-callout${ask.wait.waits ? " is-warn" : ""}">` +
+  `<form id="${escaped(ask.id)}" class="tend-callout tend-form${ask.wait.waits ? " is-warn" : ""}">` +
   `<p class="tend-meta">${escaped(ask.context)} · asked ${clockOf(ask.askedAt)} · ${standingWords(ask)}</p>` +
   ask.questions.map(questionHtml).join("") +
   `<p><button type="submit">Answer</button></p></form>`

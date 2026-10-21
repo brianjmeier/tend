@@ -762,11 +762,20 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     }
     if (picking) stopNow(event);
     if (!primaryOf(event) || buttonOf(event) !== 0) { press = null; return; }
-    press = { id: pointerIdOf(event), x: clientX(event), y: clientY(event), moved: false, pointer: pointerTypeOf(event) };
+    var downTarget = eventTargetOf(event);
+    var onControl = downTarget === null || nodeTypeOf(downTarget) !== 1 || closest(downTarget, CONTROLS) !== null;
+    press = { id: pointerIdOf(event), x: clientX(event), y: clientY(event), moved: false, pointer: pointerTypeOf(event), control: onControl };
   }, true);
   listen(w, "pointermove", function (event) {
     if (!isTrusted(event)) return;
     if (drawingPress === pointerIdOf(event)) { forwardDrawing(event); return; }
+    if (press !== null && pointerIdOf(event) === press.id && press.pointer === "touch" && !press.control && MathHypot(clientX(event) - press.x, clientY(event) - press.y) > STILL_PX) {
+      drawingPress = press.id;
+      send({ kind: "pointer", id: press.id, type: "pointerdown", x: press.x, y: press.y, pointer: "touch", keys: { meta: false, ctrl: false, shift: false, alt: false } });
+      press = null;
+      forwardDrawing(event);
+      return;
+    }
     if (press !== null && pointerIdOf(event) === press.id && MathHypot(clientX(event) - press.x, clientY(event) - press.y) > STILL_PX) press.moved = true;
     if (!picking || buttonsOf(event) !== 0 || pointerTypeOf(event) === "touch") return;
     var under = elementAt(clientX(event), clientY(event));
@@ -861,6 +870,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var SUBMIT_TEXT_MAX = 4000;
   var SUBMIT_FORM_MAX = 80;
   var buttonTypeOf = getter(w.HTMLButtonElement.prototype, "type");
+  var composingOf = getter(w.KeyboardEvent.prototype, "isComposing");
   var submitForm = function (form) {
     if (form === null || nodeTypeOf(form) !== 1 || localNameOf(form) !== "form") return;
     var formId = idOf(form);
@@ -899,7 +909,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     submitForm(form);
   }, true);
   listen(w, "keydown", function (event) {
-    if (!isTrusted(event) || keyOf(event) !== "Enter") return;
+    if (!isTrusted(event) || keyOf(event) !== "Enter" || composingOf(event)) return;
     var target = eventTargetOf(event);
     if (target === null || nodeTypeOf(target) !== 1 || localNameOf(target) !== "input") return;
     var form = closest(target, "form");

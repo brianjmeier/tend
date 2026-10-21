@@ -1,5 +1,5 @@
 import "../../test-support/test-dom"
-import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
+import { CANVAS_TEST_PROPS, shownBoardText } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, render, waitFor } from "../../test-support/render"
@@ -61,6 +61,19 @@ describe("the questions page on a board", () => {
     const classes = (shape: string) => view.container.querySelector(`[data-page-frame="${shape}"] iframe`)!.className.split(" ")
     expect(classes("tend-asks")).toContain("pointer-events-auto")
     expect(classes("notes")).toContain("pointer-events-none")
+  })
+
+  test("on a phone a one-finger drag that starts on the page's words pans the board, and a tap on a radio still checks it", async () => {
+    const { view, pages } = open(undefined, { companion: "phone" })
+    const page = await pageOf(view, pages, "tend-asks")
+    const svg = view.getByRole("img", { name: "plan" })
+    const before = shownBoardText(svg)
+    act(() => page.press({ x: 100, y: 100 }, { to: { x: 100, y: 160 }, pointerType: "touch" }))
+    await waitFor(() => expect(shownBoardText(svg)).not.toBe(before))
+    const radio = page.doc.querySelector("input[value=SQLite]") as HTMLInputElement
+    act(() => { radio.dispatchEvent(new (page.doc.defaultView as unknown as typeof window).PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "touch", isPrimary: true, button: 0 })) })
+    act(() => { radio.click() })
+    expect(radio.checked).toBe(true)
   })
 
   test("answers from the board: own words over a chosen option, with the board and revision the frame painted", async () => {

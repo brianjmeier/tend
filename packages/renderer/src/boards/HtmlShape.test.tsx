@@ -289,6 +289,7 @@ describe("input over the page", () => {
     )
     act(() => { page.click("button[type=submit]") })
     ;(page.doc.querySelector("input[type=text]") as HTMLInputElement).value = "mine"
+    act(() => { page.enter("input[type=text]", true) })
     act(() => { page.enter("input[type=text]") })
     act(() => { page.click("#loose") })
     await waitFor(() => expect(submitted).toEqual(["ask:1:A", "ask:1:A|mine"]))

@@ -88,6 +88,11 @@ describe("the page stylesheet", () => {
     expect(PAGE_KIT_STYLE.split("}").filter(Boolean).every((rule) => rule.startsWith(":where("))).toBe(true)
   })
 
+  test("sizes form controls only inside a tend-form, so another page's forms keep their own look", () => {
+    expect(PAGE_KIT_STYLE).toContain(":where(.tend-form input[type=text]){width:100%")
+    expect(PAGE_KIT_STYLE).not.toMatch(/:where\(form[ )]/)
+  })
+
   test("names every class and tone in board.patch's description, so agents learn exactly what exists", () => {
     const described = TEND_TOOL_DEFINITIONS.find((tool) => tool.name === "board.patch")!.description
     for (const name of [...PAGE_KIT_CLASSES, ...PAGE_KIT_TONES]) expect(described).toContain(name)

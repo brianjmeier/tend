@@ -49,7 +49,7 @@ export const elementBoxIn = (shapeBox: HtmlElementBox, frame: HtmlFrame | undefi
 export type HtmlTokens = Readonly<Record<string, string>>
 
 const DEFAULT_STYLE = [
-  "html{background:var(--tend-surface);color:var(--tend-ink);color-scheme:var(--tend-scheme);overflow:hidden}",
+  "html{background:var(--tend-surface);color:var(--tend-ink);color-scheme:var(--tend-scheme);overflow:hidden;touch-action:none}",
   ":where(body){margin:0}",
   "[data-tend-hover]{outline:2px solid var(--tend-accent);outline-offset:1px}",
   "[data-tend-picked]{outline:2px solid var(--tend-accent);outline-offset:1px;background-color:var(--tend-accent-wash)}",

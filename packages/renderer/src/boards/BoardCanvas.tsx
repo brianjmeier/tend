@@ -2966,6 +2966,10 @@ export function BoardCanvas({
     if (event.pointerType !== "touch") return false
     touches.current.set(event.pointerId, toSheet(event))
     if (touches.current.size < 2) {
+      if (event.target instanceof Element && event.target.closest("[data-page-frame]") !== null) {
+        startPan(event)
+        return true
+      }
       if (!penSeen.current || tool === "comment") return false
       const at = toBoard(event)
       const fingerWorld = worldAt(event.pointerType, at)

@@ -23,7 +23,7 @@ export type BridgedPage = {
   readonly forge: (event: Event) => void
   readonly submit: (formId: string) => boolean
   readonly click: (selector: string) => boolean
-  readonly enter: (selector: string) => boolean
+  readonly enter: (selector: string, composing?: boolean) => boolean
   readonly say: (message: unknown) => void
   readonly handOff: (from: "board" | "page", port: MessagePort) => void
   readonly gesture: (type: "gesturestart" | "gesturechange", scale: number, at: PagePoint) => void
@@ -142,7 +142,7 @@ export const bridgedPages = (layout: PageLayout) => {
         },
         forge: (event) => doc.body.dispatchEvent(event),
         click: (selector) => doc.querySelector(selector)!.dispatchEvent(trusted(new win.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }) as unknown as Event)),
-        enter: (selector) => doc.querySelector(selector)!.dispatchEvent(trusted(new win.KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter" }) as unknown as Event)),
+        enter: (selector, composing = false) => doc.querySelector(selector)!.dispatchEvent(trusted(new win.KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter", isComposing: composing }) as unknown as Event)),
         submit: (formId) => doc.getElementById(formId)!.dispatchEvent(trusted(new win.Event("submit", { bubbles: true, cancelable: true }) as unknown as Event)),
         say: (message) => port.postMessage(message),
         handOff: (from, handed) => win.dispatchEvent(new win.MessageEvent("message", { data: { kind: "tend-page-port" }, ports: [handed as never], source: (from === "board" ? parent : win) as never })),
