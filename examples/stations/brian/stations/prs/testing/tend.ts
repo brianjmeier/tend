@@ -260,6 +260,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   }
   const roster = new Map<string, Session>()
   const happened: Happened[] = []
+  const leadMails: { body: string; requestId: string }[] = []
   const mailbox = new Map<string, { id: string; report: Report }[]>()
   let reportSequence = 0
   const files = new Map<string, string>()
@@ -421,6 +422,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       forget: async (id) => { revisionRequests.delete(id) },
     },
     backlogStation: "backlog",
+    lead: { mail: async (body, requestId) => { if (!leadMails.some((mail) => mail.requestId === requestId)) leadMails.push({ body, requestId }) } },
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
       stamp: async (onBoard, index, ticketOf) => { await stampTickets(renaming, onBoard, index, "backlog", { ticketOf, parentOf: BY_TICKET_REF.parentOf }) },
@@ -904,6 +906,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       files.set(statePath, JSON.stringify(state));
     },
     store: () => store,
+    leadMails: (): readonly { body: string; requestId: string }[] => [...leadMails],
     troubles: (): string => [...store.read().memories].flatMap(([pr, memory]) => memory.trouble === null ? [] : [`#${pr} ${memory.trouble.kind}: ${memory.trouble.why}`]).join("\n"),
     warnings: () => warnings,
     explain: (pr: number) => store.explain(pr),

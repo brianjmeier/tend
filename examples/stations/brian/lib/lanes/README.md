@@ -145,13 +145,25 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   on a subject — starting a lane, settling a report or a quit, acknowledging
   a report, halting a stalled worker, writing the ledger — run apart: one that
   throws is written on that subject as its `trouble` (`{kind: start · settle
-  · ack · halt · effect · ledger, lane, since, attempts, retryable, why}`),
-  logged through `io.warn`, and the pass goes on to every other subject. The
-  step that failed clears it when it next succeeds; a whole-memory `write`
-  keeps it. A failed step waits out a ladder counted in passes (`wait`: it
-  runs again 1, 2, 4, 8… passes later, capped at `TROUBLE_ATTEMPTS`), and a
-  start the lane's work refused counts on the same ladder, so a refused start
-  is not tried — nor its claim comment posted — on every pass.
+  · ack · halt · effect · ledger · worker, lane, at, since, attempts,
+  retryable, why, routed}`), logged through `io.warn`, and the pass goes on
+  to every other subject. The step that failed clears it when it next
+  succeeds; trouble retrying cannot fix ends when the subject's stamp moves
+  past `at`; a whole-memory `write` keeps it. A failed step waits out a
+  ladder counted in passes (`wait`: it runs again 1, 2, 4, 8… passes later,
+  capped at `TROUBLE_ATTEMPTS`), and a start the lane's work refused counts
+  on the same ladder, so a refused start is not tried — nor its claim comment
+  posted — on every pass.
+
+  **Nothing is left stuck.** A lane whose worker failed until it gave up is
+  `worker` trouble at that stamp (each later failure there renews it, and it
+  ends once the lane is no longer given up). Trouble is stuck when retrying
+  cannot fix it or the ladder ran out (`isStuck`); at the end of each pass
+  the store hands every stuck, unrouted trouble to the station's
+  `onStuck(subject, trouble, io)` once and marks it `routed`. A hand-off that
+  throws is warned about and tried again next pass. The ladder keeps
+  retrying a routed step at its widest wait, so a cause that goes away
+  still clears it.
 
   **Effects verify themselves.** At the end of every pass each uncertain
   effect (a report whose settlement or follow-up was cut off, a manual write
@@ -238,7 +250,9 @@ both timing budgets even when a poll missed the interval at rest. A resume
 observed after rest also starts a new budget. Timing and revision changes are
 saved so a station reload preserves the current deadline. Activity within
 the same admission keeps the two-hour ceiling, and a report's remaining
-output still belongs to that turn.
+output still belongs to that turn. A worker waiting for memory is spared the
+silence limit but not the ceiling: past two hours it is reaped like any
+other.
 
 ## What a station keeps for itself
 

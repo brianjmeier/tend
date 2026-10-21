@@ -28,7 +28,7 @@ import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { currentSession, type Mode, type Report } from "./memory";
-import { overviewOf, PR_FACTS, prFactsOf, prsLead, prSubject, UNLISTED_PR } from "./lead";
+import { overviewOf, PR_FACTS, prFactsOf, prsLead, prSubject, STATION_TROUBLE_TAG, UNLISTED_PR } from "./lead";
 import { hasGivenUp } from "./rules";
 import { pageInput, readSession, speakable, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
@@ -108,7 +108,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, newId: profile.execution.newId }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, newId: profile.execution.newId, leadMail }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -193,6 +193,10 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		return cloneFor(tend, deterministicSlot(`${stationId}:${use}`), leadRepository);
 	};
 	const leadClone = (tend: PrsTend) => () => stationClone(tend, "lead");
+	const leadMail = async ({ tend, ctx }: Activation, body: string, requestId: string): Promise<void> => {
+		const { sessionId } = await lead.open(tend, ctx.sessions, leadClone(tend));
+		await tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", requestId, tags: [STATION_TROUBLE_TAG] });
+	};
 
 	const activationOf = (tend: Tend<PrsDraw, WorkerCard>, ctx: Activation["ctx"]): Activation => ({ tend: tend as PrsTend, ctx });
 

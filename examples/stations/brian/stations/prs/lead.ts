@@ -5,9 +5,8 @@ import { sessionsOf, type Memory } from "./memory";
 import { attentionOf } from "./page";
 import type { Row } from "./view";
 
-export const LEAD_NAME = "PRs lead";
-export { LEAD_REF } from "./lead-ref";
-import { LEAD_REF } from "./lead-ref";
+export { LEAD_NAME, LEAD_REF, STATION_TROUBLE_TAG } from "./lead-ref";
+import { LEAD_NAME, LEAD_REF, STATION_TROUBLE_TAG } from "./lead-ref";
 
 export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
 
@@ -38,6 +37,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	rules: [
 		STATION_LEAD_ON_PROJECTS,
 		"Brian names a PR by its number, or by @callsign of one of its workers. On an ADR PR, Push and words to its worker stay his own: send him to its desk.",
+		`Mail tagged \`${STATION_TROUBLE_TAG}\` is the station handing you a PR it could not move by itself: a worker that gave up, or a step that kept failing. Its row reads station trouble and stays off Needs you. Read the PR and the transcript the mail names, find why, and tell Brian in a few lines what went wrong and the press you would make; the press waits for his word, as any other does. When the cause is a bug in the station, say where.`,
 		"When Brian tells you to nudge Slack about a PR, use your program's own Slack plugin or MCP tool directly. Do not invent a Tend Slack action, do not post automatically, and say which PR and channel/thread you nudged.",
 	],
 });

@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, isWaitingOut, unstarted, untroubled, without, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, isStuck, isWaitingOut, unstarted, untroubled, without, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -77,6 +77,10 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
    *  otherwise the store finishes a `landed` one, frees an `absent` one to run
    *  again, and keeps an `unknown` one on its subject's trouble ladder. */
   verify?: (subject: S, uncertain: Uncertain<L>, io: Io) => Promise<Verified>
+  /** Called once when a subject's trouble is stuck — its worker gave up, retrying
+   *  cannot help, or the ladder ran out — so the station hands it on instead of
+   *  leaving it for a person to find. A throw is tried again next pass. */
+  onStuck?: (subject: S, trouble: Trouble<L>, io: Io) => Promise<void>
   keepsConversations?: boolean
 }
 
@@ -210,7 +214,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
   const noteTrouble = async (key: K, seen: TroubleSeen<L>): Promise<void> => {
     io.warn(`${source.label(key)}: ${seen.kind}${seen.lane === null ? "" : ` on the ${seen.lane} lane`} failed: ${seen.why}`)
-    await update(key, (memory) => troubled(memory, seen, io.now()))
+    const subject = subjectOf(key)
+    await update(key, (memory) => troubled(memory, seen, subject === undefined ? "" : source.stampOf(subject), io.now()))
   }
   const clearTrouble = async (key: K, kind: TroubleKind, lane: L | null): Promise<void> => {
     const trouble = memoryOf(key).trouble
@@ -239,6 +244,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
   const remembered = async (key: K, outcome: Outcome<D, L, C>, lane: L, andThen: (memory: Memory<D, L, C>) => Memory<D, L, C> = (memory) => memory, assignment: Assignment | null = null) => {
     const wasGivenUp = outcome.kind === "failed" && hasLaneGivenUp(memoryOf(key), outcome.stamp, lane)
+    const failedBefore = memoryOf(key).failures[lane]?.count ?? 0
     await commit((current) => {
       const previous = memoryIn(current, key)
       const subject = subjectIn(current, key)
@@ -317,10 +323,14 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     })
     if (didAct(outcome) && pace.afterAct === "read") quicken()
     await recordLanding(key, outcome, lane)
-    if (outcome.kind === "failed" && !wasGivenUp && hasLaneGivenUp(memoryOf(key), outcome.stamp, lane) && spec.onGiveUp !== undefined) {
-      const subject = subjectOf(key)
-      if (subject !== undefined) await spec.onGiveUp(subject, lane, outcome, io)
+    const failure = memoryOf(key).failures[lane]
+    if (outcome.kind !== "failed" || failure === undefined || !hasLaneGivenUp(memoryOf(key), outcome.stamp, lane)) return
+    if (failure.count > failedBefore) {
+      await clearTrouble(key, "worker", lane)
+      await noteTrouble(key, { kind: "worker", lane, why: `its worker failed ${failure.count} times: ${failure.why}`, retryable: false })
     }
+    const subject = subjectOf(key)
+    if (!wasGivenUp && subject !== undefined && spec.onGiveUp !== undefined) await spec.onGiveUp(subject, lane, outcome, io)
   }
 
   const amend = (key: K, change: (subject: S) => S) => {
@@ -960,6 +970,24 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     }
   }
 
+  /** Retrying trouble ends when its step succeeds; the rest ends when the stamp
+   *  moves, and a worker's when its lane is no longer given up. */
+  const isTroubleStanding = (memory: Memory<D, L, C>, stamp: Stamp, trouble: Trouble<L>): boolean =>
+    trouble.retryable || (trouble.at === stamp && (trouble.kind !== "worker" || (trouble.lane !== null && hasLaneGivenUp(memory, stamp, trouble.lane))))
+  const routeStuck = async () => {
+    for (const subject of state.subjects) {
+      const key = source.keyOf(subject)
+      const memory = memoryOf(key)
+      const trouble = memory.trouble
+      if (trouble === null) continue
+      if (!isTroubleStanding(memory, source.stampOf(subject), trouble)) { await clearTrouble(key, trouble.kind, trouble.lane); continue }
+      if (trouble.routed || !isStuck(trouble) || spec.onStuck === undefined) continue
+      try { await spec.onStuck(withMemory(subject, memory), trouble, io) }
+      catch (error) { io.warn(`${source.label(key)}: its stuck ${trouble.kind} could not be handed on: ${messageOf(error)}`); continue }
+      await update(key, (current) => current.trouble?.kind === trouble.kind && current.trouble.lane === trouble.lane ? { ...current, trouble: { ...current.trouble, routed: true } } : current)
+    }
+  }
+
   const pass = async () => {
     await ageTroubles()
     if (isRefreshDue()) await refreshUnlessResting()
@@ -973,6 +1001,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     for (const lane of lanes) await tickLane(lane)
     await releaseOrphans()
     await verifyEffects()
+    await routeStuck()
   }
 
   let ticking: Promise<void> | null = null

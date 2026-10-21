@@ -447,7 +447,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   checked by the store's `verify` hook against a fresh GitHub read: it
   settles when GitHub shows it, is freed to post again when GitHub shows it
   absent, and stays the PR's trouble ("Tend could not check whether this post
-  reached GitHub: …") while the read fails or does not match.
+  reached GitHub: …") while the read fails or does not match. A PR whose
+  trouble is stuck — a worker that gave up, a step retrying cannot fix, a
+  ladder run out — is mailed once to the PRs lead (`onStuck`, tagged
+  `station-trouble`, opening the lead if none stands) with the PR, its lane,
+  what failed and the `inspectPr` call that reads its transcript. Its row
+  reads station trouble under Working; it reaches Needs you only when the
+  lead asks Brian.
 - **mailbox.ts** — the workers' reports on disk (`prs.reports.json` beside
   the state) until the tick settles and acknowledges a self-review, so a
   refused current-head check can be retried after a reload. Public reviews
@@ -572,7 +578,8 @@ posts by itself, the landing rules are unchanged.
 | mine, ready to land while a worker reads its approvals | Ready to land | Auto merge | what landing waits on, as for any PR ready to land |
 | the fixer held its commit | Needs you | Push | `Fix ready · held: touches the deadline migration` |
 | the reviewer held its review | Needs you | Post | `Review ready · Approved · held: first time reviewing this author` / `Review ready · Changes requested · held: it blocks a reviewer` |
-| the worker failed repeatedly at this head | Needs you | Fix / Review, or Retry when it was the merge-queue verdict worker or the follow-ups worker (it asks again) | `failed 4 times at this head · the program exited` |
+| the worker failed repeatedly at this head | Working | Fix / Review, or Retry when it was the merge-queue verdict worker or the follow-ups worker (it asks again) | `station trouble · failed 4 times at this head · the program exited · with the PRs lead` |
+| a station step on it is stuck: retrying cannot fix it, or its tries ran out | Working | — | `station trouble · Could not write #3260's landing to the ledger: … · with the PRs lead` |
 | mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
 | mine, a draft | Your drafts | Ready for review | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |

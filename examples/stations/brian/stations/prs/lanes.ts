@@ -34,6 +34,8 @@ export type Io = LaneIo<Report> & {
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
   /** Backlog's station id: the desk a PR's project ref opens. */
   backlogStation: string
+  /** Mails the PRs lead, opening it when none stands; `requestId` makes a retry the same mail. */
+  lead: { mail: (body: string, requestId: string) => Promise<void> }
   /** This station's sessions as the daemon has them, and their stamping
    *  with the refs of the ticket each is on (`lib/projects/stamp`). */
   sessions: {

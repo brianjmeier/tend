@@ -79,20 +79,25 @@ export type Memory<D, L extends string = string, C extends string = string> = {
 
 export type Failure = { at: Stamp; count: number; why: string; retryable: boolean }
 
-export type TroubleKind = "start" | "settle" | "ack" | "halt" | "effect" | "ledger"
-/** `wait` is how many passes go by before the failed step runs again: 1, 2, 4, 8… after each failure. */
-export type Trouble<L extends string = string> = { kind: TroubleKind; lane: L | null; since: number; attempts: number; retryable: boolean; why: string; wait: number }
+/** `worker`: the lane's own worker failed until it gave up at this stamp. */
+export type TroubleKind = "start" | "settle" | "ack" | "halt" | "effect" | "ledger" | "worker"
+/** `wait` is how many passes go by before the failed step runs again: 1, 2, 4, 8… after each failure.
+ *  `at`: the subject's stamp when it last failed; trouble retrying cannot fix ends when the stamp moves.
+ *  `routed`: the station handed it on once it was stuck (`isStuck`). */
+export type Trouble<L extends string = string> = { kind: TroubleKind; lane: L | null; at: Stamp; since: number; attempts: number; retryable: boolean; why: string; wait: number; routed: boolean }
 export const TROUBLE_ATTEMPTS = 5
 export type TroubleSeen<L extends string = string> = Pick<Trouble<L>, "kind" | "lane" | "why" | "retryable">
 
 const isTroubleOf = <L extends string>(trouble: Trouble<L> | null, kind: TroubleKind, lane: L | null): trouble is Trouble<L> =>
   trouble !== null && trouble.kind === kind && trouble.lane === lane
 
-export const troubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, seen: TroubleSeen<L>, now: number): Memory<D, L, C> => {
+export const troubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, seen: TroubleSeen<L>, at: Stamp, now: number): Memory<D, L, C> => {
   const standing = isTroubleOf(memory.trouble, seen.kind, seen.lane) ? memory.trouble : null
   const attempts = (standing?.attempts ?? 0) + 1
-  return { ...memory, trouble: { ...seen, why: seen.why.slice(0, 240), since: standing?.since ?? now, attempts, wait: 2 ** (Math.min(attempts, TROUBLE_ATTEMPTS) - 1) } }
+  return { ...memory, trouble: { ...seen, why: seen.why.slice(0, 240), at, since: standing?.since ?? now, attempts, wait: 2 ** (Math.min(attempts, TROUBLE_ATTEMPTS) - 1), routed: standing?.routed ?? false } }
 }
+/** Retrying cannot fix it, or the ladder ran out: the station hands it on. */
+export const isStuck = (trouble: Trouble<string>): boolean => !trouble.retryable || trouble.attempts >= TROUBLE_ATTEMPTS
 /** A pass went by: the trouble's wait shrinks by one. */
 export const aged = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Memory<D, L, C> =>
   memory.trouble === null || memory.trouble.wait === 0 ? memory : { ...memory, trouble: { ...memory.trouble, wait: memory.trouble.wait - 1 } }
@@ -266,8 +271,9 @@ const STALL_MS = 20 * 60_000
 const CEILING_MS = 120 * 60_000
 export const isAbandoned = (session: Session, now: number) => !session.running && now - session.lastActiveAt > STALL_MS
 export const isPastCeiling = (session: Session, now: number) => now - session.startedAt > CEILING_MS
+/** Waiting for memory spares a worker the silence limit, never the ceiling. */
 export const isStalled = (session: Session, now: number) =>
-  session.running && session.waitingForAgent !== true && session.waitingForMemory !== true && ((session.heldBy === null && now - session.lastActiveAt > STALL_MS) || isPastCeiling(session, now))
+  session.running && session.waitingForAgent !== true && ((session.waitingForMemory !== true && session.heldBy === null && now - session.lastActiveAt > STALL_MS) || isPastCeiling(session, now))
 
 
 export type Switches<W extends string> = Record<W, Mode>
@@ -328,10 +334,10 @@ const instructionIn = (value: unknown): Said | null => {
   throw new Error("Invalid lane instruction")
 }
 
-const TROUBLE_KINDS: readonly TroubleKind[] = ["start", "settle", "ack", "halt", "effect", "ledger"]
+const TROUBLE_KINDS: readonly TroubleKind[] = ["start", "settle", "ack", "halt", "effect", "ledger", "worker"]
 const troubleIn = <L extends string>(value: unknown): Trouble<L> | null => {
   if (value === null || value === undefined) return null
-  if (isRecord(value) && TROUBLE_KINDS.includes(value.kind as TroubleKind) && (value.lane === null || typeof value.lane === "string") && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string" && typeof value.wait === "number") return value as Trouble<L>
+  if (isRecord(value) && TROUBLE_KINDS.includes(value.kind as TroubleKind) && (value.lane === null || typeof value.lane === "string") && typeof value.at === "string" && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string" && typeof value.wait === "number" && typeof value.routed === "boolean") return value as Trouble<L>
   throw new Error("Invalid lane trouble")
 }
 

@@ -84,6 +84,7 @@ export type PrsWorld = {
 	readonly squashCheckout: () => Promise<string>;
 	readonly localRunnerOf: (tend: PrsTend) => ManagedCommandRunner;
 	readonly newId: () => string;
+	readonly leadMail: (activation: Activation, body: string, requestId: string) => Promise<void>;
 };
 
 const SQUASH_TIMEOUT_MS = 120_000;
@@ -123,6 +124,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 		},
 		backlogStation: world.backlogStationId,
+		lead: { mail: (body, requestId) => world.leadMail(current(), body, requestId) },
 		sessions: {
 			list: async () => current().ctx.sessions,
 			stamp: (onBoard, index, ticketOf) => stampTickets(current().tend.sessions, onBoard, index, world.backlogStationId, { ticketOf, parentOf: BY_TICKET_REF.parentOf }).then(traceStamps),

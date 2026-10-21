@@ -10,7 +10,8 @@ import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { makeLaneStore, NotOwed, Resting, SEEDED_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
-import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref } from "./lib/lanes/memory"
+import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref, type Trouble, type TroubleKind } from "./lib/lanes/memory"
+import { STATION_TROUBLE_TAG } from "./lead-ref"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
@@ -288,6 +289,29 @@ const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
 }
 
 export type Store = ReturnType<typeof makeStore>
+
+const TROUBLE_WORDS: Readonly<Record<TroubleKind, string>> = {
+  start: "its worker would not start",
+  settle: "the station could not settle its worker's report",
+  ack: "the station settled its worker's report but could not mark it read",
+  halt: "the station could not stop its stalled worker",
+  effect: "the station cannot tell whether what it posted reached GitHub",
+  ledger: "the station could not record what landed",
+  worker: "its worker gave up",
+}
+
+/** The task the PRs lead gets when a PR's trouble is stuck. */
+export const stuckMailOf = (pr: PullRequest, trouble: Trouble<LaneName>): string => {
+  const lane = trouble.lane === null ? "" : `, ${trouble.lane} lane`
+  const session = trouble.lane === null ? undefined : pr.memory.sessions[trouble.lane]?.id
+  const transcript = trouble.lane === null ? `inspectPr {pr: ${pr.gh.number}}` : `inspectPr {pr: ${pr.gh.number}, lane: "${trouble.lane}"}`
+  return [
+    `Station trouble on #${pr.gh.number} (${pr.gh.title}${lane}): ${TROUBLE_WORDS[trouble.kind]}.`,
+    `What failed: ${trouble.why}`,
+    trouble.retryable ? `It failed ${trouble.attempts} times since ${new Date(trouble.since).toISOString()}; the station keeps trying.` : `Retrying cannot fix it; the station stopped trying at this head.`,
+    `Its transcript: ${transcript}${session === undefined ? "" : ` (session ${session})`}.`,
+  ].join("\n")
+}
 
 export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let wallUntil = 0
@@ -620,6 +644,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
     settle: (pr, report, filed, io) => settleGuided(pr, report, filed, io),
     verify: (pr, uncertain) => verifyUncertain(pr, uncertain),
+    onStuck: async (pr, trouble, io) => { await io.lead.mail(stuckMailOf(pr, trouble), `${STATION_TROUBLE_TAG}-${pr.gh.number}-${trouble.kind}-${trouble.lane ?? "pr"}-${trouble.since}`) },
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
       if (category === "budget" || category === "authentication") {

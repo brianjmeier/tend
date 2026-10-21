@@ -12,7 +12,8 @@ import { listOf } from "./lib/text"
 import type { SessionPeerRef } from "tend"
 import { NO_PROJECTS, projectFiled, type Project, type ProjectIndex, type TicketKey } from "./lib/projects"
 import { pick, pickAll } from "./lib/rules-engine/rules"
-import { isWaitingForMemory, type Failure } from "./lib/lanes/memory"
+import { isStuck, isWaitingForMemory, type Failure } from "./lib/lanes/memory"
+import { LEAD_NAME } from "./lead-ref"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
 import { findingsOpenWord } from "./lib/revision-loop"
@@ -176,6 +177,10 @@ const waitsForMemory: Holds = (pr) => isWaitingForMemory(pr.memory)
 const isMutedByMe: Holds    = (pr, me) => isAuthor(pr, me) && isMuted(pr)
 const isMutedForMe: Holds   = (pr, me) => !isAuthor(pr, me) && isMuted(pr)
 const isMyDraft: Holds      = (pr, me) => isAuthor(pr, me) && pr.gh.isDraft
+const hasStationTrouble: Holds = (pr) => pr.memory.trouble !== null && pr.memory.trouble.kind !== "worker" && isStuck(pr.memory.trouble)
+const stuckHeadline = (reason: (pr: PullRequest, me: string) => string) => (pr: PullRequest, me: string): string =>
+  `station trouble · ${reason(pr, me)} · ${pr.memory.trouble?.routed === true ? "with" : "telling"} the ${LEAD_NAME}`
+const troubleHeadline = stuckHeadline((pr) => pr.memory.trouble?.why ?? "")
 const gaveUpOnMine: Holds   = (pr, me) => isAuthor(pr, me) && hasGivenUp(pr)
 const gaveUpOnTheirs: Holds = (pr, me) => !isAuthor(pr, me) && hasGivenUp(pr)
 const gaveUpReadingMine: Holds = (pr, me) => isAuthor(pr, me) && hasGivenUpReading(pr)
@@ -317,12 +322,13 @@ export const SITUATIONS = prs.table<Situation>([
   row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn", null)),
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
   rowFrom("Self-review findings with Workers", [hasFindingsWithWorkers], "working", null, "working", saysFrom(findingsHeadline, "ok", null)),
-  row("Gave up on the verdict", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesVerdict], "needsYou", "retryVerdict", "needs", says(gaveUpReason, "bad", null)),
-  row("Gave up on the follow-ups", [on("gaveUpReadingMine", "not given up reading yours", gaveUpReadingMine), owesFollowups], "needsYou", "retryFollowups", "needs", says(gaveUpReadingReason, "bad", null)),
+  row("Station trouble", [on("hasStationTrouble", "no station trouble", hasStationTrouble)], "working", null, "working", says(troubleHeadline, "warn", null)),
+  row("Gave up on the verdict", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesVerdict], "working", "retryVerdict", "working", says(stuckHeadline(gaveUpReason), "bad", null)),
+  row("Gave up on the follow-ups", [on("gaveUpReadingMine", "not given up reading yours", gaveUpReadingMine), owesFollowups], "working", "retryFollowups", "working", says(stuckHeadline(gaveUpReadingReason), "bad", null)),
   row("Gave up, fix refused",[on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused), cannotLand], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
-  row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix, cannotLand], "needsYou", "fix", "needs", says(gaveUpReason, "bad", null)),
+  row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix, cannotLand], "working", "fix", "working", says(stuckHeadline(gaveUpReason), "bad", null)),
   row("Gave up, review refused", [on("gaveUpOnTheirsRefused", "a review press would start", gaveUpOnTheirsRefused)], "later", null, "resting", says(gaveUpHeadline(reviewLane), "bad", null)),
-  row("Gave up on the review", [on("gaveUpOnTheirs", "not given up on theirs", gaveUpOnTheirs), owesReview], "needsYou", "review", "needs", says(gaveUpReason, "bad", null)),
+  row("Gave up on the review", [on("gaveUpOnTheirs", "not given up on theirs", gaveUpOnTheirs), owesReview], "working", "review", "working", says(stuckHeadline(gaveUpReason), "bad", null)),
   row("Yours, muted", [on("isMutedByMe", "not yours and muted", isMutedByMe)], "yours", "unmute", "resting", says(() => "muted · yours to finish", "none", null)),
   row("Your draft", [on("isMyDraft", "not your draft", isMyDraft)], "yourDrafts", null, "resting", says(() => "draft", "none", null)),
   row("Left to you", [on("isLeftToYou", "not a fix left to you", isLeftToYou), owesFix], "needsYou", "fix", "needs", saysNext),

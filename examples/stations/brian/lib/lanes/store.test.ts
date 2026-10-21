@@ -56,6 +56,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   let afterSettleError: Error | null = null
   let verdict: Verified = "unknown"
   let checks = 0
+  const handedOn: string[] = []
+  let handOffRefusal: Error | null = null
   let followUps = 0
   const warnings: string[] = []
   let started = 0
@@ -152,6 +154,10 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     keepsConversations,
     afterSettle: async () => { followUps += 1; if (afterSettleError !== null) throw afterSettleError },
     verify: async () => { checks += 1; return verdict },
+    onStuck: async (subject, trouble) => {
+      if (handOffRefusal !== null) throw handOffRefusal
+      handedOn.push(`${subject.id} ${trouble.kind}:${trouble.lane} after ${trouble.attempts}: ${trouble.why}`)
+    },
   })
   return {
     create, io, source, lane,
@@ -178,6 +184,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     refuseStarts: (why: string | null) => { startRefusal = why },
     verifyAs: (next: Verified) => { verdict = next },
     checks: () => checks,
+    handedOn: () => [...handedOn],
+    refuseHandOff: (error: Error | null) => { handOffRefusal = error },
     refusedStarts: () => refusedStarts,
     warnings: () => [...warnings],
     now: (value: number) => { now = value },
@@ -216,7 +224,7 @@ describe("one subject's failure stays with that subject", () => {
     setup.report({ kind: "done", assignmentId: assignmentOf("two:fix") }, "b-report", "worker-two")
     setup.failSettlementOf("one", new SettlementNotApplied("the source refused the comment"))
     await store.tick()
-    expect(store.memoryOf("one").trouble).toEqual({ kind: "settle", lane: "fix", since: 100, attempts: 1, retryable: true, why: "the source refused the comment", wait: 1 })
+    expect(store.memoryOf("one").trouble).toEqual({ kind: "settle", lane: "fix", at: "head-a", since: 100, attempts: 1, retryable: true, why: "the source refused the comment", wait: 1, routed: false })
     expect(store.memoryOf("two").trouble).toBeNull()
     expect(setup.pendingReportIds()).toEqual(["a-report"])
     expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["B"])
@@ -301,6 +309,52 @@ describe("one subject's failure stays with that subject", () => {
     }
     expect(checked).toEqual([1, 3, 7])
     expect(store.memoryOf("one").trouble).toMatchObject({ kind: "effect", attempts: 4 })
+  })
+
+  test("a step whose ladder runs out is handed on once, keeps its trouble, and is not handed on again", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    setup.refuseStarts("the workspace policy refuses this branch")
+    await store.actions.setSwitch("working", "on")
+    for (let pass = 1; pass <= 15; pass += 1) await store.tick()
+    expect(setup.handedOn()).toEqual([])
+    await store.tick()
+    expect(setup.handedOn()).toEqual(["one start:fix after 5: Could not start fix for one: the workspace policy refuses this branch. Try again."])
+    expect(store.memoryOf("one").trouble).toMatchObject({ kind: "start", attempts: 5, routed: true })
+    for (let pass = 17; pass <= 40; pass += 1) await store.tick()
+    expect(setup.handedOn()).toHaveLength(1)
+  })
+
+  test("a worker that fails until the lane gives up is handed on at once, and the trouble ends when the subject moves on", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    for (let failures = 1; failures <= 4; failures += 1) {
+      setup.report({ kind: "failed", assignmentId: assignment.id }, `failure-${failures}`)
+      await store.tick()
+    }
+    expect(store.memoryOf("one").trouble).toMatchObject({ kind: "worker", lane: "fix", retryable: false, routed: true })
+    expect(setup.handedOn()).toEqual([expect.stringMatching(/^one worker:fix after 1: its worker failed 4 times/)])
+    setup.setFacts([{ id: "one", scope: "head-b", ids: ["A"] }])
+    await store.refresh()
+    await store.tick()
+    expect(store.memoryOf("one").trouble).toBeNull()
+  })
+
+  test("a hand-off that throws is warned about and tried again next pass", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.refuseHandOff(new Error("the lead is not reachable"))
+    for (let failures = 1; failures <= 4; failures += 1) {
+      setup.report({ kind: "failed", assignmentId: assignment.id }, `failure-${failures}`)
+      await store.tick()
+    }
+    expect(store.memoryOf("one").trouble).toMatchObject({ kind: "worker", routed: false })
+    expect(setup.warnings().join("\n")).toContain("could not be handed on: the lead is not reachable")
+    setup.refuseHandOff(null)
+    await store.tick()
+    expect(setup.handedOn()).toHaveLength(1)
+    expect(store.memoryOf("one").trouble).toMatchObject({ kind: "worker", routed: true })
   })
 
   test("trouble outlives a restart, and a file that carries a malformed trouble is refused", async () => {

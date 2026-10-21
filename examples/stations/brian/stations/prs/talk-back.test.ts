@@ -2,7 +2,7 @@ import { stationIoFixture } from "../../testing/station-io"
 
 import { afterEach, expect, test } from "bun:test"
 import { agentCaller, conversationTestKit, requestTestKit } from "tend/testing"
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { ActionProps, StationProps, Tend } from "tend"
@@ -62,13 +62,28 @@ const standing = async () => {
   const stampedBy = (sender: string) => {
     for (const sent of kit.get(worker.id).sends.slice(mailbox.length)) mailbox.push({ id: `m-${mailbox.length + 1}`, revision: mailbox.length + 1, from: { kind: "agent", sessionId: sender }, body: sent.body, createdAt: NOW })
   }
-  const tend = { sessions: { ...kit.sessions, transcript, messages, draw: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+  const tend = { sessions: { ...kit.sessions, transcript, messages, draw: async () => {}, await: async () => ({ kind: "timeout" }) }, grants: { mint: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
   const ctx = (caller: ActionProps["caller"]): StationProps & ActionProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal }) as unknown as StationProps & ActionProps
   const open = () => createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
   const pass = (station: ReturnType<typeof open>) => station.loop!.run(tend, ctx({ kind: "user" }))
   const carried = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("talk-back"))
-  return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy, roster }
+  return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy, roster, statePath: settings.statePath }
 }
+
+test("a PR whose step ran out of tries is mailed to the PRs lead once, tagged station trouble, naming the PR and where to read", async () => {
+  const s = await standing()
+  const state = JSON.parse(await readFile(s.statePath, "utf8"))
+  state.memories["1"].trouble = { kind: "start", lane: "fix", at: "unused", since: Date.parse(NOW), attempts: 5, retryable: true, why: "the workspace policy refuses this branch", wait: 1, routed: false }
+  await writeFile(s.statePath, JSON.stringify(state), { mode: 0o600 })
+  const station = s.open()
+  await s.pass(station)
+  await s.pass(station)
+  const mailed = s.kit.get(s.lead.id).sends.filter((sent) => sent.tags?.includes("station-trouble"))
+  expect(mailed).toEqual([expect.objectContaining({ delivery: "queue", when: "now", requestId: expect.stringMatching(/^station-trouble-1-start-fix-[0-9]+$/) })])
+  expect(mailed[0]!.body).toContain("Station trouble on #1")
+  expect(mailed[0]!.body).toContain("What failed: the workspace policy refuses this branch")
+  expect(mailed[0]!.body).toContain('inspectPr {pr: 1, lane: "fix"}')
+})
 
 test("a PR worker the PRs lead mailed through a press answers the lead once, when it rests", async () => {
   const s = await standing()
