@@ -48,7 +48,7 @@ Both $400 LiteLLM keys ran out on 2026-10-21. Turns woken by mail between agents
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [SPEND-01 — A session past 300k tokens raises a warning to Brian and its Lead](agent-spend/issues/01-context-warning-at-300k.md) | task | needs-info |
+| [SPEND-01 — A session warns at 300k tokens and is compacted at 600k](agent-spend/issues/01-context-warning-at-300k.md) | task | needs-triage |
 | [SPEND-02 — Mail from an agent waits for the receiver's next turn instead of waking it](agent-spend/issues/02-agent-mail-waits-for-next-turn.md) | task | needs-info |
 | [SPEND-03 — Within its station, a Worker can mail only its supervisor, its own children and its station's Lead](agent-spend/issues/03-worker-mail-reach-within-a-station.md) | task | needs-triage |
 | [SPEND-04 — A brief already delivered at the same head is not delivered again](agent-spend/issues/04-brief-once-per-head.md) | bug | needs-triage |
