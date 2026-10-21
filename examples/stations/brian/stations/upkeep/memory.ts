@@ -144,7 +144,7 @@ export const withReports = (state: State, listing: ReportListing): Arrivals => {
       next += 1
     } else if (report.count > held.filings) {
       const joined: Case = held.phase === "done"
-        ? { ...opened(held.id, held.origin, held.title, report.count), builder: held.builder }
+        ? { ...opened(held.id, held.origin, held.title, report.count), question: CAME_BACK }
         : { ...held, filings: report.count }
       if (held.phase === "done") reopened.push(joined)
       if (held.phase === "dismissed") joinedDismissed.push(joined)
@@ -154,13 +154,21 @@ export const withReports = (state: State, listing: ReportListing): Arrivals => {
   return { state: { ...state, next, cases }, reopened, joinedDismissed }
 }
 
+export const CAME_BACK = "It came back: the same trouble was reported again after its fix landed."
+
+const HANDED: readonly Phase[] = ["reading", "asking", "waiting"]
+
 export const toHand = (state: State): readonly Case[] =>
-  state.cases.filter((held) => !held.handed && (held.phase === "reading" || held.phase === "asking")).slice(0, HANDED_AT_ONCE)
+  state.cases.filter((held) => !held.handed && HANDED.includes(held.phase)).slice(0, HANDED_AT_ONCE)
+
+export const keeperRenewed = (state: State, session: string | null, handing: readonly string[]): State => ({
+  ...state,
+  keeper: session,
+  cases: state.cases.map((held) => HANDED.includes(held.phase) && !handing.includes(held.id) ? { ...held, handed: false } : held),
+})
 
 export const handed = (state: State, ids: readonly string[]): State =>
   ({ ...state, cases: state.cases.map((held) => ids.includes(held.id) ? { ...held, handed: true } : held) })
-
-export const keeperStood = (state: State, session: string): State => ({ ...state, keeper: session })
 
 export const roleOf = (phase: Phase): "build" | "keeper" => BUILDING.includes(phase) ? "build" : "keeper"
 
@@ -210,13 +218,27 @@ export const askedYou = (state: State, id: string, question: string): { state: S
 }
 
 export const askedReporters = (state: State, id: string, question: string, sessions: readonly string[], at: number): { state: State; held: Case } => {
-  if (sessions.length === 0) throw new Error(`${id} has no agent that reported it to ask; ask Brian, or read the code.`)
+  if (sessions.length === 0) throw new Error(`No agent that reported ${id} could be reached; ask Brian, or read the code.`)
   const next: Case = { ...keeperCase(state, id), phase: "waiting", question, asked: { sessions, question, at } }
   return { state: replaced(state, next), held: next }
 }
 
-export const reporterAnswered = (state: State, id: string): State =>
-  replaced(state, { ...caseNamed(state, id), phase: "reading", question: null, asked: null })
+export const reporterAnswered = (state: State, id: string, at: number): { state: State; moved: boolean } => {
+  const waiting = caseNamed(state, id)
+  if (waiting.phase !== "waiting" || waiting.asked?.at !== at) return { state, moved: false }
+  return { state: replaced(state, { ...waiting, phase: "reading", question: null, asked: null }), moved: true }
+}
+
+export const askMarkOf = (held: Case, at: number): string => `(Upkeep asks ${held.id}·${at})`
+
+export const builderStopped = (state: State, id: string, session: string, gone: boolean): { state: State; held: Case | null } => {
+  const building = caseNamed(state, id)
+  if (building.phase !== "building" || building.builder !== session) return { state, held: null }
+  const next: Case = { ...building, phase: gone ? "queued" : "reading", builder: gone ? null : session, question: gone ? null : STOPPED, handed: !gone }
+  return { state: replaced(state, next), held: next }
+}
+
+export const STOPPED = "Its builder stopped without landing or holding."
 
 export const specWritten = (state: State, id: string, title: string, spec: Spec, at: number): { state: State; held: Case } => {
   const next: Case = { ...keeperCase(state, id), title, spec, phase: "queued", question: null, asked: null, queuedAt: at, startFailure: null }
@@ -232,8 +254,10 @@ export const toBuild = (state: State, at: number): readonly Case[] => {
     .slice(0, room)
 }
 
-export const buildStarted = (state: State, id: string, session: string): { state: State; held: Case } => {
-  const next: Case = { ...caseNamed(state, id), phase: "building", builder: session, startFailure: null }
+export const buildStarted = (state: State, id: string, session: string): { state: State; held: Case | null } => {
+  const queued = caseNamed(state, id)
+  if (queued.phase !== "queued") return { state, held: null }
+  const next: Case = { ...queued, phase: "building", builder: session, startFailure: null }
   return { state: replaced(state, next), held: next }
 }
 
@@ -355,7 +379,7 @@ const decodeV1Case = (value: unknown): { held: Case; retired: string | null } =>
   const held = record(value)
   const phase = V1_PHASE[oneOf(held.phase, V1_PHASES)]
   const uplifter = textOrNull(held.uplifter)
-  const keeps = phase !== "reading"
+  const keeps = phase === "building" || phase === "installing"
   return {
     held: { ...opened(text(held.id), decodeOrigin(held.origin), text(held.title), instant(held.filings)), phase, builder: keeps ? uplifter : null,
       spec: decodeSpec(held.spec), outcome: decodeOutcome(held.outcome), told: texts(held.told), handed: false },

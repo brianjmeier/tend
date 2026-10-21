@@ -20,9 +20,9 @@ import { renamedTo, renameSession } from "./lib/session-identity"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
 import type { WorkflowProfile } from "./lib/workflow-profile"
-import { finalMessageOf, type WorkerTranscript } from "./lib/worker-diagnostics"
+import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./lib/worker-diagnostics"
 import {
-  askedReporters, askedYou, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperStood,
+  askedReporters, askedYou, askMarkOf, builderStopped, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
   landed, merged, offeredLadder, pickId, REPORTER_ANSWERS_MS, reporterAnswered, reportOfCase, retiredAll, specWritten, startedByYou, STATE_FILE, toBuild, toHand, toldAll,
   uplifterLadderSet, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports,
   type AgentPick, type Case, type GroupSeen, type State,
@@ -161,21 +161,21 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     catch (error) { console.error(`[upkeep] could not name ${session}:`, error) }
   }
 
-  const spawnKeeper = async (tend: UpkeepTend, ctx: StationProps, first: string): Promise<{ id: string }> => {
+  const spawnKeeper = async (tend: UpkeepTend, ctx: StationProps, first: string, handing: readonly string[]): Promise<{ id: string }> => {
     const session = await delegateOnLadder(tend, ctx, `${keeperBrief(setupStationsOf(settings.setup))}\n\n${first}`, settings.workspaceRepo)
-    await upkeepFile.update((standing) => ({ next: keeperStood(standing, session), value: null }))
+    await upkeepFile.update((standing) => ({ next: keeperRenewed(standing, session, handing), value: null }))
     await rename(tend, session, KEEPER_NAME)
     return { id: session }
   }
 
-  const toKeeper = async (tend: UpkeepTend, ctx: StationProps, words: string): Promise<string> => {
-    const provided = await findOrCreateSession(tend.sessions, (await upkeepFile.read()).keeper, () => spawnKeeper(tend, ctx, words))
+  const toKeeper = async (tend: UpkeepTend, ctx: StationProps, words: string, handing: readonly string[]): Promise<string> => {
+    const provided = await findOrCreateSession(tend.sessions, (await upkeepFile.read()).keeper, () => spawnKeeper(tend, ctx, words, handing))
     if (provided.how !== "created") await tell(tend, ctx, provided.id, words)
     return provided.id
   }
 
   const tellKeeper = async (tend: UpkeepTend, ctx: StationProps, words: string): Promise<void> => {
-    try { await toKeeper(tend, ctx, words) }
+    try { await toKeeper(tend, ctx, words, []) }
     catch (error) { console.error("[upkeep] could not tell the keeper:", error) }
   }
 
@@ -236,12 +236,30 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   }
 
   const handToKeeper = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
-    const standing = await upkeepFile.read()
-    if (standing.keeper !== null && isRunning(ctx, standing.keeper)) return
+    const before = await upkeepFile.read()
+    if (before.keeper !== null && isRunning(ctx, before.keeper)) return
+    const isGone = before.keeper !== null && !ctx.sessions.some((session) => session.id === before.keeper)
+    const standing = isGone ? await upkeepFile.update((current) => { const next = keeperRenewed(current, null, []); return { next, value: next } }) : before
     const batch = toHand(standing)
     if (batch.length === 0) return
-    await toKeeper(tend, ctx, handedWords(batch.map((held) => ({ held, report: reportOfCase(listing, held), back: held.builder !== null }))))
+    await toKeeper(tend, ctx, handedWords(batch.map((held) => ({ held, report: reportOfCase(listing, held) }))), batch.map((held) => held.id))
     await upkeepFile.update((current) => ({ next: handed(current, batch.map((held) => held.id)), value: null }))
+  }
+
+  const answered = async (tend: UpkeepTend, ctx: StationProps, waiting: Case, words: string): Promise<void> => {
+    const moved = await upkeepFile.update((standing) => {
+      const heard = reporterAnswered(standing, waiting.id, waiting.asked!.at)
+      return { next: heard.state, value: heard.moved }
+    })
+    if (moved) await tellKeeper(tend, ctx, words)
+  }
+
+  const answerOf = async (tend: UpkeepTend, session: string, mark: string): Promise<string | null> => {
+    const transcript = await tend.sessions.transcript({ id: session }).catch(() => null)
+    if (transcript === null || transcript.status === "running") return null
+    const items = (transcript as WorkerTranscript).items
+    const asked = items.map((row) => textOf(itemOf(row).parts).includes(mark)).lastIndexOf(true)
+    return asked === -1 ? null : finalMessageOf({ items: items.slice(asked + 1) })
   }
 
   const hearReporters = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
@@ -249,19 +267,23 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     for (const waiting of (await upkeepFile.read()).cases.filter((held) => held.phase === "waiting" && held.asked !== null)) {
       const asked = waiting.asked!
       if (at - asked.at >= REPORTER_ANSWERS_MS) {
-        await upkeepFile.update((standing) => ({ next: reporterAnswered(standing, waiting.id), value: null }))
-        await tellKeeper(tend, ctx, noAnswerWords(waiting))
+        await answered(tend, ctx, waiting, noAnswerWords(waiting))
         continue
       }
       if (at - asked.at < ANSWER_READ_AFTER_MS) continue
       for (const session of asked.sessions) {
-        const answer = await tend.sessions.transcript({ id: session }).then((transcript) => transcript.status === "running" ? null : finalMessageOf(transcript as WorkerTranscript), () => null)
+        const answer = await answerOf(tend, session, askMarkOf(waiting, asked.at))
         if (answer === null) continue
-        await upkeepFile.update((standing) => ({ next: reporterAnswered(standing, waiting.id), value: null }))
-        await tellKeeper(tend, ctx, reporterAnswerWords(waiting, session, answer))
+        await answered(tend, ctx, waiting, reporterAnswerWords(waiting, session, answer))
         break
       }
     }
+  }
+
+  const restBuilder = async (tend: UpkeepTend, closed: Case): Promise<void> => {
+    if (closed.builder === null) return
+    try { await tend.sessions.rest(closed.builder) }
+    catch (error) { console.error(`[upkeep] ${closed.id}: could not rest its builder:`, error) }
   }
 
   const startBuilder = async (tend: UpkeepTend, ctx: StationProps, queued: Case): Promise<void> => {
@@ -274,10 +296,15 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       const built = buildStarted(standing, queued.id, provided.id)
       return { next: built.state, value: built.held }
     })
+    if (started === null) {
+      await restBuilder(tend, { ...queued, builder: provided.id })
+      return
+    }
     await rename(tend, provided.id, builderName(started))
   }
 
-  const startBuilders = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+  const oneStartAtATime = inSeries()
+  const startBuilders = (tend: UpkeepTend, ctx: StationProps): Promise<void> => oneStartAtATime(async () => {
     for (const queued of toBuild(await upkeepFile.read(), now())) {
       try { await startBuilder(tend, ctx, queued) }
       catch (error) {
@@ -285,6 +312,21 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         await upkeepFile.update((standing) => ({ next: buildRefused(standing, queued.id, now(), messageOf(error)), value: null }))
       }
     }
+  })
+
+  let seenBuilding = new Set<string>()
+  const watchBuilders = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+    const building = (await upkeepFile.read()).cases.filter((held) => held.phase === "building" && held.builder !== null)
+    for (const held_ of building.filter((held) => seenBuilding.has(`${held.id}:${held.builder}`))) {
+      const session = ctx.sessions.find((candidate) => candidate.id === held_.builder)
+      if (session !== undefined && laneWorking(session)) continue
+      const stopped = await upkeepFile.update((standing) => {
+        const moved = builderStopped(standing, held_.id, held_.builder!, session === undefined)
+        return { next: moved.state, value: moved.held }
+      })
+      if (stopped !== null && stopped.phase === "reading") await tellKeeper(tend, ctx, holdWords(stopped, STOPPED))
+    }
+    seenBuilding = new Set(building.map((held) => `${held.id}:${held.builder}`))
   }
 
   const spawnWatcher = async (tend: UpkeepTend, ctx: StationProps, first: string): Promise<{ id: string }> => {
@@ -397,6 +439,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     await step(() => retire(tend))
     await step(() => handToKeeper(tend, ctx))
     await step(() => hearReporters(tend, ctx))
+    await step(() => watchBuilders(tend, ctx))
     await step(() => startBuilders(tend, ctx))
     await step(() => watch(tend, ctx))
     await step(() => moveFixes(tend, ctx))
@@ -437,7 +480,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const started = startedByYou(standing, now(), ctx.from?.page ?? null)
             return { next: started.state, value: started.opened }
           })
-          const session = await toKeeper(tend as UpkeepTend, ctx, yourReportWords(made))
+          const session = await toKeeper(tend as UpkeepTend, ctx, yourReportWords(made), [made.id])
           await draw(tend)
           return { report: made.id, session, open: { session } }
         },
@@ -447,7 +490,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         input: {}, access: "user", delegable: true,
         run: async (tend, _input, ctx: ActionProps) => {
           const standing = (await upkeepFile.read()).keeper
-          const provided = await findOrCreateSession(tend.sessions, standing, () => spawnKeeper(tend as UpkeepTend, ctx, "No report waits yet; Upkeep mails you each one as it arrives."))
+          const provided = await findOrCreateSession(tend.sessions, standing, () => spawnKeeper(tend as UpkeepTend, ctx, "Upkeep mails you each report as it arrives.", []))
           await draw(tend)
           return { session: provided.id, open: { session: provided.id } }
         },
@@ -462,6 +505,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const made = merged(standing, input.report, input.into)
             return { next: made.state, value: made.held }
           })
+          await restBuilder(tend as UpkeepTend, joined)
           return { report: joined.id, joined: input.into }
         },
       },
@@ -486,14 +530,22 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
           keeperOnly(await upkeepFile.read(), session)
           listing = await (tend as UpkeepTend).reports.list()
           const standing = await upkeepFile.read()
-          const sessions = [...new Set(reportersOf(standing, caseNamed(standing, input.report)).flatMap((one) => one.sessions))]
+          const target = caseNamed(standing, input.report)
+          const at = now()
+          const reached: string[] = []
+          for (const reporter of [...new Set(reportersOf(standing, target).flatMap((one) => one.sessions))]) {
+            try {
+              await tend.sessions.send({ id: reporter, body: reporterQuestionWords(target, input.question, askMarkOf(target, at)), delivery: "steer", when: "now", requestId: `upkeep-asked-${target.id}-${reporter}-${at}` })
+              reached.push(reporter)
+            } catch (error) {
+              console.error(`[upkeep] ${target.id}: could not ask ${reporter}:`, error)
+            }
+          }
           const asked = await changed(tend, (current) => {
-            const made = askedReporters(current, input.report, input.question, sessions, now())
+            const made = askedReporters(current, input.report, input.question, reached, at)
             return { next: made.state, value: made.held }
           })
-          for (const reporter of sessions) {
-            await tend.sessions.send({ id: reporter, body: reporterQuestionWords(asked, input.question), delivery: "steer", when: "now", requestId: `upkeep-asked-${asked.id}-${reporter}-${now()}` })
-          }
+          const sessions = reached
           return { report: asked.id, asked: sessions.length }
         },
       },
@@ -523,6 +575,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const made = dismissed(standing, caseNamed(standing, input.report), "keeper", input.reason)
             return { next: made.state, value: made.held }
           })
+          await restBuilder(tend as UpkeepTend, closed)
           await tellReporters(tend as UpkeepTend, closed, closedWords(closed, input.reason))
           return { report: closed.id, closed: true }
         },
@@ -549,6 +602,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             return { next: made.state, value: made.held }
           })
           if ((await upkeepFile.read()).keeper !== null) await tellKeeper(tend as UpkeepTend, ctx, dismissedWords(closed, input.reason))
+          await restBuilder(tend as UpkeepTend, closed)
           await tellReporters(tend as UpkeepTend, closed, closedWords(closed, input.reason))
           return { report: closed.id, closed: true }
         },

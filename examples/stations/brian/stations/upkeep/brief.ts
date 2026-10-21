@@ -63,22 +63,24 @@ export const keeperBrief = (setupStations: string): string => [
   "Keep one board that maps the backlog — what needs Brian, what is asked, what is queued and building — and update it as things move.",
 ].join("\n")
 
-const caseBlock = (held: Case, report: Report | null): string[] => {
+const standingLines = (held: Case): string[] => held.question === null ? [] : [`Where it stands: ${held.question}`, ""]
+
+const reportLines = (held: Case, report: Report | null): string[] => {
   if (held.origin.kind === "you") return [`## ${held.id} — a report from Brian`, "", "He is telling you what went wrong in this conversation: ask him what he tried, what happened and what he expected, and where.", ...(held.origin.page === null ? [] : [`He pressed Report a problem on this page: ${held.origin.page}.`]), ""]
   if (report === null) return [`## ${held.id} — ${held.title}`, "", "Its report is no longer listed by Tend: read what you can, or close it.", ""]
   return [`## ${held.id}`, "", ...reportBlock(report)]
 }
 
-export const handedWords = (cases: readonly { held: Case; report: Report | null; back: boolean }[]): string => [
+export const handedWords = (cases: readonly { held: Case; report: Report | null }[]): string => [
   `${cases.length === 1 ? "One report" : `${cases.length} reports`} for the backlog:`,
   "",
-  ...cases.flatMap(({ held, report, back }) => [...(back ? [`${held.id} came back: the same trouble was reported again after its fix landed.`, ""] : []), ...caseBlock(held, report)]),
+  ...cases.flatMap(({ held, report }) => [...reportLines(held, report), ...standingLines(held)]),
 ].join("\n")
 
-export const yourReportWords = (held: Case): string => handedWords([{ held, report: null, back: false }])
+export const yourReportWords = (held: Case): string => handedWords([{ held: { ...held, question: null }, report: null }])
 
-export const reporterQuestionWords = (held: Case, question: string): string => [
-  `Upkeep's keeper asks about what you reported (${held.title}):`,
+export const reporterQuestionWords = (held: Case, question: string, mark: string): string => [
+  `Upkeep's keeper asks about what you reported (${held.title}) ${mark}:`,
   "",
   question,
   "",

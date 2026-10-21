@@ -149,7 +149,11 @@ const fixture = () => {
   const spec = { report: "R-1", title: "Push on an ADR question refused although Brian pressed it", problem: "p", cause: "c", change: "ch", tests: "t", size: "reload" }
   return {
     station, reactivate: () => { station = make() }, kit, mail, rested, invoke, as, loop, heard, keeper, builders, wordsTo, lastDraw, tierOf, spec,
-    answer: (id: string, text: string) => { transcripts.set(id, { status: "idle", items: [{ item: { role: "user", parts: [{ kind: "text", text: "question" }] } }, { item: { role: "agent", parts: [{ kind: "text", text }] } }] }) },
+    answer: (id: string, text: string) => {
+      const asked = mail.filter((sent) => sent.id === id).at(-1)?.body ?? "nothing asked"
+      transcripts.set(id, { status: "idle", items: [{ item: { role: "agent", parts: [{ kind: "text", text: "An old final message." }] } }, { item: { role: "user", parts: [{ kind: "text", text: asked }] } }, { item: { role: "agent", parts: [{ kind: "text", text }] } }] })
+    },
+    stale: (id: string) => { transcripts.set(id, { status: "idle", items: [{ item: { role: "agent", parts: [{ kind: "text", text: "An old final message." }] } }] }) },
     file: (...next: Report[]) => { reports = next },
     failNextSpawn: () => { failing = 1 },
     failSpawns: (count: number) => { failing = count },
@@ -422,9 +426,9 @@ test("the same trouble after a fix landed goes back to the keeper; after Brian's
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter"), agentFiling("fixer-3", "quiet-wren")]), reportOf(15, [agentFiling("fixer-2", "brave-heron"), agentFiling("fixer-4", "pale-moth")]))
   await f.loop()
   expect(f.tierOf("R-1")).toBe("Keeper reading")
-  expect(f.wordsTo(keeper)).toContain("R-1 came back")
+  expect(f.wordsTo(keeper)).toContain("Where it stands: It came back: the same trouble was reported again after its fix landed.")
   expect(f.tierOf("R-2")).toBe("Not a Tend problem")
-  expect(f.wordsTo(keeper)).not.toContain("R-2 came back")
+  expect(f.wordsTo(keeper).split("## R-2")).toHaveLength(2)
   expect(f.mail.filter((sent) => sent.id === "fixer-4")).toEqual([{ id: "fixer-4", body: "Upkeep closed what you reported (Push refused on an ADR): not a Tend problem — Looked right.." }])
 })
 
@@ -486,12 +490,80 @@ test("the uplifters of an older Upkeep rest, and their reports go to the keeper"
   }))
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
-  expect(f.rested).toEqual(["sess-old-1"])
+  expect(f.rested).toEqual(["sess-old-1", "sess-old-2"])
   expect(f.wordsTo(f.keeper().id)).toContain("One report for the backlog")
   expect(f.tierOf("R-1")).toBe("Keeper reading")
   expect(f.tierOf("R-2")).toBe("Done")
   await f.loop()
-  expect(f.rested).toEqual(["sess-old-1"])
+  expect(f.rested).toEqual(["sess-old-1", "sess-old-2"])
+})
+
+test("a builder that is gone frees its slot and its spec gets a new builder; one that stopped without a word goes back to the keeper", async () => {
+  const f = fixture()
+  f.file(reportOf(1, [agentFiling("fixer-1", "lucky-otter")]), reportOf(2, [agentFiling("fixer-2", "brave-heron")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  await f.invoke("writeSpec", { ...f.spec, report: "R-2" }, f.as(keeper))
+  const [first, second] = f.builders()
+  await f.loop()
+  await f.kit.sessions.delete(first!.id)
+  f.kit.settle(second!.id)
+  await f.loop()
+  expect(f.builders().map((session) => session.id)).not.toContain(first!.id)
+  expect(f.builders()).toHaveLength(2)
+  expect(f.tierOf("R-1")).toBe("Building")
+  expect(f.tierOf("R-2")).toBe("Keeper reading")
+  expect(f.wordsTo(keeper)).toContain("R-2: its builder holds — Its builder stopped without landing or holding.")
+})
+
+test("a reply read after Brian closed the report changes nothing, and a transcript without Upkeep's question is no answer", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("askReporter", { report: "R-1", question: "Which PR?" }, f.as(keeper))
+  await f.invoke("askReporter", { report: "R-2", question: "Which branch?" }, f.as(keeper))
+  await f.invoke("dismiss", { report: "R-1", reason: "Fixed elsewhere." })
+  f.answer("fixer-1", "#3820")
+  f.stale("fixer-2")
+  f.later(60 * 1000)
+  await f.loop()
+  expect(f.tierOf("R-1")).toBe("Not a Tend problem")
+  expect(f.wordsTo(keeper)).not.toContain("answered your question")
+  expect(f.tierOf("R-2")).toBe("Asking the reporter")
+})
+
+test("a spec written while a pass starts builders starts one builder for it", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  f.holdNextSpawn()
+  const writing = f.invoke("writeSpec", f.spec, f.as(keeper))
+  await f.spawnHeld()
+  const pass = f.loop()
+  f.releaseSpawn()
+  await Promise.all([writing, pass])
+  expect(f.builders()).toHaveLength(1)
+})
+
+test("a new keeper hears every report the one before it held, and closing a held report rests its builder", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+  await f.loop()
+  const first = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(first))
+  const builder = f.builders()[0]!.id
+  await f.invoke("hold", { reason: "Needs a product call." }, f.as(builder))
+  await f.invoke("dismiss", { report: "R-1", reason: "Brian decided against it." })
+  expect(f.rested).toContain(builder)
+  await f.kit.sessions.delete(first)
+  await f.loop()
+  const second = f.keeper().id
+  expect(second).not.toBe(first)
+  expect(f.wordsTo(second)).toContain("## R-2")
+  expect(f.wordsTo(second)).not.toContain("## R-1")
 })
 
 test("the watcher hands only new log groups to Luna, at most every five minutes", async () => {
