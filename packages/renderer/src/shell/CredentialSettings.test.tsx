@@ -205,7 +205,7 @@ const AGENT_HOST: AgentPolicyHost = {
   handoff: "compact-on-target",
   stations: [{ stationId: "workers", title: "Workers", declared: "claude-code", programs: [program("claude-code", "Claude Code"), program("codex", "Codex")] }],
   accounts: [
-    { program: "claude-code", name: "own", state: "own" },
+    { program: "claude-code", name: "own", state: "own", exhausted: { window: "signed_out", until: null } },
     { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
     { program: "codex", name: "own", state: "own", exhausted: { window: "usage", until: null } },
   ],
@@ -227,8 +227,10 @@ test("each machine's sign-in accounts stand under it beside its credentials, per
   const codex = view.getByRole("region", { name: "Codex accounts" })
   expect(within(codex.querySelector('[data-account-row="codex/own"]') as HTMLElement).getByText("Limit reached · Tend checks until it answers")).toBeDefined()
   const own = claude.querySelector('[data-account-row="claude-code/own"]') as HTMLElement
-  expect(within(own).queryByRole("button")).toBeNull()
-  expect(own.textContent).toBe("This machine's sign-in")
+  expect(within(own).getByRole("button", { name: "Sign in" })).toBeDefined()
+  expect(within(own).queryByRole("button", { name: /Remove/ })).toBeNull()
+  expect(own.textContent).toContain("Signed out · sign in")
+  expect(own.textContent).not.toContain("Limit reached")
 })
 
 test("a machine with sign-ins but no declared credential still stands", async () => {

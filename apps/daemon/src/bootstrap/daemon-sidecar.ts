@@ -477,6 +477,7 @@ const boot = bootDaemonWithRollback({
         strategies: () => hosting.handoffStrategies(),
       },
     })
+    runtime.own(agentAccounts.onSignedIn((program, account) => { conversations.accountSignedIn(program, account) }), "services")
     await conversations.bootReconcile()
     stamp("conversations reconciled")
     sessions.wireConversations(conversations)

@@ -61,6 +61,12 @@ describe("public conversation presentation", () => {
     }
   })
 
+  test("a signed-out agent reads as signed out, not as a limit", () => {
+    const limit = { window: "signed_out", exhausted: true, detail: "Claude Code is signed out" }
+    const view = render(<DefaultConversationFooter {...footer} usage={{ limit, now: 0 }} />)
+    expect(view.getByText("Signed out").getAttribute("title")).toBe("Claude Code is signed out")
+  })
+
   test("a warning reads quietly as the share used, and one with no share reads nothing", () => {
     const limit = { window: "seven_day", utilization: 0.82, exhausted: false, detail: "Claude Code's seven_day limit is 82% used." }
     const view = render(<DefaultConversationFooter {...footer} usage={{ limit, now: 0 }} />)

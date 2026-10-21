@@ -24,7 +24,7 @@ const CLAUDE_SCRIPT = `#!/bin/sh
 [ "$1 $2" = "auth login" ] || { echo "unexpected: $*" >&2; exit 64; }
 printf 'Opening browser to sign in\\n\\033[1mBrowser did not open? Use the url below to sign in:\\033[0m\\n${CLAUDE_URL}\\n\\nPaste code here if prompted > '
 IFS= read -r code
-if [ "$code" = "good-code" ]; then echo '{}' > "$CLAUDE_CONFIG_DIR/.credentials.json"; echo "Login successful."; exit 0; fi
+if [ "$code" = "good-code" ]; then echo '{}' > "\${CLAUDE_CONFIG_DIR:-$OWN_HOME}/.credentials.json"; echo "Login successful."; exit 0; fi
 echo "Invalid code: $code" >&2
 exit 1
 `
@@ -77,7 +77,7 @@ const installFake = async (name: string, source: string): Promise<void> => {
 
 const OPENED = testClock({ startsAt: 0 })
 
-const open = (options: { timers?: ManualTimers; path?: string; clock?: Pick<Clock, "now">; spawn?: SignInSpawn } = {}): Promise<AgentAccounts> =>
+const open = (options: { extra?: Record<string, string>; timers?: ManualTimers; path?: string; clock?: Pick<Clock, "now">; spawn?: SignInSpawn } = {}): Promise<AgentAccounts> =>
   openAgentAccounts({
     spawn: options.spawn ?? ((argv, options) => Bun.spawn(argv, options)),
     randomId: testIds(0),
@@ -87,6 +87,7 @@ const open = (options: { timers?: ManualTimers; path?: string; clock?: Pick<Cloc
       PATH: options.path ?? `${fakeBin}:/bin:/usr/bin`,
       HOME: join(root, "home"),
       TRIGGER: trigger,
+      ...options.extra,
     }),
     timers: options.timers?.timers ?? testClock({ startsAt: 0 }).timers,
     clock: options.clock ?? OPENED,
@@ -252,11 +253,11 @@ describe("signing in", () => {
     expect((await accounts.list()).find((row) => row.name === "work")?.state).toBe("signed-in")
   })
 
-  test("Claude: the own account signs in under the primary home, and the spent mark clears and tells the listener", async () => {
-    await installFake("claude", CLAUDE_SCRIPT)
+  test("Claude: the own account signs in with the launch environment unchanged, and the spent mark clears and tells the listener", async () => {
+    await installFake("claude", CLAUDE_SCRIPT.replace("exit 64; }\n", `exit 64; }\n[ -z "$CLAUDE_CONFIG_DIR" ] || { echo "config dir leaked: $CLAUDE_CONFIG_DIR" >&2; exit 65; }\n`))
     const primary = join(root, "home", ".claude")
     await mkdir(primary, { recursive: true })
-    const accounts = await open()
+    const accounts = await open({ extra: { OWN_HOME: primary } })
     const heard: string[] = []
     accounts.onSignedIn((program, account) => { heard.push(`${program}/${account}`) })
     await accounts.markExhausted("claude-code", undefined, { window: "signed_out", until: null })

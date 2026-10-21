@@ -1,4 +1,4 @@
-import type { UsageLimit } from "../../tend/src/handle"
+import { SIGNED_OUT_WINDOW, type UsageLimit } from "../../tend/src/handle"
 import { untilOf } from "./age"
 import { Chip } from "./primitives"
 
@@ -9,6 +9,7 @@ const resetWordsOf = (limit: UsageLimit, now: number): string => {
 }
 
 export const usageLimitWordsOf = (limit: UsageLimit, now: number): string => {
+  if (limit.window === SIGNED_OUT_WINDOW) return "Signed out"
   const window = limit.window.replaceAll("_", "-")
   if (limit.exhausted) return `${window} limit reached${resetWordsOf(limit, now)}`
   if (limit.utilization === undefined) return ""

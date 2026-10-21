@@ -16,6 +16,7 @@ import {
   needsHistoryFile,
   noFallbackNoteOf,
   prefixRowsOf,
+  resetReasonOf,
   stripHandoffEnvelope,
   unreadOnCardText,
   withinCarryBounds,
@@ -289,4 +290,13 @@ test("a card read from the latest part of its transcript names the part it never
   expect(unreadOnCardText({ bytes: 1, rows: 3, source: "/state/session.jsonl" })).toBe(
     "This conversation's transcript is longer than one read admits (50,000 entries or 64 MiB): its oldest part (1 byte) of its file and 3 entries are not shown; all of it is still in /state/session.jsonl.",
   )
+})
+
+describe("the words for a signed-out agent", () => {
+  test("it is signed out, then signed in again, never a limit", () => {
+    const limit = { window: "signed_out", exhausted: true, detail: "Claude Code is signed out" }
+    expect(limitReasonOf("Claude Code (your own account)", limit)).toBe("Claude Code (your own account) is signed out")
+    expect(resetReasonOf("Claude Code (your own account)", "signed_out")).toBe("Claude Code (your own account) is signed in again")
+    expect(resetReasonOf("Claude Code", "five_hour")).toBe("Claude Code's five_hour limit has reset")
+  })
 })

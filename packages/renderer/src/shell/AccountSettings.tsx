@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react"
 
 import { Banner, cx, Icon, IconButton, Link, Press, refusalOf, SecretField, StateDot, type DotState } from "../../../kit/src/index"
+import { SIGNED_OUT_WINDOW } from "../../../tend/src/handle"
 import type { AgentAccountRow, AgentSignInStarted, AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
@@ -169,7 +170,7 @@ export function AccountSettings({
           <span className={cx("min-w-0 flex-1 truncate", !isOwn && "font-mono")}>{accountWordsOf(account.name)}</span>
           {account.exhausted === undefined ? null : (
             <span className="truncate font-mono text-fact text-muted">
-              Limit reached · {resetWords(account.exhausted.until, new Date(now))}
+              {account.exhausted.window === SIGNED_OUT_WINDOW ? "Signed out · sign in" : `Limit reached · ${resetWords(account.exhausted.until, new Date(now))}`}
             </span>
           )}
           {WORD_OF[account.state] === null ? null : <span className="font-mono text-fact text-muted">{WORD_OF[account.state]}</span>}
@@ -179,9 +180,7 @@ export function AccountSettings({
             </Press>
           ) : null}
           {isOwn ? null : (
-            <>
-              <IconButton name="trash" label={`Remove ${account.name}`} size={13} box={24} tone="faint" busy={busy === `remove:${key}`} onClick={() => void remove(account)} />
-            </>
+            <IconButton name="trash" label={`Remove ${account.name}`} size={13} box={24} tone="faint" busy={busy === `remove:${key}`} onClick={() => void remove(account)} />
           )}
         </div>
         {isSigningIn && signIn !== null ? signInPanel(signIn.started) : null}

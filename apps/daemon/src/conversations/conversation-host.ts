@@ -245,6 +245,9 @@ const keptFactsOf = (summary: ConversationSummary): ConversationKeptFacts => ({
 const accountWordsOf = (account: string | undefined): string =>
   account === undefined || account === OWN_ACCOUNT ? "your own account" : account
 
+const limitLabelOf = (program: string, choice: AgentChoice, window: string): string =>
+  window === SIGNED_OUT_WINDOW ? `${program} (${accountWordsOf(choice.account)})` : program
+
 const accountNamed = (account: string | undefined): string | undefined =>
   account === undefined || account === OWN_ACCOUNT ? undefined : account
 
@@ -965,7 +968,6 @@ export type ConversationPolicy = {
   readonly accounts: AccountHomes & {
     markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string | null }): Promise<void>
     clearExhausted(program: string, account: string | undefined): Promise<void>
-    onSignedIn(listener: (program: string, account: string) => void): void
     exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string | null }[]
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
@@ -1048,6 +1050,7 @@ export type ConversationHost = {
     listener: (line: ConversationStreamLine) => void,
   ): () => void
   bootReconcile(): Promise<void>
+  accountSignedIn(program: string, account: string): void
   stop(): Promise<void>
 }
 
@@ -2710,7 +2713,7 @@ export const createConversationHost = (options: {
     if (found.session.alive || from === undefined || now() < returnDueAt(from, ledgerOf(policy.accounts))) return undefined
     const program = policy.programOf(found.stationId, from.choice.program)
     if (program === undefined) return undefined
-    return { program, choice: from.choice, reason: resetReasonOf(program.label ?? program.id, from.window) }
+    return { program, choice: from.choice, reason: resetReasonOf(limitLabelOf(program.label ?? program.id, from.choice, from.window), from.window) }
   }
 
   const reviveHome = async (id: string, options: ReviveOptions, home: HomeDue): Promise<boolean> => {
@@ -4421,9 +4424,6 @@ export const createConversationHost = (options: {
     return hasStood
   }
 
-  const limitLabelOf = (program: string, current: AgentChoice, limit: UsageLimit): string =>
-    limit.window === SIGNED_OUT_WINDOW ? `${program} (${accountWordsOf(current.account)})` : program
-
   const governLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit, isTurnRefused: boolean): Promise<void> => {
     if (running.get(entry.sessionId) !== entry || governing.has(entry.sessionId)) return
     await moveOnLimit(agentPolicy, entry, limit, isTurnRefused, undefined)
@@ -4435,7 +4435,7 @@ export const createConversationHost = (options: {
     if (found.session.run?.kind !== "conversation") return
     const run = found.session.run
     const current = choiceOfRun(run)
-    const label = limitLabelOf(programLabelOf(run), current, limit)
+    const label = limitLabelOf(programLabelOf(run), current, limit.window)
     const reason = limitReasonOf(label, limit)
     const fallback = fallbackOf()
     const until = exhaustedUntilOf(limit, now(), probeOf(fallback?.rules.probes ?? [], current) !== undefined)
@@ -4542,7 +4542,7 @@ export const createConversationHost = (options: {
     const tried = `${id}\u0000${warnedPrefixOf(from.choice)}${from.window}\u0000${from.resetsAt}`
     if (homeProgram === undefined || returnsTried.has(tried)) return
     returnsTried.add(tried)
-    const reason = resetReasonOf(homeProgram.label ?? homeProgram.id, from.window)
+    const reason = resetReasonOf(limitLabelOf(homeProgram.label ?? homeProgram.id, from.choice, from.window), from.window)
     const hasStood = await handOffOnLimit(agentPolicy, entry, {
       stationId: found.stationId,
       run,
@@ -4760,8 +4760,9 @@ export const createConversationHost = (options: {
     report: diagnose,
   })
 
-  if (policy !== undefined) {
-    policy.accounts.onSignedIn((program, account) => { followClear(policy, { program, ...(accountNamed(account) === undefined ? {} : { account }) }) })
+  const accountSignedIn = (program: string, account: string): void => {
+    if (policy === undefined) return
+    followClear(policy, { program, ...(accountNamed(account) === undefined ? {} : { account }) })
   }
 
   const abort = async (id: string, by: TurnStopper): Promise<void> => {
@@ -5194,6 +5195,7 @@ export const createConversationHost = (options: {
     transcript,
     subscribe,
     bootReconcile: admitted(bootReconcile),
+    accountSignedIn,
     stop,
   }
 }

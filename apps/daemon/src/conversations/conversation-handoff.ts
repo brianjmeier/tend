@@ -417,7 +417,7 @@ export const heldNoteOf = (program: string, limit: UsageLimit): string => {
 export const backReasonOf = (program: string): string => `${program} is free again`
 
 export const resetReasonOf = (program: string, window: string): string =>
-  `${program}'s ${window} limit has reset`
+  window === SIGNED_OUT_WINDOW ? `${program} is signed in again` : `${program}'s ${window} limit has reset`
 
 type ModelOption = { readonly value: string; readonly resolves?: string }
 const isModel = (option: ModelOption, value: string): boolean => option.value === value || option.resolves === value

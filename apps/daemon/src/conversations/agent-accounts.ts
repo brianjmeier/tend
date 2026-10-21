@@ -65,7 +65,7 @@ export type AgentAccounts = {
   completeSignIn(key: string, code: string): Promise<SignInStatus>
   signInStatus(key: string): SignInStatus
   signInSettled(key: string): Promise<SignInStatus>
-  onSignedIn(listener: (program: string, account: string) => void): void
+  onSignedIn(listener: (program: string, account: string) => void): () => void
 }
 
 type RegistryFile = {
@@ -351,7 +351,7 @@ export const openAgentAccounts = async (options: {
   const startSignIn = (kind: ProgramAccounts, name: string, executable: string): { run: SignInRun; offered: Promise<Offer> } => {
     const work = options.scope.child()
     const child = options.spawn([executable, ...kind.signIn.slice(1)], {
-      env: { ...environment, [kind.homeVariable]: name === OWN_ACCOUNT ? kind.primaryHome(environment) : homeOf(kind, name) },
+      env: name === OWN_ACCOUNT ? { ...environment } : { ...environment, [kind.homeVariable]: homeOf(kind, name) },
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
@@ -402,12 +402,14 @@ export const openAgentAccounts = async (options: {
     )
     const settled = ended.then(async (status) => {
       if (status.state !== "signed-in") return status
-      await clearExhausted(kind.program, name)
-      for (const listener of signedInListeners) listener(kind.program, name)
+      try {
+        await clearExhausted(kind.program, name)
+        for (const listener of signedInListeners) listener(kind.program, name)
+      } catch (error) {
+        report(`[tend] the ${kind.label} sign-in for "${name}" could not release its held conversations:`, messageOf(error))
+      }
       return status
-    }).catch(
-      (error: unknown): SignInStatus => ({ state: "failed", detail: messageOf(error) }),
-    )
+    })
     const run: SignInRun = {
       key: options.randomId(),
       kind,
@@ -484,6 +486,9 @@ export const openAgentAccounts = async (options: {
     completeSignIn,
     signInStatus,
     signInSettled,
-    onSignedIn: (listener) => { signedInListeners.push(listener) },
+    onSignedIn: (listener) => {
+      signedInListeners.push(listener)
+      return () => { signedInListeners.splice(signedInListeners.indexOf(listener), 1) }
+    },
   }
 }
