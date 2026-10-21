@@ -9,6 +9,7 @@ import { projectStation, type SessionRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
 import { createSessionHost } from "./session-host"
+import { openSessionGrantStore } from "./grant-store"
 import { askAnswerBody, askUnhandled, createSessionAsks } from "./session-asks"
 import { asksWidgetHtmlOf } from "./asks-widget"
 import type { SessionAsk } from "../../../../packages/protocol/src/session-ask"
@@ -58,11 +59,12 @@ const world = async () => {
       { id: "elsewhere", title: "Elsewhere", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [sessionOf("away", "far-crane", "Away")] },
     ],
   }))
-  const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
+  const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(root, "grants.json") })
+  const host = createSessionHost({ grantStore, launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
   const stored = () => writer.current().stations[0]!.sessions[0]!
   const wired = (): TendBoardSession => projectStation(writer.current().stations[0]!).sessions[0] as unknown as TendBoardSession
   const mailed = () => (stored().mail?.messages ?? []).map((message) => message.body)
-  return { host, stored, wired, mailed, workers: host.verbsFor("workers"), elsewhere: host.verbsFor("elsewhere") }
+  return { host, grantStore, stored, wired, mailed, workers: host.verbsFor("workers"), elsewhere: host.verbsFor("elsewhere") }
 }
 
 const question = { question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }] }
@@ -246,4 +248,18 @@ test("the double is refused on a station's ask and on a Tend question, and a sta
   await expect(elsewhere.answerAsk("s1", { ask: agent.ask, values: ["SQLite"], by: double })).rejects.toThrow('belongs to "workers"')
   expect(stored().asks.every((ask) => ask.answer === null)).toBe(true)
   expect(mailed()).toEqual([])
+})
+
+test("the answerer must be a session the station holds or one the station gave a grant to answer: a session of another station is refused, and the real Lead caller with the grant succeeds", async () => {
+  const { host, stored, grantStore, workers } = await world()
+  const asked = await host.agentVerbs("s1", TOKEN).ask(askRequest)
+  const away = { kind: "session" as const, sessionId: "away" }
+  await expect(workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by: away })).rejects.toThrow("to answer for")
+  await expect(workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by: { kind: "session", sessionId: "nobody" } })).rejects.toThrow()
+  await grantStore.mint({ issuer: "elsewhere", sessionId: "away", for: "session", resources: ["@action"], operations: ["actions.workers.answer"], epoch: "e1" })
+  await expect(workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by: away })).rejects.toThrow("to answer for")
+  expect(stored().asks[0]!.answer).toBeNull()
+  await grantStore.mint({ issuer: "workers", sessionId: "away", for: "session", resources: ["@action"], operations: ["actions.workers.answer"], epoch: "e2" })
+  await workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by: away })
+  expect(stored().asks[0]!.answer!.by).toEqual(away)
 })
