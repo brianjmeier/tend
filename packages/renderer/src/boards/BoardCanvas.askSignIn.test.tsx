@@ -19,22 +19,24 @@ afterEach(() => {
 const SIGN_IN_URL = "https://claude.ai/oauth/authorize?state=abc"
 const FORM = '<form id="ask:1"><label>Code <input type="password" name="q0-own"></label><button type="button" id="open-ask:1">Open the sign-in page</button><button type="submit">Answer</button></form>'
 
-const board: BoardRecord = {
+const boardOf = (asks: { html: string; drawnBy: string | undefined }): BoardRecord => ({
   name: "plan",
   revision: 5,
   shapes: [
-    { id: "tend-asks", kind: "html", x: 0, y: 0, w: 480, h: 400, html: FORM, drawnBy: "tend" },
+    { id: "tend-asks", kind: "html", x: 0, y: 0, w: 480, h: 400, html: asks.html, ...(asks.drawnBy === undefined ? {} : { drawnBy: asks.drawnBy }) },
     { id: "notes", kind: "html", x: 600, y: 0, w: 480, h: 400, html: FORM },
   ],
-}
-
-const planner = (): TendBoardSession => ({
-  id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "rpc",
-  mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
-  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards: { plan: board } } as unknown as NonNullable<TendBoardSession["conversation"]>,
 })
 
-const open = (answerRefusal: string | undefined) => {
+const board: BoardRecord = boardOf({ html: FORM, drawnBy: "tend" })
+
+const planner = (held: BoardRecord = board): TendBoardSession => ({
+  id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "rpc",
+  mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards: { plan: held } } as unknown as NonNullable<TendBoardSession["conversation"]>,
+})
+
+const open = (answerRefusal: string | undefined, first: BoardRecord = board) => {
   const answers: { id: string; input: SessionAnswerAskInput }[] = []
   const opens: { id: string; ask: string }[] = []
   const opened: string[] = []
@@ -54,9 +56,10 @@ const open = (answerRefusal: string | undefined) => {
     },
   })
   const pages = bridgedPages({ elementAt: () => null, height: 0 })
-  const session = planner()
-  const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={() => session} pageFrames={pages.frames} />)
-  return { view, answers, opens, opened, pages }
+  const element = (session: TendBoardSession) => <BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={() => session} pageFrames={pages.frames} />
+  const view = render(element(planner(first)))
+  const redraw = (held: BoardRecord) => view.rerender(element(planner(held)))
+  return { view, answers, opens, opened, pages, redraw }
 }
 
 const pageOf = async (view: ReturnType<typeof open>["view"], pages: ReturnType<typeof open>["pages"], shape: string) => {
@@ -94,5 +97,21 @@ describe("the sign-in question on the questions page", () => {
     await waitFor(() => expect(answers).toEqual([{ id: "sess-plan", input: { ask: "ask:1", values: ["SECRET-CODE-123"], source: { kind: "widget", board: "plan", revision: 5 } } }]))
     await waitFor(() => expect(view.getByText(refusal)).toBeTruthy())
     expect(view.container.textContent).not.toContain("SECRET-CODE-123")
+  })
+
+  test("a questions page first drawn by another hand sends no password; once Tend redraws it, its code field is sent", async () => {
+    const { view, answers, pages, redraw } = open(undefined, boardOf({ html: FORM, drawnBy: undefined }))
+    const stranger = await pageOf(view, pages, "tend-asks")
+    ;(stranger.doc.querySelector("input[type=password]") as HTMLInputElement).value = "SECRET-CODE-123"
+    act(() => { stranger.click("button[type=submit]") })
+    await act(async () => { await Promise.resolve() })
+    expect(answers).toEqual([])
+    redraw(boardOf({ html: `${FORM}<p>Tend drew this</p>`, drawnBy: "tend" }))
+    const redrawn = () => pages.pages.find((candidate) => candidate.doc.body.textContent?.includes("Tend drew this") === true)
+    await waitFor(() => expect(redrawn()).toBeDefined())
+    const page = redrawn()!
+    ;(page.doc.querySelector("input[type=password]") as HTMLInputElement).value = "SECRET-CODE-123"
+    act(() => { page.click("button[type=submit]") })
+    await waitFor(() => expect(answers.map((answer) => answer.input.values)).toEqual([["SECRET-CODE-123"]]))
   })
 })

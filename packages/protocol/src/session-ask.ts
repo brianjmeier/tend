@@ -39,6 +39,8 @@ export type AskAnswerSource =
 
 export const ASKS_WIDGET_SHAPE = "tend-asks"
 export const ASK_SIGNED_IN_WORDS = "Signed in"
+export const ASK_ACCOUNT_REMOVED_WORDS = "Closed: the account was removed."
+export const ASK_NOTHING_SIGNED_OUT_WORDS = "Closed: nothing was signed out any more."
 export const ASK_NO_PAGE = "That question has no page to open."
 export const askOpenElementOf = (askId: string): string => `open-${askId}`
 export const ASKS_WIDGET_CHANGED = "These questions changed; Tend drew them again. Answer there."

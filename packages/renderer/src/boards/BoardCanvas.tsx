@@ -3619,7 +3619,8 @@ export function BoardCanvas({
     const regions = pageRegions.get(shape.id) ?? NO_PAGE_REGIONS
     const drawings = pageDrawings.get(shape.id) ?? NO_PAGE_HITS
     const live = ((shape.id === ASKS_WIDGET_SHAPE ? asksLive : pagesLive) || editingPage === shape.id) && pageShowingOf(shape) === "live"
-    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === live && held.frames === pageFrames && held.drawings === drawings && held.regions === regions && held.regionView === regionView) return held
+    const passwords = shape.id === ASKS_WIDGET_SHAPE && shape.drawnBy === "tend"
+    if (held !== undefined && held.passwords === passwords && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === live && held.frames === pageFrames && held.drawings === drawings && held.regions === regions && held.regionView === regionView) return held
     const id = shape.id
     const hooks: HtmlShapeHooks = {
       onEditing: held?.onEditing ?? (active => setEditingPage(page => {
@@ -3652,7 +3653,7 @@ export function BoardCanvas({
       live,
       frames: pageFrames,
       onSubmit: held?.onSubmit ?? ((html, form, fields) => submitAsk(id, html, form, fields)),
-      passwords: shape.id === ASKS_WIDGET_SHAPE && shape.drawnBy === "tend",
+      passwords,
       onButton: held?.onButton ?? ((html, element) => openAskPage(id, html, element)),
       onHeight: held?.onHeight ?? ((height) => setPageHeights((standing) => (standing.get(id) === height ? standing : new Map(standing).set(id, height)))),
       onFrame: held?.onFrame ?? ((frame) => {

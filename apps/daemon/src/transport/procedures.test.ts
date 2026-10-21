@@ -2290,7 +2290,6 @@ describe("Settings › Agents procedures", () => {
         calls.push(["begin", program, name])
         return { key: "k-1", url: "https://claude.ai/oauth/authorize?code=true" }
       },
-      pendingSignIn: async () => null,
       completeSignIn: async (key, code) => {
         calls.push(["complete", key, code])
         return { state: "signed-in" }

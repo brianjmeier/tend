@@ -7,7 +7,7 @@ import { speakably } from "../../../../packages/protocol/src/errors"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import type { TendBoardSession } from "../../../../packages/protocol/src/client"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import { SIGN_IN_ALREADY_ANSWERED, type SignInStatus } from "../conversations/agent-accounts"
+import { SignInAlreadyAnswered, type SignInStatus } from "../conversations/agent-accounts"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { projectStation, type SessionRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
@@ -81,7 +81,7 @@ const fakeAccounts = () => {
     completeSignIn: async (key, code) => {
       const run = runs.get(key) ?? speakably("No sign-in is known under that key.")
       if (run.status.state !== "pending") return speakably("That sign-in has already ended.")
-      if (run.answered) return speakably(SIGN_IN_ALREADY_ANSWERED)
+      if (run.answered) throw new SignInAlreadyAnswered()
       run.answered = true
       await Promise.resolve()
       if (code !== GOOD_CODE) {
@@ -306,6 +306,27 @@ test("at boot a sign-in question whose account is no longer marked signed out is
   expect(stored("s1").asks[0]!.answer).toBeNull()
   accounts.marks.length = 0
   await host.reconcileSignIns()
+  expect(stored("s1").asks[0]!.answer!.values).toEqual(["Closed: nothing was signed out any more."])
+  expect(stored("s2").asks[0]!.answer!.values).toEqual(["Closed: nothing was signed out any more."])
+})
+
+test("removing the account closes its open sign-in questions with the honest words", async () => {
+  const { host, stored } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  await host.accountRemoved("claude-code", "own")
+  expect(stored("s1").asks[0]!.answer!.values).toEqual(["Closed: the account was removed."])
+  expect(stored("s1").asks[0]!.answer!.delivery.kind).toBe("delivered")
+})
+
+test("a sign-in that replaced the one the question showed refuses a code typed against the old page, and the next open shows the new address", async () => {
+  const { host, stored, accounts } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  const ask = stored("s1").asks[0]!
+  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
+  await accounts.accounts.beginSignIn("claude-code", "own")
+  await expect(host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })).rejects.toThrow("That sign-in ended; open the sign-in page again.")
+  expect(stored("s1").asks[0]!.answer).toBeNull()
+  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-2" })
+  await host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })
   expect(stored("s1").asks[0]!.answer!.values).toEqual(["Signed in"])
-  expect(stored("s2").asks[0]!.answer!.values).toEqual(["Signed in"])
 })

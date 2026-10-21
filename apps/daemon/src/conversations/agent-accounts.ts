@@ -22,7 +22,9 @@ import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { writeOwnerFile } from "../state/owner-file"
 
 export { OWN_ACCOUNT }
-export const SIGN_IN_ALREADY_ANSWERED = "That sign-in already has its code."
+export class SignInAlreadyAnswered extends Error {
+  constructor() { super("That sign-in already has its code.") }
+}
 export const SIGN_IN_DEADLINE_MS = 10 * 60 * 1000
 
 export type Exhaustion = { readonly window: string; readonly until: string | null }
@@ -70,6 +72,7 @@ export type AgentAccounts = {
   signInSettled(key: string): Promise<SignInStatus>
   onSignedIn(listener: (program: string, account: string) => void): () => void
   onSignedOutCleared(listener: (program: string, account: string) => void): () => void
+  onRemoved(listener: (program: string, account: string) => void): () => void
 }
 
 type RegistryFile = {
@@ -223,6 +226,7 @@ export const openAgentAccounts = async (options: {
   let queue: Promise<void> = Promise.resolve()
   const signedInListeners: ((program: string, account: string) => void)[] = []
   const clearedListeners: ((program: string, account: string) => void)[] = []
+  const removedListeners: ((program: string, account: string) => void)[] = []
   const runs = new Map<string, SignInRun>()
   const pendingKeys = new Map<string, string>()
   const offers = new Map<string, Promise<SignInStarted>>()
@@ -313,6 +317,7 @@ export const openAgentAccounts = async (options: {
       exhaustion = exhaustion.filter((entry) => !(entry.program === kind.program && entry.account === name))
       await commit()
       await rm(homeOf(kind, name), { recursive: true, force: true })
+      for (const listener of removedListeners) listener(kind.program, name)
     })
   }
 
@@ -425,7 +430,7 @@ export const openAgentAccounts = async (options: {
       status: { state: "pending" },
       settled,
       answer: async (code) => {
-        if (answered !== "") speakably(SIGN_IN_ALREADY_ANSWERED)
+        if (answered !== "") throw new SignInAlreadyAnswered()
         answered = code
         child.stdin.write(`${code}\n`)
         await child.stdin.end()
@@ -440,6 +445,7 @@ export const openAgentAccounts = async (options: {
     void settled.then((status) => {
       run.status = status
       if (pendingKeys.get(accountKeyOf(kind, name)) === run.key) pendingKeys.delete(accountKeyOf(kind, name))
+      offers.delete(run.key)
       return work.close()
     }).catch(reportFailure(`[tend] the ${kind.label} sign-in for "${name}" did not close cleanly:`, report))
     return { run, offered: offer.promise }
@@ -507,6 +513,10 @@ export const openAgentAccounts = async (options: {
     completeSignIn,
     signInStatus,
     signInSettled,
+    onRemoved: (listener) => {
+      removedListeners.push(listener)
+      return () => { removedListeners.splice(removedListeners.indexOf(listener), 1) }
+    },
     onSignedOutCleared: (listener) => {
       clearedListeners.push(listener)
       return () => { clearedListeners.splice(clearedListeners.indexOf(listener), 1) }

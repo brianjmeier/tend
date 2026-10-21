@@ -10482,6 +10482,11 @@ describe("a usage limit", () => {
 
   describe("the sign-in question end to end", () => {
     const SIGNED_OUT: UsageLimit = { window: SIGNED_OUT_WINDOW, exhausted: true, detail: "Claude Code is signed out" }
+    const signInRuntimes: DaemonRuntime[] = []
+    afterEach(async () => {
+      for (const accountsRuntime of signInRuntimes.splice(0)) await accountsRuntime.dispose()
+    })
+
     const signInWorld = async (program: (signedIn: () => boolean) => AgentProgram) => {
       const clock = manualTimers({ startsAt: 0 })
       const directory = fixtureDirectory("tend-sign-in-ask-")
@@ -10494,6 +10499,7 @@ describe("a usage limit", () => {
       writeFileSync(script, `#!/bin/sh\necho run >> "$RUNS_FILE"\nprintf 'https://claude.ai/oauth/authorize?code=true&state=abc\\n\\nPaste code here if prompted > '\nIFS= read -r code\nif [ "$code" = "good-code" ]; then echo '{}' > "$SIGNED_IN_FILE"; else echo "invalid code" >&2; exit 1; fi\n`)
       await chmod(script, 0o755)
       const accountsRuntime = createDaemonRuntime()
+      signInRuntimes.push(accountsRuntime)
       const accounts = await openAgentAccounts({
         spawn: (argv, options) => Bun.spawn(argv, options),
         randomId: testIds(0),
@@ -10551,15 +10557,19 @@ describe("a usage limit", () => {
       await host.rest(id, "person")
     }, 20_000)
 
-    test("a sign-in Settings already started is the one the question uses: same address, one run, and a code pasted in Settings closes the question", async () => {
+    test("a sign-in Settings started is the one the question reuses; a later Settings press replaces it, and the question's next open shows the new address", async () => {
       const { host, writer, sessions, accounts, runs, asksOf, unbound } = await signInWorld(() => plainAgent("claude-code"))
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Plain", program: plainAgent("claude-code") }, "first attempt")
-      const started = (await accounts.pendingSignIn("claude-code", "own")) ?? await accounts.beginSignIn("claude-code", "own")
+      const started = await accounts.beginSignIn("claude-code", "own")
       await sessions.signedOut({ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: true } })
       const ask = asksOf(id)[0]!
       expect(await sessions.userVerbs().askOpen(id, ask.id)).toEqual({ url: started.url })
       expect(runs()).toBe(1)
-      expect(await accounts.completeSignIn(started.key, "good-code")).toEqual({ state: "signed-in" })
+      const pressed = await accounts.beginSignIn("claude-code", "own")
+      await expect(sessions.userVerbs().answerAsk(id, { ask: ask.id, values: ["good-code"], source: { kind: "verb" } })).rejects.toThrow("That sign-in ended; open the sign-in page again.")
+      expect(await sessions.userVerbs().askOpen(id, ask.id)).toEqual({ url: pressed.url })
+      expect(runs()).toBe(2)
+      expect(await accounts.completeSignIn(pressed.key, "good-code")).toEqual({ state: "signed-in" })
       await until(() => asksOf(id)[0]!.answer ?? undefined, "the question closing")
       expect(asksOf(id)[0]!.answer!.values).toEqual(["Signed in"])
       for (const unbind of unbound) unbind()
@@ -10573,6 +10583,7 @@ describe("a usage limit", () => {
       await sessions.signedOut({ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: true } })
       const ask = asksOf(id)[0]!
       await sessions.userVerbs().answerAsk(id, { ask: ask.id, values: ["good-code"], source: { kind: "verb" } })
+      await until(() => asksOf(id)[0]!.answer ?? undefined, "the question closing")
       expect(runs()).toBe(1)
       expect(accounts.signInStatus(started.key)).toEqual({ state: "signed-in" })
       for (const unbind of unbound) unbind()
@@ -10591,6 +10602,14 @@ describe("a usage limit", () => {
       const lines = await sessionLinesOf(writer, id, "fake-b", 5)
       expect(lines.filter(line => line.who === "user").map(line => line.text)).toContain(CUE)
       expect(notices).toHaveLength(1)
+      await host.prompt(id, { delivery: "queue", recall: null, message: "a second prompt" }, PERSON)
+      const later = await until(() => {
+        const run = runOf(writer, id)
+        const file = fakeSessionFileOf(run.stateDir!, run.resume)
+        const text = existsSync(file) ? readFileSync(file, "utf8") : ""
+        return text.includes("a second prompt") ? text : undefined
+      }, "the second prompt reaching the moved-on worker")
+      expect(later).toContain("a second prompt")
       gate.resolve()
       await host.rest(id, "person")
     }, 20_000)

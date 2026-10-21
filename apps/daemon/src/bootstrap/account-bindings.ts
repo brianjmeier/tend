@@ -5,7 +5,7 @@ import type { SessionHost } from "../sessions/session-host"
 
 export const bindAccounts = (options: {
   readonly accounts: AgentAccounts
-  readonly sessions: Pick<SessionHost, "wireAccounts" | "accountSignedIn" | "reconcileSignIns">
+  readonly sessions: Pick<SessionHost, "wireAccounts" | "accountSignedIn" | "accountRemoved" | "reconcileSignIns">
   readonly conversations: Pick<ConversationHost, "accountSignedIn">
   readonly report: Report
 }): readonly (() => void)[] => {
@@ -19,5 +19,8 @@ export const bindAccounts = (options: {
     accounts.onSignedIn((program, account) => { conversations.accountSignedIn(program, account) }),
     accounts.onSignedIn(closeSignInQuestions),
     accounts.onSignedOutCleared(closeSignInQuestions),
+    accounts.onRemoved((program, account) => {
+      sessions.accountRemoved(program, account).catch((error: unknown) => report("[tend] the sign-in questions of a removed account could not be closed:", error))
+    }),
   ]
 }
