@@ -310,6 +310,7 @@ export const stuckMailOf = (pr: PullRequest, trouble: Trouble<LaneName>): string
     `What failed: ${trouble.why}`,
     trouble.retryable ? `It failed ${trouble.attempts} times since ${new Date(trouble.since).toISOString()}; the station keeps trying.` : `Retrying cannot fix it; the station stopped trying at this head.`,
     `Its transcript: ${transcript}${session === undefined ? "" : ` (session ${session})`}.`,
+    ...(pr.memory.refusal === null ? [] : [`Its last report was refused: it ${pr.memory.refusal.why}.`]),
   ].join("\n")
 }
 
@@ -564,7 +565,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         if (filed.lane === "review") return { kind: "drafted", session, stamp: draft.head, draft, kept: null, landing: { land: false, why: draft.why, verdict: draft.verdict, heldFor: draft.heldFor } }
         return { kind: "failed", session, stamp: pr.gh.head, why: `The worker's report ${refusal}.` }
       }
-      return { kind: "question", session, question: { text: `The worker's report ${refusal}. Ask for a report matching this assignment.`, options: [] }, draft: null }
+      return { kind: "question", session, question: { text: `The worker's report ${refusal}. Ask for a report matching this assignment.`, options: [], by: "station" }, draft: null }
     }
     const approval = pushApprovals.get(pr.gh.number)
     const approvalMatches = approval !== undefined && approval.sessionId === filed.session.id && filed.execution.kind === "assignment" && filed.execution.assignment.id === approval.assignmentId
@@ -572,15 +573,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       const held = pr.memory.landing
       const isHeldFixApproved = approval?.via === "held-fix" && approval.heldHead === held?.stamp && held.by === "fix" && held.land === false
       if (filed.lane !== "fix" || !approvalMatches || approval.baseRef !== pr.gh.baseRef || (approval.via === "held-fix" && !isHeldFixApproved))
-        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
+        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [], by: "station" }, draft: null }
       let current: Awaited<ReturnType<typeof io.github.head>>
       try { current = await io.github.head(pr.gh.number) }
       catch {
-        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
+        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.", options: [], by: "station" }, draft: null }
       }
       if (current.head !== report.head || current.baseRef !== approval.baseRef) {
         await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
-        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
+        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.", options: [], by: "station" }, draft: null }
       }
       await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
     } else if (pr.gh.isAdr && filed.lane === "fix" && approvalMatches) {

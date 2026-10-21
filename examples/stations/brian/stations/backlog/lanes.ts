@@ -150,7 +150,7 @@ const filedForReview = (subject: Subject, spec: Spec, session: Session, stamp: s
 
 const reviewed = async (subject: Subject, report: Extract<Report, { kind: "reviewed" }>, session: Session, stamp: string, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
   const review = reviewOf(subject.memory)
-  if (review === null || review.verdict !== "pending") return { kind: "question", session, question: { text: "A spec review was filed for a spec that Tend no longer holds.", options: [] }, draft: null }
+  if (review === null || review.verdict !== "pending") return { kind: "question", session, question: { text: "A spec review was filed for a spec that Tend no longer holds.", options: [], by: "station" }, draft: null }
   const decision = decisionOf(review, report)
   if (decision.kind === "changes") return { kind: "handled", session, stamp, by: "spec-review", kept: decision.kept }
   return landed(subject, decision.kept.spec, decision.body, session, stamp, io, `report:${subject.ticket.id}:${assignmentIdOf(filed.execution)}`, decision.kept)
@@ -159,7 +159,7 @@ const reviewed = async (subject: Subject, report: Extract<Report, { kind: "revie
 export const settle = async (subject: Subject, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
   const session = { ...filed.session, running: false }
   const refusal = reportRefusalOf(filed.lane, report)
-  if (refusal !== null) return { kind: "question", session, question: { text: `The worker's report ${refusal}.`, options: [] }, draft: null }
+  if (refusal !== null) return { kind: "question", session, question: { text: `The worker's report ${refusal}.`, options: [], by: "station" }, draft: null }
   const stamp = stampOf(subject)
   switch (report.kind) {
     case "done":    return { kind: "handled", session, stamp, by: "start", refs: prRefsOf(report), landing: { land: true, why: report.why, heldFor: [] } }

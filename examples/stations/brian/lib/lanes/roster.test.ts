@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { emptyMemory, isStalled, type Session } from "./memory"
+import { emptyMemory, isStalled, type Question, type Session } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 
 const MINUTE = 60_000
@@ -56,7 +56,7 @@ test("input admitted before the program starts still establishes the new deadlin
   expect(isStalled(running.sessions.fix!, 24 * HOUR + 2 * MINUTE)).toBe(false)
 })
 
-const QUESTION = { text: "Do you want me to fix them?", options: [] }
+const QUESTION: Question = { text: "Do you want me to fix them?", options: [], by: "agent" }
 
 test("an answer typed into the asking worker's conversation retires its question", () => {
   const asked = { ...memory(session({ running: false, inputRevision: 4 })), question: QUESTION }

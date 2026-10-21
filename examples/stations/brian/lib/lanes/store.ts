@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, isStuck, isWaitingOut, unstarted, untroubled, without, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asDecision, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, isStuck, isWaitingOut, unstarted, untroubled, without, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -79,7 +79,9 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
   verify?: (subject: S, uncertain: Uncertain<L>, io: Io) => Promise<Verified>
   /** Called once when a subject's trouble is stuck — its worker gave up, retrying
    *  cannot help, or the ladder ran out — so the station hands it on instead of
-   *  leaving it for a person to find. A throw is tried again next pass. */
+   *  leaving it for a person to find. A throw is tried again next pass. A store
+   *  with it also turns a question the station made into such trouble
+   *  (`asDecision`); one without it leaves that question for a person. */
   onStuck?: (subject: S, trouble: Trouble<L>, io: Io) => Promise<void>
   keepsConversations?: boolean
 }
@@ -327,7 +329,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (outcome.kind !== "failed" || failure === undefined || !hasLaneGivenUp(memoryOf(key), outcome.stamp, lane)) return
     if (failure.count > failedBefore) {
       await clearTrouble(key, "worker", lane)
-      await noteTrouble(key, { kind: "worker", lane, why: `its worker failed ${failure.count} times: ${failure.why}`, retryable: false })
+      await noteTrouble(key, { kind: "worker", lane, why: `its worker failed ${failure.count === 1 ? "once" : `${failure.count} times`}: ${failure.why}`, retryable: false })
     }
     const subject = subjectOf(key)
     if (!wasGivenUp && subject !== undefined && spec.onGiveUp !== undefined) await spec.onGiveUp(subject, lane, outcome, io)
@@ -485,7 +487,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         throw error
       }
       if (settled.kind !== "noted") stoppedNow.get(key)?.delete(lane)
-      await remembered(key, asReported(settled), lane, (memory) => {
+      const decided = spec.onStuck === undefined ? settled : asDecision(settled, source.stampOf(standing))
+      await remembered(key, asReported(decided), lane, (memory) => {
         const next = heard(memory)
         if (envelopeId === null) return next
         const claim = next.uncertainEffects[envelopeId]

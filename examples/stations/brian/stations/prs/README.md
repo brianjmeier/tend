@@ -463,9 +463,14 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   refused (`ReportRefused`) in its own sentence. A report in a shape the
   action cannot read — `needsBrian` for `land`, no `why` — is refused to
   the worker *and* written onto the PR's memory (`refusal`, `reportOnto`),
-  so the row says `report refused · needs \`land\`` under Needs you: the
-  worker's next move (it writes its word in chat and quits; the quit is
-  woken once) must not hide the cause. A `ready`, or a `reviewed` with
+  so the row says `report refused · needs \`land\` · asked again` under
+  Working: the worker's next move (it writes its word in chat and quits; the
+  quit is woken once, and that brief asks for the report again) must not
+  hide the cause, and a worker that keeps failing reaches the PRs lead as
+  station trouble. A refusal the station meets while settling, and an ADR
+  push it cannot match against GitHub, are the station's own questions
+  (`by: "station"`): they fold into a failure retrying cannot fix and go to
+  the PRs lead, never under Needs you. A `ready`, or a `reviewed` with
   `land: false`, without `heldFor` is refused the same way; a question whose
   line is the background instead of the decision, or one the person answers in
   words whose `held-ask` section was never drawn, or an option past its own
@@ -570,7 +575,7 @@ posts by itself, the landing rules are unchanged.
 |---|---|---|---|
 | mine, Backlog refused the flake ticket for the queue ejection it is still out at | Needs you | Retry | `flake ticket refused · Backlog files in THE, not OPS.` |
 | mine, Backlog refused a ticket for a follow-up an approval asked for | Needs you | Retry | `follow-up ticket refused · Backlog is not loaded here.` |
-| the worker's report could not be read | Needs you | — (the desk offers Fix / Review / Stop) | `report refused · needs \`land\`` — outranks the quit, the wakes and the give-up that follow; a report that reads or Brian's press takes it off, a moved head does not |
+| the worker's report could not be read | Working | — (the desk offers Fix / Review / Stop) | `report refused · needs \`land\` · asked again` — outranks the quit, the wakes and the give-up that follow, each wake asking for the report again; a report that reads or Brian's press takes it off, a moved head does not |
 | the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
 | a worker is on it | Working | Stop | `fixing` / `reviewing` / `self-review` |
 | mine, a worker reading why the merge queue ejected it | Working | Stop | `asking whether the queue's failure is flaky` |

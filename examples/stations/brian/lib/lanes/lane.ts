@@ -1,5 +1,5 @@
 
-import { asReadBy, hasGivenUp, unheardBy, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, isStopping, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
+import { asReadBy, hasGivenUp, unheardBy, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, isStopping, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Refusal, type Remembered, type Session, type Stamp } from "./memory"
 import { doesPass, rule, wait, type Rule, type Skip } from "../rules-engine/rules"
 import type { Execution } from "./bridge"
 import type { Assignment } from "../rules-engine"
@@ -106,12 +106,16 @@ const compactIfCold = async <R>(io: LaneIo<R>, session: Session, afterIdleMs: nu
   try { await io.workers.compact(session) } catch { return }
 }
 
+/** A refused report is asked for again in the next brief its lane sends. */
+export const reaskOf = (refusal: Refusal): string => `Your last report was refused: it ${refusal.why}. File it again in the shape the brief asks for.`
+
 export const startWorker = async <S extends Remembered<D, L, C>, D = DraftOf<S>, L extends string = LaneOf<S>, C extends string = CriterionOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, { brief, instruction, stamp, branch, handoff = fresh(), refs = [], launch = {}, compactAfterIdleMs }: Start<S, NoInfer<L>>): Promise<Outcome<D, L, C>> => {
   const wake = sessionToWake(subject, lane, handoff)
-  const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch, refs, ...launch })
+  const asked = subject.memory.refusal === null ? brief : `${brief}\n\n${reaskOf(subject.memory.refusal)}`
+  const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: asked, branch, refs, ...launch })
   if (!isNew) {
     await compactIfCold(io, session, compactAfterIdleMs)
-    await io.workers.send(session, brief, ["brief"], `brief-${session.id}-${session.startedAt}`)
+    await io.workers.send(session, asked, ["brief"], `brief-${session.id}-${session.startedAt}`)
   }
   const relayed = unheardBy(subject.memory, session.id, personsWords(instruction))
   if (relayed !== null) await io.workers.relay(session, relayed)

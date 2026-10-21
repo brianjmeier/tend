@@ -162,7 +162,7 @@ const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
 
 const asksYou: Holds        = (pr) => pr.memory.question !== null
 const wasRefused: Holds     = (pr) => pr.memory.refusal !== null
-const refusedHeadline = (pr: PullRequest) => `report refused · ${refusalOf(pr.memory).why}`
+const refusedHeadline = (pr: PullRequest) => `report refused · ${refusalOf(pr.memory).why} · asked again`
 const refusedFilingOf = (pr: PullRequest): Refused | null => refusedFilingsOf(pr.filings, pr.gh.dequeued)[0] ?? null
 const isTicketRefused: Holds = (pr, me) => isAuthor(pr, me) && refusedFilingOf(pr) !== null
 const ticketRefusedHeadline = (pr: PullRequest) => {
@@ -305,7 +305,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Muted", [on("isMuted", "not muted", (pr) => isMuted(pr))], "muted", "unmute", "resting", says(() => "muted", "none", null)),
   row("Pending", [on("isPending", "nothing pending", (pr) => Boolean(pr.memory.pending))], "working", "stop", "working", says(pendingHeadline, "warn", null)),
   row("Ticket refused", [on("isTicketRefused", "no refused ticket", isTicketRefused)], "needsYou", "refile", "needs", says(ticketRefusedHeadline, "bad", null)),
-  row("Report refused",[on("wasRefused", "no refused report", wasRefused)], "needsYou", null, "needs", says(refusedHeadline, "bad", null)),
+  row("Report refused",[on("wasRefused", "no refused report", wasRefused)], "working", null, "working", says(refusedHeadline, "bad", null)),
   row("Asks you", [on("asksYou", "no question open", asksYou)], "needsYou", "answer", "needs", says((pr) => `asks you · ${pr.memory.question?.text}`, "warn", null)),
   row("Stopping", [on("isStopping", "not stopping", (pr) => isStopping(pr.memory))], "working", null, "working", says(() => "stopping", "none", null)),
   row("Pushing", [on("isFixReleased", "no fix released to push", isFixReleased)], "working", null, "working", says(() => "Pushing · the fixer was told", "ok", null)),

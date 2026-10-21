@@ -385,7 +385,7 @@ describe("optimistic PR work", () => {
 		});
 
 		test("an answer in his own words takes the question off at once", () => {
-			const question = { text: "Keep both columns?", options: [] };
+			const question = { text: "Keep both columns?", options: [], by: "agent" as const };
 			const asking = row({ isMine: true, press: "answer", question, decision: { ...call, eyebrow: "Your call · the worker asks", question: question.text, reasons: [], choices: [], section: "held-ask" } });
 			const { intents, press } = pressing([asking]);
 			void press("answer", { pr: 42, text: "keep both" }, () => new Promise(() => {}));

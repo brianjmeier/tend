@@ -7,7 +7,7 @@ import { rule } from "../rules-engine/rules"
 import { makeLaneStore, SettlementNotApplied, type Effect, type Verified } from "./store"
 
 type Name = "fix" | "cleanup"
-type Report = { kind: "done" | "ready" | "drafted" | "unclear" | "question" | "failed"; assignmentId?: string; phase?: "initial" | "continuation" | "either"; scope?: string }
+type Report = { kind: "done" | "ready" | "drafted" | "unclear" | "question" | "stationAsks" | "failed"; assignmentId?: string; phase?: "initial" | "continuation" | "either"; scope?: string }
 type Subject = { id: string; scope: string; ids: string[]; memory: Memory<null, Name>; readAt?: number }
 type Facts = { id: string; scope: string; ids: string[] }
 const session = (id: string): Session => ({ id, running: true, heldBy: null, checkout: `/work/${id}`, startedAt: 1, lastActiveAt: 1 })
@@ -142,7 +142,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       const refusedHere = refusalsBySubject.get(subject.id)
       if (refusedHere !== undefined) throw refusedHere
       settlements += 1
-      if (report.kind === "question") return { kind: "question", session: filed.session, question: { text: "Need a choice", options: [] }, draft: null }
+      if (report.kind === "question") return { kind: "question", session: filed.session, question: { text: "Need a choice", options: [], by: "agent" }, draft: null }
+      if (report.kind === "stationAsks") return { kind: "question", session: filed.session, question: { text: "Tend could not verify the push.", options: [], by: "station" }, draft: null }
       if (report.kind === "failed") return { kind: "failed", session: filed.session, stamp: subject.scope }
       if (report.kind === "ready") return { kind: "handled", session: filed.session, stamp: "head-a", by: filed.lane, landing: { land: false, why: "held for Push", heldFor: [] } }
       if (report.kind === "drafted") return { kind: "drafted", session: filed.session, stamp: subject.scope, draft: null, kept: null }
@@ -339,6 +340,16 @@ describe("one subject's failure stays with that subject", () => {
     await store.refresh()
     await store.tick()
     expect(store.memoryOf("one").trouble).toBeNull()
+  })
+
+  test("a question the station made while settling is no decision: the lane gives up at this stamp and the trouble is handed on", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "stationAsks", assignmentId: assignment.id }, "station-asks")
+    await store.tick()
+    expect(store.memoryOf("one").question).toBeNull()
+    expect(store.memoryOf("one").trouble).toMatchObject({ kind: "worker", lane: "fix", retryable: false, routed: true, why: "its worker failed once: Tend could not verify the push." })
+    expect(setup.handedOn()).toHaveLength(1)
   })
 
   test("a hand-off that throws is warned about and tried again next pass", async () => {

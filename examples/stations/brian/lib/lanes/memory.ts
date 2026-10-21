@@ -27,7 +27,9 @@ export type Refusal = { why: string }
 export const NO_REFUSAL: Refusal = { why: "" }
 
 export type QuestionOption = { label: string; consequence: string; press: string | null; guidance: string | null }
-export type Question = { text: string; options: QuestionOption[] }
+/** `by`: the worker's own question is a decision for a person; the station's
+ *  is a failure it describes, which `asDecision` turns into one. */
+export type Question = { text: string; options: QuestionOption[]; by: "agent" | "station" }
 
 export type Released<L extends string = string> = { by: L; stamp: Stamp }
 export type ExecutionBinding = { sessionId: string; assignmentId: string; phase: "running" | "ready" | "drafted" | "completed" }
@@ -208,6 +210,14 @@ export const hasMovedNothing = (session: Session, progress: string): boolean => 
 export const endedTurn = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, session: Session): Memory<D, L, C> =>
   ({ ...memory, mode: "off", pending: null, actionError: null, sessions: withSession(memory.sessions, lane, { ...session, running: false }), released: releaseAfter(memory.released, lane) })
 
+/** A question the station made from its own failure is no decision: it is a
+ *  failure retrying cannot fix, which goes to whoever the station hands stuck
+ *  trouble to rather than to a person's Needs you. */
+export const asDecision = <D, L extends string, C extends string>(outcome: Outcome<D, L, C>, stamp: Stamp): Outcome<D, L, C> =>
+  outcome.kind === "question" && outcome.question.by === "station"
+    ? { kind: "failed", session: { ...outcome.session, running: false }, stamp, why: outcome.question.text, error: { category: "station", message: outcome.question.text, retryable: false } }
+    : outcome
+
 export const asReported = <D, L extends string, C extends string>(outcome: Outcome<D, L, C>): Outcome<D, L, C> => {
   if (outcome.kind === "acted" || outcome.kind === "retired" || outcome.kind === "noted" || outcome.session === null) return outcome
   return { ...outcome, session: { ...outcome.session, reported: true } }
@@ -316,7 +326,7 @@ const known = <D, L extends string, C extends string>(raw: Record<string, unknow
   if ((typeof raw.reserved !== "object" || raw.reserved === null || Array.isArray(raw.reserved) || !Object.values(raw.reserved).every((id) => typeof id === "string" && id.length > 0))) throw new Error("Invalid lane assignment reservations")
   if (typeof raw.uncertainEffects !== "object" || raw.uncertainEffects === null || Array.isArray(raw.uncertainEffects)) throw new Error("Invalid uncertain effect history")
   if (!Object.entries(memory.uncertainEffects).every(([id, value]) => id.length > 0 && uncertainIn(value))) throw new Error("Invalid uncertain effect history")
-  return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), trouble: troubleIn<L>(memory.trouble) }
+  return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), trouble: troubleIn<L>(memory.trouble), question: questionIn(memory.question) }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -339,6 +349,15 @@ const troubleIn = <L extends string>(value: unknown): Trouble<L> | null => {
   if (value === null || value === undefined) return null
   if (isRecord(value) && TROUBLE_KINDS.includes(value.kind as TroubleKind) && (value.lane === null || typeof value.lane === "string") && typeof value.at === "string" && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string" && typeof value.wait === "number" && typeof value.routed === "boolean") return value as Trouble<L>
   throw new Error("Invalid lane trouble")
+}
+
+/** A question written before it named who asked was the worker's own. */
+const questionIn = (value: unknown): Question | null => {
+  if (value === null) return null
+  if (!isRecord(value) || typeof value.text !== "string" || !Array.isArray(value.options)) throw new Error("Invalid lane question")
+  if (value.by === undefined) return { ...(value as Omit<Question, "by">), by: "agent" }
+  if (value.by === "agent" || value.by === "station") return value as Question
+  throw new Error("Invalid lane question")
 }
 
 const heardIn = (value: unknown): HeardWords | null => {

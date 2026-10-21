@@ -346,19 +346,19 @@ describe("a report the station could not read", () => {
 	const refusedOn = (over: Partial<WorldPull>) => seenPr(world({ number: 3475, ci: "failing", ...over, remembered: { refusal: "needs `land`", ...over.remembered } }), 3475);
 
 	test("is Needs you with no press — the desk is where Brian acts — the row saying what the report lacked, in red, on his PR and on theirs alike", () => {
-		expect(refusedOn({ author: ME })).toMatchObject({ plate: "needsYou", press: null, headline: "report refused · needs `land`", tone: "bad", headlineGate: null });
-		expect(refusedOn({ requestedReviewers: [ME] })).toMatchObject({ plate: "needsYou", press: null, headline: "report refused · needs `land`", tone: "bad" });
+		expect(refusedOn({ author: ME })).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `land` · asked again", tone: "bad", headlineGate: null });
+		expect(refusedOn({ requestedReviewers: [ME] })).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `land` · asked again", tone: "bad" });
 	});
 
 	test("outranks what the worker does next — its quit, the wakes, the give-up — so the cause stays on the row; a mute and Brian's own press outrank it", () => {
-		expect(refusedOn({ author: ME, remembered: { fix: { state: "running" } } })).toMatchObject({ plate: "needsYou", headline: "report refused · needs `land`" });
-		expect(refusedOn({ author: ME, remembered: { hasGivenUpAtHead: true } })).toMatchObject({ plate: "needsYou", headline: "report refused · needs `land`" });
-		expect(refusedOn({ requestedReviewers: [ME], remembered: { fix: { state: "question", question: "which policy?" } } })).toMatchObject({ headline: "report refused · needs `land`" });
+		expect(refusedOn({ author: ME, remembered: { fix: { state: "running" } } })).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again" });
+		expect(refusedOn({ author: ME, remembered: { hasGivenUpAtHead: true } })).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again" });
+		expect(refusedOn({ requestedReviewers: [ME], remembered: { fix: { state: "question", question: "which policy?" } } })).toMatchObject({ headline: "report refused · needs `land` · asked again" });
 		expect(refusedOn({ author: ME, remembered: { muted: "atHead" } })).toMatchObject({ plate: "muted", headline: "muted" });
 	});
 
-	test("counts where Needs you counts: the sidebar's dot and the page's plate read it as needing him", () => {
-		expect(page(world(mine(3475, { remembered: { refusal: "needs `why`" } }), asked3473)).needs).toEqual([3473, 3475]);
+	test("is not counted under Needs you: the station asks the worker again, and only the lead brings it to him", () => {
+		expect(page(world(mine(3475, { remembered: { refusal: "needs `why`" } }), asked3473)).needs).toEqual([3473]);
 	});
 });
 

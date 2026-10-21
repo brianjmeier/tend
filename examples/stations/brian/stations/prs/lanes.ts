@@ -448,7 +448,7 @@ export const settle = async (pr: PullRequest, report: Report, filed: FiledRun, i
   switch (report.kind) {
     case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix", sourceVersion: pr.gh.baseHead, acted: true, landing: { land: true, why: report.why, heldFor: [] }, keepDraft }
     case "ready":    return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: pr.gh.baseHead, landing: { land: false, why: report.why, heldFor: report.heldFor }, keepDraft }
-    case "question": return { kind: "question", session, question: { text: report.question, options: report.options }, draft: preparedReviewOf(report.prepared, report.question) }
+    case "question": return { kind: "question", session, question: { text: report.question, options: report.options, by: "agent" }, draft: preparedReviewOf(report.prepared, report.question) }
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, ...(filed.lane === "fix" ? { sourceVersion: pr.gh.baseHead } : {}), keepDraft: filed.lane === "fix" && keepDraft }
     case "failed":   return { kind: "noted", session: filed.session, why: report.reason }
     case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io, reviewEffectOf(report), filed.execution.kind === "assignment" ? roundAtOf(filed.execution.assignment.ids) : 1)

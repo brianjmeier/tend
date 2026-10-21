@@ -15,8 +15,12 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   it (`waits`) instead of failing (`stops`).
 - **memory.ts** — what only Tend knows about a subject: one session per lane,
   the stamp each lane handled it at, the `refs` handling left on it (a
-  builder's pull request, kept after the builder is gone), a worker's
-  question, the words for the next brief with who said them (`instruction:
+  builder's pull request, kept after the builder is gone), a question and
+  who asked it (`by: agent · station`: a worker's own is a decision for a
+  person; one the station made from its own failure is, in a store with
+  `onStuck`, folded by `asDecision` into a failure retrying cannot fix, so it
+  reaches the station's hand-off instead of Needs you; one written before it
+  named who asked reads as the worker's), the words for the next brief with who said them (`instruction:
   Said` — the person, an agent named by its callsign, or the station phrasing
   work such as a builder's questions sending the subject back; words written
   before they named a speaker, or an agent's before it carried a callsign,
@@ -34,7 +38,9 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   held, and it ends only when that lane's worker reports, asks or fails), and a
   report the station could not read (`refusal`: `{why}`, written by
   `refused`, taken off by `heard` — the next report read — or a press or
-  stop, never by the quit, the wake or the moved stamp that follow it). The rail is
+  stop, never by the quit, the wake or the moved stamp that follow it; while
+  it stands, every brief its lane sends asks for the report again,
+  `reaskOf`). The rail is
   `Mode = off · on`. `remember(memory, outcome, lane)` folds an `Outcome` in
   under the lane whose worker it is — a `handled` or `drafted` outcome may
   carry a `landing`, a `handled` may keep the draft that stands (`keepDraft`:

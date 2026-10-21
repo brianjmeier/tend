@@ -1077,19 +1077,19 @@ describe("a fix worker's report", () => {
 });
 
 describe("a report the station could not read", () => {
-	test("is said on the row at once under Needs you and stays through what follows — the turns that end, the wakes — until the worker files a report that reads; a quiet turn end with nothing moved is a strike", async () => {
+	test("is said on the row at once under Working and stays through what follows — the turns that end, the wakes, each asking for the report again — until the worker files a report that reads; a quiet turn end with nothing moved is a strike", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await tend.tick();
 		await tend.reports.refused("sess-1", "needs `why`");
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: null, headline: "report refused · needs `why`", tone: "bad" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `why` · asked again", tone: "bad" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(spoken(tend)).toHaveLength(1);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "report refused · needs `why`" });
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Your last report was refused: it needs `why`. File it again") }]);
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "report refused · needs `why` · asked again" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: null, headline: "report refused · needs `why`" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `why` · asked again" });
 		expect((await tend.remembered(3260)).failedAt).toBe(headOf(3260));
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" });
 		tend.worker("sess-1", "resting");
@@ -1105,7 +1105,7 @@ describe("a report the station could not read", () => {
 		await tend.reports.refused("sess-2", "needs `land`");
 		tend.github(3260, { head: PUSHED });
 		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "report refused · needs `land`" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again" });
 		await tend.press.fix(3260, "file the report again with `land` and `why`");
 		expect(row(tend, 3260).headline).not.toContain("report refused");
 		await tend.press.stop(3261);
@@ -1126,15 +1126,16 @@ describe("Fixing on", () => {
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
 	});
 
-	test("an ADR worker's unapproved pushed report is held for manual review, including on a promoted draft", async () => {
+	test("an ADR worker's unapproved pushed report is station trouble handed to the PRs lead, never a question under Needs you, including on a promoted draft", async () => {
 		const ordinary = await standing({ switches: { fixing: "on" }, prs: [red(1, { isAdr: true })] });
 		await ordinary.tick();
 		await ordinary.reports.fix("sess-1", { pr: 1, verdict: "fixed", pushed: PUSHED });
 		ordinary.github(1, { head: PUSHED });
 		ordinary.worker("sess-1", "resting");
 		await ordinary.tick();
-		expect(row(ordinary, 1)).toMatchObject({ plate: "needsYou", press: "Answer" });
+		expect(row(ordinary, 1)).toMatchObject({ plate: "working", press: "Fix" });
 		expect(row(ordinary, 1).headline).toContain("push without your Push approval");
+		expect(ordinary.leadMails().map(({ body }) => body.split("\n")[1])).toEqual(["What failed: its worker failed once: Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing."]);
 
 		const stacked = await standing({ switches: { fixing: "on" }, prs: [
 			mine(2, { branch: "feature/base", base: "main" }),
@@ -1170,7 +1171,9 @@ describe("Fixing on", () => {
 		await approved.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
 		approved.worker("sess-1", "resting");
 		await approved.tick();
-		expect(row(approved, 2).headline).toContain("does not match GitHub's current head and base");
+		expect(approved.troubles()).toContain("does not match GitHub's current head and base");
+		expect(approved.leadMails()).toHaveLength(1);
+		expect(row(approved, 2)).toMatchObject({ plate: "needsYou", press: "Push" });
 	});
 
 	test("an agent cannot use Fix words to release an ADR hold; the person's Push still reaches its fixer", async () => {
