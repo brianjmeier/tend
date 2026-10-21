@@ -636,6 +636,11 @@ describe("defineStation", () => {
     )
   })
 
+  test("the station id tend is Tend's own and is refused in plain words", () => {
+    expect(() => defineStation({ ...minimalConfig(), id: "tend" })).toThrow('The station id "tend" is Tend\'s own; choose another id.')
+    expect(defineStation({ ...minimalConfig(), id: "tender" }).id).toBe("tender")
+  })
+
   test("a value that is not an object is refused in the call's own name", () => {
     expect(() => defineStation(undefined as never)).toThrow(
       "defineStation needs a configuration object.",

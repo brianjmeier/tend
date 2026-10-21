@@ -1,5 +1,5 @@
 
-import { isIconName, isStationId } from "../../protocol/src/wire-vocabulary"
+import { isIconName, isStationId, TEND_STATION_ID } from "../../protocol/src/wire-vocabulary"
 import { isRequiredNode, validateInputSchema } from "./action-schema"
 import type {
   CarriedTreeDeclaration,
@@ -337,6 +337,9 @@ export const admitStation = (config: unknown): void => {
     speakably(
       "A station id is required: letters, digits, hyphens or underscores — no dots, no spaces.",
     )
+  }
+  if (config.id === TEND_STATION_ID) {
+    speakably(`The station id "${TEND_STATION_ID}" is Tend's own; choose another id.`)
   }
   if (typeof config.title !== "string" || !isOneTrimmedLine(config.title, 80)) {
     speakably("A station title is required: one trimmed line, at most 80 characters.")

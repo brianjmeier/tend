@@ -77,6 +77,8 @@ export type IconName = (typeof ICON_NAMES)[number]
 
 export const STATION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 
+export const TEND_STATION_ID = "tend"
+
 export const isStationId = (value: unknown): value is string =>
   typeof value === "string" && STATION_ID.test(value)
 

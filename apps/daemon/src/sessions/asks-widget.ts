@@ -1,6 +1,7 @@
 import type { BoardRecord, BoardsRecord, BoardShape } from "../../../../packages/boards/src/board-geometry"
 import { boardDrawingBounds } from "../../../../packages/boards/src/board-fit"
 import { ASKS_WIDGET_ANSWERED_SHOWN, ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { Report } from "../runtime/report"
 import type { StateWriter } from "../state/state-writer"
@@ -15,7 +16,7 @@ const VALUE_CHARS = 300
 const WIDGET_HEIGHT = 400
 const WIDGET_GAP = 40
 const WIDGET_HAND = "tend"
-const TEND_HANDS: BoardCaller = { kind: "station", stationId: "tend" }
+const TEND_HANDS: BoardCaller = { kind: "station", stationId: TEND_STATION_ID }
 const OWN_WORDS = "Or answer in your own words"
 const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }
 
