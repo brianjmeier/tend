@@ -2,7 +2,8 @@
 import { PR_REF_KIND, type Project } from "./lib/projects"
 import { lanes } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
-import { isWaitingForMemory } from "./lib/lanes/memory"
+import { isStuck, isWaitingForMemory, type Trouble } from "./lib/lanes/memory"
+import { LEAD_NAME } from "./lead-ref"
 import { pick } from "./lib/rules-engine/rules"
 import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Facts, type Landed, type LaneName, type Memory, type Proposal, proposalOf, type Session, type Subject, type WornRef } from "./memory"
 import { PLATE_OF_STATUS } from "./page"
@@ -107,6 +108,13 @@ const waitsForMemory: Holds = (s) => isWaitingForMemory(s.memory)
 
 const cannotLeave = (f: Facts) => f.unarchived !== undefined
 
+const stationTroubleOf = (s: Subject): Trouble<LaneName> | undefined => s.memory.troubles.find((trouble) => trouble.kind !== "worker" && isStuck(trouble))
+const hasStationTrouble = (s: Subject): boolean => stationTroubleOf(s) !== undefined
+const troubleHeadline = (s: Subject): string => {
+  const trouble = stationTroubleOf(s)
+  return `station trouble · ${trouble?.why ?? ""} · ${trouble?.routed === true ? "with" : "telling"} the ${LEAD_NAME}`
+}
+
 export const SITUATIONS: Situation[] = [
   { holds: cannotLeave,                      press: "retry",  headline: (s) => `Couldn't archive its spec worker · ${s.unarchived}`, tone: "bad", state: "broken" },
   { holds: isMuted,                          press: "unmute", headline: () => "Not now",                          tone: "none", state: "resting" },
@@ -114,6 +122,8 @@ export const SITUATIONS: Situation[] = [
   { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question?.text}`, tone: "warn", state: "needs" },
   { holds: hasDraft,                         press: "post",   headline: waitingHeadline,                          tone: "warn", state: "needs" },
   { holds: isBuildHeld,                      press: "open",   headline: (s) => heldHeadline("Build ready", s),    tone: "warn", state: "needs" },
+  { holds: (f) => hasStationTrouble(f) && !f.isSpecced, press: "spec", headline: troubleHeadline,             tone: "warn", state: "working" },
+  { holds: hasStationTrouble,                press: "start",  headline: troubleHeadline,                          tone: "warn", state: "working" },
   { holds: waitsForMemory,                   press: "stop",   headline: () => "Waiting for memory",               tone: "none", state: "working" },
   { holds: isInLoop,                         press: "stop",   headline: (s) => loopOf(s)?.headline ?? "",         tone: "ok",   state: "working" },
   { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok",   state: "working" },

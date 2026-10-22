@@ -144,6 +144,11 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   session, which the next tick wakes while speccing is on; after it specs
   again, Start may delegate a second builder. Every landing
   and hold goes to the ledger (`lib/ledger.ts`, `ledger/backlog.jsonl`).
+  A report the station cannot take — one its lane may not file, or a spec
+  review for a spec Tend no longer holds — is no question for Brian: it
+  settles as a station failure (`error.category: "station"`, not
+  retryable), so the lane gives up at that text and the store's `onStuck`
+  hands the trouble to the Backlog lead.
 - **store.ts** — `handoff: fresh` (every lane its own session — the one seam
   to try continuity at); presses `spec · start · open · answer · post ·
   discard · stop · notNow · unmute · update · create · propose · adopt ·
@@ -174,6 +179,12 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   posted and the builder asked for are one tick. A press of Start stands
   `Pending start · the source has not caught up` only until the read it
   quickened.
+  `onStuck` mails the Backlog lead once per stuck trouble, tagged
+  `station-trouble` and queued: the ticket, its lane, what failed, whether
+  retrying can fix it, and the `inspectTicket` call that opens the worker's
+  transcript. Its request id names the ticket, the trouble's kind, lane and
+  start (`station-trouble-THE-1-report-spec-<since>`), so a retried hand-off
+  mails once; a hung pass mails `station-trouble-pass-<since>` once.
 - **actions.ts** — the agents' verbs as pure functions over `{store, io,
   caller}`, no Tend import: `read` (the ticket with comments, children,
   blockers, and what Tend remembers), `search`, `comment`, `create`, `split`,
@@ -350,7 +361,17 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   run's `tend` and `ctx` — its sessions and its signal — for everything it
   awaits or starts, never another run's; there is no shared latest one.
   Each pass reads the source only for tickets holding one uncertain claim, and
-  resolves it from the evidence found.
+  resolves it from the evidence found. The station's lead is here too.
+- **station-lead.ts** — the Backlog lead, the shared `lib/lead` configured:
+  one conversation named `Backlog lead`, wearing `{kind: "backlog-lead"}`
+  and the shared `leads` ref, spawned by `lead` (or `resetLead`) or by the
+  first station-trouble mail, in Backlog's shared checkout of the workspace
+  repository. It diagnoses and never presses: its grants are `read ·
+  explain · search · inspectTicket` and its watches (`state` of a ticket's
+  row, `listed`), so station mail can never act for Brian; it tells him the
+  press it would make. It is a station lead and stands apart from the
+  project leads in `project-lead.ts`. `lead-ref.ts` keeps its name and ref
+  apart, so the view can name it without importing `tend`.
 - **io.ts** — the store's Io from Tend's seams: a managed `linear` runner on
   the Mac (one source per activation's `tend`, a comment on an asked ticket
   answering the ask on every read), `createProfileWorkers(profile,
@@ -371,7 +392,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   they stand as a state (`No spec` · `Speccing` · `Spec ready · held: …` ·
   `Specced · …` · `Changed since spec` · `Back to spec` · `Build ready ·
   held: …` · `Built · #N · …` · `Building` · `In review` · `Blocked by` ·
-  `Failed 4 times` · `Not now`); `held:` is lowercase after the state word,
+  `Failed 4 times` · `Not now` · `station trouble · <what failed> · with
+  the Backlog lead`); station trouble (any stuck trouble but a worker's give-up)
+  stands after every decision of Brian's and keeps Spec or Start as the
+  press; `held:` is lowercase after the state word,
   and the reason after a landing rides the row until the ticket's text
   changes. `PLATE_OF_STATUS` files a status onto `now · next · later`.
   `drawnRowOf(subject, me, now, ledger)` is the row with the desk's facts off the
@@ -451,7 +475,7 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
   readout, Refresh; the keys — ↑↓ rove, ↵ / ⌘↵ open, 1 2 3 file, 0 mutes or
   unmutes, ⌘↑ ⌘↓ step — no bare letters; the carry, whose drop is
   `sorting.ts`'s; a project's name over a headed cell, whose rows leave the
-  Project column blank; and `Desk`, the filters ⌘K on `filters` (on the
+  Project column blank; the Backlog lead's slot above the plates; and `Desk`, the filters ⌘K on `filters` (on the
   project facet for `filters?project=<name>`), else the ticket's.
 - **line.tsx** — one 40px line per ticket (`grip · dot · priority glyph ·
   id↗ · title #PR · project · status · age · lead · ⋯` — the title the one

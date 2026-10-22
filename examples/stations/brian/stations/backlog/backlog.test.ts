@@ -12,7 +12,7 @@ import type { Plate } from "./view"
 import { DEFAULT_FILTER, TicketNotFound, type Patch, type Ticket } from "./sources/contract"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { specBodyOf, specCommentOf, stampOf } from "./rules"
-import { makeStore, NOT_FOUND_READS } from "./store"
+import { LANE_DRAFT, makeStore, NOT_FOUND_READS } from "./store"
 import { stacksOf } from "./stacks"
 import { buildsOf } from "./builds"
 import { owedSpecsOf } from "./owed-specs"
@@ -74,6 +74,8 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   let refuseStatusBeforeWrite = false
   const unarchived = new Map<string, string>()
   const ledger: LedgerRecord[] = []
+  const leadMails: { body: string; requestId: string }[] = []
+  let listing: (() => Promise<void>) | null = null
   const io: Io = {
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
     station: "backlog",
@@ -87,10 +89,17 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     conversations: () => new Map(),
     stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
     ledger: { append: async (record) => { ledger.push(record) } },
+    lead: { mail: async (body, requestId) => { if (!leadMails.some((held) => held.requestId === requestId)) leadMails.push({ body, requestId }) } },
     warn: () => {},
     tickets: {
       name: "Linear · THE",
-      list: async () => { reads += 1; return listed },
+      list: async () => {
+        reads += 1
+        const meanwhile = listing
+        listing = null
+        if (meanwhile !== null) await meanwhile()
+        return listed
+      },
       read: async (id) => { const found = listed.find((candidate) => candidate.id === id); if (found === undefined) throw new TicketNotFound(`${id} is not on Linear.`); return found },
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
       projectTickets: async () => [],
@@ -227,6 +236,8 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     loseNextStatusReceipt: () => { loseStatusReceipt = true },
     refuseNextStatusBeforeWrite: () => { refuseStatusBeforeWrite = true },
     tick: async (minutes = 2) => { now += minutes * MINUTE_MS; await store.tick() },
+    leadMails: () => [...leadMails],
+    onNextList: (meanwhile: () => Promise<void>) => { listing = meanwhile },
     troubles: (): string => [...store.read().memories.values()].flatMap((memory) => memory.troubles.map((trouble) => trouble.why)).join("\n"),
     persisted: () => file,
     cannotArchive: async (id: string, why: string | null) => {
@@ -1084,7 +1095,7 @@ describe("starting", () => {
     expect(commented(tend)).toHaveLength(1)
     expect(tend.store.read().engine.receipts).toEqual(before)
     expect(tend.row("THE-1").refs).toEqual([])
-    expect(tend.row("THE-1").question).toContain("cannot file spec from the start assignment")
+    expect(tend.row("THE-1")).toMatchObject({ question: null, headline: "station trouble · The worker's report cannot file spec from the start assignment. · with the Backlog lead" })
   })
 
   test("a builder's unclear sends the ticket back to Spec: no longer specced, the builder forgotten, and the spec worker woken with the questions while speccing is on", async () => {
@@ -1534,5 +1545,64 @@ describe("spec review", () => {
       await tend.tick()
     }
     expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, loop: { stage: "out-of-rounds", findings: ["finding 4"] } })
+  })
+})
+
+describe("station trouble goes to the Backlog lead", () => {
+  test("a report the station cannot take reaches the Backlog lead once, and asks Brian nothing", async () => {
+    const tend = await standing([{ id: "THE-1", title: "Emit Deadline events", status: "inProgress" }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", DONE())
+    await tend.tick()
+    await tend.tick()
+    await tend.tick()
+    expect(tend.leadMails().map(({ body }) => body.split("\n").slice(0, 2))).toEqual([[
+      "Station trouble on THE-1 (Emit Deadline events, spec lane): the station could not take its worker's report.",
+      "What failed: The worker's report cannot file done from the spec assignment.",
+    ]])
+    expect(tend.row("THE-1")).toMatchObject({ question: null, questions: [], press: "spec", headline: "station trouble · The worker's report cannot file done from the spec assignment. · with the Backlog lead", state: "working" })
+  })
+
+  test("a review filed for a spec Backlog no longer holds reaches the Backlog lead once, and asks Brian nothing", async () => {
+    const tend = await standing([{ id: "THE-1", title: "Emit Deadline events", estimate: 3 }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", { kind: "spec", body: "the spec", land: true, why: "one file" })
+    await tend.tick()
+    await tend.store.actions.discard("THE-1", LANE_DRAFT)
+    tend.report("sess-2", approved)
+    await tend.tick()
+    await tend.tick()
+    expect(tend.leadMails().map(({ body }) => body.split("\n").slice(0, 2))).toEqual([[
+      "Station trouble on THE-1 (Emit Deadline events, spec-review lane): the station could not take its worker's report.",
+      "What failed: A spec review was filed for a spec that Tend no longer holds.",
+    ]])
+    expect(tend.row("THE-1")).toMatchObject({ question: null, questions: [] })
+  })
+
+  test("a builder's report the station cannot take keeps Start on the row while the trouble stands with the Backlog lead", async () => {
+    const tend = await standing([{ id: "THE-1", title: "Emit Deadline events", status: "inProgress" }], { starting: "on" })
+    await specced(tend, "THE-1")
+    await tend.tick()
+    const builder = tend.workersLaunch(delegated(tend)[0]!.handle)
+    tend.report(builder, SPEC)
+    await tend.tick()
+    await tend.tick()
+    expect(tend.leadMails()).toHaveLength(1)
+    expect(tend.row("THE-1")).toMatchObject({ press: "start", headline: "station trouble · The worker's report cannot file spec from the start assignment. · with the Backlog lead", question: null })
+  })
+
+  test("a pass that hangs is let go past the deadline, and the Backlog lead hears of it once", async () => {
+    const tend = await standing([{ id: "THE-1" }])
+    tend.wait(5)
+    const reached = Promise.withResolvers<void>()
+    tend.onNextList(async () => {
+      reached.resolve()
+      await new Promise<void>(() => {})
+    })
+    void tend.store.tick()
+    await reached.promise
+    await tend.tick(11)
+    await tend.tick(11)
+    expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on the Backlog station: a pass of the station hung."])
   })
 })

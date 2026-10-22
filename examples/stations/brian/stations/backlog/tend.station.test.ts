@@ -151,8 +151,10 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     const own = kit.conversations.filter((lane) => carries(lane.refs, ref)).map((lane): SessionPeer => ({ id: lane.id, callsign: `called-${lane.id}`, displayName: lane.displayName, subtitle: null, refs: lane.refs ?? [], station: { id: "backlog", name: "Backlog" }, archived: !standing.has(lane.id), glance: { ...lane.glance } }))
     return { sessions: [...own, ...elsewhere.filter((peer) => carries(peer.refs, ref))] }
   }
+  const minted: { sessionId: string; operations: readonly string[] }[] = []
   const tend = {
     draw: async (draw: BacklogDraw) => { draws.push(draw) },
+    grants: { mint: async (grant: { sessionId: string; operations: readonly string[] }) => { minted.push(grant) } },
     manage: () => ({ retire: async () => {} }),
     requests: requests.handle("backlog"),
     sessions: {
@@ -219,7 +221,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: { keepAlive: false } })
   return {
     get station() { return station },
-    kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx, elsewhere, among, amongAsked, listAsked, deskAsked,
+    kit, requests, draws, mail, happened, minted, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx, elsewhere, among, amongAsked, listAsked, deskAsked,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearSet: (id: string, change: Partial<Ticket>) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...change } : candidate)) },
     linearDelete: (id: string) => { trashed.add(id) },
@@ -287,6 +289,21 @@ test("who may call what: Brian's presses are his; every verb an agent uses reach
   expect(Object.entries(actions).filter(([, action]) => (action.access === "all" || action.delegable === true) && action.title === undefined).map(([name]) => name)).toEqual([])
   expect(f.station.id).toBe("backlog")
   expect(f.station.machine.transport).toBe("ssh")
+})
+
+test("the Backlog lead opens once beside the page in Backlog's checkout, wears its refs among the leads, and is granted only Backlog's reads", async () => {
+  const f = await fixture()
+  await f.loop()
+  const opened = await f.invoke("lead", {}) as { sessionId: string }
+  expect(await f.invoke("lead", {})).toEqual(opened)
+  const lead = f.kit.props().find((session) => session.id === opened.sessionId)!
+  expect(lead).toMatchObject({ displayName: "Backlog lead", refs: [{ kind: "backlog-lead", id: "lead" }, { kind: "leads", id: "lead" }] })
+  expect(f.readied).toContain("monorepo")
+  expect(f.minted).toEqual([expect.objectContaining({ sessionId: opened.sessionId, operations: ["read", "explain", "search", "inspectTicket"].map((action) => `actions.backlog.${action}`) })])
+  const granted = f.station.sessionCapabilities!.forSession(lead, f.ctx({ kind: "user" })) as readonly { operations: readonly string[] }[]
+  expect(granted[0]!.operations).toEqual(expect.arrayContaining(["actions.backlog.read", "actions.backlog.inspectTicket", "actions.backlog.watch"]))
+  expect(granted.flatMap((grant) => grant.operations)).not.toContain("actions.backlog.start")
+  expect(await f.invoke("inspectTicket", { id: "THE-1" }, agentCaller(opened.sessionId))).toMatchObject({ row: { id: "THE-1" }, workers: [], worker: null })
 })
 
 test("an agent can collaborate with Backlog: file a ticket, start speccing it, and arm Starting for the green spec", async () => {

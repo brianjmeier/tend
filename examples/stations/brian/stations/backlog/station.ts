@@ -3,7 +3,7 @@ import { dirname, join } from "node:path"
 
 import { isRefOutOfReach, isRunningNeedsSteer, isSessionNotFound, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
-import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
+import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, inspectInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
 import { slackAdapter, ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
@@ -56,6 +56,9 @@ import { noteHearingsFile } from "./note-hearings"
 import { createNoteTaker, forgetAnsweredNotes, normalTicketKey, noteIdOf, TICKET_NOTE, type Hearing, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
+import { STATION_TROUBLE_TAG } from "./lead-ref"
+import { readSession } from "./lib/lead"
+import { backlogLead, TICKET_FACTS, ticketFactsOf, UNLISTED_TICKET } from "./station-lead"
 
 const BACKLOG_EFFECTS: Readonly<Record<string, ActionEffect>> = {
   post: "outside",
@@ -102,6 +105,9 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   [PROJECT_CLOSED_ACTION]: "Read a project's closed tickets",
   [PROJECT_LEAD_ACTION]: "Ask a project's lead",
   answer: "Answer an ask",
+  lead: "Open the Backlog lead",
+  resetLead: "Start the Backlog lead afresh",
+  inspectTicket: "Inspect one ticket",
 }
 
 export type { Row } from "./view"
@@ -164,7 +170,29 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const sourceOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now, log: logLine }) : seams.tickets(tend))
   const ticketsOf = (tend: BacklogTend): TicketSource => forgettingDeskTickets(sourceOf(tend), deskTicketsHeld)
 
-  const store: Store = makeStore(backlogIo({ settings, newId: profile.execution.newId, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
+  const ticketFacts = async (ids: readonly string[]) => {
+    const rows = new Map((await storeOf()).rows().map((row) => [row.id, row]))
+    return new Map(ids.map((id) => {
+      const row = rows.get(id)
+      return [id, row === undefined ? UNLISTED_TICKET : ticketFactsOf(row)] as const
+    }))
+  }
+  const heldTickets = async (ids: readonly string[]) => {
+    const listed = new Set((await storeOf()).listed().map((subject) => subject.ticket.id))
+    return ids.filter((id) => listed.has(id))
+  }
+  const lead = backlogLead(stationId, { root: dirname(settings.statePath), facts: { subject: "ticket", facts: TICKET_FACTS, held: heldTickets, read: ticketFacts }, now: stamp, newId: profile.execution.newId })
+  const leadClone = async (): Promise<string> => {
+    const checkout = await checkouts.ready(settings.workspaceRepo)
+    if (checkout === null) throw new Error(`The Backlog lead has no checkout of ${settings.workspaceRepo} to work in.`)
+    return checkout
+  }
+  const leadMail = async ({ tend, ctx }: Activation, body: string, requestId: string): Promise<void> => {
+    const { sessionId } = await lead.open(tend, ctx.sessions, leadClone)
+    await tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", requestId, tags: [STATION_TROUBLE_TAG] })
+  }
+
+  const store: Store = makeStore(backlogIo({ settings, newId: profile.execution.newId, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports, leadMail }))
   let loaded = false
   const standingOf = async (): Promise<{ kind: "readable" } | { kind: "unreadable"; why: string }> => {
     if (loaded) return { kind: "readable" }
@@ -564,6 +592,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await quietly(stampTickets(tend.sessions, ctx.sessions, index, stationId, BY_TICKET_REF).then(traceStamps))
           await quietly(tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), index.projects, ctx.sessions))
           await quietly(talkBackOfLeads(tend as BacklogTend, ctx.sessions))
+          await quietly(lead.tick(tend, ctx.sessions))
+          await lead.passWatches(tend, ctx.sessions)
+          await quietly(lead.passTalkBack(tend as BacklogTend, ctx.sessions))
           const pass: RequestPass = { tend, ctx }
           const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
           await settleResolves(standing, pass, carried)
@@ -579,6 +610,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     },
     sessionCapabilities: {
       forSession: (session, ctx) => {
+        if (lead.isLead(session)) return lead.grants(session.id)
         if (isSpecConversation(session)) return conversationGrants(session.id, stationId)
         if (projectLedBy(session.refs ?? []) !== null) return projectLeadGrants(session.id, stationId)
         return delegation.capabilitiesFor(session, ctx)
@@ -711,6 +743,31 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         description: "Search the source over every state, for duplicates before a spec — a duplicate is usually Done.",
         input: searchInput, access: "all",
         run: verb<InferActionInput<typeof searchInput>>((world, _caller, input) => verbs.search(world, input.words)),
+      },
+      watch: { ...lead.watches.actions.watch, run: (tend, input: InferActionInput<typeof lead.watches.actions.watch.input>, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, () => lead.watches.actions.watch.run(tend, input, ctx)) },
+      unwatch: lead.watches.actions.unwatch,
+      lead: {
+        description: "Open the Backlog lead: one conversation beside the page that sees every ticket and its spec and build workers, and diagnoses what the station could not move by itself.",
+        input: {}, access: "user", delegable: true,
+        run: (tend, _input: Record<string, never>, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, () => lead.open(tend, ctx.sessions, leadClone)),
+      },
+      resetLead: {
+        description: "Start the Backlog lead afresh: its conversation starts over with nothing said yet, keeping its board, checkout and grants; with none standing, a new one opens.",
+        input: {}, access: "user", delegable: true,
+        run: (tend, _input: Record<string, never>, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, () => lead.reset(tend, ctx.sessions, leadClone)),
+      },
+      inspectTicket: {
+        description: "Inspect one ticket: its row, its workers, a worker's boards and a page of that worker's transcript.",
+        input: inspectInput, access: "user", delegable: true,
+        run: (tend, input: InferActionInput<typeof inspectInput>, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, async () => {
+          const standing = await storeOf()
+          const row = standing.rows().find((candidate) => candidate.id === input.id)
+          if (row === undefined) throw new Error(`${input.id} is not on the Backlog page.`)
+          const workers = Object.entries(row.sessions).map(([lane, session]) => ({ lane, sessionId: session.id, running: session.running }))
+          const worker = input.lane === undefined ? row.session?.id ?? null : workers.find((candidate) => candidate.lane === input.lane)?.sessionId ?? null
+          if (worker === null) return { row, workers, worker: null }
+          return { row, workers, worker, ...(await readSession(tend, worker, input)) }
+        }),
       },
       comment: {
         description: "Comment on a ticket. With `hold`, it waits for a person as a proposal.",

@@ -38,6 +38,7 @@ export type Io = LaneIo<Report> & {
   stacks: Stacks
   builds: Builds
   owedSpecs: OwedSpecs
+  lead: { mail: (body: string, requestId: string) => Promise<void> }
 }
 
 export type Lane = LaneOf<Subject, Kept, Io, SwitchName, LaneName>
@@ -148,9 +149,11 @@ const filedForReview = (subject: Subject, spec: Spec, session: Session, stamp: s
   return { kind: "handled", session, stamp, by: "spec-review", kept }
 }
 
+const stationFailed = (session: Session, stamp: string, why: string): Outcome => ({ kind: "failed", session: { ...session, running: false }, stamp, why, error: { category: "station", message: why, retryable: false } })
+
 const reviewed = async (subject: Subject, report: Extract<Report, { kind: "reviewed" }>, session: Session, stamp: string, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
   const review = reviewOf(subject.memory)
-  if (review === null || review.verdict !== "pending") return { kind: "question", session, question: { text: "A spec review was filed for a spec that Tend no longer holds.", options: [] }, draft: null }
+  if (review === null || review.verdict !== "pending") return stationFailed(session, stamp, "A spec review was filed for a spec that Tend no longer holds.")
   const decision = decisionOf(review, report)
   if (decision.kind === "changes") return { kind: "handled", session, stamp, by: "spec-review", kept: decision.kept }
   return landed(subject, decision.kept.spec, decision.body, session, stamp, io, `report:${subject.ticket.id}:${assignmentIdOf(filed.execution)}`, decision.kept)
@@ -159,8 +162,8 @@ const reviewed = async (subject: Subject, report: Extract<Report, { kind: "revie
 export const settle = async (subject: Subject, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
   const session = { ...filed.session, running: false }
   const refusal = reportRefusalOf(filed.lane, report)
-  if (refusal !== null) return { kind: "question", session, question: { text: `The worker's report ${refusal}.`, options: [] }, draft: null }
   const stamp = stampOf(subject)
+  if (refusal !== null) return stationFailed(session, stamp, `The worker's report ${refusal}.`)
   switch (report.kind) {
     case "done":    return { kind: "handled", session, stamp, by: "start", refs: prRefsOf(report), landing: { land: true, why: report.why, heldFor: [] } }
     case "ready":   return { kind: "handled", session, stamp, by: "start", landing: { land: false, why: report.why, heldFor: [] } }

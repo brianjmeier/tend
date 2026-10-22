@@ -1,5 +1,11 @@
+import { pageInput } from "./lib/lead"
 
 export const idInput = { id: { type: "string", description: "The ticket's id, as the source names it: THE-4335." } } as const
+export const inspectInput = {
+  ...idInput,
+  lane: { type: "string", enum: ["spec", "spec-review", "start", "cleanup"], optional: true, description: "The worker to read: spec, spec-review, start or cleanup. Omit for the ticket's current worker." },
+  ...pageInput,
+} as const
 export const proposalInput = { ...idInput, proposal: { type: "string", optional: true, description: "Which waiting proposal, by its id; the first waiting when absent." } } as const
 export const wordsInput ={ ...idInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const
 export const buildOnceSpeccedInput = { ...idInput, on: { type: "boolean", description: "true: build once specced; false: wait for Start." } } as const

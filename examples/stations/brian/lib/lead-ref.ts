@@ -4,6 +4,8 @@ export const PROJECT_LEAD_KIND = "project-lead";
 
 export const LEADS_KIND = "leads";
 
+export const STATION_TROUBLE_TAG = "station-trouble";
+
 export const RETIRED_STATION_LEADS_KIND = "station-leads";
 
 export const leadRefOf = (kind: string) => ({ kind, id: LEAD_ID });

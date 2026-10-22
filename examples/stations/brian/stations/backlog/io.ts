@@ -59,6 +59,7 @@ export type IoWorld = {
   builders: ReturnType<typeof buildersOf>
   delegation: WorkerDelegation
   reports: Mailbox<Report>
+  leadMail: (activation: Activation, body: string, requestId: string) => Promise<void>
 }
 
 /** The tickets whose spec worker is leaving but could not be archived, with
@@ -187,6 +188,7 @@ export const backlogIo = (world: IoWorld): Io => {
       ack: (id) => id.startsWith("builder:") ? builders.ack(id) : reports.ack(id),
     },
     ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "backlog"), record) },
+    lead: { mail: (body, requestId) => world.leadMail(current(), body, requestId) },
     warn: (line) => console.warn(`[backlog] ${line}`),
   }
 }

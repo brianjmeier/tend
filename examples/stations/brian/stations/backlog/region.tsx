@@ -37,6 +37,8 @@ import { PLATE_LABEL, PLATES } from "./view-presentation";
 import { bandOfDrop, stepOf, type Banded } from "./priority";
 import { intentOf, writesOfDrop } from "./sorting";
 import { dispatchOn, openingBeside, useHands, type Hands } from "./verbs";
+import { LeadSlot } from "./lib/lead-slot";
+import { LEAD_NAME, LEAD_REF } from "./lead-ref";
 import type { Plate as PlateId } from "./view";
 
 
@@ -99,7 +101,7 @@ const readStandingOf = (ms: number | null): string => (ms === null ? "not read y
 
 const hasOwnKey = (event: ReactKeyboardEvent<HTMLElement>): boolean => event.target === event.currentTarget;
 
-export default function BacklogView({ draw, dispatch, stage, filtersOpen = false, project = null }: RegionProps<BacklogDrawLike> & { readonly filtersOpen?: boolean; readonly project?: string | null }) {
+export default function BacklogView({ draw, sessions, dispatch, stage, filtersOpen = false, project = null }: RegionProps<BacklogDrawLike> & { readonly filtersOpen?: boolean; readonly project?: string | null }) {
 	const station = useStationView();
 	const screen = useScreen();
 	const controls = useControls(dispatch);
@@ -241,6 +243,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 						openCenter();
 					}}
 				>
+					<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={LEAD_REF} label={LEAD_NAME} />
 					{refresh.failure === undefined ? null : (
 						<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>
 							{refresh.failure}
