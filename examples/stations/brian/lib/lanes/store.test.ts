@@ -832,7 +832,7 @@ describe("lane runtime commits and assignments", () => {
     expect(store.memoryOf("one").uncertainEffects["reconcile-ack"]).toBeUndefined()
   })
 
-  test("an ACKed report retains its completion receipt if durable claim cleanup fails", async () => {
+  test("an ACKed report retains its completion receipt if durable claim cleanup fails, and the next pass lets the claim and its trouble go", async () => {
     const setup = fixture()
     const { store, assignment } = await start(setup)
     setup.report({ kind: "done", assignmentId: assignment.id }, "cleanup-failed")
@@ -852,7 +852,8 @@ describe("lane runtime commits and assignments", () => {
     await restarted.tick()
     expect(setup.effects()).toBe(1)
     expect(setup.followUps()).toBe(1)
-    expect(restarted.memoryOf("one").uncertainEffects["cleanup-failed"]).toMatchObject({ status: "acknowledging" })
+    expect(restarted.memoryOf("one").uncertainEffects).toEqual({})
+    expect(troublesOf(restarted)).toBe("")
     expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
   })
 

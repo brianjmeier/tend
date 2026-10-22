@@ -169,7 +169,9 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   itself outside a lane's work goes through the store's `step(subject, lane,
   work, success)`, `fail(subject, lane, why)` and `clear(subject, lane)`, and
   is `station` trouble on the same ladder. A step that throws `CannotRetry`
-  is trouble retrying cannot fix.
+  is trouble retrying cannot fix. An acknowledgement the mailbox took but
+  memory never recorded is dropped once the report has left the mailbox, and
+  its `ack` trouble ends with it.
 
   **Nothing is left stuck.** A lane whose worker failed until it gave up is
   `worker` trouble at that stamp (each later failure there renews it, and it

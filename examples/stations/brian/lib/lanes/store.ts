@@ -547,6 +547,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       return { ...memory, uncertainEffects }
     })
   }
+  const forgetAcknowledged = async (key: K, lane: L, sessionId: string, pendingId: string | null): Promise<void> => {
+    const isGone = ([id, claim]: [string, Memory<D, L, C>["uncertainEffects"][string]]) => id !== pendingId && claim.kind === "report" && claim.status === "acknowledging" && claim.lane === lane && claim.sessionId === sessionId
+    if (!Object.entries(memoryOf(key).uncertainEffects).some(isGone)) return
+    await update(key, (memory) => ({ ...memory, uncertainEffects: Object.fromEntries(Object.entries(memory.uncertainEffects).filter((entry) => !isGone(entry))) }))
+    await clearTrouble(key, "ack", lane)
+  }
   const settleOne = async (key: K, lane: L, session: Session): Promise<void> => {
     const { peek, ack } = io.reports
     if (spec.accounting.kind !== "obligations") {
@@ -560,6 +566,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     let settled: { id: string; requiresClaim: boolean } | null = null
     await guarded(key, "settle", lane, async () => {
       const pending = await peek(session)
+      await forgetAcknowledged(key, lane, session.id, pending?.id ?? null)
       if (pending !== null) settled = { id: pending.id, requiresClaim: await settleReport(key, lane, session, pending.report, pending.id) }
     }, "clears")
     const toAck = settled as { id: string; requiresClaim: boolean } | null

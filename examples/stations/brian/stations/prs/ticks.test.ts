@@ -928,6 +928,22 @@ describe("a fix worker's report", () => {
 		expect(started(tend)).toHaveLength(1);
 	});
 
+	test("a fix report acknowledged in the mailbox but not in memory is let go by the next pass, and its trouble with it", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" });
+		tend.worker("sess-1", "resting");
+		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+		tend.fileRefusesIn(4, "disk full while acknowledging");
+		await tend.tick();
+		expect(tend.troubles()).toBe("#3260 ack: disk full while acknowledging");
+		await tend.tick();
+		expect(tend.troubles()).toBe("");
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · one-line fix, tests green" });
+		expect(tend.ledger).toHaveLength(1);
+		expect(tend.leadMails()).toEqual([]);
+	});
+
 	test("a ledger that keeps refusing reaches the PRs lead once its ladder runs out", async () => {
 		const tend = await pushedWhileLedgerRefuses();
 		for (let pass = 1; pass <= 20; pass += 1) await tend.tick();
