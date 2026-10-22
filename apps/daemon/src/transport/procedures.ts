@@ -1090,6 +1090,24 @@ export const buildProcedures = (options: {
             )
           }
         }
+        let description: string = tool.description
+        if (name === "sessions.send" && mailPolicy === "granted") {
+          const properties = isRecord(projectedInput.properties) ? projectedInput.properties : {}
+          const id = isRecord(properties.id) ? properties.id : {}
+          const ids = Array.isArray(id.enum) ? id.enum.filter((value): value is string => typeof value === "string") : []
+          const named = ids.flatMap((sessionId) => {
+            const callsign = options.sessions.callsignOf(sessionId)
+            return callsign === undefined ? [] : [{ sessionId, callsign }]
+          })
+          projectedInput = {
+            ...projectedInput,
+            properties: { ...properties, id: { ...id, enum: unique([...ids, ...named.map(({ callsign }) => callsign)]) } },
+          }
+          description = description.replace(
+            "any session on this daemon, named by its id or its callsign.",
+            `a session named by its id or its callsign. You may mail only: ${named.map(({ sessionId, callsign }) => `${callsign} (${sessionId})`).join(", ")}; others through the station that holds them.`,
+          )
+        }
         if (name === "sessions.send") {
           const blocked = blockedReviewedMailTargets(grants)
           if (blocked.length > 0) {
@@ -1103,7 +1121,7 @@ export const buildProcedures = (options: {
             }
           }
         }
-        return [{ ...tool, description: `${tool.description}${callerWordsFor(name, caller.sessionId)}`, input: projectedInput }]
+        return [{ ...tool, description: `${description}${callerWordsFor(name, caller.sessionId)}`, input: projectedInput }]
       })
       const discoveredActions = projectAgentActionTools(options.actionTools({ kind: "agent", stationId: caller.stationId }), grants)
       options.sessions.noteToolsListed(caller.sessionId)

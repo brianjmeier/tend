@@ -633,7 +633,7 @@ export const TEND_TOOL_DEFINITIONS = [
       properties: {
         id: nonEmptyStringToolSchema,
         body: nonEmptyStringToolSchema,
-        to: { type: "string", enum: ["user"] },
+        to: { type: "string", enum: ["user"], description: "Only \"user\": mail the person. To mail a session, put its id or callsign in id." },
         requestId: requestIdToolSchema,
         expectedInputRevision: { type: "number" },
         advanceInputRevision: { type: "boolean" },

@@ -1016,6 +1016,7 @@ test("grant-only mail follows current exact grants and never regains base send a
   const sender = await spawn("Scoped sender")
   const recipient = await spawn("Recipient")
   const other = await spawn("Other")
+  const callsignOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
   let policy: unknown = "granted"
   sessions.wireHosting({
     sessionCapabilityGeneration: () => "activation-one",
@@ -1031,7 +1032,7 @@ test("grant-only mail follows current exact grants and never regains base send a
   await expect(send(recipient)).rejects.toThrow("no current grant")
   for (const principal of ["session", "user"] as const) {
     const grant = await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: principal, resources: [recipient], operations: ["sessions.send"], epoch: `scope-${principal}`, review: "issuer" })
-    expect((await menu())?.input).toMatchObject({ properties: { id: { enum: [recipient] } } })
+    expect((await menu())?.input).toMatchObject({ properties: { id: { enum: [recipient, callsignOf(recipient)] } } })
     await send(recipient)
     await expect(send(other)).rejects.toThrow("no current grant")
     await sessions.verbsFor("workers").revokeGrant!({ id: grant.id })
@@ -1045,6 +1046,32 @@ test("grant-only mail follows current exact grants and never regains base send a
   expect(await menu()).toBeDefined()
   await send(other)
   expect(writer.current().stations[0]!.sessions.find(session => session.id === recipient)!.mail!.messages).toHaveLength(2)
+  await runtime.dispose(); await writer.close()
+})
+
+test("granted mail names who may be mailed and takes their callsigns", async () => {
+  const { writer, sessions, procedures } = await openWorld({}, true)
+  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+  const sender = await spawn("Scoped sender")
+  const recipient = await spawn("Recipient")
+  const callsignOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
+  sessions.wireHosting({
+    sessionCapabilityGeneration: () => "activation-one",
+    runSessionCapabilities: async () => [],
+    runSessionMailPolicy: async () => "granted",
+    runGrantReview: async () => ({ allow: true }),
+    mailRelations: () => [],
+  } as never)
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  await sessions.verbsFor("workers").mintGrant!({ sessionId: sender, for: "session", resources: [recipient], operations: ["sessions.send"], epoch: "named", review: "issuer" })
+  const tool = (await procedures.tools!({}, caller) as { tools: Array<{ name: string; description: string; input: { properties: { id: { enum: string[] }; to: { description: string } } } }> }).tools
+    .find((candidate) => candidate.name === "sessions.send")!
+  expect(tool.input.properties.id.enum).toEqual([recipient, callsignOf(recipient)])
+  expect(tool.input.properties.to.description).toBe("Only \"user\": mail the person. To mail a session, put its id or callsign in id.")
+  expect(tool.description).not.toContain("any session on this daemon")
+  expect(tool.description).toContain(`You may mail only: ${callsignOf(recipient)} (${recipient}); others through the station that holds them.`)
+  await procedures["sessions.send"]!({ requestId: nextKey(), id: callsignOf(recipient), body: "by callsign", delivery: "queue", when: "now" }, caller)
+  expect(writer.current().stations[0]!.sessions.find((session) => session.id === recipient)!.mail!.messages.map(({ body }) => body)).toEqual(["by callsign"])
   await runtime.dispose(); await writer.close()
 })
 
