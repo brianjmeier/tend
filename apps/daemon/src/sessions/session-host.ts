@@ -137,7 +137,7 @@ import { startRestingModelCatalogRead } from "../conversations/resting-model-cat
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
-import { CapabilitiesUnsettled, CREDENTIAL_CANNOT_REACH, CREDENTIAL_INVALID } from "../../../../packages/protocol/src/station-refusals"
+import { CapabilitiesUnsettled, CREDENTIAL_INVALID, sessionInOtherStation, sessionNotRunning } from "../../../../packages/protocol/src/station-refusals"
 import type { ConversationStatus, TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { StartedBy } from "../machines/memory-admission"
 
@@ -1014,7 +1014,8 @@ export const createSessionHost = (options: {
       return speakably("The station's session capability policy is unavailable.")
     }
     const current = requireSession(sessionId)
-    if (current.stationId !== issuer || !current.session.alive) speakably(CREDENTIAL_CANNOT_REACH)
+    if (current.stationId !== issuer) speakably(sessionInOtherStation(sessionId, current.stationId, issuer))
+    if (!current.session.alive) throw sessionNotRunning(sessionId)
     const generation = port.sessionCapabilityGeneration(issuer)
     if (generation === undefined) speakably(`The station "${issuer}" is not running for session capabilities.`)
     const changed = (): never => speakably("The session capability owner changed during declaration.")
@@ -1154,8 +1155,28 @@ export const createSessionHost = (options: {
   }
 
   const declarationFailures = new Map<string, StateReport>()
+  const reobserveStopped = async (sessionId: string): Promise<void> => {
+    const found = writer.current().stations.flatMap((station) => station.sessions.map((session) => ({ stationId: station.id, session })))
+      .find((candidate) => candidate.session.id === sessionId)
+    if (found === undefined || found.session.alive || found.session.terminalSessionId === null) return
+    const terminalSessionId = found.session.terminalSessionId
+    const adapter = adapterFor(found.stationId, found.session.terminal)
+    if (adapter === undefined) return
+    const stopped = incarnationOf(found.session)
+    if (!await terminalRuntime.call(() => adapter.alive(terminalSessionId, launchVariables()))) return
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) =>
+          session.id === sessionId && isIncarnation(session, stopped) ? { ...session, alive: true } : session),
+      })),
+    }))
+  }
+
   const ensureAgentCapabilities = async (sessionId: string, issuer: string): Promise<SessionMailPolicy> => {
     try {
+      await reobserveStopped(sessionId)
       const { policy } = await declareLatest(sessionId, issuer)
       declarationFailures.delete(sessionId)
       await compactGrantsIfDue()

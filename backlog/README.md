@@ -110,6 +110,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-09 — A Fix press answers only once a fixer can run, and "Pushing" never outlives its fixer](upkeep/issues/09-fix-press-answers-only-when-a-fixer-can-run.md) | bug | done |
 | [UPK-10 — Rest notices say finished only for a report, interrupted for a restart, and never repeat or claim a running Worker left](upkeep/issues/10-rest-notices-say-what-happened-once.md) | bug | done |
 | [UPK-11 — A bare Review press starts a reviewer, and no press is answered with an empty success](upkeep/issues/11-bare-review-press-starts-a-reviewer.md) | bug | done |
+| [UPK-12 — A session's capability refusal says which check failed, and a live session is not refused as stopped](upkeep/issues/12-capability-refusal-names-the-check.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

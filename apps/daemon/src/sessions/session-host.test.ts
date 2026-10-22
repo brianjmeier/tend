@@ -48,6 +48,7 @@ import { openSessionGrantStore } from "./grant-store"
 import { writeOwnerFile } from "../state/owner-file"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "./grant-journal"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "../test-support/test-terminal"
+import { SessionNotRunning } from "../../../../packages/protocol/src/station-refusals"
 import type { Report } from "../runtime/report"
 import type { Launch, RetirableTerminalSpawn, SessionRef, Terminal } from "../../../../packages/tend/src/index"
 import { piTransport } from "../../../../packages/tend/src/agents"
@@ -248,7 +249,7 @@ test("a paused admission serializes journal commit with revocation and move", as
   expect(ran).toBe(true)
   expect((await journal.list())).toHaveLength(1)
   expect(await grantStore!.authorize(use)).toBe(false)
-  await expect(host.admitGrantedCall(use, async () => {})).rejects.toThrow("The Tend session credential cannot reach that procedure.")
+  await expect(host.admitGrantedCall(use, async () => {})).rejects.toThrow(`The session "${session.id}" is registered in station "planner", not "workers".`)
   expect((await journal.list())).toHaveLength(1)
 })
 
@@ -713,7 +714,7 @@ test("session mail policy follows the current owner and is re-evaluated after re
   expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("granted")
   await host.userVerbs().move(session.id, "planner")
   expect(await host.ensureAgentCapabilities(session.id, "planner")).toBe("base")
-  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("The Tend session credential cannot reach that procedure.")
+  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow(`The session "${session.id}" is registered in station "planner", not "workers".`)
   await writer.write((document) => ({
     ...document,
     stations: document.stations.map((station) => ({
@@ -6700,4 +6701,43 @@ describe("a program switch through sessions.configure", () => {
 
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
+})
+
+const capabilityHosting = () => hostingPort({
+  declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+  sessionCapabilityGeneration: () => "workers-activation",
+  runSessionCapabilities: async () => [],
+  runSessionMailPolicy: async () => "base",
+})
+
+const markStopped = (writer: StateWriter, id: string) => writer.write(document => ({ ...document, stations: document.stations.map(station =>
+  ({ ...station, sessions: station.sessions.map(session => session.id === id ? { ...session, alive: false } : session) })) }))
+
+test("a session whose record says stopped while its terminal still runs is re-observed and declared", async () => {
+  const { host, writer } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Still running", launch: { executable: "sh" } })
+  host.wireHosting(capabilityHosting())
+  await markStopped(writer, session.id)
+  expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("base")
+  expect(sessionsOf(writer, "workers")[0]?.alive).toBe(true)
+})
+
+test("a session whose terminal is gone is refused as not running, not as an unreachable credential", async () => {
+  const { host, writer, fake } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Gone", launch: { executable: "sh" } })
+  host.wireHosting(capabilityHosting())
+  fake.living.clear()
+  await markStopped(writer, session.id)
+  const refusal = await host.ensureAgentCapabilities(session.id, "workers").catch((error: unknown) => error)
+  expect(refusal).toBeInstanceOf(SessionNotRunning)
+  expect((refusal as Error).message).toBe(`The session "${session.id}" is not running on this daemon (its record says it stopped); revive it.`)
+  expect(sessionsOf(writer, "workers")[0]?.alive).toBe(false)
+})
+
+test("a session declared by a station that does not hold it is refused with the station sentence", async () => {
+  const { host } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Elsewhere", launch: { executable: "sh" } })
+  host.wireHosting(capabilityHosting())
+  await expect(host.ensureAgentCapabilities(session.id, "planner")).rejects.toThrow(
+    `The session "${session.id}" is registered in station "workers", not "planner".`)
 })
