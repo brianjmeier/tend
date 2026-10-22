@@ -29,7 +29,7 @@ function ProjectGroup({ project, attention, count, open, onToggle, children }: {
 			<button
 				type="button"
 				aria-expanded={open}
-				className={cx("flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] pb-1 pt-2 text-left text-eyebrow uppercase text-muted hover:bg-hover", FOCUS_RING)}
+				className={cx("flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] pb-1 pt-2 text-left text-meta font-medium text-muted hover:bg-hover", FOCUS_RING)}
 				onClick={onToggle}
 			>
 				<span className="text-faint">
@@ -37,7 +37,7 @@ function ProjectGroup({ project, attention, count, open, onToggle, children }: {
 				</span>
 				<StateDot state={LIFE_OF_ATTENTION[attention]} />
 				<span className="truncate">{project.name}</span>
-				<span className="font-mono text-fact normal-case text-faint">{count}</span>
+				<span className="font-mono text-fact font-normal text-faint">{count}</span>
 			</button>
 			{open ? children : null}
 		</div>

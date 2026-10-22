@@ -15,7 +15,7 @@ import { prAge, prStateWord } from "./presentation";
 import { departureWord, GATE_LABEL, leadOf, VERB } from "./view-presentation";
 import type { Decision, Gate, PrsDraw, Row } from "./view";
 import type { PrExplanation } from "./store";
-import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, rewriteItemsOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
+import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, rewriteItemsOf, runWithWords, settingItemsOf, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
 type Stage = RegionProps["stage"];
 
@@ -154,6 +154,18 @@ function AutoMergeSwitch({ row, controls }: { readonly row: Row; readonly contro
 			<Switch label="Auto merge" on={on} busy={state.busy === true} onFlip={(flip) => controls.run(key, "auto-merge", { pr: row.number, on: flip })} />
 			{state.failure === undefined ? null : <span className="ml-2 text-note text-red">{state.failure}</span>}
 		</>
+	);
+}
+
+function DraftSwitch({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
+	const verb = VERB.setDraft(row);
+	const key = verbKey(verb, row.number);
+	const state = controls.state(key);
+	return (
+		<div data-pr-settings="" className="mt-3 flex items-center gap-2">
+			<Switch label="Draft" on={row.isDraft} busy={state.busy === true} title={verb.label} onFlip={(draft) => controls.run(key, verb.action, { pr: row.number, draft })} />
+			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
+		</div>
 	);
 }
 
@@ -307,10 +319,8 @@ function SentToWorkers({ departure, stage }: { readonly departure: NonNullable<R
 function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly controls: Controls; readonly stage: Stage }) {
 	const word = prStateWord(row) ?? row.plateLabel.toLowerCase();
 	const [isClosing, setClosing] = useState(false);
-	const turnOn = !isAutoMergeOn(row);
-	const autoMerge: MenuItem[] = row.isMine ? [{ label: turnOn ? "Turn auto merge on" : "Turn auto merge off", onSelect: () => controls.run(autoMergeKey(row), "auto-merge", { pr: row.number, on: turnOn }) }] : [];
 	const close: MenuItem[] = closeVerbsOf(row).map((verb) => ({ label: verb.label, danger: true, onSelect: () => setClosing(true) }));
-	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), ...autoMerge, ...rewriteItemsOf(row, controls), ...close, copyNumberItem(row), { label: "Close tab", onSelect: () => stage.close() }];
+	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), ...settingItemsOf(row, controls), ...rewriteItemsOf(row, controls), ...close, copyNumberItem(row), { label: "Close tab", onSelect: () => stage.close() }];
 	const toWorkers = row.isMine && row.canSendToWorkers ? VERB.toWorkers(row.number) : null;
 	return (
 		<div className="relative flex h-[50px] min-w-0 flex-none items-center gap-[10px] border-b border-line pl-5 pr-3 phone:gap-[6px] phone:pl-2 phone:pr-2">
@@ -379,6 +389,7 @@ function PlainSide({ row, rows, repository, controls, stage, words, onWords, onE
 			{row.isMine && row.next !== null ? <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} /> : null}
 			{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
 			<Gates gates={row.gates} {...(row.isMine ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
+			{row.isMine ? <DraftSwitch row={row} controls={controls} /> : null}
 			<Work row={row} onExplain={onExplain} explanation={explanation} busy={explaining} error={explainError} />
 			<DraftCard row={row} controls={controls} />
 			</>}

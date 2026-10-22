@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, RegionActions, type RegionProps, Segmented, Suggestion, useIntents, useStationView } from "tend/kit";
+import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, IconButton, Plate, RegionActions, type RegionProps, Suggestion, Switch, useIntents, useStationView } from "tend/kit";
 import { projectCellKey } from "./lib/projects";
 
 import { toggled, useFolds } from "./lib/folds";
 import { ATTENTION_LABEL, type Attention } from "./lib/inbox";
 import { ProjectCellRows } from "./lib/projects/group";
-import { flatten, pageOf, type Node } from "./page";
+import { pageOf } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrFilters } from "./PrFilters";
 import { LeadSlot } from "./lib/lead-slot";
 import { LEAD_REF } from "./lead-ref";
-import { MODES, prSearchRecords, readAgeWord, SWITCH_LABEL } from "./presentation";
+import { prSearchRecords, readAgeWord } from "./presentation";
 import { PrDesk } from "./desk";
 import { COLUMNS, Line } from "./line";
 import { asDrawn, projectionOf, rowKey } from "./intents";
@@ -32,16 +32,10 @@ const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] 
 
 export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO_PR_FILTERS) => pageOf(keep(draw.rows, filters, query), draw.projects);
 
-const carriesBars = (nodes: readonly Node[]): boolean => flatten(nodes).some((row) => row.isMine);
-
-const RAIL: Readonly<Record<"reviewing" | "fixing", { readonly word: string; readonly icon: IconName }>> = {
-	reviewing: { word: "Review", icon: "eye" },
-	fixing: { word: "Fix", icon: "bolt" },
-};
+const RAIL: Readonly<Record<"reviewing" | "fixing", string>> = { reviewing: "Auto-review", fixing: "Auto-fix" };
 function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly name: "reviewing" | "fixing"; readonly controls: Controls }) {
 	const key = `switch:${name}`;
 	const state = controls.state(key);
-	const rail = RAIL[name];
 	const drawnMode = draw.switches[name];
 	const [asked, setAsked] = useState<Mode | null>(null);
 	useEffect(() => {
@@ -49,11 +43,16 @@ function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly n
 	}, [asked, drawnMode, state.failure]);
 	return (
 		<span data-switch={name} className="inline-flex h-7 items-center gap-2 whitespace-nowrap text-note">
-			<span data-rail-name="" className="inline-flex items-center gap-[6px] text-eyebrow uppercase text-muted">
-				<Icon name={rail.icon} size={14} />
-				{rail.word}
-			</span>
-			<Segmented label={SWITCH_LABEL[name]} value={asked ?? drawnMode} options={MODES} onChange={(mode) => { setAsked(mode); controls.run(key, name, { mode }); }} />
+			<Switch
+				label={RAIL[name]}
+				labelClassName="text-note text-muted"
+				on={(asked ?? drawnMode) === "on"}
+				onFlip={(on) => {
+					const mode: Mode = on ? "on" : "off";
+					setAsked(mode);
+					controls.run(key, name, { mode });
+				}}
+			/>
 			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
 		</span>
 	);
@@ -141,12 +140,21 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 							{refresh.failure}
 						</Banner>
 					)}
+					{screen.tiers.length === 0 ? null : (
+						<div data-columns="" aria-hidden="true" className={cx(COLUMNS, "sticky top-0 z-[2] h-7 items-center bg-surface text-fact text-faint @max-[1100px]/prs:hidden")}>
+							<span />
+							<span />
+							<span>Pull request</span>
+							<span>Status</span>
+							<span className="text-right">Age</span>
+							<span />
+						</div>
+					)}
 					{screen.tiers.map(({ attention: id, count, cells }) => {
-						const nodes = cells.flatMap((cell) => cell.rows.map((filed) => filed.item));
 						const open = filtering || !folded.has(id) || (id === "running" && shown.some((row) => row.pending));
 						return (
 							<div key={id} data-tier={id}>
-								<div className="sticky top-0 z-[1] flex bg-surface">
+								<div className="sticky top-7 z-[1] flex bg-surface @max-[1100px]/prs:top-0">
 									<Plate
 										label={ATTENTION_LABEL[id]}
 										count={count}
@@ -154,13 +162,6 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 										onToggle={() => toggleTier(id)}
 										className="min-w-0 flex-1"
 									/>
-									{open && carriesBars(nodes) ? (
-										<div className="pointer-events-none absolute inset-x-0 bottom-0 @max-[1100px]/prs:hidden">
-											<div className={cx(COLUMNS, "h-7 items-center")}>
-												<span className="col-start-5 inline-flex h-7 items-center"><LandingLegend /></span>
-											</div>
-										</div>
-									) : null}
 								</div>
 								{open ? cells.map((cell, place) => (
 									<ProjectCellRows key={projectCellKey(cell, place)} cell={cell} scope={id} folds={filtering ? NO_FOLDS : projectFolds} onToggle={toggleProject}>

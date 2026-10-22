@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Chip, Icon, type RegionStage } from "tend/kit";
+import { Chip, Icon, type RegionStage, Tip } from "tend/kit";
 import { type PrFilters as FilterValue, type PrSearchRecord } from "./pr-filters";
 import { prCommandCenter } from "./pr-command-center";
 
@@ -39,9 +39,11 @@ export function PrFilters({ value, query, records, stage, onChange, initiallyOpe
 }
 
 export function ProjectChip({ project, onSelect }: { readonly project: string; readonly onSelect: () => void }) {
-	return <button type="button" aria-label={`Show PRs in ${project}`} onClick={(event) => { event.stopPropagation(); onSelect(); }} className="mr-2 inline-flex flex-none cursor-pointer border-0 bg-transparent p-0 rounded-chip focus-visible:outline-accent">
-		<Chip mono={false} className="hover:text-ink">{project}</Chip>
-	</button>;
+	return <Tip text={project}>
+		<button type="button" aria-label={`Show PRs in ${project}`} onClick={(event) => { event.stopPropagation(); onSelect(); }} className="mr-2 inline-flex max-w-[160px] flex-none cursor-pointer border-0 bg-transparent p-0 rounded-chip focus-visible:outline-accent">
+			<Chip mono={false} className="block max-w-full leading-[18px] hover:text-ink">{project}</Chip>
+		</button>
+	</Tip>;
 }
 
 export function PrAuthor({ author, onSelect }: { readonly author: string; readonly onSelect: () => void }) {
