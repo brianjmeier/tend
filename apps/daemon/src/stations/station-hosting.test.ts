@@ -5426,6 +5426,52 @@ export default defineStation({
     expect(await host.invokeAction("workers", "asked", {})).toEqual([[{ id: raised.id, raisedBy: { kind: "station", stationId: "workers" }, open: true, question: "Which?" }]])
   })
 
+  test("a station answers a held session's question for the person only as the session the action gate admitted: no grant is refused, the granted Lead succeeds", async () => {
+    const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
+    await writeStationDirectory(
+      stationsRoot,
+      "workers",
+      `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        actions: {
+          answer: {
+            description: "Answer a question for the person.",
+            input: { sessionId: { type: "string" }, ask: { type: "string" } },
+            access: "user",
+            delegable: true,
+            grantResource: "sessionId",
+            async run(tend, input, ctx) {
+              await tend.sessions.answerAsk(input.sessionId, { ask: input.ask, values: ["A"], by: { kind: "session", sessionId: ctx.caller.sessionId } })
+              return {}
+            },
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    const asker = await sessions.userVerbs().spawnInto("workers", { displayName: "Asker", launch: { executable: "sh" } })
+    const lead = await sessions.userVerbs().spawnInto("workers", { displayName: "Lead", launch: { executable: "sh" } })
+    const tokenOf = (id: string) => stationsOf(writer)[0].sessions.find((session: SessionRecord) => session.id === id)!.token
+    const raised = await sessions.agentVerbs(asker.id, tokenOf(asker.id)).ask({ context: "c", questions: [{ question: "Which?", options: [] }], waits: true })
+    await expect(host.invokeAction("workers", "answer", { sessionId: asker.id, ask: raised.ask }, tokenOf(lead.id))).rejects.toThrow("no current grant")
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: lead.id, for: "user", resources: [asker.id], operations: ["actions.workers.answer"], epoch: "lead-answers" })
+    await host.invokeAction("workers", "answer", { sessionId: asker.id, ask: raised.ask }, tokenOf(lead.id))
+    const answered = stationsOf(writer)[0].sessions.find((session: SessionRecord) => session.id === asker.id)!.asks[0]
+    expect(answered.answer).toMatchObject({ by: { kind: "session", sessionId: lead.id, name: "Lead" }, values: ["A"] })
+  })
+
   test("a published all-access action needs an exact session capability across stations", async () => {
     const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
     const source = (id: string, actions: string) => `

@@ -315,6 +315,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         revision: details.prompt === undefined ? 0 : 1,
         epoch: 1,
         pendingRequests: 0,
+        asks: { waiting: 0, open: 0 },
         ...(route === undefined ? {} : { model: route }),
       },
       prompts:
@@ -422,7 +423,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         if (index === -1) speakably("That question is no longer open.")
         const ask = lane.asks[index]!
         if (ask.raisedBy.kind !== "agent") speakably("Only the person answers this question.")
-        lane.asks.splice(index, 1, { ...ask, answer: { at: "2026-01-01T00:00:00.000Z", by: input.by, values: input.values, delivery: { kind: "delivered", at: "2026-01-01T00:00:00.000Z" } } })
+        lane.asks.splice(index, 1, { ...ask, answer: { at: "2026-01-01T00:00:00.000Z", by: { ...input.by, name: input.by.sessionId }, values: input.values, delivery: { kind: "delivered", at: "2026-01-01T00:00:00.000Z" } } })
       },
       configure: async ({ id, ...change }) => {
         const lane = get(id)
@@ -493,7 +494,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           asks: lane.asks,
           inputRevision: lane.inputRevision,
           identityRevision: lane.identityRevision,
-          conversation: { ...lane.glance },
+          conversation: { ...lane.glance, asks: { waiting: lane.asks.filter((ask) => ask.answer === null && ask.wait.waits).length, open: lane.asks.filter((ask) => ask.answer === null).length } },
           ...(lane.unlisted === undefined ? {} : { unlisted: lane.unlisted }),
         })),
   }

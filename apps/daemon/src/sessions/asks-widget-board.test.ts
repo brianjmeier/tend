@@ -28,8 +28,6 @@ const PERSON = { kind: "user" } as const
 
 const boardsHeld = (session: SessionRecord): BoardsRecord => (session.run as unknown as { boards?: BoardsRecord }).boards ?? {}
 
-const nameOf = (sessionId: string): string => sessionId
-
 const question = { question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }] }
 
 const world = async (boards: BoardsRecord | undefined) => {
@@ -115,12 +113,12 @@ test("a second ask updates the same shape and is shown again; an answer redraws 
   const first = await agent.ask({ context: "First", questions: [question], waits: true })
   const second = await agent.ask({ context: "Second", questions: [question], waits: false, assumption: "Postgres" })
   expect(widgetOf()).toHaveLength(1)
-  expect(html()).toBe(asksWidgetHtmlOf(stored().asks, nameOf))
+  expect(html()).toBe(asksWidgetHtmlOf(stored().asks))
   expect(html()).toContain(`id="${second.ask}"`)
   expect(stored().reveal!.nonce).toBe(2)
   await host.userVerbs().answerAsk("s1", { ask: first.ask, values: ["SQLite"], source: { kind: "verb" } })
   expect(widgetOf()).toHaveLength(1)
-  expect(html()).toBe(asksWidgetHtmlOf(stored().asks, nameOf))
+  expect(html()).toBe(asksWidgetHtmlOf(stored().asks))
   expect(html()).toContain("<details>")
   expect(html()).toContain("Which database? → SQLite")
   expect(html()).toContain("1 open")
@@ -149,7 +147,7 @@ test("an agent that removes the page finds it back, and an agent that rewrites i
   expect(html()).toBe(drawn)
   await host.boards.patch({ board: boardId, ops: [{ op: "set", id: "tend-asks", fields: { html: "<p>Nothing to see</p>" } }] }, AGENT)
   expect(html()).toBe(drawn)
-  expect(html()).toBe(asksWidgetHtmlOf(stored().asks, nameOf))
+  expect(html()).toBe(asksWidgetHtmlOf(stored().asks))
   expect(stored().reveal!.nonce).toBe(1)
 })
 
@@ -182,7 +180,7 @@ test("an answer is refused with Tend drawing the page again when another hand ch
   await expect(widgetAnswer(host, asked.ask, boardId, board.revision)).rejects.toThrow(ASKS_WIDGET_CHANGED)
   expect(ASKS_WIDGET_CHANGED).toBe("These questions changed; Tend drew them again. Answer there.")
   expect(stored().asks[0]!.answer).toBeNull()
-  expect(html()).toBe(asksWidgetHtmlOf(stored().asks, nameOf))
+  expect(html()).toBe(asksWidgetHtmlOf(stored().asks))
 })
 
 test("a look-alike an agent drew is redrawn at once, and an answer carrying the look-alike's revision is refused", async () => {
@@ -221,7 +219,7 @@ test("an agent that replaces the page with a rectangle finds the html page back 
   await host.boards.patch({ board: boardId, ops: [{ op: "replace", shape: { id: "tend-asks", kind: "rect", x: 33, y: 44, w: 50, h: 20 } }] }, AGENT)
   expect(widgetOf()).toHaveLength(1)
   expect(widgetOf()[0]).toMatchObject({ kind: "html", x: 33, y: 44, drawnBy: "tend" })
-  expect(html()).toBe(asksWidgetHtmlOf(stored().asks, nameOf))
+  expect(html()).toBe(asksWidgetHtmlOf(stored().asks))
 })
 
 test("a board the person closed stays closed: reconciles and answers neither move the page nor start a board, and the next new ask draws it on a live board and shows it", async () => {
@@ -248,8 +246,8 @@ test("a stale page left from before a restart is redrawn once polling begins", a
   await tampered((shape) => (shape.kind === "html" ? { ...shape, html: "<p>old</p>" } : shape))
   expect(html()).toBe("<p>old</p>")
   host.startPolling()
-  await until(() => html() === asksWidgetHtmlOf(stored().asks, nameOf))
-  expect(html()).toBe(asksWidgetHtmlOf(stored().asks, nameOf))
+  await until(() => html() === asksWidgetHtmlOf(stored().asks))
+  expect(html()).toBe(asksWidgetHtmlOf(stored().asks))
 })
 
 test("a redraw that loses to a concurrent patch tries again on the new revision", async () => {
@@ -264,7 +262,7 @@ test("a redraw that loses to a concurrent patch tries again on the new revision"
       return host.boards.patch(input, caller)
     },
   }
-  const widget = createAsksWidget({ writer, boards: racing, mintBoardId: () => "b-unused", nameOf, report: () => {} })
+  const widget = createAsksWidget({ writer, boards: racing, mintBoardId: () => "b-unused", report: () => {} })
   await widget.keep("s1", { board: "plan" })
   expect(raced).toBe(2)
   expect(widgetOf()).toHaveLength(1)
@@ -278,7 +276,7 @@ test("a widget answer to a changed page whose redraw fails is still refused with
   const [boardId, board] = Object.entries(held())[0]!
   const logged: { message: string; detail: unknown }[] = []
   const failing = { patch: () => Promise.reject(new Error("the board is full")) }
-  const widget = createAsksWidget({ writer, boards: failing, mintBoardId: () => "b-unused", nameOf, report: (message, detail) => logged.push({ message, detail }) })
+  const widget = createAsksWidget({ writer, boards: failing, mintBoardId: () => "b-unused", report: (message, detail) => logged.push({ message, detail }) })
   await expect(widget.assertTends("s1", boardId, board.revision)).rejects.toThrow(ASKS_WIDGET_CHANGED)
   expect(logged).toHaveLength(1)
   expect(logged[0]!.message).toBe("[tend] the questions widget could not be drawn again:")

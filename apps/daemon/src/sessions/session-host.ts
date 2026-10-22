@@ -718,7 +718,6 @@ export const createSessionHost = (options: {
   }
   const asks = createSessionAsks({
     read: (sessionId) => requireSession(sessionId).session,
-    nameOf: (sessionId) => requireSession(sessionId).session.displayName,
     patch: (sessionId, change) => patchOwnedSession(sessionId, undefined, undefined, {
       clause: "an ask belongs to its own session",
       departed: `The session "${sessionId}" left the board mid-ask.`,
@@ -775,7 +774,7 @@ export const createSessionHost = (options: {
   const mintCommentId = () => `bc-${randomId().replaceAll("-", "").slice(0, 12)}`
   const captures = createPageCaptures({ scope, clock: options.clock, mintId: () => `capture-${randomId()}`, listenMs: PAGE_CAPTURE_LISTEN_MS, answerMs: PAGE_CAPTURE_ANSWER_MS, graceMs: PAGE_CAPTURE_GRACE_MS })
   const drawnBoards = createSessionBoards({ writer, now: () => new Date(options.clock.now()), mintId: mintCommentId, capturePages: captures.capture })
-  const asksWidget = createAsksWidget({ writer, boards: drawnBoards, mintBoardId: () => `b-${randomId().replaceAll("-", "").slice(0, 12)}`, nameOf: (sessionId) => requireSession(sessionId).session.displayName, report })
+  const asksWidget = createAsksWidget({ writer, boards: drawnBoards, mintBoardId: () => `b-${randomId().replaceAll("-", "").slice(0, 12)}`, report })
   const boards = boardsKeepingAsks(drawnBoards, asksWidget, report)
   const boardComments = createBoardComments({ writer, instant: () => new Date(options.clock.now()).toISOString(),
     mintMessageId: () => `msg-${randomId().slice(0, 13)}`,
@@ -904,11 +903,11 @@ export const createSessionHost = (options: {
 
   const requireAnswerer = async (stationId: string, answererId: string, askingId: string): Promise<void> => {
     const answerer = requireSession(answererId)
-    if (answerer.stationId === stationId || governsThroughOwner(writer.current(), answerer.stationId, stationId)) return
+    if (answererId === askingId) speakably("A session does not answer its own question for the person.")
     const operation = `actions.${stationId}.answer`
     const store = options.grantStore
-    const granted = store !== undefined && (await Promise.all(["@action", askingId].map((resource) => store.authorize({ sessionId: answererId, issuer: stationId, for: "session", operation, resource })))).some(Boolean)
-    if (!granted) speakably(`The session "${answererId}" is not the station "${stationId}"'s to answer for: it neither stands there nor holds a grant from it to ${operation}.`)
+    const granted = store !== undefined && await store.authorize({ sessionId: answererId, issuer: answerer.stationId, for: "user", operation, resource: askingId })
+    if (!granted) speakably(`The session "${answererId}" holds no grant to ${operation} for "${askingId}".`)
   }
 
   const grantsOr = (): SessionGrantStore => options.grantStore ?? speakably("Session grants are unavailable on this daemon.")
@@ -3848,7 +3847,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         if (input.by.kind !== "session") speakably(ASK_PERSON_ONLY)
         requireOwnership(id, requireSession(id).stationId, stationId, "a station answers only on its own sessions' boards")
         await requireAnswerer(stationId, input.by.sessionId, id)
-        await asks.answer(id, input.ask, input.values, input.by)
+        await asks.answer(id, input.ask, input.values, { kind: "session", sessionId: input.by.sessionId, name: requireSession(input.by.sessionId).session.displayName })
       },
       prompt: (input, running) => conversationPrompt(input, "continue", stationPromptVoiceOf(input, stationId, running), stationId),
       draft: (input) => conversationDraft(input, stationId),

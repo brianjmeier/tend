@@ -46,6 +46,7 @@ describe("the conversation test kit", () => {
           revision: 1,
           epoch: 1,
           pendingRequests: 0,
+          asks: { waiting: 0, open: 0 },
           model: "openai/gpt-5.6-terra",
         },
       },

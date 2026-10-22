@@ -1,3 +1,4 @@
+import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import type { ReplacementRejection, ReplacementRejectionReason } from "./station-source-journal-format"
 import { createHash } from "node:crypto"
 import { shippableStationHistory, type StationChangeLog, type StampedStationChange } from "./station-change-log"
@@ -700,7 +701,7 @@ export const startStationHosting = (options: {
         ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
         ...(session.refs === undefined ? {} : { refs: cloneRefs(session.refs) }),
         alive: session.alive,
-        asks: session.asks,
+        asks: structuredClone(session.asks),
         ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
         ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
         ...(session.lastPromptAt === undefined ? {} : { lastPromptAt: session.lastPromptAt }),
@@ -711,6 +712,7 @@ export const startStationHosting = (options: {
               conversation: {
                 program: session.run.program,
                 ...session.run.summary,
+                asks: askCountsOf(session.asks),
               },
             }
           : {}),

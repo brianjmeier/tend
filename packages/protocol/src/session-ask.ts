@@ -22,7 +22,7 @@ export type AskDelivery =
   | { readonly kind: "pending" }
   | { readonly kind: "delivered"; readonly at: string }
   | { readonly kind: "failed"; readonly detail: string }
-export type AskAnswerer = { readonly kind: "person" } | { readonly kind: "session"; readonly sessionId: string }
+export type AskAnswerer = { readonly kind: "person" } | { readonly kind: "session"; readonly sessionId: string; readonly name: string }
 export type AskAnswer = {
   readonly at: string
   readonly by: AskAnswerer
@@ -164,8 +164,9 @@ const decodeAnswerer = (value: unknown, where: string, refuse: Refuse): AskAnswe
     d.expectExactKeys(record, ["kind"], where)
     return { kind: "person" }
   }
-  d.expectExactKeys(record, ["kind", "sessionId"], where)
-  return { kind: "session", sessionId: d.expectNonEmptyString(record.sessionId, `${where}.sessionId`) }
+  d.expectExactKeys(record, "name" in record ? ["kind", "sessionId", "name"] : ["kind", "sessionId"], where)
+  const sessionId = d.expectNonEmptyString(record.sessionId, `${where}.sessionId`)
+  return { kind: "session", sessionId, name: "name" in record ? d.expectNonEmptyString(record.name, `${where}.name`) : sessionId }
 }
 
 const decodeAnswer = (value: unknown, where: string, refuse: Refuse): AskAnswer | null => {

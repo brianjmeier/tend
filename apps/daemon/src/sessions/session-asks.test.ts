@@ -60,11 +60,12 @@ const world = async () => {
     ],
   }))
   const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(root, "grants.json") })
+  await grantStore.mint({ issuer: "workers", sessionId: "lead", for: "user", resources: ["s1"], operations: ["actions.workers.answer"], epoch: "lead-1" })
   const host = createSessionHost({ grantStore, launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
   const stored = () => writer.current().stations[0]!.sessions[0]!
   const wired = (): TendBoardSession => projectStation(writer.current().stations[0]!).sessions[0] as unknown as TendBoardSession
   const mailed = () => (stored().mail?.messages ?? []).map((message) => message.body)
-  return { host, grantStore, stored, wired, mailed, workers: host.verbsFor("workers"), elsewhere: host.verbsFor("elsewhere") }
+  return { writer, host, grantStore, stored, wired, mailed, workers: host.verbsFor("workers"), elsewhere: host.verbsFor("elsewhere") }
 }
 
 const question = { question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }] }
@@ -158,7 +159,6 @@ test("an answer stranded at pending is sent by the person's retry, once", async 
     read: () => session,
     patch: async (_id, change) => { session = change(session) },
     now: () => "2026-10-21T14:02:00.000Z",
-    nameOf: (sessionId) => sessionId,
     mintId: () => "1",
     redraw: async () => undefined,
     handlers: {
@@ -229,14 +229,21 @@ test("the person's answer to a station's ask reaches the asking session as the s
 })
 
 test("the person's double answers an agent's ask: the agent hears who answered, and the widget says so", async () => {
-  const { host, stored, mailed, workers } = await world()
+  const { writer, host, stored, mailed, workers } = await world()
   const asked = await host.agentVerbs("s1", TOKEN).ask(askRequest)
   await workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by: double })
   expect(mailed()).toEqual([
     `[tend answer] ${asked.ask} — asked 14:02 UTC, while: Moving the ledger\n1. Which database? → SQLite\nAnswered by Lead for the person.\nCheck the work since then that relied on this, redo what the answer changes, and say what changed.`,
   ])
-  expect(stored().asks[0]!.answer!.by).toEqual(double)
-  expect(asksWidgetHtmlOf(stored().asks, () => "Lead")).toContain("answered by Lead")
+  expect(stored().asks[0]!.answer!.by).toEqual({ ...double, name: "Lead" })
+  expect(asksWidgetHtmlOf(stored().asks)).toContain("answered by Lead")
+  await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((session) => session.id !== "lead") })) }))
+  const later = await host.agentVerbs("s1", TOKEN).ask(askRequest)
+  expect(stored().asks.map((ask) => ask.id)).toContain(later.ask)
+  expect(asksWidgetHtmlOf(stored().asks)).toContain("answered by Lead")
+  await host.userVerbs().answerAsk("s1", { ask: later.ask, values: ["Postgres"], source: { kind: "verb" } })
+  await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["SQLite"], source: { kind: "verb" } }).catch(() => undefined)
+  expect(stored().asks[0]!.answer!.delivery.kind).toBe("delivered")
 })
 
 test("the double is refused on a station's ask and on a Tend question, and a station cannot answer as the person", async () => {
@@ -250,16 +257,21 @@ test("the double is refused on a station's ask and on a Tend question, and a sta
   expect(mailed()).toEqual([])
 })
 
-test("the answerer must be a session the station holds or one the station gave a grant to answer: a session of another station is refused, and the real Lead caller with the grant succeeds", async () => {
+test("the answerer must hold the grant the action gate admits it by: a session with none, one granted by another station, and the asking session itself are refused; a granted session of another station succeeds", async () => {
   const { host, stored, grantStore, workers } = await world()
   const asked = await host.agentVerbs("s1", TOKEN).ask(askRequest)
   const away = { kind: "session" as const, sessionId: "away" }
-  await expect(workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by: away })).rejects.toThrow("to answer for")
-  await expect(workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by: { kind: "session", sessionId: "nobody" } })).rejects.toThrow()
-  await grantStore.mint({ issuer: "elsewhere", sessionId: "away", for: "session", resources: ["@action"], operations: ["actions.workers.answer"], epoch: "e1" })
-  await expect(workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by: away })).rejects.toThrow("to answer for")
+  const answer = (by: { kind: "session"; sessionId: string }) => workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by })
+  await expect(answer(away)).rejects.toThrow("holds no grant")
+  await expect(answer({ kind: "session", sessionId: "nobody" })).rejects.toThrow()
+  await grantStore.mint({ issuer: "workers", sessionId: "away", for: "user", resources: ["s1"], operations: ["actions.workers.answer"], epoch: "e1" })
+  await expect(answer(away)).rejects.toThrow("holds no grant")
+  await grantStore.mint({ issuer: "elsewhere", sessionId: "away", for: "user", resources: ["other"], operations: ["actions.workers.answer"], epoch: "e2" })
+  await expect(answer(away)).rejects.toThrow("holds no grant")
+  await grantStore.mint({ issuer: "workers", sessionId: "s1", for: "user", resources: ["s1"], operations: ["actions.workers.answer"], epoch: "e3" })
+  await expect(answer({ kind: "session", sessionId: "s1" })).rejects.toThrow("does not answer its own question")
   expect(stored().asks[0]!.answer).toBeNull()
-  await grantStore.mint({ issuer: "workers", sessionId: "away", for: "session", resources: ["@action"], operations: ["actions.workers.answer"], epoch: "e2" })
-  await workers.answerAsk("s1", { ask: asked.ask, values: ["SQLite"], by: away })
-  expect(stored().asks[0]!.answer!.by).toEqual(away)
+  await grantStore.mint({ issuer: "elsewhere", sessionId: "away", for: "user", resources: ["s1"], operations: ["actions.workers.answer"], epoch: "e4" })
+  await answer(away)
+  expect(stored().asks[0]!.answer!.by).toEqual({ ...away, name: "Away" })
 })

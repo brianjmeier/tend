@@ -26,8 +26,6 @@ const clipped = (text: string, max: number): string => (text.length > max ? `${t
 
 const clockOf = (stamp: string): string => `${stamp.slice(11, 16)} UTC`
 
-type NameOf = (sessionId: string) => string
-
 const deliveryWords = (answer: NonNullable<SessionAsk["answer"]>): string => {
   if (answer.delivery.kind === "delivered") return "delivered"
   if (answer.delivery.kind === "pending") return "waiting to deliver"
@@ -63,15 +61,15 @@ const openHtml = (ask: SessionAsk): string =>
   ask.questions.map(questionHtml(ask.id)).join("") +
   `<p><button type="submit">Answer</button></p></form>`
 
-const answeredWords = (answer: NonNullable<SessionAsk["answer"]>, nameOf: NameOf): string =>
-  answer.by.kind === "session" ? `answered by ${nameOf(answer.by.sessionId)}` : "answered"
+const answeredWords = (answer: NonNullable<SessionAsk["answer"]>): string =>
+  answer.by.kind === "session" ? `answered by ${answer.by.name}` : "answered"
 
-const answeredHtml = (ask: SessionAsk, answer: NonNullable<SessionAsk["answer"]>, nameOf: NameOf): string =>
-  `<details><summary>${escaped(ask.questions[0]!.question)} · ${escaped(answeredWords(answer, nameOf))} ${clockOf(answer.at)}</summary>` +
+const answeredHtml = (ask: SessionAsk, answer: NonNullable<SessionAsk["answer"]>): string =>
+  `<details><summary>${escaped(ask.questions[0]!.question)} · ${escaped(answeredWords(answer))} ${clockOf(answer.at)}</summary>` +
   ask.questions.map((question, index) => `<p>${escaped(question.question)} → ${escaped(clipped(answer.values[index] ?? "", VALUE_CHARS))}</p>`).join("") +
   `<p class="tend-meta">${escaped(deliveryWords(answer))}</p></details>`
 
-export const asksWidgetHtmlOf = (asks: readonly SessionAsk[], nameOf: NameOf): string => {
+export const asksWidgetHtmlOf = (asks: readonly SessionAsk[]): string => {
   const open = asks.filter((ask) => ask.answer === null).sort((left, right) => left.askedAt.localeCompare(right.askedAt))
   const answered = asks
     .flatMap((ask) => (ask.answer === null ? [] : [{ ask, answer: ask.answer }]))
@@ -92,7 +90,7 @@ export const asksWidgetHtmlOf = (asks: readonly SessionAsk[], nameOf: NameOf): s
   }
   if (hidden > 0) parts.push(`<p class="tend-meta">and ${hidden} more open ${hidden === 1 ? "question" : "questions"}</p>`)
   for (const { ask, answer } of answered) {
-    const part = answeredHtml(ask, answer, nameOf)
+    const part = answeredHtml(ask, answer)
     if (used + part.length <= ASKS_WIDGET_BUDGET_CHARS) {
       parts.push(part)
       used += part.length
@@ -124,7 +122,6 @@ export const createAsksWidget = (options: {
   readonly writer: StateWriter
   readonly boards: Pick<SessionBoards, "patch">
   readonly mintBoardId: () => string
-  readonly nameOf: NameOf
   readonly report: Report
 }): AsksWidget => {
   const target = (boards: BoardsRecord, placing: AsksPlacing): readonly [string, BoardRecord | undefined] | undefined => {
@@ -141,7 +138,7 @@ export const createAsksWidget = (options: {
     const found = target(standing.boards, placing)
     if (found === undefined) return undefined
     const [boardId, board] = found
-    const html = asksWidgetHtmlOf(standing.asks, options.nameOf)
+    const html = asksWidgetHtmlOf(standing.asks)
     const shape = board?.shapes.find((candidate) => candidate.id === ASKS_WIDGET_SHAPE)
     if (shape?.kind === "html" && shape.html === html) return boardId
     const others = board?.shapes.filter((candidate) => candidate.id !== ASKS_WIDGET_SHAPE) ?? []
@@ -183,7 +180,7 @@ export const createAsksWidget = (options: {
     const standing = standingOf(options.writer.current(), sessionId)
     const board = standing !== undefined && Object.hasOwn(standing.boards, boardId) ? standing.boards[boardId] : undefined
     const shape = board?.shapes.find((candidate) => candidate.id === ASKS_WIDGET_SHAPE)
-    if (standing !== undefined && board?.revision === revision && shape?.kind === "html" && shape.html === asksWidgetHtmlOf(standing.asks, options.nameOf)) return
+    if (standing !== undefined && board?.revision === revision && shape?.kind === "html" && shape.html === asksWidgetHtmlOf(standing.asks)) return
     await keep(sessionId, "where-it-stands").catch((error: unknown) => options.report("[tend] the questions widget could not be drawn again:", error))
     speakably(ASKS_WIDGET_CHANGED)
   }

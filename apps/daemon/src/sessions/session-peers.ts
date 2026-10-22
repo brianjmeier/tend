@@ -3,6 +3,7 @@ import type { SessionMailAmongAnswer, SessionMailAmongInput, SessionMailAmongMes
 import { RefOutOfReach } from "../../../../packages/tend/src/ref-reach"
 import { SessionNotFound } from "../../../../packages/tend/src/turn-running"
 import { stationTitlesOf } from "../conversations/conversation-state"
+import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import { cloneRefs, type SessionRecord, type StateDocument } from "../state/state-document"
 import { findLive } from "./session-boards"
 
@@ -62,7 +63,7 @@ export const peersOf = (document: StateDocument, ref: SessionPeerRef, asker: Pee
         refs: cloneRefs(session.refs ?? []),
         station: { id: stationId, name: titles.station(stationId) },
         archived,
-        glance: session.run?.kind === "conversation" ? { program: session.run.program, ...session.run.summary } : null,
+        glance: session.run?.kind === "conversation" ? { program: session.run.program, ...session.run.summary, asks: askCountsOf(session.asks) } : null,
       })),
   }
 }

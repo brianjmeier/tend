@@ -57,7 +57,6 @@ export type SessionAsksOptions = {
   read(sessionId: string): SessionRecord
   patch(sessionId: string, change: (session: SessionRecord) => SessionRecord): Promise<void>
   now(): string
-  nameOf(sessionId: string): string
   mintId(): string
   redraw(sessionId: string, reveal: boolean): Promise<void>
   handlers: AskAnswerHandlers
@@ -148,7 +147,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     if (ask.answer !== null && !sameValues(ask.answer.values, values)) refuse("That question was already answered with other words.")
     if (ask.answer !== null && ask.answer.delivery.kind === "delivered") return
     const standing = ask.answer === null ? by : ask.answer.by
-    const answeredBy = standing.kind === "session" ? options.nameOf(standing.sessionId) : null
+    const answeredBy = standing.kind === "session" ? standing.name : null
     handler.accepts(ask, values, answeredBy)
     await settle(sessionId, askId, values, standing)
     try {

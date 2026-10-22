@@ -1,6 +1,6 @@
 import type { BoardAnchorMeasure, BoardAnchorReport } from "../../boards/src/board-anchors"
 
-import type { AskAnswerSource, SessionAsk } from "../../protocol/src/session-ask"
+import type { AskAnswerSource, AskCounts, SessionAsk } from "../../protocol/src/session-ask"
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
@@ -1661,6 +1661,8 @@ export type ConversationGlance = {
   revision: number
   epoch: number
   pendingRequests: number
+  /** How many questions to the person this session holds open, and how many of them it waits on. */
+  asks: AskCounts
   model?: string
   thinkingLevel?: string
   contextPercent?: number

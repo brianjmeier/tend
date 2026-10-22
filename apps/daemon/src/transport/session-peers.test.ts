@@ -119,7 +119,7 @@ test("two stations carrying one ref find each other, and the caller is not its o
     refs: [ATLAS],
     station: { id: "workers", name: "Workers" },
     archived: false,
-    glance: { program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, statusLine: "working on builder" },
+    glance: { program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, statusLine: "working on builder" },
   })
 })
 
