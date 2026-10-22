@@ -8,12 +8,12 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
 
 1. **Native asks** — Claude Code's `AskUserQuestion` and Pi's `ask_user` are
    refused before the rules with "Ask with mcp__tend__sessions_ask", so a
-   question goes to the person's board, not a terminal dialog. Pi's door must
-   be in the agent policy's `permissions.gated` for its calls to reach Safety.
-   Permission prompts are untouched. A gated Pi's own checker stands down, so
-   Safety is the only one judging it.
+   question goes to the person's board, not a terminal dialog. Permission
+   prompts are untouched.
 2. **Rules** — `~/.pi/agent/permissions.json`, the file Pi's checker reads.
-   Its `bash` lists judge shell commands with Pi's semantics. A `tend` key that
+   Its `bash` lists judge shell commands, merged with the project's
+   `{cwd}/.pi/permissions.json` as Pi's checker merges it (lists add,
+   `mode: "replace"` replaces, `pushAllowBranches` limits pushes). A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
    `other`, each with `allow`, `deny`, `check` and `denyAbsolute`.
    - In a pattern, `*` matches anything, `~/` is home and `{cwd}` is the call's
@@ -22,6 +22,9 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      and new lines.
    - A substitution or a file redirection is never allowed by a pattern alone.
    - A path is judged where `..` lands it.
+   - Pi is gated: its own bash checker stands down once Tend's gate is loaded
+     in that Pi, so Safety alone judges it. Pi's run profiles
+     (`PI_PERMISSION_PROFILE_PATH`) are not read.
 3. **A lead's own word** — a call that carries a policy (a station's policy
    rides only a call from the session wearing its ref: a lead on its own
    presses), and whose input names a number Brian typed anywhere in the
@@ -38,8 +41,8 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      as the gate still listens (`CHECK_PATIENCE_MS`, five minutes), so a slow
      reviewer's verdict still counts after the agent heard its call is pending.
    - After 50 checks it is replaced.
-   - Every other call it tries is refused, except Pi's `codemode` tool, which
-     reaches Tend, where each call is judged on its own.
+   - Every other call it tries is refused, except `mcp__tend__*` and Pi's
+     `codemode` tool, which reach Tend, where each call is judged on its own.
 
 ## The page
 

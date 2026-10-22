@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { CHECK_PATIENCE_MS, defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
@@ -5,14 +7,15 @@ import { deltaOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
 import { createReviewer, REVIEWER_REF } from "./reviewer";
-import { classify, decodeRules, TIERS, withoutRule, withRule, type RulesFile, type TierName } from "./rules";
+import { classify, decodeRules, pushRefusal, TIERS, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 
 export const SAFETY_STATION = "safety";
 const VERDICT = `actions.${SAFETY_STATION}.verdict`;
 const MAX_REVIEWS = 50;
 const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
-export const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
+const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
+const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
 const PI_CODE_MODE_TOOL = "codemode";
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
@@ -43,6 +46,14 @@ const personOnly = (ctx: ActionProps): void => {
 
 const readsAsPattern = (subject: string): boolean => subject.includes("*") || subject.includes("{cwd}") || subject.startsWith("~/");
 
+const parseOrNull = (text: string): unknown => {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return null;
+	}
+};
+
 const stripFrontmatter = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
 
 export const createSafetyStation = (machine: MachineDeclaration, settings: SafetySettings, seams: SafetySeams) => {
@@ -65,6 +76,13 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error(`${settings.rulesPath} is not a JSON object.`);
 		return parsed as RulesFile;
 	};
+	const projectRules = async (call: GatedCall): Promise<ProjectRules> => {
+		const shared = await rulesFile();
+		if (call.kind !== "shell" || call.cwd === null) return { file: shared, pushAllowBranches: null };
+		const text = await seams.files.read(join(call.cwd, ".pi", "permissions.json"));
+		const parsed = text === null ? null : parseOrNull(text);
+		return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? withProject(shared, parsed as RulesFile) : { file: shared, pushAllowBranches: null };
+	};
 	const loadPolicy = async (): Promise<void> => {
 		const text = await seams.files.read(settings.policyPath);
 		policy = text === null || stripFrontmatter(text) === "" ? FALLBACK_POLICY : stripFrontmatter(text);
@@ -79,8 +97,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 
 	const reviewerOwn = (call: GatedCall): CallVerdict => {
 		if (call.door === "tend" && call.tool === VERDICT) return { allow: true, reason: "The reviewer answers a check." };
-		if (call.kind === "mcp" && call.tool.startsWith("mcp__tend__")) return { allow: true, reason: "The reviewer reaches Tend to answer; Tend judges that call on its own." };
-		if (call.door === "pi" && call.tool === PI_CODE_MODE_TOOL) return { allow: true, reason: "The reviewer reaches Tend to answer; Tend judges that call on its own." };
+		if (call.kind === "mcp" && call.tool.startsWith("mcp__tend__")) return { allow: true, reason: REVIEWER_REACHES_TEND };
+		if (call.door === "pi" && call.tool === PI_CODE_MODE_TOOL) return { allow: true, reason: REVIEWER_REACHES_TEND };
 		return { allow: false, reason: "The Safety reviewer answers checks and runs nothing else." };
 	};
 
@@ -89,9 +107,11 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		const { call } = request;
 		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
-		const nativeAsk = call.kind === "other" ? NATIVE_ASKS[call.tool] : undefined;
-		if (nativeAsk !== undefined) return { allow: false, reason: nativeAsk };
-		const verdict = classify(decodeRules(await rulesFile()), call, settings.home);
+		if (call.kind === "other" && Object.hasOwn(NATIVE_ASKS, call.tool)) return { allow: false, reason: NATIVE_ASKS[call.tool]! };
+		const project = await projectRules(call);
+		const pushRefused = project.pushAllowBranches === null ? null : pushRefusal(project.pushAllowBranches, call.subject);
+		if (pushRefused !== null) return { allow: false, reason: pushRefused };
+		const verdict = classify(decodeRules(project.file), call, settings.home);
 		if (verdict.tier === "allow" && !carriesPolicy(call)) return { allow: true, reason: verdict.reason };
 		if (verdict.tier === "deny") return { allow: false, reason: verdict.reason };
 		const page = await request.transcript({});

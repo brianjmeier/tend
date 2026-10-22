@@ -28,16 +28,18 @@ const setup = (options: { mcp?: boolean; executable?: string; gated?: boolean; j
     on: ((event: keyof Handlers, handler: never) => { handlers[event] = handler }) as PiExtensionApi["on"],
   }
   let now = 10
+  const marks: Record<symbol, unknown> = {}
   const asked: unknown[] = []
   const timers: (() => void)[] = []
   createTendPiExtension({
     environment: { TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "a".repeat(32), ...(options.gated === true ? { TEND_PERMISSION_GATE: "pi" } : {}) },
     ...(options.executable === undefined ? {} : { tendExecutable: options.executable }),
     now: () => now,
+    marks,
     judge: async (body) => { asked.push(body); return options.judge === undefined ? { verdict: "allowed", reason: "ok", text: "" } : options.judge(body) },
     startTimer: (_ms, onDue) => { timers.push(onDue); return () => {} },
   })(api)
-  return { handlers, servers, commands, asked, timers, setNow: (value: number) => { now = value } }
+  return { handlers, servers, commands, asked, timers, marks, setNow: (value: number) => { now = value } }
 }
 
 describe("the permission gate in Pi", () => {
@@ -47,6 +49,11 @@ describe("the permission gate in Pi", () => {
     const state = setup({ gated: true })
     expect(await state.handlers.tool_call?.(call, { cwd: "/work/tend" })).toBeUndefined()
     expect(state.asked).toEqual([{ door: "pi", tool: "bash", input: { command: "git push origin main" }, cwd: "/work/tend" }])
+  })
+
+  test("a Pi that loaded the gate says so for the other extensions, and an ungated Pi does not", () => {
+    expect(setup({ gated: true }).marks[Symbol.for("tend.permission-gate")]).toBe(true)
+    expect(setup({ gated: false }).marks[Symbol.for("tend.permission-gate")]).toBeUndefined()
   })
 
   test("a refused call is blocked with the gate's words", async () => {
@@ -114,7 +121,7 @@ describe("Pi Tend adapter", () => {
       registerCommand: () => {},
       on: ((event: keyof Handlers, handler: never) => { state.handlers[event] = handler }) as PiExtensionApi["on"],
     }
-    createTendPiExtension({ environment: {}, now: () => 0, judge: async () => ({}), startTimer: () => () => {} })(badApi)
+    createTendPiExtension({ environment: {}, now: () => 0, marks: {}, judge: async () => ({}), startTimer: () => () => {} })(badApi)
     await expect(Promise.resolve().then(() => state.handlers.session_start?.())).rejects.toThrow("Start this session from Tend")
   })
 

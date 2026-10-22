@@ -5,6 +5,7 @@ import { CHECK_PATIENCE_MS, local, type ActionProps, type ConversationTranscript
 
 import { zellij } from "tend/terminals";
 
+import { programCallOf } from "../../../../../packages/tend/src/program-calls";
 import { REVIEWER_REF } from "./reviewer";
 import { createSafetyStation, SAFETY_STATION } from "./station";
 
@@ -95,6 +96,35 @@ describe("the rules decide first", () => {
 	test("a rules file that cannot be read whole fails the check, so the gate refuses it as unavailable", async () => {
 		const { judge } = world({ [RULES]: "{ not json" });
 		await expect(judge(callOf({}))).rejects.toThrow();
+	});
+});
+
+describe("a project's own bash rules, as Pi's checker reads them", () => {
+	const PROJECT = "/work/tend/.pi/permissions.json";
+	const SHARED = JSON.stringify({ bash: { allow: ["git *", "rm *"], deny: ["git push --force*"] } });
+
+	test("a project deny refuses what the shared file allows", async () => {
+		const { judge } = world({ [RULES]: SHARED, [PROJECT]: JSON.stringify({ bash: { deny: ["rm *"] } }) });
+		expect(await judge(callOf({ subject: "rm -r build" }))).toEqual({ allow: false, reason: "Matched rm *" });
+		expect(await judge(callOf({ subject: "git status" }))).toEqual({ allow: true, reason: "Matched git *" });
+	});
+
+	test("a project in replace mode replaces the shared bash lists", async () => {
+		const { judge } = world({ [RULES]: SHARED, [PROJECT]: JSON.stringify({ mode: "replace", bash: { allow: ["echo *"], deny: ["rm *"] } }) });
+		expect(await judge(callOf({ subject: "echo hi" }))).toEqual({ allow: true, reason: "Matched echo *" });
+		expect(await judge(callOf({ subject: "rm -r build" }))).toEqual({ allow: false, reason: "Matched rm *" });
+	});
+
+	test("pushAllowBranches refuses a push to any other branch and any push it cannot read", async () => {
+		const { judge } = world({ [RULES]: JSON.stringify({ bash: { allow: ["git *"] } }), [PROJECT]: JSON.stringify({ bash: { pushAllowBranches: ["brian/x"] } }) });
+		expect(await judge(callOf({ subject: "git push origin main" }))).toEqual({ allow: false, reason: "Push destination 'main' is not this task's branch (brian/x)." });
+		expect(await judge(callOf({ subject: "git push" }))).toMatchObject({ allow: false });
+		expect(await judge(callOf({ subject: "git push origin HEAD:brian/x" }))).toEqual({ allow: true, reason: "Matched git *" });
+	});
+
+	test("a project file that is not JSON changes nothing", async () => {
+		const { judge } = world({ [RULES]: SHARED, [PROJECT]: "{ no" });
+		expect(await judge(callOf({ subject: "git status" }))).toEqual({ allow: true, reason: "Matched git *" });
 	});
 });
 
@@ -199,6 +229,7 @@ describe("the reviewer's own calls", () => {
 		const judgeAsReviewer = (call: GatedCall) => Promise.resolve(station.checker!.check(tend, { call: { ...call, sessionId: "reviewer-9" }, transcript: async () => ({ items: [] }) as never }, onBoard));
 		expect(await judgeAsReviewer(callOf({ door: "tend", kind: "tend", tool: "actions.safety.verdict" }))).toMatchObject({ allow: true });
 		expect(await judgeAsReviewer(callOf({ subject: "git status" }))).toEqual({ allow: false, reason: "The Safety reviewer answers checks and runs nothing else." });
+		expect(await judgeAsReviewer(callOf({ door: "pi", ...programCallOf("pi", "mcp__tend__actions_safety_verdict", { check: "c", allow: true, reason: "r" }) }))).toMatchObject({ allow: true });
 		expect(await judgeAsReviewer(callOf({ door: "pi", kind: "other", tool: "codemode", subject: "codemode {}" }))).toMatchObject({ allow: true });
 		expect(await judgeAsReviewer(callOf({ door: "pi", kind: "shell", tool: "bash", subject: "git status" }))).toEqual({ allow: false, reason: "The Safety reviewer answers checks and runs nothing else." });
 		expect(await judgeAsReviewer(callOf({ kind: "mcp", tool: "mcp__tendrils__run", subject: "mcp__tendrils__run {}" }))).toMatchObject({ allow: false });

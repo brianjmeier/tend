@@ -41,6 +41,7 @@ describe("a Pi tool call, as the gate reads it", () => {
     expect(of("write", { path: "/w/b.ts", content: "x" })).toMatchObject({ kind: "edit", subject: "/w/b.ts" })
     expect(of("read", { path: "/w/a.ts" })).toMatchObject({ kind: "read", subject: "/w/a.ts" })
     expect(of("grep", { pattern: "x" })).toMatchObject({ kind: "read", subject: "." })
+    expect(of("mcp__tend__sessions_ask", { question: "q" })).toEqual({ kind: "mcp", tool: "mcp__tend__sessions_ask", subject: 'mcp__tend__sessions_ask {"question":"q"}' })
     expect(of("subagent", { task: "x" })).toEqual({ kind: "other", tool: "subagent", subject: 'subagent {"task":"x"}' })
   })
 })

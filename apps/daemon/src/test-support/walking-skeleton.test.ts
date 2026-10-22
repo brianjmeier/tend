@@ -1428,6 +1428,7 @@ describe("an action over the wire — §7's complete integration", () => {
     } satisfies PiExtensionApi
     createTendPiExtension({
       now: () => 0,
+      marks: {},
       judge: async () => ({}),
       startTimer: () => () => {},
       environment: { TEND_SOCKET: world.socketPath, TEND_SESSION_TOKEN: token },

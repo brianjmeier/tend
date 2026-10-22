@@ -86,16 +86,40 @@ MCP, Tend actions — by rules he can tweak.
 ## Brian's checker
 
 The Safety station (`examples/stations/brian/stations/safety`) reads Pi's
-`permissions.json`: its bash lists judge shell commands with Pi's semantics,
-and a `tend` key Pi ignores holds the other kinds. Then:
+`permissions.json`: its bash lists judge shell commands, and a `tend` key Pi
+ignores holds the other kinds. In order:
 
-- a lead's call on a number Brian typed anywhere in its conversation is
-  allowed;
-- a pattern never vouches for a call that carries a policy — only a lead's
-  call on its own presses does; every other caller follows the rules file;
-- everything else goes to "Safety reviewer", an unlisted conversation whose
-  agent resolves through the agent policy like any Worker's. It answers
-  through `actions.safety.verdict`.
+1. Claude Code's `AskUserQuestion` and Pi's `ask_user` are refused before any
+   rule with "Ask with mcp__tend__sessions_ask", so a question reaches the
+   person's board. The tools are named in the station, not the rules file,
+   because a rule's reason is only ever `Matched <pattern>`. Native permission
+   prompts are untouched.
+2. The rules decide. For a shell call the project's `{cwd}/.pi/permissions.json`
+   is merged in as Pi's checker merges it: its lists add to the shared ones,
+   `mode: "replace"` swaps them, and `pushAllowBranches` refuses a push to any
+   other branch or one whose shape cannot be read.
+3. A lead's call on a number Brian typed anywhere in its conversation is
+   allowed.
+4. A pattern never vouches for a call that carries a policy; only a lead's call
+   on its own presses does. Every other caller follows the rules file.
+5. Everything else goes to "Safety reviewer", an unlisted conversation whose
+   agent resolves through the agent policy like any Worker's, Pi included. It
+   answers through `actions.safety.verdict`. Its own calls are refused except
+   that verdict and the door into Tend: `mcp__tend__*`, and Pi's `codemode`
+   tool, through which each call is judged again on its own.
+
+Pi is gated like the others. Tend's Pi extension marks the process when it
+loads with the gate on, and Pi's own bash checker stands down only on that
+mark, never on the inherited `TEND_PERMISSION_GATE` word, so a Pi that did not
+load the gate (a subagent child) keeps its own checker. Pi's other tools are
+`other` calls; the rules file allows the ones that ran unjudged before.
+
+Safety differs from Pi's own checker in two ways. It splits a command more
+strictly (`&`, `|` and new lines also divide links, and a substitution or file
+redirection is never vouched for by a pattern), and a command no rule matches
+goes to the reviewer for that call alone. It does not read a run profile
+(`PI_PERMISSION_PROFILE_PATH`): Tend never sets one on a Pi it launches, and a
+subagent child that does carry one keeps Pi's checker.
 
 ## Consequences
 

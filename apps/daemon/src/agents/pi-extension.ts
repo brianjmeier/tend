@@ -30,6 +30,7 @@ export type PiCallBody = { readonly door: "pi"; readonly tool: string; readonly 
 
 export const PI_GATE_PATIENCE_MS = 140_000
 const PI_GATE_DOOR = "pi"
+export const PI_GATE_MARK = Symbol.for("tend.permission-gate")
 
 interface TendCredential {
   readonly socketPath: string
@@ -42,6 +43,7 @@ export interface CreateTendPiExtensionOptions {
   readonly now: () => number
   /** Asks the daemon's permission gate about one call, as this session. */
   readonly judge: (body: PiCallBody) => Promise<unknown>
+  readonly marks: Record<symbol, unknown>
   readonly startTimer: (ms: number, onDue: () => void) => () => void
 }
 
@@ -149,6 +151,7 @@ export const createTendPiExtension = (options: CreateTendPiExtensionOptions) => 
   })
   pi.on("session_shutdown", () => {})
   if (options.environment.TEND_PERMISSION_GATE === PI_GATE_DOOR) {
+    options.marks[PI_GATE_MARK] = true
     pi.on("tool_call", (event, context) => askGate(options, { door: PI_GATE_DOOR, tool: event.toolName, input: event.input, cwd: context.cwd }))
   }
 }
@@ -157,6 +160,7 @@ export default createTendPiExtension({
   environment: process.env,
   now: () => Date.now(),
   judge: judgeOverSocket(process.env),
+  marks: globalThis as unknown as Record<symbol, unknown>,
   startTimer: (ms, onDue) => {
     const timer = setTimeout(onDue, ms)
     return () => clearTimeout(timer)

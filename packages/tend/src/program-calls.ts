@@ -47,6 +47,7 @@ const PI: Readonly<Record<string, Reading>> = {
 }
 
 const piCallOf = (tool: string, input: unknown): ProgramCall => {
+  if (tool.startsWith("mcp__")) return { kind: "mcp", tool, subject: whole(tool, input) }
   const reading = PI[tool]
   return reading === undefined ? { kind: "other", tool, subject: whole(tool, input) } : callOf(tool, input, reading)
 }

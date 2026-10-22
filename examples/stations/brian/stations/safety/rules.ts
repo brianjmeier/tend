@@ -132,3 +132,55 @@ export const withRule = (file: RulesFile, kind: GatedCallKind, tier: TierName, p
 
 export const withoutRule = (file: RulesFile, kind: GatedCallKind, tier: TierName, pattern: string): RulesFile =>
 	withList(file, kind, tier, listAt(file, kind, tier).filter((candidate) => candidate !== pattern));
+
+const bashOf = (file: RulesFile): Readonly<Record<string, unknown>> => (isRecord(file.bash) ? file.bash : {});
+
+const listOf = (bash: Readonly<Record<string, unknown>>, tier: TierName): readonly string[] => {
+	const list = bash[tier];
+	return Array.isArray(list) ? (list as string[]) : [];
+};
+
+const branchesOf = (bash: Readonly<Record<string, unknown>>): readonly string[] | null =>
+	Array.isArray(bash.pushAllowBranches) ? (bash.pushAllowBranches as string[]) : null;
+
+export type ProjectRules = { file: RulesFile; pushAllowBranches: readonly string[] | null };
+
+export const withProject = (shared: RulesFile, project: RulesFile): ProjectRules => {
+	const base = bashOf(shared);
+	const own = bashOf(project);
+	if (project.mode === "replace") {
+		return { file: { ...shared, bash: Object.fromEntries(TIERS.map((tier) => [tier, listOf(own, tier)])) }, pushAllowBranches: branchesOf(own) };
+	}
+	return {
+		file: { ...shared, bash: { ...base, ...Object.fromEntries(TIERS.map((tier) => [tier, [...listOf(base, tier), ...listOf(own, tier)]])) } },
+		pushAllowBranches: branchesOf(own) ?? branchesOf(base),
+	};
+};
+
+const GIT_LEAD = /^git\s+(?:(?:-C|-c)\s+\S+\s+|--[a-zA-Z-]+(?:=\S+)?\s+)*push(?:\s|$)/;
+const GIT_LEAD_STRIP = /^git\s+(?:(?:-C|-c)\s+\S+\s+|--[a-zA-Z-]+(?:=\S+)?\s+)*push\s*/;
+const VALUE_FLAGS: readonly string[] = ["-o", "--push-option", "--receive-pack", "--exec", "--repo", "--signed"];
+const UNVERIFIABLE = "Push shape not statically verifiable: use an explicit `git push <remote> <branch>` or `HEAD:<branch>` form.";
+
+const destinationsOf = (segment: string): readonly string[] | "unparseable" | null => {
+	if (!GIT_LEAD.test(segment)) return /^git\b.*\bpush\b/.test(segment) ? "unparseable" : null;
+	const tokens = segment.replace(GIT_LEAD_STRIP, "").split(/\s+/).filter(Boolean);
+	if (tokens.some((token) => VALUE_FLAGS.includes(token))) return "unparseable";
+	const [, ...refspecs] = tokens.filter((token) => !token.startsWith("-"));
+	if (refspecs.length === 0) return "unparseable";
+	return refspecs.map((refspec) => {
+		const target = refspec.replace(/^\+/, "");
+		const colon = target.indexOf(":");
+		return (colon >= 0 ? target.slice(colon + 1) : target).replace(/^refs\/heads\//, "");
+	});
+};
+
+export const pushRefusal = (branches: readonly string[], subject: string): string | null => {
+	const refusals = segmentsOf(subject).flatMap((segment) => {
+		const destinations = destinationsOf(segment);
+		if (destinations === "unparseable") return [UNVERIFIABLE];
+		const bad = destinations === null ? [] : destinations.filter((destination) => !branches.includes(destination));
+		return bad.length === 0 ? [] : [`Push destination '${bad.join("', '")}' is not this task's branch (${branches.length > 0 ? branches.join(", ") : "none: this child may not push"}).`];
+	});
+	return refusals[0] ?? null;
+};
