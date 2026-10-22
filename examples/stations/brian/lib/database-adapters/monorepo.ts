@@ -19,7 +19,7 @@ export const monorepo: DatabaseAdapter<Key> = {
 	repository: "monorepo",
 	file: ".env",
 	keys: [...DATABASE_KEYS, ...API_KEYS],
-	seed: { command: ["bun", "run", "db:seed"], needs: "auth" },
+	seed: { command: ["bun", "run", "db:seed"], needs: "auth", timeoutMs: 10 * 60_000 },
 	values: (connect) => {
 		const database: [Key, string][] = [
 			["DB_SSL", "false"],

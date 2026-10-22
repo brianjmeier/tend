@@ -11,7 +11,7 @@ import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { monorepo } from "./lib/database-adapters/monorepo";
 import { configureClone, createDatabaseWrites, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
 import { createManagedWorkspaces } from "./lib/managed-workspaces";
-import type { ManagedCommandRunner } from "./lib/managed-command";
+import { DEFAULT_TIMEOUT_MS, type ManagedCommandRunner } from "./lib/managed-command";
 import { leaseRequestId, type DatabaseConnect, type LeaseMode } from "./lib/pantry-protocol";
 import type { WorkerTend } from "./lib/worker-delegation";
 import { testClock } from "../../../../../packages/protocol/src/test-clock";
@@ -57,16 +57,26 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		return { note: ownCheckoutNote };
 	};
 	let minted = 0;
-	const ran: { argv: readonly string[]; cwd: string | undefined; env: string; pending: boolean }[] = [];
+	const ran: { argv: readonly string[]; cwd: string | undefined; env: string; pending: boolean; timeoutMs: number | undefined }[] = [];
 	let runResult = { exitCode: 0, stdout: "", stderr: "" };
+	let runSteps: { ms: number; exitCode: number; stderr: string }[] = [];
+	let runGate: Promise<void> = Promise.resolve();
 	const databases = createDatabases({
 		adapters: DATABASE_ADAPTERS,
 		agentShell: null,
 		commandsOf: () => ({
 			run: async (argv, options) => {
 				const configure = kit.standing.find((request) => request.kind === "configure");
-				ran.push({ argv, cwd: options?.cwd, env: await readFile(join(clone, ".env"), "utf8").catch(() => ""), pending: configure?.outcome.state === "pending" });
-				return runResult;
+				ran.push({ argv, cwd: options?.cwd, env: await readFile(join(clone, ".env"), "utf8").catch(() => ""), pending: configure?.outcome.state === "pending", timeoutMs: options?.timeoutMs });
+				await runGate;
+				const step = runSteps.shift() ?? { ms: 0, exitCode: runResult.exitCode, stderr: runResult.stderr };
+				const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+				if (step.ms > timeoutMs) {
+					await clock.advance(timeoutMs);
+					throw new Error(`${argv[0]} timed out after ${timeoutMs}ms.`);
+				}
+				await clock.advance(step.ms);
+				return { exitCode: step.exitCode, stdout: "", stderr: step.stderr };
 			},
 		}),
 		pantry: "pantry",
@@ -82,7 +92,24 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		report: (line) => { reported.push(line); },
 	});
 	const mail: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }[] = [];
-	const tend = { requests: kit.handle("workers"), sessions: { send: async (message: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }) => { mail.push(message); } } } as unknown as WorkerTend;
+	const sent = new Map<string, string>();
+	const send = async (message: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }) => {
+		const previous = sent.get(`${message.id}/${message.requestId}`);
+		if (previous !== undefined && previous !== message.body) throw new Error("The sessions.send request changed on retry.");
+		if (previous !== undefined) return;
+		sent.set(`${message.id}/${message.requestId}`, message.body);
+		mail.push(message);
+	};
+	const jobs: Promise<unknown>[] = [];
+	const manage = <T>(start: () => { result: Promise<T>; teardown(): void | Promise<void> }): Promise<T> => {
+		const work = start();
+		jobs.push(work.result.catch(() => undefined));
+		return work.result;
+	};
+	const seeds = async () => {
+		while (jobs.length > 0) await jobs.shift();
+	};
+	const tend = { requests: kit.handle("workers"), sessions: { send }, manage } as unknown as WorkerTend;
 	const tick = () => databases.tick(tend, kit.props("workers"));
 	const leased = async (lease = "l-1") => {
 		pantryStep = pantryServes("worker-a", lease);
@@ -94,6 +121,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		const id = `configure-${lease}-${++configures}`;
 		await kit.handle("pantry").open({ id, to: "workers", kind: "configure", input: { lease, mode, holder: { station: "workers", sessionId: "worker-a" }, connect } });
 		await databases.configure(tend, kit.props("workers").requests);
+		await seeds();
 		return kit.standing.find((request) => request.id === id)!.outcome;
 	};
 	const held = async (holder = "worker-a") => (await store.list()).find((record) => record.holder === holder);
@@ -107,7 +135,9 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		await writePrivateJson(state, "database-writes.json", { version: 1, clones: [stored] });
 		return createDatabaseWrites({ root: state });
 	};
-	return { ran, failRuns: (stderr: string) => { runResult = { exitCode: 1, stdout: "", stderr }; }, kit, clone, databases, tend, tick, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
+	let releaseRuns = () => {};
+	const holdRuns = () => { runGate = new Promise((resolve) => { releaseRuns = resolve; }); return () => releaseRuns(); };
+	return { ran, seeds, holdRuns, scriptRuns: (...steps: { ms?: number; exitCode?: number; stderr?: string }[]) => { runSteps = steps.map((step) => ({ ms: step.ms ?? 0, exitCode: step.exitCode ?? 0, stderr: step.stderr ?? "" })); }, pantryPass: () => pantryStep(kit), failRuns: (stderr: string) => { runResult = { exitCode: 1, stdout: "", stderr }; }, kit, clone, databases, tend, tick, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
 };
 
 const pantryServes = (session: string, leaseId = "l-1") => {
@@ -125,6 +155,111 @@ const pantryServes = (session: string, leaseId = "l-1") => {
 		await pantry.settle({ id: lease.id, result: { lease: leaseId, instance: "i1", mode: "shared", needs: "full", connect: CONNECT, configured: configured.outcome.result } });
 	};
 };
+
+const pantryServesFresh = () => {
+	const leases = new Map<string, string>();
+	return async (kit: RequestTestKit) => {
+		const pantry = kit.handle("pantry");
+		const lease = kit.props("pantry").requests.find((request) => request.kind === "lease" && request.outcome.state === "pending");
+		if (lease === undefined) return;
+		const key = `${lease.id}@${lease.openedAt}`;
+		const known = leases.get(key);
+		if (known === undefined) {
+			const leaseId = `l-${leases.size + 1}`;
+			leases.set(key, leaseId);
+			await pantry.open({ id: `configure-${leaseId}`, to: "workers", kind: "configure", input: { lease: leaseId, mode: "isolated", holder: { station: "workers", sessionId: "worker-a" }, connect: CONNECT } });
+			return;
+		}
+		const [configured] = (await pantry.list({ id: `configure-${known}` })).requests;
+		if (configured === undefined || configured.outcome.state === "pending") return;
+		await pantry.forget({ id: configured.id });
+		if (configured.outcome.state === "refused") await pantry.settle({ id: lease.id, refusal: `Workers could not point the clone at its database: ${configured.outcome.refusal}` });
+		else await pantry.settle({ id: lease.id, result: { lease: known, instance: "i1", mode: "isolated", needs: "auth", connect: CONNECT, configured: configured.outcome.result } });
+	};
+};
+
+type Setup = Awaited<ReturnType<typeof setup>>;
+const askFresh = (s: Setup) => s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "auth", { slot: "main", fresh: true });
+const answered = async (s: Setup) => {
+	await s.seeds();
+	await s.pantryPass();
+	await s.tick();
+};
+
+describe("seeding a fresh database", () => {
+	test("the monorepo's seed gets ten minutes, and a seed that takes a minute ends ready", async () => {
+		expect(monorepo.seed?.timeoutMs).toBe(10 * 60_000);
+		const s = await setup();
+		await s.tend.requests.open({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", needs: "auth", slot: "main", fresh: true, holder: { station: "workers", sessionId: "worker-a" } } });
+		s.scriptRuns({ ms: 60_000 });
+		expect(await s.configured("l-1", CONNECT, "isolated")).toMatchObject({ state: "settled", result: { file: ".env" } });
+		expect(s.ran.map((run) => run.timeoutMs)).toEqual([10 * 60_000]);
+	});
+
+	test("the asking call answers waiting at once while the seed runs, and the Worker later gets exactly one ready mail", async () => {
+		const s = await setup();
+		const release = s.holdRuns();
+		s.playPantry(pantryServesFresh());
+		const asked = s.clock.now();
+		const answer = await askFresh(s);
+		expect(answer).toEqual({ state: "waiting", text: expect.stringContaining("Workers is seeding your database") });
+		expect(s.clock.now() - asked).toBeLessThan(10_000);
+		expect(s.mail).toEqual([]);
+		await s.tick();
+		expect(s.ran).toHaveLength(1);
+		release();
+		await answered(s);
+		await s.tick();
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringMatching(/^Pantry: your database is ready\. Database ready \(isolated, full\): \.env now points at /)]);
+	});
+
+	test("a seed that fails once and then succeeds runs again on the same database and ends ready, with one mail", async () => {
+		const s = await setup();
+		s.playPantry(pantryServesFresh());
+		s.scriptRuns({ ms: 5_000, exitCode: 1, stderr: "deadlock detected" }, { ms: 30_000 });
+		expect(await askFresh(s)).toMatchObject({ state: "waiting" });
+		await answered(s);
+		expect(s.ran.map((run) => run.cwd)).toEqual([s.clone, s.clone]);
+		expect(s.ran[1]!.env).toContain(`SUPABASE_DB_URL=${CONNECT.dbUrl}`);
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringContaining("your database is ready")]);
+	});
+
+	test("a seed that fails twice ends in one failure mail that names the retry, and .env keeps the database the Worker held", async () => {
+		const s = await setup();
+		expect(await s.configured("l-0")).toMatchObject({ state: "settled" });
+		const before = await s.env();
+		s.playPantry(pantryServesFresh());
+		s.failRuns("relation \"users\" does not exist");
+		await askFresh(s);
+		await answered(s);
+		expect(s.ran).toHaveLength(2);
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringMatching(/^Pantry could not give you a database: .*The seed \(bun run db:seed\) failed again after one retry on the same database: .*relation "users" does not exist/)]);
+		expect(await s.env()).toBe(before);
+	});
+
+	test("every answer Pantry gives a Worker reaches it, however many it gave before under the same lease (brisk-panther)", async () => {
+		const s = await setup();
+		s.playPantry(pantryServesFresh());
+		s.failRuns("/bin/sh timed out after 15000ms.");
+		await askFresh(s);
+		await answered(s);
+		expect(await askFresh(s)).toMatchObject({ state: "waiting" });
+		await answered(s);
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringContaining("could not give you a database"), expect.stringContaining("could not give you a database")]);
+		for (let round = 0; round < 2; round += 1) {
+			s.scriptRuns({});
+			expect(await askFresh(s)).toMatchObject({ state: "waiting" });
+			await answered(s);
+		}
+		expect(s.mail.map((message) => message.body)).toEqual([
+			expect.stringContaining("could not give you a database"),
+			expect.stringContaining("could not give you a database"),
+			expect.stringContaining("your database is ready"),
+			expect.stringContaining("your database is ready"),
+		]);
+		expect(s.reported.filter((line) => line.startsWith("could not"))).toEqual([]);
+	});
+});
 
 describe("asking for a database", () => {
 	test("the call opens one lease for the Worker's clone, configures the clone itself while it waits, and answers with the URLs", async () => {

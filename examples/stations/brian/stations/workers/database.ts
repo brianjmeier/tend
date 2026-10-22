@@ -30,6 +30,9 @@ import {
 import { settleOnce } from "./lib/request-pass";
 import { inAgentShell } from "./lib/shell-agent";
 
+type Seed = NonNullable<DatabaseAdapter["seed"]>;
+type Snapshot = Awaited<ReturnType<typeof snapshotClone>>;
+
 export type DatabaseHolder = { sessionId: string; station: string; cwd: string; repository?: string };
 
 type Requests = Pick<Tend["requests"], "open" | "list" | "forget" | "settle">;
@@ -56,6 +59,7 @@ export const MAIN_LEASE: LeaseChoice = { slot: MAIN_SLOT, fresh: false };
 
 const STILL_WAITING = "Still waiting for Pantry; you will get a message when your database is ready.";
 const ANSWERED_BY_MAIL = "Pantry answered while you waited; its answer came to you as a message.";
+const SEEDING = "Workers is seeding your database, which can take minutes.";
 
 const waitingText = (request: StationRequest | undefined, note: string | undefined): string => {
 	const progress = request === undefined ? null : progressOf(request.outcome);
@@ -126,6 +130,8 @@ export const createDatabases = (deps: {
 	const { adapters, sleep, now, waitMs, report } = deps;
 	const answeredInCall = new Set<string>();
 	const answerKey = (request: StationRequest): string => `${request.id}@${request.openedAt}`;
+	const seeding = new Map<string, string>();
+	const isSeedingFor = (sessionId: string): boolean => [...seeding.values()].includes(sessionId);
 	let renewedAt = Number.NEGATIVE_INFINITY;
 
 	const adapterOf = (holder: DatabaseHolder): DatabaseAdapter => {
@@ -158,13 +164,38 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	const seeded = async (tend: WorkerTend, adapter: DatabaseAdapter, cwd: string): Promise<void> => {
-		if (adapter.seed === undefined) return;
+	const seeded = async (tend: WorkerTend, seed: Seed, cwd: string): Promise<void> => {
+		const what = seed.command.join(" ");
+		const run = () => runChecked(deps.commandsOf(tend), inAgentShell(seed.command, deps.agentShell), { cwd, timeoutMs: seed.timeoutMs });
 		try {
-			await runChecked(deps.commandsOf(tend), inAgentShell(adapter.seed.command, deps.agentShell), { cwd });
+			await run();
+			return;
 		} catch (error) {
-			throw new Error(`The seed (${adapter.seed.command.join(" ")}) failed: ${messageOf(error)}`);
+			report(`the seed (${what}) in ${cwd} failed, so Workers runs it once more on the same database: ${messageOf(error)}`);
 		}
+		try {
+			await run();
+		} catch (error) {
+			throw new Error(`The seed (${what}) failed again after one retry on the same database: ${messageOf(error)}`);
+		}
+	};
+
+	const seedInBackground = (tend: WorkerTend, request: StationRequest, sessionId: string, seed: Seed, cwd: string, before: Snapshot, configured: Configured): void => {
+		const key = answerKey(request);
+		seeding.set(key, sessionId);
+		const seededThenAnswered = async (): Promise<void> => {
+			let answer: { result: Configured } | { refusal: string };
+			try {
+				await seeded(tend, seed, cwd);
+				answer = { result: configured };
+			} catch (error) {
+				await before.restore();
+				answer = { refusal: messageOf(error) };
+			}
+			await settleOnce(tend.requests, request.id, answer);
+		};
+		const work = seededThenAnswered().finally(() => seeding.delete(key));
+		void tend.manage(() => ({ result: work, teardown: () => {} })).catch((error) => report(`could not finish seeding ${cwd} for ${request.id}: ${messageOf(error)}`));
 	};
 
 	const configureOne = async (tend: WorkerTend, request: StationRequest): Promise<void> => {
@@ -173,6 +204,7 @@ export const createDatabases = (deps: {
 			await settleOnce(requests, request.id, { refusal: "Only the Pantry station configures a Worker's database." });
 			return;
 		}
+		if (seeding.has(answerKey(request))) return;
 		let answer: { result: Configured } | { refusal: string };
 		try {
 			const ask = configureAskOf(request.input);
@@ -185,13 +217,9 @@ export const createDatabases = (deps: {
 				const adapter = adapterOf(holder);
 				const before = await snapshotClone(deps.writes, holder.cwd, adapter);
 				const configured = await configureClone(deps.writes, holder.sessionId, holder.cwd, adapter, ask.lease, ask.connect, ask.mode, now, deps.newId);
-				if (await isFreshAsk(requests, ask.mode, holder.sessionId)) {
-					try {
-						await seeded(tend, adapter, holder.cwd);
-					} catch (error) {
-						await before.restore();
-						throw error;
-					}
+				if (adapter.seed !== undefined && await isFreshAsk(requests, ask.mode, holder.sessionId)) {
+					seedInBackground(tend, request, holder.sessionId, adapter.seed, holder.cwd, before, configured);
+					return;
 				}
 				answer = { result: configured };
 			} else if (record !== undefined && record.mode === "shared" && record.connect !== null && isSameConnect(record.connect, ask.connect)) {
@@ -226,7 +254,7 @@ export const createDatabases = (deps: {
 		const standingAsk = await asksOf(mode);
 		const otherAsk = await asksOf(mode === "shared" ? "isolated" : "shared");
 		const pending = [standingAsk, otherAsk].find((request) => request?.outcome.state === "pending");
-		if (pending !== undefined) return { state: "waiting", text: waitingText(pending, undefined) };
+		if (pending !== undefined) return { state: "waiting", text: waitingText(pending, isMain && isSeedingFor(sessionId) ? SEEDING : undefined) };
 		const clone = await canonicalClone(holder.cwd);
 		const record = await deps.writes.of(clone);
 		const others = isMain ? await standingOthers(record, clone, sessionId) : [];
@@ -264,6 +292,7 @@ export const createDatabases = (deps: {
 			}
 			if (now() >= deadline) return { state: "waiting", text: waitingText(request, note) };
 			await configure(tend, (await requests.list()).requests, sessionId);
+			if (isMain && isSeedingFor(sessionId)) return { state: "waiting", text: waitingText(request, note === undefined ? SEEDING : `${note} ${SEEDING}`) };
 			await sleep(POLL_MS);
 		}
 	};
@@ -342,15 +371,9 @@ export const createDatabases = (deps: {
 
 	const isPendingLease = (request: StationRequest): boolean => request.to === deps.pantry && request.kind === PANTRY_LEASE && request.outcome.state === "pending";
 
-	const tick = async (tend: WorkerTend & { sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[] }): Promise<void> => {
-		await configure(tend, ctx.requests);
-		await sweep(tend.requests).catch((error) => report(`could not go through the clones Pantry configured: ${messageOf(error)}`));
-		if (now() - renewedAt >= RENEW_MS) {
-			await tend.requests.open({ id: `renew-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RENEW, input: { holders: await deps.liveHolders() } });
-			renewedAt = now();
-		}
+	const tell = async (tend: WorkerTend & { sessions: Mail }, asked: readonly StationRequest[]): Promise<void> => {
 		const isAnswered = (request: StationRequest): boolean => request.to === deps.pantry && request.outcome.state !== "pending";
-		for (const request of ctx.asked.filter(isAnswered)) {
+		for (const request of asked.filter(isAnswered)) {
 			try {
 				if (request.kind === PANTRY_RENEW) await endUnrenewed(request);
 				await tend.requests.forget({ id: request.id });
@@ -358,11 +381,21 @@ export const createDatabases = (deps: {
 				if (holder !== undefined && !answeredInCall.delete(answerKey(request))) {
 					const { outcome } = request;
 					const body = outcome.state === "settled" ? `Pantry: your database is ready. ${readyLine(leasedOf(outcome.result), slotOf(request))}` : `Pantry could not give you a database: ${outcome.state === "refused" ? outcome.refusal : "its answer was lost"}`;
-					await tend.sessions.send({ id: holder, body, delivery: "steer", when: "now", requestId: `pantry-${request.id}-${outcome.state}` }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
+					await tend.sessions.send({ id: holder, body, delivery: "steer", when: "now", requestId: `pantry-${request.id}-${Date.parse(request.openedAt)}-${outcome.state}` }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
 				}
 			} catch (error) {
 				report(`could not handle Pantry's ${request.kind} answer ${request.id}: ${messageOf(error)}`);
 			}
+		}
+	};
+
+	const tick = async (tend: WorkerTend & { sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[] }): Promise<void> => {
+		await tell(tend, ctx.asked);
+		await configure(tend, ctx.requests);
+		await sweep(tend.requests).catch((error) => report(`could not go through the clones Pantry configured: ${messageOf(error)}`));
+		if (now() - renewedAt >= RENEW_MS) {
+			await tend.requests.open({ id: `renew-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RENEW, input: { holders: await deps.liveHolders() } });
+			renewedAt = now();
 		}
 	};
 

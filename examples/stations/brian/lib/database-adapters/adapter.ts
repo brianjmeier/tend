@@ -6,5 +6,5 @@ export type DatabaseAdapter<Key extends string = string> = {
 	readonly file: string;
 	readonly keys: readonly Key[];
 	values(connect: DatabaseConnect): ReadonlyMap<Key, string>;
-	readonly seed?: { readonly command: readonly string[]; readonly needs: Need };
+	readonly seed?: { readonly command: readonly string[]; readonly needs: Need; readonly timeoutMs: number };
 };

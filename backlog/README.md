@@ -139,6 +139,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-38 — check-station-rules sees what a factory returned from a factory reads](upkeep/issues/38-station-rules-follows-returned-factories.md) | bug | done |
 | [UPK-39 — Upkeep's mail to the keeper always fits the message limit](upkeep/issues/39-keeper-mail-fits-message-limit.md) | bug | done |
 | [UPK-40 — A slow Safety review arrives late instead of reading as "checker down", and quoted greps are allowed by rule](upkeep/issues/40-slow-safety-review-arrives-late.md) | bug | done |
+| [UPK-41 — A fresh database's seed gets the time it needs, runs outside the asking call, and every Pantry answer reaches its Worker](upkeep/issues/41-database-seed-runs-outside-the-call.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
