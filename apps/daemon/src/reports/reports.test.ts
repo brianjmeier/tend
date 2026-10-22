@@ -146,3 +146,42 @@ test("a new report takes the number after the highest, so a removed file is neve
   await rm(join(root, "reports", "00000001.json"))
   expect(await (await open()).fileByAgent("quiet", said("three"))).toMatchObject({ number: 3 })
 })
+
+test("an old refusal that is not the last call and that the report never mentions does not fold it", async () => {
+  const { open, refused, journal } = await world()
+  const reports = await open()
+  await refused("fixer", ADR_REFUSAL)
+  await reports.fileByAgent("fixer", said("Push refused on an ADR"))
+  const succeeded = async () => {
+    const call = await journal.admit({ grantId: "g", sessionId: "fixer", operation: "board.read", resource: "b-1", input: { board: "b-1" }, at: "2026-10-09T11:59:30.000Z" })
+    await journal.finish(call.id, "succeeded", null)
+  }
+  await succeeded()
+  await succeeded()
+  expect(await reports.fileByAgent("fixer", said("The header line counts requests twice"))).toMatchObject({ number: 2, joined: 0 })
+})
+
+test("a report whose last call is the refusal folds with an earlier report of it", async () => {
+  const { open, refused } = await world()
+  const reports = await open()
+  await refused("fixer", ADR_REFUSAL)
+  await reports.fileByAgent("fixer", said("Push refused on an ADR"))
+  await refused("other", ADR_REFUSAL)
+  expect(await reports.fileByAgent("other", said("Pressed Push did nothing"))).toMatchObject({ number: 1, joined: 1 })
+})
+
+test("a report that quotes the refusal's answer folds even when the refusal is not its last call", async () => {
+  const { open, journal } = await world()
+  const reports = await open()
+  const answer = `  ${ADR_REFUSAL}\nIts desk is the PRs station.`
+  const refuse = async (sessionId: string) => {
+    const call = await journal.admit({ grantId: "g", sessionId, operation: "actions.prs.choose", resource: "3820", input: { pr: 3820, option: 0 }, at: "2026-10-09T11:59:00.000Z" })
+    await journal.finish(call.id, "refused", answer)
+  }
+  await refuse("fixer")
+  await reports.fileByAgent("fixer", said("Push refused on an ADR"))
+  await refuse("other")
+  const call = await journal.admit({ grantId: "g", sessionId: "other", operation: "board.read", resource: "b-1", input: { board: "b-1" }, at: "2026-10-09T11:59:30.000Z" })
+  await journal.finish(call.id, "succeeded", null)
+  expect(await reports.fileByAgent("other", { ...said("Pushed again"), happened: `Tend answered: ${ADR_REFUSAL}` })).toMatchObject({ number: 1, joined: 1 })
+})

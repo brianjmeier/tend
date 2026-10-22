@@ -45,10 +45,16 @@ const callOf = (entry: GrantCall): ReportCall => ({
 
 const failed = (call: ReportCall): boolean => (call.outcome === "refused" || call.outcome === "unknown") && call.answer !== null
 
-const foldOf = (calls: readonly ReportCall[], evidence: readonly string[]): string | null => {
-  const last = calls.filter(failed).at(-1)
-  if (last !== undefined) return `call:${last.operation}\n${last.answer}`
-  if (evidence.length > 0) return `evidence:${evidence.join("\n")}`
+const quotes = (input: ReportInput, call: ReportCall): boolean => {
+  const line = (call.answer ?? "").split("\n")[0]!.trim()
+  return line !== "" && [input.title, input.tried, input.happened, ...input.evidence].some((text) => text.includes(line))
+}
+
+const foldOf = (calls: readonly ReportCall[], input: ReportInput): string | null => {
+  const final = calls.at(-1)
+  const about = final !== undefined && failed(final) ? final : calls.filter((call) => failed(call) && quotes(input, call)).at(-1)
+  if (about !== undefined) return `call:${about.operation}\n${about.answer}`
+  if (input.evidence.length > 0) return `evidence:${input.evidence.join("\n")}`
   return null
 }
 
@@ -130,10 +136,10 @@ export const openReports = async (options: Options) => {
     fileByAgent: async (sessionId: string, input: ReportInput): Promise<ReportReceipt> => {
       const session = options.sessionOf(sessionId)
       const calls = (await options.journal.sessionTail(sessionId, CALLS_ATTACHED)).map(callOf)
-      return file(input.title, foldOf(calls, input.evidence), { by: "agent", at: stamp(), session, calls, ...input, evidence: [...input.evidence] })
+      return file(input.title, foldOf(calls, input), { by: "agent", at: stamp(), session, calls, ...input, evidence: [...input.evidence] })
     },
     fileByStation: (stationId: string, input: ReportInput): Promise<ReportReceipt> =>
-      file(input.title, foldOf([], input.evidence), { by: "station", at: stamp(), stationId, stationVersion: options.stationVersionOf(stationId), ...input, evidence: [...input.evidence] }),
+      file(input.title, foldOf([], input), { by: "station", at: stamp(), stationId, stationVersion: options.stationVersionOf(stationId), ...input, evidence: [...input.evidence] }),
     list: (): Promise<readonly Report[]> => serialize(async () => reports.map((report) => structuredClone(report))),
   }
 }

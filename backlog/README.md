@@ -133,6 +133,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-32 — A woken conversation clears "waiting for an agent" before it re-sends the failed prompt](upkeep/issues/32-woken-conversation-clears-waiting-before-resend.md) | bug | done |
 | [UPK-33 — Upkeep marks a landed fix installed by itself once the running build carries its commit](upkeep/issues/33-installed-by-itself-when-the-running-build-carries-it.md) | bug | done |
 | [UPK-34 — The Pull requests list scans at a glance: one quiet action per row, status in words, settings on demand, amber only for "needs you"](upkeep/issues/34-pr-list-scans-at-a-glance.md) | bug | done |
+| [UPK-35 — A report folds into another only when it is about the same failure](upkeep/issues/35-report-folds-only-on-same-failure.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
