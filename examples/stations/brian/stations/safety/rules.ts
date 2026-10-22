@@ -92,6 +92,7 @@ const stricter = (shared: Verdict | null, project: Verdict | null): Verdict | nu
 };
 
 const SEPARATORS = ["&&", "||", ";", "|", "&", "\r\n", "\n"] as const;
+const LINE_BREAK = /^\\?[\r\n]/;
 
 const unquotedPiecesOf = (command: string): readonly string[] | null => {
 	const pieces: string[] = [];
@@ -99,6 +100,8 @@ const unquotedPiecesOf = (command: string): readonly string[] | null => {
 	let quote: "'" | '"' | null = null;
 	for (let at = 0; at < command.length; at += 1) {
 		const char = command[at]!;
+		if (quote !== null && LINE_BREAK.test(command.slice(at, at + 2))) return null;
+		if (quote === null && command.startsWith("$'", at)) return null;
 		if (quote === "'") {
 			piece += char;
 			if (char === "'") quote = null;

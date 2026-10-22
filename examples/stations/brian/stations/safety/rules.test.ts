@@ -142,6 +142,13 @@ describe("quoted shell text", () => {
 		expect(classify(shell, NO_TIERS, call("shell", "echo 'x'|rm -rf y"), HOME).tier).toBe("deny");
 	});
 
+	test("a quote that spans a line, or ANSI-C quoting, splits as if there were no quotes", () => {
+		expect(classify(shell, NO_TIERS, call("shell", "echo # '\nrm -rf y\n'"), HOME).tier).toBe("deny");
+		expect(classify(shell, NO_TIERS, call("shell", "cat <<EOF\n'\nEOF\nrm -rf y\necho '"), HOME).tier).toBe("deny");
+		expect(classify(shell, NO_TIERS, call("shell", 'echo "a\\\nb"; rm -rf y'), HOME).tier).toBe("deny");
+		expect(classify(shell, NO_TIERS, call("shell", "echo $'\\'' ; rm -rf y ; echo '"), HOME).tier).toBe("deny");
+	});
+
 	test("an unclosed quote splits as if there were no quotes", () => {
 		expect(classify(shell, NO_TIERS, call("shell", 'echo "a; rm -rf y'), HOME).tier).toBe("deny");
 	});

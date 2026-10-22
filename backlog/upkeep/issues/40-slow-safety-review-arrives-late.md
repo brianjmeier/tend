@@ -34,8 +34,11 @@ verdict". The grep should never have needed a review.
   that fails is still told as UNAVAILABLE.
 - `examples/stations/brian/stations/safety/rules.ts`: shell text is split on
   `&& || ; | &` and newlines only outside single quotes, double quotes and
-  backslash escapes. An unclosed quote splits as before. Substitutions inside
-  quotes still go to the reviewer (`UNSAFE`).
+  backslash escapes. Where the splitter could read a quote that bash does not
+  (an unclosed quote, a quote spanning a line break, which a `#` comment or a
+  heredoc body can fake, or ANSI-C `$'…'`), it falls back to the old
+  quote-blind split. Substitutions inside quotes still go to the reviewer
+  (`UNSAFE`).
 - `examples/stations/brian/stations/safety/reviewer.ts`, `station.ts`: the
   reviewer holds a check for `REVIEW_GIVE_UP_MS` (30 minutes) instead of the
   gate's patience, and keeps waiting checks in a `held` seam keyed by check
@@ -55,11 +58,14 @@ verdict". The grep should never have needed a review.
 Tests: `call-gate.test.ts` (backed-up wording, late allow is a late pass, late
 deny, same call waits on the same review, failure after patience is
 unavailable); `rules.test.ts` (quoted separators, unquoted ones still split,
-unclosed quote, substitution in quotes); `reviewer.test.ts` (verdict after the
+unclosed quote, quote across a line break, `$'…'`, substitution in quotes); `reviewer.test.ts` (verdict after the
 patience is delivered; two reviewers sharing a store); `tend.station.test.ts`
 (verdict after the patience answers the check; a check made before a rebuild is
 answered through the rebuilt station; give-up at 30 minutes).
 
 ## Comments
 
-- Landed in the commit that adds this ticket (size: install).
+- Landed in 3cf83ce (size: install). A follow-up commit makes the splitter
+  fail closed on quotes spanning a line break and on `$'…'`, after a security
+  review showed a `#` comment followed by a quoted line break hid a deleting
+  command inside what read as one allowed `echo`.
