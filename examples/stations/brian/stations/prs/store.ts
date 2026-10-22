@@ -291,7 +291,7 @@ const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
 export type Store = ReturnType<typeof makeStore>
 
 const asksBrian = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [] }, draft: null })
-const STATION: StationOfTrouble = { name: "PRs", wrote: "GitHub" }
+const STATION: StationOfTrouble = { name: "PRs", verb: "posted", place: "GitHub" }
 
 const stuckPr = (pr: PullRequest): StuckSubject => ({
   key: String(pr.gh.number), whole: "pr", label: `#${pr.gh.number}`, title: pr.gh.title,

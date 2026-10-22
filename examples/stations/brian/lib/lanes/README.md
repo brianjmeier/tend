@@ -199,7 +199,7 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   trouble's kind, lane and start, so a retried hand-off mails once — and
   `stationFailed`, `stationTroubleOf` and `stationTroubleHeadline` are the
   outcome, the find and the row's words. A station gives only its name, what
-  it writes to, and how its subject is named and inspected; the lead's
+  it does to its source and where (`posted` · `GitHub`), and how its subject is named and inspected; the lead's
   `mailTrouble` (lib/lead.ts) delivers it queued, tagged `station-trouble`. A hand-off that throws is warned about and tried again next pass.
   The ladder keeps retrying a routed step at its widest wait, so a cause
   that goes away still clears it. A tick that has hung for more than

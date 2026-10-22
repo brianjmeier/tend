@@ -253,7 +253,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				for (const item of babysitting.standing({ tend, ctx }, ctx.sessions)) await step("registering babysitters", quietly(registerBabysitter(roster, item)));
 				await step("refusing unread requests", quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests")));
 				await step("the lead's tick", quietly(lead.tick(tend, ctx.sessions)));
-				await step("the lead's watches", lead.passWatches(tend, ctx.sessions));
+				await step("the lead's watches", quietly(lead.passWatches(tend, ctx.sessions)));
 				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
 				const { monitor: reading } = await step("the pull requests tick", tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {

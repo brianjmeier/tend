@@ -76,7 +76,7 @@ const startStatus = (id: string, reopenRoute: string | null) => onTicket<void>(i
   credit: "confirm",
 })
 
-const STATION: StationOfTrouble = { name: "Backlog", wrote: "the ticket" }
+const STATION: StationOfTrouble = { name: "Backlog", verb: "wrote", place: "the ticket" }
 
 const stuckTicket = (subject: Subject): StuckSubject => ({
   key: subject.ticket.id, whole: "ticket", label: subject.ticket.id, title: subject.ticket.title,

@@ -591,7 +591,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await quietly(tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), index.projects, ctx.sessions))
           await quietly(talkBackOfLeads(tend as BacklogTend, ctx.sessions))
           await quietly(lead.tick(tend, ctx.sessions))
-          await lead.passWatches(tend, ctx.sessions)
+          await quietly(lead.passWatches(tend, ctx.sessions))
           await quietly(lead.passTalkBack(tend as BacklogTend, ctx.sessions))
           const pass: RequestPass = { tend, ctx }
           const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()

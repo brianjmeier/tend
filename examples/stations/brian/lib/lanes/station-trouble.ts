@@ -1,7 +1,7 @@
 import { STATION_TROUBLE_TAG } from "../lead-ref"
 import { isStuck, type Memory, type Outcome, type Session, type Stamp, type Trouble, type TroubleKind } from "./memory"
 
-export type StationOfTrouble = { name: string; wrote: string }
+export type StationOfTrouble = { name: string; verb: string; place: string }
 
 export type StuckSubject = { key: string; whole: string; label: string; title: string; inspect: { verb: string; input: string }; stopped: string; extra: readonly string[] }
 
@@ -13,7 +13,7 @@ const wordsOf = (kind: TroubleKind, station: StationOfTrouble): string => ({
   ack: "the station settled its worker's report but could not mark it read",
   halt: "the station could not stop its stalled worker",
   stop: "the station could not stop its worker when asked to",
-  effect: `the station cannot tell whether what it wrote reached ${station.wrote}`,
+  effect: `the station cannot tell whether what it ${station.verb} reached ${station.place}`,
   ledger: "the station could not record what landed",
   worker: "its worker gave up",
   report: "the station could not take its worker's report",
