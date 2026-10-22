@@ -408,7 +408,7 @@ export const createWorkersStation = (
 		profile.providers.pantry
 			? {
 					database: {
-					description: "Request a local database from Pantry for your checkout. Choose needs explicitly: db for migrations, codegen and SQL-only tests; auth for integration tests and db:seed; full for the dashboard dev server and e2e. Pantry points your clone's gitignored .env at the database and returns its URLs. Call once before app/tests/migrations, and again after changing a migration. While Pantry is still working the answer says so; Workers keeps your place and sends you a message when the database is ready. Never run supabase start, stop, status or db reset yourself.",
+					description: "Request a local database from Pantry for your checkout. Choose needs explicitly: db for migrations, codegen and SQL-only tests; auth for integration tests and db:seed; full for the dashboard dev server and e2e. Pantry points your clone's gitignored .env at the database and returns its URLs. Call once before app/tests/migrations, and again after changing a migration. It answers within a minute; if Pantry is still working you get a message when it is ready, and Workers keeps your place. Never run supabase start, stop, status or db reset yourself.",
 						access: "all" as const,
 						input: databaseInput,
 						run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { needs: Need }, ctx: ActionProps) => {

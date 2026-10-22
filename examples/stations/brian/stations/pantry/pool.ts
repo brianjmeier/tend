@@ -142,6 +142,7 @@ export const createPantry = (deps: PoolDeps) => {
 	let diskError: string | null = null;
 	const olderTold = new Map<string, number>();
 	let waiting = new Map<string, WaitingFor>();
+	let diskNotes = new Map<string, string>();
 	const diskWaits = new Map<string, number>();
 	let isFirstPass = true;
 	let queue: Promise<unknown> = Promise.resolve();
@@ -467,6 +468,7 @@ export const createPantry = (deps: PoolDeps) => {
 				case "wait":
 					diskWaits.set(request.id, since);
 					waiting.set(request.id, "disk");
+					diskNotes.set(request.id, `waiting for disk: ${gigabytes(free ?? 0)} free, Pantry keeps ${gigabytes(deps.settings.diskFloorBytes)} free; it gives up after ${Math.round(deps.settings.diskWaitMs / 60_000)} minutes`);
 					return { kind: "held", state: current };
 				case "refuse":
 					diskWaits.delete(request.id);
@@ -756,11 +758,13 @@ export const createPantry = (deps: PoolDeps) => {
 		return [[lease.request, waitingForMemory.has(memoryKeyOf(instance.id)) ? "memory" : "starting"]];
 	};
 
+	const waitWords = (id: string, waitingFor: WaitingFor): string => (waitingFor === "disk" ? diskNotes.get(id) ?? WAITING_WORDS.disk : WAITING_WORDS[waitingFor]);
+
 	const waitsNoted = async (requestPass: PantryPass, stillPending: readonly StationRequest[], state: PoolState): Promise<void> => {
 		const waits = new Map([...waiting, ...state.leases.flatMap((lease) => startingFor(state, lease))]);
 		for (const request of stillPending.filter((candidate) => candidate.kind === PANTRY_LEASE && isFromWorkers(candidate))) {
 			const waitingFor = waits.get(request.id);
-			const note = waitingFor === undefined ? null : WAITING_WORDS[waitingFor];
+			const note = waitingFor === undefined ? null : waitWords(request.id, waitingFor);
 			if (progressOf(request.outcome) !== note) await requestPass.tend.requests.progress({ id: request.id, note });
 		}
 	};
@@ -796,6 +800,7 @@ export const createPantry = (deps: PoolDeps) => {
 			isFirstPass = false;
 		}
 		waiting = new Map();
+		diskNotes = new Map();
 		for (const request of ofKind(pending, PANTRY_RELEASE)) state = await serveRelease(requestPass, state, request, pending);
 		for (const request of ofKind(pending, PANTRY_RENEW)) state = await serveRenew(requestPass, state, request);
 		state = expired(state);

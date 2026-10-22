@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { requestTestKit, type RequestTestKit } from "tend/testing";
 
-import { createDatabases, refuseDatabaseDrift, type DatabaseHolder } from "./database";
+import { createDatabases, DATABASE_WAIT_MS, refuseDatabaseDrift, type DatabaseHolder } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { monorepo } from "./lib/database-adapters/monorepo";
 import { configureClone, createDatabaseWrites, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
@@ -258,6 +258,52 @@ describe("asking for a database", () => {
 		await s.tick();
 		expect(s.mail).toEqual([{ id: "worker-a", body: expect.stringMatching(/your database is ready\. Database ready \(shared, full\): \.env now points at /), delivery: "steer", when: "now", requestId: expect.stringMatching(/^pantry-/) }]);
 		expect(s.kit.props("workers").asked.filter((request) => request.kind === "lease")).toEqual([]);
+	});
+
+	test("the call answers within a minute, under the agent's tool timeout", () => {
+		expect(DATABASE_WAIT_MS).toBeLessThan(60_000);
+	});
+
+	test("a call that runs out of time says what Pantry is waiting on", async () => {
+		const s = await setup();
+		const disk = "waiting for disk: 12.8 GB free, Pantry keeps 15.0 GB free; it gives up after 10 minutes";
+		s.playPantry(async (kit) => {
+			const [lease] = kit.props("pantry").requests;
+			if (lease !== undefined) await kit.handle("pantry").progress({ id: lease.id, note: disk });
+		});
+		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "full");
+		expect(answer).toEqual({ state: "waiting", text: expect.stringContaining(`Pantry is ${disk}.`) });
+		expect(answer.text).toContain("waiting for disk: 12.8 GB free");
+		expect(answer.text).not.toContain("still starting or waiting for room");
+		expect(await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "full")).toEqual({ state: "waiting", text: expect.stringContaining(`Pantry is ${disk}.`) });
+	});
+
+	test("standing in a clone of its own counts against the same wait", async () => {
+		const clone = await scratch();
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: clone, repository: "monorepo" }], clone);
+		await configureClone(s.store, "worker-b", s.clone, monorepo, "l-9", CONNECT, "isolated", s.clock.now, () => "b-token");
+		s.playOwnCheckout(async () => {
+			await s.later(60_000);
+			return { note: "You now stand in your own clone." };
+		});
+		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "isolated", "full");
+		expect(answer).toEqual({ state: "waiting", text: expect.stringMatching(/^You now stand in your own clone\. .*you will get a message when your database is ready/) });
+		expect(s.clock.now()).toBe(60_000);
+	});
+
+	test("a lease Pantry settles after the agent's call gave up is mailed exactly once", async () => {
+		const s = await setup();
+		let settled = false;
+		s.playPantry(async (kit) => {
+			const [lease] = kit.props("pantry").requests;
+			if (settled || lease === undefined) return;
+			await kit.handle("pantry").settle({ id: lease.id, result: { lease: "l-1", instance: "i1", mode: "shared", needs: "full", connect: CONNECT, configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } } });
+			settled = true;
+			await s.tick();
+		});
+		await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "full");
+		await s.tick();
+		expect(s.mail).toEqual([{ id: "worker-a", body: expect.stringMatching(/your database is ready\. Database ready \(shared, full\): \.env now points at /), delivery: "steer", when: "now", requestId: expect.stringMatching(/^pantry-/) }]);
 	});
 
 	test("a Worker waiting in line wears its place on its card", async () => {

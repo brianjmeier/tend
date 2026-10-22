@@ -570,7 +570,7 @@ describe("the disk floor", () => {
 		expect(w.calls).toEqual([]);
 		w.later(10 * MINUTE);
 		await w.pass();
-		expect(w.outcomeOf("a", "isolated")).toEqual({ state: "pending", progress: "waiting for disk" });
+		expect(w.outcomeOf("a", "isolated")).toEqual({ state: "pending", progress: "waiting for disk: 14.0 GB free, Pantry keeps 15.0 GB free; it gives up after 10 minutes" });
 		w.later(1);
 		await w.pass();
 		expect(w.outcomeOf("a", "isolated")).toMatchObject({ state: "refused", refusal: "Pantry's machine is low on disk: 14.0 GB free, under the 15.0 GB Pantry keeps free. This is Pantry's trouble, not your source's: ask again, and report it if it repeats." });
