@@ -71,13 +71,15 @@ test("the run: step links the machine's Pi and Claude Code config to the slot, e
   mkdirSync(join(slot, "tend", "scripts"), { recursive: true })
   cpSync(join(import.meta.dir, "scripts", "link-carried-setup.sh"), join(slot, "tend", "scripts", "link-carried-setup.sh"))
   for (const path of ["pi/agent/AGENTS.md", "pi/agent/settings.json", "pi/lessons.md", "pi/agent/skills/review-pr/SKILL.md", "pi/agent/skills/own/SKILL.md", "pi/agent/skills/shared/SKILL.md", "pi/agent/extensions/index.ts", "pi/tools/ff",
-    "claude-code/CLAUDE.md", "claude-code/.claude/skills/own/SKILL.md", "claude-code/.claude/agents/reviewer.md"]) {
+    "tools/video-demo/video-demo.mjs", "pi/agent/skills/drafts/notes.md", "claude-code/CLAUDE.md", "claude-code/.claude/skills/own/SKILL.md", "claude-code/.claude/agents/reviewer.md"]) {
     mkdirSync(join(slot, path, ".."), { recursive: true }); writeFileSync(join(slot, path), path)
   }
   symlinkSync("../../../pi/agent/skills/shared", join(slot, "claude-code", ".claude", "skills", "shared"))
   mkdirSync(join(home, ".pi", "agent", "sessions"), { recursive: true })
   writeFileSync(join(home, ".pi", "agent", "auth.json"), "{}")
   mkdirSync(join(home, ".claude", "projects"), { recursive: true })
+  mkdirSync(join(home, ".local", "bin"), { recursive: true })
+  symlinkSync(join(root, "ai-sharing", "brian-setup", "tools", "video-demo-scaffold", "video-demo-scaffold.mjs"), join(home, ".local", "bin", "video-demo-scaffold"))
   const environment = { HOME: home, TEND_CARRY_SLOT: slot }
 
   const first = runLine("sh tend/scripts/link-carried-setup.sh", environment, slot)
@@ -98,6 +100,9 @@ test("the run: step links the machine's Pi and Claude Code config to the slot, e
   expect(readlinkSync(join(home, ".claude", "agents", "reviewer.md"))).toBe(join(slot, "claude-code", ".claude", "agents", "reviewer.md"))
   expect(lstatSync(join(home, ".claude", "projects")).isDirectory()).toBe(true)
   expect(readlinkSync(join(home, ".local", "state", "tend", "carried", "pantry", "setup"))).toBe(slot)
+  expect(readlinkSync(join(home, ".local", "bin", "video-demo"))).toBe(join(slot, "tools", "video-demo", "video-demo.mjs"))
+  expect(lstatSync(join(home, ".local", "bin", "video-demo-scaffold"), { throwIfNoEntry: false })).toBeUndefined()
+  expect(lstatSync(join(home, ".claude", "skills", "drafts"), { throwIfNoEntry: false })).toBeUndefined()
 
   expect(runLine("sh tend/scripts/link-carried-setup.sh", environment, slot).exitCode).toBe(0)
   expect(readlinkSync(join(home, ".pi", "agent", "skills"))).toBe(join(slot, "pi", "agent", "skills"))

@@ -31,7 +31,7 @@ link() {
 
 unlink_gone() {
 	for entry in "$1"/*; do
-		if [ -L "$entry" ] && [ ! -e "$entry" ]; then
+		if [ -L "$entry" ] && { [ ! -e "$entry" ] || { [ -d "$entry" ] && [ ! -e "$entry/SKILL.md" ]; }; }; then
 			case "$(readlink "$entry")" in "$slot"/*) rm "$entry" || failed=1 ;; esac
 		fi
 	done
@@ -47,12 +47,16 @@ done
 for kind in skills agents; do
 	unlink_gone "$HOME/.claude/$kind"
 	for entry in "$slot/claude-code/.claude/$kind"/*; do
-		[ -e "$entry" ] && link "$entry" "$HOME/.claude/$kind/$(basename "$entry")"
+		{ [ -f "$entry" ] || [ -e "$entry/SKILL.md" ]; } && link "$entry" "$HOME/.claude/$kind/$(basename "$entry")"
 	done
 done
 for entry in "$slot/pi/agent/skills"/*; do
-	[ -d "$entry" ] && [ ! -e "$slot/claude-code/.claude/skills/$(basename "$entry")" ] && link "$entry" "$HOME/.claude/skills/$(basename "$entry")"
+	[ -e "$entry/SKILL.md" ] && [ ! -e "$slot/claude-code/.claude/skills/$(basename "$entry")" ] && link "$entry" "$HOME/.claude/skills/$(basename "$entry")"
 done
+
+[ -f "$slot/tools/video-demo/video-demo.mjs" ] && link "$slot/tools/video-demo/video-demo.mjs" "$HOME/.local/bin/video-demo"
+# video-demo replaced video-demo-scaffold: drop a link an earlier bootstrap made to it.
+case "$(readlink "$HOME/.local/bin/video-demo-scaffold" 2>/dev/null)" in *video-demo-scaffold.mjs) rm "$HOME/.local/bin/video-demo-scaffold" || failed=1 ;; esac
 
 slot_name="$(basename "$slot")"
 station="$(basename "$(dirname "$slot")")"
