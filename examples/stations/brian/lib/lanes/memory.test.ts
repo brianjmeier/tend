@@ -33,6 +33,17 @@ describe("today's file", () => {
     expect(() => decodeState(JSON.stringify(older), SPEC)).toThrow("Invalid lane question")
   })
 
+  test("a failure keeps whether the station or the worker failed; one written before it said so reads as the worker's, and any other is refused", () => {
+    const failed = remember(emptyMemory<null, Lane>(), { kind: "failed", session: session("s"), stamp: "h1", why: "report refused", error: { category: "station", message: "report refused", retryable: false } }, "fix")
+    const text = encodeState(5, new Map([[7, failed]]), { fixing: "on", reviewing: "off" }, emptyLedger())
+    expect(decodeState(text, SPEC).memories.get(7)?.failures.fix).toEqual({ at: "h1", count: 1, why: "report refused", retryable: false, by: "station" })
+    const older = JSON.parse(text) as { memories: Record<string, { failures: Record<string, Record<string, unknown>> }> }
+    delete older.memories["7"]!.failures.fix!.by
+    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.failures.fix?.by).toBe("worker")
+    older.memories["7"]!.failures.fix!.by = "someone"
+    expect(() => decodeState(JSON.stringify(older), SPEC)).toThrow("Invalid lane failure")
+  })
+
   test("an instruction keeps who said it; one written before it named a speaker, or an agent's without its callsign, reads as the station's words", () => {
     const said = encodeState(5, new Map([[7, presses.press(emptyMemory(), "fix", { text: "rebase first", by: "user" })]]), { fixing: "on", reviewing: "off" }, emptyLedger())
     expect(decodeState(said, SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "user" })

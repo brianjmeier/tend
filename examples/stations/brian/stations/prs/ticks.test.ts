@@ -3564,10 +3564,17 @@ describe("station trouble the station recovers from or hands on", () => {
 
 	test("a review lane that gave up before trouble was kept is handed to the PRs lead by the first pass after the install", async () => {
 		const tend = await standing({ prs: [asked(7)] });
-		await tend.rebootRemembering(7, (memory) => ({ ...memory, failures: { review: { at: headOf(7), count: 4, why: "the program exited", retryable: true } }, troubles: [] }));
+		await tend.rebootRemembering(7, (memory) => ({ ...memory, failures: { review: { at: headOf(7), count: 4, why: "the program exited", retryable: true, by: "worker" } }, troubles: [] }));
 		await tend.tick();
 		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #7 (PR 7, review lane): its worker gave up."]);
 		expect(row(tend, 7).headline).toBe("station trouble · failed 4 times at this head · the program exited · with the PRs lead");
+	});
+
+	test("a report the station could not take, whose trouble was lost across a restart, is handed on again as the station's, not as a worker that gave up", async () => {
+		const tend = await standing({ prs: [asked(7)] });
+		await tend.rebootRemembering(7, (memory) => ({ ...memory, failures: { review: { at: headOf(7), count: 1, why: "The worker's report cannot file pushed from the review assignment.", retryable: false, by: "station" } }, troubles: [] }));
+		await tend.tick();
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #7 (PR 7, review lane): the station could not take its worker's report."]);
 	});
 
 	test("a pass that hangs is let go once it is past the deadline: the next pass runs whole, and the PRs lead hears of the hung one", async () => {

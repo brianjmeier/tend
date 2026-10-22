@@ -185,7 +185,10 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   `worker` trouble at that stamp (each later failure there renews it, and it
   ends once the lane is no longer given up); one the station failed itself
   while settling (`error.category: "station"`, such as a report it could not
-  take) is `report` trouble, whose `why` is the station's own words. A lane that gave up before the
+  take) is `report` trouble, whose `why` is the station's own words. The
+  failure keeps which it was (`by: worker · station`; one written before it
+  said so reads as the worker's), so trouble noted again after a restart
+  keeps its kind, and a lane holds one given-up trouble at a time. A lane that gave up before the
   store kept trouble gets its `worker` trouble on the first pass that reads
   it. Trouble is stuck when retrying cannot fix it or the ladder ran out
   (`isStuck`). At the end of each pass, the store hands every stuck, unrouted

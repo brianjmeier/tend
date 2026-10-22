@@ -159,7 +159,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
     handled: { ...(remembered.isHandledAtHead ? { review: head } : {}), ...(remembered.selfReviewedAtHead ? { "self-review": head } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }) },
     landing: landingOf(remembered, head),
     refusal: remembered.refusal === undefined ? null : { why: remembered.refusal },
-    ...(remembered.hasGivenUpAtHead ? { failures: { fix: { at: head, count: MAX_ATTEMPTS, why: "", retryable: true } } } : {}),
+    ...(remembered.hasGivenUpAtHead ? { failures: { fix: { at: head, count: MAX_ATTEMPTS, why: "", retryable: true, by: "worker" as const } } } : {}),
     mutedAt,
   }
 }

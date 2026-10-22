@@ -9,6 +9,7 @@ import { reasonsOf, stops } from "../rules-engine/rules"
 const CADENCE_MS = [60_000, 120_000, 120_000] as const
 const HUNG_PASS_MS = 10 * 60_000
 const SESSION_TROUBLES: readonly TroubleKind[] = ["settle", "ack", "halt"]
+const GIVEN_UP_TROUBLES: readonly TroubleKind[] = ["worker", "report"]
 export const UNCERTAIN_WORD = "A post may have reached GitHub; Tend checks and finishes or retries it on its next pass."
 type Step = 0 | 1 | 2
 
@@ -248,8 +249,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       await update(key, (current) => ({ ...current, unledgered: current.unledgered.filter((each) => ledgerIdentityOf(each) !== ledgerIdentityOf(record)) }))
     }, "clears")
   }
-  const givenUpTroubleOf = (kind: "worker" | "report", lane: L, failure: Failure): TroubleSeen<L> =>
-    (kind === "report" ? { kind, lane, why: failure.why, retryable: false } : { kind, lane, why: `its worker failed ${failure.count === 1 ? "once" : `${failure.count} times`}: ${failure.why}`, retryable: false })
+  const givenUpTroubleOf = (lane: L, failure: Failure): TroubleSeen<L> => {
+    if (failure.by === "station") return { kind: "report", lane, why: failure.why, retryable: false }
+    const times = failure.count === 1 ? "once" : `${failure.count} times`
+    return { kind: "worker", lane, why: `its worker failed ${times}: ${failure.why}`, retryable: false }
+  }
   const remembered = async (key: K, outcome: Outcome<D, L, C>, lane: L, andThen: (memory: Memory<D, L, C>) => Memory<D, L, C> = (memory) => memory, assignment: Assignment | null = null) => {
     const wasGivenUp = outcome.kind === "failed" && hasLaneGivenUp(memoryOf(key), outcome.stamp, lane)
     const failedBefore = memoryOf(key).failures[lane]?.count ?? 0
@@ -334,9 +338,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const failure = memoryOf(key).failures[lane]
     if (outcome.kind !== "failed" || failure === undefined || !hasLaneGivenUp(memoryOf(key), outcome.stamp, lane)) return
     if (failure.count > failedBefore) {
-      const kind = outcome.error?.category === "station" ? "report" : "worker"
-      await clearTrouble(key, kind, lane)
-      await noteTrouble(key, givenUpTroubleOf(kind, lane, failure))
+      for (const kind of GIVEN_UP_TROUBLES) await clearTrouble(key, kind, lane)
+      await noteTrouble(key, givenUpTroubleOf(lane, failure))
     }
     const subject = subjectOf(key)
     if (!wasGivenUp && subject !== undefined && spec.onGiveUp !== undefined) await spec.onGiveUp(subject, lane, outcome, io)
@@ -1007,7 +1010,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
 
   const isTroubleStanding = (memory: Memory<D, L, C>, stamp: Stamp, trouble: Trouble<L>): boolean => {
-    if (trouble.kind === "worker" || trouble.kind === "report") return trouble.at === stamp && trouble.lane !== null && hasLaneGivenUp(memory, stamp, trouble.lane)
+    if (GIVEN_UP_TROUBLES.includes(trouble.kind)) return trouble.at === stamp && trouble.lane !== null && hasLaneGivenUp(memory, stamp, trouble.lane)
     if (trouble.kind === "stop") return memory.unstopped.length > 0
     if (trouble.kind === "ledger") return memory.unledgered.some((record) => record.lane === trouble.lane)
     if (SESSION_TROUBLES.includes(trouble.kind) && (trouble.lane === null || memory.sessions[trouble.lane] === undefined)) return false
@@ -1015,8 +1018,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
   const noteGivenUp = async (subject: S) => {
     const key = source.keyOf(subject)
-    const unnoted = givenUpAt(memoryOf(key), source.stampOf(subject)).filter(([lane]) => troubleOf(memoryOf(key), "worker", lane) === undefined && troubleOf(memoryOf(key), "report", lane) === undefined)
-    for (const [lane, failure] of unnoted) await noteTrouble(key, givenUpTroubleOf("worker", lane, failure))
+    const memory = memoryOf(key)
+    const unnoted = givenUpAt(memory, source.stampOf(subject)).filter(([lane]) => GIVEN_UP_TROUBLES.every((kind) => troubleOf(memory, kind, lane) === undefined))
+    for (const [lane, failure] of unnoted) await noteTrouble(key, givenUpTroubleOf(lane, failure))
   }
   const handOn = async (subject: S | null, trouble: Trouble<L>): Promise<boolean> => {
     if (spec.onStuck === undefined) return false

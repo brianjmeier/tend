@@ -79,7 +79,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   mode: Mode
 }
 
-export type Failure = { at: Stamp; count: number; why: string; retryable: boolean }
+export type Failure = { at: Stamp; count: number; why: string; retryable: boolean; by: "worker" | "station" }
 
 export const TROUBLE_KINDS = ["start", "settle", "ack", "halt", "stop", "effect", "ledger", "worker", "report", "station", "pass"] as const
 export type TroubleKind = typeof TROUBLE_KINDS[number]
@@ -182,7 +182,7 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
       const standing = memory.failures[lane]
       const count = standing?.at === outcome.stamp ? standing.count + 1 : 1
       const retryable = outcome.error?.retryable !== false
-      const failure: Failure = { at: outcome.stamp, count, why: failedWhyOfOutcome(outcome), retryable }
+      const failure: Failure = { at: outcome.stamp, count, why: failedWhyOfOutcome(outcome), retryable, by: outcome.error?.category === "station" ? "station" : "worker" }
       const session = outcome.session === null ? null : { ...outcome.session, running: false }
       return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, asked: memory.asked, failures: { ...memory.failures, [lane]: failure }, draft: memory.draft, question: memory.question, instruction: memory.instruction, heardWords: memory.heardWords }
     }
@@ -318,7 +318,7 @@ const known = <D, L extends string, C extends string>(raw: Record<string, unknow
   if (!Object.entries(memory.uncertainEffects).every(([id, value]) => id.length > 0 && uncertainIn(value))) throw new Error("Invalid uncertain effect history")
   if (!Array.isArray(memory.unledgered) || !memory.unledgered.every((record) => isRecord(record) && typeof record.lane === "string" && typeof record.stamp === "string")) throw new Error("Invalid unledgered landings")
   if (!Array.isArray(memory.unstopped) || !memory.unstopped.every((session) => isRecord(session) && typeof session.id === "string")) throw new Error("Invalid sessions still to stop")
-  return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), troubles: troublesIn<L>(memory.troubles), question: questionIn(memory.question) }
+  return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), troubles: troublesIn<L>(memory.troubles), question: questionIn(memory.question), failures: failuresIn<L>(memory.failures) }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -349,6 +349,17 @@ const questionIn = (value: unknown): Question | null => {
   if (value === null) return null
   if (!isRecord(value) || typeof value.text !== "string" || (value.options !== undefined && !Array.isArray(value.options))) throw new Error("Invalid lane question")
   return { text: value.text, options: (value.options ?? []) as QuestionOption[] }
+}
+
+const failuresIn = <L extends string>(value: unknown): Partial<Record<L, Failure>> => {
+  if (!isRecord(value)) throw new Error("Invalid lane failures")
+  return Object.fromEntries(Object.entries(value).map(([lane, failure]) => [lane, failureIn(failure)])) as Partial<Record<L, Failure>>
+}
+
+const failureIn = (value: unknown): Failure => {
+  if (!isRecord(value) || typeof value.at !== "string" || typeof value.count !== "number" || typeof value.why !== "string" || typeof value.retryable !== "boolean") throw new Error("Invalid lane failure")
+  if (value.by !== undefined && value.by !== "worker" && value.by !== "station") throw new Error("Invalid lane failure")
+  return { at: value.at, count: value.count, why: value.why, retryable: value.retryable, by: value.by ?? "worker" }
 }
 
 const heardIn = (value: unknown): HeardWords | null => {

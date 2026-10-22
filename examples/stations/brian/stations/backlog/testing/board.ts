@@ -94,7 +94,7 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
     landing: landingOf(remembered, stamp),
     question: remembered.ask === undefined ? null : { text: remembered.ask.question, options: [] },
     instruction: remembered.backToSpec === undefined ? null : { text: questionsText(remembered.backToSpec), by: "station" },
-    failures: remembered.gaveUp === true ? { spec: { at: stamp, count: MAX_ATTEMPTS, why: "", retryable: true } } : {},
+    failures: remembered.gaveUp === true ? { spec: { at: stamp, count: MAX_ATTEMPTS, why: "", retryable: true, by: "worker" as const } } : {},
     pending: remembered.pending ?? null,
     actionError: remembered.refusal ?? null,
     mutedAt: remembered.muted === true ? "*" : null,
