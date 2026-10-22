@@ -1,9 +1,8 @@
 # Brian's Tend setup — reference snapshot
 
-A sanitized source snapshot of Brian's current setup, copied from ai-sharing on
-2026-09-13. It lets an agent with only this repository understand the authored
-workflow. This is an independent copy, not a live connection to Brian's setup.
-The live setup is managed separately; this directory contains only sanitized source.
+The one source of Brian's stations, sanitized. It lets an agent with only this
+repository understand the authored workflow, and `scripts/sync-setup.ts` copies
+it one way into the live setup (ai-sharing's `brian-setup/tend/contexts`).
 
 ## Start here
 
@@ -77,7 +76,19 @@ The Mac daemon sends each write to the machine it names. Each key in a
 machine's policy replaces that field whole, so applying it again changes
 nothing; a change made in Settings › Agents afterwards stands until the file
 is applied again. The ai-sharing setup applies it the same way after it
-mirrors the stations.
+syncs the stations.
+
+## Syncing the live setup
+
+`bun scripts/sync-setup.ts <setup>/contexts` copies each station folder into
+`contexts/<station>/` and `lib/` into every `contexts/<station>/lib/` and the
+setup's `lib/`, whole, and deletes what this tree no longer has. A station's
+`settings.json` and `example-settings.ts` hold the setup's own machine values,
+so they are copied only where the setup has none; `types/` and `node_modules/`
+are never touched. Before writing it type-checks the synced stations against the
+setup's installed-daemon types (`<setup>/types`) and runs this tree's tests, and
+writes nothing when either fails. `--check` lists every drifted file and exits
+non-zero.
 
 ## What was sanitized
 
