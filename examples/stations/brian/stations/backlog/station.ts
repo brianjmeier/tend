@@ -550,7 +550,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       every: "30s",
       run: async (tend, props) => {
         const ctx = await carryOld(tend, props)
-        if (!hasMovedAsks) hasMovedAsks = (await quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: stationId, title: "Backlog" }))) !== undefined
+        if (!hasMovedAsks) hasMovedAsks = (await quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: stationId, title: "Backlog", requestFor: async () => null }))) !== undefined
         return within({ tend: tend as BacklogTend, ctx }, async () => {
           const opened = await standingOf()
           if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why))

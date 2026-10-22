@@ -75,13 +75,13 @@ describe("the overview", () => {
 	test("is every Worker as the page shows it, its children inside it, and never the lead itself", () => {
 		const child = row({ slot: "slot-2", sessionId: "sess-2", name: "Write the tests", work: "needs", ask: { kind: "select", requestId: "ask-1", message: "Run the migration?" } as never, children: [] });
 		const rows = [row({ children: [child] }), row({ slot: "session:lead-1", sessionId: "lead-1", name: LEAD_NAME, ticket: null, project: null })];
-		const overview = overviewOf(rows, (id) => ({ "sess-1": "amber-otter", "sess-2": "quiet-heron" } as Record<string, string>)[id], (id) => id === "lead-1");
+		const overview = overviewOf(rows, (id) => ({ "sess-1": "amber-otter", "sess-2": "quiet-heron" } as Record<string, string>)[id], (id) => id === "lead-1", () => []);
 		expect(overview).toEqual([{
 			callsign: "amber-otter", sessionId: "sess-1", slot: "slot-1", name: "Fix the registry", attention: "running", work: "working", word: "working",
-			hand: "running the tests", ask: null, done: null, branch: "brian/the-123-registry", ticket: "THE-123", project: "Registry", machine: "dev-brian", lastActiveAt: "2026-10-08T12:00:00.000Z",
+			hand: "running the tests", ask: null, boardQuestions: [], done: null, branch: "brian/the-123-registry", ticket: "THE-123", project: "Registry", machine: "dev-brian", lastActiveAt: "2026-10-08T12:00:00.000Z",
 			children: [{
 				callsign: "quiet-heron", sessionId: "sess-2", slot: "slot-2", name: "Write the tests", attention: "needs", work: "needs", word: "working",
-				hand: "running the tests", ask: { kind: "select", requestId: "ask-1", message: "Run the migration?" } as never, done: null, branch: "brian/the-123-registry", ticket: "THE-123", project: "Registry", machine: "dev-brian", lastActiveAt: "2026-10-08T12:00:00.000Z",
+				hand: "running the tests", ask: { kind: "select", requestId: "ask-1", message: "Run the migration?" } as never, boardQuestions: [], done: null, branch: "brian/the-123-registry", ticket: "THE-123", project: "Registry", machine: "dev-brian", lastActiveAt: "2026-10-08T12:00:00.000Z",
 				children: [],
 			}],
 		}]);

@@ -64,17 +64,17 @@ describe("lineOf", () => {
 		({ slot: "w", sessionId: "s", role: "background", origin: { kind: "user" }, supervisor: null, root: "w", depth: 0, goal: "g", state: "returned", outcome: { at: ago(1), summary } }) as WorkerSummary;
 
 	test("the agent's hand comes first, as written", () => {
-		expect(lineOf(session({ status: "waiting", pendingRequests: 1, statusLine: "reviewing PR #3457. Two findings so far", question: "Post the review?" }), worker("Done."))).toBe(
+		expect(lineOf(session({ status: "waiting", pendingRequests: 1, asks: { waiting: 0, open: 0 }, statusLine: "reviewing PR #3457. Two findings so far", question: "Post the review?" }), worker("Done."))).toBe(
 			"reviewing PR #3457. Two findings so far",
 		);
 	});
 	test("without a hand, what the agent is asking", () => {
-		expect(lineOf(session({ status: "waiting", pendingRequests: 1, statusLine: "  ", question: "Which schema should the migration target?" }), worker("Done."))).toBe(
+		expect(lineOf(session({ status: "waiting", pendingRequests: 1, asks: { waiting: 0, open: 0 }, statusLine: "  ", question: "Which schema should the migration target?" }), worker("Done."))).toBe(
 			"Which schema should the migration target?",
 		);
 	});
 	test("without either, the report's first sentence, capped", () => {
-		expect(lineOf(session({ status: "idle", pendingRequests: 0 }), worker("Upgraded Bun to 1.4.2 across the monorepo. Two lockfile diffs are attached.\nDetails follow."))).toBe(
+		expect(lineOf(session({ status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } }), worker("Upgraded Bun to 1.4.2 across the monorepo. Two lockfile diffs are attached.\nDetails follow."))).toBe(
 			"Upgraded Bun to 1.4.2 across the monorepo.",
 		);
 		const long = `${"A very long first sentence that keeps going ".repeat(4)}until it stops.`;
@@ -86,7 +86,7 @@ describe("lineOf", () => {
 		expect(lineOf(undefined, worker("Pinned bun 1.4.2 and reran the suite. All green."))).toBe("Pinned bun 1.4.2 and reran the suite.");
 	});
 	test("nothing said is null, never a line Tend wrote", () => {
-		expect(lineOf(session({ status: "idle", pendingRequests: 0 }), undefined)).toBeNull();
+		expect(lineOf(session({ status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } }), undefined)).toBeNull();
 		expect(lineOf(undefined, undefined)).toBeNull();
 	});
 });
@@ -415,7 +415,7 @@ describe("topRowsOf", () => {
 		alive: true,
 		machine: "local",
 		createdAt: ago(24 * 9),
-		conversation: { status: "idle", pendingRequests: 0 },
+		conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 		...over,
 	});
 	const worker = (slot: string, sessionId: string, over: Partial<WorkerSummary> = {}): WorkerSummary => ({
@@ -468,7 +468,7 @@ describe("topRowsOf", () => {
 		]);
 	});
 	test("a Worker whose program waits for its machine's memory reads waiting for memory, queued", () => {
-		const sessions = [session("held", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, waitingForMemory: { since: ago(1) } } })];
+		const sessions = [session("held", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 }, waitingForMemory: { since: ago(1) } } })];
 		const workers = [worker("w-held", "held")];
 		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
 		expect(rows.map((each) => [each.life, each.word])).toEqual([["queued", "waiting for memory"]]);
@@ -483,14 +483,14 @@ describe("topRowsOf", () => {
 		expect(none[0]!.chips).toEqual(rows[0]!.chips.filter((chip) => chip.text !== waiting.handing));
 	});
 	test("a lane whose turn ended in an error is filed under Needs you, red, saying failed — never Done and settled", () => {
-		const sessions = [session("failed", { lastActiveAt: ago(1), conversation: { status: "failed", pendingRequests: 0 } })];
+		const sessions = [session("failed", { lastActiveAt: ago(1), conversation: { status: "failed", pendingRequests: 0, asks: { waiting: 0, open: 0 } } })];
 		const workers = [worker("w-failed", "failed")];
 		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
 		expect(rows.map((each) => [each.life, each.work, each.word, dotOf(each)])).toEqual([["broken", "needs", "failed", "broken"]]);
 	});
 	test("a background child's ask bubbles to its parent's row: the parent is filed under Needs you and says the count, its own life untouched", () => {
 		const parent = session("parent", { lastActiveAt: ago(2) });
-		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, question: "Ship it?" } });
+		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, asks: { waiting: 0, open: 0 }, question: "Ship it?" } });
 		const quiet = session("quiet", { lastActiveAt: ago(1) });
 		const head = worker("w-parent", "parent");
 		const children = [
@@ -519,7 +519,7 @@ describe("topRowsOf", () => {
 	});
 	test("the ask is the row's own (R10): the asking child carries it, the parent it bubbled to does not, and a needs row without a dialog has none", () => {
 		const parent = session("parent", { lastActiveAt: ago(2) });
-		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, statusLine: "weighing the two", question: "Ship it?", ask: { requestId: "r1", kind: "select", options: [{ value: "ship", label: "ship" }, { value: "hold", label: "hold" }] } } });
+		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, asks: { waiting: 0, open: 0 }, statusLine: "weighing the two", question: "Ship it?", ask: { requestId: "r1", kind: "select", options: [{ value: "ship", label: "ship" }, { value: "hold", label: "hold" }] } } });
 		const head = worker("w-parent", "parent");
 		const child = worker("w-asks", "asks", { role: "background", supervisor: "parent", root: "w-parent", depth: 1 });
 		const projection = {
@@ -539,17 +539,17 @@ describe("topRowsOf", () => {
 		expect(rows[0]!.ask).toBeNull();
 		expect(rows[0]!.children[0]!.ask).toEqual({ kind: "select", options: [{ value: "ship", label: "ship" }, { value: "hold", label: "hold" }], requestId: "r1" });
 		expect(rows[0]!.children[0]!.hand).toBe("Ship it?");
-		expect(askOf(session("p", { conversation: { status: "waiting", pendingRequests: 1, question: "Run bun install?", ask: { requestId: "r2", kind: "permission" } } }))).toEqual({ kind: "permission", requestId: "r2" });
-		expect(askOf(session("q", { conversation: { status: "waiting", pendingRequests: 1, question: "Which voice?" } }))).toBeNull();
-		expect(askOf(session("w", { conversation: { status: "waiting", pendingRequests: 1, ask: { requestId: "r3", kind: "permission" } } }))).toBeNull();
+		expect(askOf(session("p", { conversation: { status: "waiting", pendingRequests: 1, asks: { waiting: 0, open: 0 }, question: "Run bun install?", ask: { requestId: "r2", kind: "permission" } } }))).toEqual({ kind: "permission", requestId: "r2" });
+		expect(askOf(session("q", { conversation: { status: "waiting", pendingRequests: 1, asks: { waiting: 0, open: 0 }, question: "Which voice?" } }))).toBeNull();
+		expect(askOf(session("w", { conversation: { status: "waiting", pendingRequests: 1, asks: { waiting: 0, open: 0 }, ask: { requestId: "r3", kind: "permission" } } }))).toBeNull();
 		const done = worker("w-done", "done", { done: { at: ago(1), summary: "Pushed.", pr: 42, inputRevision: null } });
 		const doneSession = session("done", { lastActiveAt: ago(1) });
 		const doneRows = topRowsOf(screenOf([done], [doneSession]), [done], [doneSession], {}, NOW);
 		expect([doneRows[0]!.work, doneRows[0]!.ask]).toEqual(["needs", null]);
 	});
 	test("an ask on the record (lib/asks) to a ticket or a thread is the row's second line: a wait with the place in the word and a reply the row still takes; an ask to Brian left in the record is the board's, never the row's", () => {
-		const resting = session("resting", { alive: false, lastActiveAt: ago(1), conversation: { status: "exited", pendingRequests: 0, statusLine: "waiting on Brian" } });
-		const waiting = session("waiting", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0 } });
+		const resting = session("resting", { alive: false, lastActiveAt: ago(1), conversation: { status: "exited", pendingRequests: 0, asks: { waiting: 0, open: 0 }, statusLine: "waiting on Brian" } });
+		const waiting = session("waiting", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } } });
 		const quiet = session("quiet", { lastActiveAt: ago(1) });
 		const workers = [worker("w-resting", "resting"), worker("w-waiting", "waiting"), worker("w-quiet", "quiet")];
 		const asks = [
@@ -569,9 +569,9 @@ describe("topRowsOf", () => {
 		expect(dotOf(rows[1]!)).toBe("settled");
 	});
 	test("a Worker with a question waiting on its board needs Brian, from Tend's own count: amber, `needs you`, the process's own state kept; one that goes on assuming does not, and neither does one answered", () => {
-		const waits = session("waits", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 1 } } });
-		const assumes = session("assumes", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0 } } });
-		const answered = session("answered", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0 } } });
+		const waits = session("waits", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 1, open: 1 } } });
+		const assumes = session("assumes", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } } });
+		const answered = session("answered", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } } });
 		const workers = [worker("w-waits", "waits"), worker("w-assumes", "assumes"), worker("w-answered", "answered")];
 		const rows = topRowsOf(screenOf(workers, [waits, assumes, answered]), workers, [waits, assumes, answered], {}, NOW);
 		expect(rows.map((each) => [each.slot, each.life, each.work, each.word])).toEqual([
@@ -603,7 +603,7 @@ describe("topRowsOf", () => {
 		]);
 	});
 	test("a loose session reads its own clock and its own words", () => {
-		const loose = session("loose", { lastActiveAt: ago(24 * 6), conversation: { status: "waiting", pendingRequests: 1, question: "Merge it?" } });
+		const loose = session("loose", { lastActiveAt: ago(24 * 6), conversation: { status: "waiting", pendingRequests: 1, asks: { waiting: 0, open: 0 }, question: "Merge it?" } });
 		const rows = topRowsOf(screenOf([], [loose]), [], [loose], {}, NOW);
 		expect(rows.map((each) => [each.slot, each.work, each.hand])).toEqual([["session:loose", "needs", "Merge it?"]]);
 	});

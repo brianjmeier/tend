@@ -11,7 +11,7 @@ const PROJECT_REF = { kind: "project", id: "p1", target: { station: "backlog", d
 const ticket = (id: string, over: Partial<DeskTicket> = {}): DeskTicket => ({ id, title: `Ticket ${id}`, url: `https://linear.app/the/issue/${id}`, priority: "medium", status: "inProgress", state: "In Progress", cycle: 42, sortOrder: 0, ...over })
 
 const peer = (id: string, ticketKey: string | null, over: Partial<DeskPeer> = {}): DeskPeer => ({
-  id, callsign: `called-${id}`, displayName: `Build ${ticketKey ?? id}`, station: { id: "workers", name: "Workers" }, archived: false, glance: { status: "running", pendingRequests: 0 },
+  id, callsign: `called-${id}`, displayName: `Build ${ticketKey ?? id}`, station: { id: "workers", name: "Workers" }, archived: false, glance: { status: "running", pendingRequests: 0, asks: { waiting: 0, open: 0 } },
   refs: ticketKey === null ? [PROJECT_REF] : [{ kind: "ticket", id: ticketKey, target: { station: "backlog", desk: ticketKey } }, PROJECT_REF],
   ...over,
 })
@@ -42,9 +42,9 @@ test("a project's tickets stand in the order Brian drags them into in Linear (it
 test("the Workers and PR lanes on the project stand under the ticket each wears, with a state dot and word; archived ones are not work", async () => {
   const peers = [
     peer("w-build", "THE-1"),
-    peer("p-review", "the-1", { station: { id: "prs", name: "Pull Requests" }, glance: { status: "waiting", pendingRequests: 0 }, displayName: "Review #212" }),
+    peer("p-review", "the-1", { station: { id: "prs", name: "Pull Requests" }, glance: { status: "waiting", pendingRequests: 0, asks: { waiting: 0, open: 0 } }, displayName: "Review #212" }),
     peer("w-old", "THE-1", { archived: true }),
-    peer("w-other", "THE-3", { glance: { status: "idle", pendingRequests: 0 } }),
+    peer("w-other", "THE-3", { glance: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } } }),
   ]
   const desk = deskModelOf(await readProjectDesk(io({ peers: async () => peers }), "p1", PERSON, "cached"), UNASKED, new Set())
   if (desk.kind !== "known" || desk.work.kind !== "byTicket") throw new Error("expected a read desk")
@@ -58,8 +58,8 @@ test("the Workers and PR lanes on the project stand under the ticket each wears,
 
 test("a peer reads as Workers reads it: a running turn with a question pending needs you, and one waiting for its machine's memory says so", async () => {
   const peers = [
-    peer("w-asking", "THE-1", { glance: { status: "running", pendingRequests: 1 } }),
-    peer("w-held", "THE-1", { glance: { status: "idle", pendingRequests: 0, waitingForMemory: { since: "2026-10-16T00:00:00.000Z" } } }),
+    peer("w-asking", "THE-1", { glance: { status: "running", pendingRequests: 1, asks: { waiting: 0, open: 0 } } }),
+    peer("w-held", "THE-1", { glance: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 }, waitingForMemory: { since: "2026-10-16T00:00:00.000Z" } } }),
   ]
   const desk = deskModelOf(await readProjectDesk(io({ peers: async () => peers }), "p1", PERSON, "cached"), UNASKED, new Set())
   if (desk.kind !== "known" || desk.work.kind !== "byTicket") throw new Error("expected a read desk")
@@ -117,7 +117,7 @@ test("an agent reads the desk and its older pages only for a project it is on, a
 
 test("the project's lead reads its desk and older pages as the peer it is, and stands in no work row nor counts as live work", async () => {
   const pages: unknown[] = []
-  const lead = peer("lead-p1", null, { station: { id: "backlog", name: "Backlog" }, glance: { status: "idle", pendingRequests: 0 }, displayName: "Lead · Deadlines", refs: [PROJECT_REF, { ...PROJECT_REF, kind: "project-lead" }] })
+  const lead = peer("lead-p1", null, { station: { id: "backlog", name: "Backlog" }, glance: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } }, displayName: "Lead · Deadlines", refs: [PROJECT_REF, { ...PROJECT_REF, kind: "project-lead" }] })
   const reads = io({ peers: async () => [peer("w-build", "THE-1"), lead], thread: async (_ref, before) => { pages.push(before); return { messages: [], older: null } } })
   const read = await readProjectDesk(reads, "p1", { kind: "agent", sessionId: "lead-p1" }, "cached")
   expect(read).toMatchObject({ kind: "known", peers: [{ id: "w-build" }, { id: "lead-p1" }] })

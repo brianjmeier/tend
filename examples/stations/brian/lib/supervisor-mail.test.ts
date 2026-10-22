@@ -299,7 +299,7 @@ const idleAt = (id: string, revision: number): WorkerSession => ({
   id,
   displayName: id,
   alive: true,
-  conversation: { program: "pi", status: "idle", revision, epoch: 1, pendingRequests: 0 },
+  conversation: { program: "pi", status: "idle", revision, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 })
 
 const monitorOn = (sessionId: string, over: Partial<WaitingMonitor> = {}): WaitingMonitor => ({

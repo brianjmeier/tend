@@ -58,6 +58,14 @@ export type LandingWords = { readonly again: string; readonly refused: string; r
 
 export const CONFIRMED_ANSWER = "Yes";
 
+const NO_ASKS: readonly SessionAsk[] = [];
+
+/** The questions a session holds on its board; a daemon that predates them answers none. */
+export const boardAsksOn = (sessions: readonly { readonly id: string; readonly asks: readonly SessionAsk[] }[], sessionId: string): readonly SessionAsk[] => {
+	const held = sessions.find((session) => session.id === sessionId);
+	return held !== undefined && Array.isArray(held.asks) ? held.asks : NO_ASKS;
+};
+
 export const confirmedAsk = (asks: readonly SessionAsk[], stationId: string, askId: string, words: LandingWords): SessionAsk & { answer: NonNullable<SessionAsk["answer"]> } => {
 	const ask = asks.find((candidate) => candidate.id === askId);
 	if (ask === undefined) throw new Error(`Ask "${askId}" is gone from the board; ${words.again} again.`);
@@ -107,7 +115,12 @@ const decodeAnswer = (value: unknown): AskAnswer | null => {
 
 const isAskKind = (value: unknown): value is AskKind => ASK_KINDS.includes(value as AskKind);
 
-export const decodeAsk = (value: unknown): Ask => {
+const movedOf = (value: unknown, version: number): string | null => {
+	if (version === 1 || value === null) return null;
+	return isAskId(value) ? value : invalid("moved mark");
+};
+
+export const decodeAsk = (value: unknown, version: number): Ask => {
 	if (!isRecord(value) || !isAskId(value.id)) return invalid("id");
 	if (typeof value.question !== "string" || value.question.trim() === "" || value.question.length > QUESTION_CHARS) return invalid("question");
 	if (!isAskKind(value.kind)) return invalid("kind");
@@ -123,7 +136,7 @@ export const decodeAsk = (value: unknown): Ask => {
 		options: [...value.options],
 		askedAt: value.askedAt,
 		answer: decodeAnswer(value.answer ?? null),
-		movedTo: value.movedTo === undefined || value.movedTo === null ? null : isAskId(value.movedTo) ? value.movedTo : invalid("moved mark"),
+		movedTo: movedOf(value.movedTo, version),
 	};
 };
 

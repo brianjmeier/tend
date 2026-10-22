@@ -57,12 +57,12 @@ import { onPage } from "./lib/worker-projection";
 import { DRAFT_GOAL } from "./lib/worker-drafts";
 import { admissionPolicyOf, createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
 import { answerIn, askActions } from "./lib/asks-actions";
-import { isTo, openAskFrom, type Ask } from "./lib/asks";
+import { boardAsksOn, isTo, openAskFrom, type Ask } from "./lib/asks";
 import { moveOpenAsks } from "./lib/asks-move";
 import { asksPath, asksRecord } from "./lib/asks-record";
 import { stateRoot } from "./lib/private-state";
 import { answerCarryConflicts, CARRY_CONFLICT, carryConflictsPath, carryConflictsRecord } from "./replacement/carried-replacement";
-import { replacementActions, replacementsPath, replacementsRecord } from "./replacement/station-replacement";
+import { replacementActions, replacementsPath, replacementsRecord, stagedConfirm } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import type { NodeSpawn } from "./workflows/workflow-launch";
 import { validRefs, type DelegateWorkerInput } from "./lib/delegation-admission";
@@ -263,7 +263,8 @@ export const createWorkersStation = (
 	});
 
 	const carryConflicts = carryConflictsRecord({ path: carryConflictsPath(environment) });
-	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }), conflicts: carryConflicts });
+	const replacements = replacementsRecord({ path: replacementsPath(environment), now: stamp });
+	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, record: replacements, conflicts: carryConflicts });
 	const backlogId = profile.state.stationId("backlog");
 	const readIndex = () => readProjectIndex(environment);
 	const withTicketProject = async (input: DelegateWorkerInput): Promise<DelegateWorkerInput> => {
@@ -613,7 +614,7 @@ export const createWorkersStation = (
 	const isBoardQuestion = (ctx: ActionProps, input: Input): boolean => {
 		const requestId = String(input.requestId ?? "");
 		const asked = asks.find(requestId)?.movedTo ?? requestId;
-		return ctx.sessions.some((session) => session.id === input.sessionId && session.asks.some((ask) => ask.id === asked));
+		return boardAsksOn(ctx.sessions, String(input.sessionId ?? "")).some((ask) => ask.id === asked);
 	};
 	const isPress = (name: string): name is (typeof PRESSES)[number] => (PRESSES as readonly string[]).includes(name);
 	const isPersonal = (name: string): boolean => (READS as readonly string[]).includes(name) || (STARTS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name);
@@ -667,7 +668,7 @@ export const createWorkersStation = (
 					})).slot }) }));
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
 				if (!hasMovedAsks) {
-					const moved = await quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: id, title: "Workers" }));
+					const moved = await quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: id, title: "Workers", requestFor: async (ask) => { const staged = await replacements.find(ask.id); return staged === null || staged.message === undefined ? null : stagedConfirm(staged); } }));
 					hasMovedAsks = moved !== undefined;
 				}
 				if (!hasHeardSpokenDrafts) {
@@ -686,7 +687,7 @@ export const createWorkersStation = (
 					standing: async (sessionId, since) => {
 						const worker = projection.workers.find((candidate) => candidate.sessionId === sessionId);
 						const held = ctx.sessions.find((session) => session.id === sessionId);
-						const isAsking = openAskFrom(openAsksOrNone(), sessionId) !== null || held?.conversation?.ask !== undefined || (held?.asks ?? []).some((ask) => ask.answer === null);
+						const isAsking = openAskFrom(openAsksOrNone(), sessionId) !== null || held?.conversation?.ask !== undefined || (held?.conversation !== undefined && held.conversation.asks.waiting > 0);
 						const done = worker?.done;
 						const isDone = done !== undefined && done.at >= since;
 						return { isRunning: worker?.state === "running", isAsking, hasDone: isDone, reply: isDone ? done.summary : "" };
@@ -1012,10 +1013,9 @@ export const createWorkersStation = (
 				delegable: true,
 				run: async (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => {
 					const region = await regionOf(await projectionNow(ctx), ctx, await readIndex());
-					const screened = ctx.sessions.map((session) => ({ ...session, conversation: session.conversation === undefined ? undefined : { ...session.conversation, asks: { waiting: session.asks.filter((ask) => ask.answer === null && ask.wait.waits).length } } }));
-					const rows = topRowsOf(workersScreen(region, screened), region.workers, screened, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
+					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
 					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
-					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId)) };
+					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId), (sessionId) => boardAsksOn(ctx.sessions, sessionId).filter((ask) => ask.answer === null).map((ask) => ({ id: ask.id, waits: ask.wait.waits, questions: ask.questions.map((question) => ({ question: question.question, options: question.options.map(({ label, consequence }) => ({ label, consequence })) })) }))) };
 				},
 			},
 			switchProgram: {

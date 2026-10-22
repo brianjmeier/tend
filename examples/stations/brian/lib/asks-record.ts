@@ -14,7 +14,8 @@ export const asksPath = (environment: Readonly<Record<string, string | undefined
 
 const decode = (path: string) => (raw: unknown): File => {
 	if (!isRecord(raw) || (raw.version !== VERSION && raw.version !== 1) || !Array.isArray(raw.asks)) throw new Error(`The asks at ${path} do not read as a record.`);
-	return { version: VERSION, asks: raw.asks.map(decodeAsk) };
+	const version = raw.version === 1 ? 1 : VERSION;
+	return { version: VERSION, asks: raw.asks.map((entry) => decodeAsk(entry, version)) };
 };
 
 const isSameAnswer = (standing: AskAnswer, offered: Pick<AskAnswer, "value" | "confirmed">): boolean => answerText(standing) === answerText(offered);

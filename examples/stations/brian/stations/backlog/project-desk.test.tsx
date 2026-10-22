@@ -22,8 +22,8 @@ const READ: DeskRead = {
 		{ id: "THE-3", title: "Deadline digest", url: "https://linear.app/the/issue/THE-3", priority: "high", status: "inProgress", state: "In Progress", cycle: 42, sortOrder: 10 },
 	] },
 	peers: [
-		{ id: "w-build", callsign: "brave-heron", displayName: "Deadline digest", refs: onTicket("THE-3"), station: { id: "workers", name: "Workers" }, archived: false, glance: { status: "running", pendingRequests: 0 } },
-		{ id: "p-review", callsign: "quiet-otter", displayName: "Review #212", refs: [...onTicket("THE-3"), { kind: "pr", id: "#212" }], station: { id: "prs", name: "Pull Requests" }, archived: false, glance: { status: "waiting", pendingRequests: 0 } },
+		{ id: "w-build", callsign: "brave-heron", displayName: "Deadline digest", refs: onTicket("THE-3"), station: { id: "workers", name: "Workers" }, archived: false, glance: { status: "running", pendingRequests: 0, asks: { waiting: 0, open: 0 } } },
+		{ id: "p-review", callsign: "quiet-otter", displayName: "Review #212", refs: [...onTicket("THE-3"), { kind: "pr", id: "#212" }], station: { id: "prs", name: "Pull Requests" }, archived: false, glance: { status: "waiting", pendingRequests: 0, asks: { waiting: 0, open: 0 } } },
 	],
 	prs: { kind: "published", published: { station: "prs-brian", readAt: new Date(Date.parse(NOW) - 2 * 60 * 60_000).toISOString(), prs: [
 		{ number: 212, title: "Ship the deadline digest", url: "https://github.com/acme/repo/pull/212", ticket: "THE-3", project: "p1", state: "needs", word: "Needs you" },
@@ -123,7 +123,7 @@ test("the desk reads again every half minute as Backlog holds the tickets, and R
 });
 
 test("a lead standing on another station is the desk's lead, found among the project's sessions: its conversation stands in place, and no composer offers to open another", async () => {
-	const moved: DeskRead = READ.kind === "known" ? { ...READ, peers: [...READ.peers, { id: "lead-p1", callsign: "still-heron", displayName: "Lead · Deadlines", refs: LEAD_REFS, station: { id: "workers", name: "Workers" }, archived: false, glance: { status: "idle", pendingRequests: 0 } }] } : READ;
+	const moved: DeskRead = READ.kind === "known" ? { ...READ, peers: [...READ.peers, { id: "lead-p1", callsign: "still-heron", displayName: "Lead · Deadlines", refs: LEAD_REFS, station: { id: "workers", name: "Workers" }, archived: false, glance: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } } }] } : READ;
 	const { view } = mount(QUIET, (action) => (action === "projectThread" ? OLDER : moved));
 	await settled();
 	const slot = view.container.querySelector("[data-project-lead]") as HTMLElement;
@@ -193,7 +193,7 @@ test("Enter sends Brian's words to the lead, and an Enter that ends an IME compo
 	expect(asked.filter(([action]) => action === "projectLead")).toEqual([["projectLead", { project: "p1", words: "締め切りは？" }]]);
 });
 
-const LEAD_AMONG_PEERS: DeskRead = READ.kind === "known" ? { ...READ, peers: [...READ.peers, { id: "lead-p1", callsign: "still-heron", displayName: "Lead · Deadlines", refs: LEAD_REFS, station: { id: "backlog", name: "Backlog" }, archived: false, glance: { status: "exited", pendingRequests: 0 } }] } : READ;
+const LEAD_AMONG_PEERS: DeskRead = READ.kind === "known" ? { ...READ, peers: [...READ.peers, { id: "lead-p1", callsign: "still-heron", displayName: "Lead · Deadlines", refs: LEAD_REFS, station: { id: "backlog", name: "Backlog" }, archived: false, glance: { status: "exited", pendingRequests: 0, asks: { waiting: 0, open: 0 } } }] } : READ;
 
 test("the lead standing on Backlog's board is named by its callsign and state, its conversation in place on the desk, and stands in no work row though the desk lists it among the project's sessions", async () => {
 	const { view, asked } = mount(QUIET, (action) => (action === "projectThread" ? OLDER : LEAD_AMONG_PEERS), [leadSession(false, "exited")]);

@@ -386,10 +386,11 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   answer, for the store to settle with `settleAndDeliver` on every read;
   `waitOnTicket` is the crew strip's `Asked on THE-1`; `withAsks` folds the
   open questions on the board of the session bound to a ticket's spec lane
-  (its props' `asks`) into `memory.question` and the subject's `asked`, so
+  (its props' `asks`) into `memory.question` (replacing whatever the station filed: only the board's questions count) and the subject's `asked`, so
   `hasNoOpenQuestion`, the `Asks you · …` situation and the desk's list of
   questions with each option's consequence read the board; the Answer press
-  opens that session. `Ticket.comments?: {id, body, at}[]` is the contract's seam
+  opens that session. Any open question holds Start (waiting or not); Workers'
+  rows and `isAsking` count only the questions a Worker waits on. `Ticket.comments?: {id, body, at}[]` is the contract's seam
   for it. A question for the reporter goes onto the ticket at once whatever
   the lane's mode: its answer is read as the next comment after it.
 - **page.ts** — rows on their own status plate, each plate filed as a

@@ -99,7 +99,7 @@ describe("the record", () => {
 		expect(() => confirmedAsk([asked({ raisedBy: { kind: "agent" } })], "workers", "ask:1", words)).toThrow('Ask "ask:1" was not raised by workers.');
 		expect(() => confirmedAsk([asked()], "workers", "ask:1", words)).toThrow('Ask "ask:1" is still open: the person has not pressed. End your turn and wait for their mail.');
 		expect(() => confirmedAsk([asked({ answer: answered(["No"]) })], "workers", "ask:1", words)).toThrow('The person refused promoting node "research" (ask ask:1). Say so and stop; a new attempt is a new promote and a new ask.');
-		expect(() => confirmedAsk([asked({ answer: answered([CONFIRMED_ANSWER], { kind: "session", sessionId: "lead" }) })], "workers", "ask:1", words)).toThrow("The person refused");
+		expect(() => confirmedAsk([asked({ answer: answered([CONFIRMED_ANSWER], { kind: "session", sessionId: "lead", name: "Lead" }) })], "workers", "ask:1", words)).toThrow("The person refused");
 		expect(confirmedAsk([asked({ answer: answered([CONFIRMED_ANSWER]) })], "workers", "ask:1", words).answer.values).toEqual(["Yes"]);
 		expect(requestIdOf("replace", "ask:1a.b")).toBe("replace-1ab");
 		expect(shortDigest("a".repeat(64))).toBe("a".repeat(12));
@@ -155,10 +155,12 @@ describe("the record", () => {
 		expect(() => asksRecord({ path, now: clock }).openAsks()).toThrow("An ask's kind does not read as one.");
 		writeFileSync(path, JSON.stringify({ version: 3, asks: [] }));
 		expect(() => asksRecord({ path, now: clock }).openAsks()).toThrow(`The asks at ${path} do not read as a record.`);
+		writeFileSync(path, JSON.stringify({ version: 2, asks: [{ id: "ask:1", from: { kind: "you" }, about: null, to: { kind: "you" }, question: "?", kind: "text", options: [], askedAt: "2026-09-15T12:00:00.000Z", answer: null }] }));
+		expect(() => asksRecord({ path, now: clock }).openAsks()).toThrow("An ask's moved mark does not read as one.");
 		const record1 = asksRecord({ path: join(temp(), "asks.json"), now: clock });
 		record1.open(ask({ to: { kind: "slack", channel: "#product", thread: "1.2" }, kind: "select", options: ["A", "B"] }));
 		const written = JSON.parse(readFileSync(record1.path, "utf8")) as { asks: unknown[] };
-		expect(decodeAsk(written.asks[0])).toMatchObject({ id: "ask:1", to: { kind: "slack", channel: "#product", thread: "1.2" }, options: ["A", "B"], answer: null });
+		expect(decodeAsk(written.asks[0], 2)).toMatchObject({ id: "ask:1", to: { kind: "slack", channel: "#product", thread: "1.2" }, options: ["A", "B"], answer: null });
 	});
 });
 

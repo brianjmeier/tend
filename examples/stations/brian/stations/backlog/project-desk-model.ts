@@ -9,11 +9,11 @@ import type { TicketRead } from "./desk-tickets"
 import type { TicketGlance, TicketStanding } from "./sources/contract"
 
 export type DeskTicket = TicketGlance
-export type DeskGlance = Pick<ConversationGlance, "status" | "pendingRequests" | "waitingForMemory">
+export type DeskGlance = Pick<ConversationGlance, "status" | "pendingRequests" | "asks" | "waitingForMemory">
 export type DeskPeer = Pick<SessionPeer, "id" | "callsign" | "displayName" | "refs" | "station" | "archived"> & { readonly glance: DeskGlance | null }
 
-export const glanceOnDesk = ({ status, pendingRequests, waitingForMemory }: ConversationGlance): DeskGlance =>
-  waitingForMemory === undefined ? { status, pendingRequests } : { status, pendingRequests, waitingForMemory }
+export const glanceOnDesk = ({ status, pendingRequests, asks, waitingForMemory }: ConversationGlance): DeskGlance =>
+  waitingForMemory === undefined ? { status, pendingRequests, asks } : { status, pendingRequests, asks, waitingForMemory }
 export type DeskMessage = Pick<SessionMailAmongMessage, "id" | "revision" | "at" | "from" | "to" | "delivery" | "body">
 export type ThreadPage = { readonly messages: readonly DeskMessage[]; readonly older: string | null }
 

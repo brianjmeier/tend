@@ -141,7 +141,7 @@ pass of Workers' loop. Each open `to: you` ask whose asking session stands on
 the station's board is raised on that session's board by the station — the
 question text (cut to a board question's length), a select's options (a
 confirm's Yes · No) as labels with the label for what they do, `Moved from
-Workers's earlier question.` as the reason, waiting — and the record marks it
+Workers' earlier question.` as the reason, waiting — and the record marks it
 moved to that question's id. A pass that died between the two finds its
 question on the board again rather than asking twice. An ask from a session
 that left the board stays in the record untouched. A replacement staged behind
@@ -155,7 +155,9 @@ ticket or a thread only. On Workers, `view-model-rows.ts` folds it in after
 the roster's own reading (`withRecordAsk`). A Worker with a question waiting on
 its board reads `needs you` from Tend's own count (`asks.waiting` on the
 session), through the same `sessionLife` the other stations use; its Answer
-press opens the session, where the board stands at the questions page.
+press opens the session, where the board stands at the questions page (the
+kit's `openSession` takes no board target, but Tend reveals the questions
+page whenever a question is raised).
 
 ⌘K's Needs you reads the row states (L1), so the amber row is what it lists
 until the ask is answered.
@@ -174,13 +176,16 @@ until the ask is answered.
   ask. `Ticket.comments?: {id, body, at}[]` is the contract's new optional
   field for it; `TicketSource.comment` may answer the comment's id.
 - `waitOnTicket` is the crew strip's `Asked on THE-1`; `withAsks(subjects,
-  sessionAsks)` folds the open questions on the board of the session bound to
-  a ticket's spec lane into `memory.question` (kept when one is already filed)
-  and `asked` on the subject, so `hasNoOpenQuestion`, the `Asks you · …`
-  situation and the desk's list of questions (each option with what it does)
-  read the board without knowing it; the Answer press opens that session. The
-  Backlog files no `question` report; prs still reads `memory.question` from
-  its own report.
+  sessionAsks)` sets each ticket's `memory.question` from the open questions
+  on the board of the session bound to its spec lane, and nothing else: a
+  question the station filed itself no longer shows or blocks. It also sets
+  `asked` on the subject, so `hasNoOpenQuestion`, the `Asks you · …` situation
+  and the desk's list of questions (each option with what it does) read the
+  board without knowing it; the Answer press opens that session. Any open
+  question holds Start, waiting or not, because a question on the ticket should
+  hold it; the Workers rows and `isAsking` count only questions the Worker
+  waits on. The Backlog files no `question` report; prs still reads
+  `memory.question` from its own report.
 
 The Backlog mounts it on `station.ts`: `askActions({record, adapters:
 {ticket: ticketAdapter(comment)}})` into `actions` (redrawn the moment an ask

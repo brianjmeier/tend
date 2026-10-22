@@ -18,6 +18,7 @@ export type LifecycleConversationGlance = {
 	revision: number;
 	epoch: number;
 	pendingRequests: number;
+	asks: { waiting: number; open: number };
 	model?: string;
 	thinkingLevel?: string;
 	contextPercent?: number;

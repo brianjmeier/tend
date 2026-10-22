@@ -22,7 +22,7 @@ const persisted = (launch: WorkerLaunch): RosterEntry => ({
 
 type HarnessOptions = {
 	changePolicy?: (current: ReturnType<typeof policy>) => ReturnType<typeof policy>;
-	sessions?: { id: string; displayName: string; alive: boolean; conversation: { program: string; status: "idle"; revision: number; epoch: number; pendingRequests: number } }[];
+	sessions?: { id: string; displayName: string; alive: boolean; conversation: { program: string; status: "idle"; revision: number; epoch: number; pendingRequests: number; asks: { waiting: number; open: number } } }[];
 	agentInfo?: (input: { id: string; program: string }) => Promise<unknown>;
 	prepare?: () => Promise<void>;
 	spawn?: (input: Parameters<ReturnType<typeof conversationTestKit>["sessions"]["spawn"]>[0]) => Promise<{ id: string }>;
@@ -160,7 +160,7 @@ test("an explicitly accepted program keeps its model when the live catalog chang
 		workspace: { mode: "isolated", repository: "tend" },
 		program: "opencode", model: "opencode-go/accepted",
 	}), {
-		sessions: [{ id: "live-open", displayName: "OpenCode", alive: true, conversation: { program: "opencode", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }],
+		sessions: [{ id: "live-open", displayName: "OpenCode", alive: true, conversation: { program: "opencode", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } }],
 		agentInfo: async ({ id, program }) => {
 			catalogReads++;
 			return {

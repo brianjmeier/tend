@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path";
 import type { ActionProps, ActionSection, CarriedLoadManifest, CarriedLoadReceipt, StationCarriedPath, StationChangeMessage, StationLoadManifest, StationLoadReceipt, Tend, SessionAskRequest } from "tend";
 
-import { CONFIRMED_ANSWER, confirmedAsk, requestIdOf, shortDigest, type Ask } from "../lib/asks";
+import { CONFIRMED_ANSWER, boardAsksOn, confirmedAsk, requestIdOf, shortDigest, type Ask } from "../lib/asks";
 import { callerOf } from "../lib/caller";
 import { carriedProposal, carriedSlotDirectory, type CarryConflicts } from "./carried-replacement";
 import { draftDirectory, insideDrafts, readDraft, writeDraft } from "./station-draft";
@@ -134,10 +134,12 @@ export const replacementConfirm = (stationId: string, message: StationChangeMess
 		`${message.subject}: ${tree.files} files, ${shortDigest(tree.from)} → ${shortDigest(tree.to)}; Tend builds it first and refuses a tree that does not compile.`,
 	);
 
+const changedWords = (changed: readonly string[]): string => (changed.length === 0 ? "" : ` Changed on this machine: ${changed.join(", ")}.`);
+
 export const carriedConfirm = (stationId: string, message: StationChangeMessage, proposal: { carried: StationCarriedPath; files: number; changed: readonly string[]; from: string; to: string }): SessionAskRequest =>
 	confirmOf(
 		`Carry ${proposal.carried.path} of ${stationId}'s ${proposal.carried.slot} back?`,
-		`Carrying ${proposal.carried.path} of ${stationId}'s ${proposal.carried.slot} back: ${message.subject}. Changed on this machine: ${proposal.changed.join(", ")}. ${proposal.files} files, ${shortDigest(proposal.from)} → ${shortDigest(proposal.to)}.${bodyOf(message)}`,
+		`Carrying ${proposal.carried.path} of ${stationId}'s ${proposal.carried.slot} back: ${message.subject}.${changedWords(proposal.changed)} ${proposal.files} files, ${shortDigest(proposal.from)} → ${shortDigest(proposal.to)}.${bodyOf(message)}`,
 		`The owner writes ${proposal.files} files into the tree it carries and refuses if that tree moved since.`,
 	);
 
@@ -149,6 +151,12 @@ export const commitMessageOf = (message: StationChangeMessage): StationChangeMes
 	const body = message.body === undefined ? "" : message.body.trim();
 	if (Buffer.byteLength(body) > BODY_BYTES) throw new Error(`The message body is at most ${BODY_BYTES} bytes.`);
 	return body.length === 0 ? { subject } : { subject, body };
+};
+
+export const stagedConfirm = (staged: StagedReplacement): SessionAskRequest => {
+	const tree = { files: staged.manifest.files.length, from: staged.expectedSourceDigest, to: staged.sourceDigest };
+	if (staged.carried === null) return replacementConfirm(staged.stationId, staged.message, tree);
+	return carriedConfirm(staged.stationId, staged.message, { ...tree, carried: staged.carried, changed: [] });
 };
 
 export type ReplacementActionsOptions = {
@@ -262,7 +270,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			if (staged === null || staged.sessionId !== sessionId) throw new Error(`No staged replacement of yours for ask "${input.askId}".`);
 			if (staged.landed !== null) return staged.landed;
 			if (staged.message === undefined) throw new Error("This replacement was staged before commit messages were required; stage it again with replaceStation.");
-			confirmedAsk(ctx.sessions.find((session) => session.id === sessionId)?.asks ?? [], ctx.id, coreIdOf(staged), { again: "stage the replacement", refused: `the replacement of ${staged.stationId}`, fresh: "draft" });
+			confirmedAsk(boardAsksOn(ctx.sessions, sessionId), ctx.id, coreIdOf(staged), { again: "stage the replacement", refused: `the replacement of ${staged.stationId}`, fresh: "draft" });
 			if (staged.carried !== null) {
 				const carriedReceipt = await landCarried(tend, staged, ctx.machine);
 				await record.land(staged.askId, carriedReceipt);

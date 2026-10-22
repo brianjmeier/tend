@@ -116,11 +116,16 @@ test("a spec worker's open question on its board is the ticket row's `Asks you`,
   expect(withAsks(subjects, new Map())[0]!.memory.question).toBeNull()
 })
 
-test("a question on a session that is not the ticket's spec worker, or an open question already filed, is left as it was", () => {
+test("a question on a session that is not the ticket's spec worker does not count, and a question the station itself filed neither shows nor blocks Start: only the spec worker's board questions do", () => {
   const spec = withSpecSession({ ticket: ticket("THE-1"), memory: { ...EMPTY_MEMORY } }, "sess-spec")
-  expect(withAsks([spec], new Map([["sess-builder", [specAsk()]]]))[0]).toBe(spec)
-  const filed = { ...spec, memory: { ...spec.memory, question: { text: "Filed first", options: [] } } }
-  const folded = withAsks([filed], new Map([["sess-spec", [specAsk()]]]))[0]!
-  expect(folded.memory.question?.text).toBe("Filed first")
-  expect(rowOf(folded, "me", NOW, emptyLedger()).questions.map((question) => question.text)).toEqual(["Split the migration into two PRs?"])
+  const other = withAsks([spec], new Map([["sess-builder", [specAsk()]]]))[0]!
+  expect(other.memory.question).toBeNull()
+  expect(other.asked).toBeUndefined()
+  const filed = { ...spec, memory: { ...spec.memory, question: { text: "Filed by the station", options: [] } } }
+  const folded = withAsks([filed], new Map())[0]!
+  expect(folded.memory.question).toBeNull()
+  expect(hasNoOpenQuestion.holds(folded, "me")).toBe(true)
+  expect(rowOf(folded, "me", NOW, emptyLedger()).headline).not.toContain("Asks you")
+  const both = withAsks([filed], new Map([["sess-spec", [specAsk()]]]))[0]!
+  expect(rowOf(both, "me", NOW, emptyLedger()).questions.map((question) => question.text)).toEqual(["Split the migration into two PRs?"])
 })

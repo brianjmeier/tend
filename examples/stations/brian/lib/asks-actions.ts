@@ -1,9 +1,9 @@
 
 import { createHash } from "node:crypto";
-import type { ActionProps, ActionSection, AskAnswerer, ConversationAnswer, ConversationQuestionAnswer, InferActionInput, SessionAsk, Tend } from "tend";
+import type { ActionProps, ActionSection, ConversationAnswer, ConversationQuestionAnswer, InferActionInput, SessionAsk, SessionDoubleAnswerInput, Tend } from "tend";
 
 import { callerOf, type Caller } from "./caller";
-import { ASK_KINDS, OPTIONS_AT_MOST, OPTION_CHARS, QUESTION_CHARS, answerText, channelOf, decodeParty, decodeRef, isUndelivered, ofParty, responseOf, type Ask, type AskAnswer, type Party, type Ref, type Response } from "./asks";
+import { ASK_KINDS, boardAsksOn, OPTIONS_AT_MOST, OPTION_CHARS, QUESTION_CHARS, answerText, channelOf, decodeParty, decodeRef, isUndelivered, ofParty, responseOf, type Ask, type AskAnswer, type Party, type Ref, type Response } from "./asks";
 import type { AsksRecord } from "./asks-record";
 import { isRecord, opt } from "./decode";
 import { messageOf } from "./errors";
@@ -222,7 +222,7 @@ export type AskActionsOptions<Region, Card> = {
 
 export type AnswerAudience = {
 	by: Party;
-	core: Extract<AskAnswerer, { kind: "session" }> | null;
+	core: SessionDoubleAnswerInput["by"] | null;
 	assertAsk(ask: Ask, input: AnswerInput): void;
 	assertDialog(ctx: ActionProps, input: AnswerInput): void;
 };
@@ -274,7 +274,7 @@ export const coreValuesOf = (ask: SessionAsk, answer: ConversationAnswer): strin
 };
 
 const coreAskOf = (ctx: ActionProps, sessionId: string, askId: string): SessionAsk | null =>
-	ctx.sessions.find((session) => session.id === sessionId)?.asks.find((candidate) => candidate.id === askId) ?? null;
+	boardAsksOn(ctx.sessions, sessionId).find((candidate) => candidate.id === askId) ?? null;
 
 export const answerAudienceFor = (ctx: ActionProps): AnswerAudience =>
 	ctx.caller.kind === "user" ? personAudience : doubleAudience(ctx.caller.sessionId);

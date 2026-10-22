@@ -916,6 +916,11 @@ test("a Worker asks Brian on its board, not here: `ask` to you is refused with w
   expect(await wordOf()).toBe(before)
   lane.asks.push(boardAsk("ask:core-2", { kind: "agent" }))
   expect(await wordOf()).toBe("needs you")
+  const overview = (await f.invoke("overview", {})) as { workers: { sessionId: string | null; boardQuestions: unknown[] }[] }
+  expect(overview.workers.find((worker) => worker.sessionId === f.isolated.id)!.boardQuestions).toEqual([
+    { id: "ask:core-1", waits: false, questions: [{ question: "Which small fix next?", options: [{ label: "A", consequence: "The narrow one" }, { label: "B", consequence: "The wide one" }] }] },
+    { id: "ask:core-2", waits: true, questions: [{ question: "Which small fix next?", options: [{ label: "A", consequence: "The narrow one" }, { label: "B", consequence: "The wide one" }] }] },
+  ])
   expect(f.kit.get(f.isolated.id).responses).toEqual([])
 })
 
@@ -990,7 +995,7 @@ test("on its first pass the loop moves a Worker's open question to Brian from th
   const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   await f.station.loop!.run(tend, ctx())
   const lane = f.kit.get(f.isolated.id)
-  expect(lane.asks.map((ask) => [ask.raisedBy, ask.context, ask.questions[0]!.question, ask.questions[0]!.options.map((option) => option.label)])).toEqual([[{ kind: "station", stationId: "workers" }, "Moved from Workers's earlier question.", "Which small fix next?", ["A", "B"]]])
+  expect(lane.asks.map((ask) => [ask.raisedBy, ask.context, ask.questions[0]!.question, ask.questions[0]!.options.map((option) => option.label)])).toEqual([[{ kind: "station", stationId: "workers" }, "Moved from Workers' earlier question.", "Which small fix next?", ["A", "B"]]])
   expect(record.find("ask:live")?.movedTo).toBe("ask:core-1")
   expect(record.openAsks().map((ask) => ask.id)).toEqual(["ask:gone", "ask:ticket"])
   await f.station.loop!.run(tend, ctx())

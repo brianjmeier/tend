@@ -13,11 +13,11 @@ const DIGEST = { id: "p2", name: "Digest" }
 
 const peer = (id: string, over: Partial<SessionPeer> = {}): SessionPeer => ({
   id, callsign: `called-${id}`, displayName: id, subtitle: null, refs: [{ kind: "project", id: "p1" }], station: { id: "workers", name: "Workers" }, archived: false,
-  glance: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0 },
+  glance: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
   ...over,
 })
 
-const glance = (status: NonNullable<SessionPeer["glance"]>["status"]) => ({ program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0 })
+const glance = (status: NonNullable<SessionPeer["glance"]>["status"]) => ({ program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } })
 
 const lead = (id: string, project: string, status: NonNullable<SessionPeer["glance"]>["status"], alive = status !== "exited"): LeadGlance => ({ id, alive, refs: projectLeadRefsOf({ id: project }, "backlog"), conversation: glance(status) })
 

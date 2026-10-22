@@ -482,8 +482,9 @@ A Worker that needs the person's word before it goes on calls Tend's
 `sessions_ask` and ends its turn when it waits. The question stands on the
 Worker's own board in the `tend-asks` widget, and its row wears the amber dot
 and `needs you` while one waits (Tend's own `asks.waiting` count on the
-session); the row's Answer press opens the Worker, where the board stands at
-the questions page. `ask` with `to: {kind: "you"}` is refused and points the
+session); the row's Answer press opens the Worker (the kit's `openSession` takes no
+board target; Tend reveals the questions page when a question is raised, so
+the Desk lands there). `ask` with `to: {kind: "you"}` is refused and points the
 Worker at `sessions_ask`. The person answers on the board; the person's double
 (the Lead, by a grant on `answer`) answers a Worker's question through this
 station's `answer`, which Tend sends as the person's answer `by` that session,

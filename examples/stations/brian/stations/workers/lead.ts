@@ -42,26 +42,28 @@ export const workerSubject = (named: Named): Subject => {
 	};
 };
 
+export type BoardQuestion = { id: string; waits: boolean; questions: { question: string; options: { label: string; consequence: string }[] }[] };
+
 type Overview = {
 	callsign: string | null; sessionId: string | null; slot: string; name: string;
 	attention: ReturnType<typeof attentionOf>; work: WorkerRow["work"]; word: string; hand: string | null;
-	ask: WorkerRow["ask"]; done: WorkerRow["done"] | null; branch: string | null; ticket: string | null; project: string | null;
+	ask: WorkerRow["ask"]; boardQuestions: BoardQuestion[]; done: WorkerRow["done"] | null; branch: string | null; ticket: string | null; project: string | null;
 	machine: string | null; lastActiveAt: string | null; children: Overview[];
 };
 
-export const overviewOf = (rows: readonly WorkerRow[], callsignOf: (sessionId: string) => string | undefined, isLead: (sessionId: string) => boolean): Overview[] =>
+export const overviewOf = (rows: readonly WorkerRow[], callsignOf: (sessionId: string) => string | undefined, isLead: (sessionId: string) => boolean, boardOf: (sessionId: string) => BoardQuestion[]): Overview[] =>
 	rows.filter((row) => row.sessionId === null || !isLead(row.sessionId)).map((row) => ({
 		callsign: row.sessionId === null ? null : callsignOf(row.sessionId) ?? null,
 		sessionId: row.sessionId, slot: row.slot, name: row.name,
-		attention: attentionOf(row), work: row.work, word: row.word, hand: row.hand, ask: row.ask, done: row.done ?? null,
+		attention: attentionOf(row), work: row.work, word: row.word, hand: row.hand, ask: row.ask, boardQuestions: row.sessionId === null ? [] : boardOf(row.sessionId), done: row.done ?? null,
 		branch: row.branch, ticket: row.ticket, project: row.project?.name ?? null, machine: row.machine, lastActiveAt: row.lastActiveAt,
-		children: overviewOf(row.children, callsignOf, isLead),
+		children: overviewOf(row.children, callsignOf, isLead, boardOf),
 	}));
 
 export const leadSkill = (station: string): LeadSkill => ({
 	who: "his Workers — every agent session on the Workers page, what each is doing, what it waits on, and what it needs from him; you do not do their work, you see it all, help him decide, and press for him",
 	reads: [
-		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, a done banner, branch, ticket and project — with the Workers it delegated inside it.`,
+		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, the questions it put to Brian on its board (\`boardQuestions\`: each ask's id as \`requestId\` for \`answer\`, its questions, the options with what each does), a done banner, branch, ticket and project — with the Workers it delegated inside it.`,
 		`One Worker: \`actions.${station}.inspect\` \`{sessionId}\` its record (goal, state, result, workspace, mail); \`actions.${station}.readWorkerTranscript\` \`{workerId}\` a page of its conversation (\`read\`/\`cursor\`, or \`contentId\`/\`offset\`, page further); \`actions.${station}.readWorkerBoards\` \`{workerId}\` its boards.`,
 		`\`actions.${station}.listMonitors\` (or \`{workerId}\` for one Worker): every monitor and its last run.`,
 	],
@@ -69,7 +71,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`Create work in Backlog when Brian asks: \`${BACKLOG_COLLABORATE}\` with \`{title, body?, notes?, priority?, startWhenSpecced?}\`. It files the ticket, starts Backlog's spec worker, and when \`startWhenSpecced\` is not false a green landed spec can delegate a Worker and reach PRs without another person press.`,
 		`Start a Worker when Brian asks: \`actions.${station}.delegate\` with the same input as New worker — a goal, role, and workspace/model choices as needed. Do not use shell commands or subagents to start Workers.`,
 		`Resolve a Pull Requests request that mails you for a PR no Worker works: \`actions.${station}.resolveRevision\` with \`{requestId}\` and, when a Worker already works it, its \`sessionId\` (omit it to start one).`,
-		`Its open question or dialog: \`actions.${station}.answer\` with \`{sessionId, requestId, answer}\` as its row names them.`,
+		`Its open question or dialog: \`actions.${station}.answer\` with \`{sessionId, requestId, answer}\` as its row names them; a question on its board is answered with its \`boardQuestions\` id as \`requestId\`: one option's label or Brian's words, or \`{kind: "answers"}\` naming each question's number.`,
 		`Archive one Worker or many in one call: \`actions.${station}.archive\` \`{workers: [{by: "sessionId", id, reach: "worker" | "tree"}]}\`. \`reach: "worker"\` takes that row and the sub-Workers it delegated; \`reach: "tree"\` takes every Worker under it, frontline Workers included — so a parent Brian wants retired goes in one call rather than its children one by one.`,
 		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.to-prs\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`, \`actions.${station}.stopTree\` \`{root}\` to stop a Worker and the Workers it delegated.`,
 		`Its monitors: \`actions.${station}.setMonitor\` \`{monitorId, enabled}\`, \`actions.${station}.removeMonitor\` \`{monitorId}\`.`,

@@ -17,7 +17,7 @@ const NO_HEARINGS: NoteHearings = {
 
 const holder = (id: string, over: Partial<SessionPeer> = {}): SessionPeer => ({
   id, callsign: `called-${id}`, displayName: id, subtitle: null, refs: [{ kind: "ticket", id: "THE-1" }], station: { id: "workers", name: "Workers" }, archived: false,
-  glance: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0 },
+  glance: { program: "pi", status: "running", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
   ...over,
 })
 

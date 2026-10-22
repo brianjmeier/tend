@@ -9,7 +9,7 @@ import { asksRecord } from "../lib/asks-record";
 import { moveOpenAsks } from "../lib/asks-move";
 import { heldSession, sessionBoard } from "../../../testing/session-board";
 import { carryConflictsRecord } from "./carried-replacement";
-import { digestTree, draftDirectory, readDraft, replacementActions, replacementsRecord } from "./station-replacement";
+import { digestTree, draftDirectory, readDraft, replacementActions, replacementsRecord, stagedConfirm } from "./station-replacement";
 
 const temps: string[] = [];
 const STAMP = (): string => "2026-09-16T10:00:00.000Z";
@@ -156,11 +156,11 @@ test("a replacement staged before the station rename is found under its old reco
 	expect(await record.find("ask-1")).toMatchObject({ askId: "ask-1", stationId: "workers" });
 });
 
-test("the person's double never lands a replacement: its answer to the confirm is refused by the board, so the confirm stays open", async () => {
+test("a confirm the person's double answered never lands a replacement: it is not the person's Yes", async () => {
 	const state = temp();
 	const board = sessionBoard("workers");
 	const raised = await board.raise("sess-1", { context: "c", questions: [{ question: "Replace workers with this version?", options: [{ label: "Yes", consequence: "Lands" }, { label: "No", consequence: "Nothing changes." }] }], waits: true });
-	board.answer(raised.id, ["Yes"], { kind: "session", sessionId: "lead" });
+	board.answer(raised.id, ["Yes"], { kind: "session", sessionId: "lead", name: "Lead" });
 	const asks = asksRecord({ path: join(state, "asks.json"), now: STAMP });
 	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }), asks, environment: { XDG_STATE_HOME: state }, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
 	const directory = temp();
@@ -181,11 +181,11 @@ test("an open replacement confirm in the old record moves to the Worker's board 
 	asks.open({ id: "ask:old", from: { kind: "session", id: "sess-1" }, about: { kind: "station", id: "workers" }, to: { kind: "you" }, question: "Replace station workers: Two?", kind: "confirm", options: [] });
 	await replacements.stage({ askId: "ask:old", sessionId: "sess-1", stationId: "workers", destinationName: "workers", directory, carried: null, expectedSourceDigest: "0".repeat(64), sourceDigest: draft.sourceDigest, manifest: draft.manifest, message: { subject: "Two" } });
 	const board = sessionBoard("workers");
-	const world = { record: asks, sessions: [heldSession("sess-1", [])], raise: board.raise, station: "workers", title: "Workers" };
+	const world = { record: asks, sessions: [heldSession("sess-1", [])], raise: board.raise, station: "workers", title: "Workers", requestFor: async (ask: { id: string }) => { const staged = await replacements.find(ask.id); return staged === null ? null : stagedConfirm(staged); } };
 	expect(await moveOpenAsks({ ...world, sessions: [heldSession("sess-1", board.asks())] })).toEqual([{ from: "ask:old", to: "ask:core-1" }]);
 	expect(asks.openAsks()).toEqual([]);
 	expect(asks.find("ask:old")?.movedTo).toBe("ask:core-1");
-	expect(board.asks().map((ask) => [ask.context, ask.wait, ask.questions[0]!.question, ask.questions[0]!.options.map((option) => option.label)])).toEqual([["Moved from Workers's earlier question.", { waits: true }, "Replace station workers: Two?", ["Yes", "No"]]]);
+	expect(board.asks().map((ask) => [ask.context, ask.wait, ask.questions[0]!.question, ask.questions[0]!.options.map((option) => option.label)])).toEqual([[expect.stringContaining("Replacing station workers: Two."), { waits: true }, "Replace workers with this version?", ["Yes", "No"]]]);
 	expect(await moveOpenAsks({ ...world, sessions: [heldSession("sess-1", board.asks())] })).toEqual([]);
 	expect(board.asks()).toHaveLength(1);
 

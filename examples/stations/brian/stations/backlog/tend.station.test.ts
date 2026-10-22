@@ -1,3 +1,4 @@
+import { asksPath, asksRecord } from "./lib/asks-record"
 import { stationIoFixture } from "../../testing/station-io";
 
 import { afterEach, expect, test } from "bun:test"
@@ -5,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { RefOutOfReach, RunningNeedsSteer, SessionNotFound, TurnNotRunning, type ActionProps, type SessionAsk, type SessionMailAmongMessage, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
+import { RefOutOfReach, RunningNeedsSteer, SessionNotFound, TurnNotRunning, type ActionProps, type SessionAsk, type SessionAskRequest, type SessionMailAmongMessage, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
@@ -541,6 +542,51 @@ test("the spec worker's question on its board stands on the ticket's row as Asks
   await f.invoke("refresh", {})
   expect(f.lastDraw().rows[0]).toMatchObject({ askedOn: null, questions: [] })
   expect(f.lastDraw().rows[0]!.headline).not.toContain("Asks you")
+})
+
+test("an open question to Brian that an older build left in the record moves onto the spec worker's board when Backlog starts, once: the record is marked moved and a second pass asks nothing", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  const record = asksRecord({ path: asksPath({ XDG_STATE_HOME: f.state }), now: () => "2026-09-15T10:00:00.000Z" })
+  record.open({ id: "ask:old", from: { kind: "session", id: spec.id }, about: { kind: "ticket", id: "THE-1" }, to: { kind: "you" }, question: "Split into two PRs?", kind: "confirm", options: [] })
+  const lane = f.kit.get(spec.id)
+  const sessions = { ...f.kit.sessions, ask: async (id: string, request: SessionAskRequest): Promise<SessionAsk> => {
+    const raised: SessionAsk = { id: `ask:core-${lane.asks.length + 1}`, askedAt: "2026-10-21T14:02:00.000Z", raisedBy: { kind: "station", stationId: "backlog" }, context: request.context, questions: request.questions.map((question) => ({ question: question.question, options: question.options, answer: { kind: "words" } })), wait: { waits: true }, answer: null }
+    lane.asks.push(raised)
+    return raised
+  } }
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], projectTickets: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), index: async () => ({ prefixes: [], projects: [], tickets: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
+  const pass = () => again.loop!.run({ draw: async () => {}, manage: () => ({ retire: async () => {} }), sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: f.kit.props(), requests: [], asked: [], fallback: null, signal: new AbortController().signal })
+  await pass()
+  expect(lane.asks.map((ask) => [ask.raisedBy, ask.context, ask.questions[0]!.question, ask.questions[0]!.options.map((option) => option.label), ask.wait])).toEqual([[{ kind: "station", stationId: "backlog" }, "Moved from Backlog's earlier question.", "Split into two PRs?", ["Yes", "No"], { waits: true }]])
+  expect(record.find("ask:old")?.movedTo).toBe("ask:core-1")
+  expect(record.openAsks()).toEqual([])
+  await pass()
+  expect(lane.asks).toHaveLength(1)
+})
+
+test("a spec worker's open question on its board holds the ticket through the station: Start is refused and the question is among the reasons a new spec would be, until it is answered", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  const lane = f.kit.get(spec.id)
+  const asked: SessionAsk = {
+    id: "ask:core-1", askedAt: "2026-10-21T14:02:00.000Z", raisedBy: { kind: "agent" }, context: "Speccing THE-1",
+    questions: [{ question: "Split into two PRs?", options: [], answer: { kind: "words" } }], wait: { waits: false, assumption: "No" }, answer: null,
+  }
+  lane.asks.push(asked)
+  await f.invoke("refresh", {})
+  expect(f.lastDraw().rows[0]!.whyNot.spec.join(" ")).toContain("asks you")
+  await expect(f.invoke("start", { id: "THE-1" })).rejects.toThrow("Cannot start THE-1")
+  expect(f.requests.props("backlog").asked).toEqual([])
+  lane.asks.splice(0, 1, { ...asked, answer: { at: "2026-10-21T14:05:00.000Z", by: { kind: "person" }, values: ["Yes"], delivery: { kind: "delivered", at: "2026-10-21T14:05:01.000Z" } } })
+  await f.invoke("refresh", {})
+  expect(f.lastDraw().rows[0]!.whyNot.spec.join(" ")).not.toContain("asks you")
 })
 
 test("the spec session Brian presses for is spawned wearing its ticket — THE-1, its page, this desk — so the sidebar nests it under the row and an ask of its own is about the ticket unasked", async () => {
@@ -1428,7 +1474,7 @@ const NOTE = "The deadline payload moved to ISO dates; parse them as such."
 const onTicket = (id: string) => [{ kind: "ticket", id }, DEADLINES]
 const workerOn = (id: string, ticket: string, status: "running" | "idle"): SessionPeer => ({
   id, callsign: `called-${id}`, displayName: `Build ${ticket}`, subtitle: null, refs: onTicket(ticket), station: { id: "workers", name: "Workers" }, archived: false,
-  glance: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0 },
+  glance: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } },
 })
 
 test("a note for a ticket a working session holds reaches it as a steer in the sender's name, and no comment is written", async () => {
@@ -1443,7 +1489,7 @@ test("a note for a ticket a working session holds reaches it as a steer in the s
 test("every session working on the ticket hears the note, each once, and one compacting holds it; the sender does not mail itself", async () => {
   const f = await fixture()
   const spec = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false, prompt: "Spec THE-1." } })
-  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"), { ...workerOn("w-reviewer", "THE-1", "running"), glance: { program: "pi", status: "compacting", revision: 1, epoch: 1, pendingRequests: 0 } }, workerOn("s-sender", "THE-1", "running"))
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"), { ...workerOn("w-reviewer", "THE-1", "running"), glance: { program: "pi", status: "compacting", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } }, workerOn("s-sender", "THE-1", "running"))
   expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "sent", to: [`called-${spec.id}`, "called-w-builder"], for: ["called-w-reviewer"] })
   await f.loop()
   expect(f.mail.map((sent) => sent.id)).toEqual([spec.id, "w-builder"])
@@ -1504,7 +1550,7 @@ test("a note for a ticket whose holders all rest, idle or wait waits on them: th
   const rested = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false, prompt: "Spec THE-1." } })
   f.kit.rest(rested.id)
   const idle = await f.kit.sessions.spawn({ displayName: "Spec with me · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false } })
-  f.elsewhere.push(workerOn("w-parked", "THE-1", "idle"), { ...workerOn("w-asking", "THE-1", "idle"), glance: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1 } }, { ...workerOn("w-compacting", "THE-1", "idle"), glance: { program: "pi", status: "compacting", revision: 1, epoch: 1, pendingRequests: 0 } })
+  f.elsewhere.push(workerOn("w-parked", "THE-1", "idle"), { ...workerOn("w-asking", "THE-1", "idle"), glance: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, asks: { waiting: 0, open: 0 } } }, { ...workerOn("w-compacting", "THE-1", "idle"), glance: { program: "pi", status: "compacting", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } })
   expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: [`called-${rested.id}`, `called-${idle.id}`, "called-w-parked", "called-w-asking", "called-w-compacting"] })
   await f.loop()
   await f.loop()
@@ -1981,7 +2027,7 @@ test("an agent granted the project desk reads it only for a project it is on: an
 })
 
 const LEAD_REFS = [DEADLINES, { kind: "project-lead", id: "p1", target: { station: "backlog", desk: "project:p1" } }, { kind: "leads", id: "lead" }]
-const restingWorker = (id: string, ticket: string): SessionPeer => ({ ...workerOn(id, ticket, "idle"), glance: { program: "pi", status: "exited", revision: 1, epoch: 1, pendingRequests: 0 } })
+const restingWorker = (id: string, ticket: string): SessionPeer => ({ ...workerOn(id, ticket, "idle"), glance: { program: "pi", status: "exited", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } })
 const askLead = (f: Awaited<ReturnType<typeof fixture>>, words: string) => f.invoke("projectLead", { project: "p1", words }) as Promise<{ sessionId: string }>
 const leadOn = (f: Awaited<ReturnType<typeof fixture>>) => f.kit.conversations.filter((conversation) => conversation.refs?.some((ref) => ref.kind === "project-lead"))
 const turnsStarted = (f: Awaited<ReturnType<typeof fixture>>) => f.kit.conversations.flatMap((conversation) => [...conversation.prompts.slice(conversation.details.prompt === undefined ? 0 : 1), ...conversation.revives])
