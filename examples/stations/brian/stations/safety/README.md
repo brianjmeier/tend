@@ -10,7 +10,8 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    refused before the rules with "Ask with mcp__tend__sessions_ask", so a
    question goes to the person's board, not a terminal dialog. Pi's door must
    be in the agent policy's `permissions.gated` for its calls to reach Safety.
-   Permission prompts are untouched.
+   Permission prompts are untouched. A gated Pi's own checker stands down, so
+   Safety is the only one judging it.
 2. **Rules** — `~/.pi/agent/permissions.json`, the file Pi's checker reads.
    Its `bash` lists judge shell commands with Pi's semantics. A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
@@ -37,7 +38,8 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      as the gate still listens (`CHECK_PATIENCE_MS`, five minutes), so a slow
      reviewer's verdict still counts after the agent heard its call is pending.
    - After 50 checks it is replaced.
-   - Every other call it tries is refused.
+   - Every other call it tries is refused, except Pi's `codemode` tool, which
+     reaches Tend, where each call is judged on its own.
 
 ## The page
 

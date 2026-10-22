@@ -57,7 +57,8 @@
       "checker": "safety",
       "gated": [
         "tend",
-        "claude-code"
+        "claude-code",
+        "pi"
       ],
       "warnAfter": 3,
       "stopAfter": 5
@@ -113,7 +114,8 @@
       "checker": "safety",
       "gated": [
         "tend",
-        "claude-code"
+        "claude-code",
+        "pi"
       ],
       "warnAfter": 3,
       "stopAfter": 5

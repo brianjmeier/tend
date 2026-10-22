@@ -13,6 +13,7 @@ const VERDICT = `actions.${SAFETY_STATION}.verdict`;
 const MAX_REVIEWS = 50;
 const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
 export const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
+const PI_CODE_MODE_TOOL = "codemode";
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
 export type SafetySettings = { rulesPath: string; policyPath: string; home: string };
@@ -79,6 +80,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const reviewerOwn = (call: GatedCall): CallVerdict => {
 		if (call.door === "tend" && call.tool === VERDICT) return { allow: true, reason: "The reviewer answers a check." };
 		if (call.kind === "mcp" && call.tool.startsWith("mcp__tend__")) return { allow: true, reason: "The reviewer reaches Tend to answer; Tend judges that call on its own." };
+		if (call.door === "pi" && call.tool === PI_CODE_MODE_TOOL) return { allow: true, reason: "The reviewer reaches Tend to answer; Tend judges that call on its own." };
 		return { allow: false, reason: "The Safety reviewer answers checks and runs nothing else." };
 	};
 
