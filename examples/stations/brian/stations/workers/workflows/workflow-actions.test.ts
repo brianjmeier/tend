@@ -591,6 +591,57 @@ test("a spawn retried after the launch was accepted but before the caller's stay
 	expect((await f.record()).nodes[0]!.stays[0]!.spawned).toBe("slot-spawned-1");
 });
 
+const onBranch = (f: ReturnType<typeof fixture>, slot: string, cwd: string, branch: string, pushed: boolean) => {
+	const index = f.entries.findIndex((entry) => entry.slot === slot);
+	f.entries[index] = { ...f.entries[index]!, workspace: { mode: "isolated", cwd, repository: "R", branch: "main" } };
+	f.checkouts.set(cwd, { branch, pushed });
+};
+
+test("next on a spawn arrow from an isolated checkout starts the new Worker on the caller's pushed branch, its goal the node's brief and the handoff; an unpushed branch launches nothing", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	onBranch(f, "slot-r", "/clones/r", "feat/x", false);
+	const asked = { node: "build", outcome: "three files named", handoff: { name: "findings", text: "focus.ts" } };
+	await expect(f.actions.next.run(f.tend, asked as never, props("sess-r"))).rejects.toThrow("push your branch first");
+	expect(f.launches).toEqual([]);
+	expect(handoffsOf(f)).toEqual([]);
+
+	f.checkouts.set("/clones/r", { branch: "feat/x", pushed: true });
+	await f.actions.next.run(f.tend, asked as never, props("sess-r"));
+	expect(f.launches).toHaveLength(1);
+	expect(f.launches[0]!.workspace).toEqual({ mode: "isolated", repository: "R", branch: "feat/x" });
+	expect(f.launches[0]!.goal).toContain("Build what research named.");
+	expect(f.launches[0]!.goal).toContain("focus.ts");
+});
+
+test("next on a spawn arrow whose handoff file is missing throws naming it and launches nothing", async () => {
+	const f = fixture();
+	const research = { ...stages.nodes[0]!, produces: [{ name: "notes", kind: "files", description: "The notes." }] };
+	await f.actions.defineWorkflow.run(f.tend, { ...stages, nodes: [research, ...stages.nodes.slice(1)], edges: [edge("research", "build", "spawn", "notes", "docs"), ...ROOTED] } as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	await expect(f.actions.next.run(f.tend, { node: "build", handoff: { name: "notes", paths: ["/nowhere/notes.md"] } } as never, props("sess-r"))).rejects.toThrow("/nowhere/notes.md");
+	expect(f.launches).toEqual([]);
+	expect(handoffsOf(f)).toEqual([]);
+});
+
+test("a spawned Worker whose handoff is refused on landing marks the caller's child failed and mails the orchestrator and the caller spawn-failed with the reason", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	await f.actions.next.run(f.tend, { node: "build", outcome: "three files named", handoff: { name: "findings", text: "focus.ts" } } as never, props("sess-r"));
+	const sessions = (f.tend as unknown as { sessions: { send: (input: { tags?: string[] }) => Promise<void> } }).sessions;
+	const send = sessions.send;
+	sessions.send = async (input) => { if (input.tags?.[0] === "handoff") throw new Error("The mailbox is full."); await send(input); };
+	const index = f.entries.findIndex((entry) => entry.slot === "slot-spawned-1");
+	f.entries[index] = { ...f.entries[index]!, sessionId: "sess-b" };
+	await f.actions.landed(f.tend, { slot: "slot-spawned-1", sessionId: "sess-b" });
+	expect(told(f)).toHaveLength(1);
+	expect(told(f)[0]!.body).toContain("The mailbox is full.");
+	expect(f.mail.filter((each) => each.id === "sess-r" && each.tags?.[0] === "spawn-failed")).toHaveLength(1);
+	expect((await f.record()).nodes[0]!.stays[0]!.spawnFailed).toContain("The mailbox is full.");
+});
+
 test("writes to one workflow record are serialized: two Workers leaving at once both close their stays", async () => {
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));

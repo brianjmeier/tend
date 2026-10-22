@@ -4,7 +4,7 @@ import { messageOf, quietly } from "../lib/errors";
 import { entryOfSession, entryOfSlot, isRetired, type RosterEntry } from "../lib/roster-entry";
 import { requireTasks, type PlanTasksInput } from "./workflow-arrows";
 import type { DrawOutcome, WorkflowDrawing } from "./workflow-board";
-import { DEFAULT_WORKSPACE, type LaunchWorkspace, type WorkflowLaunch } from "./workflow-launch";
+import { DEFAULT_WORKSPACE, workspaceAfter, type Checkouts, type LaunchWorkspace, type WorkflowLaunch } from "./workflow-launch";
 import {
 	hasStarted,
 	heldOn,
@@ -67,11 +67,6 @@ const goalOf = (record: WorkflowRecord, task: Task): string => {
 	return before.length === 0 ? goal : [goal, "What the tasks before it came to:", ...before].join("\n\n");
 };
 
-export type Checkouts<Region, Card> = {
-	branchOf(tend: Tend<Region, Card>, cwd: string): Promise<string | null>;
-	isPushed(tend: Tend<Region, Card>, cwd: string, branch: string): Promise<boolean>;
-};
-
 export const workflowTasks = <Region, Card>({
 	records,
 	roster,
@@ -108,12 +103,10 @@ export const workflowTasks = <Region, Card>({
 		const first = upstreamsOf(record, task)[0];
 		const worker = first === undefined ? null : workerOf(first.task.status);
 		if (worker === null) return { kind: "ready", workspace: DEFAULT_WORKSPACE };
-		const workspace = entryOfSlot(await roster.entries(), worker.slot)?.workspace;
-		if (workspace?.mode !== "isolated" && workspace?.mode !== "inherited") return { kind: "ready", workspace: DEFAULT_WORKSPACE };
-		const branch = await checkouts.branchOf(tend, workspace.cwd);
-		if (branch === null) return { kind: "hold", reason: "upstream checkout is on no branch" };
-		if (!(await checkouts.isPushed(tend, workspace.cwd, branch))) return { kind: "hold", reason: "upstream branch not pushed" };
-		return { kind: "ready", workspace: { mode: "isolated", repository: workspace.repository, branch } };
+		const standing = await workspaceAfter(tend, checkouts, entryOfSlot(await roster.entries(), worker.slot)?.workspace);
+		if (standing.kind === "no-branch") return { kind: "hold", reason: "upstream checkout is on no branch" };
+		if (standing.kind === "unpushed") return { kind: "hold", reason: "upstream branch not pushed" };
+		return standing;
 	};
 
 	const launchTask = async (tend: Handle, ctx: StationProps, record: WorkflowRecord, task: Task, workspace: LaunchWorkspace): Promise<TaskWorker> => {

@@ -4,8 +4,8 @@ import type { ActionProps, StationProps, Tend } from "tend";
 
 import { agentSessionOf } from "../lib/caller";
 import { opt } from "../lib/decode";
-import { quietly } from "../lib/errors";
-import { entryOfRequest, entryOfSlot, isRetired, workflowOf, type RosterEntry, type WorkerLaunchWorkflow } from "../lib/roster-entry";
+import { messageOf, quietly } from "../lib/errors";
+import { entryOfRequest, entryOfSlot, isRetired, workflowOf, type RosterEntry, type WorkerLaunchWorkflow, type WorkerWorkspace } from "../lib/roster-entry";
 import { carriageOf, requireRootEdge, requireSpawnArrow, type Carriage } from "./workflow-arrows";
 import { ROOT } from "./workflow-graph";
 import type { WorkflowDrawing } from "./workflow-board";
@@ -25,7 +25,6 @@ import {
 	takenBack,
 	withNode,
 	withTaken,
-	workflowName,
 	type SlotTaken,
 	type Spawner,
 	type TaskWorker,
@@ -55,6 +54,21 @@ type NodeDelegateInput = { readonly role: string; readonly node: string; readonl
 export type Launcher<Region, Card> = (tend: Tend<Region, Card>, ctx: StationProps, spawn: SpawnLaunch) => Promise<{ readonly slot: string }>;
 
 export const DEFAULT_WORKSPACE: LaunchWorkspace = { mode: "default" };
+
+export type Checkouts<Region, Card> = {
+	branchOf(tend: Tend<Region, Card>, cwd: string): Promise<string | null>;
+	isPushed(tend: Tend<Region, Card>, cwd: string, branch: string): Promise<boolean>;
+};
+
+export type BranchStanding = { readonly kind: "ready"; readonly workspace: LaunchWorkspace } | { readonly kind: "no-branch" } | { readonly kind: "unpushed"; readonly branch: string };
+
+export const workspaceAfter = async <Region, Card>(tend: Tend<Region, Card>, checkouts: Checkouts<Region, Card>, workspace: WorkerWorkspace | undefined): Promise<BranchStanding> => {
+	if (workspace?.mode !== "isolated" && workspace?.mode !== "inherited") return { kind: "ready", workspace: DEFAULT_WORKSPACE };
+	const branch = await checkouts.branchOf(tend, workspace.cwd);
+	if (branch === null) return { kind: "no-branch" };
+	if (!(await checkouts.isPushed(tend, workspace.cwd, branch))) return { kind: "unpushed", branch };
+	return { kind: "ready", workspace: { mode: "isolated", repository: workspace.repository, branch } };
+};
 
 export const agentOf = (ctx: ActionProps): string => agentSessionOf(ctx.caller, "Only an agent's session runs a workflow.");
 
@@ -105,6 +119,7 @@ export const workflowLaunch = <Region, Card>({
 	now,
 	newId,
 	launch,
+	checkouts,
 	stays,
 	drawing,
 }: {
@@ -113,6 +128,7 @@ export const workflowLaunch = <Region, Card>({
 	readonly now: () => string;
 	readonly newId: () => string;
 	readonly launch: Launcher<Region, Card>;
+	readonly checkouts: Checkouts<Region, Card>;
 	readonly stays: WorkflowStays<Region, Card>;
 	readonly drawing: WorkflowDrawing;
 }) => {
@@ -140,11 +156,11 @@ export const workflowLaunch = <Region, Card>({
 		return prior === undefined ? null : { slot: prior.slot, session: prior.sessionId ?? null };
 	};
 
-	const startInNode = async <Launched>(start: NodeStart, launching: (workflow: WorkerLaunchWorkflow) => Promise<Launched>): Promise<Launched> => {
+	const startInNode = async <Launched>(start: NodeStart, launching: (workflow: WorkerLaunchWorkflow, stored: StoredHandoff | null) => Promise<Launched>): Promise<Launched> => {
 		const stored = start.carriage === null ? null : store(start.owner, start.carriage, start.producedBy);
 		const workflow: WorkerLaunchWorkflow = { owner: start.owner, node: start.node, ...opt("from", start.from ?? undefined), ...opt("handoff", stored?.id) };
 		try {
-			return await launching(workflow);
+			return await launching(workflow, stored);
 		} catch (error) {
 			if (stored !== null) storeOf(start.owner).remove(stored.id);
 			throw error;
@@ -183,14 +199,33 @@ export const workflowLaunch = <Region, Card>({
 		return startInNode({ owner: delegation.owner, node: delegation.node.id, from: delegation.from, carriage: delegation.carriage, producedBy: delegation.caller }, (workflow) => launching({ selection: delegation.selection, workflow }));
 	};
 
+	const spawnWorkspace = async (tend: Handle, session: string): Promise<LaunchWorkspace> => {
+		const standing = await workspaceAfter(tend, checkouts, (await stays.liveEntry(session))?.workspace);
+		if (standing.kind === "no-branch") throw new Error("Your checkout is on no branch: commit to a branch and push your branch first. Nothing started.");
+		if (standing.kind === "unpushed") throw new Error(`Your branch "${standing.branch}" is not pushed: push your branch first. Nothing started.`);
+		return standing.workspace;
+	};
+
+	const spawnGoal = (owner: string, record: WorkflowRecord, to: WorkflowNode, stored: StoredHandoff | null): string => {
+		const brief = stays.brief(record, to, null);
+		return stored === null ? brief : [brief, handoffMail(stored, `${storeOf(owner).directory(stored.id)}/files`)].join("\n\n");
+	};
+
+	const spawnInto = async (tend: Handle, ctx: StationProps, spawn: { readonly requestId: string; readonly record: WorkflowRecord; readonly from: WorkflowNode; readonly to: WorkflowNode; readonly session: string; readonly carriage: Carriage | null }): Promise<string> => {
+		const { requestId, record, from, to, session, carriage } = spawn;
+		const workspace = await spawnWorkspace(tend, session);
+		const start = { owner: record.owner, node: to.id, from: from.id, carriage, producedBy: session };
+		const launched = await startInNode(start, (workflow, stored) => launch(tend, ctx, { requestId, workspace, owner: record.owner, goal: spawnGoal(record.owner, record, to, stored), selection: selectionOf(to), workflow }));
+		return launched.slot;
+	};
+
 	const spawnAlong = async (tend: Handle, ctx: ActionProps, record: WorkflowRecord, from: WorkflowNode, to: WorkflowNode, session: string, outcome: string | undefined, carriage: Carriage | null) => {
 		const stay = from.stays.find((candidate) => candidate.session === session && candidate.leftAt === undefined)!;
 		if (stay.spawnFailed !== undefined) throw new Error(`You already started ${stay.spawned} from "${from.title}", and it came to "${stay.spawnFailed}"; your orchestrator decides what follows. End your turn.`);
 		const requestId = spawnRequestId(record.owner, from.id, to.id, session, stay.enteredAt);
 		const prior = await priorWorker(requestId);
 		if (prior === null && stay.spawned !== undefined) throw new Error(`You already started ${stay.spawned} from "${from.title}"; end your turn.`);
-		const goal = `Work the "${to.title}" stage of ${workflowName(record)}.`;
-		const slot = prior?.slot ?? (await launchInto(tend, ctx, { requestId, workspace: DEFAULT_WORKSPACE, owner: record.owner, goal, selection: selectionOf(to), node: to.id, from: from.id, carriage, producedBy: session }));
+		const slot = prior?.slot ?? (await spawnInto(tend, ctx, { requestId, record, from, to, session, carriage }));
 		const marked = await records.update(record.owner, (held) => withNode(held, from.id, (node) => spawnedFrom(node, session, slot, outcome)));
 		await draw(tend, marked);
 		return { spawned: slot, node: to.id, next: `${slot} starts in "${to.title}" with what the arrow carries. Your part here is done: end your turn.` };
@@ -247,6 +282,31 @@ export const workflowLaunch = <Region, Card>({
 
 	const landing = new Set<string>();
 
+	const landIn = async (tend: Handle, workflow: WorkerLaunchWorkflow, launched: { readonly slot: string; readonly sessionId: string }): Promise<void> => {
+		const record = await records.read(workflow.owner);
+		const { evaluation, node } = workflowLandingDecision(workflow, record, launched.sessionId);
+		if (record === null) throw new Error(`the workflow of ${workflow.owner} is gone`);
+		if (node === null) throw new Error(`the workflow has no node "${workflow.node}" any more`);
+		if (record.tasks.some(isUnboundFor(launched.slot))) await records.update(record.owner, (held) => ({ ...held, tasks: held.tasks.map((task) => (isUnboundFor(launched.slot)(task) ? { ...task, status: { state: "started", worker: { slot: launched.slot, session: launched.sessionId } } } : task)) }));
+		if (evaluation.kind === "held") return;
+		const from = workflow.from;
+		await stays.enterIn(tend, record, node, launched.sessionId, (held) => withTaken(held, from ?? ROOT, node.id, launched.sessionId, now()));
+		if (workflow.handoff === undefined) return;
+		const stored = storeOf(record.owner).read(workflow.handoff);
+		if (stored === null) throw new Error(`handoff ${workflow.handoff} is gone from the store`);
+		await deliver(tend, record.owner, stored, launched.sessionId);
+	};
+
+	const landingFailed = async (tend: Handle, workflow: WorkerLaunchWorkflow, taken: SlotTaken, reason: string): Promise<void> => {
+		const outcome = `failed to start: ${reason}`;
+		const record = await records.read(workflow.owner);
+		const spawners = record === null ? [] : spawnersOf(record, taken.slot);
+		if (record !== null) await draw(tend, await records.update(record.owner, (held) => endedFor(held, taken, outcome)));
+		const body = `${taken.slot}, started into "${workflow.node}"${workflow.from === undefined ? "" : ` from "${workflow.from}"`}, ${outcome}`;
+		const told = [workflow.owner, ...spawners.map((spawner) => spawner.session).filter((session) => session !== workflow.owner)];
+		for (const id of told) await tend.sessions.send({ id, body, delivery: "steer", when: "now", tags: ["spawn-failed"], requestId: `spawn-failed-${taken.slot}-${id}` });
+	};
+
 	const landed = async (tend: Handle, launched: { readonly slot: string; readonly sessionId: string }): Promise<void> => {
 		if (landing.has(launched.slot)) return;
 		landing.add(launched.slot);
@@ -257,15 +317,11 @@ export const workflowLaunch = <Region, Card>({
 			const workflow = workflowOf(entry);
 			if (workflow === undefined) return;
 			if (isLiveRetry(entry)) await takeBack(tend, entry.retryOf!, entry.slot, await records.all());
-			const record = await records.read(workflow.owner);
-			const { evaluation, node } = workflowLandingDecision(workflow, record, launched.sessionId);
-			if (record === null || node === null) return;
-			if (record.tasks.some(isUnboundFor(launched.slot))) await records.update(record.owner, (held) => ({ ...held, tasks: held.tasks.map((task) => (isUnboundFor(launched.slot)(task) ? { ...task, status: { state: "started", worker: { slot: launched.slot, session: launched.sessionId } } } : task)) }));
-			if (evaluation.kind === "held") return;
-			const from = workflow.from;
-			await stays.enterIn(tend, record, node, launched.sessionId, (held) => withTaken(held, from ?? ROOT, node.id, launched.sessionId, now()));
-			const stored = workflow.handoff === undefined ? null : storeOf(record.owner).read(workflow.handoff);
-			if (stored !== null) await deliver(tend, record.owner, stored, launched.sessionId);
+			try {
+				await landIn(tend, workflow, launched);
+			} catch (error) {
+				await landingFailed(tend, workflow, { slot: launched.slot, requestId: entry.requestId ?? null }, messageOf(error));
+			}
 		} finally {
 			landing.delete(launched.slot);
 		}

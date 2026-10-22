@@ -9,11 +9,11 @@ import { chosen, DEFAULT, handoffOf, refuseDroppingOccupied, refuseDroppingPlann
 import { workflowDrawing, type DrawOutcome } from "./workflow-board";
 import { ROOT } from "./workflow-graph";
 import type { GivenHandoff } from "./workflow-handoff";
-import { agentOf, workflowLaunch, type Launcher } from "./workflow-launch";
+import { agentOf, workflowLaunch, type Checkouts, type Launcher } from "./workflow-launch";
 import { writeNodeTree } from "./workflow-node-tree";
 import { edgeOf, endedBy, left, nodeOf, nodeStationId, phaseOf, standingIn, UNDRAWN, withNode, withTaken, workflowName, type WorkflowEdge, type WorkflowNode, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
 import { workflowStays, type Roster } from "./workflow-stays";
-import { workflowTasks, type Checkouts } from "./workflow-tasks";
+import { workflowTasks } from "./workflow-tasks";
 
 const artefactInput = {
 	type: "object" as const,
@@ -152,7 +152,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		}
 	};
 	const stays = workflowStays<Region, Card>({ home: io.home, records, roster: io.roster, now, drawing });
-	const launching = workflowLaunch<Region, Card>({ records, roster: io.roster, now, newId: io.newId, launch: io.launch, stays, drawing });
+	const launching = workflowLaunch<Region, Card>({ records, roster: io.roster, now, newId: io.newId, launch: io.launch, checkouts: io.checkouts, stays, drawing });
 	const tasks = workflowTasks<Region, Card>({ records, roster: io.roster, now, checkouts: io.checkouts, launching, stays, drawing });
 
 	const defineWorkflow: ActionSection<Region, Card> = {
