@@ -1,3 +1,4 @@
+import type { Skills } from "tend";
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
 import type { SessionMonitors } from "./lib/session-monitors";
 import type { WorkerSummary } from "./lib/worker-projection";
@@ -91,7 +92,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 });
 
-export const workersLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE, ...LEAD_OWN_MONITORS.map((action) => `actions.${station}.${action}`)], skill: leadSkill(station), watch, monitors });
+export const workersLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors, voice?: Skills) => createLead({ station, voice, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE, ...LEAD_OWN_MONITORS.map((action) => `actions.${station}.${action}`)], skill: leadSkill(station), watch, monitors });
 
 /** What the Lead Worker may watch on a Worker, by its session id, slot or callsign. */
 export const WORKER_FACTS = {

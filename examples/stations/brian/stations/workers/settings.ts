@@ -1,4 +1,6 @@
-import { setting, settingsOf, type SettingsOf } from "tend";
+import { setting, settingsOf, SettingsRefusal, type SettingsOf } from "tend";
+
+import { CAVEMAN_LEVELS, cavemanLevelOf, type CavemanLevel, type CavemanSettings } from "./lib/caveman";
 
 export const WORKERS_SETTINGS = {
 	machine: setting.machine({ title: "Where workers run" }),
@@ -11,9 +13,27 @@ export const WORKERS_SETTINGS = {
 	gcloudAuth: setting.switch({ title: "Google Cloud sign-in for workers" }),
 	tunnels: setting.switch({ title: "Port forwarding through this Mac's tunnels station" }),
 	pantry: setting.switch({ title: "Databases from the Pantry station" }),
+	cavemanLead: setting.text({ title: "Caveman voice of the lead: off, caveman or ultra", optional: true }),
+	cavemanWorker: setting.text({ title: "Caveman voice of a Worker: off, caveman or ultra", optional: true }),
+	cavemanSubWorker: setting.text({ title: "Caveman voice of a sub-Worker: off, caveman or ultra", optional: true }),
 };
 
-export type WorkersSettings = SettingsOf<typeof WORKERS_SETTINGS>;
+export type WorkersSettings = SettingsOf<typeof WORKERS_SETTINGS> & { caveman: CavemanSettings };
 
-export const workersSettingsOf = (values: unknown): WorkersSettings =>
-	settingsOf(WORKERS_SETTINGS, values, "workers");
+/** A caveman setting's level; a word naming no level refuses the settings, listing the levels to retry with. */
+const cavemanSettingOf = (key: keyof typeof WORKERS_SETTINGS, value: string | undefined): CavemanLevel | undefined => {
+	if (value === undefined) return undefined;
+	const level = cavemanLevelOf(value);
+	if (level !== undefined) return level;
+	throw new SettingsRefusal(`The setting "${key}" of "workers" is "${value}"; use one of ${CAVEMAN_LEVELS.join(", ")}.`, WORKERS_SETTINGS);
+};
+
+export const workersSettingsOf = (values: unknown): WorkersSettings => {
+	const settings = settingsOf(WORKERS_SETTINGS, values, "workers");
+	const caveman = {
+		lead: cavemanSettingOf("cavemanLead", settings.cavemanLead),
+		worker: cavemanSettingOf("cavemanWorker", settings.cavemanWorker),
+		subWorker: cavemanSettingOf("cavemanSubWorker", settings.cavemanSubWorker),
+	};
+	return { ...settings, caveman };
+};

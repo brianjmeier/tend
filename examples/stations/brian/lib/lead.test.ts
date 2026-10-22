@@ -63,6 +63,13 @@ describe("a lead is one conversation its station owns", () => {
 		expect(spawned).toHaveLength(1);
 	});
 
+	test("a lead given a caveman voice carries it beside its own skill", async () => {
+		const spawned: unknown[] = [];
+		const voiced = createLead({ ...DESK, voice: { caveman: "voice" } });
+		await voiced.open({ sessions: sessionsFake(spawned), grants: grantsFake([]) } as never, [], clone);
+		expect(spawned).toMatchObject([{ conversation: { skills: { caveman: "voice", "desk-lead": voiced.skill } } }]);
+	});
+
 	test("its presses on the person's own actions are delegated by a user grant the station mints, once per session and action list", async () => {
 		const minted: unknown[] = [];
 		const lead = createLead(DESK);

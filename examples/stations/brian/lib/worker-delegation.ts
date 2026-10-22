@@ -9,6 +9,7 @@ import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces"
 import { createModelCatalog } from "./model-catalog";
 import { createTalkBack } from "./talk-back";
 import { createSupervisorMail, supervisorsAway, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
+import type { Caveman } from "./caveman";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
 import { createWorkerLifecycle, supervisedDescendants } from "./worker-lifecycle";
@@ -53,6 +54,7 @@ export const createWorkerDelegation = ({
 	now,
 	depthLimit,
 	thinkingLevel,
+	voice,
 	namerFor,
 	policy,
 	monitors,
@@ -78,6 +80,7 @@ export const createWorkerDelegation = ({
 	namerFor?(tend: WorkerTend): ConversationNamer;
 	depthLimit?: number;
 	thinkingLevel?: string;
+	voice?: Pick<Caveman, "worker" | "subWorker">;
 	policy: WorkerAdmissionPolicy;
 	monitors: () => Promise<readonly WaitingMonitor[]>;
 	warn: (line: string) => void;
@@ -104,6 +107,7 @@ export const createWorkerDelegation = ({
 		workspacesFor,
 		depthLimit,
 		thinkingLevel,
+		voice,
 		reconcile: (tend, ctx) => settle(tend, ctx),
 		discard: (tend, slot) => lifecycle.discardPending(tend, slot),
 	});

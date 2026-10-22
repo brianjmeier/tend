@@ -49,3 +49,13 @@ test("a Workers with nothing configured stands at import on this machine and ref
     "No repository is configured for Workers — add one in Settings › Stations or in workers/settings.json.",
   )
 })
+
+test("a caveman setting is read loosely, and one that names no level refuses the settings with the levels to retry with", () => {
+  const profile = createWorkersProfile(workersSettingsOf({ cavemanLead: " Caveman ", cavemanSubWorker: "ultra" }), stationIoFixture().io)
+  expect(Object.keys(profile.caveman.lead)).toEqual(["caveman"])
+  expect(profile.caveman.worker).toEqual({})
+  expect(Object.keys(profile.caveman.subWorker)).toEqual(["ultracave"])
+  expect(() => workersSettingsOf({ cavemanSubWorker: "ultar" })).toThrow(
+    'The setting "cavemanSubWorker" of "workers" is "ultar"; use one of off, caveman, ultra.',
+  )
+})

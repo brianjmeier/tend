@@ -40,6 +40,7 @@ export interface WorkerTend extends ManagedCommandHost {
 				cwd?: string;
 				model?: AgentModel;
 				thinkingLevel?: string;
+				skills?: Readonly<Record<string, string>>;
 				keepAlive: boolean;
 			};
 			link?: WorkerLaunchLink;

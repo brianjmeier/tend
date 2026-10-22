@@ -1,5 +1,7 @@
 import { type AgentProgram, type MachineDeclaration } from "tend";
-import { agentProgramsFor, pi, SHIPPED_AGENT_CATALOG } from "tend/agents";
+import { agentProgramsFor, pi, SHIPPED_AGENT_CATALOG, withSkills } from "tend/agents";
+
+import { cavemanOf, type Caveman } from "./caveman";
 
 import { createExcerptNamer, createPiNamer, ticketFinder, type ConversationNamer } from "./conversation-naming";
 import type { ManagedCommandRunner } from "./managed-command";
@@ -37,6 +39,7 @@ export type WorkflowProfile = Readonly<{
 		allowed: readonly ManagedRepository[];
 		catalog: ManagedRepositories;
 	};
+	caveman: Caveman;
 	state: {
 		stationId(name: "workers" | "prs" | "shells" | "backlog" | "retrospective" | "pantry" | "upkeep"): string;
 		namespace(name: string): string;
@@ -75,7 +78,9 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 	const allowed = Object.freeze(Object.keys(catalog));
 	const shell = settings.machine === "local" || settings.agentShell === undefined || settings.agentShell.length === 0
 		? undefined : settings.agentShell;
+	const caveman = cavemanOf(settings.caveman);
 	const programs = agentProgramsFor({ agent: configuredPi(shell, extensions) })
+		.map((program) => withSkills(program, caveman.program))
 		.map((program) => shell === undefined ? program : inShell(program, shell));
 	const selected = settings.program === undefined || settings.program === "" ? "pi" : settings.program;
 	const agent = programs.find((program) => program.id === selected);
@@ -106,6 +111,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 			allowed,
 			catalog,
 		},
+		caveman,
 		state: { stationId: (name) => name, namespace: profileNamespace },
 	};
 };

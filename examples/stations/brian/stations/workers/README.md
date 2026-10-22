@@ -271,6 +271,15 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
   its native instruction route; Workers neither lists programs nor knows
   their flags. `lib/workflow-profile.ts` composes the programs, including
   pi's extensions, and the generic dev-shell wrapper preserves them.
+- Caveman (`lib/caveman.ts`, skills in `lib/caveman-skills.ts`, from
+  JuliusBrussee/caveman) — each station's `caveman` settings give a voice per
+  role: `off`, `caveman` or `ultra` for its lead, its Workers (PR sessions
+  included) and its sub-Workers. The profile resolves them once. Each
+  program carries the overlay skills (review wording on top of `review-pr`,
+  commits, delegation contracts, and the task-type skills, each yielding to
+  the setup's own skill), and each conversation carries its role's voice.
+  Here: `cavemanLead`, `cavemanWorker`, `cavemanSubWorker` in
+  `settings.json`; the other stations read `caveman` in `example-settings.ts`.
 - `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`).
 
 The six folders beneath these: `workflows/` (a Worker's workflow:

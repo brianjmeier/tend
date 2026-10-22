@@ -1,3 +1,4 @@
+import type { CavemanSettings } from "./caveman";
 
 export type WorkflowSettings = {
 	machine: string;
@@ -13,6 +14,8 @@ export type WorkflowSettings = {
 	gcloudAuth: boolean;
 	tunnels: boolean;
 	pantry?: boolean;
+	/** Caveman levels by role (`off`, `caveman` or `ultra`); unset, caveman is off. */
+	caveman?: CavemanSettings;
 };
 
 export const REPOSITORY_NOT_CONFIGURED =

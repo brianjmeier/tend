@@ -1157,6 +1157,42 @@ test("a descendant restored after the drain archived it stays on the board: no l
 	expect(restored?.leaving).toBeUndefined()
 })
 
+test("a Worker's conversation carries the worker caveman voice, and one delegated under a running Worker carries the sub-Worker voice", async () => {
+	const fixture = stationIoFixture();
+	let entries: any[] = [{
+		slot: "boss", sessionId: "sess-boss", role: "frontline", origin: { kind: "user" },
+		supervisor: null, root: "boss", depth: 0, goal: "Build it", state: "running",
+		workspace: { mode: "attached", cwd: "/work/boss" },
+	}]
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	const spawned: any[] = []
+	const sessions = new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
+		spawn: async (input: unknown) => { spawned.push(input); return { id: `sess-${spawned.length}` } },
+		draw: async () => {},
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions } as unknown as WorkerTend
+	let slots = 0
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		createSlot: () => `slot-${++slots}`,
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+		voice: { worker: { caveman: "worker voice" }, subWorker: { ultracave: "sub voice" } },
+	})
+	const running = { sessions: [glance("sess-boss")] } as never
+	await delegation.delegate(tend, running, { role: "frontline", goal: "Fix it", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/fix" } })
+	await delegation.delegate(tend, running, { role: "background", goal: "Check it", origin: { kind: "session", sessionId: "sess-boss" }, workspace: { mode: "attached", cwd: "/work/check" } })
+	expect(spawned.map((spawn) => spawn.conversation.skills)).toEqual([{ caveman: "worker voice" }, { ultracave: "sub voice" }])
+	expect(spawned[1]).toMatchObject({ parent: "sess-boss" })
+})
+
 test("a delegate naming a program whose account is spent says where it runs and why, and inspect keeps saying so", async () => {
 	const fixture = stationIoFixture();
 	const { roster, read } = rosterOf([])

@@ -1,4 +1,4 @@
-import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, Tend } from "tend";
+import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, Skills, Tend } from "tend";
 
 import { findOrCreateSession } from "./find-or-create-session";
 import { amongLeads } from "./among-leads";
@@ -34,6 +34,8 @@ export type LeadConfig = {
 	actions: readonly string[];
 	extraActions: readonly string[];
 	skill: LeadSkill;
+	/** The lead's caveman voice, beside its own skill. */
+	voice?: Skills;
 	watch: LeadWatchConfig;
 	monitors: SessionMonitors;
 };
@@ -134,7 +136,7 @@ export const createLead = (spec: LeadConfig) => {
 	};
 	const refs = () => [leadRefOf(spec.ref), leadRefOf(LEADS_KIND)];
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
-		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
+		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { ...spec.voice, [spec.ref]: skill } } });
 	const talkBack = createLeadTalkBack({ root: spec.watch.root, name: "lead-talk-back.json" });
 	const watches = createLeadWatches({ ...spec.watch, leadOf });
 	const monitors = leadMonitorActions(spec.monitors, leadOf);

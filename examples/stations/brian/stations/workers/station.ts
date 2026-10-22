@@ -598,7 +598,7 @@ export const createWorkersStation = (
 		const workers = standing?.workers ?? [];
 		return ids.filter((key) => workerKeyed(workers, key) !== undefined);
 	};
-	const lead = workersLead(id, { root: workersRoot, facts: { subject: "Worker", facts: WORKER_FACTS, held: heldWorkers, read: workerFacts }, now: stamp, newId: profile.execution.newId }, sessionMonitors);
+	const lead = workersLead(id, { root: workersRoot, facts: { subject: "Worker", facts: WORKER_FACTS, held: heldWorkers, read: workerFacts }, now: stamp, newId: profile.execution.newId }, sessionMonitors, profile.caveman.lead);
 	const monitorCallerOf = (ctx: ActionProps): MonitorCaller => {
 		const leading = lead.leadOf(ctx.caller, ctx.sessions);
 		return leading === null ? callerOf(ctx.caller) : { kind: "lead", sessionId: leading };

@@ -1,3 +1,4 @@
+import type { Skills } from "tend";
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
 import type { SessionMonitors } from "./lib/session-monitors";
 import { PLATES } from "./view-presentation";
@@ -47,7 +48,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 });
 
-export const prsLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), watch, monitors });
+export const prsLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors, voice?: Skills) => createLead({ station, voice, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), watch, monitors });
 
 const OFF_THE_PAGE = "none";
 

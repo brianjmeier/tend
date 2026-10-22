@@ -162,6 +162,7 @@ export const createProfileWorkers = (
 			settleHandovers: async (held) => settleHandovers(roster, cloneNamespace, await peersOf(), held),
 			namerFor: (tend) => profile.models.naming(runnerFor(tend)),
 			policy: admissionPolicyOf(profile, options.machine),
+			voice: profile.caveman,
 		}),
 	};
 };

@@ -1,4 +1,5 @@
-import { modelValueOf } from "tend";
+import { modelValueOf, type Skills } from "tend";
+
 import { messageOf, quietly } from "./errors";
 import { boundedDisplayName } from "./display-name";
 import { deterministicSlot, managedDefaultBranch, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
@@ -31,6 +32,7 @@ import {
 import { slotFromDisplayName, workerIdentity, type FellBack, type RosterEntry, type WorkerLaunch, type WorkerLaunchRef, type WorkerRoster, type WorkerWorkspace } from "./worker-roster";
 import { projectOfSession, wearingProject } from "./projects";
 import type { WorkersProjection } from "./worker-projection";
+import type { Caveman } from "./caveman";
 import type { WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
 
 const NONE_AWAY: ReadonlySet<string> = new Set();
@@ -82,6 +84,8 @@ const isAwaitingLaunch = (entry: RosterEntry): boolean =>
 export type Launched = { sessionId: string; slot: string };
 export type LandedHandler = (tend: WorkerTend, ctx: WorkerStation, launched: Launched) => Promise<unknown>;
 
+const NO_VOICE: Pick<Caveman, "worker" | "subWorker"> = { worker: {}, subWorker: {} };
+
 export const createWorkerLaunches = ({
 	roster,
 	now,
@@ -91,6 +95,7 @@ export const createWorkerLaunches = ({
 	workspacesFor,
 	depthLimit,
 	thinkingLevel,
+	voice = NO_VOICE,
 	reconcile,
 	discard,
 }: {
@@ -102,6 +107,8 @@ export const createWorkerLaunches = ({
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 	depthLimit: number | undefined;
 	thinkingLevel: string | undefined;
+	/** The caveman voice a Worker's conversation carries: a sub-Worker's when it has a parent. */
+	voice?: Pick<Caveman, "worker" | "subWorker">;
 	reconcile(tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection>;
 	discard(tend: WorkerTend, slot: string): Promise<void>;
 }) => {
@@ -424,7 +431,7 @@ export const createWorkerLaunches = ({
 		const session = await tend.sessions.spawn({
 			displayName: boundedDisplayName(workerIdentity(slot), goalTitle(entry.goal)),
 			subtitle: entry.goal,
-			conversation: conversationOf(entry, launch, program, "cwd" in provisioned.workspace ? provisioned.workspace.cwd : undefined, modelRoute),
+			conversation: conversationOf(entry, launch, program, "cwd" in provisioned.workspace ? provisioned.workspace.cwd : undefined, modelRoute, parent === undefined ? voice.worker : voice.subWorker),
 			...(launch.link === undefined ? {} : { link: launch.link }),
 			...(launch.refs === undefined ? {} : { refs: launch.refs }),
 			...(parent === undefined ? {} : { parent }),
@@ -465,6 +472,7 @@ export const createWorkerLaunches = ({
 		program: string | undefined,
 		cwd: string | undefined,
 		modelRoute: string | undefined,
+		skills: Skills,
 	): Parameters<WorkerTend["sessions"]["spawn"]>[0]["conversation"] => ({
 		...(cwd === undefined ? {} : { cwd }),
 		...(program === undefined ? {} : { program }),
@@ -474,6 +482,7 @@ export const createWorkerLaunches = ({
 			: { prompt: entry.goal }),
 		...(modelRoute === undefined ? {} : { model: parseModelRoute(modelRoute) ?? { modelId: modelRoute } }),
 		...(launch.thinkingLevel === undefined ? {} : { thinkingLevel: launch.thinkingLevel }),
+		...(Object.keys(skills).length === 0 ? {} : { skills }),
 		keepAlive: entry.provisional === true,
 	});
 
