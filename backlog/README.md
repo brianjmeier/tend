@@ -124,6 +124,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-23 — An invalidation of an already-closed machine connection is not logged as a second failure](upkeep/issues/23-closed-connection-invalidation-not-logged.md) | bug | done |
 | [UPK-24 — A refused input names the shape the action takes now](upkeep/issues/24-refused-input-names-the-shape-it-takes-now.md) | bug | done |
 | [UPK-25 — An act refused before the board's first read says it was refused and when to try again](upkeep/issues/25-seeded-refusal-says-nothing-queued.md) | bug | done |
+| [UPK-26 — A finished review is kept as the PR's record when its PR merged or its own push moved the head](upkeep/issues/26-late-review-kept-as-the-prs-record.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

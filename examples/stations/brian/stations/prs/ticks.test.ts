@@ -2152,6 +2152,35 @@ describe("self review runs to completion on its own", () => {
 		expect(toldTo(tend, "author-9")).toMatchObject([{ words: expect.stringContaining(`Self-review of PR #9 at head ${headOf(9).slice(0, 7)} landed`) }]);
 	});
 
+	test("a superseded self-reviewer that reports at the PR's current head settles the current round, and the newer reviewer is retired", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		tend.github(9, { head: PUSHED });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(started(tend).map((event) => event.session)).toEqual(["sess-1", "sess-2"]);
+		expect(await tend.reports.review("sess-1", { pr: 9, head: PUSHED, event: "APPROVE", why: "clean after the simplification", simplification: "kept the simplify commit" })).toMatchObject({ accepted: true, note: expect.stringContaining("current self-review round") });
+		expect(retired(tend)).toContain("sess-2");
+		await tend.tick();
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(posted(tend)).toEqual([]);
+		expect(tend.troubles()).toBe("");
+	});
+
+	test("a superseded self-reviewer that reports at an older head is only recorded, and the newer reviewer keeps its round", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		tend.github(9, { head: PUSHED });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(await tend.reports.review("sess-1", { pr: 9, head: headOf(9), event: "APPROVE", why: "clean at the first head", simplification: "nothing changed" })).toMatchObject({ accepted: true, recorded: true });
+		expect(tend.ledger).toMatchObject([{ lane: "self-review", stamp: headOf(9), land: false, session: "sess-1" }]);
+		expect(retired(tend)).not.toContain("sess-2");
+		await tend.tick();
+		expect(draftsFlipped(tend)).toEqual([]);
+		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review" });
+	});
+
 	test("an approval of a ready PR leaves it ready and auto merge off; nothing is posted", async () => {
 		const tend = await standing({ prs: [mine(9, { reviewBot: "reviewedHead" })] });
 		await tend.tick();
@@ -2956,6 +2985,16 @@ describe("after a merge", () => {
 		expect(tend.isArchived("sess-a")).toBe(true);
 		expect((await tend.remembered(3129)).session).toBeNull();
 		expect(tend.seen()).toEqual([]);
+	});
+
+	test("a reviewer that finishes after its PR merged has its review kept as the PR's record; nothing posts", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [{ number: 9, requestedReviewers: [ME] }] });
+		await tend.tick();
+		tend.github(9, { isMerged: true });
+		await tend.tick();
+		expect(await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", why: "the guard is missing" })).toMatchObject({ accepted: true, recorded: true, note: expect.stringContaining("merged") });
+		expect(tend.ledger).toMatchObject([{ station: "prs", lane: "review", subject: { id: "#9" }, stamp: headOf(9), land: false, why: "the guard is missing", session: "sess-1" }]);
+		expect(posted(tend)).toEqual([]);
 	});
 
 	test("a PR someone closed on GitHub has its worker retired with its clone, as a merged one", async () => {

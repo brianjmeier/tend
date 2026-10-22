@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
@@ -153,6 +153,13 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (held?.sessionId === sessionId) return { assignmentId: held.assignmentId, isHeld: true }
     return binding?.sessionId === sessionId ? { assignmentId: binding.assignmentId, isHeld: false } : null
   }
+  const lastAssignmentOf = (sessionId: string): (LastAssignment<L> & { key: K }) | null => {
+    for (const [key, memory] of state.memories) {
+      const last = memory.lastAssignments[sessionId]
+      if (last !== undefined) return { ...last, key }
+    }
+    return null
+  }
   const reportOfSession = (sessionId: string, report: R) => {
     const owner = sessionOwnerOf(sessionId)
     if (owner === null) return { kind: "unknown" as const }
@@ -201,7 +208,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (memory === previous) return { next: current, result: memory }
     return { next: withSubjectMemory(current, key, memory), result: memory }
   })
-  const write = async (key: K, memory: Memory<D, L, C>): Promise<void> => { await update(key, (current) => ({ ...memory, bindings: current.bindings, heldBindings: current.heldBindings, reserved: current.reserved, uncertainEffects: current.uncertainEffects, troubles: current.troubles, unledgered: current.unledgered, unstopped: current.unstopped, actionError: unresolvedEffect(current) === null ? memory.actionError : UNCERTAIN_WORD })) }
+  const write = async (key: K, memory: Memory<D, L, C>): Promise<void> => { await update(key, (current) => ({ ...memory, bindings: current.bindings, heldBindings: current.heldBindings, lastAssignments: current.lastAssignments, reserved: current.reserved, uncertainEffects: current.uncertainEffects, troubles: current.troubles, unledgered: current.unledgered, unstopped: current.unstopped, actionError: unresolvedEffect(current) === null ? memory.actionError : UNCERTAIN_WORD })) }
 
   let clock = 0
   const stamp = () => (clock = Math.max(io.now(), clock + 1))
@@ -1332,7 +1339,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, nextReadAt, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, reportOfSession, perform, effect, settle, retract,
+  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, nextReadAt, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, lastAssignmentOf, reportOfSession, perform, effect, settle, retract,
     step: (key: K, lane: L, work: () => Promise<void>, success: "clears" | "keeps") => guarded(key, "station", lane, work, success),
     fail: (key: K, lane: L, why: string) => noteTrouble(key, { kind: "station", lane, why, retryable: true }),
     clear: (key: K, lane: L) => clearTrouble(key, "station", lane),

@@ -64,7 +64,7 @@ export const captureAssignment = (engine: Ledger, location: Location & { ids: re
 }
 
 export const bindExecution = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, assignment: Assignment, session: Session, phase: ExecutionBinding["phase"] = "running"): Memory<D, L, C> =>
-  ({ ...memory, bindings: { ...memory.bindings, [lane]: { sessionId: session.id, assignmentId: assignment.id, phase } } })
+  ({ ...memory, bindings: { ...memory.bindings, [lane]: { sessionId: session.id, assignmentId: assignment.id, phase } }, lastAssignments: { ...memory.lastAssignments, [session.id]: { lane, assignmentId: assignment.id, head: assignment.scope } } })
 
 export const abandonAssignment = (engine: Ledger, assignment: Assignment, abandonedFor: Abandonment): Ledger => abandon(engine, { route: assignment.route, assignmentId: assignment.id, abandonedFor })
 export const reviveAssignment = (engine: Ledger, assignment: Assignment): Ledger => revive(engine, { route: assignment.route, assignmentId: assignment.id })

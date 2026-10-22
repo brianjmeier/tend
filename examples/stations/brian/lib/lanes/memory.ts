@@ -33,6 +33,7 @@ export type Question = { text: string; options: QuestionOption[] }
 
 export type Released<L extends string = string> = { by: L; stamp: Stamp }
 export type ExecutionBinding = { sessionId: string; assignmentId: string; phase: "running" | "ready" | "drafted" | "completed" }
+export type LastAssignment<L extends string = string> = { lane: L; assignmentId: string; head: Stamp }
 export type HeldBinding = { sessionId: string; assignmentId: string; phase: "ready" | "drafted" }
 export type EffectIntent = { readonly kind: string; readonly payload: string }
 export type UncertainEffect<L extends string> =
@@ -51,6 +52,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   sessions: Partial<Record<L, Session>>
   bindings: Partial<Record<L, ExecutionBinding>>
   heldBindings: Partial<Record<L, HeldBinding>>
+  lastAssignments: Record<string, LastAssignment<L>>
   reserved: Partial<Record<L, string>>
   uncertainEffects: Record<string, UncertainEffect<L>>
   question: Question | null
@@ -111,7 +113,7 @@ export const routedTrouble = <D, L extends string, C extends string>(memory: Mem
 const NO_FAILURE = { failures: {} } as const
 
 export const emptyMemory = <D, L extends string = string, C extends string = string>(): Memory<D, L, C> =>
-  ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, parked: null, ...NO_FAILURE, mutedAt: null, troubles: [], unledgered: [], unstopped: [], pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
+  ({ sessions: {}, bindings: {}, heldBindings: {}, lastAssignments: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, parked: null, ...NO_FAILURE, mutedAt: null, troubles: [], unledgered: [], unstopped: [], pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
 
 export type Remembered<D, L extends string = string, C extends string = string> = { memory: Memory<D, L, C>; readAt?: number }
 
@@ -160,8 +162,8 @@ const unparked = <L extends string>(parked: Parked<L> | null, lane: L): Parked<L
 
 const releaseAfter = <L extends string>(released: Released<L> | null, lane: L): Released<L> | null => (released !== null && released.by === lane ? null : released)
 
-const retired = <D, L extends string, C extends string>({ handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects, unledgered, unstopped }: Memory<D, L, C>): Memory<D, L, C> =>
-  ({ ...emptyMemory<D, L, C>(), handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects, unledgered, unstopped })
+const retired = <D, L extends string, C extends string>({ handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects, unledgered, unstopped, lastAssignments }: Memory<D, L, C>): Memory<D, L, C> =>
+  ({ ...emptyMemory<D, L, C>(), handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects, unledgered, unstopped, lastAssignments })
 
 export const STALLED_WITHOUT_A_WORD = "stalled without a word"
 export const QUIT_WITHOUT_REPORTING = "quit without reporting"
@@ -323,6 +325,7 @@ const known = <D, L extends string, C extends string>(raw: Record<string, unknow
   if (typeof raw.uncertainEffects !== "object" || raw.uncertainEffects === null || Array.isArray(raw.uncertainEffects)) throw new Error("Invalid uncertain effect history")
   if (!Object.entries(memory.uncertainEffects).every(([id, value]) => id.length > 0 && uncertainIn(value))) throw new Error("Invalid uncertain effect history")
   if (!Array.isArray(memory.unledgered) || !memory.unledgered.every((record) => isRecord(record) && typeof record.lane === "string" && typeof record.stamp === "string")) throw new Error("Invalid unledgered landings")
+  if (!isRecord(memory.lastAssignments) || !Object.values(memory.lastAssignments).every((last) => isRecord(last) && typeof last.lane === "string" && typeof last.assignmentId === "string" && typeof last.head === "string")) throw new Error("Invalid last assignments")
   if (!Array.isArray(memory.unstopped) || !memory.unstopped.every((session) => isRecord(session) && typeof session.id === "string")) throw new Error("Invalid sessions still to stop")
   return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), troubles: troublesIn<L>(memory.troubles), question: questionIn(memory.question), failures: failuresIn<L>(memory.failures), parked: parkedIn<L>(memory.parked) }
 }

@@ -3,9 +3,15 @@ import type { ActionCaller, InferActionInput } from "tend";
 import { askIsDrawn, type BoardRead } from "./ask-board";
 import { callerOf } from "./lib/caller";
 import type { Report } from "./memory";
-import { admissionRefusal, reportInput, reportOnto, ReportRefused } from "./report";
+import { short } from "./facts";
+import { admissionRefusal, reportInput, reportOnto, ReportRefused, type RefusedAdmission } from "./report";
 import type { Store } from "./store";
 import type { PrsDraw } from "./view";
+
+const LATE_KINDS: readonly string[] = ["reviewed", "nothing", "failed"];
+const LATE_LANES: readonly string[] = ["review", "self-review"];
+const isLateAdmission = (admission: RefusedAdmission): boolean =>
+	admission.kind === "unknown" || (admission.kind === "stale" && (admission.staleness.why === "closed" || admission.staleness.why === "replaced"));
 
 export type ReportTend = { readonly board: { readonly read: BoardRead }; readonly draw: (draw: PrsDraw) => Promise<void> };
 export type ReportCalled = { readonly caller: ActionCaller };
@@ -23,10 +29,25 @@ export const reportAction = <T extends ReportTend, C extends ReportCalled>({ sto
 		const caller = callerOf(ctx.caller);
 		if (caller.kind !== "agent") throw new Error("Only a worker files a report.");
 		const standing = await storeOf(tend, ctx);
+		const late = async (refusal: Error) => {
+			const last = standing.lastAssignmentOf(caller.sessionId);
+			if (last === null || !LATE_LANES.includes(last.lane) || !LATE_KINDS.includes(input.kind)) throw refusal;
+			if (input.pr !== undefined && input.pr !== last.pr) throw new Error(`This session worked on #${last.pr}.`);
+			const report: Report = { ...(await reportOnto(standing, last.pr, input, last.lane, { canGuide: standing.canGuide, askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId) })), assignmentId: last.assignmentId };
+			const round = standing.currentRoundFor(caller.sessionId, report);
+			if (round !== null) {
+				await file(round.session.id, { ...report, assignmentId: round.assignmentId });
+				await standing.retireRound(round.session);
+				return { accepted: true, pr: round.pr, note: `#${round.pr}'s head is still the ${short(round.head)} you reviewed, so this review settles the current self-review round; its newer reviewer was retired.` };
+			}
+			const recorded = await standing.recordLate(caller.sessionId, report);
+			if (recorded === null) throw refusal;
+			return { accepted: true, recorded: true, pr: recorded.pr, note: `#${recorded.pr} ${recorded.isMerged ? "merged" : "moved on"} before this report arrived: it is kept as the PR's record, and nothing posts.` };
+		};
 		const subject = standing.subjectOfSession(caller.sessionId);
 		if (subject === null) {
-			console.warn(`[prs] refused a ${input.kind} report from session ${caller.sessionId}: no pull request remembers it.`);
-			throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Ask a person to press Fix or Review on its PR.`);
+			console.warn(`[prs] a ${input.kind} report from session ${caller.sessionId} found no pull request remembering it.`);
+			return late(new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Ask a person to press Fix or Review on its PR.`));
 		}
 		const { pr, lane } = subject;
 		if (input.pr !== undefined && input.pr !== pr) throw new Error(`This session works on #${pr}.`);
@@ -47,6 +68,7 @@ export const reportAction = <T extends ReportTend, C extends ReportCalled>({ sto
 				await standing.actions.refuse(pr, refusal.why);
 				await tend.draw(drawOf(standing));
 			}
+			if (isLateAdmission(admission)) return late(new ReportRefused(refusal.why));
 			throw new ReportRefused(refusal.why);
 		}
 		if (admission.kind === "duplicate") return { accepted: true, pr };

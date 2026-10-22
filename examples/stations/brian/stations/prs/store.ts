@@ -11,7 +11,7 @@ import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { CannotRetry, makeLaneStore, NotOwed, Resting, seededRefusal, type Acting, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
 import { mergeWatch } from "./lib/lanes/parking"
-import { isUnresolvedEffect, manualEffectId, manualEffectKey, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
+import { isUnresolvedEffect, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
@@ -789,6 +789,34 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return owner.admission
   }
 
+  const lastAssignmentOf = (sessionId: string): { pr: number; lane: LaneName; assignmentId: string; head: Head } | null => {
+    const last = core.lastAssignmentOf(sessionId)
+    return last === null ? null : { pr: last.key, lane: last.lane, assignmentId: last.assignmentId, head: last.head }
+  }
+  const currentRoundFor = (sessionId: string, report: Report): { pr: number; session: Session; assignmentId: string; head: Head } | null => {
+    const last = lastAssignmentOf(sessionId)
+    if (last === null || last.lane !== "self-review" || report.kind !== "reviewed") return null
+    const pr = core.subjectOf(last.pr)
+    const binding = core.memoryOf(last.pr).bindings["self-review"]
+    const session = core.memoryOf(last.pr).sessions["self-review"]
+    if (pr === undefined || pr.gh.isMerged || pr.gh.head !== report.head || binding === undefined || session?.id !== binding.sessionId || binding.sessionId === sessionId || binding.assignmentId === last.assignmentId) return null
+    if (reportAdmission(binding.sessionId, { ...report, assignmentId: binding.assignmentId }).kind !== "accepted") return null
+    return { pr: last.pr, session, assignmentId: binding.assignmentId, head: pr.gh.head }
+  }
+  const retireRound = (session: Session): Promise<void> => io.workers.retire(session)
+  const lateWhyOf = (report: Report): string => {
+    if (report.kind === "reviewed") return report.why
+    if (report.kind === "nothing" || report.kind === "failed") return report.reason
+    return ""
+  }
+  const recordLate = async (sessionId: string, report: Report): Promise<{ pr: number; isMerged: boolean } | null> => {
+    const last = lastAssignmentOf(sessionId)
+    if (last === null || (report.kind !== "reviewed" && report.kind !== "nothing" && report.kind !== "failed")) return null
+    const pr = core.subjectOf(last.pr)
+    const subject = pr === undefined ? { id: `#${last.pr}`, url: NO_URL, title: "" } : { id: `#${last.pr}`, url: pr.gh.url, title: pr.gh.title }
+    await io.ledger.append({ at: io.now(), station: "prs", lane: last.lane, subject, stamp: report.kind === "reviewed" ? report.head : last.head, land: false, why: lateWhyOf(report), session: sessionId })
+    return { pr: last.pr, isMerged: pr === undefined || pr.gh.isMerged }
+  }
 
   const sendsTo = async (session: Session | undefined, words: string): Promise<boolean> => {
     if (session === undefined) return false
@@ -1290,7 +1318,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     lastReadText = (await io.file.read(lastReadPath(io.settings.statePath))) ?? ""
     await core.seed(readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line)))
   }
-  return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
+  return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>
