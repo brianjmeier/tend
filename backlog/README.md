@@ -130,6 +130,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-29 — An explicit pi pick only falls back when its own provider's account is spent](upkeep/issues/29-pi-spent-marks-keyed-by-provider.md) | bug | done |
 | [UPK-30 — tend main is the one source of Brian's stations, and a sync copies it into the live setup whole](upkeep/issues/30-tend-main-syncs-the-live-setup.md) | bug | done |
 | [UPK-31 — Safety holds a session's push limit in its own state, and under a limit refuses git forms that push without saying push](upkeep/issues/31-safety-holds-push-limits.md) | bug | done |
+| [UPK-32 — A woken conversation clears "waiting for an agent" before it re-sends the failed prompt](upkeep/issues/32-woken-conversation-clears-waiting-before-resend.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

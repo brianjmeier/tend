@@ -4691,7 +4691,8 @@ export const createConversationHost = (options: {
       return
     }
     entry.heldForAgent = undefined
-    writeSummaryReported(entry)
+    entry.summaryWrittenAt = now()
+    await writeSummary(entry, AS_RECORDED)
     if (isSameAccount(target, current)) {
       const prompt = held.failedPrompt
       if (prompt !== undefined) await withGate(id, async () => { await promptLive(entry, { ...prompt, delivery: "start", recall: null }, false, PERSON) })

@@ -10416,6 +10416,37 @@ describe("a usage limit", () => {
       expect(runOf(writer, id).program).toBe("fake-a")
       await host.rest(id, "person")
     }, 20_000)
+
+    test("a woken conversation's glance stops waiting before its failed prompt is sent again", async () => {
+      const SOON: UsageLimit = { window: "five_hour", resetsAt: new Date(STARTED + HOUR).toISOString(), exhausted: true, detail: "rejected" }
+      const limited = limitedAgent("fake-a", SOON, true, 40, ["first cue"])
+      const waitingAtSend: unknown[] = []
+      let glance = (): unknown => undefined
+      const source: AgentProgram = Object.freeze({
+        ...limited,
+        transport: {
+          ...limited.transport,
+          encode: ((request, context) => {
+            if (request.kind === "prompt" && request.message === "the first cue") waitingAtSend.push(glance())
+            return limited.transport.encode(request, context)
+          }) satisfies ChildTransport["encode"],
+        },
+      })
+      const clock = manualTimers({ startsAt: 0 })
+      const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+      marks.push({ program: "fake-b", account: "own", window: "five_hour", until: new Date(STARTED + 3 * HOUR).toISOString() })
+      const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
+      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING } } }))
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Glance first", program: source }, "first attempt")
+      glance = () => runOf(writer, id).summary.waitingForAgent
+      await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" }, PERSON)
+      await until(() => runOf(writer, id).summary.waitingForAgent, "the glance saying it waits")
+      await clock.whenPending(pending => pending.includes(HOUR))
+      await clock.advance(HOUR)
+      await sessionLinesOf(writer, id, "fake-a", 5)
+      expect(waitingAtSend).toEqual([undefined, undefined])
+      await host.rest(id, "person")
+    }, 20_000)
   })
 
   describe("a conversation whose agent is signed out", () => {
@@ -10566,8 +10597,7 @@ describe("a usage limit", () => {
       expect(ask.wait).toEqual({ waits: true })
       expect(askCountsOf(asksOf(id))).toEqual({ waiting: 1, open: 1 })
       expect(accounts.isExhausted("claude-code", undefined)).toBe(true)
-      const boards = runOf(writer, id).boards ?? {}
-      const [board, held] = Object.entries(boards).find(([, candidate]) => candidate.shapes.some((shape) => shape.id === "tend-asks"))!
+      const [board, held] = await until(() => Object.entries(runOf(writer, id).boards ?? {}).find(([, candidate]) => candidate.shapes.some((shape) => shape.id === "tend-asks")), "the questions widget")
       await sessions.userVerbs().answerAsk(id, { ask: ask.id, values: ["good-code"], source: { kind: "widget", board, revision: held.revision } })
       expect(asksOf(id)[0]!.answer!.values).toEqual(["Signed in"])
       expect(JSON.stringify(recordOf(writer, id))).not.toContain("good-code")
