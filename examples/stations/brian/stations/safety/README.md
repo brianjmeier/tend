@@ -6,12 +6,12 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
 
 ## How a call is judged
 
-0. **Native asks** — Claude Code's `AskUserQuestion` and Pi's `ask_user` are
+1. **Native asks** — Claude Code's `AskUserQuestion` and Pi's `ask_user` are
    refused before the rules with "Ask with mcp__tend__sessions_ask", so a
    question goes to the person's board, not a terminal dialog. Pi's door must
    be in the agent policy's `permissions.gated` for its calls to reach Safety.
    Permission prompts are untouched.
-1. **Rules** — `~/.pi/agent/permissions.json`, the file Pi's checker reads.
+2. **Rules** — `~/.pi/agent/permissions.json`, the file Pi's checker reads.
    Its `bash` lists judge shell commands with Pi's semantics. A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
    `other`, each with `allow`, `deny`, `check` and `denyAbsolute`.
@@ -21,12 +21,12 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      and new lines.
    - A substitution or a file redirection is never allowed by a pattern alone.
    - A path is judged where `..` lands it.
-2. **A lead's own word** — a call that carries a policy (a station's policy
+3. **A lead's own word** — a call that carries a policy (a station's policy
    rides only a call from the session wearing its ref: a lead on its own
    presses), and whose input names a number Brian typed anywhere in the
    conversation, is allowed. A pattern never allows such a call; a deny still
-   refuses it. Every other caller's call carries no policy and follows step 1.
-3. **The reviewer** — everything else goes to "Safety reviewer", an unlisted
+   refuses it. Every other caller's call carries no policy and follows step 2.
+4. **The reviewer** — everything else goes to "Safety reviewer", an unlisted
    conversation.
    - Its agent comes from the agent policy, like a Worker's (Settings › Agents ›
      Safety), and falls back the same way.
