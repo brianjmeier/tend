@@ -30,7 +30,8 @@ only, running Workers skipped and listed, never replying.
   and by every ancestor's callsign, session id, slot and ticket; every other
   press keeps `workerSubject`.
 - When the Lead archives a tree or a folder, or a Worker Brian named only
-  through its folder or a root above it, running Workers are skipped and
+  through its folder or a root above it, running Workers are skipped (and so
+  is a resting one with a running Worker below it, which archiving would end) and
   answered as `skipped: [{workerId, reason: "running"}]` beside
   `accepted`/`refused`; a person's own archive is unchanged.
 - The Safety reviewer preamble and the Lead skill say: naming a folder or a

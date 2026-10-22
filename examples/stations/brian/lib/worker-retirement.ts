@@ -185,7 +185,7 @@ export const createWorkerRetirement = ({
 		};
 		for (const request of input.workers) {
 			for (const target of await targetsOf(request)) {
-				if (request.skipRunning && target.state === "running") {
+				if (request.skipRunning && descendantsIn(projection.workers, target).some((worker) => worker.state === "running")) {
 					skipped.push({ workerId: target.slot, reason: "running" });
 					continue;
 				}

@@ -784,6 +784,22 @@ test("the Lead Worker archives Workers below the root Brian named, skipping a ru
   expect((await f.roster.entries()).filter((entry) => entry.leaving !== undefined).map((entry) => entry.slot)).toEqual(["kid"])
 })
 
+test("the Lead Worker skips a resting Worker whose sub-Worker still runs, since archiving it would end that sub-Worker", async () => {
+  const base = work()
+  const f = await fixture({ ...base, execution: { ...base.execution, newId: () => "folder-reviews" } })
+  const lead = await leadOf(f)
+  const running = await f.kit.sessions.spawn({ displayName: "worker:sub · Still going", conversation: { keepAlive: false } })
+  f.kit.rest(f.isolated.id)
+  await f.roster.mutate((entries) => ({ entries: [...entries, { ...f.entry("sub", running.id, { mode: "foreign" }), role: "background", supervisor: f.isolated.id, root: "iso" }], result: undefined }))
+  await f.invoke("newFolder", { label: "Reviews" })
+  await f.invoke("fileWorkers", { filings: [{ workerId: "iso", folder: "folder-reviews" }] })
+  f.heard.set(lead.id, "archive the Reviews folder")
+  const answered = await f.invoke("archive", { workers: [{ by: "folder", id: "folder-reviews", reach: "worker" }] }, lead.caller) as { accepted: unknown[]; skipped: unknown[] }
+  expect(answered.accepted).toEqual([])
+  expect(answered.skipped).toEqual([{ workerId: "iso", reason: "running" }])
+  expect((await f.roster.entries()).filter((entry) => entry.leaving !== undefined)).toEqual([])
+})
+
 test("a person's own tree archive still takes a running Worker, with nothing skipped", async () => {
   const f = await fixture()
   const answered = await f.invoke("archive", { workers: [{ by: "sessionId", id: f.shared.id, reach: "tree" }] }) as { accepted: { slot: string }[]; skipped: unknown[] }
