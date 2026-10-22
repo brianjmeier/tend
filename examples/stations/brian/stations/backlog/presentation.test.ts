@@ -251,7 +251,7 @@ describe("station trouble on a row", () => {
     expect(troubled({ id: "THE-1", status: "inReview", remembered: { specced: true, pr: { id: "#212" }, trouble: "the station could not take its report" } })).toMatchObject({ press: null, headline: HEADLINE })
   })
 
-  test("a stalled spec keeps Retry spec and still needs Brian while the trouble stands", () => {
-    expect(troubled({ id: "THE-1", status: "backlog", remembered: { specStalled: "no seat free", trouble: "the station could not take its report" } })).toMatchObject({ press: "retrySpec", state: "needs", headline: HEADLINE })
+  test("a stalled spec keeps Retry spec, still needs Brian and keeps saying why while the trouble stands", () => {
+    expect(troubled({ id: "THE-1", status: "backlog", remembered: { specStalled: "no seat free", trouble: "the station could not take its report" } })).toMatchObject({ press: "retrySpec", state: "needs", headline: "Spec did not start · no seat free" })
   })
 })

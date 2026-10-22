@@ -109,9 +109,10 @@ const waitsForMemory: Holds = (s) => isWaitingForMemory(s.memory)
 
 const cannotLeave = (f: Facts) => f.unarchived !== undefined
 
-const withTrouble = (s: Subject, headline: string): string => {
+const withTrouble = (s: Subject, situation: Situation, headline: string): string => {
   const trouble = stationTroubleOf(s.memory)
-  return trouble === undefined ? headline : stationTroubleHeadline(trouble.why, trouble.routed, LEAD_NAME)
+  if (trouble === undefined || situation.state === "needs") return headline
+  return stationTroubleHeadline(trouble.why, trouble.routed, LEAD_NAME)
 }
 const hasWorkerGivenUp = (s: Subject): boolean => givenUpAt(s.memory, stampOf(s)).some(([, failure]) => failure.by === "worker")
 
@@ -169,7 +170,7 @@ export const rowOf = (subject: Subject, me: string, now: number, ledger: Ledger)
     isMine: ticket.assignee === ME, isMuted: isMuted(subject), isBlocked: ticket.blockedBy.length > 0, blockedBy: ticket.blockedBy,
     ageHours: ageHoursOf(ticket.updatedAt, now),
     pending: memory.pending, actionError: memory.actionError,
-    headline: withTrouble(subject, situation.headline(subject, me, ledger)), headlineTone: situation.tone, press,
+    headline: withTrouble(subject, situation, situation.headline(subject, me, ledger)), headlineTone: situation.tone, press,
     isSpecced: facts.isSpecced, changedSinceSpec: hasChangedSinceSpec(facts),
     buildsOnceSpecced: subject.buildsOnceSpecced === true,
     canSetBuildOnceSpecced: canSetBuildOnceSpecced(subject),
