@@ -238,3 +238,20 @@ describe("the page, seen", () => {
     expect(cells).toEqual([{ project: "Relay", headed: false }, { project: "Shipped", headed: true }])
   })
 })
+
+describe("station trouble on a row", () => {
+  const troubled = (ticket: World["tickets"][number]) => rowsOf({ now: NOW, tickets: [ticket] })[0]!
+  const HEADLINE = "station trouble · the station could not take its report · with the Backlog lead"
+
+  test("a ticket whose spec worker runs keeps Stop while the trouble stands", () => {
+    expect(troubled({ id: "THE-1", status: "backlog", remembered: { sessions: { spec: { id: "spec-1" } }, trouble: "the station could not take its report" } })).toMatchObject({ press: "stop", state: "working", headline: HEADLINE })
+  })
+
+  test("an in-review ticket is offered no Start while the trouble stands", () => {
+    expect(troubled({ id: "THE-1", status: "inReview", remembered: { specced: true, pr: { id: "#212" }, trouble: "the station could not take its report" } })).toMatchObject({ press: null, headline: HEADLINE })
+  })
+
+  test("a stalled spec keeps Retry spec and still needs Brian while the trouble stands", () => {
+    expect(troubled({ id: "THE-1", status: "backlog", remembered: { specStalled: "no seat free", trouble: "the station could not take its report" } })).toMatchObject({ press: "retrySpec", state: "needs", headline: HEADLINE })
+  })
+})

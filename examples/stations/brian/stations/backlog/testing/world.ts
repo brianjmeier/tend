@@ -28,6 +28,8 @@ export type Remembered = {
   wait?: string
   spec?: { body: string; hoursAgo?: number }
   buildsOnceSpecced?: boolean
+  trouble?: string
+  specStalled?: string
 }
 
 export type Ticket = {

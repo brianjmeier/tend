@@ -12,7 +12,7 @@ import type { Ledger } from "./lib/rules-engine"
 import { evaluateWork, factsOf } from "./policy"
 import { isInLoop as isLoopRunning, loopOf, type LoopRow } from "./loop"
 import { givenUpAt } from "./lib/lanes/memory"
-import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccing, ME, postedSpecOf, stampOf, waits, type Holds, type PostedSpec } from "./rules"
+import { hasBuilder, hasChangedSinceSpec, isMuted, isSpeccing, ME, postedSpecOf, stampOf, waits, type Holds, type PostedSpec } from "./rules"
 import type { Priority, Status } from "./sources/contract"
 import type { Stacked } from "./stacks"
 
@@ -109,11 +109,11 @@ const waitsForMemory: Holds = (s) => isWaitingForMemory(s.memory)
 
 const cannotLeave = (f: Facts) => f.unarchived !== undefined
 
-const hasStationTrouble = (s: Subject): boolean => stationTroubleOf(s.memory) !== undefined
-const troubleHeadline = (s: Subject): string => {
+const withTrouble = (s: Subject, headline: string): string => {
   const trouble = stationTroubleOf(s.memory)
-  return trouble === undefined ? "" : stationTroubleHeadline(trouble.why, trouble.routed, LEAD_NAME)
+  return trouble === undefined ? headline : stationTroubleHeadline(trouble.why, trouble.routed, LEAD_NAME)
 }
+const hasWorkerGivenUp = (s: Subject): boolean => givenUpAt(s.memory, stampOf(s)).some(([, failure]) => failure.by === "worker")
 
 export const SITUATIONS: Situation[] = [
   { holds: cannotLeave,                      press: "retry",  headline: (s) => `Couldn't archive its spec worker · ${s.unarchived}`, tone: "bad", state: "broken" },
@@ -122,8 +122,6 @@ export const SITUATIONS: Situation[] = [
   { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question?.text}`, tone: "warn", state: "needs" },
   { holds: hasDraft,                         press: "post",   headline: waitingHeadline,                          tone: "warn", state: "needs" },
   { holds: isBuildHeld,                      press: "open",   headline: (s) => heldHeadline("Build ready", s),    tone: "warn", state: "needs" },
-  { holds: (f) => hasStationTrouble(f) && !f.isSpecced, press: "spec", headline: troubleHeadline,             tone: "warn", state: "working" },
-  { holds: hasStationTrouble,                press: "start",  headline: troubleHeadline,                          tone: "warn", state: "working" },
   { holds: waitsForMemory,                   press: "stop",   headline: () => "Waiting for memory",               tone: "none", state: "working" },
   { holds: isInLoop,                         press: "stop",   headline: (s) => loopOf(s)?.headline ?? "",         tone: "ok",   state: "working" },
   { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok",   state: "working" },
@@ -131,8 +129,8 @@ export const SITUATIONS: Situation[] = [
   { holds: isInReview,                       press: null,     headline: () => "In review",                        tone: "ok",   state: "resting" },
   { holds: hasBuilder,                       press: null,     headline: () => "Building",                         tone: "ok",   state: "working" },
   { holds: hasSpecStalled,                   press: "retrySpec", headline: (s) => `Spec did not start · ${s.specStalled}`, tone: "bad", state: "needs" },
-  { holds: (f) => hasGivenUp(f) && !f.isSpecced,      press: "spec", headline: gaveUpHeadline,                    tone: "bad",  state: "needs" },
-  { holds: hasGivenUp,                       press: "start",  headline: gaveUpHeadline,                           tone: "bad",  state: "needs" },
+  { holds: (f) => hasWorkerGivenUp(f) && !f.isSpecced, press: "spec", headline: gaveUpHeadline,                 tone: "bad",  state: "needs" },
+  { holds: hasWorkerGivenUp,                 press: "start",  headline: gaveUpHeadline,                           tone: "bad",  state: "needs" },
   { holds: isBackToSpec,                     press: "spec",   headline: () => "Back to spec",                     tone: "warn", state: "resting" },
   { holds: isUnspecced,                      press: "spec",   headline: () => "No spec",                          tone: "none", state: "resting" },
   { holds: isBlocked,                        press: null,     headline: blockedHeadline,                          tone: "warn", state: "resting" },
@@ -171,7 +169,7 @@ export const rowOf = (subject: Subject, me: string, now: number, ledger: Ledger)
     isMine: ticket.assignee === ME, isMuted: isMuted(subject), isBlocked: ticket.blockedBy.length > 0, blockedBy: ticket.blockedBy,
     ageHours: ageHoursOf(ticket.updatedAt, now),
     pending: memory.pending, actionError: memory.actionError,
-    headline: situation.headline(subject, me, ledger), headlineTone: situation.tone, press,
+    headline: withTrouble(subject, situation.headline(subject, me, ledger)), headlineTone: situation.tone, press,
     isSpecced: facts.isSpecced, changedSinceSpec: hasChangedSinceSpec(facts),
     buildsOnceSpecced: subject.buildsOnceSpecced === true,
     canSetBuildOnceSpecced: canSetBuildOnceSpecced(subject),

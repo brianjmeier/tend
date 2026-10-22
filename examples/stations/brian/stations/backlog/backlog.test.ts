@@ -1560,7 +1560,7 @@ describe("station trouble goes to the Backlog lead", () => {
       "Station trouble on THE-1 (Emit Deadline events, spec lane): the station could not take its worker's report.",
       "What failed: The worker's report cannot file done from the spec assignment.",
     ]])
-    expect(tend.row("THE-1")).toMatchObject({ question: null, questions: [], press: "spec", headline: "station trouble · The worker's report cannot file done from the spec assignment. · with the Backlog lead", state: "working" })
+    expect(tend.row("THE-1")).toMatchObject({ question: null, questions: [], press: "spec", headline: "station trouble · The worker's report cannot file done from the spec assignment. · with the Backlog lead", state: "resting" })
   })
 
   test("a review filed for a spec Backlog no longer holds reaches the Backlog lead once, and asks Brian nothing", async () => {

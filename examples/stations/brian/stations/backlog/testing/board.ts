@@ -94,6 +94,7 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
     landing: landingOf(remembered, stamp),
     question: remembered.ask === undefined ? null : { text: remembered.ask.question, options: [] },
     instruction: remembered.backToSpec === undefined ? null : { text: questionsText(remembered.backToSpec), by: "station" },
+    troubles: remembered.trouble === undefined ? [] : [{ kind: "station", lane: null, at: stamp, since: 0, attempts: 1, retryable: false, why: remembered.trouble, wait: 0, routed: true }],
     failures: remembered.gaveUp === true ? { spec: { at: stamp, count: MAX_ATTEMPTS, why: "", retryable: true, by: "worker" as const } } : {},
     pending: remembered.pending ?? null,
     actionError: remembered.refusal ?? null,
@@ -124,7 +125,7 @@ const askedOf = (given: WorldTicket): Pick<Subject, "asked"> | Record<string, ne
 export const rowsOf = (world: World): DrawnRow[] =>
   world.tickets.map((given) => {
     const ticket = ticketOf(given, world)
-    return drawnOf(given, { ticket, memory: memoryOf(given, ticket, world), ...askedOf(given), ...(given.remembered?.buildsOnceSpecced === true ? { buildsOnceSpecced: true as const } : {}) }, world)
+    return drawnOf(given, { ticket, memory: memoryOf(given, ticket, world), ...askedOf(given), ...(given.remembered?.buildsOnceSpecced === true ? { buildsOnceSpecced: true as const } : {}), ...(given.remembered?.specStalled === undefined ? {} : { specStalled: given.remembered.specStalled }) }, world)
   })
 
 const DEFAULT_CLAUSES: readonly FilterClause[] = [{ assignee: "me", status: NOT_DONE }, { cycle: "current", status: NOT_DONE }]

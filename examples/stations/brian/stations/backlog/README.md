@@ -394,8 +394,11 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   held: …` · `Built · #N · …` · `Building` · `In review` · `Blocked by` ·
   `Failed 4 times` · `Not now` · `station trouble · <what failed> · with
   the Backlog lead`); station trouble (any stuck trouble but a worker's give-up)
-  stands after every decision of Brian's and keeps Spec or Start as the
-  press; `held:` is lowercase after the state word,
+  is an overlay: the row stays the one the table picks — its press, state
+  and tone — and only its headline says the trouble, so Stop, Retry spec and
+  every decision of Brian's stand, and a built or in-review ticket is offered
+  no Start. A lane the station gave up on is no `Failed N times`: only a
+  worker's give-up needs Brian; `held:` is lowercase after the state word,
   and the reason after a landing rides the row until the ticket's text
   changes. `PLATE_OF_STATUS` files a status onto `now · next · later`.
   `drawnRowOf(subject, me, now, ledger)` is the row with the desk's facts off the
