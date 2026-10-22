@@ -4,6 +4,7 @@ import { handOn, speakable } from "./lib/lead";
 import { LEAD_ACTIONS, overviewOf, prsLead, prSubject, PR_FACTS } from "./lead";
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { R16_DRIVES_WORK } from "../../testing/r16-fence";
+import { NO_MONITORS } from "../../testing/monitors";
 import { attentionOf } from "./page";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
@@ -23,17 +24,22 @@ const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(p
 
 describe("the PRs lead", () => {
 	test("keeps the ref it shipped with and wears the shared leads ref, and holds every PR press and the three reads, never a worker's report or babysit", () => {
-		expect(prsLead("prs", WATCH).refs()).toEqual([{ kind: "prs-lead", id: "lead" }, { kind: "leads", id: "lead" }]);
-		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "close", "discard", "explain", "fix", "fixing", "followups", "inspectPr", "mute", "overview", "post", "push", "rebase", "refile", "refresh", "review", "reviewing", "send", "set-draft", "squash", "stop", "to-workers", "unmute", "verdict"]);
-		expect(prsLead("prs", WATCH).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
+		expect(prsLead("prs", WATCH, NO_MONITORS).refs()).toEqual([{ kind: "prs-lead", id: "lead" }, { kind: "leads", id: "lead" }]);
+		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "close", "discard", "explain", "fix", "fixing", "followups", "inspectPr", "mute", "overview", "post", "push", "rebase", "refile", "refresh", "review", "reviewing", "send", "set-draft", "squash", "stop", "to-workers", "unmute", "verdict", "watchPrs"]);
+		expect(prsLead("prs", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
+	});
+
+	test("holds watchPrs and the timers every lead holds, and its skill points CI and review-bot waits at watchPrs", () => {
+		expect(prsLead("prs", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining(["actions.prs.watchPrs", "actions.prs.wakeAt", "actions.prs.listMonitors", "actions.prs.removeMonitor"]));
+		expect(prsLead("prs", WATCH, NO_MONITORS).skill).toContain("Use it, not `watch`, for CI and review-bot conditions.");
 	});
 
 	test("its skill names every read and press", () => {
-		for (const action of LEAD_ACTIONS) expect(prsLead("prs", WATCH).skill).toContain(`actions.prs.${action}`);
-		expect(prsLead("prs", WATCH).skill).toContain("actions.backlog.collaborate");
-		expect(prsLead("prs", WATCH).skill).toContain(STATION_LEAD_ON_PROJECTS);
-		expect(prsLead("prs", WATCH).skill).not.toMatch(R16_DRIVES_WORK);
-		expect(prsLead("prs", WATCH).skill).toContain("use your program's own Slack plugin or MCP tool directly");
+		for (const action of LEAD_ACTIONS) expect(prsLead("prs", WATCH, NO_MONITORS).skill).toContain(`actions.prs.${action}`);
+		expect(prsLead("prs", WATCH, NO_MONITORS).skill).toContain("actions.backlog.collaborate");
+		expect(prsLead("prs", WATCH, NO_MONITORS).skill).toContain(STATION_LEAD_ON_PROJECTS);
+		expect(prsLead("prs", WATCH, NO_MONITORS).skill).not.toMatch(R16_DRIVES_WORK);
+		expect(prsLead("prs", WATCH, NO_MONITORS).skill).toContain("use your program's own Slack plugin or MCP tool directly");
 	});
 
 	test("Brian names a PR by its number, matched whole", () => {

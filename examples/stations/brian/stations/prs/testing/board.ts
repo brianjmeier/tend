@@ -103,6 +103,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     queue: queueOf(pull),
     headAgeMs: (pull.headAgeMinutes ?? 60) * 60_000,
     reviewBotReviewedAt: pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null,
+    reviewBotVerdictAtHead: null,
     hasNudgedThisHead: pull.hasNudgedThisHead ?? false,
     reviewClaim: claimOf(pull, dev, now),
     isRereviewAsked: reviewAsks.some((ask) => ask.kind === "comment" && ask.createdAt > (pull.myReviewAt === undefined ? 0 : myReviewedAt)),

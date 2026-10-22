@@ -1,4 +1,5 @@
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
+import type { SessionMonitors } from "./lib/session-monitors";
 import type { WorkerSummary } from "./lib/worker-projection";
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { attentionOf, type WorkerRow } from "./view-model-rows";
@@ -8,6 +9,9 @@ export { LEAD_REF } from "./lead-ref";
 import { LEAD_REF } from "./lead-ref";
 
 export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
+
+/** The Lead Worker's own outside waits, besides the timers every lead holds. */
+export const LEAD_OWN_MONITORS = ["addMonitor"] as const;
 
 export const READS = [
 	"overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors",
@@ -76,6 +80,9 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.to-prs\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`, \`actions.${station}.stopTree\` \`{root}\` to stop a Worker and the Workers it delegated.`,
 		`Its monitors: \`actions.${station}.setMonitor\` \`{monitorId, enabled}\`, \`actions.${station}.removeMonitor\` \`{monitorId}\`.`,
 	],
+	monitors: [
+		`For an outside wait of your own (a deploy, a service, a page), \`actions.${station}.addMonitor\` with \`{name, source, timeoutSeconds, when, once, then}\`: \`source\` is the body of \`async function check(api)\` returning \`{status: "ok" | "alert", summary}\`; it runs about every 30 seconds while you rest and mails you, or acts, as \`when\` and \`then\` say. \`addMonitor\` with \`kind: "timer"\` is the same as \`wakeAt\`.`,
+	],
 	rules: [
 		STATION_LEAD_ON_PROJECTS,
 		"Brian names a Worker by its callsign (he may write @callsign), by the ticket it works on (THE-123, or just its number), or by its PR number. When he describes one in other words, find it in the overview, say which callsign you mean and what it is doing, and ask him to confirm.",
@@ -84,7 +91,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 });
 
-export const workersLead = (station: string, watch: LeadWatchConfig) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), watch });
+export const workersLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE, ...LEAD_OWN_MONITORS.map((action) => `actions.${station}.${action}`)], skill: leadSkill(station), watch, monitors });
 
 /** What the Lead Worker may watch on a Worker, by its session id, slot or callsign. */
 export const WORKER_FACTS = {

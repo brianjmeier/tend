@@ -1,6 +1,6 @@
 export const monitorGuidance = `---
 name: worker-monitors
-description: Use when you are waiting on an external condition, including a person's reply in Slack.
+description: Use when you are waiting on an external condition or a time, including a person's reply in Slack.
 ---
 
 When waiting on an external condition, use an observation monitor instead of
@@ -20,6 +20,17 @@ check turns to alert; \`once: true\` runs it the first time and turns the
 monitor off. It runs as you, so it is refused once you stand somewhere else. An
 action that asks for confirmation cannot be used. A refused action pauses the
 monitor and mails you the reason; a successful one mails nothing.
+
+## Waking at a time
+
+Nothing else wakes you while you rest. When the next step is due at a time
+or on a schedule — "post the update at 09:00", "check back every hour" —
+call the Workers \`wakeAt\` action (or \`addMonitor\` with \`kind: "timer"\`)
+with \`at\`, a time with its offset, \`everyMinutes\`, or both. It mails you
+"[monitor <name>] it is <time>: <description>" and revives you; a beat
+missed while Tend was down fires once, not once per beat. Put in
+\`description\` what to do when it wakes you. Never start a script, \`nohup\`
+or a background process to wake yourself: it stops working once you rest.
 
 ## Waiting on people in Slack
 

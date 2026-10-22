@@ -49,6 +49,7 @@ export type GitHubFacts = {
   queue: Queue
   headAgeMs: number
   reviewBotReviewedAt: Head | null
+  reviewBotVerdictAtHead: ReviewState | null
   hasNudgedThisHead: boolean
   reviewClaim: Claim | null
   isRereviewAsked: boolean
@@ -203,6 +204,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const changeRequestsAtHead = changeRequests.filter(isAtHead)
   const commentedReviewsAtHead = node.reviewHistory.nodes.filter((review, index) =>
     owesCommentedReview(seenReviewOf(review), node.headRefOid, node.author.login, who.me) && !hasLaterVerdictAtHead(node.reviewHistory.nodes.slice(index + 1), review))
+  const botLatest = node.reviewHistory.nodes.filter((review) => review.author?.login === reviewBotLoginOf(who.reviewBot)).at(-1)
   const approvals = opinions.filter((review) => review.state === "APPROVED" && review.author !== null && review.author.login !== node.author.login && review.author.__typename !== "Bot" && INSIDERS.has(review.authorAssociation))
   if ([...changeRequestsAtHead, ...commentedReviewsAtHead, ...approvals].some((review) => !review.id)) throw new Error(`PR #${node.number} has a missing review identity`)
   const queue = queueOf(node, commit?.committedDate)
@@ -255,6 +257,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     queue,
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
+    reviewBotVerdictAtHead: botLatest !== undefined && isAtHead(botLatest) ? botLatest.state : null,
     hasNudgedThisHead: myLastNudge !== undefined && Date.parse(myLastNudge.createdAt) > committedAt,
     reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now, node.latestReviews.nodes),
     isRereviewAsked: node.comments.nodes.some(isRereviewAskOf(node.author.login, who.me, node.myReviews.nodes[0]?.submittedAt ?? EPOCH)),
@@ -363,7 +366,7 @@ const queueOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, commit
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

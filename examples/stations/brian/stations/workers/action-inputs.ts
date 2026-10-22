@@ -3,6 +3,7 @@ import type { InferActionInput } from "tend";
 import { FOLDER_SORTS } from "./folders/worker-folders";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { delegateInput } from "./lib/delegation-inputs";
+import { wakeAtInput } from "./lib/session-monitors";
 
 export { delegateInput, inspectInput, modelsInput, stopTreeInput, workerIdInput, workspaceChoice, type DelegateInput } from "./lib/delegation-inputs";
 
@@ -122,22 +123,28 @@ export const deleteInput = {
 
 
 export const addMonitorInput = {
+	kind: { type: "string", enum: ["check", "timer"], optional: true, description: 'A check (the default) runs source; a timer wakes you at at and/or everyMinutes.' },
 	name: { type: "string", description: "1–40 lowercase letters, digits and hyphens; unique among your monitors." },
 	description: { type: "string", optional: true, description: "What it watches, in your own words." },
+	at: wakeAtInput.at,
+	everyMinutes: wakeAtInput.everyMinutes,
 	source: {
 		type: "string",
+		optional: true,
 		description:
 			'The TypeScript body of async function check(api); no imports. Return { status: "ok" | "alert", summary: string, data? }; summary is clipped to one line and 240 characters, data must serialize to at most 4 KiB. api.run(argv, { cwd?, timeoutMs? }) returns { exitCode, stdout, stderr } through the managed runner (default cwd is your workspace); api.fetch(input, init?) is bounded by the monitor timeout; api.previous is the last { status, summary, data?, at } or undefined; api.signal aborts at timeout; api.now() returns epoch milliseconds; api.log(line) stores the last 20 lines, clipped to 200 characters each. Source limit: 8 KiB.',
 	},
-	timeoutSeconds: { type: "number", description: "Whole seconds allowed per run, from 1 to 60." },
+	timeoutSeconds: { type: "number", optional: true, description: "Whole seconds allowed per run, from 1 to 60." },
 	when: {
 		type: "string",
+		optional: true,
 		enum: ["change", "turns-alert", "every-alert", "never"],
 		description: "When the monitor fires: on a status change, when the check turns to alert, on every alert, or never.",
 	},
-	once: { type: "boolean", description: "True turns the monitor off after it first fires." },
+	once: { type: "boolean", optional: true, description: "True turns the monitor off after it first fires." },
 	then: {
 		type: "object",
+		optional: true,
 		description: 'What firing does: { kind: "mail" } mails you, { kind: "act", action, input } runs an action as you.',
 		properties: {
 			kind: { type: "string", enum: ["mail", "act"] },

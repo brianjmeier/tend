@@ -12,6 +12,9 @@ import { settingsOf } from "./lib/prs-settings"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
 import { createWorkflowProfile } from "./lib/workflow-profile"
+import { ONLY_THE_LEAD } from "./lib/lead-monitors"
+import { createSessionMonitors } from "./lib/session-monitors"
+import { createMonitorStore } from "./lib/worker-monitors"
 import { createPrsStation } from "./station"
 import { nodeOf, tendOf } from "./testing/tend"
 import { ME, NOW, type World } from "./testing/world"
@@ -82,9 +85,28 @@ test("a PR the station gave up on, or one that left the page, meets the lead's w
   const lead = prsLead("prs", { root: (await realpath(await mkdtemp(join(tmpdir(), "tend-prs-gave-up-")))), facts: { subject: "pull request", facts: PR_FACTS, held: async (ids) => ids, read: read({
     "1": prFactsOf({ fixer: { running: true }, gaveUp: true, plate: "needsYou" }),
     "2": UNLISTED_PR,
-  }) }, now: () => NOW, newId: () => "watch-1" })
+  }) }, now: () => NOW, newId: () => "watch-1" }, createSessionMonitors({ store: createMonitorStore({ root: await realpath(await mkdtemp(join(tmpdir(), "tend-prs-monitors-"))) }), now: () => Date.parse(NOW), newId: () => "monitor-1" }))
   scratches.push(lead.spec.watch.root)
   await lead.watches.actions.watch.run(undefined, { subjects: ["1", "2"], when: FINISHED }, { caller: agentCaller("sess-lead"), sessions: [{ id: "sess-lead", refs: lead.refs() }] })
   await lead.watches.pass(async (input) => { mailed.push(input.id) }, [{ id: "sess-lead" }])
   expect(mailed).toEqual(["sess-lead"])
+})
+
+test("the PRs lead is granted watchPrs and wakeAt and holds its own timer, while an ordinary PRs session is refused both", async () => {
+  const s = await standing()
+  await s.pass()
+  const sessionOf = (id: string) => s.ctx({ kind: "user" }).sessions.find((session) => session.id === id)!
+  const operationsOf = async (id: string) => (await s.station.sessionCapabilities!.forSession(sessionOf(id), s.ctx({ kind: "user" }))).flatMap((grant) => grant.operations)
+  expect(await operationsOf(s.lead.id)).toEqual(expect.arrayContaining(["actions.prs.watchPrs", "actions.prs.wakeAt", "actions.prs.listMonitors", "actions.prs.removeMonitor"]))
+  expect(await operationsOf(s.first.id)).not.toContain("actions.prs.wakeAt")
+  expect(await operationsOf(s.first.id)).not.toContain("actions.prs.watchPrs")
+  const at = new Date(Date.parse(NOW) + 60 * 60_000).toISOString()
+  await expect(s.station.actions!.wakeAt!.run(s.tend, { name: "standup", at } as never, s.ctx(agentCaller(s.first.id)))).rejects.toThrow(ONLY_THE_LEAD)
+  await expect(s.station.actions!.watchPrs!.run(s.tend, { name: "ready", prs: ["open"], require: ["ci-green-at-head"] } as never, s.ctx(agentCaller(s.first.id)))).rejects.toThrow(ONLY_THE_LEAD)
+  await s.station.actions!.wakeAt!.run(s.tend, { name: "standup", at, description: "post the update" } as never, s.ctx(agentCaller(s.lead.id)))
+  await s.station.actions!.watchPrs!.run(s.tend, { name: "ready", prs: ["1", "2"], require: ["ci-green-at-head"] } as never, s.ctx(agentCaller(s.lead.id)))
+  const listed = await s.station.actions!.listMonitors!.run(s.tend, {} as never, s.ctx(agentCaller(s.lead.id))) as { monitors: { name: string }[] }
+  expect(listed.monitors.map((monitor) => monitor.name)).toEqual(["standup", "ready"])
+  await s.pass()
+  expect(s.kit.get(s.lead.id).sends.filter((sent) => sent.body.startsWith("[monitor"))).toEqual([])
 })

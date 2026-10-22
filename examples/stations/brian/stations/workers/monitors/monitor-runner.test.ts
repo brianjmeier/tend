@@ -7,8 +7,9 @@ import { REQUEST_ID_PATTERN } from "tend";
 import { testClock } from "tend/testing";
 import type { ManagedCommandRunner } from "../lib/managed-command";
 import { ensurePrivateDirectory, writePrivateJson } from "../lib/private-state";
-import { createMonitorStore, MONITORS_FILE, type MonitorRecord } from "../lib/worker-monitors";
+import { createMonitorStore, isCheckMonitor, MONITORS_FILE, type CheckMonitor } from "../lib/worker-monitors";
 import type { RosterEntry } from "../lib/worker-roster";
+import { createSessionMonitors } from "../lib/session-monitors";
 import { createMonitorActions, type MonitorPolicyInput } from "./monitor-actions";
 import { createMonitorRunner, type MonitorTend } from "./monitor-runner";
 
@@ -74,23 +75,25 @@ const world = () => {
 		fetch: fetcher,
 	});
 	let ids = 0;
+	const sessionMonitors = createSessionMonitors({ store, now: () => clock.now(), newId: () => `monitor-${++ids}` });
 	const actions = createMonitorActions({
 		store,
 		roster,
 		runner: runner(),
+		sessionMonitors,
 		checkerFor: () => async (_owner, operation) => (REFUSALS[operation] === undefined ? { ok: true } : { ok: false, refusal: REFUSALS[operation]! }),
 		now: () => new Date(clock.now()).toISOString(),
 		createId: () => `monitor-${++ids}`,
 	});
 	const add = (policy: MonitorPolicyInput) =>
 		actions.add(tend, { name: "upstream-done", source: SOURCE, timeoutSeconds: 5, ...policy }, { kind: "agent", sessionId: OWNER }, running);
-	const only = async (): Promise<MonitorRecord> => {
+	const only = async (): Promise<CheckMonitor> => {
 		const [record] = await store.list();
-		if (record === undefined) throw new Error("No monitor stands.");
+		if (record === undefined || !isCheckMonitor(record)) throw new Error("No check monitor stands.");
 		return record;
 	};
 	return {
-		store, stateRoot, tend, calls, mail, runner, add, only, actions,
+		store, stateRoot, tend, calls, mail, runner, add, only, actions, sessionMonitors, clock,
 		alert: () => { status = "alert"; },
 		hang: () => { status = "hang"; return hanging.promise; },
 		fail: (error: Error) => { status = error; },
@@ -300,4 +303,32 @@ test("an archived Worker's monitor no longer runs and is removed from the store"
 	expect(await w.runner().tick(w.tend, running)).toEqual({});
 	expect(await w.store.list()).toEqual([]);
 	expect(w.mail).toEqual([]);
+});
+
+test("a Worker wakes itself at a time through addMonitor's timer kind, kept by its slot until it is archived", async () => {
+	const w = world();
+	const due = new Date(w.clock.now() + 60 * 60_000).toISOString();
+	await w.actions.addAny(w.tend, { kind: "timer", name: "standup", at: due, description: "post the standup" }, { kind: "agent", sessionId: OWNER }, running);
+	expect(await w.store.list()).toMatchObject([{ kind: "timer", slot: "s1", sessionId: OWNER, timer: { at: due, dueAt: due } }]);
+	await expect(w.actions.addAny(w.tend, { name: "half", source: SOURCE }, { kind: "agent", sessionId: OWNER }, running)).rejects.toThrow("A check monitor needs");
+	await w.runner().tick(w.tend, running);
+	await w.sessionMonitors.pass({ send: async () => undefined, invoke: async () => undefined }, []);
+	expect(await w.store.list()).toHaveLength(1);
+	w.archive();
+	await w.runner().tick(w.tend, running);
+	expect(await w.store.list()).toEqual([]);
+});
+
+test("the Lead Worker holds its own monitors, apart from any Worker's, and a Worker cannot touch them", async () => {
+	const w = world();
+	const lead = { kind: "lead" as const, sessionId: "sess-lead" };
+	const { monitorId } = await w.actions.wakeAt({ name: "nine-am", everyMinutes: 24 * 60 }, lead);
+	await w.add({ when: "change", once: false, then: { kind: "mail" } });
+	expect((await w.actions.list({}, lead)).monitors.map((monitor) => monitor.name)).toEqual(["nine-am"]);
+	expect((await w.actions.list({}, { kind: "agent", sessionId: OWNER })).monitors.map((monitor) => monitor.name)).toEqual(["upstream-done"]);
+	await expect(w.actions.remove({ monitorId }, { kind: "agent", sessionId: OWNER })).rejects.toThrow("another Worker");
+	await w.runner().tick(w.tend, running);
+	expect((await w.actions.list({}, lead)).monitors).toHaveLength(1);
+	await w.actions.remove({ monitorId }, lead);
+	expect((await w.actions.list({}, lead)).monitors).toEqual([]);
 });

@@ -6,6 +6,9 @@ import { BOARD_HELPERS } from "./board-helpers";
 import { isAmongLeads, LEADS_KIND, leadRefOf, STATION_TROUBLE_TAG } from "./lead-ref";
 import { createLeadTalkBack } from "./lead-talk-back";
 import { createLeadWatches, factLinesOf, WATCH_ACTIONS, type LeadWatchConfig } from "./lead-watch";
+import { leadMonitorActions } from "./lead-monitors";
+import type { PrHead } from "./monitor-kinds";
+import type { SessionMonitors } from "./session-monitors";
 import { renameSession } from "./session-identity";
 import type { WorkerSession, WorkerTend } from "./worker-tend";
 
@@ -21,7 +24,7 @@ export type Subject = { label: string; names: readonly string[]; reserved: strin
 
 /** What a station's lead is told about the station: who it watches, what it
  *  reads, what it presses, and the station's own rules. */
-export type LeadSkill = { who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[] };
+export type LeadSkill = { who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[]; monitors: readonly string[] };
 
 /** A lead is the same code on every station: this is all a station gives it. */
 export type LeadConfig = {
@@ -32,6 +35,7 @@ export type LeadConfig = {
 	extraActions: readonly string[];
 	skill: LeadSkill;
 	watch: LeadWatchConfig;
+	monitors: SessionMonitors;
 };
 
 type Worn = { id: string; refs?: readonly { kind: string }[] };
@@ -39,6 +43,9 @@ type Worn = { id: string; refs?: readonly { kind: string }[] };
 type Reader = { transcript(input: { id: string }): Promise<{ items: readonly ConversationTranscriptRow[] }> };
 
 const MAIL = "[tend mail]";
+
+/** The monitors every lead holds on its own station: timers that wake it, and its own list. */
+export const LEAD_MONITOR_ACTIONS = ["wakeAt", "listMonitors", "removeMonitor"] as const;
 
 const BOARD_TOOLS = ["board.patch", "board.read", "board.comments.list", "board.comments.reply", "board.comments.resolve"] as const;
 
@@ -128,6 +135,7 @@ export const createLead = (spec: LeadConfig) => {
 		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
 	const talkBack = createLeadTalkBack({ root: spec.watch.root, name: "lead-talk-back.json" });
 	const watches = createLeadWatches({ ...spec.watch, leadOf });
+	const monitors = leadMonitorActions(spec.monitors, leadOf);
 	const open = async (tend: LeadTend, onBoard: readonly Worn[], cloneOf: () => Promise<string>): Promise<{ sessionId: string }> => {
 		const standing = onBoard.find(isLead);
 		const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, () => spawn(tend, cloneOf));
@@ -143,6 +151,13 @@ export const createLead = (spec: LeadConfig) => {
 		passWatches: async (tend: Pick<Tend, "sessions">, sessions: readonly { id: string }[]): Promise<void> => {
 			for (const failure of await watches.pass((input) => tend.sessions.send(input), sessions)) console.warn(`[${spec.station}] ${spec.name}'s watch ${failure.id} could not mail: ${failure.message}`);
 		},
+		/** The lead's monitors: the actions a station serves for it, and the
+		 *  pass that mails each timer due and each PR watch newly met. */
+		monitors,
+		passMonitors: async (tend: Pick<Tend, "sessions" | "actions">, sessions: readonly { id: string }[], prs?: readonly PrHead[]): Promise<void> => {
+			const reach = { send: (mail: Parameters<Tend["sessions"]["send"]>[0]) => tend.sessions.send(mail), invoke: (as: string, operation: string, input: Record<string, unknown>) => tend.actions.invoke({ as, operation, input }) };
+			for (const failure of await spec.monitors.pass(reach, sessions.map((session) => session.id), prs)) console.warn(`[${spec.station}] ${spec.name}'s monitor ${failure.id} could not mail: ${failure.message}`);
+		},
 		passTalkBack: async (tend: TalkBackTend, sessions: readonly WorkerSession[]): Promise<void> => {
 			const lead = sessions.find(isLead);
 			if (lead === undefined) return;
@@ -154,7 +169,7 @@ export const createLead = (spec: LeadConfig) => {
 			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: { callerRef: spec.ref, words: leadPolicyOf(spec.name) } } : action])),
 		refs,
 		grants: (sessionId: string) => [
-			{ operations: [...spec.actions, ...WATCH_ACTIONS, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`).concat([...spec.extraActions]), resources: ["@action"] },
+			{ operations: [...new Set([...spec.actions, ...WATCH_ACTIONS, ...LEAD_MONITOR_ACTIONS, ...BOARD_HELPERS])].map((action) => `actions.${spec.station}.${action}`).concat([...spec.extraActions]), resources: ["@action"] },
 			{ operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
 			{ operations: ["sessions.await"], resources: ["@tool"] },
 			{ operations: [...BOARD_TOOLS], resources: ["@tool", sessionId] },
@@ -223,7 +238,7 @@ export const readSession = async (tend: Pick<Tend, "sessions" | "board">, sessio
 	return { boards: board, transcript: await tend.sessions.transcript({ id: sessionId }) };
 };
 
-export type SkillParts = { ref: string; station: string; name: string; who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[]; waits: { subject: string; facts: readonly string[] } };
+export type SkillParts = { ref: string; station: string; name: string; who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[]; monitors: readonly string[]; waits: { subject: string; facts: readonly string[] } };
 
 export const leadSkillOf = (parts: SkillParts): string => [
 	"---",
@@ -254,6 +269,10 @@ export const leadSkillOf = (parts: SkillParts): string => [
 	"## Wait without polling",
 	`To wait for something on ${parts.station} — a worker to finish, a ${parts.waits.subject} to reach a state — arm a watch: \`actions.${parts.station}.watch\` with \`{subjects, when: [{fact, in}]}\`. A ${parts.waits.subject} is met when any one clause holds for it; the watch mails you once (tagged \`watch\`) when every ${parts.waits.subject} you named is met, then it is gone. Never poll, never re-read in a loop, and never hand the waiting back to Brian: arm the watch, end your turn, and act on the mail. Drop a watch you no longer need with \`actions.${parts.station}.unwatch\` \`{id}\`. The facts you can watch:`,
 	...parts.waits.facts.map((line) => `- ${line}`),
+	"",
+	"## Wake yourself at a time",
+	`Nothing else wakes you while you rest, so when Brian wants something done at a time or on a schedule ("post the update at 09:00 every weekday", "check back in an hour"), arm a timer: \`actions.${parts.station}.wakeAt\` with \`{name, at?, everyMinutes?, description?}\` — \`at\` a time with its offset, \`everyMinutes\` how often after. It mails you \`[monitor <name>] it is <time>: <description>\` and revives you; a beat missed while Tend was down fires once. Say in \`description\` what to do when it fires. List yours with \`actions.${parts.station}.listMonitors\` and drop one with \`actions.${parts.station}.removeMonitor\` \`{monitorId}\`; you hold at most five monitors. Never start a script or a background process to wake yourself.`,
+	...parts.monitors,
 	"",
 	"## Act only on his word",
 	"Act only when Brian tells you to, and only on what he has named in this conversation. Each press is the same one his own hand makes on the page:",

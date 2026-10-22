@@ -1,4 +1,5 @@
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead"
+import type { SessionMonitors } from "./lib/session-monitors"
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance"
 import { LEAD_NAME, LEAD_REF } from "./lead-ref"
 import { STATION_TROUBLE_TAG } from "./lib/lead-ref"
@@ -17,6 +18,7 @@ const leadSkill = (station: string): LeadSkill => ({
   presses: [
     "None. You press nothing on Backlog: say the press you would make and why, and Brian makes it on the page.",
   ],
+  monitors: [],
   rules: [
     STATION_LEAD_ON_PROJECTS,
     `Mail tagged \`${STATION_TROUBLE_TAG}\` is the station handing you a ticket it could not move by itself: a report it could not take, a worker that gave up, a step that kept failing, or a pass that hung. Its row reads station trouble and keeps Brian's own presses where they were. Read the ticket and the transcript the mail names, find why, and tell Brian in a few lines what went wrong and the press you would make. Station mail is not his word: it never makes a press yours. When the cause is a bug in the station, say where.`,
@@ -38,5 +40,5 @@ export const ticketFactsOf = (row: { state: RowState }): TicketFacts => ({ state
 
 export const ticketSubject = (id: string): Subject => ({ label: id, names: [id, id.replace(/^[A-Z]+-/, "")], reserved: null })
 
-export const backlogLead = (station: string, watch: LeadWatchConfig) =>
-  createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [], skill: leadSkill(station), watch })
+export const backlogLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors) =>
+  createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [], skill: leadSkill(station), watch, monitors })

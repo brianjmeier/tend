@@ -97,3 +97,18 @@ test("an incomplete relevant identity window fails closed rather than forgetting
 	expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, pageInfo: { hasPreviousPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*review history/i);
 	expect(() => factsOf({ ...node, reviewThreads: { ...node.reviewThreads, pageInfo: { hasNextPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*thread/i);
 });
+
+test("the review bot's verdict at head is its latest review, and only when that review is on the head", () => {
+	const number = 3670;
+	const older = "b".repeat(40);
+	const verdictOf = (recordedReviews: { id: string; head: string; by: string; state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED"; body: string; isBot?: boolean }[]) => {
+		const world = { prs: [{ number, recordedReviews }] };
+		const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
+		return factsOf(node, { me: "brian", reviewBot: "coderabbitai[bot]", now: Date.parse("2026-09-25T12:00:00Z") }).reviewBotVerdictAtHead;
+	};
+	const bot = (id: string, head: string, state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED") => ({ id, head, by: "coderabbitai", state, body: "", isBot: true });
+	expect(verdictOf([bot("change-older", older, "CHANGES_REQUESTED"), bot("approve-head", headOf(number), "APPROVED")])).toBe("APPROVED");
+	expect(verdictOf([bot("approve-older", older, "APPROVED")])).toBeNull();
+	expect(verdictOf([bot("approve-head", headOf(number), "APPROVED"), bot("comment-head", headOf(number), "COMMENTED")])).toBe("COMMENTED");
+	expect(verdictOf([{ id: "member", head: headOf(number), by: "reviewer-alpha", state: "APPROVED", body: "" }])).toBeNull();
+});

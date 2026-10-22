@@ -46,7 +46,8 @@ import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
 
 import { recoverGitHubRequests } from "./lib/github-requests";
-import { createMonitorActions } from "./monitors/monitor-actions";
+import { createMonitorActions, type MonitorCaller } from "./monitors/monitor-actions";
+import { createSessionMonitors, wakeAtInput } from "./lib/session-monitors";
 import { slackWatchDescription, slackWatchOfLink, slackWatchSource } from "./monitors/slack-watch";
 import { monitorsChip, type MonitorFacts } from "./monitors/monitor-facts";
 import { createMonitorRunner } from "./monitors/monitor-runner";
@@ -332,10 +333,12 @@ export const createWorkersStation = (
 		clock: io.clock,
 		fetch: io.fetch,
 	});
+	const sessionMonitors = createSessionMonitors({ store: monitorStore, now, newId: profile.execution.newId });
 	const monitorActions = createMonitorActions({
 		store: monitorStore,
 		roster,
 		runner: monitorRunner,
+		sessionMonitors,
 		checkerFor: (tend) => (owner, operation, input) => (tend as Tend<WorkerRegion, WorkerCard>).actions.check({ as: owner, operation, input }),
 		now: stamp,
 		createId: profile.execution.newId,
@@ -582,7 +585,11 @@ export const createWorkersStation = (
 		const workers = standing?.workers ?? [];
 		return ids.filter((key) => workerKeyed(workers, key) !== undefined);
 	};
-	const lead = workersLead(id, { root: workersRoot, facts: { subject: "Worker", facts: WORKER_FACTS, held: heldWorkers, read: workerFacts }, now: stamp, newId: profile.execution.newId });
+	const lead = workersLead(id, { root: workersRoot, facts: { subject: "Worker", facts: WORKER_FACTS, held: heldWorkers, read: workerFacts }, now: stamp, newId: profile.execution.newId }, sessionMonitors);
+	const monitorCallerOf = (ctx: ActionProps): MonitorCaller => {
+		const leading = lead.leadOf(ctx.caller, ctx.sessions);
+		return leading === null ? callerOf(ctx.caller) : { kind: "lead", sessionId: leading };
+	};
 	const leadRepository = profile.repositories.default;
 	const leadClone = (tend: Handle) => async () => {
 		if (leadRepository === undefined) throw new Error("The Lead Worker has no repository to clone: set Workers' default repository.");
@@ -614,13 +621,17 @@ export const createWorkersStation = (
 			ticket: worker?.ticket ?? null, launchTicket: worker?.launchTicket ?? null, pr: worker?.done?.pr ?? null,
 		});
 	};
-	const monitorSlotOf = async (monitorId: string): Promise<string> => (await monitorStore.list()).find((record) => record.id === monitorId)?.slot ?? monitorId;
+	const monitorSubjectsOf = async (monitorId: string): Promise<readonly string[]> => {
+		const record = (await monitorStore.list()).find((candidate) => candidate.id === monitorId);
+		if (record === undefined) return [monitorId];
+		return record.slot === undefined ? [] : [record.slot];
+	};
 	type Input = Record<string, unknown>;
 	const field = (name: string) => (input: Input): readonly string[] => [String(input[name] ?? "")];
 	const PRESS_KEYS: Record<(typeof PRESSES)[number], (input: Input) => readonly string[] | Promise<readonly string[]>> = {
 		answer: field("sessionId"), closeDone: field("sessionId"), archive: (input) => (input.workers as Array<{ id: string }>).map((worker) => worker.id), delete: field("workerId"),
 		"to-prs": field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
-		setMonitor: async (input) => [await monitorSlotOf(String(input.monitorId))], removeMonitor: async (input) => [await monitorSlotOf(String(input.monitorId))],
+		setMonitor: (input) => monitorSubjectsOf(String(input.monitorId)), removeMonitor: (input) => monitorSubjectsOf(String(input.monitorId)),
 	};
 	const isBoardQuestion = (ctx: ActionProps, input: Input): boolean => {
 		const requestId = String(input.requestId ?? "");
@@ -717,6 +728,7 @@ export const createWorkersStation = (
 				await quietly(shelf.sweep());
 				await quietly(lead.tick(tend, ctx.sessions));
 				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
+				await quietly(lead.passMonitors(tend, ctx.sessions));
 				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx) : []), ...handoffs]));
 				await publishWith(tend, ctx, projection, index);
 				await lead.passWatches(tend, ctx.sessions);
@@ -951,11 +963,19 @@ export const createWorkersStation = (
 
 			addMonitor: {
 				description:
-					'Add an observation check for an external wait instead of polling. Tend compiles and runs it once before saving, then repeats it about every 30 seconds while you rest. Keep it fast, idempotent and read-only; each Worker may hold at most 5 monitors. Choose when it fires — on a status change, when the check turns to alert, on every alert, or never — whether it fires only once, and then: mail you, or act — run an action you may call, as you (never one that asks for confirmation). A refused action pauses the monitor and mails you. A monitor pauses after three consecutive errors; remove it when the wait is over. It is deleted when you are archived.',
+					'Add a monitor instead of polling. A check (kind "check", the default): Tend compiles and runs it once before saving, then repeats it about every 30 seconds while you rest; keep it fast, idempotent and read-only, and choose when it fires — on a status change, when the check turns to alert, on every alert, or never — whether it fires only once, and then: mail you, or act — run an action you may call, as you (never one that asks for confirmation). A refused action pauses it and mails you; it pauses after three consecutive errors. A timer (kind "timer"): at and/or everyMinutes, the same as wakeAt. You may hold at most 5 monitors; remove one when the wait is over. A Worker\'s are deleted when it is archived.',
 				access: "station",
 				input: addMonitorInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof addMonitorInput>, ctx: ActionProps) =>
-					monitorActions.add(tend, input, callerOf(ctx.caller), ctx.signal),
+					monitorActions.addAny(tend, input, monitorCallerOf(ctx), ctx.signal),
+			},
+			wakeAt: {
+				description:
+					"Wake yourself at a time, on a schedule, or both, without polling or a helper script: a mail \"[monitor <name>] it is <time>: <description>\" reaches you at `at` (a time with its offset) and then every `everyMinutes`, reviving you if you rest. A beat missed while Tend was down fires once, not once per beat. It counts toward your 5 monitors; remove it with removeMonitor.",
+				access: "station",
+				input: wakeAtInput,
+				run: (_tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof wakeAtInput>, ctx: ActionProps) =>
+					monitorActions.wakeAt(input, monitorCallerOf(ctx)),
 			},
 			watchSlack: {
 				description:
@@ -972,7 +992,7 @@ export const createWorkersStation = (
 						when: "every-alert",
 						once: false,
 						then: { kind: "mail" },
-					}, callerOf(ctx.caller), ctx.signal);
+					}, monitorCallerOf(ctx), ctx.signal);
 				},
 			},
 			listMonitors: {
@@ -980,21 +1000,21 @@ export const createWorkersStation = (
 				access: "station",
 				input: listMonitorsInput,
 				run: (_tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof listMonitorsInput>, ctx: ActionProps) =>
-					monitorActions.list(input, callerOf(ctx.caller)),
+					monitorActions.list(input, monitorCallerOf(ctx)),
 			},
 			setMonitor: {
 				description: "Disable one of your monitors, or enable it again — which also clears an auto-pause.",
 				access: "station",
 				input: setMonitorInput,
 				run: (_tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof setMonitorInput>, ctx: ActionProps) =>
-					monitorActions.set(input, callerOf(ctx.caller)),
+					monitorActions.set(input, monitorCallerOf(ctx)),
 			},
 			removeMonitor: {
 				description: "Delete one of your monitors. The user may delete any Worker's.",
 				access: "station",
 				input: monitorIdInput,
 				run: (_tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof monitorIdInput>, ctx: ActionProps) =>
-					monitorActions.remove(input, callerOf(ctx.caller)),
+					monitorActions.remove(input, monitorCallerOf(ctx)),
 			},
 
 			watch: {

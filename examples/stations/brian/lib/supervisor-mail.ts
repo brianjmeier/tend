@@ -6,7 +6,7 @@ import { messageOf } from "./errors";
 import { goalTitle } from "./text";
 import { diagnosticText, finalMessageOf, interruptedByRestart, resultFromTranscript, type WorkerResult } from "./worker-diagnostics";
 import { isRetired } from "./worker-lifecycle";
-import type { MonitorRecord } from "./worker-monitors";
+import type { CheckMonitor, PrMonitor, TimerMonitor } from "./worker-monitors";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
 import { mailboxAfter } from "./worker-mailbox";
 import { answeredGone, type SessionAwait } from "./session-gone";
@@ -15,7 +15,7 @@ import type { Seen, WorkerStation, WorkerSession, WorkerTend } from "./worker-te
 
 export type MailFailure = { slot: string; message: string };
 
-export type WaitingMonitor = Pick<MonitorRecord, "sessionId" | "enabled" | "when" | "paused">;
+export type WaitingMonitor = Pick<CheckMonitor, "sessionId" | "enabled" | "when" | "paused"> | Pick<TimerMonitor | PrMonitor, "sessionId" | "kind">;
 
 type Stop = "rested" | "interrupted" | "archived" | "left" | "never-started";
 
@@ -77,7 +77,7 @@ export const laneTitleOf = (entry: RosterEntry & { sessionId: string }, sessions
 };
 
 const isArmed = (monitor: WaitingMonitor): boolean =>
-	monitor.enabled && monitor.paused === undefined && monitor.when !== "never";
+	!("when" in monitor) || (monitor.enabled && monitor.paused === undefined && monitor.when !== "never");
 
 const owesItsSupervisor = (child: RosterEntry): boolean => {
 	if (child.launchFailure !== undefined) return child.launchFailureMailedAt === undefined;

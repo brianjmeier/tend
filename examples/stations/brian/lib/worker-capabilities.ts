@@ -8,7 +8,7 @@ const WORKERS_ACTIONS = [
 	"inspect", "logs", "wait", "cancel", "retry", "archive", "clearSettled", "ask",
 	"stationSource", "replaceStation", "landReplacement", "defineWorkflow", "enter",
 	"planTasks", "startTask", "cancelTask",
-	"addMonitor", "watchSlack", "listMonitors",
+	"addMonitor", "wakeAt", "watchSlack", "listMonitors",
 	"setMonitor", "removeMonitor", "requestTunnel", "releaseTunnel", "database", "releaseDatabase",
 	"folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder",
 	"removeFolder", "orderFolders", "sortFolder",

@@ -1,4 +1,5 @@
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
+import type { SessionMonitors } from "./lib/session-monitors";
 import { PLATES } from "./view-presentation";
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { sessionsOf, type Memory } from "./memory";
@@ -15,7 +16,7 @@ export const LEAD_ACTIONS = [
 	"overview", "inspectPr", "explain", "refresh",
 	"fix", "review", "verdict", "followups", "refile", "send", "answer", "choose", "stop", "to-workers", "mute", "unmute",
 	"push", "post", "discard", "set-draft", "auto-merge", "rebase", "squash", "close",
-	"fixing", "reviewing",
+	"fixing", "reviewing", "watchPrs",
 ] as const;
 
 export const leadSkill = (station: string): LeadSkill => ({
@@ -35,6 +36,9 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`A fixer he wants to direct himself: \`actions.${station}.to-workers\` with \`{pr}\` moves it to Workers with its checkout, only on his word and never mid-turn (\`stop\` it first).`,
 		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,
 	],
+	monitors: [
+		`To wait until pull requests are ready at their current head — CI green there, the review bot approved that head — arm \`actions.${station}.watchPrs\` with \`{name, prs, require, then?}\`: \`prs\` is PR numbers ("3958") or \`["open"]\` for every open PR, including ones opened later; \`require\` lists \`ci-green-at-head\` and/or \`bot-approved-at-head\`. It mails you once per head, one mail a pass naming every PR newly met, and keeps watching new pushes until you remove it; \`then: {kind: "act", action, input}\` instead runs that action as you for each PR met, with \`pr\` added to its input. Use it, not \`watch\`, for CI and review-bot conditions.`,
+	],
 	rules: [
 		STATION_LEAD_ON_PROJECTS,
 		"Brian names a PR by its number, or by @callsign of one of its workers. On an ADR PR, Push and words to its worker stay his own: send him to its desk.",
@@ -43,7 +47,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 });
 
-export const prsLead = (station: string, watch: LeadWatchConfig) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), watch });
+export const prsLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), watch, monitors });
 
 const OFF_THE_PAGE = "none";
 

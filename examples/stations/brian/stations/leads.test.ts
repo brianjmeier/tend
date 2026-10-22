@@ -8,15 +8,16 @@ import type { Lead, Subject } from "../lib/lead"
 import { PR_FACTS, prsLead, prSubject } from "./prs/lead"
 import { WORKER_FACTS, workersLead, workerSubject } from "./workers/lead"
 import { backlogLead, TICKET_FACTS, ticketSubject } from "./backlog/station-lead"
+import { NO_MONITORS } from "../testing/monitors"
 
 const watchOf = (subject: string, facts: Readonly<Record<string, { means: string; values: readonly string[] }>>) => ({ root: "/no-watches", facts: { subject, facts, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" })
 
 type Configured = { station: string; lead: Lead; subject: Subject; word: string }
 
 const CONFIGURED: readonly Configured[] = [
-  { station: "Workers", lead: workersLead("workers", watchOf("Worker", WORKER_FACTS)), subject: workerSubject({ sessionId: "sess-worker", slot: "iso", callsign: "amber-otter" }), word: "archive @amber-otter" },
-  { station: "Pull Requests", lead: prsLead("prs", watchOf("pull request", PR_FACTS)), subject: prSubject({ number: 412, isAdr: false, callsigns: [] }), word: "push 412" },
-  { station: "Backlog", lead: backlogLead("backlog", watchOf("ticket", TICKET_FACTS)), subject: ticketSubject("THE-412"), word: "look at THE-412" },
+  { station: "Workers", lead: workersLead("workers", watchOf("Worker", WORKER_FACTS), NO_MONITORS), subject: workerSubject({ sessionId: "sess-worker", slot: "iso", callsign: "amber-otter" }), word: "archive @amber-otter" },
+  { station: "Pull Requests", lead: prsLead("prs", watchOf("pull request", PR_FACTS), NO_MONITORS), subject: prSubject({ number: 412, isAdr: false, callsigns: [] }), word: "push 412" },
+  { station: "Backlog", lead: backlogLead("backlog", watchOf("ticket", TICKET_FACTS), NO_MONITORS), subject: ticketSubject("THE-412"), word: "look at THE-412" },
 ]
 
 const said = (text: string) => ({ item: { role: "user" as const, parts: [{ kind: "text" as const, text }] } })
@@ -95,11 +96,11 @@ describe("the leads ref lists every lead", () => {
 })
 
 describe("the Backlog lead diagnoses and presses nothing", () => {
-  const lead = backlogLead("backlog", watchOf("ticket", TICKET_FACTS))
+  const lead = backlogLead("backlog", watchOf("ticket", TICKET_FACTS), NO_MONITORS)
 
-  test("it holds only Backlog's reads, so station mail can never press for Brian", () => {
+  test("it holds only Backlog's reads and its own monitors, so station mail can never press for Brian", () => {
     expect(lead.grants("sess-lead")[0]!.operations.filter((operation) => !operation.includes(".board"))).toEqual(
-      ["read", "explain", "search", "inspectTicket", "watch", "unwatch"].map((action) => `actions.backlog.${action}`),
+      ["read", "explain", "search", "inspectTicket", "watch", "unwatch", "wakeAt", "listMonitors", "removeMonitor"].map((action) => `actions.backlog.${action}`),
     )
     expect(lead.skill).toContain("You press nothing on Backlog")
   })

@@ -128,6 +128,34 @@ Records saved before `when` existed read as what they meant: `notify:
 `fires: "once"` as `when: "turns-alert", once: true`, and `"on-each-alert"`
 as `when: "turns-alert", once: false`.
 
+## Kinds: checks, timers and PR watches
+
+A monitor record has a `kind` (lib/worker-monitors.ts). Absent or `"check"`
+is the check above; files written before kinds decode unchanged. Every record
+names its owner by `sessionId`; a Worker's also carries its `slot`, so it
+follows the Worker across sessions and goes when the Worker is archived. A
+lead's has no slot and goes when the lead leaves its station's board. Every
+owner holds at most five monitors of any kind.
+
+- `"timer"` — `timer: { at?, everyMinutes?, dueAt }`. `wakeAt` (or
+  `addMonitor` with `kind: "timer"`) arms it. When `dueAt` passes, the owner
+  is mailed `[monitor <name>] it is <time>: <description>`; a one-time timer
+  is then gone, a repeating one is next due on its own beat, once however
+  many beats were missed (lib/monitor-kinds.ts `dueTimers`).
+- `"pr"` — `pr: { prs: number[] | "open", require, firedHeads }` and `then`.
+  The PRs lead arms it with `watchPrs`. Each PRs pass evaluates it against
+  the pull requests as the station last read them (`ci-green-at-head`: the
+  head's rollup is SUCCESS; `bot-approved-at-head`: the review bot's latest
+  review is APPROVED on the head, `reviewBotVerdictAtHead` in
+  stations/prs/facts.ts) and mails once a pass listing every PR newly met at
+  its current head; `"open"` takes PRs opened after it was armed.
+
+The shared pass (lib/session-monitors.ts) runs in the Workers, Pull Requests
+and Backlog loops, so the granularity is the 30-second station loop; the mail
+revives a resting owner. Each lead holds `wakeAt`, `listMonitors` and
+`removeMonitor` on its own station (lib/lead-monitors.ts); the Lead Worker
+also holds `addMonitor`, and the PRs lead `watchPrs`.
+
 ## Mail
 
 The body is `[monitor <name>] <status>: <summary>` plus one hint line naming

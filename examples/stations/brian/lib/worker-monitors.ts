@@ -23,20 +23,24 @@ export type MonitorLast = {
 	log?: string[];
 };
 
-export type MonitorRecord = {
+type MonitorBase = {
 	id: string;
-	slot: string;
 	sessionId: string;
 	name: string;
 	description?: string;
+	createdAt: string;
+	updatedAt: string;
+};
+
+export type CheckMonitor = MonitorBase & {
+	kind?: "check";
+	slot?: string;
 	source: string;
 	timeoutSeconds: number;
 	when: MonitorWhen;
 	once: boolean;
 	then: MonitorThen;
 	enabled: boolean;
-	createdAt: string;
-	updatedAt: string;
 	runs: number;
 	consecutiveFailures: number;
 	paused?: { at: string; reason: string };
@@ -44,25 +48,47 @@ export type MonitorRecord = {
 	act?: MonitorAct;
 };
 
+export type MonitorTimer = { at?: string; everyMinutes?: number; dueAt: string };
+
+export type TimerMonitor = MonitorBase & { kind: "timer"; slot?: string; timer: MonitorTimer };
+
+export const PR_REQUIREMENTS = ["ci-green-at-head", "bot-approved-at-head"] as const;
+
+export type PrRequirement = (typeof PR_REQUIREMENTS)[number];
+
+export type MonitorPrs = { prs: number[] | "open"; require: PrRequirement[]; firedHeads: Record<string, string> };
+
+export type PrMonitor = MonitorBase & { kind: "pr"; slot?: string; pr: MonitorPrs; then: MonitorThen };
+
+export type MonitorRecord = CheckMonitor | TimerMonitor | PrMonitor;
+
+export type MonitorOwner = { sessionId: string; slot?: string };
+
+export const isCheckMonitor = (record: MonitorRecord): record is CheckMonitor => record.kind === undefined || record.kind === "check";
+
+export const isOwnedBy = (record: MonitorRecord, owner: MonitorOwner): boolean =>
+	owner.slot === undefined ? record.slot === undefined && record.sessionId === owner.sessionId : record.slot === owner.slot;
+
 export interface MonitorStore {
 	list(): Promise<MonitorRecord[]>;
 	forSlot(slot: string): Promise<MonitorRecord[]>;
 	add(record: MonitorRecord): Promise<void>;
 	patch(id: string, change: (record: MonitorRecord) => MonitorRecord): Promise<void>;
+	patchCheck(id: string, change: (record: CheckMonitor) => CheckMonitor): Promise<void>;
 	remove(id: string): Promise<void>;
 	removeForSlot(slot: string): Promise<void>;
 	mutate<T>(change: (records: MonitorRecord[]) => { records: MonitorRecord[]; result: T }): Promise<T>;
 }
 
 export const MONITORS_FILE = "monitors.json";
-export const MONITORS_PER_WORKER = 5;
+export const MONITORS_PER_OWNER = 5;
 export const MONITOR_NAME_MAX = 40;
 export const MONITOR_TIMEOUT_MAX_SECONDS = 60;
 export const MONITOR_PAUSE_AFTER = 3;
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
-const STATE_ERROR = "The Workers monitors are not private owned state.";
-const SHAPE_ERROR = "The Workers monitors file is not valid Workers state.";
+const STATE_ERROR = "The monitors are not private owned state.";
+const SHAPE_ERROR = "The monitors file is not valid station state.";
 
 export const validMonitorName = (value: unknown): value is string =>
 	typeof value === "string" && value.length >= 1 && value.length <= MONITOR_NAME_MAX && NAME.test(value);
@@ -72,18 +98,18 @@ export const isMonitorWhen = (value: unknown): value is MonitorWhen =>
 
 export const refusalToAdd = (
 	records: readonly MonitorRecord[],
-	slot: string,
+	owner: MonitorOwner,
 	name: string,
 ): string | null => {
-	const own = records.filter((record) => record.slot === slot);
-	if (own.length >= MONITORS_PER_WORKER) {
-		return `This Worker already has ${MONITORS_PER_WORKER} monitors; remove one with actions.workers.removeMonitor before adding another.`;
+	const own = records.filter((record) => isOwnedBy(record, owner));
+	if (own.length >= MONITORS_PER_OWNER) {
+		return `You already hold ${MONITORS_PER_OWNER} monitors; remove one with removeMonitor before adding another.`;
 	}
-	if (own.some((record) => record.name === name)) return `This Worker already has a monitor named ${name}.`;
+	if (own.some((record) => record.name === name)) return `You already hold a monitor named ${name}.`;
 	return null;
 };
 
-export const previousOf = (record: Pick<MonitorRecord, "last">): MonitorPrevious | undefined =>
+export const previousOf = (record: Pick<CheckMonitor, "last">): MonitorPrevious | undefined =>
 	record.last === undefined
 		? undefined
 		: {
@@ -101,6 +127,31 @@ export const lastOf = (at: string, { report, log, durationMs }: MonitorRun): Mon
 	...opt("data", report.data),
 	...(log.length === 0 ? {} : { log }),
 });
+
+export type MonitorThenInput = { kind: string; action?: string; input?: string };
+
+const THEN_SHAPE =
+	'then is { kind: "mail" } or { kind: "act", action, input }: action is an operation you may call (actions.<station>.<action>); input is its input as JSON object text.';
+
+const parsedOf = (json: string): unknown => {
+	try {
+		return JSON.parse(json);
+	} catch {
+		throw new Error(`then.input is not JSON. ${THEN_SHAPE}`);
+	}
+};
+
+const actionInputOf = (json: string): Record<string, unknown> => {
+	const parsed = parsedOf(json);
+	if (!isRecord(parsed)) throw new Error(`then.input is not a JSON object. ${THEN_SHAPE}`);
+	return parsed;
+};
+
+export const monitorThenOf = (then: MonitorThenInput): MonitorThen => {
+	if (then.kind === "mail" && then.action === undefined && then.input === undefined) return { kind: "mail" };
+	if (then.kind === "act" && typeof then.action === "string" && typeof then.input === "string") return { kind: "act", action: then.action, input: actionInputOf(then.input) };
+	throw new Error(THEN_SHAPE);
+};
 
 const shape = (): never => {
 	throw new Error(SHAPE_ERROR);
@@ -132,7 +183,7 @@ const exactLast = (value: unknown): MonitorLast => {
 	return last;
 };
 
-type MonitorPolicy = Pick<MonitorRecord, "when" | "once" | "then">;
+type MonitorPolicy = Pick<CheckMonitor, "when" | "once" | "then">;
 
 const WHEN_OF_NOTIFY: Readonly<Record<string, MonitorWhen>> = { change: "change", alert: "every-alert", never: "never" };
 
@@ -178,19 +229,78 @@ const exactAct = (value: unknown): MonitorAct => {
 	return { state: "acted", at: stamp(acted.at), outcome: acted.outcome, summary: typeof acted.summary === "string" ? acted.summary : shape() };
 };
 
+const BASE_KEYS = ["id", "sessionId", "name", "createdAt", "updatedAt"] as const;
+
+const baseOf = (record: Record<string, unknown>): MonitorBase => {
+	if (!validMonitorName(record.name)) return shape();
+	return {
+		id: text(record.id),
+		sessionId: text(record.sessionId),
+		name: record.name,
+		...(record.description === undefined ? {} : { description: text(record.description) }),
+		createdAt: stamp(record.createdAt),
+		updatedAt: stamp(record.updatedAt),
+	};
+};
+
+const slotOf = (record: Record<string, unknown>): { slot?: string } => (record.slot === undefined ? {} : { slot: text(record.slot) });
+
+const minutes = (value: unknown): number => (count(value) < 1 ? shape() : count(value));
+
+const exactTimer = (value: unknown): MonitorTimer => {
+	const timer = exactly(value, ["dueAt"], ["at", "everyMinutes"]);
+	if (timer.at === undefined && timer.everyMinutes === undefined) return shape();
+	return {
+		...(timer.at === undefined ? {} : { at: stamp(timer.at) }),
+		...(timer.everyMinutes === undefined ? {} : { everyMinutes: minutes(timer.everyMinutes) }),
+		dueAt: stamp(timer.dueAt),
+	};
+};
+
+const isPrNumber = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+
+const isRequirement = (value: unknown): value is PrRequirement => PR_REQUIREMENTS.some((requirement) => requirement === value);
+
+const exactPrs = (value: unknown): MonitorPrs => {
+	const watched = exactly(value, ["prs", "require", "firedHeads"]);
+	const prs = watched.prs === "open" ? "open" : Array.isArray(watched.prs) && watched.prs.every(isPrNumber) ? watched.prs : shape();
+	const require = Array.isArray(watched.require) && watched.require.length > 0 && watched.require.every(isRequirement) ? watched.require : shape();
+	if (!isRecord(watched.firedHeads)) return shape();
+	const firedHeads = Object.fromEntries(Object.entries(watched.firedHeads).map(([pr, head]) => [pr, text(head)]));
+	return { prs, require, firedHeads };
+};
+
+const exactTimerMonitor = (value: unknown): TimerMonitor => {
+	const record = exactly(value, ["kind", ...BASE_KEYS, "timer"], ["slot", "description"]);
+	return { ...baseOf(record), kind: "timer", ...slotOf(record), timer: exactTimer(record.timer) };
+};
+
+const exactPrMonitor = (value: unknown): PrMonitor => {
+	const record = exactly(value, ["kind", ...BASE_KEYS, "pr", "then"], ["slot", "description"]);
+	return { ...baseOf(record), kind: "pr", ...slotOf(record), pr: exactPrs(record.pr), then: exactThen(record.then) };
+};
+
 const exactMonitor = (value: unknown): MonitorRecord => {
+	if (isRecord(value) && value.kind === "timer") return exactTimerMonitor(value);
+	if (isRecord(value) && value.kind === "pr") return exactPrMonitor(value);
+	return exactCheckMonitor(value);
+};
+
+const exactCheckMonitor = (value: unknown): CheckMonitor => {
 	const kind = policyKind(value);
 	const record = exactly(
 		value,
-		["id", "slot", "sessionId", "name", "source", "timeoutSeconds", ...POLICY_KEYS[kind], "enabled", "createdAt", "updatedAt", "runs", "consecutiveFailures"],
-		["description", "paused", "last", "act"],
+		["id", "sessionId", "name", "source", "timeoutSeconds", ...POLICY_KEYS[kind], "enabled", "createdAt", "updatedAt", "runs", "consecutiveFailures"],
+		["kind", "slot", "description", "paused", "last", "act"],
 	);
+	if (record.kind !== undefined && record.kind !== "check") return shape();
 	if (!validMonitorName(record.name)) return shape();
 	const timeoutSeconds = count(record.timeoutSeconds);
 	if (timeoutSeconds < 1 || timeoutSeconds > MONITOR_TIMEOUT_MAX_SECONDS) return shape();
-	const monitor: MonitorRecord = {
+	const monitor: CheckMonitor = {
+		...(record.kind === undefined ? {} : { kind: "check" as const }),
 		id: text(record.id),
-		slot: text(record.slot),
+		...slotOf(record),
 		sessionId: text(record.sessionId),
 		name: record.name,
 		source: text(record.source),
@@ -236,13 +346,18 @@ export const createMonitorStore = ({ root }: { root: string }): MonitorStore => 
 		forSlot: async (slot) => (await list.read()).filter((record) => record.slot === slot),
 		add: (record) =>
 			mutate((records) => {
-				const refusal = refusalToAdd(records, record.slot, record.name);
+				const refusal = refusalToAdd(records, record, record.name);
 				if (refusal !== null) throw new Error(refusal);
 				return { records: [...records, record], result: undefined };
 			}),
 		patch: (id, change) =>
 			mutate((records) => ({
 				records: records.map((record) => (record.id === id ? change(record) : record)),
+				result: undefined,
+			})),
+		patchCheck: (id, change) =>
+			mutate((records) => ({
+				records: records.map((record) => (record.id === id && isCheckMonitor(record) ? change(record) : record)),
 				result: undefined,
 			})),
 		remove: (id) =>

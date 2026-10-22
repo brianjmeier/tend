@@ -57,6 +57,7 @@ import { createNoteTaker, forgetAnsweredNotes, normalTicketKey, noteIdOf, TICKET
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 import { readSession } from "./lib/lead"
+import { createSessionMonitors } from "./lib/session-monitors"
 import { backlogLead, TICKET_FACTS, ticketFactsOf, UNLISTED_TICKET } from "./station-lead"
 
 const BACKLOG_EFFECTS: Readonly<Record<string, ActionEffect>> = {
@@ -145,7 +146,7 @@ const restingOf = (sessions: StationProps["sessions"]): ReadonlySet<string> => n
 export const createBacklogStation = (profile: WorkflowProfile, settings: Settings, seams: BacklogSeams) => {
   const stationId = profile.state.stationId("backlog")
   const workersId = profile.state.stationId("workers")
-  const { delegation } = createProfileWorkers(profile, { namespace: "backlog", environment: seams.environment, now: seams.now, ...seams.workers })
+  const { delegation, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "backlog", environment: seams.environment, now: seams.now, ...seams.workers })
   const { now, environment } = seams
   const stamp = () => new Date(now()).toISOString()
   const asks = seams.asks ?? asksRecord({ path: asksPath(environment), now: stamp })
@@ -180,7 +181,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const rows = new Set((await storeOf()).rows().map((row) => row.id))
     return ids.filter((id) => rows.has(id))
   }
-  const lead = backlogLead(stationId, { root: dirname(settings.statePath), facts: { subject: "ticket", facts: TICKET_FACTS, held: heldTickets, read: ticketFacts }, now: stamp, newId: profile.execution.newId })
+  const lead = backlogLead(stationId, { root: dirname(settings.statePath), facts: { subject: "ticket", facts: TICKET_FACTS, held: heldTickets, read: ticketFacts }, now: stamp, newId: profile.execution.newId }, createSessionMonitors({ store: monitorStore, now, newId: profile.execution.newId }))
   const leadClone = async (): Promise<string> => {
     const checkout = await checkouts.ready(settings.workspaceRepo)
     if (checkout === null) throw new Error(`The Backlog lead has no checkout of ${settings.workspaceRepo} to work in.`)
@@ -592,6 +593,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await quietly(talkBackOfLeads(tend as BacklogTend, ctx.sessions))
           await quietly(lead.tick(tend, ctx.sessions))
           await quietly(lead.passWatches(tend, ctx.sessions))
+          await quietly(lead.passMonitors(tend, ctx.sessions))
           await quietly(lead.passTalkBack(tend as BacklogTend, ctx.sessions))
           const pass: RequestPass = { tend, ctx }
           const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
@@ -744,6 +746,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       },
       watch: { ...lead.watches.actions.watch, run: (tend, input: InferActionInput<typeof lead.watches.actions.watch.input>, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, () => lead.watches.actions.watch.run(tend, input, ctx)) },
       unwatch: lead.watches.actions.unwatch,
+      wakeAt: lead.monitors.wakeAt,
+      listMonitors: lead.monitors.listMonitors,
+      removeMonitor: lead.monitors.removeMonitor,
       lead: {
         description: "Open the Backlog lead: one conversation beside the page that sees every ticket and its spec and build workers, and diagnoses what the station could not move by itself.",
         input: {}, access: "user", delegable: true,
