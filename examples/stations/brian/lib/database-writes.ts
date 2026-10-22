@@ -1,9 +1,9 @@
 
-import { realpath } from "node:fs/promises";
-import { resolve } from "node:path";
+import { realpath, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
 import type { DatabaseAdapter } from "./database-adapters";
-import { planDatabaseConfig, restoreDatabaseConfig, writeDatabaseConfig, type CloneBaseline } from "./database-config";
+import { planDatabaseConfig, readOrMissing, restoreDatabaseConfig, writeDatabaseConfig, type CloneBaseline } from "./database-config";
 import { isRecord } from "./decode";
 import { storedConnectOf, type Configured, type DatabaseConnect, type LeaseMode } from "./pantry-protocol";
 import { keepAll, shelveNothing, listShapeOf } from "./private-list";
@@ -119,6 +119,20 @@ export const configureClone = (store: DatabaseWritesStore, holder: string, cwd: 
 	await writeDatabaseConfig(plan);
 	return plan.configured;
 });
+
+export const snapshotClone = async (store: DatabaseWritesStore, cwd: string, adapter: DatabaseAdapter): Promise<{ restore(): Promise<void> }> => {
+	const clone = await canonicalClone(cwd);
+	const path = join(clone, adapter.file);
+	const { record, text } = await store.serial(async () => ({ record: await store.of(clone), text: await readOrMissing(path) }));
+	return {
+		restore: () => store.serial(async () => {
+			if (text === undefined) await rm(path, { force: true });
+			else await writeFile(path, text, { mode: 0o600 });
+			if (record === undefined) await store.drop(clone);
+			else await store.put(record);
+		}),
+	};
+};
 
 export const addCloneHolder = (store: DatabaseWritesStore, clone: string, holder: CloneHolder, now: () => number): Promise<CloneRecord> => store.serial(async () => {
 	const record = await store.of(clone);

@@ -16,14 +16,8 @@ if command -v ${executable} >/dev/null 2>&1; then
 fi`;
 };
 
-const commandInShell = (launch: {
-	readonly executable: string;
-	readonly args: readonly string[];
-	readonly env?: Readonly<Record<string, string>>;
-}, command: string) => ({
-	executable: "/bin/sh",
-	args: ["-c", `set -u
-${enterWhereTheShellStands(command)}
+export const inAgentShell = (argv: readonly string[], command: string | null): readonly string[] => ["/bin/sh", "-c", `set -u
+${command === null ? "enter=" : enterWhereTheShellStands(command)}
 enter_and_exec() {
   if [ -n "$enter" ]; then exec $enter "$@"; fi
   case "\${SHELL-}" in
@@ -71,9 +65,16 @@ export TEND_PI_PARENT_PATH="$runtime_path"
 export PATH="$TEND_BIN:$runtime_path"
 exec "$@"
 ' tend-shell "$@"
-`, "tend-shell", launch.executable, ...launch.args],
-	...(launch.env === undefined ? {} : { env: { ...launch.env } }),
-});
+`, "tend-shell", ...argv];
+
+const commandInShell = (launch: {
+	readonly executable: string;
+	readonly args: readonly string[];
+	readonly env?: Readonly<Record<string, string>>;
+}, command: string) => {
+	const [executable, ...args] = inAgentShell([launch.executable, ...launch.args], command);
+	return { executable: executable!, args, ...(launch.env === undefined ? {} : { env: { ...launch.env } }) };
+};
 
 type ShellLaunch = Parameters<typeof commandInShell>[0];
 

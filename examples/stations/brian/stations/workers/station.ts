@@ -395,6 +395,7 @@ export const createWorkersStation = (
 	};
 	const databases = createDatabases({
 		adapters: DATABASE_ADAPTERS,
+		agentShell: profile.execution.agentShell,
 		commandsOf: (tend) => seams.commands?.(tend) ?? profile.execution.commands(tend),
 		waitMs: DATABASE_WAIT_MS,
 		report: line => console.error(`[${id}] ${line}`),

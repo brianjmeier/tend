@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { AgentProgram } from "tend";
 import { codex, opencode, piTransport } from "tend/agents";
 
-import { inShell } from "./shell-agent";
+import { inAgentShell, inShell } from "./shell-agent";
 import { createWorkflowProfile } from "./workflow-profile";
 
 const programsIn = (shell: string): readonly AgentProgram[] => {
@@ -214,4 +214,18 @@ test.each([
 	});
 	expect(result.stderr).toBe("");
 	expect(result.stdout.trim()).toBe("pi --mode");
+}));
+
+test("a command wrapped without a dev shell finds a tool only the login shell's profile puts on PATH", () => scratch("tend-shell-login-", async (directory) => {
+	const tools = join(directory, "tools");
+	const login = join(directory, "zsh");
+	await mkdir(tools);
+	await writeFile(join(tools, "faketool"), '#!/bin/sh\nprintf "faketool %s\\n" "$*"\n');
+	await chmod(join(tools, "faketool"), 0o700);
+	await writeFile(login, `#!/bin/sh\nPATH="${tools}:$PATH"; export PATH\nexec /bin/sh "$@"\n`);
+	await chmod(login, 0o700);
+	const [executable, ...args] = inAgentShell(["faketool", "run", "db:seed"], null);
+	const result = spawnSync(executable!, args, { cwd: directory, encoding: "utf8", env: { HOME: directory, PATH: "/usr/bin:/bin", SHELL: login } });
+	expect(result.stderr).toBe("");
+	expect(result.stdout.trim()).toBe("faketool run db:seed");
 }));

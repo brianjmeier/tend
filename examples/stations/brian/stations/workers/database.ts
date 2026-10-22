@@ -4,7 +4,7 @@ import { progressOf, type StationRequest, type Tend } from "tend";
 
 import { adapterFor, type DatabaseAdapter } from "./lib/database-adapters";
 import { cloneStateOf, databaseConfigDrift, restoreDatabaseConfig } from "./lib/database-config";
-import { addCloneHolder, canonicalClone, configureClone, databaseRestoreChips, withoutCloneHolder, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
+import { addCloneHolder, canonicalClone, configureClone, databaseRestoreChips, snapshotClone, withoutCloneHolder, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
 import { runChecked, type ManagedCommandRunner } from "./lib/managed-command";
 import type { WorkerTend } from "./lib/worker-delegation";
@@ -28,6 +28,7 @@ import {
 	type Need,
 } from "./lib/pantry-protocol";
 import { settleOnce } from "./lib/request-pass";
+import { inAgentShell } from "./lib/shell-agent";
 
 export type DatabaseHolder = { sessionId: string; station: string; cwd: string; repository?: string };
 
@@ -115,6 +116,7 @@ export const createDatabases = (deps: {
 	ownCheckout(tend: WorkerTend, sessionId: string): Promise<{ note: string }>;
 	writes: DatabaseWritesStore;
 	adapters: readonly DatabaseAdapter[];
+	agentShell: string | null;
 	report: (line: string) => void;
 	sleep: (ms: number) => Promise<void>;
 	now: () => number;
@@ -159,7 +161,7 @@ export const createDatabases = (deps: {
 	const seeded = async (tend: WorkerTend, adapter: DatabaseAdapter, cwd: string): Promise<void> => {
 		if (adapter.seed === undefined) return;
 		try {
-			await runChecked(deps.commandsOf(tend), adapter.seed.command, { cwd });
+			await runChecked(deps.commandsOf(tend), inAgentShell(adapter.seed.command, deps.agentShell), { cwd });
 		} catch (error) {
 			throw new Error(`The seed (${adapter.seed.command.join(" ")}) failed: ${messageOf(error)}`);
 		}
@@ -181,8 +183,16 @@ export const createDatabases = (deps: {
 			const others = await standingOthers(record, clone, holder.sessionId);
 			if (others.length === 0) {
 				const adapter = adapterOf(holder);
+				const before = await snapshotClone(deps.writes, holder.cwd, adapter);
 				const configured = await configureClone(deps.writes, holder.sessionId, holder.cwd, adapter, ask.lease, ask.connect, ask.mode, now, deps.newId);
-				if (await isFreshAsk(requests, ask.mode, holder.sessionId)) await seeded(tend, adapter, holder.cwd);
+				if (await isFreshAsk(requests, ask.mode, holder.sessionId)) {
+					try {
+						await seeded(tend, adapter, holder.cwd);
+					} catch (error) {
+						await before.restore();
+						throw error;
+					}
+				}
 				answer = { result: configured };
 			} else if (record !== undefined && record.mode === "shared" && record.connect !== null && isSameConnect(record.connect, ask.connect)) {
 				await addCloneHolder(deps.writes, clone, { sessionId: holder.sessionId, lease: ask.lease }, now);

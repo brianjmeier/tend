@@ -61,6 +61,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	let runResult = { exitCode: 0, stdout: "", stderr: "" };
 	const databases = createDatabases({
 		adapters: DATABASE_ADAPTERS,
+		agentShell: null,
 		commandsOf: () => ({
 			run: async (argv, options) => {
 				const configure = kit.standing.find((request) => request.kind === "configure");
@@ -414,7 +415,9 @@ describe("configuring a clone", () => {
 		const outcome = await s.configured("l-1", CONNECT, "isolated");
 		expect(outcome).toMatchObject({ state: "settled", result: { file: ".env" } });
 		expect(s.ran).toHaveLength(1);
-		expect(s.ran[0]).toMatchObject({ argv: ["bun", "run", "db:seed"], cwd: s.clone, pending: true });
+		expect(s.ran[0]).toMatchObject({ cwd: s.clone, pending: true });
+		expect(s.ran[0]!.argv[0]).toBe("/bin/sh");
+		expect(s.ran[0]!.argv.slice(-3)).toEqual(["bun", "run", "db:seed"]);
 		expect(s.ran[0]!.env).toContain(`SUPABASE_DB_URL=${CONNECT.dbUrl}`);
 	});
 
@@ -425,6 +428,29 @@ describe("configuring a clone", () => {
 		await s.tend.requests.open({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", needs: "auth", slot: "main", fresh: true, holder: { station: "workers", sessionId: "worker-a" } } });
 		s.failRuns("relation \"users\" does not exist");
 		expect(await s.configured("l-2", CONNECT, "isolated")).toMatchObject({ state: "refused", refusal: expect.stringContaining("The seed (bun run db:seed) failed") });
+	});
+
+	test("a fresh configure whose seed fails leaves .env and the clone's record on the database the Worker held", async () => {
+		const s = await setup();
+		expect(await s.configured("l-1")).toMatchObject({ state: "settled" });
+		const envBefore = await s.env();
+		const recordBefore = await s.held();
+		await s.tend.requests.open({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", needs: "auth", slot: "main", fresh: true, holder: { station: "workers", sessionId: "worker-a" } } });
+		s.failRuns("Executable not found in $PATH: \"bun\"");
+		const fresh = { ...CONNECT, apiUrl: "http://127.0.0.1:55621", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55622/postgres" };
+		expect(await s.configured("l-2", fresh, "isolated")).toMatchObject({ state: "refused", refusal: expect.stringContaining("The seed (bun run db:seed) failed") });
+		expect(await s.env()).toBe(envBefore);
+		expect(await s.env()).toContain("127.0.0.1:55022");
+		expect(await s.held()).toEqual(recordBefore);
+	});
+
+	test("a fresh configure into a clone with no .env whose seed fails leaves no .env and no record", async () => {
+		const s = await setup();
+		await s.tend.requests.open({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", needs: "auth", slot: "main", fresh: true, holder: { station: "workers", sessionId: "worker-a" } } });
+		s.failRuns("boom");
+		expect(await s.configured("l-1", CONNECT, "isolated")).toMatchObject({ state: "refused" });
+		expect(await isGone(join(s.clone, ".env"))).toBe(true);
+		expect(await s.held()).toBeUndefined();
 	});
 
 	test("a configure for a clone another standing Worker holds is refused, so Pantry gives the lease back", async () => {

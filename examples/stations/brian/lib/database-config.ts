@@ -11,7 +11,7 @@ const MARKER = "# tend pantry lease";
 
 const keyOf = (line: string): string | undefined => /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)?.[1];
 
-const readOrMissing = async (path: string): Promise<string | undefined> => {
+export const readOrMissing = async (path: string): Promise<string | undefined> => {
 	try {
 		return await readFile(path, "utf8");
 	} catch (error) {

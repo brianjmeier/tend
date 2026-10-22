@@ -79,7 +79,7 @@ const world = async () => {
 	let standing = [{ sessionId: "worker-a", station: "workers", cwd: clone, repository: "monorepo" }];
 	const stand = (sessionId: string) => { standing = [...standing, { sessionId, station: "workers", cwd: clone, repository: "monorepo" }]; };
 	const databases = createDatabases({
-		adapters: DATABASE_ADAPTERS,
+		adapters: DATABASE_ADAPTERS, agentShell: null,
 		commandsOf: () => ({ run: async () => ({ exitCode: 0, stdout: "", stderr: "" }) }),
 		waitMs: DATABASE_WAIT_MS,
 		report: () => {},

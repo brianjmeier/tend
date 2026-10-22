@@ -21,6 +21,7 @@ export type WorkflowProfile = Readonly<{
 		commands: StationIo["commands"];
 		workspaceStorage: StationIo["workspaceStorage"];
 		newId: StationIo["newId"];
+		agentShell: string | null;
 		authoring: WorkflowMachineAuthoring;
 		machine(withAgent?: boolean): ProfileMachine;
 	};
@@ -44,11 +45,12 @@ export type WorkflowProfile = Readonly<{
 
 export const createWorkflowExecution = (
 	authoring: WorkflowMachineAuthoring,
-	{ commands, workspaceStorage, newId }: Pick<WorkflowProfile["execution"], "commands" | "workspaceStorage" | "newId">,
+	{ commands, workspaceStorage, newId, agentShell }: Pick<WorkflowProfile["execution"], "commands" | "workspaceStorage" | "newId" | "agentShell">,
 ): WorkflowProfile["execution"] => ({
 	commands,
 	workspaceStorage,
 	newId,
+	agentShell,
 	authoring,
 	machine: (withAgent = true) => authoring.machine(withAgent),
 });
@@ -85,6 +87,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 			commands: io.commands,
 			workspaceStorage: io.workspaceStorage,
 			newId: io.newId,
+			agentShell: shell ?? null,
 		}),
 		identity: { login: settings.login },
 		providers: { gcloudAuth: settings.gcloudAuth, tunnels: settings.tunnels, pantry: settings.pantry === true },
