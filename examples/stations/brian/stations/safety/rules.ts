@@ -143,16 +143,24 @@ const listOf = (bash: Readonly<Record<string, unknown>>, tier: TierName): readon
 const branchesOf = (bash: Readonly<Record<string, unknown>>): readonly string[] | null =>
 	Array.isArray(bash.pushAllowBranches) ? (bash.pushAllowBranches as string[]) : null;
 
+const NARROWING: readonly TierName[] = ["deny", "denyAbsolute", "check"];
+
 export type ProjectRules = { file: RulesFile; pushAllowBranches: readonly string[] | null };
 
-export const withProject = (shared: RulesFile, project: RulesFile): ProjectRules => {
+const isPatterns = (value: unknown): boolean => Array.isArray(value) && value.every((pattern) => typeof pattern === "string" && pattern.trim() !== "");
+
+const wellFormed = (project: RulesFile): boolean => {
+	if (project.bash !== undefined && !isRecord(project.bash)) return false;
+	const own = bashOf(project);
+	return [...TIERS, "pushAllowBranches"].every((key) => own[key] === undefined || isPatterns(own[key]));
+};
+
+export const withProject = (shared: RulesFile, project: RulesFile): ProjectRules | null => {
+	if (!wellFormed(project)) return null;
 	const base = bashOf(shared);
 	const own = bashOf(project);
-	if (project.mode === "replace") {
-		return { file: { ...shared, bash: Object.fromEntries(TIERS.map((tier) => [tier, listOf(own, tier)])) }, pushAllowBranches: branchesOf(own) };
-	}
 	return {
-		file: { ...shared, bash: { ...base, ...Object.fromEntries(TIERS.map((tier) => [tier, [...listOf(base, tier), ...listOf(own, tier)]])) } },
+		file: { ...shared, bash: { ...base, ...Object.fromEntries(NARROWING.map((tier) => [tier, [...listOf(base, tier), ...listOf(own, tier)]])) } },
 		pushAllowBranches: branchesOf(own) ?? branchesOf(base),
 	};
 };
@@ -163,7 +171,8 @@ const VALUE_FLAGS: readonly string[] = ["-o", "--push-option", "--receive-pack",
 const UNVERIFIABLE = "Push shape not statically verifiable: use an explicit `git push <remote> <branch>` or `HEAD:<branch>` form.";
 
 const destinationsOf = (segment: string): readonly string[] | "unparseable" | null => {
-	if (!GIT_LEAD.test(segment)) return /^git\b.*\bpush\b/.test(segment) ? "unparseable" : null;
+	if (!/\bpush\b/.test(segment)) return null;
+	if (!GIT_LEAD.test(segment) || /["'`$\\]/.test(segment)) return "unparseable";
 	const tokens = segment.replace(GIT_LEAD_STRIP, "").split(/\s+/).filter(Boolean);
 	if (tokens.some((token) => VALUE_FLAGS.includes(token))) return "unparseable";
 	const [, ...refspecs] = tokens.filter((token) => !token.startsWith("-"));

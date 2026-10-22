@@ -11,9 +11,10 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    question goes to the person's board, not a terminal dialog. Permission
    prompts are untouched.
 2. **Rules** — `~/.pi/agent/permissions.json`, the file Pi's checker reads.
-   Its `bash` lists judge shell commands, merged with the project's
-   `{cwd}/.pi/permissions.json` as Pi's checker merges it (lists add,
-   `mode: "replace"` replaces, `pushAllowBranches` limits pushes). A `tend` key that
+   Its `bash` lists judge shell commands. The project's
+   `{cwd}/.pi/permissions.json` can only narrow them: its `deny`,
+   `denyAbsolute`, `check` and `pushAllowBranches` count, its `allow` and
+   `mode: "replace"` are ignored. A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
    `other`, each with `allow`, `deny`, `check` and `denyAbsolute`.
    - In a pattern, `*` matches anything, `~/` is home and `{cwd}` is the call's

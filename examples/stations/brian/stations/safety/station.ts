@@ -81,7 +81,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (call.kind !== "shell" || call.cwd === null) return { file: shared, pushAllowBranches: null };
 		const text = await seams.files.read(join(call.cwd, ".pi", "permissions.json"));
 		const parsed = text === null ? null : parseOrNull(text);
-		return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? withProject(shared, parsed as RulesFile) : { file: shared, pushAllowBranches: null };
+		const merged = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? withProject(shared, parsed as RulesFile) : null;
+		return merged ?? { file: shared, pushAllowBranches: null };
 	};
 	const loadPolicy = async (): Promise<void> => {
 		const text = await seams.files.read(settings.policyPath);

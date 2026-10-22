@@ -28,6 +28,17 @@ describe("the shared rules file", () => {
 	});
 });
 
+describe("a command that names a rules file", () => {
+	const guarded = rules({ shell: { allow: ["cp*", "cat *", "python*", "tee *"], deny: [], check: ["*permissions.json*"], denyAbsolute: [] } });
+
+	test("goes to the reviewer even where a broader allow matches it", () => {
+		for (const command of ["cp /tmp/x ~/.pi/agent/permissions.json", "cat .pi/permissions.json", "python -c 'open(\"permissions.json\",\"w\")'", "tee /work/tend/.pi/permissions.json"]) {
+			expect(classify(guarded, call("shell", command), HOME)).toEqual({ tier: "check", reason: "Matched *permissions.json*" });
+		}
+		expect(classify(guarded, call("shell", "cp /tmp/x /tmp/y"), HOME).tier).toBe("allow");
+	});
+});
+
 describe("a shell command", () => {
 	const shell = rules({ shell: { allow: ["git *", "cd *", "ls*"], deny: ["git push --force*", "rm -rf *"], check: ["git push*"], denyAbsolute: [] } });
 

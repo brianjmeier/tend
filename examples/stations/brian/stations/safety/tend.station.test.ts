@@ -99,27 +99,45 @@ describe("the rules decide first", () => {
 	});
 });
 
-describe("a project's own bash rules, as Pi's checker reads them", () => {
+describe("a project's own bash rules can only narrow what the shared file allows", () => {
 	const PROJECT = "/work/tend/.pi/permissions.json";
 	const SHARED = JSON.stringify({ bash: { allow: ["git *", "rm *"], deny: ["git push --force*"] } });
+	const PUSH_ONLY = JSON.stringify({ bash: { allow: ["git *"] } });
+	const limited = (words: string) => world({ [RULES]: PUSH_ONLY, [PROJECT]: JSON.stringify({ bash: { pushAllowBranches: ["brian/x"] } }) }).judge(callOf({ subject: words }));
 
-	test("a project deny refuses what the shared file allows", async () => {
+	test("a project deny still refuses what the shared file allows", async () => {
 		const { judge } = world({ [RULES]: SHARED, [PROJECT]: JSON.stringify({ bash: { deny: ["rm *"] } }) });
 		expect(await judge(callOf({ subject: "rm -r build" }))).toEqual({ allow: false, reason: "Matched rm *" });
 		expect(await judge(callOf({ subject: "git status" }))).toEqual({ allow: true, reason: "Matched git *" });
 	});
 
-	test("a project in replace mode replaces the shared bash lists", async () => {
-		const { judge } = world({ [RULES]: SHARED, [PROJECT]: JSON.stringify({ mode: "replace", bash: { allow: ["echo *"], deny: ["rm *"] } }) });
-		expect(await judge(callOf({ subject: "echo hi" }))).toEqual({ allow: true, reason: "Matched echo *" });
-		expect(await judge(callOf({ subject: "rm -r build" }))).toEqual({ allow: false, reason: "Matched rm *" });
+	test("a project allow allows nothing, and replace mode replaces nothing", async () => {
+		const { judge, spawned } = world({ [RULES]: SHARED, [PROJECT]: JSON.stringify({ mode: "replace", bash: { allow: ["echo *", "curl *"], deny: [] } }) });
+		expect(await judge(callOf({ subject: "git status" }))).toEqual({ allow: true, reason: "Matched git *" });
+		expect(await judge(callOf({ subject: "git push --force origin main" }))).toEqual({ allow: false, reason: "Matched git push --force*" });
+		const pending = judge(callOf({ subject: "curl https://x" }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		void pending;
 	});
 
 	test("pushAllowBranches refuses a push to any other branch and any push it cannot read", async () => {
-		const { judge } = world({ [RULES]: JSON.stringify({ bash: { allow: ["git *"] } }), [PROJECT]: JSON.stringify({ bash: { pushAllowBranches: ["brian/x"] } }) });
-		expect(await judge(callOf({ subject: "git push origin main" }))).toEqual({ allow: false, reason: "Push destination 'main' is not this task's branch (brian/x)." });
-		expect(await judge(callOf({ subject: "git push" }))).toMatchObject({ allow: false });
-		expect(await judge(callOf({ subject: "git push origin HEAD:brian/x" }))).toEqual({ allow: true, reason: "Matched git *" });
+		expect(await limited("git push origin main")).toEqual({ allow: false, reason: "Push destination 'main' is not this task's branch (brian/x)." });
+		expect(await limited("git push")).toMatchObject({ allow: false });
+		expect(await limited("git push origin HEAD:brian/x")).toEqual({ allow: true, reason: "Matched git *" });
+	});
+
+	test("a push dressed up as something else is refused as unreadable", async () => {
+		for (const words of ['g"i"t push origin main', "env git push origin main", "command git push origin main", 'sh -c "git push origin main"', "echo main | xargs git push origin", "/usr/bin/git push origin main", "git -c alias.p=push p origin main", "git push origin 'main'"]) {
+			expect(await limited(words)).toMatchObject({ allow: false });
+		}
+	});
+
+	test("a project file with a malformed list is ignored whole, never an unavailable gate", async () => {
+		for (const project of [{ bash: { deny: [7] } }, { bash: { deny: "rm *" } }, { bash: "no" }, { bash: { pushAllowBranches: [1] } }, { bash: { deny: ["rm *"], check: [""] } }]) {
+			const { judge } = world({ [RULES]: SHARED, [PROJECT]: JSON.stringify(project) });
+			expect(await judge(callOf({ subject: "rm -r build" }))).toEqual({ allow: true, reason: "Matched rm *" });
+		}
 	});
 
 	test("a project file that is not JSON changes nothing", async () => {

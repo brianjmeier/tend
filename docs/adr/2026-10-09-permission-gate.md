@@ -95,9 +95,14 @@ ignores holds the other kinds. In order:
    because a rule's reason is only ever `Matched <pattern>`. Native permission
    prompts are untouched.
 2. The rules decide. For a shell call the project's `{cwd}/.pi/permissions.json`
-   is merged in as Pi's checker merges it: its lists add to the shared ones,
-   `mode: "replace"` swaps them, and `pushAllowBranches` refuses a push to any
-   other branch or one whose shape cannot be read.
+   is merged in, but project rules can only narrow: its `deny`, `denyAbsolute`
+   and `check` lists add to the shared ones, and `pushAllowBranches` refuses a
+   push to any other branch, or to one whose shape cannot be read (any segment
+   with the word `push` that is not a plain, unquoted
+   `git [options] push <remote> <refspec>`). Its `allow` lists and
+   `mode: "replace"` are ignored without a word, because the agent being judged
+   can write that file. The shared file's `denyAbsolute` keeps the agent from
+   editing either rules file.
 3. A lead's call on a number Brian typed anywhere in its conversation is
    allowed.
 4. A pattern never vouches for a call that carries a policy; only a lead's call
@@ -114,7 +119,8 @@ mark, never on the inherited `TEND_PERMISSION_GATE` word, so a Pi that did not
 load the gate (a subagent child) keeps its own checker. Pi's other tools are
 `other` calls; the rules file allows the ones that ran unjudged before.
 
-Safety differs from Pi's own checker in two ways. It splits a command more
+Safety differs from Pi's own checker beyond the narrowing-only project
+rules above. It splits a command more
 strictly (`&`, `|` and new lines also divide links, and a substitution or file
 redirection is never vouched for by a pattern), and a command no rule matches
 goes to the reviewer for that call alone. It does not read a run profile
