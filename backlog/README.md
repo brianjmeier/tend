@@ -100,6 +100,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [UPK-01 — The prs loop retries a read a moving pull request interrupted](upkeep/issues/01-pr-loop-retries-when-a-pull-request-changes.md) | bug | done |
+| [UPK-02 — Upkeep's keeper and builders receive their station actions](upkeep/issues/02-grant-upkeep-actions-to-its-workers.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

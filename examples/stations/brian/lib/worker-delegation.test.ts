@@ -661,7 +661,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 		ownerStationId: "my-workers", workersStationId: "my-workers",
-		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
+		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" },
 	})
 	const grants = await delegation.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Build it" }, {
 		asked: [
@@ -692,7 +692,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 		ownerStationId: "my-workers", workersStationId: "my-workers",
-		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
+		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" },
 	})
 	const backlogGrants = await backlog.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Spec" })
 	expect(backlogGrants.flatMap((grant) => grant.operations)).toContain("actions.my-backlog.report")

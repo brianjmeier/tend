@@ -149,6 +149,7 @@ export const createProfileWorkers = (
 				backlog: profile.state.stationId("backlog"),
 				prs: profile.state.stationId("prs"),
 				retrospective: profile.state.stationId("retrospective"),
+				upkeep: profile.state.stationId("upkeep"),
 			},
 			roster,
 			cleanup,

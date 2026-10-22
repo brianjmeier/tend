@@ -39,12 +39,40 @@ test("every Worker can create follow-up work through Backlog collaboration witho
 
 test("a lane of any station, and a Worker, may leave a note on a ticket through Backlog, its own Backlog's", () => {
 	for (const owner of ["workers", "prs", "backlog"]) expect(actionsOf(owner)).toContain("actions.backlog.ticketNote");
-	const named = workerCapabilityProfile(entry("workers"), "workers", "workers", { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" })[0]!.operations;
+	const named = workerCapabilityProfile(entry("workers"), "workers", "workers", { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" })[0]!.operations;
 	expect(named).toContain("actions.my-backlog.ticketNote");
 });
 
 const background = (owner: string): RosterEntry & { sessionId: string } => ({
 	...entry(owner), role: "background", origin: { kind: "session", sessionId: "s-parent" }, supervisor: "s-parent",
+});
+
+test.each(["workers", "upkeep"])("an Upkeep-origin Worker owned by %s gets keeper and builder actions, never person-only actions", (owner) => {
+	const grants = workerCapabilityProfile(entry("upkeep"), owner, "workers");
+	const actions = grants.find((grant) => grant.resources.includes("@action"))!.operations;
+	expect(actions.filter((action) => action.startsWith("actions.upkeep.")).sort()).toEqual([
+		"actions.upkeep.ask", "actions.upkeep.askReporter", "actions.upkeep.hold", "actions.upkeep.landed",
+		"actions.upkeep.merge", "actions.upkeep.notTend", "actions.upkeep.writeSpec",
+	]);
+	for (const action of ["dismiss", "installed", "fix"]) expect(actions).not.toContain(`actions.upkeep.${action}`);
+});
+
+test("Upkeep task actions use its configured station id", () => {
+	const actions = workerCapabilityProfile(entry("my-upkeep"), "workers", "workers", {
+		backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep",
+	})[0]!.operations;
+	expect(actions.filter((action) => action.startsWith("actions.my-upkeep.")).sort()).toEqual([
+		"actions.my-upkeep.ask", "actions.my-upkeep.askReporter", "actions.my-upkeep.hold", "actions.my-upkeep.landed",
+		"actions.my-upkeep.merge", "actions.my-upkeep.notTend", "actions.my-upkeep.writeSpec",
+	]);
+	expect(actions.some((action) => action.startsWith("actions.upkeep."))).toBe(false);
+});
+
+test("Upkeep task actions stay with Upkeep-origin Workers", () => {
+	for (const worker of [entry("workers"), entry("prs"), background("upkeep")]) {
+		const actions = workerCapabilityProfile(worker, "workers", "workers")[0]!.operations;
+		expect(actions.some((action) => action.startsWith("actions.upkeep."))).toBe(false);
+	}
 });
 
 test("a PRs worker delegates sub-Workers into PRs' own roster and still hands a peer task to Workers", () => {
