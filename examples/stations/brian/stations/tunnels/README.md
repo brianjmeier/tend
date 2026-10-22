@@ -66,4 +66,4 @@ it — here, the Tend daemon. Start the daemon from a shell that exports them
 (`~/.zshrc` does), or `open` refuses naming the missing variable.
 
 - `TEND_TUNNEL_SCRIPT` — the script's path (default `~/.local/bin/tunnel`).
-- `TEND_TUNNELS_REMOTE_HOST` — the ssh alias the loop polls (default `dev-example`).
+- `TEND_TUNNELS_REMOTE_HOST` — the ssh alias the loop polls (default: `EXAMPLE_REMOTE_HOST` in `example-settings.ts`, `dev-example` here).

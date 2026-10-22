@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { defineStation, local, type InferActionInput, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
-import { createTunnelsController, DEFAULT_REMOTE_HOST, type TunnelsDraw } from "./controller";
+import { createTunnelsController, type TunnelsDraw } from "./controller";
+import { EXAMPLE_REMOTE_HOST } from "./example-settings";
 import { sshUserOf } from "./ssh-config";
 import { type ManagedCommandRunner } from "./lib/managed-command";
 import { DEFAULT_MAILBOX, PORT_MAX, PORT_MIN } from "./lib/tunnel-requests";
@@ -24,7 +25,7 @@ const TUNNELS_TITLES: Readonly<Record<string, string>> = {
 	list: "List the tunnels",
 };
 
-const remoteHost = process.env.TEND_TUNNELS_REMOTE_HOST ?? DEFAULT_REMOTE_HOST;
+const remoteHost = process.env.TEND_TUNNELS_REMOTE_HOST ?? EXAMPLE_REMOTE_HOST;
 const sshConfig = (): string => {
 	try { return readFileSync(join(homedir(), ".ssh", "config"), "utf8"); } catch { return ""; }
 };

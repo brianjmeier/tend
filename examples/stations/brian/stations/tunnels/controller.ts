@@ -25,7 +25,6 @@ export type TunnelsControllerOptions = TunnelScriptOptions & {
 
 const MAILBOX_RETRY_MS = 10 * 60_000;
 const OUTCOME_HISTORY = 20;
-export const DEFAULT_REMOTE_HOST = "dev-example";
 
 const POLLING = { kind: "polling" } as const;
 
