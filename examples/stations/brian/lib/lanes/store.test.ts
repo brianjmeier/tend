@@ -4,7 +4,7 @@ import type { Accounting } from "./bridge"
 import type { Lane, LaneIo } from "./lane"
 import { emptyMemory, hasGivenUp, type Memory, type Outcome, type Session } from "./memory"
 import { rule } from "../rules-engine/rules"
-import { CannotRetry, makeLaneStore, SettlementNotApplied, type Effect, type Verified } from "./store"
+import { CannotRetry, makeLaneStore, Resting, SettlementNotApplied, type Effect, type Verified } from "./store"
 
 type Name = "fix" | "cleanup"
 type Report = { kind: "done" | "ready" | "drafted" | "unclear" | "question" | "stationAsks" | "failed"; assignmentId?: string; phase?: "initial" | "continuation" | "either"; scope?: string }
@@ -48,6 +48,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   let facts: Facts[] = [{ id: "one", scope: "head-a", ids: ["A"] }]
   let roster: Session[] = []
   let duringRead: (() => void | Promise<void>) | null = null
+  let rosterHold: ReturnType<typeof deferred> | null = null
+  let duringPeek: (() => Promise<void>) | null = null
   let verifyRefusal: Error | null = null
   let settlements = 0
   const messages: { kind: "brief" | "words"; session: string; body: string }[] = []
@@ -84,7 +86,13 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
         saved = text
       },
     },
-    roster: async () => roster,
+    roster: async () => {
+      const read = roster
+      const hold = rosterHold
+      rosterHold = null
+      if (hold !== null) await hold.promise
+      return read
+    },
     workers: {
       findOrCreate: async (remembered) => ({ session: remembered ?? session("worker"), isNew: remembered === null }),
       send: async (worker, body) => { if (beforeSend !== null) await beforeSend(body); messages.push({ kind: "brief", session: worker.id, body }) },
@@ -97,7 +105,12 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     },
     reports: {
       take: async (worker) => reports.splice(reports.findIndex((entry) => entry.session === worker.id), 1)[0]?.report ?? null,
-      peek: async (worker) => reports.find((entry) => entry.session === worker.id) ?? null,
+      peek: async (worker) => {
+        const meanwhile = duringPeek
+        duringPeek = null
+        if (meanwhile !== null) await meanwhile()
+        return reports.find((entry) => entry.session === worker.id) ?? null
+      },
       ack: async (id) => { const index = reports.findIndex((entry) => entry.id === id); if (index >= 0) reports.splice(index, 1) },
     },
     ledger: { append: async () => {} }, warn: (line) => { warnings.push(line) },
@@ -175,6 +188,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   return {
     create, io, source, lane,
     setFacts: (next: Facts[]) => { facts = next },
+    holdRoster: () => { const gate = deferred(); rosterHold = gate; return { release: gate.resolve } },
+    onPeek: (meanwhile: () => Promise<void>) => { duringPeek = meanwhile },
     setRoster: (next: Session[]) => { roster = next },
     onRead: (meanwhile: () => void | Promise<void>) => { duringRead = meanwhile },
     verifyRefuses: (error: Error | null) => { verifyRefusal = error },
@@ -554,6 +569,113 @@ describe("one subject's failure stays with that subject", () => {
     await hangAt()
     await hangAt()
     expect(setup.handedOn()).toHaveLength(2)
+  })
+
+  test("a hang the lead could not be told of is told on the next let-go, once", async () => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    const forever = new Promise<void>(() => {})
+    let now = 1_000_000
+    const hangAt = async () => {
+      const reached = deferred()
+      setup.onRead(async () => { reached.resolve(); await forever })
+      setup.now(now)
+      void store.tick()
+      await reached.promise
+      now += 11 * 60_000
+      setup.now(now)
+    }
+    setup.refuseHandOff(new Error("the lead is not reachable"))
+    await hangAt()
+    await hangAt()
+    expect(setup.handedOn()).toEqual([])
+    setup.refuseHandOff(null)
+    await hangAt()
+    await hangAt()
+    expect(setup.handedOn()).toHaveLength(1)
+  })
+
+  test("a pass that ends on a store only seeded still ends the hang it followed, so the next hang is told", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.seed([{ id: "one", scope: "head-a", ids: ["A"] }])
+    const forever = new Promise<void>(() => {})
+    let now = 1_000_000
+    const hangAt = async () => {
+      const reached = deferred()
+      setup.onRead(async () => { reached.resolve(); await forever })
+      setup.now(now)
+      void store.tick()
+      await reached.promise
+      now += 11 * 60_000
+      setup.now(now)
+    }
+    await hangAt()
+    await hangAt()
+    setup.onRead(() => { throw new Resting(now + 1) })
+    await store.tick()
+    expect(store.isSeeded()).toBe(true)
+    now += 11 * 60_000
+    await hangAt()
+    await hangAt()
+    expect(setup.handedOn()).toHaveLength(2)
+  })
+
+  test("a roster read by a let-go pass that lands after its replacement's refresh is ignored: the new worker stays on the board", async () => {
+    const setup = fixture(defaultAccounting, true)
+    const store = setup.create()
+    await store.refresh()
+    const stale = setup.holdRoster()
+    const abandoned = store.tick()
+    await store.actions.setSwitch("working", "on")
+    setup.now(100 + 11 * 60_000)
+    await store.tick()
+    stale.release()
+    await abandoned
+    expect(store.memoryOf("one").sessions.fix).toMatchObject({ id: "worker", running: true })
+    expect(store.memoryOf("one").sessions.fix?.offBoard).toBeUndefined()
+  })
+
+  test("a roster read by a let-go pass that lands after its replacement's roster sync is ignored: no quit is recorded against the live worker", async () => {
+    const setup = fixture(defaultAccounting, true)
+    const store = setup.create()
+    await store.refresh()
+    const stale = setup.holdRoster()
+    const abandoned = store.tick()
+    await store.actions.setSwitch("working", "on")
+    const now = 100 + 11 * 60_000
+    setup.now(now)
+    setup.onRead(() => { throw new Resting(now + 60 * 60_000) })
+    await store.tick()
+    await store.tick()
+    expect(store.memoryOf("one").sessions.fix).toMatchObject({ id: "worker", running: true, seenLive: true })
+    stale.release()
+    await abandoned
+    await store.tick()
+    expect(store.memoryOf("one").sessions.fix).toMatchObject({ id: "worker", running: true })
+    expect(store.memoryOf("one").failures.fix).toBeUndefined()
+  })
+
+  test("a roster read by a let-go pass that lands mid-pass leaves a worker still to stop on the list", async () => {
+    const setup = fixture(defaultAccounting, true)
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A"] }, { id: "two", scope: "head-b", ids: ["B"] }])
+    const store = setup.create()
+    await store.refresh()
+    const stale = setup.holdRoster()
+    const abandoned = store.tick()
+    await store.actions.setSwitch("working", "on")
+    setup.now(100 + 11 * 60_000)
+    await store.tick()
+    setup.refuseStops("the pane did not answer")
+    await store.actions.stop("one")
+    await store.tick()
+    expect(store.memoryOf("one").unstopped.map((session) => session.id)).toEqual(["worker"])
+    setup.onPeek(async () => {
+      stale.release()
+      await abandoned
+    })
+    await store.tick()
+    expect(store.memoryOf("one").unstopped.map((session) => session.id)).toEqual(["worker"])
   })
 })
 

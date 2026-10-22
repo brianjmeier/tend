@@ -85,7 +85,7 @@ export type StoreState<S, D, L extends string, W extends string, K extends Key, 
   memories: Map<K, Memory<D, L, C>>
   engine: Ledger
   switches: Switches<W>
-  refreshedAt: number; factsReadAt: number; step: Step; restingUntil: number; fingerprint: string
+  refreshedAt: number; factsReadAt: number; rosterObservedAt: number; step: Step; restingUntil: number; fingerprint: string
 }
 
 const currentAssignment = (engine: Ledger, id: string): Assignment | undefined => {
@@ -106,7 +106,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const handoff = spec.handoff ?? fresh<S, L>()
   const keeps = spec.keepsConversations === true
   const offSwitches = Object.fromEntries(spec.switches.map((name) => [name, "off"])) as Switches<W>
-  let state: StoreState<S, D, L, W, K, C> = { subjects: [], memories: new Map(), engine: emptyLedger(), switches: offSwitches, refreshedAt: 0, factsReadAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
+  let state: StoreState<S, D, L, W, K, C> = { subjects: [], memories: new Map(), engine: emptyLedger(), switches: offSwitches, refreshedAt: 0, factsReadAt: 0, rosterObservedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
 
   const ownedLanes: L[] = lanes.filter(doesOwnSessions).map((lane) => lane.name)
   const isOwned = (lane: L) => ownedLanes.includes(lane)
@@ -383,20 +383,24 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   let onRoster = new Set<string>()
   const readRoster = async () => {
-    const roster = await io.roster()
+    const observedAt = io.now()
+    return { roster: await io.roster(), observedAt }
+  }
+  const isStaleRoster = (current: StoreState<S, D, L, W, K, C>, observedAt: number) => observedAt < current.rosterObservedAt
+  const tookRoster = (roster: Session[], quits: { key: K; lane: L; stopped: Stopped }[]) => {
     onRoster = new Set(roster.map((session) => session.id))
-    return roster
+    for (const { key, lane, stopped } of quits) noteStopped(key, lane, stopped)
   }
   const syncRoster = async () => {
-    const roster = await readRoster()
-    const observedAt = io.now()
+    const { roster, observedAt } = await readRoster()
     const quits = await commit((current) => {
+      if (isStaleRoster(current, observedAt)) return { next: current, result: null, durable: false }
       const synced = rosterMemories(current, roster, observedAt)
       const changed = [...synced.memories].some(([key, memory]) => memory !== current.memories.get(key))
       const next = changed ? { ...current, memories: synced.memories, subjects: current.subjects.map((subject) => withMemory(subject, synced.memories.get(source.keyOf(subject)) ?? subject.memory)) } : current
-      return { next, result: synced.quits }
+      return { next: { ...next, rosterObservedAt: observedAt }, result: synced.quits, durable: changed }
     })
-    for (const { key, lane, stopped } of quits) noteStopped(key, lane, stopped)
+    if (quits !== null) tookRoster(roster, quits)
   }
 
   const stampsOf = (subjects: readonly S[]): Map<K, Stamp> => new Map(subjects.map((subject) => [source.keyOf(subject), source.stampOf(subject)]))
@@ -413,11 +417,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const factsReadAt = io.now()
     const facts = await source.read()
     isSeededOnly = false
-    const roster = await readRoster()
-    const observedAt = io.now()
+    const { roster, observedAt } = await readRoster()
     const quits = await commit((current) => {
-      if (current.factsReadAt > factsReadAt) return { next: current, result: [], durable: false }
-      const synced = rosterMemories(current, roster, observedAt)
+      if (current.factsReadAt > factsReadAt) return { next: current, result: null, durable: false }
+      const isStale = isStaleRoster(current, observedAt)
+      const synced = isStale ? { memories: current.memories, quits: [] } : rosterMemories(current, roster, observedAt)
       const built = source.build(facts, synced.memories)
       const memories = forgottenAtNewStamps(synced.memories, built, current.subjects)
       const hasForgotten = [...memories].some(([key, memory]) => memory !== synced.memories.get(key))
@@ -428,9 +432,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const fingerprint = source.fingerprint(subjects)
       const step = fingerprint === current.fingerprint ? Math.min(current.step + 1, 2) as Step : 0
       const changed = hasForgotten || [...memories].some(([key, memory]) => memory !== current.memories.get(key))
-      return { next: { ...current, subjects, memories, refreshedAt: io.now(), factsReadAt, step, fingerprint }, result: synced.quits, durable: changed }
+      return { next: { ...current, subjects, memories, refreshedAt: io.now(), factsReadAt, rosterObservedAt: isStale ? current.rosterObservedAt : observedAt, step, fingerprint }, result: isStale ? null : synced.quits, durable: changed }
     })
-    for (const { key, lane, stopped } of quits) noteStopped(key, lane, stopped)
+    if (quits !== null) tookRoster(roster, quits)
   }
 
   const seed = async (facts: F[]) => {
@@ -1053,8 +1057,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       if (!isCurrent()) return
       await step()
     }
-    if (isSeededOnly) return
-    for (const step of acting) {
+    for (const step of isSeededOnly ? [] : acting) {
       if (!isCurrent()) return
       await step()
     }
@@ -1078,8 +1081,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const why = `a pass begun ${Math.round((io.now() - hung.since) / 60_000)} minutes ago never finished, so the station let it go and began another`
     io.warn(`${spec.ledger.station}: ${why}`)
     if (hasToldOfHang) return
-    hasToldOfHang = true
-    await handOn(null, { kind: "pass", lane: null, at: "", since: hung.since, attempts: 1, retryable: false, why, wait: 0, routed: false })
+    hasToldOfHang = await handOn(null, { kind: "pass", lane: null, at: "", since: hung.since, attempts: 1, retryable: false, why, wait: 0, routed: false })
   }
   const tick = async () => {
     if (ticking !== null && io.now() - ticking.since > HUNG_PASS_MS) await letGo(ticking)
