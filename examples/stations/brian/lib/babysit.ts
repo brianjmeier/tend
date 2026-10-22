@@ -248,11 +248,11 @@ export const createPrBabysitting = (to: string) => {
 type Station = { sessions: readonly { id: string }[] };
 export type Stations = { me: string; prs: string };
 
-export const registerBabysitter = (roster: WorkerRoster, item: Handoff) =>
+export const registerBabysitter = (roster: WorkerRoster, item: Handoff, stationId: string) =>
 	roster.mutate((entries) => {
 		const existing = entries.find((entry) => entry.sessionId === item.sessionId);
 		if (existing !== undefined) return { entries, result: undefined };
-		const arriving = frontlineIn({ slot: item.slot, sessionId: item.sessionId, origin: { kind: "station", stationId: "prs", goal: `Babysit PR #${item.pr}` }, goal: `Babysit PR #${item.pr}`, cwd: item.checkout });
+		const arriving = frontlineIn({ slot: item.slot, sessionId: item.sessionId, origin: { kind: "station", stationId, goal: `Babysit PR #${item.pr}` }, goal: `Babysit PR #${item.pr}`, cwd: item.checkout });
 		return { entries: [...entries, item.clones.reduce(takingOver, arriving)], result: undefined };
 	});
 

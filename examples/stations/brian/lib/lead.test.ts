@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentCaller } from "tend/testing";
 
-import { BOARD_HELPERS, createLead, handOn, leadPolicyOf, namesSubject, readSession, speakable, wordsOf } from "./lead";
+import { BOARD_HELPERS } from "./board-helpers";
+import { createLead, handOn, leadPolicyOf, namesSubject, readSession, speakable, wordsOf } from "./lead";
 
 const said = (role: "user" | "agent", text: string) => ({ item: { role, parts: [{ kind: "text" as const, text }] } });
 const mail = (text: string) => said("user", `[tend mail]\nfrom station prs · message 3\n\n${text}`);

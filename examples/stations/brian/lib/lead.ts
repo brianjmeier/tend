@@ -2,6 +2,7 @@ import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRo
 
 import { findOrCreateSession } from "./find-or-create-session";
 import { amongLeads } from "./among-leads";
+import { BOARD_HELPERS } from "./board-helpers";
 import { isAmongLeads, LEADS_KIND, leadRefOf, STATION_TROUBLE_TAG } from "./lead-ref";
 import { createLeadTalkBack } from "./lead-talk-back";
 import { createLeadWatches, factLinesOf, WATCH_ACTIONS, type LeadWatchConfig } from "./lead-watch";
@@ -40,11 +41,6 @@ type Reader = { transcript(input: { id: string }): Promise<{ items: readonly Con
 const MAIL = "[tend mail]";
 
 const BOARD_TOOLS = ["board.patch", "board.read", "board.comments.list", "board.comments.reply", "board.comments.resolve"] as const;
-
-export const BOARD_HELPERS = [
-	"boardPlace", "boardTable", "boardFlowchart", "boardFlowchartSource", "boardFlowchartRevise",
-	"boardMermaid", "boardMermaidSource", "boardMermaidRevise",
-] as const;
 
 const textOf = (row: ConversationTranscriptRow): string =>
 	row.item.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n");

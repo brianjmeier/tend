@@ -79,6 +79,7 @@ export type PrsWorld = {
 	readonly gate: RateLimitGate;
 	readonly githubRunnerOf: (activation: Activation) => ManagedCommandRunner;
 	readonly databaseWrites: DatabaseWritesReader;
+	readonly stationId: string;
 	readonly workersStationId: string;
 	readonly backlogStationId: string;
 	readonly squashCheckout: () => Promise<string>;
@@ -247,7 +248,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 					const worker = await delegation.delegate(tend, ctx, {
 						role: "background",
 						goal,
-						origin: { kind: "station", stationId: "prs", goal: goal.split("\n")[0] ?? goal },
+						origin: { kind: "station", stationId: world.stationId, goal: goal.split("\n")[0] ?? goal },
 						workspace: checkout === undefined || checkout === "" ? { mode: "isolated", repository: settings.workspaceRepo, branch } : { mode: "attached", cwd: checkout },
 						...(refs.length === 0 ? {} : { refs }),
 						...(model === undefined ? {} : { model }),

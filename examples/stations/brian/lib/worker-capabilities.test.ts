@@ -105,3 +105,17 @@ test("a PRs sub-Worker may delegate and wait on its own children but files no PR
 	expect(actions).not.toContain("actions.prs.report");
 	expect(actions).not.toContain("actions.prs.fix");
 });
+
+test("PRs and Workers Workers may draw with the board helpers their station publishes; a lane of another station may not", () => {
+	for (const owner of ["prs", "workers"]) {
+		for (const helper of ["boardPlace", "boardFlowchart", "boardTable", "boardMermaid"]) expect(actionsOf(owner)).toContain(`actions.${owner}.${helper}`);
+	}
+	expect(actionsOf("backlog")).not.toContain("actions.backlog.boardFlowchart");
+});
+
+test("a session-origin Worker PRs briefs files its PR report and draws its PR board", () => {
+	const ids = { backlog: "backlog", prs: "prs", retrospective: "retrospective", upkeep: "upkeep" };
+	const actions = workerCapabilityProfile(background("prs"), "prs", "workers", ids, "prs")[0]!.operations;
+	expect(actions).toContain("actions.prs.report");
+	expect(actions).toContain("actions.prs.boardFlowchart");
+});

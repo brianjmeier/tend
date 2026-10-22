@@ -362,8 +362,8 @@ describe("a Worker hands its session to PRs", () => {
 describe("PRs takes the handed-over session in (ADR 2026-10-01, one owner per clone)", () => {
 	test("the babysitter's record owns the Worker's clone where it lives; a session that brought no clone works in its checkout; a handoff from before clones were carried brings none", async () => {
 		const roster = createWorkerRoster({ root: mkdtempSync(join(tmpdir(), "tend-babysitter-")), catalog: repositoriesOf(["example-org/tend"]) });
-		await registerBabysitter(roster, { sessionId: "s-1", slot: "w1", checkout: "/clones/w1", clones: [CLONE], pr: 7, source: "workers" });
-		await registerBabysitter(roster, { sessionId: "s-2", slot: "w2", checkout: "/shared/tend", clones: [], pr: 8, source: "workers" });
+		await registerBabysitter(roster, { sessionId: "s-1", slot: "w1", checkout: "/clones/w1", clones: [CLONE], pr: 7, source: "workers" }, "prs");
+		await registerBabysitter(roster, { sessionId: "s-2", slot: "w2", checkout: "/shared/tend", clones: [], pr: 8, source: "workers" }, "prs");
 		expect((await roster.entries()).map((entry) => entry.workspace)).toEqual([
 			{ mode: "inherited", cwd: "/clones/w1", repository: "example-org/tend", branch: "main", clone: { namespace: "workers", slot: "w1" } },
 			{ mode: "shared", cwd: "/shared/tend" },
@@ -382,8 +382,8 @@ describe("PRs gives a babysitter back the record it lost", () => {
 		const standing = w.during("prs", async (babysitting, pass) => babysitting.standing(pass, [idle("s-fix")]));
 		const [item] = await standing;
 		expect(item).toMatchObject({ pr: 42, sessionId: "s-fix" });
-		await registerBabysitter(roster, item!);
-		await registerBabysitter(roster, item!);
+		await registerBabysitter(roster, item!, "prs");
+		await registerBabysitter(roster, item!, "prs");
 		expect((await roster.entries()).map((entry) => entry.sessionId)).toEqual(["s-fix"]);
 		expect(await w.during("prs", async (babysitting, pass) => babysitting.standing(pass, [idle("s-other")]))).toEqual([]);
 	});

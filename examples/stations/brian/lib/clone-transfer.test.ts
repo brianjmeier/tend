@@ -146,7 +146,7 @@ describe("a session that goes back to the station it left", () => {
 		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }], NONE);
 		expect(await prs.entries()).toEqual([]);
 
-		await registerBabysitter(prs, { sessionId: "sess-1", slot: "w1", checkout: "/clones/w1", clones: [{ ...CLONE, namespace: "prs-workers" }], pr: 7, source: "workers" });
+		await registerBabysitter(prs, { sessionId: "sess-1", slot: "w1", checkout: "/clones/w1", clones: [{ ...CLONE, namespace: "prs-workers" }], pr: 7, source: "workers" }, "prs");
 		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }], HELD);
 		const [kept] = await prs.entries();
 		expect(kept?.sessionId).toBe("sess-1");
@@ -159,7 +159,7 @@ describe("a session that goes back to the station it left", () => {
 	test("Workers to PRs and back: the same holds with the stations swapped", async () => {
 		const workers = await rosterOf([entry("w1", { sessionId: "sess-1" })]);
 		const prs = await rosterOf([]);
-		await registerBabysitter(prs, { sessionId: "sess-1", slot: "w1", checkout: "/clones/w1", clones: [CLONE], pr: 7, source: "workers" });
+		await registerBabysitter(prs, { sessionId: "sess-1", slot: "w1", checkout: "/clones/w1", clones: [CLONE], pr: 7, source: "workers" }, "prs");
 		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }], NONE);
 		expect(await workers.entries()).toEqual([]);
 

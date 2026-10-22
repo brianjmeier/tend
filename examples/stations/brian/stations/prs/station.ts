@@ -108,7 +108,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, newId: profile.execution.newId, leadMail }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, newId: profile.execution.newId, leadMail }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -217,13 +217,17 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			const speaksAsItself = hand.kind === "agent" || lead.leadOf(ctx.caller, ctx.sessions) !== null;
 			return act(standing, input, hand, speaksAsItself ? speakerOf(ctx.caller) : { by: "user" });
 		});
+	const briefs = async (sessionId: string): Promise<boolean> => {
+		const standing = await standingOf();
+		return standing.kind === "readable" && standing.store.subjectOfSession(sessionId) !== null;
+	};
 	const reporting = reportAction<Tend<PrsDraw, WorkerCard>, ActionProps>({ storeOf: () => storeOf(), drawOf, file: (session, report) => mailbox.file(session, report) });
 	const wordsOf = (hand: Hand, words: string | undefined): string | null => (words === undefined ? null : speakable(hand, words));
 	const overviewOn = (standing: Store, rows = standing.rows()) => overviewOf(rows, (pr) => standing.read().memories.get(pr));
 
 	return defineWorkerStation<PrsDraw, WorkerCard>(delegation, {
 		id: stationId,
-		sessionCapabilities: { forSession: (session, ctx) => (lead.isLead(session) ? lead.grants(session.id) : delegation.capabilitiesFor(session, ctx)) },
+		sessionCapabilities: { forSession: async (session, ctx) => (lead.isLead(session) ? lead.grants(session.id) : delegation.capabilitiesFor(session, { ...ctx, ...(await briefs(session.id) ? { briefedBy: stationId } : {}) })) },
 		title: "Pull Requests",
 		icon: "git",
 		machine: profile.execution.machine(),
@@ -244,13 +248,13 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					compact: (sessionId) => tend.sessions.configure({ id: sessionId, setting: "compact", value: null }),
 					revive: (sessionId) => tend.sessions.revive(sessionId, { then: "continue" }),
 					watch: async (item) => {
-						await registerBabysitter(roster, item);
+						await registerBabysitter(roster, item, stationId);
 						const at = now();
 						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, heldBy: null, checkout: item.checkout, startedAt: at, lastActiveAt: at });
 					},
 					legacy: legacyQueue(stationId, legacyRequestsRoot(environment)),
 				}));
-				for (const item of babysitting.standing({ tend, ctx }, ctx.sessions)) await step("registering babysitters", quietly(registerBabysitter(roster, item)));
+				for (const item of babysitting.standing({ tend, ctx }, ctx.sessions)) await step("registering babysitters", quietly(registerBabysitter(roster, item, stationId)));
 				await step("refusing unread requests", quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests")));
 				await step("the lead's tick", quietly(lead.tick(tend, ctx.sessions)));
 				await step("the lead's watches", quietly(lead.passWatches(tend, ctx.sessions)));
