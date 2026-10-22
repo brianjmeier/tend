@@ -162,8 +162,9 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   - a `settle`, `ack` or `halt` trouble whose lane has no session;
   - a `ledger` trouble with no line left in `unledgered`;
   - a `stop` trouble with no session left in `unstopped`;
-  - any other trouble once the subject's stamp has moved past `at`, and the
-    step, due this pass, did not fail again at the new stamp.
+  - a `worker` trouble once its lane has not given up at the current stamp;
+  - any other trouble once it has waited out its ladder and the subject's
+    stamp has moved past `at`.
 
   A whole-memory
   `write` keeps every trouble. A failed step waits out a ladder counted in
