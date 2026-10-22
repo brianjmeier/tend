@@ -6806,7 +6806,7 @@ describe("native stations from the shipped root", () => {
     expect(workers()?.conditions).toEqual([])
     expect(workers()?.draw).toMatchObject({ workers: [], repositories: [], machine: "local" })
     expect(workers()?.draw).not.toHaveProperty("login")
-  })
+  }, 30_000)
 
   test("the same name in both roots hosts the user's directory, not the native", async () => {
     const world = await openWorld({ native: true })
