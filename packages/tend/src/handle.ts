@@ -1474,7 +1474,7 @@ export type BoardReadBoard =
 
 export type BoardReadAnswer =
   | { boards: Record<string, BoardReadBoard>; owner: BoardOwnerRef }
-  | { board: string; revision: number; width: number; height: number; mimeType: "image/png"; data: string; pages: Record<string, "captured" | "text"> }
+  | { board: string; revision: number; width: number; height: number; mimeType: "image/png"; data: string; pages: Record<string, "captured" | "text" | "empty"> }
 
 export type {
   BoardComment,

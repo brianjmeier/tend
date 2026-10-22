@@ -1,3 +1,4 @@
+import { decodedAttribute } from "./board-anchors"
 import type { BoardShape } from "./board-geometry"
 import { wrapBoardText } from "./board-text"
 
@@ -19,9 +20,53 @@ export type PageFace =
 
 export type PageFaces = (page: BoardPage) => PageFace
 
-export const PAGE_FACE_STAMP: Readonly<Record<PageFace["kind"], string>> = {
+export type PageDrawn = PageFace["kind"] | "empty"
+
+export const pageDrawnOf = (face: PageFace): PageDrawn => {
+  if (face.kind === "text") return face.blocks.length === 0 ? "empty" : "text"
+  return face.width > 0 && face.height > 0 ? "captured" : "empty"
+}
+
+export const PAGE_FACE_STAMP: Readonly<Record<PageDrawn, string>> = {
   captured: "as the app shows it",
   text: "its text only: no Tend app shows this page whole",
+  empty: "could not be drawn as text",
+}
+
+const wordsOf = (markup: string): string => decodedAttribute(markup.replace(/<[^<>]*>/g, " ").replace(/&nbsp;/gi, " ")).replace(/\s+/g, " ").trim()
+
+const UNSEEN = new Set(["script", "style", "template", "noscript"])
+const OUTLINED = new Set(["title", "h1", "h2"])
+
+const outlineWordsOf = (html: string): { readonly named: string; readonly heads: readonly string[] } => {
+  const lower = html.toLowerCase()
+  const tags = /<!--|<(\/?)([a-z][a-z0-9]*)[^<>]*>/gi
+  const heads: string[] = []
+  let named = ""
+  let open: { readonly name: string; readonly from: number } | null = null
+  for (let tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
+    const name = (tag[2] ?? "").toLowerCase()
+    const skipTo = tag[0] === "<!--" ? lower.indexOf("-->", tags.lastIndex) : tag[1] === "" && UNSEEN.has(name) ? lower.indexOf(`</${name}`, tags.lastIndex) : tags.lastIndex
+    if (skipTo === -1) break
+    tags.lastIndex = skipTo
+    if (open === null && tag[1] === "" && OUTLINED.has(name)) open = { name, from: tags.lastIndex }
+    else if (open !== null && tag[1] === "/" && name === open.name) {
+      const words = wordsOf(html.slice(open.from, tag.index))
+      if (open.name === "title" && named === "") named = words
+      else if (open.name !== "title" && words !== "") heads.push(words)
+      open = null
+    }
+  }
+  return { named, heads }
+}
+
+export const pageOutlineOf = (page: BoardPage): readonly PageBlock[] => {
+  const { named, heads } = outlineWordsOf(page.html)
+  const title = named !== "" ? named : heads[0] ?? page.id
+  return [
+    { kind: "heading", level: 1, text: title, id: null },
+    ...heads.filter((words) => words !== title).map((text): PageBlock => ({ kind: "heading", level: 3, text, id: null })),
+  ]
 }
 
 export type PageReserve = { readonly top: number; readonly bottom: number }

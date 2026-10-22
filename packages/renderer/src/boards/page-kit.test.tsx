@@ -116,10 +116,12 @@ describe("the page stylesheet", () => {
     expect(PAGE_KIT_STYLE).not.toMatch(/#[0-9a-f]{3,6}\b/i)
   })
 
-  test("keeps content off the frame and wraps what a static page could never scroll sideways", () => {
-    expect(PAGE_KIT_STYLE).toMatch(/:where\(body\)\{padding:\d+px \d+px/)
+  test("keeps content off the frame and wraps it to the frame's width, leaving only what cannot wrap to scroll inside its own table", () => {
+    expect(PAGE_KIT_STYLE).toMatch(/:where\(body\)\{box-sizing:border-box;padding:\d+px \d+px/)
     expect(PAGE_KIT_STYLE).toContain(":where(pre){")
     expect(PAGE_KIT_STYLE).toContain("white-space:pre-wrap")
-    expect(PAGE_KIT_STYLE).not.toContain("overflow-x:auto")
+    expect(PAGE_KIT_STYLE).toContain(":where(body *){max-width:100%;min-width:0}")
+    expect(PAGE_KIT_STYLE).toContain(":where(table){display:block;overflow-x:auto}")
+    expect(PAGE_KIT_STYLE).toMatch(/:where\(th,td\)\{[^}]*overflow-wrap:anywhere/)
   })
 })

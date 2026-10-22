@@ -25,7 +25,7 @@ import {
   boxTextLines,
   textShapeLines,
 } from "./board-text"
-import { layoutPageText, PAGE_FACE_STAMP, type BoardPage, type PageFace, type PageFaces, type PageReserve } from "./board-page-face"
+import { layoutPageText, PAGE_FACE_STAMP, pageDrawnOf, pageOutlineOf, type BoardPage, type PageFace, type PageFaces, type PageReserve } from "./board-page-face"
 
 type Point = { x: number; y: number }
 type Box = { x: number; y: number; w: number; h: number }
@@ -223,7 +223,7 @@ const reservesOf = (board: BoardRecord, shown: readonly BoardShape[]): ReadonlyM
 const capturedHeight = (box: Box, face: Extract<PageFace, { kind: "captured" }>): number => (box.w * face.height) / face.width
 
 const reachesPast = (shape: BoardShape, page: BoardShape | undefined, face: PageFace | undefined): boolean => {
-  if (face?.kind !== "captured" || page === undefined || !isBoundedShape(page)) return true
+  if (face?.kind !== "captured" || pageDrawnOf(face) !== "captured" || page === undefined || !isBoundedShape(page)) return true
   const bounds = boardShapeBounds(shape)
   if (bounds === undefined) return false
   const box = boxOf(page)
@@ -231,11 +231,13 @@ const reachesPast = (shape: BoardShape, page: BoardShape | undefined, face: Page
 }
 
 const pageBody = (page: BoardPage, box: Box, face: PageFace, reserves: ReadonlyMap<string, PageReserve>): { svg: string; height: number } => {
-  if (face.kind === "captured") {
+  const drawn = pageDrawnOf(face)
+  if (face.kind === "captured" && drawn === "captured") {
     const height = capturedHeight(box, face)
     return { svg: `<image x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(height)}" preserveAspectRatio="none" href="data:image/png;base64,${face.png}"/>`, height }
   }
-  const layout = layoutPageText(box.w, face.blocks, reserves)
+  const blocks = face.kind === "text" && drawn === "text" ? face.blocks : pageOutlineOf(page)
+  const layout = layoutPageText(box.w, blocks, reserves)
   const clip = `page-${escape(page.id)}`
   const height = layout.height
   const rules = layout.rules.map((rule) => `<line x1="${round(box.x + rule.x1)}" y1="${round(box.y + rule.y1)}" x2="${round(box.x + rule.x2)}" y2="${round(box.y + rule.y2)}" stroke="${QUIET}" stroke-width="0.75"/>`)
@@ -338,7 +340,7 @@ export const boardToSvg = (board: BoardRecord, facesOf: PageFaces): BoardSvg => 
         bodies.push(
           `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(body.height)}" fill="${PAPER}" stroke="${drawnInk(shape)}" stroke-width="${BOARD_PATH_WIDTH_DEFAULT}"/>`,
           body.svg,
-          `<text x="${round(box.x)}" y="${round(box.y - TEXT_LINE / 2)}" ${FONT} fill="${QUIET}">${escape(`${shape.id} · ${PAGE_FACE_STAMP[face.kind]}`)}</text>`,
+          `<text x="${round(box.x)}" y="${round(box.y - TEXT_LINE / 2)}" ${FONT} fill="${QUIET}">${escape(`${shape.id} · ${PAGE_FACE_STAMP[pageDrawnOf(face)]}`)}</text>`,
         )
         break
       }

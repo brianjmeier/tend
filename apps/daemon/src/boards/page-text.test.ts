@@ -46,3 +46,8 @@ test("a table's caption is read before it, a table inside a cell reads as that c
     { kind: "paragraph", text: "• second", id: null },
   ] })
 })
+
+test("a page of only inline runs or loose cells still reads as paragraphs", () => {
+  expect(pageTextFace("<span>Owner</span> <span>Tiago</span>")).toEqual({ kind: "text", blocks: [{ kind: "paragraph", text: "Owner Tiago", id: null }] })
+  expect(pageTextFace("<td>Telemetry</td>")).toEqual({ kind: "text", blocks: [{ kind: "paragraph", text: "Telemetry", id: null }] })
+})

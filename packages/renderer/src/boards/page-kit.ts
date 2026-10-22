@@ -15,7 +15,8 @@ export const PAGE_KIT_TONES = ["is-good", "is-warn", "is-bad"] as const
 const mono = "ui-monospace,SFMono-Regular,Menlo,monospace"
 
 export const PAGE_KIT_STYLE = [
-  `:where(body){padding:32px 32px 40px;max-width:680px;margin-inline:auto;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:break-word}`,
+  `:where(body){box-sizing:border-box;padding:32px 32px 40px;max-width:680px;margin-inline:auto;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:break-word}`,
+  `:where(body *){max-width:100%;min-width:0}`,
   `:where(body>:first-child){margin-top:0}`,
   `:where(body>:last-child){margin-bottom:0}`,
   `:where(h1,h2,h3){line-height:1.2;text-wrap:balance}`,
@@ -48,7 +49,8 @@ export const PAGE_KIT_STYLE = [
   `:where(.tend-form input[type=text]){width:100%;box-sizing:border-box;min-height:40px;padding:6px 10px;font:inherit}`,
   `:where(.tend-form button){min-height:40px;padding:6px 18px;font:inherit}`,
   `:where(table,.tend-table){width:100%;border-collapse:collapse;margin:12px 0;font-variant-numeric:tabular-nums}`,
-  `:where(th,td){border:1px solid var(--tend-line);padding:6px 10px;text-align:left;vertical-align:top}`,
+  `:where(table){display:block;overflow-x:auto}`,
+  `:where(th,td){border:1px solid var(--tend-line);padding:6px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere}`,
   `:where(th){background:var(--tend-card)}`,
   `:where(.tend-diagram){margin:16px 0}`,
   `:where(.tend-diagram[data-tend-diagram-error]){color:var(--tend-red);font-family:${mono};font-size:13px;white-space:pre-wrap}`,

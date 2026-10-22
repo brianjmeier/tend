@@ -7,7 +7,7 @@ import { boardArrowLabel } from "./board-layout"
 import { BOARD_PALETTE, BOARD_SELECTION, BOARD_WASH_OPACITY } from "./board-palette"
 import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF } from "./board-text"
 import { boardToSvg } from "./board-svg"
-import { PAGE_FACE_STAMP, type PageFaces } from "./board-page-face"
+import { PAGE_FACE_STAMP, pageDrawnOf, type PageFaces } from "./board-page-face"
 
 const noPages: PageFaces = (page) => { throw new Error(`The board drew page ${page.id} without its face.`) }
 const svgOf = (drawn: BoardRecord) => boardToSvg(drawn, noPages)
@@ -382,6 +382,23 @@ describe("a page in the image", () => {
     const xs = [...image.svg.matchAll(/<text x="([^"]+)"[^>]*>(?:Item|Owner|Telemetry|Tiago)<\/text>/g)].map((match) => Number(match[1]))
     expect(xs.every((x) => x > 0 && x < 400)).toBe(true)
     expect(new Set(xs).size).toBe(2)
+  })
+
+  test("a page whose text face holds no blocks draws its outline — title and headings — under a stamp saying it could not be drawn as text", () => {
+    const pictured = { ...page, html: '<!-- <h1>Hidden</h1> --><script>"<h1>Hidden</h1>"</script><title>Grooming</title><h1>Sprint grooming</h1><svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg><h2>Owners</h2>' }
+    const image = boardToSvg(board([pictured]), () => ({ kind: "text", blocks: [] }))
+    for (const words of ["Grooming", "Sprint grooming", "Owners"]) expect(image.svg).toContain(`>${words}</text>`)
+    expect(image.svg).not.toContain("Hidden")
+    expect(image.svg).toContain(`>doc · ${PAGE_FACE_STAMP.empty}</text>`)
+    expect(pageDrawnOf({ kind: "text", blocks: [] })).toBe("empty")
+  })
+
+  test("a capture with no size draws the page's outline, not an empty image", () => {
+    const image = boardToSvg(board([page]), () => ({ kind: "captured", png: "", width: 0, height: 0 }))
+    expect(image.svg).toContain(">Sprint grooming</text>")
+    expect(image.svg).not.toContain("<image")
+    expect(image.svg).toContain(`>doc · ${PAGE_FACE_STAMP.empty}</text>`)
+    expect(pageDrawnOf({ kind: "captured", png: "", width: 0, height: 0 })).toBe("empty")
   })
 
   test("a long paragraph wraps inside the page's width at the board's text measure", () => {

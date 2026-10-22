@@ -120,6 +120,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-19 — The Review hold covers approvals only, and the Review press says so up front](upkeep/issues/19-review-hold-covers-approvals-only.md) | bug | done |
 | [UPK-20 — sessions.send's schema and description say who can be mailed and accept their callsigns](upkeep/issues/20-sessions-send-names-who-may-be-mailed.md) | bug | done |
 | [UPK-21 — Naming a folder or root Worker lets the Lead archive and file every Worker in it, never reply to them](upkeep/issues/21-lead-archives-a-named-folder-or-root.md) | bug | done |
+| [UPK-22 — An HTML page reflows instead of clipping when its shape is narrowed, and its image is never an empty box](upkeep/issues/22-page-reflows-and-never-draws-empty.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

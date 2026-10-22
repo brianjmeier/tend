@@ -64,7 +64,7 @@ import { pageRemovalsOf, type PageReport } from "../../../../packages/boards/src
 import { boardToImage } from "../boards/board-image"
 import { pageTextFaces } from "../boards/page-text"
 import type { PageCaptures } from "../boards/page-captures"
-import type { PageFace } from "../../../../packages/boards/src/board-page-face"
+import { pageDrawnOf, type PageFace } from "../../../../packages/boards/src/board-page-face"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { isPerson } from "../transport/caller"
 
