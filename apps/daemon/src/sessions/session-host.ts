@@ -47,7 +47,7 @@ const NO_LONGER_GATED = "This session was started under Tend's gate, which no lo
 import type { SessionFiles } from "./session-files"
 import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal"
 import { pageIds } from "../../../../packages/boards/src/board-anchors"
-import type { DeleteArchivedAnswer, SessionAnswerAskInput, SessionAskAnswer, SessionRevealInput } from "../../../../packages/tend/src/handle"
+import type { DeleteArchivedAnswer, SessionAnswerAskInput, SessionAskAnswer, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer } from "../../../../packages/tend/src/handle"
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
 export type ProgramCallAnswer = ProgramJudgment
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput } from "../../../../packages/tend/src/permissions"
@@ -349,7 +349,8 @@ export type UserSessionVerbs = {
     input:
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string }
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
-  ): Promise<{ id: string }>
+  ): Promise<SpawnAnswer>
+  landing(input: SessionLandingInput): Promise<SessionLanding>
   revive(id: string, options: SessionReviveOptions): Promise<void>
   /** A revive Tend makes on its own (the boot revive): it waits for memory
    *  behind the person's own starts. */
@@ -467,7 +468,8 @@ export type ConversationCustody = {
       link?: SpawnLink
       keepAlive: boolean
     },
-  ): Promise<{ id: string }>
+  ): Promise<SpawnAnswer>
+  landing(stationId: string, choice: { program: AgentProgram; model?: AgentModel; thinkingLevel?: string; account?: string }): SessionLanding
   spawnRestingInto(stationId: string, input: RestingConversationSpawnInput): Promise<{ id: string }>
   revive(id: string, options: ProgramAtHand & SessionReviveOptions & { by: StartedBy }): Promise<void>
   rest(id: string, by: TurnStopper): Promise<void>
@@ -2209,6 +2211,21 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     } catch { return unavailable() }
   }
 
+  const stationLanding = async (input: SessionLandingInput, withinStationId?: string): Promise<SessionLanding> => {
+    const stationId = input.stationId
+    if (withinStationId !== undefined && withinStationId !== stationId) speakably("A station reads only its own station's landing.")
+    if (!writer.current().stations.some(station => station.id === stationId)) speakably(`The station "${stationId}" is not on the board.`)
+    const choice = stationChoiceOf(stationId, { program: input.program, model: input.model, effort: input.thinkingLevel, account: input.account })
+    const program = offeredPrograms(stationId).find((candidate) => candidate.id === choice.program)
+    if (program === undefined) speakably(`The station does not offer a program "${input.program}".`)
+    return conversationsOr().landing(stationId, {
+      program,
+      ...(choice.model === undefined ? {} : { model: choice.model }),
+      ...(choice.effort === undefined ? {} : { thinkingLevel: choice.effort }),
+      ...(choice.account === undefined ? {} : { account: choice.account }),
+    })
+  }
+
   const stationModels = async (
     input: { stationId: string; program: string },
     withinStationId?: string,
@@ -2518,7 +2535,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     rawInput: RawSpawnInput,
     voice: PromptVoice,
     lease?: MutationLease,
-  ): Promise<{ id: string }> => {
+  ): Promise<SpawnAnswer> => {
     assertProcessAdmissionOpen()
     const input = validateSpawnInput(rawInput)
     const linkCaller = { kind: "user" } as const
@@ -3862,11 +3879,13 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       agentInfo: (input) => conversationAgentInfo(input, stationId),
       programs: (input) => conversationPrograms(input, stationId),
       models: (input) => stationModels(input, stationId),
+      landing: (input) => stationLanding(input, stationId),
     }),
     userVerbs: (): UserSessionVerbs => ({
       permissionChecks,
       allowOnce,
       spawnInto: (stationId, input) => spawnInto(stationId, input, PERSON),
+      landing: (input) => stationLanding(input),
       revive: (id, options) => reviveSession(id, undefined, undefined, options, "person"),
       reviveForTend: (id, options) => reviveSession(id, undefined, undefined, options, "automatic"),
       move: (id, stationId) => moveSession(id, stationId),

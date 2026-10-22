@@ -49,6 +49,11 @@ export interface WorkerTend extends ManagedCommandHost {
 		prompt(input: { id: string; message: string; delivery: "queue" | "steer"; recall: string | null }): Promise<unknown>;
 		archive(id: string): Promise<void>;
 		delete(id: string): Promise<void>;
+		landing?(input: { stationId: string; program: string; model?: AgentModel; thinkingLevel?: string }): Promise<{
+			program: string;
+			model?: AgentModel;
+			fallbackFrom?: { program: string; window: string; resetsAt: string };
+		}>;
 		identity: Renaming["identity"];
 		rename: Renaming["rename"];
 		transcript(input: { id: string }): Promise<WorkerTranscript>;

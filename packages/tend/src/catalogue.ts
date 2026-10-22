@@ -56,6 +56,7 @@ export type TendReadName =
   | "sessions.identity"
   | "sessions.agentInfo"
   | "sessions.programs"
+  | "sessions.landing"
   | "board.read"
   | "board.comments.list"
   | "stations.source"
@@ -1097,6 +1098,19 @@ export const TEND_TOOL_DEFINITIONS = [
     description:
       "Read every program the session's owning station offers, each with whether its executable is present, and the program the record currently runs. Availability is executable presence alone.",
     input: sessionIdInputSchema,
+  },
+  {
+    name: "sessions.landing",
+    kind: "read",
+    description:
+      "Read where a conversation spawned in a station on this program would start: the same program, or — while its account is spent — the fallback ladder's next rung, with the agent it came from, until when and in which window. Nothing is started.",
+    input: { type: "object", additionalProperties: false, required: ["stationId", "program"], properties: {
+      stationId: stationIdToolSchema,
+      program: nonEmptyStringToolSchema,
+      model: conversationSpawnProperties.model,
+      thinkingLevel: conversationSpawnProperties.thinkingLevel,
+      account: conversationSpawnProperties.account,
+    } },
   },
   {
     name: "sessions.messages",

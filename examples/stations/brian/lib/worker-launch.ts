@@ -1,3 +1,4 @@
+import { modelValueOf } from "tend";
 import { messageOf, quietly } from "./errors";
 import { boundedDisplayName } from "./display-name";
 import { deterministicSlot, managedDefaultBranch, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
@@ -27,7 +28,7 @@ import {
 	withAdoptedSession,
 	workerCard,
 } from "./worker-projection";
-import { slotFromDisplayName, workerIdentity, type RosterEntry, type WorkerLaunch, type WorkerLaunchRef, type WorkerRoster, type WorkerWorkspace } from "./worker-roster";
+import { slotFromDisplayName, workerIdentity, type FellBack, type RosterEntry, type WorkerLaunch, type WorkerLaunchRef, type WorkerRoster, type WorkerWorkspace } from "./worker-roster";
 import { projectOfSession, wearingProject } from "./projects";
 import type { WorkersProjection } from "./worker-projection";
 import type { WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
@@ -111,18 +112,33 @@ export const createWorkerLaunches = ({
 		return selected;
 	};
 	type SelectionInput = Pick<DelegateWorkerInput, "program" | "model" | "thinkingLevel">;
-	type ValidatedSelection = { readonly program: string | undefined; readonly model: string | undefined; readonly thinkingLevel: string | undefined };
+	type ValidatedSelection = { readonly program: string | undefined; readonly model: string | undefined; readonly thinkingLevel: string | undefined; readonly fellBack: FellBack | undefined };
 	const validatedSelections = new WeakSet<ValidatedSelection>();
+	const fellBackOf = async (tend: WorkerTend, ctx: WorkerStation, program: string | undefined, modelRoute: string | undefined, thinkingLevel: string | undefined): Promise<FellBack | undefined> => {
+		if (program === undefined || ctx.id === undefined || typeof tend.sessions.landing !== "function") return undefined;
+		const landing = await tend.sessions.landing({
+			stationId: ctx.id,
+			program,
+			...(modelRoute === undefined ? {} : { model: parseModelRoute(modelRoute) ?? { modelId: modelRoute } }),
+			...(thinkingLevel === undefined ? {} : { thinkingLevel }),
+		});
+		if (landing.fallbackFrom === undefined) return undefined;
+		return {
+			runsOn: landing.model === undefined ? landing.program : `${landing.program} · ${modelValueOf(landing.model)}`,
+			because: `${landing.fallbackFrom.program} is spent until ${landing.fallbackFrom.resetsAt}`,
+		};
+	};
 	const validateSelection = async (tend: WorkerTend, ctx: WorkerStation, input: SelectionInput): Promise<ValidatedSelection> => {
 		const program = programFor(input.program);
-		modelFor(program, input.model);
+		const modelRoute = modelFor(program, input.model);
 		await validateModel(tend, ctx, program, input.model, input.thinkingLevel);
-		const selected = { program, model: input.model, thinkingLevel: input.thinkingLevel };
+		const fellBack = await fellBackOf(tend, ctx, program, modelRoute, input.thinkingLevel);
+		const selected = { program, model: input.model, thinkingLevel: input.thinkingLevel, fellBack };
 		validatedSelections.add(selected);
 		return selected;
 	};
 	const policySelection = (input: SelectionInput): ValidatedSelection => {
-		const selected = { program: programFor(input.program), model: input.model, thinkingLevel: input.thinkingLevel };
+		const selected = { program: programFor(input.program), model: input.model, thinkingLevel: input.thinkingLevel, fellBack: undefined };
 		validatedSelections.add(selected);
 		return selected;
 	};
@@ -180,11 +196,12 @@ export const createWorkerLaunches = ({
 		};
 	};
 
-	type AcceptedLaunch = { slot: string };
+	type AcceptedLaunch = { slot: string; fellBack: FellBack | undefined };
 	const accept = async (
 		ctx: WorkerStation,
 		input: DelegateWorkerInput,
 		program: string | undefined,
+		fellBack: FellBack | undefined,
 		retryOf?: string,
 	): Promise<AcceptedLaunch> => {
 		if (input.role !== "frontline" && input.role !== "background") {
@@ -247,7 +264,7 @@ export const createWorkerLaunches = ({
 		};
 		return roster.mutate((current) => {
 			const requested = requestId === undefined ? undefined : current.find((entry) => entry.requestId === requestId);
-			if (requested !== undefined) return { entries: current, result: { slot: requested.slot } };
+			if (requested !== undefined) return { entries: current, result: { slot: requested.slot, fellBack: requested.fellBack } };
 			const existing = retryOf === undefined ? undefined : activeReplacementOf(current, retryOf, ctx.sessions);
 			if (existing) {
 				const activeRecipe = existing.launch ?? existing.recipe;
@@ -260,7 +277,7 @@ export const createWorkerLaunches = ({
 					throw new Error(
 						`Worker already has an active replacement: ${existing.slot}. Cancel it before changing the retry configuration.`,
 					);
-				return { entries: current, result: { slot: existing.slot } };
+				return { entries: current, result: { slot: existing.slot, fellBack: existing.fellBack } };
 			}
 			return {
 				entries: [
@@ -279,9 +296,10 @@ export const createWorkerLaunches = ({
 						...(retryOf ? { retryOf } : {}),
 						...(requestId === undefined ? {} : { requestId }),
 						...(input.provisional === true ? { provisional: true } : {}),
+						...(fellBack === undefined ? {} : { fellBack }),
 					},
 				],
-				result: { slot },
+				result: { slot, fellBack },
 			};
 		});
 	};
@@ -298,7 +316,7 @@ export const createWorkerLaunches = ({
 		if (!validatedSelections.delete(selected) || selected.program !== program || selected.model !== input.model || selected.thinkingLevel !== input.thinkingLevel) {
 			throw new Error("The worker program and model selection changed after validation.");
 		}
-		return accept(ctx, input, program, retryOf);
+		return accept(ctx, input, program, selected.fellBack, retryOf);
 	};
 
 	type LaunchControl = { retired(): boolean };
@@ -554,10 +572,10 @@ export const createWorkerLaunches = ({
 		ctx: WorkerStation,
 		input: DelegateWorkerInput,
 		prevalidated?: ValidatedSelection,
-	): Promise<{ status: "accepted"; slot: string; workerId: string }> => {
+	): Promise<{ status: "accepted"; slot: string; workerId: string } & Partial<FellBack>> => {
 		const accepted = await admitted(tend, ctx, input, undefined, prevalidated);
 		scheduleLaunch(tend, ctx, accepted.slot);
-		return { status: "accepted", slot: accepted.slot, workerId: accepted.slot };
+		return { status: "accepted", slot: accepted.slot, workerId: accepted.slot, ...accepted.fellBack };
 	};
 
 

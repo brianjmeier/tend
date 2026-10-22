@@ -10636,6 +10636,25 @@ describe("a usage limit", () => {
       await host.rest(id, "person")
     }, 20_000)
 
+    test("says so in its first prompt and in its answer when it starts on a fallback", async () => {
+      const { host, writer, source } = await spentWorld(manualTimers({ startsAt: 0, settle: () => {} }))
+      await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
+      const spawned = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Spent with words", program: source, prompt: { message: "go", voice: PERSON } })
+      expect(spawned.fallbackFrom).toEqual({ program: "fake-a", window: "seven_day", resetsAt: RESETS })
+      const first = await until(() => userTexts(host, spawned.id)[0], "the first prompt")
+      expect(first).toBe(`You run on fake-b because fake-a is spent until ${RESETS} (seven_day).\n\ngo`)
+      await until(() => host.transcript(spawned.id)?.status === "idle" ? true : undefined, "the first turn")
+      await host.rest(spawned.id, "person")
+    }, 20_000)
+
+    test("answers where a spawn would land without starting anything", async () => {
+      const { host, writer, source } = await spentWorld(manualTimers({ startsAt: 0, settle: () => {} }))
+      expect(host.landing("workers", { program: source })).toEqual({ program: "fake-a" })
+      await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
+      expect(host.landing("workers", { program: source })).toEqual({ program: "fake-b", fallbackFrom: { program: "fake-a", window: "seven_day", resetsAt: RESETS } })
+      expect(writer.current().stations.flatMap(station => station.sessions)).toEqual([])
+    })
+
     test("goes back to the agent it was meant for once that limit resets and it is idle", async () => {
       const clock = manualTimers({ startsAt: 0 })
       const { host, writer, source } = await spentWorld(clock)

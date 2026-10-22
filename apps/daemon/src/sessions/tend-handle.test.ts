@@ -43,6 +43,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
   const refuse = () => Promise.reject(new Error("not exercised"))
   return {
     spawn: refuse,
+    landing: refuse,
     revive: refuse,
     move: refuse,
     draw: refuse,

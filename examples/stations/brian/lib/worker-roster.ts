@@ -33,6 +33,7 @@ export { isRetired } from "./roster-entry";
 export type {
 	CleanupIntent,
 	Answering,
+	FellBack,
 	Owed,
 	RosterEntry,
 	WorkerLaunch,

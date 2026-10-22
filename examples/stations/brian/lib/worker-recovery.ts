@@ -1,7 +1,7 @@
 import { partsTextOf } from "./conversation-naming";
 import { titleFromDisplayName } from "./display-name";
 import { messageOf } from "./errors";
-import { diagnosticText, itemOf, resultFromTranscript, type WorkerTranscript } from "./worker-diagnostics";
+import { diagnosticText, itemOf, resultFromTranscript, type WorkerResult, type WorkerTranscript } from "./worker-diagnostics";
 import { isRetired } from "./worker-lifecycle";
 import type { WorkerOrigin, WorkerRoster } from "./worker-roster";
 import { mailSummary } from "./worker-mailbox";
@@ -115,12 +115,16 @@ export const createWorkerRecovery = ({
 				(input.sessionId === undefined || worker.sessionId === input.sessionId) &&
 				(input.root === undefined || worker.root === input.root),
 		);
+		const settledResultOf = async (sessionId: string): Promise<WorkerResult> => {
+			const turnEnd = ctx.sessions.find((session) => session.id === sessionId)?.conversation?.turnEnd;
+			const snapshot = await tend.sessions.transcript({ id: sessionId });
+			return resultFromTranscript(turnEnd === undefined ? snapshot : { ...snapshot, turnEnd }, now());
+		};
 		const enriched = async (worker: WorkerSummary, sessionId: string): Promise<WorkerSummary> => {
 			const withMail = { ...worker, mail: await mailSummary(tend, sessionId) };
 			if (worker.state !== "returned" && worker.state !== "resting") return withMail;
 			try {
-				const result =
-					worker.result ?? resultFromTranscript(await tend.sessions.transcript({ id: sessionId }), now());
+				const result = worker.result ?? await settledResultOf(sessionId);
 				return { ...withMail, result, ...(result.error ? { lastError: result.error } : {}) };
 			} catch {
 				return withMail;

@@ -22,7 +22,7 @@ import type { AgentSettings } from "../conversations/agent-settings"
 import type { SessionHost } from "../sessions/session-host"
 import type { MachineFileStore } from "../machines/machine-files"
 import type { SessionFiles } from "../sessions/session-files"
-import type { SessionRevealInput } from "../../../../packages/tend/src/handle"
+import type { SessionLandingInput, SessionRevealInput } from "../../../../packages/tend/src/handle"
 import { decodeSessionFileStamp } from "../../../../packages/protocol/src/session-files"
 import type {
   HostActivateInput,
@@ -792,6 +792,10 @@ export const buildProcedures = (options: {
       requireUser(execution)
       if (!options.readStationSource) throw new Error("Station source reading is unavailable on this daemon.")
       return options.readStationSource(input)
+    },
+    "sessions.landing": async (input, execution) => {
+      requireUser(execution)
+      return user.landing(input as SessionLandingInput)
     },
     "stations.models": async (input, execution) => {
       const caller = execution?.caller

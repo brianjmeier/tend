@@ -24,6 +24,8 @@ import type {
   ConversationSettingChange,
   ConversationSpawnDetails,
   RestingConversationSpawnDetails,
+  SessionLanding,
+  SessionLandingInput,
   MessageAuthor,
   MessageDelivery,
   RelayedSpeaker,
@@ -132,6 +134,9 @@ export type ConversationTestKit = {
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; resting?: never; unlisted?: true }
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; resting: RestingConversationSpawnDetails; conversation?: never; unlisted?: true },
     ): Promise<{ id: string }>
+    /** Where a spawn would start: the fake ladder never moves it, so the
+     *  choice comes back as asked. */
+    landing(input: SessionLandingInput): Promise<SessionLanding>
     /** The daemon's rename, on the lane: an omitted subtitle or refs is
      *  preserved, `null` clears, a value replaces; a moved
      *  `expectedIdentityRevision` is refused with `IdentityRevisionMoved`. */
@@ -340,6 +345,11 @@ export const conversationTestKit = (): ConversationTestKit => {
   return {
     sessions: {
       spawn,
+      landing: async ({ program, model, thinkingLevel }) => ({
+        program,
+        ...(model === undefined ? {} : { model }),
+        ...(thinkingLevel === undefined ? {} : { thinkingLevel }),
+      }),
       identity: async (id) => identityAtOf(get(id)),
       rename: async (id, identity) => {
         const lane = get(id)

@@ -226,6 +226,7 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   let catalogStatus: "ok" | "unavailable" = "ok"
   const spawned: unknown[] = []
   const sessions = {
+    landing: async ({ program }: { program: string }) => ({ program }),
     agentInfo: async ({ id, program }: { id: string; program: string }) => {
       readIds.push(id)
       const source = { status: catalogStatus, sourceProgram: wrongProgram ? "another-program" : program, sourceSessionId: wrongSource ? "sess-wrong" : id }
@@ -325,6 +326,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
     void result.finally(() => managed.delete(result)).catch(() => {})
     return result
   }, sessions: {
+    landing: async ({ program }: { program: string }) => ({ program }),
     spawn: async (input: (typeof spawned)[number]) => { spawned.push(input); return { id: `sess-child-${spawned.length}` } },
     draw: async () => {},
     agentInfo: async ({ id, program }: { id: string; program: string }) => {

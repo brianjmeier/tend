@@ -10,6 +10,8 @@ export type WorkerResult = {
 export type WorkerTranscript = {
 	items: readonly unknown[];
 	status?: string;
+	exit?: { code: number | null } | null;
+	turnEnd?: { kind: string };
 	epoch?: number;
 	revision?: number;
 	program?: { settings?: readonly unknown[] };
@@ -122,6 +124,9 @@ export function resultFromTranscript(
 			return failedResult(base, diagnosticText(pi.message));
 		}
 	}
+	const exited = snapshot.status === "failed" || (snapshot.exit ?? null) !== null || snapshot.turnEnd?.kind === "exited";
+	if (!reported && exited)
+		return { ...base, status: "failed", summary: "program exited before reporting" };
 	return base;
 }
 const FINAL_MESSAGE_MAX = 8_000;

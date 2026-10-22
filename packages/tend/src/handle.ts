@@ -382,6 +382,19 @@ export type AgentChoice = {
   account?: string
 }
 
+/** The agent a spawn was meant for, when its account was spent and the
+ *  fallback ladder started it elsewhere: until when, and in which window. */
+export type SpawnFallbackFrom = { program: string; window: string; resetsAt: string }
+
+/** Where a conversation spawned with this choice would start. */
+export type SessionLandingInput = { stationId: string; program: string; model?: AgentModel; thinkingLevel?: string; account?: string }
+
+export type SessionLanding = { program: string; model?: AgentModel; thinkingLevel?: string; fallbackFrom?: SpawnFallbackFrom }
+
+/** What a spawn answers: the session, and where it came from when it
+ *  started on a fallback. */
+export type SpawnAnswer = { id: string; fallbackFrom?: SpawnFallbackFrom }
+
 /** One layer's words about an agent choice; a layer that names `program`
  *  discards the lower layers' model, effort and account. */
 export type AgentOverride = Partial<AgentChoice>
@@ -1211,7 +1224,11 @@ export interface Tend<Region = unknown, Card = unknown> {
              *  seen by its owning station. */
             unlisted?: true
           },
-    ): Promise<{ id: string }>
+    ): Promise<SpawnAnswer>
+    /** Read: where a conversation spawned on this program would start — the
+     *  same program, or the fallback ladder's next rung while its account is
+     *  spent. Nothing is started. */
+    landing(input: SessionLandingInput): Promise<SessionLanding>
     /** Verb: revive a dead session — clears the terminal's remnant of it,
      *  re-runs the recorded launch: same id, same card. Reviving an
      *  alive session is a successful no-op. `then` says what follows: a

@@ -1156,3 +1156,71 @@ test("a descendant restored after the drain archived it stays on the board: no l
 	expect(restored?.archived).toBeUndefined()
 	expect(restored?.leaving).toBeUndefined()
 })
+
+test("a delegate naming a program whose account is spent says where it runs and why, and inspect keeps saying so", async () => {
+	const fixture = stationIoFixture();
+	const { roster, read } = rosterOf([])
+	const asked: unknown[] = []
+	const sessions = new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
+		landing: async (input: unknown) => {
+			asked.push(input)
+			return { program: "pi", model: { provider: "litellm", modelId: "gpt-6.1-sol" }, fallbackFrom: { program: "claude-code", window: "seven_day", resetsAt: "2026-10-23T00:00:00.000Z" } }
+		},
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions, manage: () => new Promise(() => {}) } as unknown as WorkerTend
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	})
+	const ctx = { id: "workers", sessions: [] }
+	const input = { role: "frontline" as const, goal: "Restack the PRs", origin: { kind: "user" as const }, workspace: { mode: "attached" as const, cwd: "/work/prs" }, program: "claude-code" }
+	const answer = await delegation.enqueue(tend, ctx, input, await delegation.validateSelection(tend, ctx, input))
+	const fellBack = { runsOn: "pi · litellm/gpt-6.1-sol", because: "claude-code is spent until 2026-10-23T00:00:00.000Z" }
+	expect(asked).toEqual([{ stationId: "workers", program: "claude-code" }])
+	expect(answer).toEqual({ status: "accepted", slot: "slot-1", workerId: "slot-1", ...fellBack })
+	expect(read()[0]).toMatchObject({ fellBack })
+	expect((await delegation.inspect(tend, ctx, { workerId: "slot-1" })).workers[0]).toMatchObject({ fellBack })
+})
+
+test("a delegate that names no program asks nowhere where it lands, and answers as before", async () => {
+	const fixture = stationIoFixture();
+	const { roster } = rosterOf([])
+	const asked: unknown[] = []
+	const sessions = new Proxy({
+		landing: async (input: unknown) => { asked.push(input); return { program: "pi" } },
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions, manage: () => new Promise(() => {}) } as unknown as WorkerTend
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	})
+	const ctx = { id: "workers", sessions: [] }
+	const input = { role: "frontline" as const, goal: "Restack the PRs", origin: { kind: "user" as const }, workspace: { mode: "attached" as const, cwd: "/work/prs" } }
+	const answer = await delegation.enqueue(tend, ctx, input, await delegation.validateSelection(tend, ctx, { program: undefined }))
+	expect(asked).toEqual([])
+	expect(answer).toEqual({ status: "accepted", slot: "slot-1", workerId: "slot-1" })
+})
+
+test("on a daemon without sessions.landing a delegate naming a program is accepted as before", async () => {
+	const fixture = stationIoFixture();
+	const { roster } = rosterOf([])
+	const tend = { sessions: { messages: async () => ({ messages: [], nextRevision: 0 }) }, manage: () => new Promise(() => {}) } as unknown as WorkerTend
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	})
+	const ctx = { id: "workers", sessions: [] }
+	const input = { role: "frontline" as const, goal: "Restack the PRs", origin: { kind: "user" as const }, workspace: { mode: "attached" as const, cwd: "/work/prs" }, program: "claude-code" }
+	const answer = await delegation.enqueue(tend, ctx, input, await delegation.validateSelection(tend, ctx, input))
+	expect(answer).toEqual({ status: "accepted", slot: "slot-1", workerId: "slot-1" })
+})

@@ -245,7 +245,7 @@ export const createSupervisorMail = ({
 			const reported = mailbox.messages.some(
 				(message) => message.from.kind === "agent" && message.from.sessionId === entry.sessionId,
 			);
-			const rest = await restResultOf(tend, entry, reported);
+			const rest = await restResultOf(tend, entry, reported, sessions);
 			scans.push({
 				stop,
 				result: rest.result,
@@ -267,8 +267,9 @@ export const createSupervisorMail = ({
 		tend: WorkerTend,
 		entry: RosterEntry & { sessionId: string },
 		reported: boolean,
+		sessions: Seen,
 	): Promise<{ result: WorkerResult; finalMessage: string | null }> => {
-		const rest = await transcriptResultOf(tend, entry, reported);
+		const rest = await transcriptResultOf(tend, entry, reported, sessions);
 		if (entry.result?.status === "cancelled" && entry.cancelRequestedAt) {
 			return { ...rest, result: { ...rest.result, status: "cancelled", summary: "Worker stopped after cancellation." } };
 		}
@@ -279,10 +280,12 @@ export const createSupervisorMail = ({
 		tend: WorkerTend,
 		entry: RosterEntry & { sessionId: string },
 		reported: boolean,
+		sessions: Seen,
 	): Promise<{ result: WorkerResult; finalMessage: string | null }> => {
 		try {
 			const snapshot = await tend.sessions.transcript({ id: entry.sessionId });
-			const result = resultFromTranscript(snapshot, now(), reported);
+			const turnEnd = sessions.get(entry.sessionId)?.conversation?.turnEnd;
+			const result = resultFromTranscript(turnEnd === undefined ? snapshot : { ...snapshot, turnEnd }, now(), reported);
 			return {
 				result: {
 					...result,

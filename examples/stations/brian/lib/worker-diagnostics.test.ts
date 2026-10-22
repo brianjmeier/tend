@@ -129,4 +129,17 @@ describe("the model and effort the worker was wearing", () => {
 			revision: 4,
 		});
 	});
+
+	test("a program that exited or failed without reporting is a failure; a plain rest stays unknown", () => {
+		const crashed = [
+			{ items: [], status: "failed" },
+			{ items: [], status: "exited", exit: { code: 1 } },
+			{ items: [], status: "exited", exit: null, turnEnd: { kind: "exited" } },
+		];
+		for (const snapshot of crashed) {
+			expect(resultFromTranscript(snapshot, "now")).toMatchObject({ status: "failed", summary: "program exited before reporting" });
+			expect(resultFromTranscript(snapshot, "now", true).status).toBe("succeeded");
+		}
+		expect(resultFromTranscript({ items: [], status: "exited", exit: null, turnEnd: { kind: "ended" } }, "now").status).toBe("unknown");
+	});
 });

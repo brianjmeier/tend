@@ -12,6 +12,9 @@ import {
   modelValueOf,
   expectConversationTransport,
   type AgentChoice,
+  type SessionLanding,
+  type SpawnAnswer,
+  type SpawnFallbackFrom,
   type AgentModel,
   type AgentProgram,
   type AgentLaunchInput,
@@ -1008,7 +1011,8 @@ export type ConversationHost = {
   spawnInto(
     stationId: string,
     input: ConversationSpawnInput,
-  ): Promise<{ id: string }>
+  ): Promise<SpawnAnswer>
+  landing(stationId: string, choice: Pick<ConversationSpawnInput, "program" | "model" | "thinkingLevel" | "account">): SessionLanding
   spawnRestingInto(
     stationId: string,
     input: RestingConversationSpawnInput,
@@ -4505,16 +4509,18 @@ export const createConversationHost = (options: {
     raiseSignIn(hasStood ? { waits: false, assumption: `Work goes on with ${next}.` } : { waits: true })
   }
 
+  type LandingChoice = Pick<ConversationSpawnInput, "program" | "model" | "thinkingLevel" | "account">
+  type ChoiceLanding = { readonly choice: LandingChoice; readonly fallbackFrom: ConversationFallbackFrom | undefined }
   type SpawnLanding = { readonly input: ConversationSpawnInput; readonly fallbackFrom: ConversationFallbackFrom | undefined }
 
-  const landingOf = (stationId: string, input: ConversationSpawnInput): SpawnLanding => {
-    const unmoved: SpawnLanding = { input, fallbackFrom: undefined }
+  const choiceLandingOf = (stationId: string, choice: LandingChoice): ChoiceLanding => {
+    const unmoved: ChoiceLanding = { choice, fallbackFrom: undefined }
     if (policy === undefined || fallbackOf() === undefined) return unmoved
-    const account = accountNamed(input.account)
+    const account = accountNamed(choice.account)
     const resolved: AgentChoice = {
-      program: input.program.id,
-      ...(input.model === undefined ? {} : { model: input.model }),
-      ...(input.thinkingLevel === undefined ? {} : { effort: input.thinkingLevel }),
+      program: choice.program.id,
+      ...(choice.model === undefined ? {} : { model: choice.model }),
+      ...(choice.thinkingLevel === undefined ? {} : { effort: choice.thinkingLevel }),
       ...(account === undefined ? {} : { account }),
     }
     const spent = policy.accounts.exhaustedAt(new Date(now())).find(entry => isSameAccount(entry, resolved))
@@ -4522,10 +4528,8 @@ export const createConversationHost = (options: {
     const offered = fallbackLadderOf(writer.current().agents).filter(rung => policy.programOf(stationId, rung.program) !== undefined)
     const target = nextFallback(offered, resolved, ledgerOf(policy.accounts))
     if (target === undefined) return unmoved
-    const { model: _model, thinkingLevel: _thinkingLevel, account: _account, ...kept } = input
     return {
-      input: {
-        ...kept,
+      choice: {
         program: policy.programOf(stationId, target.program)!,
         ...(target.model === undefined ? {} : { model: target.model }),
         ...(target.effort === undefined ? {} : { thinkingLevel: target.effort }),
@@ -4535,14 +4539,45 @@ export const createConversationHost = (options: {
     }
   }
 
-  const spawnOnLiveAgent = (stationId: string, input: ConversationSpawnInput): Promise<{ id: string }> => {
-    const landing = landingOf(stationId, input)
-    return spawnInto(stationId, landing.input, landing.fallbackFrom, "running")
+  const landingOf = (stationId: string, input: ConversationSpawnInput): SpawnLanding => {
+    const landed = choiceLandingOf(stationId, input)
+    if (landed.fallbackFrom === undefined) return { input, fallbackFrom: undefined }
+    const { model: _model, thinkingLevel: _thinkingLevel, account: _account, ...kept } = input
+    return { input: { ...kept, ...landed.choice }, fallbackFrom: landed.fallbackFrom }
+  }
+
+  const fallbackAnswerOf = (from: ConversationFallbackFrom): SpawnFallbackFrom =>
+    ({ program: from.choice.program, window: from.window, resetsAt: from.resetsAt })
+
+  const landing = (stationId: string, choice: LandingChoice): SessionLanding => {
+    const landed = choiceLandingOf(stationId, choice)
+    return {
+      program: landed.choice.program.id,
+      ...(landed.choice.model === undefined ? {} : { model: landed.choice.model }),
+      ...(landed.choice.thinkingLevel === undefined ? {} : { thinkingLevel: landed.choice.thinkingLevel }),
+      ...(landed.fallbackFrom === undefined ? {} : { fallbackFrom: fallbackAnswerOf(landed.fallbackFrom) }),
+    }
+  }
+
+  const fallbackLineOf = (landed: ConversationSpawnInput, from: ConversationFallbackFrom): string => {
+    const runsOn = landed.model === undefined ? landed.program.id : `${landed.program.id} · ${modelValueOf(landed.model)}`
+    return `You run on ${runsOn} because ${from.choice.program} is spent until ${from.resetsAt} (${from.window}).`
+  }
+
+  const toldOfFallback = (landed: ConversationSpawnInput, from: ConversationFallbackFrom | undefined): ConversationSpawnInput =>
+    from === undefined || landed.prompt === undefined || landed.prompt.message === ""
+      ? landed
+      : { ...landed, prompt: { ...landed.prompt, message: `${fallbackLineOf(landed, from)}\n\n${landed.prompt.message}` } }
+
+  const spawnOnLiveAgent = async (stationId: string, input: ConversationSpawnInput): Promise<SpawnAnswer> => {
+    const landed = landingOf(stationId, input)
+    const spawned = await spawnInto(stationId, toldOfFallback(landed.input, landed.fallbackFrom), landed.fallbackFrom, "running")
+    return landed.fallbackFrom === undefined ? spawned : { ...spawned, fallbackFrom: fallbackAnswerOf(landed.fallbackFrom) }
   }
 
   const spawnRestingOnLiveAgent = (stationId: string, input: RestingConversationSpawnInput): Promise<{ id: string }> => {
-    const landing = landingOf(stationId, { ...input, by: "automatic" })
-    return spawnInto(stationId, landing.input, landing.fallbackFrom, "resting")
+    const landed = landingOf(stationId, { ...input, by: "automatic" })
+    return spawnInto(stationId, landed.input, landed.fallbackFrom, "resting")
   }
 
   const isSettledState = (state: ConversationState): boolean =>
@@ -5181,6 +5216,7 @@ export const createConversationHost = (options: {
     activeForUpdate,
     leaseOpen: () => updateLease !== undefined,
     spawnInto: admittedStart(spawnOnLiveAgent),
+    landing,
     spawnRestingInto: admittedStart(spawnRestingOnLiveAgent),
     revive: admittedStart(revive),
     rest: admitted(rest),

@@ -1,7 +1,7 @@
 import type { AgentLaunchPreview } from "tend";
 import { identityFromDisplayName } from "./display-name";
 import type { CleanupFailure } from "./worker-lifecycle";
-import { slotFromDisplayName, type RosterEntry, type WorkerOrigin, type WorkerLaunchWorkspace, type WorkerRole, type WorkerWorkspace } from "./worker-roster";
+import { slotFromDisplayName, type FellBack, type RosterEntry, type WorkerOrigin, type WorkerLaunchWorkspace, type WorkerRole, type WorkerWorkspace } from "./worker-roster";
 import type { Card } from "./card";
 import type { MailSummary } from "./worker-mailbox";
 import type { WorkerSession } from "./worker-tend";
@@ -29,6 +29,7 @@ export type WorkerSummary = {
 	retirement?: { kind: "archived" | "departed" };
 	workspace?: WorkerWorkspace;
 	failure?: { at: string; message: string };
+	fellBack?: FellBack;
 	createdAt?: string;
 	outcome?: { at: string; summary: string };
 	workerId?: string;
@@ -295,6 +296,7 @@ export const projectWorkers = (
 				: entry.departed === true ? { retirement: { kind: "departed" as const } } : {}),
 			...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
 			...(entry.launchFailure === undefined ? {} : { failure: entry.launchFailure }),
+			...(entry.fellBack === undefined ? {} : { fellBack: entry.fellBack }),
 			...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
 			...(entry.outcome === undefined ? {} : { outcome: entry.outcome }),
 			...(entry.cloneRetention === undefined ? {} : { cloneRetention: entry.cloneRetention }),

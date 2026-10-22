@@ -58,6 +58,8 @@ export type Owed = { from: string; mail: number; revision: number; askerMail: nu
  *  them once. */
 export type Answering = { from: string; mail: number; key: string; body: string };
 
+export type FellBack = { runsOn: string; because: string };
+
 export type RosterEntry = {
 	slot: string;
 	role: WorkerRole;
@@ -71,6 +73,8 @@ export type RosterEntry = {
 	launch?: WorkerLaunch;
 	launchFailure?: { at: string; message: string };
 	launchFailureMailedAt?: string;
+	/** Where the Worker runs when the program it named was spent at delegation, and why. */
+	fellBack?: FellBack;
 	sessionId?: string;
 	createdAt?: string;
 	outcome?: { at: string; summary: string };

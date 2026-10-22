@@ -23,6 +23,7 @@ export type LifecycleConversationGlance = {
 	thinkingLevel?: string;
 	contextPercent?: number;
 	statusLine?: string;
+	turnEnd?: { kind: string };
 };
 
 export type LifecycleSession = {

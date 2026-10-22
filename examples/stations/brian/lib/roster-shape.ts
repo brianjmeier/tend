@@ -186,6 +186,11 @@ const exactFailureClaim = (value: unknown): { at: string; message: string } => {
 	return { at: text(failure.at), message: text(failure.message) };
 };
 
+const exactFellBack = (value: unknown): NonNullable<RosterEntry["fellBack"]> => {
+	const fellBack = exactly(value, ["runsOn", "because"]);
+	return { runsOn: text(fellBack.runsOn), because: text(fellBack.because) };
+};
+
 const exactOutcome = (value: unknown): NonNullable<RosterEntry["outcome"]> => {
 	const outcome = exactly(value, ["at", "summary"]);
 	return { at: text(outcome.at), summary: text(outcome.summary) };
@@ -309,6 +314,7 @@ const NESTED_FIELDS = [
 	"workspace",
 	"launch",
 	"launchFailure",
+	"fellBack",
 	"leavingFailure",
 	"outcome",
 	"named",
@@ -346,6 +352,7 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "workspace", exactWorkspace),
 		...optional(record, "launch", exactLaunch),
 		...optional(record, "launchFailure", exactFailureClaim),
+		...optional(record, "fellBack", exactFellBack),
 		...optional(record, "leavingFailure", exactFailureClaim),
 		...optional(record, "recipe", exactLaunch),
 		...optional(record, "result", exactResult),

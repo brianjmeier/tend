@@ -106,6 +106,24 @@ test("the same lane with no mail of its own keeps the alarm, tagged a rest notic
   expect(sent[0]!.body).not.toContain("{")
 })
 
+test("a lane whose program exited mid-turn without reporting tells its supervisor it failed, not that it returned", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver()
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+  const crashed: WorkerSession = {
+    ...resting("sess-sub"),
+    conversation: { program: "pi", status: "exited", revision: 3, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, turnEnd: { kind: "exited" } },
+  }
+  const sessions = sessionsOf(resting("sess-boss"), crashed)
+
+  const scans = await mail.scanRests(tend, sessions, read())
+  expect(scans[0]!.result).toMatchObject({ status: "failed", summary: "program exited before reporting" })
+
+  await mail.mailCompletions(tend, sessions, await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans))
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.body).toContain("program exited before reporting")
+})
+
 test("a lane that rests with a last message mails it to its supervisor as the report", async () => {
   const { roster, read } = rosterHolding([background()])
   const { tend, sent } = tendOver([], [{ item: { role: "agent", parts: [{ kind: "text", text: "Opened draft PR #12" }] } }])

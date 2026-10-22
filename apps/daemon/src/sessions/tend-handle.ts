@@ -83,7 +83,7 @@ import type {
 import type { ManagedWorkScope } from "../stations/managed-work"
 import type { StationMailRun } from "./session-mail"
 
-import type { DeleteArchivedAnswer, SessionAskRequest, SessionDoubleAnswerInput, SessionRevealInput } from "../../../../packages/tend/src/handle"
+import type { DeleteArchivedAnswer, SessionAskRequest, SessionDoubleAnswerInput, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer } from "../../../../packages/tend/src/handle"
 import { ASK_PERSON_ONLY, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 export { sameJsonPaint, toJsonPaint }
 
@@ -113,7 +113,7 @@ export type SessionVerbs = {
           resting?: never
           unlisted?: true
         },
-  ): Promise<{ id: string }>
+  ): Promise<SpawnAnswer>
   revive(id: string, options: SessionReviveOptions): Promise<void>
   move(id: string, stationId: string): Promise<void>
   draw(id: string, card: unknown): Promise<void>
@@ -162,6 +162,7 @@ export type SessionVerbs = {
   agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
+  landing(input: SessionLandingInput): Promise<SessionLanding>
   patchBoard(input: BoardPatchInput): Promise<BoardPatchAnswer>
   readBoard(input: BoardReadInput): Promise<BoardReadAnswer>
   boardComments: Tend["board"]["comments"]
@@ -186,6 +187,7 @@ const credentialsRefusing = (reason: string): Tend["credentials"] => {
 
 const sessionVerbsNotBuilt: SessionVerbs = {
   spawn: () => notBuilt("spawn"),
+  landing: () => notBuilt("landing"),
   revive: () => notBuilt("revive"),
   move: () => notBuilt("move"),
   draw: () => notBuilt("draw"),
@@ -554,6 +556,10 @@ export const makeTendHandle = (options: {
       spawn: async (input) => {
         assertLive()
         return sessionVerbs.spawn(startOn(input, options.start))
+      },
+      landing: async (input) => {
+        assertLive()
+        return sessionVerbs.landing(input)
       },
       revive: async (id, options) => {
         assertLive()
