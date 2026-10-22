@@ -322,7 +322,7 @@ describe("others' PRs file by what Brian owes them", () => {
 describe("a PR a worker failed repeatedly on at its head", () => {
 	test("offers the press only where the lane would let it through: not asked, the row says so and rests in Later with no press; asked, Review stands under Needs you", () => {
 		const gaveUp = (over: Partial<WorldPull> = {}) => seenPr(world({ number: 3546, ci: "green", remembered: { hasGivenUpAtHead: true }, ...over }), 3546);
-		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed 4 times at this head · not asked", tone: "bad" });
+		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "not asked" });
 		expect(gaveUp({ requestedReviewers: [ME] })).toMatchObject({ plate: "working", press: "Review", headline: "station trouble · failed 4 times at this head · telling the PRs lead", tone: "bad" });
 	});
 

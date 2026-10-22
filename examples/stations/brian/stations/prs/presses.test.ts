@@ -1007,3 +1007,19 @@ describe("a lane session wears its PR's project", () => {
 		expect(tend.renamed()).toEqual([session]);
 	});
 });
+
+describe("Review on a PR nobody asked Brian to review", () => {
+	test("a bare press is the ask: one reviewer starts", async () => {
+		const tend = await standing({ prs: [theirs({ isApprovalShort: false, requestedReviewers: [] })] });
+		await tend.press.review(3462);
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("a second press while the reviewer runs is refused, not answered with nothing", async () => {
+		const tend = await standing({ prs: [theirs({ isApprovalShort: false, requestedReviewers: [] })] });
+		await tend.press.review(3462);
+		await tend.tick();
+		await expect(tend.press.review(3462)).rejects.toThrow("already has a worker running");
+	});
+});
