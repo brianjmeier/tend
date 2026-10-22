@@ -334,26 +334,49 @@ describe("the requests a station holds (SDK-08)", () => {
     { id: "req-1", from: { kind: "station" as const, stationId: "backlog" }, to: "prs", kind: "babysit", input: { pr: 41, sessionId: "sess-9" }, openedAt: "2026-09-23T11:46:00.000Z", outcome: { state: "pending" as const } },
     { id: "req-2", from: { kind: "user" as const }, to: "prs", kind: "x-unheard-of", input: ["raw", 1], openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" as const } },
   ]
+  const LINE = "1 Backlog babysit request waiting for you · 1 x-unheard-of request you sent, still waiting"
+  const named = { station: (id: string) => ({ backlog: "Backlog", pantry: "Pantry" } as Record<string, string>)[id], session: () => undefined }
+  const asked = (id: string, openedAt: string): TendStationRequest =>
+    ({ id, from: { kind: "station", stationId: "prs" }, to: "pantry", kind: "database", input: null, openedAt, outcome: { state: "pending" } })
+  const ignore = () => {}
+  const page = (client: ReturnType<typeof createFakeTendClient>, extra: Partial<TendBoardStation>, onRefuse: (error: unknown) => void = ignore) => (
+    <StationPage offers={[]}
+      station={station(extra)}
+      pin={pin}
+      client={client}
+      verbs={verbs}
+      onRefuse={onRefuse}
+      now={NOW}
+      names={named}
+      renderBody={() => <p>the body</p>}
+    />
+  )
 
-  test("the header shows a neutral count; its bounded wider popover lists literal kinds and discloses exact JSON", async () => {
-    const asked: string[] = []
-    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async (stationId) => { asked.push(stationId); return requests } })
-    const view = render(
-      <StationPage offers={[]}
-        station={station({ requests: { waiting: 2, asked: 0 } })}
-        pin={pin}
-        client={client}
-        verbs={verbs}
-        onRefuse={() => {}}
-        now={NOW}
-        names={{ station: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
-        renderBody={() => <p>the body</p>}
-      />,
-    )
-    const count = view.getByRole("button", { name: "2 requests waiting" })
-    expect(asked).toEqual([])
+  test("fresh, in-flight requests leave the header without a request line, however many stand", async () => {
+    let reads = 0
+    const fresh = [asked("db-1", "2026-09-23T11:59:00.000Z"), { ...requests[0]!, openedAt: "2026-09-23T11:58:00.000Z" }]
+    const view = render(page(createFakeTendClient({ status: "connecting" }, { listRequests: async () => { reads += 1; return fresh } }), { requests: { waiting: 8, asked: 9 } }))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(reads).toBe(1)
+    expect(document.querySelector("[data-request-count]")).toBeNull()
+    expect(view.container.textContent).not.toContain("outgoing")
+  })
+
+  test("two database requests to Pantry past the threshold read as one line, and pressing it lists both with their age", async () => {
+    const stuck = [asked("db-1", "2026-09-23T11:50:00.000Z"), asked("db-2", "2026-09-23T11:40:00.000Z"), asked("db-3", "2026-09-23T11:59:00.000Z")]
+    const view = render(page(createFakeTendClient({ status: "connecting" }, { listRequests: async () => stuck }), { requests: { waiting: 0, asked: 3 } }))
+    fireEvent.click(await view.findByRole("button", { name: "2 waiting on Pantry for a database" }))
+    const rows = [...document.querySelectorAll("[data-request-list] [data-request]")]
+    expect(rows.map((row) => row.getAttribute("data-request"))).toEqual(["db-1", "db-2"])
+    expect(rows[0]!.textContent).toContain("10m")
+    expect(rows[1]!.textContent).toContain("20m")
+  })
+
+  test("its bounded wider popover lists literal kinds and discloses exact JSON", async () => {
+    const view = render(page(createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests }), { requests: { waiting: 2, asked: 0 } }))
+    const count = await view.findByRole("button", { name: LINE })
     fireEvent.click(count)
-    expect(asked).toEqual(["prs"])
     await view.findByText("from Backlog")
     const popover = view.getByRole("region", { name: "Requests" })
     expect(popover.className).toContain("w-[560px]")
@@ -373,47 +396,34 @@ describe("the requests a station holds (SDK-08)", () => {
     expect(document.querySelector("[data-request-list]")).toBeNull()
   })
 
-  test("an open list is read again as the station's requests move, keeping its rows until the read lands", async () => {
+  test("the requests are read again as the station's requests move, and the line follows them", async () => {
     let answer: typeof requests = requests
     let reads = 0
     const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => { reads += 1; return answer } })
-    const refuse = () => {}
-    const page = (extra: Partial<TendBoardStation>) => (
-      <StationPage offers={[]}
-        station={station(extra)}
-        pin={pin}
-        client={client}
-        verbs={verbs}
-        onRefuse={refuse}
-        now={NOW}
-        names={{ station: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
-        renderBody={() => <p>the body</p>}
-      />
-    )
-    const view = render(page({ requests: { waiting: 2, asked: 0 }, updatedRevision: 7 }))
-    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    const view = render(page(client, { requests: { waiting: 2, asked: 0 }, updatedRevision: 7 }))
+    fireEvent.click(await view.findByRole("button", { name: LINE }))
     await view.findByText("from you")
     expect(reads).toBe(1)
 
     answer = [requests[0]!]
-    view.rerender(page({ requests: { waiting: 1, asked: 0 }, updatedRevision: 8 }))
-    expect(document.querySelectorAll("[data-request-list] [data-request]")).toHaveLength(2)
-    await view.findByRole("button", { name: "1 request waiting" })
-    await Promise.resolve()
+    view.rerender(page(client, { requests: { waiting: 1, asked: 0 }, updatedRevision: 8 }))
+    await view.findByRole("button", { name: "1 Backlog babysit request waiting for you" })
     expect(reads).toBe(2)
-    expect(await view.findByText("from Backlog")).toBeTruthy()
     expect(view.queryByText("from you")).toBeNull()
 
-    view.rerender(page({ requests: { waiting: 1, asked: 0 }, updatedRevision: 8, title: "Renamed" }))
+    view.rerender(page(client, { requests: { waiting: 1, asked: 0 }, updatedRevision: 8, title: "Renamed" }))
     expect(reads).toBe(2)
   })
 
-  test("a station nothing waits for and that asked nothing shows no count", () => {
-    mount({})
+  test("a station nothing waits for and that asked nothing reads nothing and shows no line", async () => {
+    let reads = 0
+    render(page(createFakeTendClient({ status: "connecting" }, { listRequests: async () => { reads += 1; return requests } }), {}))
+    await Promise.resolve()
+    expect(reads).toBe(0)
     expect(document.querySelector("[data-request-count]")).toBeNull()
   })
 
-  test("Refuse by hand: a pending row's reason goes to requests.settle as the person, and the fresh rows show it refused by you", async () => {
+  test("Refuse by hand: a pending row's reason goes to requests.settle as the person, and the refused row leaves the stuck list", async () => {
     const refusals: [string, string, string][] = []
     let answer: readonly TendStationRequest[] = requests
     const client = createFakeTendClient({ status: "connecting" }, {
@@ -425,30 +435,16 @@ describe("the requests a station holds (SDK-08)", () => {
           : request))
       },
     })
-    const view = render(
-      <StationPage offers={[]}
-        station={station({ requests: { waiting: 2, asked: 0 } })}
-        pin={pin}
-        client={client}
-        verbs={verbs}
-        onRefuse={() => {}}
-        now={NOW}
-        names={{ station: (id) => (id === "backlog" ? "Backlog" : undefined), session: () => undefined }}
-        renderBody={() => <p>the body</p>}
-      />,
-    )
-    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
+    const view = render(page(client, { requests: { waiting: 2, asked: 0 } }))
+    fireEvent.click(await view.findByRole("button", { name: LINE }))
     await view.findByText("from Backlog")
     fireEvent.click(view.getByRole("button", { name: "Refuse babysit from Backlog" }))
     const field = view.getByRole("textbox", { name: "Why not, in one line" })
     fireEvent.input(field, { target: { value: "PRs is not taking hand-offs today." } })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(refusals).toEqual([["prs", "req-1", "PRs is not taking hand-offs today."]])
-    await view.findByText("refused by you")
-    const row = document.querySelector('[data-request="req-1"]')!
-    expect(row.getAttribute("data-request-state")).toBe("refused")
-    expect(row.textContent).toContain("PRs is not taking hand-offs today.")
-    expect(row.querySelectorAll("button")).toHaveLength(0)
+    await view.findByRole("button", { name: "1 x-unheard-of request you sent, still waiting" })
+    expect(document.querySelector('[data-request="req-1"]')).toBeNull()
     expect(view.getByRole("button", { name: "Refuse x-unheard-of from you" })).toBeDefined()
   })
 
@@ -458,20 +454,10 @@ describe("the requests a station holds (SDK-08)", () => {
       refuseRequest: async (_stationId, id) => { throw new Error(`Request "${id}" is already settled; a request is answered once.`) },
     })
     const shellRefusals: unknown[] = []
-    const view = render(
-      <StationPage offers={[]}
-        station={station({ requests: { waiting: 2, asked: 0 } })}
-        pin={pin}
-        client={client}
-        verbs={verbs}
-        onRefuse={(error) => shellRefusals.push(error)}
-        now={NOW}
-        renderBody={() => <p>the body</p>}
-      />,
-    )
-    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
-    await view.findByText("from backlog")
-    fireEvent.click(view.getByRole("button", { name: "Refuse babysit from backlog" }))
+    const view = render(page(client, { requests: { waiting: 2, asked: 0 } }, (error) => shellRefusals.push(error)))
+    fireEvent.click(await view.findByRole("button", { name: LINE }))
+    await view.findByText("from Backlog")
+    fireEvent.click(view.getByRole("button", { name: "Refuse babysit from Backlog" }))
     fireEvent.input(view.getByRole("textbox"), { target: { value: "No." } })
     fireEvent.click(view.getByRole("button", { name: /^Refuse$/ }))
     const alert = await view.findByRole("alert")
@@ -481,52 +467,30 @@ describe("the requests a station holds (SDK-08)", () => {
   })
 
   test("Escape in the reason field puts the field away and leaves the list open, focus back on the row's Refuse; the next Escape closes the list", async () => {
-    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests })
-    const view = render(
-      <StationPage offers={[]}
-        station={station({ requests: { waiting: 2, asked: 0 } })}
-        pin={pin}
-        client={client}
-        verbs={verbs}
-        onRefuse={() => {}}
-        now={NOW}
-        renderBody={() => <p>the body</p>}
-      />,
-    )
-    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
-    await view.findByText("from backlog")
-    fireEvent.click(view.getByRole("button", { name: "Refuse babysit from backlog" }))
+    const view = render(page(createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests }), { requests: { waiting: 2, asked: 0 } }))
+    fireEvent.click(await view.findByRole("button", { name: LINE }))
+    await view.findByText("from Backlog")
+    fireEvent.click(view.getByRole("button", { name: "Refuse babysit from Backlog" }))
     const field = view.getByRole("textbox", { name: "Why not, in one line" })
     fireEvent.input(field, { target: { value: "Later." } })
     fireEvent.keyDown(field, { key: "Escape" })
     expect(document.querySelector("[data-request-list]")).not.toBeNull()
     expect(view.queryByRole("textbox")).toBeNull()
-    const refuse = view.getByRole("button", { name: "Refuse babysit from backlog" })
+    const refuse = view.getByRole("button", { name: "Refuse babysit from Backlog" })
     expect(document.activeElement).toBe(refuse)
     fireEvent.keyDown(refuse, { key: "Escape" })
     expect(document.querySelector("[data-request-list]")).toBeNull()
-    expect(document.activeElement).toBe(view.getByRole("button", { name: "2 requests waiting" }))
+    expect(document.activeElement).toBe(view.getByRole("button", { name: LINE }))
   })
 
-  test("a press outside that closes the list while a row's Refuse holds focus hands focus back to the count", async () => {
-    const client = createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests })
-    const view = render(
-      <StationPage offers={[]}
-        station={station({ requests: { waiting: 2, asked: 0 } })}
-        pin={pin}
-        client={client}
-        verbs={verbs}
-        onRefuse={() => {}}
-        now={NOW}
-        renderBody={() => <p>the body</p>}
-      />,
-    )
-    fireEvent.click(view.getByRole("button", { name: "2 requests waiting" }))
-    await view.findByText("from backlog")
-    view.getByRole("button", { name: "Refuse babysit from backlog" }).focus()
+  test("a press outside that closes the list while a row's Refuse holds focus hands focus back to the line", async () => {
+    const view = render(page(createFakeTendClient({ status: "connecting" }, { listRequests: async () => requests }), { requests: { waiting: 2, asked: 0 } }))
+    fireEvent.click(await view.findByRole("button", { name: LINE }))
+    await view.findByText("from Backlog")
+    view.getByRole("button", { name: "Refuse babysit from Backlog" }).focus()
     fireEvent.pointerDown(view.getByText("the body"))
     expect(document.querySelector("[data-request-list]")).toBeNull()
-    expect(document.activeElement).toBe(view.getByRole("button", { name: "2 requests waiting" }))
+    expect(document.activeElement).toBe(view.getByRole("button", { name: LINE }))
   })
 })
 
@@ -595,18 +559,20 @@ describe("an authored ⋯ entry disabled with a reason", () => {
 describe("phone station recovery keeps navigation separate", () => {
   afterEach(() => setScreenWidth(1440))
 
+  const STUCK_ASK: TendStationRequest = { id: "db-1", from: { kind: "station", stationId: "prs" }, to: "pantry", kind: "database", input: null, openedAt: "2026-09-23T11:00:00.000Z", outcome: { state: "pending" } }
   const phonePage = (extra: Partial<TendBoardStation>, calls: string[]) => (
     <StationPage
       phone
       station={station(extra)}
       pin={pin}
-      client={createFakeTendClient({ status: "connecting" }, { listRequests: async (id) => { calls.push(`requests:${id}`); return [] } })}
+      client={createFakeTendClient({ status: "connecting" }, { listRequests: async (id) => { calls.push(`requests:${id}`); return [STUCK_ASK] } })}
       verbs={verbs}
       nav={{ back: "Home", forward: "Workers", onBack: () => calls.push("back"), onForward: () => calls.push("forward") }}
       onRefuse={() => {}}
       onRetry={() => calls.push("retry")}
       offers={[{ label: "Fix in Upkeep", icon: "wrench", onPress: () => calls.push("fix") }]}
-      now={0}
+      now={Date.parse("2026-09-23T12:00:00.000Z")}
+      names={{ station: (id) => (id === "pantry" ? "Pantry" : undefined), session: () => undefined }}
       renderBody={() => <p>the body</p>}
     />
   )
@@ -625,15 +591,14 @@ describe("phone station recovery keeps navigation separate", () => {
     const recovery = within(status).getByRole("button", { name: "Reload station" })
     fireEvent.click(recovery)
     fireEvent.click(within(status).getByRole("button", { name: "Fix in Upkeep" }))
-    const requests = within(status).getByRole("button", { name: "1 outgoing request" })
-    expect(requests.textContent).toBe("1 outgoing")
+    const requests = await within(status).findByRole("button", { name: "1 waiting on Pantry for a database" })
     fireEvent.click(requests)
     await view.findByRole("region", { name: "Requests" })
-    expect(calls).toEqual(["back", "forward", "retry", "fix", "requests:prs"])
+    expect(calls).toEqual(["requests:prs", "back", "forward", "retry", "fix"])
     expect(view.getAllByRole("alert")).toHaveLength(1)
   })
 
-  test("recovering while the secondary action holds focus returns focus to the station title", () => {
+  test("recovering while the secondary action holds focus returns focus to the station title", async () => {
     setScreenWidth(390)
     const calls: string[] = []
     const view = render(phonePage({ frame: { kind: "loop-failing", detail: "Loop failed." }, requests: { waiting: 0, asked: 1 } }, calls))
@@ -643,7 +608,7 @@ describe("phone station recovery keeps navigation separate", () => {
     const title = view.container.querySelector("[data-page-title]") as HTMLElement
     expect(title.contains(document.activeElement)).toBe(true)
     expect(document.activeElement?.textContent).toBe("Pull requests")
-    expect(view.getByRole("button", { name: "1 outgoing request" })).toBeDefined()
+    expect(await view.findByRole("button", { name: "1 waiting on Pantry for a database" })).toBeDefined()
   })
 
   test("a healthy station without requests has no empty secondary group", () => {

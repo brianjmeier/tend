@@ -5,7 +5,7 @@ import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { cx, FOCUS_RING, HeaderState, IconButton, Menu, PageHeader, RequestList, type HeaderStateAction, type HeaderStateProps, type IconName, type PaneNav } from "../../../kit/src/index"
 import { frameTraitOf, type FrameRecoveryVerb } from "../../../protocol/src/wire-vocabulary"
 import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationRequest, TendStationChange } from "../../../protocol/src/client"
-import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
+import { requestRowsFor, stuckRequests, stuckRequestWords, type RequestNames } from "./request-rows"
 import { useTimers } from "../../../kit/src/clock"
 import { StationHistoryMenu } from "./station-history-menu"
 import { modelValueOf } from "../../../tend/src/agent-model"
@@ -210,10 +210,14 @@ export function StationPage({
   }, [requestsOpen])
   useEffect(() => {
     setRequests(null)
-  }, [requestsOpen, station.id])
+  }, [station.id])
+  const requestsStanding = (station.requests?.waiting ?? 0) + (station.requests?.asked ?? 0) > 0
   const requestsMoved = `${station.updatedRevision}:${station.requests?.waiting ?? 0}:${station.requests?.asked ?? 0}`
   useEffect(() => {
-    if (!requestsOpen) return
+    if (!requestsStanding) {
+      setRequests(null)
+      return
+    }
     let cancelled = false
     void client.listRequests(station.id).then(
       (listed) => {
@@ -228,8 +232,12 @@ export function StationPage({
     return () => {
       cancelled = true
     }
-  }, [requestsOpen, station.id, requestsMoved, client, onRefuse])
-  const requestWords = requestCountWords(station.requests)
+  }, [requestsStanding, station.id, requestsMoved, client, onRefuse])
+  const stuck = requests === null ? [] : stuckRequests(requests, now)
+  const requestWords = stuckRequestWords(stuck, station.id, names)
+  useEffect(() => {
+    if (requestWords.length === 0) setRequestsOpen(false)
+  }, [requestWords])
   const refuseRequest = useCallback(
     async (id: string, refusal: string) => {
       await client.refuseRequest(station.id, id, refusal)
@@ -322,8 +330,7 @@ export function StationPage({
         className={cx("cursor-pointer whitespace-nowrap rounded-row border-0 bg-transparent px-2 py-1 text-meta text-muted hover:bg-hover hover:text-ink", FOCUS_RING)}
         onClick={() => setRequestsOpen((open) => !open)}
       >
-        { }
-        {phone ? requestCountWords(station.requests, "short") : requestWords}
+        {requestWords}
       </button>
       {requestsOpen ? (
         <div
@@ -335,8 +342,8 @@ export function StationPage({
           )}
         >
           <RequestList
-            rows={requests === null ? [] : requestRowsFor(requests, station.id, names, now)}
-            emptyReason={requests === null ? "Reading the requests…" : "No request stands here."}
+            rows={requestRowsFor(stuck, station.id, names, now)}
+            emptyReason="No request is stuck here."
             onRefuse={refuseRequest}
           />
         </div>

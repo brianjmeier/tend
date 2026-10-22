@@ -2,7 +2,7 @@ import { DAY, MINUTE, testClock } from "../../../protocol/src/test-clock"
 import { describe, expect, test } from "bun:test"
 
 import type { TendStationRequest } from "../../../protocol/src/client"
-import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
+import { requestRowsFor, STUCK_AFTER, stuckRequests, stuckRequestWords, type RequestNames } from "./request-rows"
 
 const at = testClock({ startsAt: Date.parse("2026-09-23T12:00:00.000Z") }).at
 const NOW = at(0)
@@ -59,15 +59,34 @@ describe("a station's request rows", () => {
     expect(rows[0]!.input).toEqual({ goal: "Ship" })
   })
 
-  test("the header's count is neutral words, and nothing when nothing stands", () => {
-    expect(requestCountWords({ waiting: 0, asked: 0 })).toBe("")
-    expect(requestCountWords({ waiting: 0, asked: 1 })).toBe("1 outgoing request")
-    expect(requestCountWords({ waiting: 0, asked: 1 }, "short")).toBe("1 outgoing")
-    expect(requestCountWords(undefined)).toBe("")
-    expect(requestCountWords({ waiting: 1, asked: 0 })).toBe("1 request waiting")
-    expect(requestCountWords({ waiting: 2, asked: 0 })).toBe("2 requests waiting")
-    expect(requestCountWords({ waiting: 2, asked: 3 })).toBe("2 requests waiting · 3 outgoing requests")
-    expect(requestCountWords({ waiting: 0, asked: 3 })).toBe("3 outgoing requests")
-    expect(requestCountWords({ waiting: 2, asked: 3 }, "short")).toBe("2 waiting · 3 outgoing")
+  test("fresh, in-flight requests and answered ones are not stuck, so the header has no words", () => {
+    const fresh = [
+      request({ openedAt: isoAt(-1 * MINUTE) }),
+      request({ id: "req-2", from: { kind: "station", stationId: "workers" }, to: "pantry", kind: "database", openedAt: isoAt(-2 * MINUTE) }),
+      request({ id: "req-3", openedAt: isoAt(-2 * DAY), outcome: { state: "settled", result: null, at: isoAt(-1 * DAY) } }),
+    ]
+    expect(stuckRequests(fresh, NOW)).toEqual([])
+    expect(stuckRequestWords([], "workers", names)).toBe("")
+  })
+
+  test("requests past the threshold say what waits on whom, grouped by the other station and kind", () => {
+    const asked = (id: string, kind: string, to = "pantry") =>
+      request({ id, from: { kind: "station", stationId: "workers" }, to, kind, openedAt: isoAt(-(STUCK_AFTER + MINUTE)) })
+    const stuck = stuckRequests(
+      [
+        asked("db-1", "database"),
+        asked("db-2", "database"),
+        { ...asked("db-fresh", "database"), openedAt: isoAt(-MINUTE) },
+        request({ id: "in-1", from: { kind: "station", stationId: "backlog" }, to: "workers", kind: "delegate", openedAt: isoAt(-STUCK_AFTER) }),
+        request({ id: "in-2", from: { kind: "user" }, to: "workers", kind: "ship", openedAt: isoAt(-STUCK_AFTER) }),
+      ],
+      NOW,
+    )
+    expect(stuck.map((row) => row.id)).toEqual(["db-1", "db-2", "in-1", "in-2"])
+    expect(stuckRequestWords(stuck.slice(0, 2), "workers", { ...names, station: (id) => (id === "pantry" ? "Pantry" : names.station(id)) }))
+      .toBe("2 waiting on Pantry for a database")
+    expect(stuckRequestWords(stuck, "workers", { ...names, station: (id) => (id === "pantry" ? "Pantry" : names.station(id)) }))
+      .toBe("2 waiting on Pantry for a database · 1 Backlog delegate request waiting for you · 1 ship request you sent, still waiting")
+    expect(stuckRequestWords([stuck[2]!, stuck[2]!], "workers", names)).toBe("2 Backlog delegate requests waiting for you")
   })
 })
