@@ -671,7 +671,7 @@ export const startDaemonServer = async (options: {
       return createHash("sha256").update(JSON.stringify(answer)).digest("hex")
     }
     return (changed) => ({
-      ...watchToolList({ readList, inputs: () => inputsOf(identity.sessionId), changed, report }),
+      ...watchToolList({ readList, inputs: () => inputsOf(identity.sessionId), changed, report, timers: options.clock }),
       hungUp: () => options.agentBridgeClosed?.({ sessionId: identity.sessionId, token }),
     })
   }

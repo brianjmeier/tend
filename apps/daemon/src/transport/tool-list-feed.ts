@@ -1,3 +1,9 @@
+import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
+import type { Timers } from "../runtime/timers"
+
+const RETRY_DELAY_MS = 500
+const MAX_RETRY_DELAY_MS = 15_000
+
 export type ToolListFeed = {
   readonly poke: () => void
   readonly stop: () => void
@@ -8,12 +14,22 @@ export const watchToolList = (io: {
   readonly inputs: () => string | undefined
   readonly changed: () => void
   readonly report: (message: string, error: unknown) => void
+  readonly timers: Timers
 }): ToolListFeed => {
   const abort = new AbortController()
   let heldInputs = io.inputs()
   let heldList: string | undefined
   let isReading = false
   let isDirty = false
+  let failures = 0
+  let retry: unknown
+  const retryLater = (): void => {
+    if (retry !== undefined) return
+    retry = io.timers.setTimeout(() => {
+      retry = undefined
+      read()
+    }, cappedExponentialDelay(failures - 1, RETRY_DELAY_MS, 2, MAX_RETRY_DELAY_MS))
+  }
   const read = (): void => {
     if (abort.signal.aborted) return
     if (isReading) {
@@ -24,17 +40,23 @@ export const watchToolList = (io: {
     io.readList(abort.signal)
       .then((list) => {
         if (abort.signal.aborted) return
-        if (heldList !== undefined && list !== heldList) io.changed()
+        if (failures > 0 || (heldList !== undefined && list !== heldList)) io.changed()
         heldList = list
+        failures = 0
       })
       .catch((error: unknown) => {
-        if (!abort.signal.aborted) io.report("[tend] a session's tool list could not be read for its changes feed:", error)
+        if (abort.signal.aborted) return
+        if (failures === 0) io.report("[tend] a session's tool list could not be read for its changes feed:", error)
+        failures += 1
       })
       .finally(() => {
         isReading = false
-        if (!isDirty) return
-        isDirty = false
-        read()
+        if (isDirty) {
+          isDirty = false
+          read()
+          return
+        }
+        if (failures > 0) retryLater()
       })
   }
   read()
@@ -45,6 +67,10 @@ export const watchToolList = (io: {
       heldInputs = inputs
       read()
     },
-    stop: () => abort.abort(),
+    stop: () => {
+      abort.abort()
+      if (retry !== undefined) io.timers.clearTimeout(retry)
+      retry = undefined
+    },
   }
 }

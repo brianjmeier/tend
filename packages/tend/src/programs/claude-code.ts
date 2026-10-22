@@ -1,7 +1,7 @@
 import { isAbsolute } from "node:path"
 import type { AgentProgram, AgentWear, ProgramEffort } from "../machines"
 import { claudeCodeTransport, claudeConfigDirOf, claudeProjectDirOf, claudeResumeOf, hasClaudeHome } from "../claude-code-transport"
-import { CLAUDE_CODE_MODE, DIRECT_CALLS, presenceFor, tendSkillFor } from "../agent-guidance"
+import { CLAUDE_CODE_MODE, claudeCodePresenceFor, DIRECT_CALLS, tendSkillFor } from "../agent-guidance"
 import { claudeCodeMcpConfig } from "../mcp-registration"
 import { speakably } from "../refusals"
 import { skillsOf } from "./instructions"
@@ -95,7 +95,7 @@ export const claudeCode = (options?: {
   const dialect = bare ? DIRECT_CALLS : CLAUDE_CODE_MODE
   const skills = Object.freeze(skillsOf("claudeCode", options?.guidance, tendSkillFor(dialect)))
   const modeArgs = permissionMode === undefined ? [] : ["--permission-mode", permissionMode]
-  const files = Object.freeze({ "tend-claude-code.md": presenceFor(dialect) })
+  const files = Object.freeze({ "tend-claude-code.md": claudeCodePresenceFor(dialect) })
   return Object.freeze({
     id: "claude-code",
     label: "Claude Code",

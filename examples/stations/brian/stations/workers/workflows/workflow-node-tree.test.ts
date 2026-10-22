@@ -32,7 +32,7 @@ test("a node tree is a station the SDK admits: the orchestrator's machine and te
 	expect(station.loop).toBeUndefined();
 	expect(station.actions ?? {}).toEqual({});
 	const granted = await station.sessionCapabilities!.forSession({ id: "sess-1", displayName: "w", alive: true } as never, {} as never);
-	expect(granted).toEqual([{ resources: ["@action"], operations: ["actions.workers.next", "actions.workers.leave", "actions.workers.delegate"] }]);
+	expect(granted).toEqual([{ resources: ["@action"], operations: ["actions.workers.next", "actions.workers.leave", "actions.workers.delegate", "actions.workers.database", "actions.workers.releaseDatabase"] }]);
 });
 
 test("a private authored node transfers its terminal module and transitive source under its own tree", async () => {

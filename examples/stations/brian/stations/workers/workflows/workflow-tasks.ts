@@ -25,7 +25,7 @@ import {
 	type WorkflowRecord,
 	type WorkflowRecords,
 } from "./workflow-record";
-import { briefOf, type Roster, type WorkflowStays } from "./workflow-stays";
+import type { Roster, WorkflowStays } from "./workflow-stays";
 
 const UPSTREAM_GONE = "upstream Worker is gone";
 
@@ -143,7 +143,7 @@ export const workflowTasks = <Region, Card>({
 		const node = nodeOf(record, task.node);
 		if (worker === null || worker.session === null || node === null) return hold(tend, record.owner, task.id, UPSTREAM_GONE);
 		if (standingIn(record, worker.session) !== null) return false;
-		const moved = await stays.moveIn(tend, record.owner, node, worker.session, transitionOf(task.id, isReleasing, withStatus(task.id, { state: "started", worker })), briefOf(record, node, task));
+		const moved = await stays.moveIn(tend, record.owner, node, worker.session, transitionOf(task.id, isReleasing, withStatus(task.id, { state: "started", worker })), stays.brief(record, node, task));
 		return moved !== null;
 	};
 

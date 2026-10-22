@@ -24,14 +24,19 @@ export type Standing = { readonly record: WorkflowRecord; readonly node: Workflo
 
 export type Roster = { entries(): Promise<readonly RosterEntry[]> };
 
-export const briefOf = (record: WorkflowRecord, node: WorkflowNode, task: Task | null): string => {
-	if (task === null) return [`You are in "${node.title}", a stage of ${workflowName(record)}.`, node.prompt, "When this stage is done, call next { node } to take an arrow out of this node, or leave { outcome } to come home."].join("\n\n");
-	return [`You are in "${node.title}", a stage of ${workflowName(record)}, for the task "${task.id}".`, node.prompt, `The task: ${task.goal}`, "When this stage is done, call next { node } to take an arrow out of this node, or leave { outcome } to come home: your outcome ends the task."].join("\n\n");
+const takeArrow = (home: string, ending: string): string =>
+	`When this stage is done, call actions.${home}.next { node } (in Claude Code mcp__tend__actions_${home}_next) to take an arrow out of this node, or actions.${home}.leave { outcome } (mcp__tend__actions_${home}_leave) to come home${ending}. If you don't see them, search your tools for "tend": they may be deferred, not missing.`;
+
+const briefOf = (home: string, record: WorkflowRecord, node: WorkflowNode, task: Task | null): string => {
+	if (task === null) return [`You are in "${node.title}", a stage of ${workflowName(record)}.`, node.prompt, takeArrow(home, ".")].join("\n\n");
+	return [`You are in "${node.title}", a stage of ${workflowName(record)}, for the task "${task.id}".`, node.prompt, `The task: ${task.goal}`, takeArrow(home, ": your outcome ends the task.")].join("\n\n");
 };
 
 export const workflowStays = <Region, Card>({ home, records, roster, now, drawing }: { readonly home: string; readonly records: WorkflowRecords; readonly roster: Roster; readonly now: () => string; readonly drawing: WorkflowDrawing }) => {
 	type Handle = Tend<Region, Card>;
 	const { draw } = drawing;
+
+	const brief = (record: WorkflowRecord, node: WorkflowNode, task: Task | null): string => briefOf(home, record, node, task);
 
 	const liveEntry = async (session: string): Promise<RosterEntry | undefined> =>
 		(await roster.entries()).find((candidate) => candidate.sessionId === session && !isRetired(candidate));
@@ -57,7 +62,7 @@ export const workflowStays = <Region, Card>({ home, records, roster, now, drawin
 	};
 
 	const enterIn = async (tend: Handle, record: WorkflowRecord, node: WorkflowNode, session: string, change: (record: WorkflowRecord) => WorkflowRecord): Promise<void> => {
-		const moved = await moveIn(tend, record.owner, node, session, change, briefOf(record, node, null));
+		const moved = await moveIn(tend, record.owner, node, session, change, brief(record, node, null));
 		if (moved !== null) await draw(tend, moved);
 	};
 
@@ -91,7 +96,7 @@ export const workflowStays = <Region, Card>({ home, records, roster, now, drawin
 		for (const record of touched) await depart(tend, record.owner, standsIn(record), session, "archived", failedBy(isOf, "archived"));
 	};
 
-	return { liveEntry, standingAnywhere, moveIn, enterIn, depart, comeHome, removed };
+	return { liveEntry, standingAnywhere, brief, moveIn, enterIn, depart, comeHome, removed };
 };
 
 export type WorkflowStays<Region, Card> = ReturnType<typeof workflowStays<Region, Card>>;

@@ -148,6 +148,12 @@ ${codeModeRule(dialect.tool)}
 `
   : TEND_PRESENCE
 
+/** Claude Code's presence: Tend's, then where its tool search may hold Tend's tools. */
+export const claudeCodePresenceFor = (dialect: ToolDialect): string => `${presenceFor(dialect)}
+Tend's tools are named \`mcp__tend__…\` and may wait behind tool search: search
+for "tend" before concluding a Tend action is missing.
+`
+
 /** Tend's skill, in the program's dialect. */
 export const tendSkillFor = (dialect: ToolDialect): string => `---
 name: ${TEND_SKILL_NAME}

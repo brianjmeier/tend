@@ -204,6 +204,22 @@ test("a delegated Worker's first message is its delegator's goal word for word â
 	expect(spawned[0]).toMatchObject({ conversation: { prompt: "Finish the old accepted job", keepAlive: false } });
 });
 
+test("a supervisor that is one of Workers' own sessions parents its Worker; one present only through a hosted stage stays its roster supervisor and parents nothing", async () => {
+	const boss = { ...persisted({ workspace: { mode: "conversation" } }), slot: "boss-slot", root: "boss-slot", sessionId: "sess-boss" };
+	const supervised = { ...persisted({ workspace: { mode: "isolated", repository: "tend" }, program: "opencode" }), role: "background" as const, supervisor: "sess-boss" };
+	const spawnUnder = async (session: { id: string; displayName: string; alive: boolean; hostedIn?: string }) => {
+		const { launches, tend, managed, spawned, entries } = harness([boss, supervised], {});
+		launches.scheduleLaunch(tend, { sessions: [session] }, supervised.slot);
+		await managed();
+		return { spawned, supervisor: entries().find((entry) => entry.slot === supervised.slot)!.supervisor };
+	};
+	const own = await spawnUnder({ id: "sess-boss", displayName: "boss", alive: true });
+	expect(own.spawned[0]).toMatchObject({ parent: "sess-boss" });
+	const staged = await spawnUnder({ id: "sess-boss", displayName: "boss", alive: true, hostedIn: "workers-node-review" });
+	expect(staged.spawned[0]).not.toHaveProperty("parent");
+	expect(staged.supervisor).toBe("sess-boss");
+});
+
 test("a New worker draft let go while its session was spawning takes that session down with it: deleted where it stands", async () => {
 	const draft = { ...persisted({ workspace: { mode: "conversation" }, program: "opencode", interactive: true }), provisional: true };
 	const { outcome, spawned, letGo, entries } = resume(draft, { onSpawn: (drop) => drop() });

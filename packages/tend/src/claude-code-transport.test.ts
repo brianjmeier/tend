@@ -26,7 +26,7 @@ import {
   CLAUDE_SESSION_LINES,
   CLAUDE_TAPE,
 } from "./claude-code-transport.fixtures"
-import { CLAUDE_CODE_MODE, DIRECT_CALLS, presenceFor, TEND_SKILL_NAME, tendSkillFor } from "./agent-guidance"
+import { CLAUDE_CODE_MODE, claudeCodePresenceFor, DIRECT_CALLS, TEND_SKILL_NAME, tendSkillFor } from "./agent-guidance"
 import { decodeConversationAskRequest } from "../../protocol/src/conversation-wire"
 import { playFakeProgram } from "./test-support/play-fake-program"
 import type { ChildTransport, ConversationAnswer, ConversationEvent } from "./index"
@@ -996,13 +996,13 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(program.transport.liveHistory).toBe("transcript")
     expect(program.transport.transcript!.file("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" })).toBe("/s/claude/projects/-w/88888888-8888-4888-8888-888888888888.jsonl")
     expect(program.transport.transcript!.file("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" }, ["/auth/claude/projects/-w"])).toBe("/auth/claude/projects/-w/88888888-8888-4888-8888-888888888888.jsonl")
-    expect(program.files).toEqual({ "tend-claude-code.md": presenceFor(CLAUDE_CODE_MODE) })
+    expect(program.files).toEqual({ "tend-claude-code.md": claudeCodePresenceFor(CLAUDE_CODE_MODE) })
     expect(program.skills?.[TEND_SKILL_NAME]).toBe(tendSkillFor(CLAUDE_CODE_MODE))
   })
 
   test("a bare launch loads no code mode plugin, so it teaches direct calls", () => {
     const program = claudeCode({ bare: true })
-    expect(program.files).toEqual({ "tend-claude-code.md": presenceFor(DIRECT_CALLS) })
+    expect(program.files).toEqual({ "tend-claude-code.md": claudeCodePresenceFor(DIRECT_CALLS) })
     expect(program.skills?.[TEND_SKILL_NAME]).toBe(tendSkillFor(DIRECT_CALLS))
   })
 

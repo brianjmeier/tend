@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { WorkflowMachineAuthoring } from "../lib/workflow-machine-authoring";
 
-const NODE_VERBS = ["next", "leave", "delegate"] as const;
+const NODE_VERBS = ["next", "leave", "delegate", "database", "releaseDatabase"] as const;
 
 type NodeTree = { readonly stationId: string; readonly title: string; readonly home: string };
 type NodeMachineSource = ReturnType<WorkflowMachineAuthoring["materializeNodeMachine"]>;

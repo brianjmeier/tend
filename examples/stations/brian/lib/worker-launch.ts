@@ -59,8 +59,8 @@ const parentOf = (
 ): string | undefined => {
 	if (supervisor === null) return undefined;
 	const rostered = entries.some((entry) => entry.sessionId === supervisor && !isRetired(entry));
-	const present = sessions.some((session) => session.id === supervisor);
-	return rostered && present ? supervisor : undefined;
+	const own = sessions.some((session) => session.id === supervisor && session.hostedIn === undefined);
+	return rostered && own ? supervisor : undefined;
 };
 
 const onSupervisorsBranch = (choice: WorkspaceChoice, supervising: RosterEntry | undefined): WorkspaceChoice => {

@@ -175,7 +175,9 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
         readAgain = false
         const scope = await scopeOf(api, refreshStop.signal)
         if (stopped) return
-        if (scope !== undefined) {
+        if (scope === undefined) {
+          owed = true
+        } else {
           owed = false
           chases = 0
         }

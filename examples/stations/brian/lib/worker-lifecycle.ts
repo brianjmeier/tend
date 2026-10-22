@@ -35,6 +35,7 @@ export type LifecycleSession = {
 	conversation?: LifecycleConversationGlance;
 	unlisted?: true;
 	refs?: readonly WorkerLaunchRef[];
+	hostedIn?: string;
 };
 
 type RemovalReason = "archive" | "delete";

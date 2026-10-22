@@ -686,12 +686,14 @@ export const startStationHosting = (options: {
     const own = record?.sessions ?? []
     const ownIds = new Set(own.map((session) => session.id))
     const hosted = document.stations.flatMap((station) =>
-      station.ownerSessionId !== undefined && ownIds.has(station.ownerSessionId) ? station.sessions : [])
+      station.ownerSessionId !== undefined && ownIds.has(station.ownerSessionId)
+        ? station.sessions.map((session) => ({ session, hostedIn: station.id }))
+        : [])
     return {
       id: config.id,
       title: config.title,
       machine: machineId,
-      sessions: [...own, ...hosted].map((session) => ({
+      sessions: [...own.map((session) => ({ session, hostedIn: undefined })), ...hosted].map(({ session, hostedIn }) => ({
         id: session.id,
         callsign: session.callsign,
         inputRevision: session.inputRevision ?? 0,
@@ -707,6 +709,7 @@ export const startStationHosting = (options: {
         ...(session.lastPromptAt === undefined ? {} : { lastPromptAt: session.lastPromptAt }),
         ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
         ...(session.unlisted === true ? { unlisted: true as const } : {}),
+        ...(hostedIn === undefined ? {} : { hostedIn }),
         ...(session.run?.kind === "conversation"
           ? {
               conversation: {

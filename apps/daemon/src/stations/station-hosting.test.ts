@@ -7711,7 +7711,7 @@ export default defineStation({
       description: "Name the sessions this station reaches.",
       input: {},
       access: "user",
-      run(_tend, _input, ctx) { return ctx.sessions.map((session) => session.id) },
+      run(_tend, _input, ctx) { return ctx.sessions.map((session) => [session.id, session.hostedIn ?? null]) },
     },
   },
 })
@@ -7919,11 +7919,11 @@ export default defineStation({
     expect(world.stationOf("wf-build")?.ownerSessionId).toBe(world.session)
   })
 
-  test("a station's sessions include those standing in a station one of its sessions owns; the node's own list is only its own", async () => {
+  test("a station's sessions include those standing in a station one of its sessions owns, each naming that station; the node's own list is only its own", async () => {
     const world = await openOwnerWorld()
     await world.activate(await writeTree("wf-node", "x"), "wf-node")
     const { id: inside } = await world.sessions.userVerbs().spawnInto("wf-node", { displayName: "Inside", launch: { executable: "sh" } })
-    expect(((await world.host.invokeAction("owner", "sessions", {})) as string[]).sort()).toEqual([world.session, inside].sort())
+    expect(await world.host.invokeAction("owner", "sessions", {})).toEqual([[world.session, null], [inside, "wf-node"]])
     expect(world.stationOf("wf-node")?.sessions.map(({ id }) => id)).toEqual([inside])
   })
 

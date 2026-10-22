@@ -548,6 +548,35 @@ describe("tend mcp", () => {
     expect(names).not.toContain("actions.workers.delegate")
   })
 
+  test("a re-read after a board change that fails is chased on the timer, and the change it missed is announced", async () => {
+    const { socketPath, reloadWorkersOffering } = await daemon()
+    const owner = "The session capability owner changed during declaration."
+    let failing = false
+    let refused = 0
+    const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, (input, init) =>
+      failing && String(input).endsWith("/v1/rpc/tools")
+        ? (refused += 1, Promise.resolve(Response.json({ error: { message: owner } }, { status: 400 })))
+        : fetch(input, init))
+    const turn = () => new Promise((resolve) => setTimeout(resolve, 5))
+    await served.client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "claude-code", version: "1" } })
+    await served.client.notify("notifications/initialized", {})
+    await served.client.request("tools/list", {})
+    failing = true
+    await reloadWorkersOffering("triage")
+    while (refused === 0) await turn()
+    for (let each = 0; each < 20; each += 1) await turn()
+    failing = false
+    let announced = false
+    void served.client.notice("notifications/tools/list_changed").then(() => { announced = true })
+    for (let each = 0; each < 400 && !announced; each += 1) {
+      served.timers.runShorterThan(5_001)
+      await turn()
+    }
+    expect(announced).toBe(true)
+    const names = ((await served.client.request("tools/list", {})).result?.tools as { name: string }[]).map(({ name }) => name)
+    expect(names).toContain("actions.workers.triage")
+  })
+
   test("an action that keeps its name and changes its input is announced and listed with the new input", async () => {
     const { socketPath, reloadWorkersInput } = await daemon({ grants: [{ resources: ["@action"], operations: ["actions.workers.delegate"] }] })
     const { client } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })

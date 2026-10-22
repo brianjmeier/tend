@@ -1716,6 +1716,9 @@ export type StationProps = {
     parentId?: string
     /** Spawned unlisted and not shown yet. */
     unlisted?: true
+    /** The hosted station it stands in, when it is not this station's own:
+     *  a spawn may name only this station's own sessions as its parent. */
+    hostedIn?: string
   }>
   /** Requests addressed to this station that are still pending, oldest
    *  first. Settle each with `tend.requests.settle`. */

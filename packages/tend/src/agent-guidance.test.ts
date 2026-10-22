@@ -4,6 +4,7 @@ import { TEND_BOARD_SKILL, TEND_CLI_BOARD_SKILL, TEND_CLI_GUIDANCE, TEND_CLI_PAI
 
 import {
   CLAUDE_CODE_MODE,
+  claudeCodePresenceFor,
   DIRECT_CALLS,
   PI_CODE_MODE,
   presenceFor,
@@ -139,6 +140,17 @@ describe("Tend agent guidance", () => {
     expect(TEND_PRESENCE).toContain("Tend MCP")
     expect(TEND_PRESENCE).toContain("catalogue")
     expect(TEND_PRESENCE).not.toMatch(/codemode|deferred|tools member|CLI|shell|command|skill/i)
+  })
+
+  it("tells a Claude Code session, with or without code mode, that Tend's tools are mcp__tend__ and may wait behind tool search", () => {
+    for (const dialect of [CLAUDE_CODE_MODE, DIRECT_CALLS]) {
+      const presence = claudeCodePresenceFor(dialect)
+      expect(presence).toStartWith(presenceFor(dialect))
+      const plain = presence.replace(/\s+/g, " ")
+      expect(plain).toContain("mcp__tend__")
+      expect(plain).toContain("tool search")
+      expect(plain).toContain('search for "tend" before concluding a Tend action is missing')
+    }
   })
 
   it("keeps pi's codemode specifics in pi's skill", () => {

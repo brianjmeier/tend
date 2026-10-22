@@ -172,7 +172,7 @@ test("defineWorkflow takes structure only, hosts one station per node for its or
 	expect(f.hosted.map((each) => [each.expectedStationId, each.owner])).toEqual(["research", "build", "review"].map((id) => [nodeStationId(OWNER, id), { session: OWNER, stationId: "workers" }]));
 	const tree = readFileSync(join(f.hosted[0]!.directory, "tend.station.ts"), "utf8");
 	expect(tree).toContain(`id: "${nodeStationId(OWNER, "research")}"`);
-	expect(tree).toContain('["actions.workers.next","actions.workers.leave","actions.workers.delegate"]');
+	expect(tree).toContain('["actions.workers.next","actions.workers.leave","actions.workers.delegate","actions.workers.database","actions.workers.releaseDatabase"]');
 	expect(tree).toContain("machine: local({ terminal: zellij() })");
 
 	const record = await f.record();
@@ -204,6 +204,7 @@ test("delegate { node } and enter start work only where an edge from the orchest
 	expect(f.moves).toEqual([{ id: "sess-r", to: nodeStationId(OWNER, "research") }]);
 	expect(f.mail.at(-1)).toMatchObject({ id: "sess-r", tags: ["brief"] });
 	expect(f.mail.at(-1)!.body).toContain("Name the files the change touches.");
+	for (const named of ["actions.workers.next { node }", "actions.workers.leave { outcome }", "mcp__tend__actions_workers_next", "mcp__tend__actions_workers_leave", 'search your tools for "tend"']) expect(f.mail.at(-1)!.body).toContain(named);
 	expect((await f.record()).nodes[0]!.stays).toEqual([{ session: "sess-r", enteredAt: "2026-09-30T12:00:00.000Z" }]);
 	expect(stageShape(f, "research")).toMatchObject({ color: "accent" });
 	expect(chipShape(f, "research", "sess-r")).toMatchObject({ color: "accent", link: { session: "sess-r" } });
