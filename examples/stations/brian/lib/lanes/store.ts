@@ -416,6 +416,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const roster = await readRoster()
     const observedAt = io.now()
     const quits = await commit((current) => {
+      if (current.factsReadAt > factsReadAt) return { next: current, result: [], durable: false }
       const synced = rosterMemories(current, roster, observedAt)
       const built = source.build(facts, synced.memories)
       const memories = forgottenAtNewStamps(synced.memories, built, current.subjects)
@@ -1030,35 +1031,47 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     }
   }
 
-  const pass = async () => {
-    await ageTroubles()
-    if (isRefreshDue()) await refreshUnlessResting()
-    else await syncRoster()
-    if (isSeededOnly) return
-    await settleReports()
-    await settleQuits()
-    await reapStalled()
-    await retryStops()
-    if (isRefreshDue()) await refreshUnlessResting()
-    await applyHolds()
-    for (const lane of lanes) await tickLane(lane)
-    await releaseOrphans()
-    await retryLedger()
-    await verifyEffects()
-    await routeStuck()
+  const pass = async (isCurrent: () => boolean) => {
+    const steps: (() => Promise<unknown>)[] = [
+      ageTroubles,
+      () => (isRefreshDue() ? refreshUnlessResting() : syncRoster()),
+      settleReports,
+      settleQuits,
+      reapStalled,
+      retryStops,
+      () => (isRefreshDue() ? refreshUnlessResting() : Promise.resolve()),
+      applyHolds,
+      ...lanes.map((lane) => () => tickLane(lane)),
+      releaseOrphans,
+      retryLedger,
+      verifyEffects,
+      routeStuck,
+    ]
+    for (const [index, step] of steps.entries()) {
+      if (!isCurrent() || (index > 1 && isSeededOnly)) return
+      await step()
+    }
+    if (isCurrent()) hungSince = null
   }
 
+  let passes = 0
+  let hungSince: number | null = null
   let ticking: { readonly pass: Promise<void>; readonly since: number } | null = null
   const begin = () => {
+    passes += 1
+    const mine = passes
     const since = io.now()
-    const run: Promise<void> = pass().finally(() => { if (ticking?.pass === run) ticking = null })
+    const run: Promise<void> = pass(() => passes === mine).finally(() => { if (ticking?.pass === run) ticking = null })
     ticking = { pass: run, since }
     return run
   }
   const letGo = async (hung: { since: number }) => {
     ticking = null
+    passes += 1
     const why = `a pass begun ${Math.round((io.now() - hung.since) / 60_000)} minutes ago never finished, so the station let it go and began another`
     io.warn(`${spec.ledger.station}: ${why}`)
+    if (hungSince !== null) return
+    hungSince = hung.since
     await handOn(null, { kind: "pass", lane: null, at: "", since: hung.since, attempts: 1, retryable: false, why, wait: 0, routed: false })
   }
   const tick = async () => {

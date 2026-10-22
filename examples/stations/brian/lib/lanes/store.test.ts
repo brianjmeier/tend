@@ -481,6 +481,51 @@ describe("one subject's failure stays with that subject", () => {
     expect(setup.handedOn()).toEqual(["pass pass:null after 1: a pass begun 11 minutes ago never finished, so the station let it go and began another"])
     hung.resolve()
   })
+
+  test("a let-go pass that finishes after the pass that replaced it keeps the newer facts and acts on nothing", async () => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    const hung = deferred()
+    const reached = deferred()
+    setup.onRead(async () => { reached.resolve(); await hung.promise })
+    setup.now(1_000_000)
+    const abandoned = store.tick()
+    await reached.promise
+    setup.setFacts([{ id: "one", scope: "head-b", ids: ["A"] }])
+    setup.now(1_000_000 + 11 * 60_000)
+    await store.tick()
+    const after = { starts: setup.starts(), messages: setup.messages().length, refreshedAt: store.read().refreshedAt }
+    hung.resolve()
+    await abandoned
+    expect(store.read().subjects.map((subject) => subject.scope)).toEqual(["head-b"])
+    expect({ starts: setup.starts(), messages: setup.messages().length, refreshedAt: store.read().refreshedAt }).toEqual(after)
+  })
+
+  test("a station that keeps hanging tells the lead once per hang, and again only after a pass has finished", async () => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    const forever = new Promise<void>(() => {})
+    let now = 1_000_000
+    const hangAt = async () => {
+      const reached = deferred()
+      setup.onRead(async () => { reached.resolve(); await forever })
+      setup.now(now)
+      void store.tick()
+      await reached.promise
+      now += 11 * 60_000
+      setup.now(now)
+    }
+    await hangAt()
+    await hangAt()
+    await hangAt()
+    expect(setup.handedOn()).toHaveLength(1)
+    await store.tick()
+    expect(setup.handedOn()).toHaveLength(1)
+    now += 11 * 60_000
+    await hangAt()
+    await hangAt()
+    expect(setup.handedOn()).toHaveLength(2)
+  })
 })
 
 describe("lane runtime commits and assignments", () => {
