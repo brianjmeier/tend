@@ -443,6 +443,19 @@ describe("one subject's failure stays with that subject", () => {
     expect(troublesOf(store)).toBe("")
   })
 
+  test("a settlement handed on as stuck ends with its lane's session: once the worker is gone nothing more is owed", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "a-report")
+    setup.failSettlementOf("one", new SettlementNotApplied("the source refused the comment"))
+    for (let pass = 1; pass <= 16; pass += 1) await store.tick()
+    expect(setup.handedOn()).toEqual(["one settle:fix after 5: the source refused the comment"])
+    await store.update("one", (memory) => ({ ...memory, sessions: {} }))
+    await store.tick()
+    expect(troublesOf(store)).toBe("")
+    expect(setup.handedOn()).toHaveLength(1)
+  })
+
   test("a refused stop outlives a restart: the restarted store keeps stopping the worker and hands it on when the ladder runs out", async () => {
     const setup = fixture()
     const { store } = await start(setup)

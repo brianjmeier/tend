@@ -8,6 +8,7 @@ import { reasonsOf, stops } from "../rules-engine/rules"
 
 const CADENCE_MS = [60_000, 120_000, 120_000] as const
 const HUNG_PASS_MS = 10 * 60_000
+const SESSION_TROUBLES: readonly TroubleKind[] = ["settle", "ack", "halt"]
 export const UNCERTAIN_WORD = "A post may have reached GitHub; Tend checks and finishes or retries it on its next pass."
 type Step = 0 | 1 | 2
 
@@ -1000,10 +1001,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     }
   }
 
-  const isTroubleStanding = (key: K, memory: Memory<D, L, C>, stamp: Stamp, trouble: Trouble<L>): boolean => {
+  const isTroubleStanding = (memory: Memory<D, L, C>, stamp: Stamp, trouble: Trouble<L>): boolean => {
     if (trouble.kind === "worker") return trouble.at === stamp && trouble.lane !== null && hasLaneGivenUp(memory, stamp, trouble.lane)
     if (trouble.kind === "stop") return memory.unstopped.length > 0
-    return trouble.retryable || trouble.at === stamp
+    if (trouble.kind === "ledger") return memory.unledgered.some((record) => record.lane === trouble.lane)
+    if (SESSION_TROUBLES.includes(trouble.kind) && (trouble.lane === null || memory.sessions[trouble.lane] === undefined)) return false
+    return trouble.at === stamp || (trouble.retryable && trouble.wait > 0)
   }
   const noteGivenUp = async (subject: S) => {
     const key = source.keyOf(subject)
@@ -1023,7 +1026,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     for (const subject of state.subjects) {
       const key = source.keyOf(subject)
       await noteGivenUp(subject)
-      const ended = memoryOf(key).troubles.filter((trouble) => !isTroubleStanding(key, memoryOf(key), source.stampOf(subject), trouble))
+      const ended = memoryOf(key).troubles.filter((trouble) => !isTroubleStanding(memoryOf(key), source.stampOf(subject), trouble))
       for (const trouble of ended) await clearTrouble(key, trouble.kind, trouble.lane)
       const unrouted = memoryOf(key).troubles.filter((trouble) => !trouble.routed && isStuck(trouble))
       for (const trouble of unrouted) if (await handOn(withMemory(subject, memoryOf(key)), trouble)) await update(key, (current) => routedTrouble(current, trouble.kind, trouble.lane))

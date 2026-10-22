@@ -2351,6 +2351,18 @@ describe("self review runs to completion on its own", () => {
 		expect(tend.leadMails()).toEqual([]);
 	});
 
+	test("findings Workers refused stop being trouble once the head moves past them", async () => {
+		const tend = await handedBack();
+		tend.workersRefuse("No Worker took the findings.");
+		await tend.tick();
+		expect(tend.troubles()).toBe("#9 station: Workers could not take the self-review's findings: No Worker took the findings.");
+		tend.github(9, { head: PUSHED, lastCommitBy: ME });
+		await tend.tick();
+		await tend.tick();
+		expect(tend.troubles()).toBe("");
+		expect(row(tend, 9).headline).not.toContain("station trouble");
+	});
+
 	test("findings Workers keep refusing reach the PRs lead once the ladder runs out, never Brian", async () => {
 		const tend = await handedBack();
 		for (let pass = 1; pass <= 30; pass += 1) {
@@ -2659,6 +2671,22 @@ describe("self review runs to completion on its own", () => {
 		expect(draftsFlipped(tend).at(-1)).toEqual(READY);
 		expect(autoMerged(tend)).toEqual([]);
 		expect(toldTo(tend, "author-9")).toHaveLength(1);
+	});
+
+	test("a settlement that keeps failing reaches the PRs lead, and the row returns to normal once GitHub takes it", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		tend.githubRefusesUndraft("GitHub refused ready");
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
+		tend.worker("sess-1", "resting");
+		for (let pass = 1; pass <= 20; pass += 1) await tend.tickSoon();
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #9 (PR 9, self-review lane): the station could not settle its worker's report."]);
+		expect(row(tend, 9).headline).toContain("station trouble");
+		tend.githubRefusesUndraft(null);
+		for (let pass = 1; pass <= 16; pass += 1) await tend.tickSoon();
+		expect(tend.troubles()).toBe("");
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(row(tend, 9).headline).not.toContain("station trouble");
 	});
 
 	test("an undraft whose effect is uncertain is confirmed on the next tick: GitHub shows it ready at the reviewed head, with no second undraft", async () => {

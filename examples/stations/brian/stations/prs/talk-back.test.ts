@@ -14,7 +14,7 @@ import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { createPrsStation } from "./station"
 import { nodeOf, tendOf } from "./testing/tend"
-import { ME, NOW, type World } from "./testing/world"
+import { headOf, ME, NOW, type World } from "./testing/world"
 import type { PrsDraw } from "./view"
 
 const scratches: string[] = []
@@ -73,7 +73,7 @@ const standing = async () => {
 test("a PR whose step ran out of tries is mailed to the PRs lead once, tagged station trouble, naming the PR and where to read", async () => {
   const s = await standing()
   const state = JSON.parse(await readFile(s.statePath, "utf8"))
-  state.memories["1"].troubles = [{ kind: "start", lane: "fix", at: "unused", since: Date.parse(NOW), attempts: 5, retryable: true, why: "the workspace policy refuses this branch", wait: 1, routed: false }]
+  state.memories["1"].troubles = [{ kind: "start", lane: "fix", at: headOf(1), since: Date.parse(NOW), attempts: 5, retryable: true, why: "the workspace policy refuses this branch", wait: 1, routed: false }]
   await writeFile(s.statePath, JSON.stringify(state), { mode: 0o600 })
   const station = s.open()
   await s.pass(station)

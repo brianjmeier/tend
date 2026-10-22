@@ -759,7 +759,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       await outer.revisions.forget(request.id)
     }
     const standingFor = new Set(standing.filter((request) => request.state === "pending").map((request) => request.revision.pr))
-    const refusedFindings = openPrs().filter((pr) => !standingFor.has(pr.gh.number) && isOpenAt(pr.memory, pr.gh.head) && troubleOf(pr.memory, "station", "revise") !== undefined)
+    const withReviseTrouble = openPrs().filter((pr) => troubleOf(pr.memory, "station", "revise") !== undefined)
+    for (const pr of withReviseTrouble.filter((each) => !isOpenAt(each.memory, each.gh.head))) await core.clear(pr.gh.number, "revise")
+    const refusedFindings = withReviseTrouble.filter((pr) => !standingFor.has(pr.gh.number) && isOpenAt(pr.memory, pr.gh.head))
     for (const pr of refusedFindings) await core.step(pr.gh.number, "revise", () => handFindingsBack(pr, handToWorkers, `revise-${pr.gh.number}-${short(pr.gh.head)}-again-${troubleOf(pr.memory, "station", "revise")?.attempts ?? 0}`), "keeps")
   }
   const readyAnswered = async (): Promise<void> => {

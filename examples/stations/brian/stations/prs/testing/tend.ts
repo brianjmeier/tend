@@ -287,6 +287,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let autoMergeOffRefusal: string | null = null
   let closeRefusal: string | null = null
   let undraftRefusalAfterEffect: string | null = null
+  let undraftRefusal: string | null = null
   let duringUndraft: (() => void) | null = null
   let ledgerRefusal: string | null = null
   let gitPushRefusal: string | null = null
@@ -537,6 +538,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           restoreRefusal = null
           throw new Error(reason)
         }
+        if (!draft && undraftRefusal !== null) throw new Error(undraftRefusal)
         happened.push({ kind: "setDraft", pr: number, draft })
         pulls.set(number, { ...pull(number), isDraft: draft })
         if (!draft && duringUndraft !== null) {
@@ -799,6 +801,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     githubRefusesAutoMergeOffOnce: (reason: string) => { autoMergeOffRefusal = reason },
     githubRefusesCloseOnce: (reason: string) => { closeRefusal = reason },
     githubRefusesUndraftAfterEffectOnce: (reason: string) => { undraftRefusalAfterEffect = reason },
+    githubRefusesUndraft: (reason: string | null) => { undraftRefusal = reason },
     duringUndraft: (change: () => void) => { duringUndraft = change },
     ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
     gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },
