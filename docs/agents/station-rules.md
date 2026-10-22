@@ -82,8 +82,9 @@ board, its files). When a station must keep something true there, it offers a
 tool the agent delegates to, and the agent stays the owner. Workers' workflow
 tool is the model (`stations/workers/workflows/README.md`): the agent calls
 `defineWorkflow` or `planTasks` with the structure, Workers draws it marked
-`drawnBy: "workers"`, and its next draw puts back a shape the agent changed
-by hand and says so. Nothing refuses the agent's own edits, and guidance says
+`drawnBy: "workers"`. An arrow the agent erases is read as a removed edge
+(drawn back, with a note, only when a stage would hang off nothing); its next
+draw puts back any other shape the agent changed by hand and says so. Nothing refuses the agent's own edits, and guidance says
 "use X's tool; it does Y for you", never "draw this yourself".
 
 ## Agents see work, not routing

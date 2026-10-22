@@ -856,7 +856,7 @@ export const createWorkersStation = (
 							...opt("workflow", workflow),
 						});
 					if (input.node === undefined) return launch({ ...opt("program", named), ...opt("model", input.model), ...opt("thinkingLevel", input.thinkingLevel) }, undefined);
-					return workflows.delegate(ctx, { role: input.role, node: input.node, ...opt("program", named), ...opt("model", input.model), ...opt("thinkingLevel", input.thinkingLevel), ...opt("handoff", input.handoff) }, (spawn) => launch(spawn.selection, spawn.workflow));
+					return workflows.delegate(tend, ctx, { role: input.role, node: input.node, ...opt("program", named), ...opt("model", input.model), ...opt("thinkingLevel", input.thinkingLevel), ...opt("handoff", input.handoff) }, (spawn) => launch(spawn.selection, spawn.workflow));
 				},
 			},
 			...shelf.actions,

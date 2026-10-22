@@ -14,8 +14,12 @@ Workers offers the workflow tool; the orchestrator lends it the drawing.
 - **Workers owns the workflow's drawing.** It marks every shape it draws
   `drawnBy: "workers"` and puts them in one group (`wf-<owner hash>`), so a
   drag moves the whole drawing. Each draw reconciles the board with the
-  record: a workflow shape changed or erased by hand is drawn back, and the
-  next `defineWorkflow` or `planTasks` answer says how many (`redrew`).
+  record: an erased arrow is read as a removed edge, so `next` and
+  `delegate` refuse it and the orchestrator is mailed; when removing it would
+  leave a stage hanging off nothing, the arrow is drawn back and the mail says
+  so. `defineWorkflow` restates every edge it lists. Any other workflow shape
+  changed or erased by hand is drawn back, and the next `defineWorkflow` or
+  `planTasks` answer says how many (`redrew`).
   A drawing the board refuses leaves the structure saved, and that answer
   says why (`notDrawn`). Moving the frame moves the drawing: the frame's
   position is adopted as the workflow's place.

@@ -115,6 +115,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-14 — A Worker blocked on something outside its reach parks its assignment until a condition the station can check](upkeep/issues/14-blocked-work-parks-until-its-condition-changes.md) | bug | done |
 | [UPK-15 — A session may hold up to 3 named database leases, and fresh: true gives a clean seeded database](upkeep/issues/15-named-database-leases-and-fresh.md) | bug | done |
 | [UPK-16 — A Worker started along a workflow arrow starts with its stage brief and handoff, on the previous stage's branch](upkeep/issues/16-spawned-worker-starts-briefed-on-its-branch.md) | bug | done |
+| [UPK-17 — Erasing a workflow arrow on the board removes that edge](upkeep/issues/17-erased-workflow-arrow-removes-the-edge.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

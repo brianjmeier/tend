@@ -141,7 +141,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	const { now, records } = io;
 	const offered = new Set(io.offeredPrograms);
 	const drawing = workflowDrawing({ records, drawnBy: io.home });
-	const { drawn } = drawing;
+	const { drawn, drawnAsDefined, adoptErasedEdges } = drawing;
 
 	const leftBoard = async (tend: Handle, old: { readonly owner: string; readonly board: string }): Promise<{ readonly movedFrom: string }> => {
 		try {
@@ -157,7 +157,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 
 	const defineWorkflow: ActionSection<Region, Card> = {
 		description:
-			"Your workflow tool: give it the structure — stages and the edges between them — and Workers draws the workflow on your board for you and keeps that drawing true as Workers move through it. Each node is a station your sub-Workers work in; give it a title, its standing prompt and, when it should differ from yours, the program, model and effort a sub-Worker delegated into it starts on — mix Claude Code, Codex, OpenCode and Pi freely. You are the root: list an edge from \"orchestrator\" into each node where you start work, and every node must be reached from you; a structure that leaves a node hanging off nothing is refused. Each edge is `move` (the same Worker goes on) or `spawn` (a new background Worker of yours starts there, handed what the edge carries). Call again to change the structure: a node nobody stands in may be dropped. Then delegate { role: \"background\", node } to start work where an edge from \"orchestrator\" leads. Change the workflow's drawing through this tool, not by hand: it draws back what it keeps.",
+			"Your workflow tool: give it the structure — stages and the edges between them — and Workers draws the workflow on your board for you and keeps that drawing true as Workers move through it. Each node is a station your sub-Workers work in; give it a title, its standing prompt and, when it should differ from yours, the program, model and effort a sub-Worker delegated into it starts on — mix Claude Code, Codex, OpenCode and Pi freely. You are the root: list an edge from \"orchestrator\" into each node where you start work, and every node must be reached from you; a structure that leaves a node hanging off nothing is refused. Each edge is `move` (the same Worker goes on) or `spawn` (a new background Worker of yours starts there, handed what the edge carries). Call again to change the structure: a node nobody stands in may be dropped. Then delegate { role: \"background\", node } to start work where an edge from \"orchestrator\" leads. Change the workflow's drawing through this tool, not by hand: it draws back what it keeps, except an arrow you erase, which removes that edge unless a node would then hang off nothing.",
 		access: "station",
 		input: defineInput,
 		run: async (tend, input: DefineInput, ctx) => {
@@ -216,7 +216,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 					notes: current?.notes ?? [],
 				};
 			});
-			const drawnNow = await drawn(tend, record);
+			const drawnNow = await drawnAsDefined(tend, record);
 			const left = held !== null && held.board !== record.board && drawnNow.kind === "drawn" ? await leftBoard(tend, { owner, board: held.board }) : {};
 			const starts = input.edges.filter((edge) => edge.from === ROOT).map((edge) => `"${edge.to}"`);
 			return {
@@ -236,7 +236,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		input: enterInput,
 		run: async (tend, input: { node: string; session: string }, ctx) => {
 			const owner = agentOf(ctx);
-			const record = await records.held(owner);
+			const record = await adoptErasedEdges(tend, await records.held(owner));
 			const node = nodeOf(record, input.node);
 			if (node === null) throw new Error(`Your workflow has no node "${input.node}".`);
 			const entry = await stays.liveEntry(input.session);
@@ -256,7 +256,8 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			const session = agentOf(ctx);
 			const standing = await stays.standingAnywhere(session);
 			if (standing === null) throw new Error("You stand in no workflow node.");
-			const { record, node: from } = standing;
+			const record = await adoptErasedEdges(tend, standing.record);
+			const from = standing.node;
 			const to = nodeOf(record, input.node);
 			if (to === null) throw new Error(`This workflow has no node "${input.node}".`);
 			if (to.id === from.id) throw new Error(`You already stand in "${to.id}".`);

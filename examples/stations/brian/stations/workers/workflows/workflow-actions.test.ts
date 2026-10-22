@@ -132,10 +132,10 @@ const chipShape = (f: ReturnType<typeof fixture>, node: string, session: string)
 const drawnByWorkers = (f: ReturnType<typeof fixture>) => f.shapes.filter((shape) => shape.drawnBy === "workers");
 
 const spawnOf = (f: ReturnType<typeof fixture>, from: string, input: Record<string, unknown>): Promise<NodeSpawn> =>
-	f.actions.delegate(props(from), input as never, async (spawn) => spawn);
+	f.actions.delegate(f.tend, props(from), input as never, async (spawn) => spawn);
 
 const land = async (f: ReturnType<typeof fixture>, slot: string, session: string, node: string, from: string = OWNER, handoff?: { name: string; text: string }) => {
-	const spawn = await f.actions.delegate(props(from), { role: "background", node, ...(handoff === undefined ? {} : { handoff }) }, async (spawn) => {
+	const spawn = await f.actions.delegate(f.tend, props(from), { role: "background", node, ...(handoff === undefined ? {} : { handoff }) }, async (spawn) => {
 		f.entries.push(worker(slot, session, { recipe: { workspace: { mode: "conversation" }, workflow: spawn.workflow }, ...(from === OWNER ? {} : { supervisor: from, origin: { kind: "session", sessionId: from } }) }));
 		return spawn;
 	});
@@ -475,7 +475,7 @@ test("a delegate { node } accepted before a reload still lands in its node: the 
 	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeStationId(OWNER, "build") }, { id: "sess-b", to: "workers" }]);
 
 	const offered: NodeSpawn[] = [];
-	await expect(reloaded.delegate(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "never" } }, async (spawn) => { offered.push(spawn); throw new Error("The launch was refused."); })).rejects.toThrow("refused");
+	await expect(reloaded.delegate(f.tend, props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "never" } }, async (spawn) => { offered.push(spawn); throw new Error("The launch was refused."); })).rejects.toThrow("refused");
 	const store = handoffStore(f.records.handoffs(OWNER));
 	expect(offered[0]!.workflow.handoff).toBeDefined();
 	expect(store.read(offered[0]!.workflow.handoff!)).toBeNull();
@@ -1269,4 +1269,34 @@ test("moving a workflow to another board draws it there, removes Workers' own dr
 	expect(f.boardShapes("wheel").filter((shape) => shape.drawnBy === "workers")).toHaveLength(before);
 	const again = await f.actions.defineWorkflow.run(f.tend, { ...stages, board: "wheel" } as never, props(OWNER));
 	expect(again).not.toHaveProperty("movedFrom");
+});
+
+const erase = (f: ReturnType<typeof fixture>, from: string, to: string) => f.shapes.splice(f.shapes.findIndex((shape) => shape.id === edgeShapeId({ owner: OWNER }, { from, to })), 1);
+
+test("an arrow erased on the board is read as a removed edge: next refuses it, the owner is told once, and later draws leave it erased", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, { board: "plan", name: "w", nodes: [node("a"), node("b")], edges: [edge("orchestrator", "a", "spawn"), edge("a", "b", "spawn"), edge("orchestrator", "b", "spawn")] } as never, props(OWNER));
+	await land(f, "slot-a", "sess-a", "a");
+	erase(f, "a", "b");
+
+	await expect(f.actions.next.run(f.tend, { node: "b" } as never, props("sess-a"))).rejects.toThrow('No edge leads from "a" to "b"');
+	expect((await f.record()).edges.map((each) => `${each.from}→${each.to}`)).toEqual(["orchestrator→a", "orchestrator→b"]);
+	expect(f.mail.filter((each) => each.id === OWNER && each.tags?.[0] === "workflow").map((each) => each.body)).toEqual(["The arrow a → b was erased on the board; the workflow no longer has that edge."]);
+
+	await expect(spawnOf(f, "sess-a", { role: "background", node: "b" })).rejects.toThrow('No edge leads from "a" to "b"');
+	await land(f, "slot-a2", "sess-a2", "a");
+	expect(edgeShape(f, "a", "b")).toBeUndefined();
+	expect(f.mail.filter((each) => each.body.includes("was erased"))).toHaveLength(1);
+});
+
+test("erasing the only arrow into a stage draws it back and tells the owner the stage would hang off nothing", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, { board: "plan", name: "w", nodes: [node("a"), node("b")], edges: [edge("orchestrator", "a", "spawn"), edge("a", "b", "spawn")] } as never, props(OWNER));
+	await land(f, "slot-a", "sess-a", "a");
+	erase(f, "a", "b");
+
+	expect(await f.actions.next.run(f.tend, { node: "b" } as never, props("sess-a"))).toMatchObject({ node: "b" });
+	expect((await f.record()).edges).toHaveLength(2);
+	expect(edgeShape(f, "a", "b")).toBeDefined();
+	expect(f.mail.filter((each) => each.id === OWNER && each.tags?.[0] === "workflow").map((each) => each.body)).toEqual(["The arrow a → b was put back: without it node b hangs off nothing."]);
 });

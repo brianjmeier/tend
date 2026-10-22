@@ -4,9 +4,10 @@ import type { BoardOp, Tend } from "tend";
 import { BOARD_MAX_OPS_PER_PATCH, blocking, occupiedBy, readWholeBoard, type Obstacle } from "tend/kit";
 
 import { messageOf } from "../lib/errors";
-import { frameShapeId, frameSideShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
+import { unreachable } from "./workflow-graph";
+import { edgeShapeId, frameShapeId, frameSideShapeId, layoutWorkflow, rootShapeId, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
 import { inTurnsPerOwner } from "../lib/turns-per-owner";
-import { UNDRAWN, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
+import { UNDRAWN, type WorkflowEdge, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
 
 type Board = Awaited<ReturnType<typeof readWholeBoard>>;
 
@@ -143,6 +144,38 @@ const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardS
 	return { ops: [...removed, ...drawn], redrew };
 };
 
+type Erasure = { readonly edge: WorkflowEdge; readonly removed: boolean };
+
+const erasedEdges = (record: WorkflowRecord, board: Board): WorkflowEdge[] => {
+	const standing = new Set(board.shapes.map((shape) => shape.id));
+	if (isAdopting(record) || !standing.has(rootShapeId(record))) return [];
+	return record.edges.filter((edge) => record.drawing.drawn[edgeShapeId(record, edge)] !== undefined && !standing.has(edgeShapeId(record, edge)));
+};
+
+const erasuresOf = (record: WorkflowRecord, erased: readonly WorkflowEdge[]): Erasure[] => {
+	const nodes = record.nodes.map((node) => node.id);
+	let kept = record.edges;
+	return erased.map((edge) => {
+		const without = kept.filter((each) => each !== edge);
+		const removed = unreachable(nodes, without).length === 0;
+		if (removed) kept = without;
+		return { edge, removed };
+	});
+};
+
+const withErasures = (record: WorkflowRecord, erasures: readonly Erasure[]): WorkflowRecord => {
+	const removed = new Set(erasures.filter((erasure) => erasure.removed).map((erasure) => erasure.edge));
+	const forgotten = new Set(erasures.map((erasure) => edgeShapeId(record, erasure.edge)));
+	return {
+		...record,
+		edges: record.edges.filter((edge) => !removed.has(edge)),
+		drawing: { ...record.drawing, drawn: Object.fromEntries(Object.entries(record.drawing.drawn).filter(([id]) => !forgotten.has(id))) },
+	};
+};
+
+const erasureNote = ({ edge, removed }: Erasure): string =>
+	removed ? `The arrow ${edge.from} → ${edge.to} was erased on the board; the workflow no longer has that edge.` : `The arrow ${edge.from} → ${edge.to} was put back: without it node ${edge.to} hangs off nothing.`;
+
 const chunks = <T>(items: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
 
 export type DrawOutcome =
@@ -151,10 +184,24 @@ export type DrawOutcome =
 
 export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<WorkflowRecords, "read" | "update">; readonly drawnBy: string }) => {
 	const inTurn = inTurnsPerOwner();
-	const drawOnce = async (tend: Pick<Tend, "board" | "sessions">, given: WorkflowRecord): Promise<DrawOutcome> => {
-		const record = await records.read(given.owner);
-		if (record === null) return { kind: "drawn", record: given, redrew: 0 };
-		const board = await readWorkflowBoard(tend, record);
+	const adoptOn = async (tend: Pick<Tend, "sessions">, record: WorkflowRecord, board: Board): Promise<WorkflowRecord> => {
+		if (erasedEdges(record, board).length === 0) return record;
+		let erasures: Erasure[] = [];
+		const updated = await records.update(record.owner, (current) => {
+			erasures = erasuresOf(current, erasedEdges(current, board));
+			return withErasures(current, erasures);
+		});
+		for (const erasure of erasures) {
+			const body = erasureNote(erasure);
+			await tend.sessions.send({ id: record.owner, body, delivery: "steer", when: "now", tags: ["workflow"], requestId: `workflow-edge-${fingerprint({ body, drawn: record.drawing.drawn })}` });
+		}
+		return updated;
+	};
+	const drawOnce = async (tend: Pick<Tend, "board" | "sessions">, given: WorkflowRecord, adopting: boolean): Promise<DrawOutcome> => {
+		const held = await records.read(given.owner);
+		if (held === null) return { kind: "drawn", record: given, redrew: 0 };
+		const board = await readWorkflowBoard(tend, held);
+		const record = adopting ? await adoptOn(tend, held, board) : held;
 		const at = placeOf(record, board, drawnBy);
 		const wanted = wantedShapes(record, at, drawnBy);
 		const loose = looseText(record, board, drawnBy);
@@ -171,8 +218,15 @@ export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<W
 		const updated = await records.update(record.owner, (current) => ({ ...current, drawing: { place: { kind: "at", x: at.x, y: at.y }, drawn, replaced: [] }, notes: current.notes.filter((note) => !record.notes.includes(note)) }));
 		return { kind: "drawn", record: updated, redrew: plan.redrew };
 	};
-	const drawn = (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<DrawOutcome> =>
-		inTurn(record.owner, () => drawOnce(tend, record)).catch((error: unknown): DrawOutcome => ({ kind: "refused", record, reason: messageOf(error) }));
+	const drawWith = (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord, adopting: boolean): Promise<DrawOutcome> =>
+		inTurn(record.owner, () => drawOnce(tend, record, adopting)).catch((error: unknown): DrawOutcome => ({ kind: "refused", record, reason: messageOf(error) }));
+	const drawn = (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<DrawOutcome> => drawWith(tend, record, true);
+	const drawnAsDefined = (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<DrawOutcome> => drawWith(tend, record, false);
+	const adoptErasedEdges = (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<WorkflowRecord> =>
+		inTurn(record.owner, async () => {
+			const held = await records.read(record.owner);
+			return held === null ? record : adoptOn(tend, held, await readWorkflowBoard(tend, held));
+		});
 	const draw = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<WorkflowRecord> => (await drawn(tend, record)).record;
 	const cleared = async (tend: Pick<Tend, "board">, left: Pick<WorkflowRecord, "owner" | "board">): Promise<number> => {
 		const board = await readWorkflowBoard(tend, left);
@@ -180,7 +234,7 @@ export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<W
 		for (const ops of chunks(ours.map((shape): BoardOp => ({ op: "remove", id: shape.id })), BOARD_MAX_OPS_PER_PATCH)) await tend.board.patch({ session: left.owner, board: left.board, ops });
 		return ours.length;
 	};
-	return { draw, drawn, cleared };
+	return { draw, drawn, drawnAsDefined, adoptErasedEdges, cleared };
 };
 
 export type WorkflowDrawing = ReturnType<typeof workflowDrawing>;

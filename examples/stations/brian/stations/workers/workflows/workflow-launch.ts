@@ -172,11 +172,11 @@ export const workflowLaunch = <Region, Card>({
 		return launched.slot;
 	};
 
-	const delegating = async (ctx: ActionProps, input: NodeDelegateInput): Promise<NodeDelegation> => {
+	const delegating = async (tend: Handle, ctx: ActionProps, input: NodeDelegateInput): Promise<NodeDelegation> => {
 		if (input.role !== "background") throw new Error("A sub-Worker delegated into a node is background.");
 		const caller = agentOf(ctx);
 		const standing = await stays.standingAnywhere(caller);
-		const record = standing?.record ?? (await records.held(caller));
+		const record = await drawing.adoptErasedEdges(tend, standing?.record ?? (await records.held(caller)));
 		const node = nodeOf(record, input.node);
 		if (node === null) throw new Error(`This workflow has no node "${input.node}".`);
 		if (standing === null) requireRootEdge(record, node);
@@ -194,8 +194,8 @@ export const workflowLaunch = <Region, Card>({
 		};
 	};
 
-	const delegate = async <Launched>(ctx: ActionProps, input: NodeDelegateInput, launching: (spawn: NodeSpawn) => Promise<Launched>): Promise<Launched> => {
-		const delegation = await delegating(ctx, input);
+	const delegate = async <Launched>(tend: Handle, ctx: ActionProps, input: NodeDelegateInput, launching: (spawn: NodeSpawn) => Promise<Launched>): Promise<Launched> => {
+		const delegation = await delegating(tend, ctx, input);
 		return startInNode({ owner: delegation.owner, node: delegation.node.id, from: delegation.from, carriage: delegation.carriage, producedBy: delegation.caller }, (workflow) => launching({ selection: delegation.selection, workflow }));
 	};
 
