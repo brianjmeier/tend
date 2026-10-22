@@ -903,7 +903,7 @@ describe("a fix worker's report", () => {
 		expect(spoken(tend)).toEqual([]);
 	});
 
-	test("a ledger that refuses the line never costs the landing: the push stands in memory, the tick goes on, and the PR carries what the ledger refused as station trouble, handed to the PRs lead", async () => {
+	const pushedWhileLedgerRefuses = async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.tick();
 		tend.ledgerRefuses("EACCES: permission denied");
@@ -911,12 +911,29 @@ describe("a fix worker's report", () => {
 		tend.worker("sess-1", "resting");
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		await tend.tick();
+		return tend;
+	};
+
+	test("a ledger that refuses the line never costs the landing: the push stands, and the line is written again on the PR's ladder until the ledger takes it", async () => {
+		const tend = await pushedWhileLedgerRefuses();
 		expect(tend.ledger).toEqual([]);
 		expect(tend.troubles()).toBe("#3260 ledger: Could not write #3260's landing to the ledger: EACCES: permission denied.");
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "station trouble · Could not write #3260's landing to the ledger: EACCES: permission denied. · with the PRs lead" });
-		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #3260 (PR 3260, fix lane): the station could not record what landed."]);
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · one-line fix, tests green" });
+		tend.ledgerRefuses(null);
 		await tend.tick();
+		await tend.tick();
+		expect(tend.ledger).toMatchObject([{ station: "prs", lane: "fix", subject: { id: "#3260" }, stamp: PUSHED, land: true, session: "sess-1" }]);
+		expect(tend.troubles()).toBe("");
+		expect(tend.leadMails()).toEqual([]);
 		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("a ledger that keeps refusing reaches the PRs lead once its ladder runs out", async () => {
+		const tend = await pushedWhileLedgerRefuses();
+		for (let pass = 1; pass <= 20; pass += 1) await tend.tick();
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #3260 (PR 3260, fix lane): the station could not record what landed."]);
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "station trouble · Could not write #3260's landing to the ledger: EACCES: permission denied. · with the PRs lead" });
+		expect(tend.ledger).toEqual([]);
 	});
 
 	test("CI turning red at the head the worker pushed is a fix owed once more: the worker is woken at that head; nothing to do there, its pushed word leaves the row, and nothing more starts while CI stays red", async () => {
@@ -1081,15 +1098,15 @@ describe("a report the station could not read", () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await tend.tick();
 		await tend.reports.refused("sess-1", "needs `why`");
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `why` · asked again", tone: "bad" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `why` · asked again at its next wake", tone: "bad" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Your last report was refused: it needs `why`. File it again") }]);
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "report refused · needs `why` · asked again" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "report refused · needs `why` · asked again at its next wake" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `why` · asked again" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `why` · asked again at its next wake" });
 		expect((await tend.remembered(3260)).failedAt).toBe(headOf(3260));
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" });
 		tend.worker("sess-1", "resting");
@@ -1105,7 +1122,7 @@ describe("a report the station could not read", () => {
 		await tend.reports.refused("sess-2", "needs `land`");
 		tend.github(3260, { head: PUSHED });
 		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again at its next wake" });
 		await tend.press.fix(3260, "file the report again with `land` and `why`");
 		expect(row(tend, 3260).headline).not.toContain("report refused");
 		await tend.press.stop(3261);
@@ -1126,16 +1143,16 @@ describe("Fixing on", () => {
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
 	});
 
-	test("an ADR worker's unapproved pushed report is station trouble handed to the PRs lead, never a question under Needs you, including on a promoted draft", async () => {
+	test("an ADR worker's unapproved pushed report is a question for Brian under Needs you, never the PRs lead's, including on a promoted draft", async () => {
 		const ordinary = await standing({ switches: { fixing: "on" }, prs: [red(1, { isAdr: true })] });
 		await ordinary.tick();
 		await ordinary.reports.fix("sess-1", { pr: 1, verdict: "fixed", pushed: PUSHED });
 		ordinary.github(1, { head: PUSHED });
 		ordinary.worker("sess-1", "resting");
 		await ordinary.tick();
-		expect(row(ordinary, 1)).toMatchObject({ plate: "working", press: "Fix" });
+		expect(row(ordinary, 1)).toMatchObject({ plate: "needsYou", press: "Answer" });
 		expect(row(ordinary, 1).headline).toContain("push without your Push approval");
-		expect(ordinary.leadMails().map(({ body }) => body.split("\n")[1])).toEqual(["What failed: its worker failed once: Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing."]);
+		expect(ordinary.leadMails()).toEqual([]);
 
 		const stacked = await standing({ switches: { fixing: "on" }, prs: [
 			mine(2, { branch: "feature/base", base: "main" }),
@@ -1171,9 +1188,9 @@ describe("Fixing on", () => {
 		await approved.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
 		approved.worker("sess-1", "resting");
 		await approved.tick();
-		expect(approved.troubles()).toContain("does not match GitHub's current head and base");
-		expect(approved.leadMails()).toHaveLength(1);
-		expect(row(approved, 2)).toMatchObject({ plate: "needsYou", press: "Push" });
+		expect(row(approved, 2)).toMatchObject({ plate: "needsYou", press: "Answer" });
+		expect(row(approved, 2).headline).toContain("does not match GitHub's current head and base");
+		expect(approved.leadMails()).toEqual([]);
 	});
 
 	test("an agent cannot use Fix words to release an ADR hold; the person's Push still reaches its fixer", async () => {
@@ -2289,15 +2306,32 @@ describe("self review runs to completion on its own", () => {
 		expect(draftsFlipped(tend)).toEqual([READY]);
 	});
 
-	test("findings Workers could not take are written on the row; no second round starts and nothing asks Brian", async () => {
+	test("findings Workers could not take are handed to them again on the PR's ladder; their answer then settles the findings and the trouble with them", async () => {
 		const tend = await handedBack();
 		tend.workersRefuse("No Worker took the findings.");
 		await tend.tick();
+		expect(tend.troubles()).toBe("#9 station: Workers could not take the self-review's findings: No Worker took the findings.");
 		await tend.tick();
+		await tend.tick();
+		expect(handedRevisions(tend)).toHaveLength(2);
+		tend.workersAnswer("Added the guard.");
+		await tend.tick();
+		await tend.tick();
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(tend.troubles()).toBe("");
 		expect(started(tend)).toHaveLength(1);
-		expect(draftsFlipped(tend)).toEqual([]);
-		expect(row(tend, 9).refusal).toContain("Workers could not take the self-review's findings: No Worker took the findings.");
-		expect(row(tend, 9).plate).not.toBe("needsYou");
+		expect(tend.leadMails()).toEqual([]);
+	});
+
+	test("findings Workers keep refusing reach the PRs lead once the ladder runs out, never Brian", async () => {
+		const tend = await handedBack();
+		for (let pass = 1; pass <= 30; pass += 1) {
+			tend.workersRefuse("No Worker took the findings.");
+			await tend.tick();
+		}
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #9 (PR 9, revise lane): a step the station runs itself kept failing."]);
+		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "station trouble · Workers could not take the self-review's findings: No Worker took the findings. · with the PRs lead" });
+		expect(started(tend)).toHaveLength(1);
 	});
 
 	test("a PR whose start keeps failing does not hold the one slot of the tick: the next oldest starts", async () => {

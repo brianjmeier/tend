@@ -907,7 +907,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     store: () => store,
     leadMails: (): readonly { body: string; requestId: string }[] => [...leadMails],
-    troubles: (): string => [...store.read().memories].flatMap(([pr, memory]) => memory.trouble === null ? [] : [`#${pr} ${memory.trouble.kind}: ${memory.trouble.why}`]).join("\n"),
+    troubles: (): string => [...store.read().memories].flatMap(([pr, memory]) => memory.troubles.map((trouble) => `#${pr} ${trouble.kind}: ${trouble.why}`)).join("\n"),
     warnings: () => warnings,
     explain: (pr: number) => store.explain(pr),
     remembered: async (pr: number): Promise<Memory> => {

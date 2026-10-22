@@ -3,22 +3,22 @@ import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
-import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
+import { escalationWords, guidedBrief, reviewForAuthor, reviseBrief } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
-import { makeLaneStore, NotOwed, Resting, SEEDED_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
-import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref, type Trouble, type TroubleKind } from "./lib/lanes/memory"
+import { CannotRetry, makeLaneStore, NotOwed, Resting, SEEDED_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
+import { isUnresolvedEffect, manualEffectId, manualEffectKey, troubleOf, type EffectIntent, type Ref, type Trouble, type TroubleKind } from "./lib/lanes/memory"
 import { STATION_TROUBLE_TAG } from "./lead-ref"
-import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type Question, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
-import { openSelfReviewOf } from "./obligations"
+import { findingsAtHeadOf, openSelfReviewOf } from "./obligations"
 import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
@@ -295,15 +295,24 @@ const TROUBLE_WORDS: Readonly<Record<TroubleKind, string>> = {
   settle: "the station could not settle its worker's report",
   ack: "the station settled its worker's report but could not mark it read",
   halt: "the station could not stop its stalled worker",
+  stop: "the station could not stop its worker when asked to",
   effect: "the station cannot tell whether what it posted reached GitHub",
   ledger: "the station could not record what landed",
   worker: "its worker gave up",
   station: "a step the station runs itself kept failing",
+  pass: "a pass of the station hung",
 }
 
-const stationAsks = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [], by: "station" }, draft: null })
+const asked = (by: Question["by"]) => (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [], by }, draft: null })
+const stationAsks = asked("station")
+const asksBrian = asked("agent")
 
-/** The task the PRs lead gets when a PR's trouble is stuck. */
+export const hungPassMailOf = (trouble: Trouble<LaneName>): string => [
+  `Station trouble on the PRs station: ${TROUBLE_WORDS[trouble.kind]}.`,
+  `What failed: ${trouble.why}.`,
+  `The hung pass began at ${new Date(trouble.since).toISOString()}; the station's log says which step it waited on.`,
+].join("\n")
+
 export const stuckMailOf = (pr: PullRequest, trouble: Trouble<LaneName>): string => {
   const lane = trouble.lane === null ? "" : `, ${trouble.lane} lane`
   const session = trouble.lane === null ? undefined : pr.memory.sessions[trouble.lane]?.id
@@ -576,15 +585,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       const held = pr.memory.landing
       const isHeldFixApproved = approval?.via === "held-fix" && approval.heldHead === held?.stamp && held.by === "fix" && held.land === false
       if (filed.lane !== "fix" || !approvalMatches || approval.baseRef !== pr.gh.baseRef || (approval.via === "held-fix" && !isHeldFixApproved))
-        return stationAsks(filed.session, "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.")
+        return asksBrian(filed.session, "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.")
       let current: Awaited<ReturnType<typeof io.github.head>>
       try { current = await io.github.head(pr.gh.number) }
       catch {
-        return stationAsks(filed.session, "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.")
+        return asksBrian(filed.session, "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.")
       }
       if (current.head !== report.head || current.baseRef !== approval.baseRef) {
         await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
-        return stationAsks(filed.session, "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.")
+        return asksBrian(filed.session, "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.")
       }
       await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
     } else if (pr.gh.isAdr && filed.lane === "fix" && approvalMatches) {
@@ -648,7 +657,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
     settle: (pr, report, filed, io) => settleGuided(pr, report, filed, io),
     verify: (pr, uncertain) => verifyUncertain(pr, uncertain),
-    onStuck: async (pr, trouble, io) => { await io.lead.mail(stuckMailOf(pr, trouble), `${STATION_TROUBLE_TAG}-${pr.gh.number}-${trouble.kind}-${trouble.lane ?? "pr"}-${trouble.since}`) },
+    onStuck: async (pr, trouble, io) => {
+      if (pr === null) await io.lead.mail(hungPassMailOf(trouble), `${STATION_TROUBLE_TAG}-pass-${trouble.since}`)
+      else await io.lead.mail(stuckMailOf(pr, trouble), `${STATION_TROUBLE_TAG}-${pr.gh.number}-${trouble.kind}-${trouble.lane ?? "pr"}-${trouble.since}`)
+    },
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
       if (category === "budget" || category === "authentication") {
@@ -656,7 +668,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         for (const subject of core.read().subjects) core.amend(subject.gh.number, (current) => ({ ...current, providerWallUntil: wallUntil }))
       }
       const failure = pr.memory.failures[lane]
-      if (lane === "review" && failure !== undefined && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, failure)))
+      if (lane === "review" && category !== "station" && failure !== undefined && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, failure)))
     },
     handoff: wokenOnItsSide,
     keepsConversations: true,
@@ -738,19 +750,29 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const finished = standing.filter((request) => request.state !== "pending")
     for (const request of finished) {
       const { revision } = request
-      if (request.state === "refused") await core.update(revision.pr, (memory) => isOpenAt(memory, revision.head) ? { ...memory, actionError: `Workers could not take the self-review's findings: ${request.refusal}` } : memory)
-      else await core.update(revision.pr, (memory) => isOpenAt(memory, revision.head) ? { ...memory, kept: { ...memory.kept!, workerReply: { id: request.id, text: replyTextOf(request) } } } : memory)
+      const isOpen = isOpenAt(core.memoryOf(revision.pr), revision.head)
+      if (isOpen && request.state === "refused") await core.fail(revision.pr, "revise", `Workers could not take the self-review's findings: ${request.refusal}`)
+      if (isOpen && request.state === "answered") {
+        await core.update(revision.pr, (memory) => ({ ...memory, kept: { ...memory.kept!, workerReply: { id: request.id, text: replyTextOf(request) } } }))
+        await core.clear(revision.pr, "revise")
+      }
       await outer.revisions.forget(request.id)
     }
+    const standingFor = new Set(standing.filter((request) => request.state === "pending").map((request) => request.revision.pr))
+    const refusedFindings = openPrs().filter((pr) => !standingFor.has(pr.gh.number) && isOpenAt(pr.memory, pr.gh.head) && troubleOf(pr.memory, "station", "revise") !== undefined)
+    for (const pr of refusedFindings) await core.step(pr.gh.number, "revise", async () => {
+      const findings = findingsAtHeadOf(pr)
+      if (findings === null) throw new Error(`#${pr.gh.number} has no self-review findings at its head to hand to Workers again`)
+      await handToWorkers(pr, reviseBrief(pr, findings), `revise-${pr.gh.number}-${short(pr.gh.head)}-again-${troubleOf(pr.memory, "station", "revise")?.attempts ?? 0}`)
+    }, "keeps")
   }
-  /** An answer to the findings settles the self-review: the draft goes ready, retried on the PR's trouble ladder until it does. */
   const readyAnswered = async (): Promise<void> => {
     for (const pr of openPrs().filter((each) => openSelfReviewOf(each)?.workerReply !== undefined)) {
       await core.step(pr.gh.number, "self-review", async () => {
         await readied(pr, io)
         await core.update(pr.gh.number, (memory) => ({ ...memory, kept: null }))
         core.quicken()
-      })
+      }, "clears")
     }
   }
   const tick = async () => {
@@ -913,9 +935,19 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     core.quicken()
   }
 
-  /** A Post or a review report cut off on its way to GitHub is checked against a fresh read: it settles when GitHub shows it, is freed when GitHub shows it absent, and stays this PR's trouble while the read fails. */
+  const verifyManual = async (n: number, id: string, lane: LaneName): Promise<Verified> => {
+    if (handoffClaimsOf(core.memoryOf(n)).some((claim) => manualEffectKey(claim.effectId) === id)) return "unknown"
+    throw new CannotRetry(`#${n}'s interrupted ${lane} write is not one Tend can check against GitHub.`)
+  }
+  const verifyReport = async (n: number, id: string, claim: Uncertain<LaneName>["effect"]): Promise<Verified> => {
+    const session = core.memoryOf(n).sessions[claim.lane]
+    const pending = session === undefined || claim.kind !== "report" || session.id !== claim.sessionId ? null : await io.reports.peek?.(session)
+    if (pending?.id === id) return "absent"
+    throw new CannotRetry(`#${n}'s interrupted ${claim.lane} report is no longer in its worker's mailbox, so Tend cannot tell whether it was settled.`)
+  }
   const verifyUncertain = async (pr: PullRequest, uncertain: Uncertain<LaneName>): Promise<Verified> => {
     const n = pr.gh.number
+    if (uncertain.effect.lane !== "review") return uncertain.effect.kind === "manual" ? verifyManual(n, uncertain.id, uncertain.effect.lane) : verifyReport(n, uncertain.id, uncertain.effect)
     if (uncertainReview(n)?.key !== uncertain.id || core.restingUntil() !== null) return "unknown"
     freshRead ??= readAllPages()
     const facts = await freshRead.catch((error: unknown) => { if (error instanceof Resting) return null; throw new Error(`Tend could not read GitHub to check the interrupted post: ${messageOf(error)}`) })

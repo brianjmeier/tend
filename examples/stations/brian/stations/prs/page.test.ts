@@ -346,14 +346,14 @@ describe("a report the station could not read", () => {
 	const refusedOn = (over: Partial<WorldPull>) => seenPr(world({ number: 3475, ci: "failing", ...over, remembered: { refusal: "needs `land`", ...over.remembered } }), 3475);
 
 	test("is Needs you with no press — the desk is where Brian acts — the row saying what the report lacked, in red, on his PR and on theirs alike", () => {
-		expect(refusedOn({ author: ME })).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `land` · asked again", tone: "bad", headlineGate: null });
-		expect(refusedOn({ requestedReviewers: [ME] })).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `land` · asked again", tone: "bad" });
+		expect(refusedOn({ author: ME })).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `land` · asked again at its next wake", tone: "bad", headlineGate: null });
+		expect(refusedOn({ requestedReviewers: [ME] })).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `land` · asked again at its next wake", tone: "bad" });
 	});
 
 	test("outranks what the worker does next — its quit, the wakes, the give-up — so the cause stays on the row; a mute and Brian's own press outrank it", () => {
-		expect(refusedOn({ author: ME, remembered: { fix: { state: "running" } } })).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again" });
-		expect(refusedOn({ author: ME, remembered: { hasGivenUpAtHead: true } })).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again" });
-		expect(refusedOn({ requestedReviewers: [ME], remembered: { fix: { state: "question", question: "which policy?" } } })).toMatchObject({ headline: "report refused · needs `land` · asked again" });
+		expect(refusedOn({ author: ME, remembered: { fix: { state: "running" } } })).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again at its next wake" });
+		expect(refusedOn({ author: ME, remembered: { hasGivenUpAtHead: true } })).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again at its next wake" });
+		expect(refusedOn({ requestedReviewers: [ME], remembered: { fix: { state: "question", question: "which policy?" } } })).toMatchObject({ headline: "report refused · needs `land` · asked again at its next wake" });
 		expect(refusedOn({ author: ME, remembered: { muted: "atHead" } })).toMatchObject({ plate: "muted", headline: "muted" });
 	});
 

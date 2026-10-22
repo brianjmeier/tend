@@ -18,8 +18,10 @@ const headOf = (pr: PullRequest) => pr.gh.head
 export const isMuted = (pr: PullRequest) => isMutedAt(pr.memory, headOf(pr))
 /** Lanes that only read the PR: their worker giving up holds that lane alone, never the PR's own work. */
 const READS_ONLY: readonly LaneName[] = ["followups"]
-const givenUpOf = (pr: PullRequest, isReading: boolean): Failure | null =>
-  givenUpAt(pr.memory, headOf(pr)).find(([lane]) => READS_ONLY.includes(lane) === isReading)?.[1] ?? null
+const givenUpEntryOf = (pr: PullRequest, isReading: boolean): [LaneName, Failure] | null =>
+  givenUpAt(pr.memory, headOf(pr)).find(([lane]) => READS_ONLY.includes(lane) === isReading) ?? null
+const givenUpOf = (pr: PullRequest, isReading: boolean): Failure | null => givenUpEntryOf(pr, isReading)?.[1] ?? null
+export const givenUpLaneOf = (pr: PullRequest, isReading: boolean): LaneName | null => givenUpEntryOf(pr, isReading)?.[0] ?? null
 /** The failure of a worker on the PR's own work that gave up at this head. */
 export const givenUpWorkOf = (pr: PullRequest) => givenUpOf(pr, false)
 export const givenUpReadingOf = (pr: PullRequest) => givenUpOf(pr, true)

@@ -27,8 +27,6 @@ export type Refusal = { why: string }
 export const NO_REFUSAL: Refusal = { why: "" }
 
 export type QuestionOption = { label: string; consequence: string; press: string | null; guidance: string | null }
-/** `by`: the worker's own question is a decision for a person; the station's
- *  is a failure it describes, which `asDecision` turns into one. */
 export type Question = { text: string; options: QuestionOption[]; by: "agent" | "station" }
 
 export type Released<L extends string = string> = { by: L; stamp: Stamp }
@@ -69,8 +67,8 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   /** Each lane's worker failures at the stamp they happened at, until the subject settles. */
   failures: Partial<Record<L, Failure>>
   mutedAt: Stamp | "*" | null
-  /** The station's own failure on this subject, kept apart from every other subject's. */
-  trouble: Trouble<L> | null
+  troubles: Trouble<L>[]
+  unledgered: LedgerRecord[]
   pending: L | null
   actionError: string | null
   pressed: boolean
@@ -81,38 +79,35 @@ export type Memory<D, L extends string = string, C extends string = string> = {
 
 export type Failure = { at: Stamp; count: number; why: string; retryable: boolean }
 
-/** `worker`: the lane's own worker failed until it gave up at this stamp.
- *  `station`: a step the station runs itself through the store's `step`. */
-export const TROUBLE_KINDS = ["start", "settle", "ack", "halt", "effect", "ledger", "worker", "station"] as const
+export const TROUBLE_KINDS = ["start", "settle", "ack", "halt", "stop", "effect", "ledger", "worker", "station", "pass"] as const
 export type TroubleKind = typeof TROUBLE_KINDS[number]
-/** `wait` is how many passes go by before the failed step runs again: 1, 2, 4, 8… after each failure.
- *  `at`: the subject's stamp when it last failed; trouble retrying cannot fix ends when the stamp moves.
- *  `routed`: the station handed it on once it was stuck (`isStuck`). */
 export type Trouble<L extends string = string> = { kind: TroubleKind; lane: L | null; at: Stamp; since: number; attempts: number; retryable: boolean; why: string; wait: number; routed: boolean }
 export const TROUBLE_ATTEMPTS = 5
 export type TroubleSeen<L extends string = string> = Pick<Trouble<L>, "kind" | "lane" | "why" | "retryable">
 
-export const isTroubleOf = <L extends string>(trouble: Trouble<L> | null, kind: TroubleKind, lane: L | null): trouble is Trouble<L> =>
-  trouble !== null && trouble.kind === kind && trouble.lane === lane
+const isTroubleOf = <L extends string>(trouble: Trouble<L>, kind: TroubleKind, lane: L | null): boolean => trouble.kind === kind && trouble.lane === lane
+export const troubleOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>, kind: TroubleKind, lane: L | null): Trouble<L> | undefined =>
+  memory.troubles.find((trouble) => isTroubleOf(trouble, kind, lane))
 
 export const troubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, seen: TroubleSeen<L>, at: Stamp, now: number): Memory<D, L, C> => {
-  const standing = isTroubleOf(memory.trouble, seen.kind, seen.lane) ? memory.trouble : null
+  const standing = troubleOf(memory, seen.kind, seen.lane)
   const attempts = (standing?.attempts ?? 0) + 1
-  return { ...memory, trouble: { ...seen, why: seen.why.slice(0, 240), at, since: standing?.since ?? now, attempts, wait: 2 ** (Math.min(attempts, TROUBLE_ATTEMPTS) - 1), routed: standing?.routed ?? false } }
+  const trouble: Trouble<L> = { ...seen, why: seen.why.slice(0, 240), at, since: standing?.since ?? now, attempts, wait: 2 ** (Math.min(attempts, TROUBLE_ATTEMPTS) - 1), routed: standing?.routed ?? false }
+  return { ...memory, troubles: [...untroubled(memory, seen.kind, seen.lane).troubles, trouble] }
 }
-/** Retrying cannot fix it, or the ladder ran out: the station hands it on. */
 export const isStuck = (trouble: Trouble<string>): boolean => !trouble.retryable || trouble.attempts >= TROUBLE_ATTEMPTS
-/** A pass went by: the trouble's wait shrinks by one. */
 export const aged = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Memory<D, L, C> =>
-  memory.trouble === null || memory.trouble.wait === 0 ? memory : { ...memory, trouble: { ...memory.trouble, wait: memory.trouble.wait - 1 } }
+  ({ ...memory, troubles: memory.troubles.map((trouble) => (trouble.wait === 0 ? trouble : { ...trouble, wait: trouble.wait - 1 })) })
 export const isWaitingOut = <D, L extends string, C extends string>(memory: Memory<D, L, C>, kind: TroubleKind, lane: L | null): boolean =>
-  isTroubleOf(memory.trouble, kind, lane) && memory.trouble.wait > 0
+  (troubleOf(memory, kind, lane)?.wait ?? 0) > 0
 export const untroubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, kind: TroubleKind, lane: L | null): Memory<D, L, C> =>
-  isTroubleOf(memory.trouble, kind, lane) ? { ...memory, trouble: null } : memory
+  ({ ...memory, troubles: memory.troubles.filter((trouble) => !isTroubleOf(trouble, kind, lane)) })
+export const routedTrouble = <D, L extends string, C extends string>(memory: Memory<D, L, C>, kind: TroubleKind, lane: L | null): Memory<D, L, C> =>
+  ({ ...memory, troubles: memory.troubles.map((trouble) => (isTroubleOf(trouble, kind, lane) ? { ...trouble, routed: true } : trouble)) })
 const NO_FAILURE = { failures: {} } as const
 
 export const emptyMemory = <D, L extends string = string, C extends string = string>(): Memory<D, L, C> =>
-  ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, trouble: null, pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
+  ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, troubles: [], unledgered: [], pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
 
 export type Remembered<D, L extends string = string, C extends string = string> = { memory: Memory<D, L, C>; readAt?: number }
 
@@ -158,8 +153,8 @@ export const unheardBy = <D, L extends string, C extends string>(memory: Memory<
 
 const releaseAfter = <L extends string>(released: Released<L> | null, lane: L): Released<L> | null => (released !== null && released.by === lane ? null : released)
 
-const retired = <D, L extends string, C extends string>({ handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects }: Memory<D, L, C>): Memory<D, L, C> =>
-  ({ ...emptyMemory<D, L, C>(), handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects })
+const retired = <D, L extends string, C extends string>({ handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects, unledgered }: Memory<D, L, C>): Memory<D, L, C> =>
+  ({ ...emptyMemory<D, L, C>(), handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects, unledgered })
 
 export const STALLED_WITHOUT_A_WORD = "stalled without a word"
 export const QUIT_WITHOUT_REPORTING = "quit without reporting"
@@ -212,9 +207,6 @@ export const hasMovedNothing = (session: Session, progress: string): boolean => 
 export const endedTurn = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, session: Session): Memory<D, L, C> =>
   ({ ...memory, mode: "off", pending: null, actionError: null, sessions: withSession(memory.sessions, lane, { ...session, running: false }), released: releaseAfter(memory.released, lane) })
 
-/** A question the station made from its own failure is no decision: it is a
- *  failure retrying cannot fix, which goes to whoever the station hands stuck
- *  trouble to rather than to a person's Needs you. */
 export const asDecision = <D, L extends string, C extends string>(outcome: Outcome<D, L, C>, stamp: Stamp): Outcome<D, L, C> =>
   outcome.kind === "question" && outcome.question.by === "station"
     ? { kind: "failed", session: { ...outcome.session, running: false }, stamp, why: outcome.question.text, error: { category: "station", message: outcome.question.text, retryable: false } }
@@ -328,7 +320,8 @@ const known = <D, L extends string, C extends string>(raw: Record<string, unknow
   if ((typeof raw.reserved !== "object" || raw.reserved === null || Array.isArray(raw.reserved) || !Object.values(raw.reserved).every((id) => typeof id === "string" && id.length > 0))) throw new Error("Invalid lane assignment reservations")
   if (typeof raw.uncertainEffects !== "object" || raw.uncertainEffects === null || Array.isArray(raw.uncertainEffects)) throw new Error("Invalid uncertain effect history")
   if (!Object.entries(memory.uncertainEffects).every(([id, value]) => id.length > 0 && uncertainIn(value))) throw new Error("Invalid uncertain effect history")
-  return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), trouble: troubleIn<L>(memory.trouble), question: questionIn(memory.question) }
+  if (!Array.isArray(memory.unledgered) || !memory.unledgered.every((record) => isRecord(record) && typeof record.lane === "string" && typeof record.stamp === "string")) throw new Error("Invalid unledgered landings")
+  return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), troubles: troublesIn<L>(memory.troubles), question: questionIn(memory.question) }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -346,18 +339,22 @@ const instructionIn = (value: unknown): Said | null => {
   throw new Error("Invalid lane instruction")
 }
 
-const troubleIn = <L extends string>(value: unknown): Trouble<L> | null => {
-  if (value === null || value === undefined) return null
+const troubleIn = <L extends string>(value: unknown): Trouble<L> => {
   if (isRecord(value) && (TROUBLE_KINDS as readonly unknown[]).includes(value.kind) && (value.lane === null || typeof value.lane === "string") && typeof value.at === "string" && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string" && typeof value.wait === "number" && typeof value.routed === "boolean") return value as Trouble<L>
   throw new Error("Invalid lane trouble")
 }
+const troublesIn = <L extends string>(value: unknown): Trouble<L>[] => {
+  if (!Array.isArray(value)) throw new Error("Invalid lane trouble")
+  return value.map((each) => troubleIn<L>(each))
+}
 
-/** A question written before it named who asked was the worker's own. */
+/** A question written before it named who asked was the worker's own, and one written without options offered none. */
 const questionIn = (value: unknown): Question | null => {
   if (value === null) return null
-  if (!isRecord(value) || typeof value.text !== "string" || !Array.isArray(value.options)) throw new Error("Invalid lane question")
-  if (value.by === undefined) return { ...(value as Omit<Question, "by">), by: "agent" }
-  if (value.by === "agent" || value.by === "station") return value as Question
+  if (!isRecord(value) || typeof value.text !== "string" || (value.options !== undefined && !Array.isArray(value.options))) throw new Error("Invalid lane question")
+  const options = (value.options ?? []) as QuestionOption[]
+  if (value.by === undefined) return { ...value, text: value.text, options, by: "agent" }
+  if (value.by === "agent" || value.by === "station") return { ...value, text: value.text, options, by: value.by }
   throw new Error("Invalid lane question")
 }
 

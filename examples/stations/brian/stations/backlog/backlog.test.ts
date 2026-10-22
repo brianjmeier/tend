@@ -227,7 +227,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     loseNextStatusReceipt: () => { loseStatusReceipt = true },
     refuseNextStatusBeforeWrite: () => { refuseStatusBeforeWrite = true },
     tick: async (minutes = 2) => { now += minutes * MINUTE_MS; await store.tick() },
-    troubles: (): string => [...store.read().memories.values()].flatMap((memory) => memory.trouble === null ? [] : [memory.trouble.why]).join("\n"),
+    troubles: (): string => [...store.read().memories.values()].flatMap((memory) => memory.troubles.map((trouble) => trouble.why)).join("\n"),
     persisted: () => file,
     cannotArchive: async (id: string, why: string | null) => {
       if (why === null) unarchived.delete(id)
