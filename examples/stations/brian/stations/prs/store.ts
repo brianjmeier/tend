@@ -9,7 +9,7 @@ import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRe
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
-import { CannotRetry, makeLaneStore, NotOwed, Resting, SEEDED_WORD, type Acting, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
+import { CannotRetry, makeLaneStore, NotOwed, Resting, seededRefusal, type Acting, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
 import { mergeWatch } from "./lib/lanes/parking"
 import { isUnresolvedEffect, manualEffectId, manualEffectKey, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
@@ -1258,7 +1258,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const { setSwitch: _setSwitch, refuse: _refuse, ...gatedActions } = actions
   const afterRead = <A extends { [name: string]: (...args: never[]) => unknown }>(each: A): A =>
-    Object.fromEntries(Object.entries(each).map(([name, act]) => [name, (...args: never[]) => (core.isSeeded() ? Promise.reject(new Error(SEEDED_WORD)) : act(...args))])) as A
+    Object.fromEntries(Object.entries(each).map(([name, act]) => [name, (...args: never[]) => (core.isSeeded() ? Promise.reject(new Error(seededRefusal(core.nextReadAt(), io.now()))) : act(...args))])) as A
 
   const reconcileSelfReviews = async () => {
     if (io.reports.peek === undefined) return

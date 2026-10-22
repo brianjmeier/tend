@@ -4,7 +4,7 @@ import type { Accounting } from "./bridge"
 import type { Lane, LaneIo } from "./lane"
 import { emptyMemory, hasGivenUp, type Memory, type Outcome, type Session } from "./memory"
 import { rule } from "../rules-engine/rules"
-import { CannotRetry, makeLaneStore, Resting, SettlementNotApplied, type Effect, type Verified } from "./store"
+import { CannotRetry, makeLaneStore, Resting, seededRefusal, SettlementNotApplied, type Effect, type Verified } from "./store"
 
 type Name = "fix" | "cleanup"
 type Report = { kind: "done" | "ready" | "drafted" | "unclear" | "question" | "stationFails" | "failed"; assignmentId?: string; phase?: "initial" | "continuation" | "either"; scope?: string }
@@ -1999,4 +1999,10 @@ describe("a tick judges each subject once, from the view its lane reads", () => 
     await store.tick()
     expect(store.read().engine.assignments.find(({ id }) => id === assignment.id)?.status).toBe("assigned")
   })
+})
+
+test("a refusal before the first read says nothing was queued and when the next read is due", () => {
+  const now = Date.parse("2026-10-20T19:05:00Z")
+  expect(seededRefusal(now + 9 * 60_000 + 1, now)).toBe("Refused, nothing was queued: this board has not read its source since Tend restarted. Its next read is due at 19:14 UTC (in 10 min); ask again after it.")
+  expect(seededRefusal(null, now)).toBe("Refused, nothing was queued: this board has not read its source since Tend restarted. Its next read is due within a minute; ask again after it.")
 })

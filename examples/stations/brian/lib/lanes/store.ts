@@ -6,6 +6,7 @@ import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, 
 import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
+import { clockOf } from "../text"
 
 const CADENCE_MS = [60_000, 120_000, 120_000] as const
 const HUNG_PASS_MS = 10 * 60_000
@@ -14,7 +15,10 @@ const GIVEN_UP_TROUBLES: readonly TroubleKind[] = ["worker", "report"]
 export const UNCERTAIN_WORD = "A post may have reached GitHub; Tend checks and finishes or retries it on its next pass."
 type Step = 0 | 1 | 2
 
-export const SEEDED_WORD = "This board has not read its source since it started; this runs after the next read."
+export const seededRefusal = (nextReadAt: number | null, now: number): string => {
+  const due = nextReadAt === null || nextReadAt <= now ? "within a minute" : `at ${clockOf(nextReadAt)} (in ${Math.ceil((nextReadAt - now) / 60_000)} min)`
+  return `Refused, nothing was queued: this board has not read its source since Tend restarted. Its next read is due ${due}; ask again after it.`
+}
 export class Resting extends Error { constructor(readonly until: number) { super("The source asked us to rest") } }
 export class UncertainEffect extends Error {
   constructor(readonly key: Key, readonly lane: string, readonly envelopeId: string) { super("An external effect needs reconciliation before it can be retried") }
@@ -117,7 +121,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const ownedSessions = (memory: Memory<D, L, C>): Session[] => sessionsOf(memory).filter(([lane]) => isOwned(lane)).map(([, session]) => session)
 
   let isSeededOnly = false
-  const requireRead = () => { if (isSeededOnly) throw new Error(SEEDED_WORD) }
+  const requireRead = () => { if (isSeededOnly) throw new Error(seededRefusal(nextReadAt(), io.now())) }
   const beforePress = new Map<K, Memory<D, L, C>>()
   const read = () => state
   const memoryIn = (current: StoreState<S, D, L, W, K, C>, key: K): Memory<D, L, C> => current.memories.get(key) ?? emptyMemory<D, L, C>()
@@ -472,6 +476,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const restingUntil = (): number | null => {
     if (state.restingUntil > io.now()) return state.restingUntil
     return pace.restingUntil(io.now())
+  }
+
+  const nextReadAt = (): number | null => {
+    const cadenceDue = state.refreshedAt + Math.max(CADENCE_MS[state.step], pace.floorMs(io.now()))
+    const due = Math.max(state.restingUntil, Number.isFinite(cadenceDue) ? cadenceDue : 0, restingUntil() ?? 0)
+    return due > io.now() ? due : null
   }
 
   const revivedIfGivenUp = async (assignment: Assignment): Promise<Assignment> => {
@@ -1322,7 +1332,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, reportOfSession, perform, effect, settle, retract,
+  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, nextReadAt, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, reportOfSession, perform, effect, settle, retract,
     step: (key: K, lane: L, work: () => Promise<void>, success: "clears" | "keeps") => guarded(key, "station", lane, work, success),
     fail: (key: K, lane: L, why: string) => noteTrouble(key, { kind: "station", lane, why, retryable: true }),
     clear: (key: K, lane: L) => clearTrouble(key, "station", lane),

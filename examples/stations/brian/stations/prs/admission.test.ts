@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 
+import { clockOf } from "./lib/text"
 import { idOf } from "./testing/ledger"
 import { tendOf } from "./testing/tend"
 import { headOf, ME } from "./testing/world"
@@ -237,7 +238,13 @@ test("a report filed before the board is read again is never credited to a head 
 test("a press on a seeded row is refused in plain words and the draw shows the row without presses", async () => {
   const tend = await restartedWhileResting()
   await tend.reboot().catch(() => {})
-  await expect(tend.press.fix(n)).rejects.toThrow("has not read its source since it started")
+  await tend.tick()
+  for (const press of [() => tend.press.fix(n), () => tend.press.toWorkers(n)]) {
+    const refused = await press().then(() => "", (error: Error) => error.message)
+    expect(refused).toContain("Refused, nothing was queued: this board has not read its source since Tend restarted.")
+    expect(refused).toContain(`Its next read is due at ${clockOf(tend.draw().restingUntil!)}`)
+    expect(refused).not.toContain("this runs after the next read")
+  }
   expect(tend.draw().isSeeded).toBe(true)
   expect(tend.draw().rows.map((row) => row.press)).toEqual([null])
 })
