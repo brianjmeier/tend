@@ -119,6 +119,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-18 — Monitors wake a session at a time and watch PRs per head, and every lead can hold them](upkeep/issues/18-monitors-wake-at-a-time-and-watch-prs.md) | bug | done |
 | [UPK-19 — The Review hold covers approvals only, and the Review press says so up front](upkeep/issues/19-review-hold-covers-approvals-only.md) | bug | done |
 | [UPK-20 — sessions.send's schema and description say who can be mailed and accept their callsigns](upkeep/issues/20-sessions-send-names-who-may-be-mailed.md) | bug | done |
+| [UPK-21 — Naming a folder or root Worker lets the Lead archive and file every Worker in it, never reply to them](upkeep/issues/21-lead-archives-a-named-folder-or-root.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

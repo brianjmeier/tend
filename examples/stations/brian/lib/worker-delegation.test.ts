@@ -378,7 +378,7 @@ test("archiving a Worker takes its background subworker along through the lifecy
 		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
 		worker("c", "sess-c"),
 	])
-	await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "worker" }] }, { kind: "user" })
+	await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "worker", skipRunning: false }] }, { kind: "user" })
 	await delegation.drainLeaving(tend, ctx)
 	await cleanedUp()
 	expect(discarded).toEqual([])
@@ -428,7 +428,7 @@ test("archiveMany marks the whole requested tree leaving, including frontline su
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	});
 
-	const answer = await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "tree" }] }, { kind: "user" });
+	const answer = await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "tree", skipRunning: false }] }, { kind: "user" });
 	expect(answer.refused).toEqual([]);
 	expect(answer.accepted.map((entry) => entry.slot).sort()).toEqual(["a", "b", "front"]);
 	expect(read().filter((entry) => entry.leaving !== undefined).map((entry) => entry.slot).sort()).toEqual(["a", "b", "front"]);
@@ -752,7 +752,7 @@ test("archiving a Worker discards its background children that have not landed y
 		{ slot: "p", role: "background", origin: { kind: "session", sessionId: "sess-a" }, supervisor: "sess-a", root: "a", goal: "Do p", launch: { workspace: { mode: "conversation" } } },
 		{ slot: "q", role: "background", origin: { kind: "session", sessionId: "sess-c" }, supervisor: "sess-c", root: "c", goal: "Do q", launch: { workspace: { mode: "conversation" } } },
 	])
-	await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "worker" }] }, { kind: "user" })
+	await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "worker", skipRunning: false }] }, { kind: "user" })
 	await delegation.drainLeaving(tend, ctx)
 	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "p"])
 	expect(retired).toEqual(["p"])
@@ -829,7 +829,7 @@ const pendingLaunch = (gates: { schedule: Step; prepare: Step; spawn: Step }) =>
 	delegation.onSlotRetired(async (_tend, slot) => { retired.push(slot) })
 	const start = () => delegation.enqueue(tend, ctx, { role: "frontline", goal: "Land late", origin: { kind: "user" }, workspace: { mode: "isolated", repository: "tend" } })
 	const archive = async (slot: string) => {
-		await delegation.archiveMany(tend, ctx, { workers: [{ by: "slot", id: slot, reach: "worker" }] }, { kind: "user" })
+		await delegation.archiveMany(tend, ctx, { workers: [{ by: "slot", id: slot, reach: "worker", skipRunning: false }] }, { kind: "user" })
 		await delegation.drainLeaving(tend, ctx)
 	}
 	const settled = async () => {
@@ -1330,9 +1330,9 @@ test("a supervisor archives a returned grandchild and a failed launch its child 
 		worker("c", "sess-c", { role: "background", supervisor: "sess-b", root: "a" }),
 		pendingChild("f", "sess-b", "a", { launchFailure: { at: "2026-10-09T00:00:00.000Z", message: "clone failed" } }),
 	])
-	const answer = await delegation.archiveMany(tend, ctx, { workers: [{ by: "workerId", id: "c", reach: "worker" }, { by: "workerId", id: "f", reach: "worker" }] }, { kind: "session", sessionId: "sess-a" })
+	const answer = await delegation.archiveMany(tend, ctx, { workers: [{ by: "workerId", id: "c", reach: "worker", skipRunning: false }, { by: "workerId", id: "f", reach: "worker", skipRunning: false }] }, { kind: "session", sessionId: "sess-a" })
 	expect(answer.accepted.map((each) => each.slot).sort()).toEqual(["c", "f"])
 	expect(answer.refused).toEqual([])
-	const outsider = await delegation.archiveMany(tend, ctx, { workers: [{ by: "workerId", id: "b", reach: "worker" }] }, { kind: "session", sessionId: "sess-z" })
+	const outsider = await delegation.archiveMany(tend, ctx, { workers: [{ by: "workerId", id: "b", reach: "worker", skipRunning: false }] }, { kind: "session", sessionId: "sess-z" })
 	expect(outsider.refused[0]!.reason).toContain("not in your tree")
 })

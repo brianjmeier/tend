@@ -47,11 +47,11 @@ export const doneInput = {
 export const archiveWorkerInput = {
 	by: {
 		type: "string",
-		enum: ["workerId", "sessionId", "slot"] as const,
+		enum: ["workerId", "sessionId", "slot", "folder"] as const,
 		description:
-			"How id names the Worker: workerId — the canonical id delegate returned, resolved through ownership; sessionId — its Tend session id; slot — the roster slot of a Worker that never started, to reclaim the clone its lost delegation prepared.",
+			"How id names the Worker: workerId — the canonical id delegate returned, resolved through ownership; sessionId — its Tend session id; slot — the roster slot of a Worker that never started, to reclaim the clone its lost delegation prepared; folder — a folder's id, for every Worker filed there.",
 	},
-	id: { type: "string", description: "The Worker to archive, named the way by says." },
+	id: { type: "string", description: "The Worker or folder to archive, named the way by says." },
 	reach: { type: "string", enum: ["worker", "tree"] as const, description: "worker archives only this Worker; tree archives this Worker and every sub-Worker below it, including frontline Workers in that tree." },
 } as const;
 

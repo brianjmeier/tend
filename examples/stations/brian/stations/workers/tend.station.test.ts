@@ -750,6 +750,47 @@ test("the Lead Worker archives a batch only when Brian named every Worker in it"
   expect((await f.roster.entries()).filter((entry) => entry.leaving !== undefined).map((entry) => entry.slot).sort()).toEqual(["iso", "shr"])
 })
 
+test("the Lead Worker archives the folder Brian named, skipping its running Worker, and may not answer a Worker in it", async () => {
+  const base = work()
+  const f = await fixture({ ...base, execution: { ...base.execution, newId: () => "folder-reviews" } })
+  const lead = await leadOf(f)
+  f.kit.rest(f.isolated.id)
+  await f.invoke("newFolder", { label: "Reviews" })
+  await f.invoke("fileWorkers", { filings: [{ workerId: "iso", folder: "folder-reviews" }, { workerId: "shr", folder: "folder-reviews" }] })
+  const byFolder = { workers: [{ by: "folder", id: "folder-reviews", reach: "worker" }] }
+  await expect(f.invoke("archive", { workers: [{ by: "folder", id: "folder-nowhere", reach: "worker" }] }, lead.caller)).rejects.toThrow("No folder folder-nowhere")
+  f.heard.set(lead.id, "tidy up the finished ones")
+  await expect(f.invoke("archive", byFolder, lead.caller)).rejects.toThrow("Brian has not named")
+  f.heard.set(lead.id, "archive the Reviews folder")
+  const answered = await f.invoke("archive", byFolder, lead.caller) as { accepted: { slot: string }[]; skipped: unknown[] }
+  expect(answered.accepted.map((worker) => worker.slot)).toEqual(["iso"])
+  expect(answered.skipped).toEqual([{ workerId: "shr", reason: "running" }])
+  expect((await f.roster.entries()).filter((entry) => entry.leaving !== undefined).map((entry) => entry.slot)).toEqual(["iso"])
+  f.kit.get(f.shared.id).asks.push(boardAsk("ask:core-1", { kind: "agent" }))
+  await expect(f.invoke("answer", { sessionId: f.shared.id, requestId: "ask:core-1", answer: { kind: "choice", value: "A" } }, lead.caller)).rejects.toThrow("Brian has not named")
+})
+
+test("the Lead Worker archives Workers below the root Brian named, skipping a running one he did not name itself", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  const resting = await f.kit.sessions.spawn({ displayName: "worker:kid · Help", conversation: { keepAlive: false } })
+  const running = await f.kit.sessions.spawn({ displayName: "worker:kod · Help more", conversation: { keepAlive: false } })
+  f.kit.rest(resting.id)
+  const child = (slot: string, sessionId: string): RosterEntry => ({ ...f.entry(slot, sessionId, { mode: "foreign" }), role: "background", supervisor: f.isolated.id, root: "iso" })
+  await f.roster.mutate((entries) => ({ entries: [...entries, child("kid", resting.id), child("kod", running.id)], result: undefined }))
+  f.heard.set(lead.id, `archive @called-${f.isolated.id} and everything it delegated`)
+  const answered = await f.invoke("archive", { workers: [{ by: "sessionId", id: resting.id, reach: "worker" }, { by: "sessionId", id: running.id, reach: "worker" }] }, lead.caller) as { skipped: unknown[] }
+  expect(answered.skipped).toEqual([{ workerId: "kod", reason: "running" }])
+  expect((await f.roster.entries()).filter((entry) => entry.leaving !== undefined).map((entry) => entry.slot)).toEqual(["kid"])
+})
+
+test("a person's own tree archive still takes a running Worker, with nothing skipped", async () => {
+  const f = await fixture()
+  const answered = await f.invoke("archive", { workers: [{ by: "sessionId", id: f.shared.id, reach: "tree" }] }) as { accepted: { slot: string }[]; skipped: unknown[] }
+  expect(answered.accepted.map((worker) => worker.slot)).toEqual(["shr"])
+  expect(answered.skipped).toEqual([])
+})
+
 const boardAsk = (id: string, raisedBy: SessionAsk["raisedBy"]): SessionAsk => ({
   id, askedAt: "2026-10-21T14:02:00.000Z", raisedBy, context: "Choosing the next fix",
   questions: [{ question: "Which small fix next?", options: [{ label: "A", consequence: "The narrow one" }, { label: "B", consequence: "The wide one" }], answer: { kind: "words" } }],

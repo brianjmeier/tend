@@ -153,9 +153,9 @@ test("Workers' delete names the archived Worker and asks for confirmation", asyn
 	expect(Object.values(remove.input as Record<string, { optional?: boolean }>).filter((field) => field.optional === true)).toEqual([])
 })
 
-test("Workers' archive takes a required Worker list, each with a required name and reach", async () => {
+test("Workers' archive takes a required list, each with a required Worker or folder name and reach", async () => {
 	const archive = ((await configOf("workers")).actions ?? {}).archive!
-	expect(archive.input).toMatchObject({ workers: { type: "array", items: { type: "object", properties: { by: { type: "string", enum: ["workerId", "sessionId", "slot"] }, id: { type: "string" }, reach: { type: "string", enum: ["worker", "tree"] } } } } })
+	expect(archive.input).toMatchObject({ workers: { type: "array", items: { type: "object", properties: { by: { type: "string", enum: ["workerId", "sessionId", "slot", "folder"] }, id: { type: "string" }, reach: { type: "string", enum: ["worker", "tree"] } } } } })
 	expect(Object.keys(archive.input as object)).toEqual(["workers"])
 	expect(Object.values(archive.input as Record<string, { optional?: boolean }>).filter((field) => field.optional === true)).toEqual([])
 })

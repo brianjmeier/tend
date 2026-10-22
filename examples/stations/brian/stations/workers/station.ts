@@ -77,7 +77,7 @@ import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { boardActions } from "tend/kit";
 import type { StewardRule } from "./folders/folder-access";
 import { createFolderStore } from "./folders/worker-folders-store";
-import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
+import { NO_FOLDERS, slotsIn, type FolderRecord } from "./folders/worker-folders";
 import { recoveryActions } from "./lib/recovery-actions";
 import { WORKERS_SETTINGS } from "./settings";
 import { createDatabases, DATABASE_WAIT_MS, databaseInput, refuseDatabaseDrift, type DatabaseHolder, type LeaseChoice } from "./database";
@@ -88,8 +88,9 @@ import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
-import { GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead } from "./lead";
-import type { Subject } from "./lib/lead";
+import { GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead, type Named } from "./lead";
+import { namesSubject, wordsOf, type Subject } from "./lib/lead";
+import { ancestorsOf } from "./lib/worker-ancestry";
 import { isGoneState, switchOnOtherStations, switchProgramInput, type Reach } from "./lib/switch-program";
 import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
@@ -535,9 +536,20 @@ export const createWorkersStation = (
 		});
 
 	type Handle = Tend<WorkerRegion, WorkerCard>;
-	const archiveWorker = async (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) => {
+	type ArchiveItem = { by: "workerId" | "sessionId" | "slot"; id: string; reach: "worker" | "tree"; inFolder: boolean };
+	const archiveItemsOf = async (input: InferActionInput<typeof archiveInput>, ctx: ActionProps): Promise<ArchiveItem[]> =>
+		(await Promise.all(input.workers.map(async (item): Promise<ArchiveItem[]> => {
+			if (item.by !== "folder") return [{ by: item.by, id: item.id, reach: item.reach, inFolder: false }];
+			const members = await folderMembers(item.id, ctx);
+			if (members.length === 0) throw new Error(`Folder ${item.id} holds no Worker to archive.`);
+			return members.map((worker) => worker.sessionId === null
+				? { by: "slot", id: worker.slot, reach: item.reach, inFolder: true }
+				: { by: "sessionId", id: worker.sessionId, reach: item.reach, inFolder: true });
+		}))).flat();
+	const archiveItems = (items: readonly ArchiveItem[], skipsRunning: (item: ArchiveItem) => boolean) => async (tend: Handle, _input: unknown, ctx: ActionProps) => {
 		const caller = originOf(handOf(ctx.caller, ctx.sessions));
-		const answered = await workerController.archiveMany(tend, ctx, input, caller, standing);
+		const requests = items.map((item) => ({ by: item.by, id: item.id, reach: item.reach, skipRunning: skipsRunning(item) }));
+		const answered = await workerController.archiveMany(tend, ctx, { workers: requests }, caller, standing);
 		await drafted(tend, ctx);
 		const [first] = answered.accepted;
 		return first === undefined ? answered : { ...answered, slot: first.slot, sessionId: first.sessionId, role: first.role };
@@ -612,14 +624,31 @@ export const createWorkersStation = (
 		const worker = workerKeyed((await projectionNow(ctx)).workers, key);
 		return { worker, session: ctx.sessions.find((candidate) => candidate.id === (worker?.sessionId ?? key)) };
 	};
-	const subjectFor = async (key: string, ctx: ActionProps): Promise<Subject> => {
+	const namedFor = async (key: string, ctx: ActionProps): Promise<Named> => {
 		const { worker, session } = await sessionOfWorker(ctx, key);
-		if (worker === undefined && session === undefined) return workerSubject({ sessionId: key, slot: null });
-		return workerSubject({
+		if (worker === undefined && session === undefined) return { sessionId: key, slot: null };
+		return {
 			sessionId: session?.id ?? worker?.sessionId ?? null, slot: worker?.slot ?? null,
 			...opt("workerId", worker?.workerId), ...opt("callsign", session?.callsign), ...opt("displayName", session?.displayName),
 			ticket: worker?.ticket ?? null, launchTicket: worker?.launchTicket ?? null, pr: worker?.done?.pr ?? null,
-		});
+		};
+	};
+	const subjectFor = async (key: string, ctx: ActionProps): Promise<Subject> => workerSubject(await namedFor(key, ctx));
+	const groupSubjectFor = async (key: string, ctx: ActionProps): Promise<Subject> => {
+		const own = await subjectFor(key, ctx);
+		const { worker } = await sessionOfWorker(ctx, key);
+		if (worker === undefined) return own;
+		const record = await foldersOrNone();
+		const folder = record.folders.find((candidate) => candidate.id === record.filed[worker.slot]?.folder);
+		const ancestors = await Promise.all(ancestorsOf((await projectionNow(ctx)).workers, worker)
+			.map(async (ancestor) => workerSubject({ ...await namedFor(ancestor.slot, ctx), pr: null }).names));
+		return { ...own, names: [...new Set([...own.names, ...(folder === undefined ? [] : [folder.id, folder.label]), ...ancestors.flat()])] };
+	};
+	const folderMembers = async (folderId: string, ctx: ActionProps): Promise<WorkerSummary[]> => {
+		const record = await foldersOrNone();
+		if (!record.folders.some((folder) => folder.id === folderId)) throw new Error(`No folder ${folderId}: read its id from folders.`);
+		const filed = new Set(slotsIn(record, folderId));
+		return (await projectionNow(ctx)).workers.filter((worker) => filed.has(worker.slot) && worker.state !== "archived");
 	};
 	const monitorSubjectsOf = async (monitorId: string): Promise<readonly string[]> => {
 		const record = (await monitorStore.list()).find((candidate) => candidate.id === monitorId);
@@ -628,8 +657,8 @@ export const createWorkersStation = (
 	};
 	type Input = Record<string, unknown>;
 	const field = (name: string) => (input: Input): readonly string[] => [String(input[name] ?? "")];
-	const PRESS_KEYS: Record<(typeof PRESSES)[number], (input: Input) => readonly string[] | Promise<readonly string[]>> = {
-		answer: field("sessionId"), closeDone: field("sessionId"), archive: (input) => (input.workers as Array<{ id: string }>).map((worker) => worker.id), delete: field("workerId"),
+	const PRESS_KEYS: Record<Exclude<(typeof PRESSES)[number], "archive">, (input: Input) => readonly string[] | Promise<readonly string[]>> = {
+		answer: field("sessionId"), closeDone: field("sessionId"), delete: field("workerId"),
 		"to-prs": field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
 		setMonitor: (input) => monitorSubjectsOf(String(input.monitorId)), removeMonitor: (input) => monitorSubjectsOf(String(input.monitorId)),
 	};
@@ -642,21 +671,29 @@ export const createWorkersStation = (
 	const isPersonal = (name: string): boolean => (READS as readonly string[]).includes(name) || (STARTS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name);
 	type Section = ActionSection<WorkerRegion, WorkerCard>;
 	type Run = (tend: Handle, input: Input, ctx: ActionProps) => unknown;
+	const guardedArchive: Run = async (tend, input, ctx) => {
+		const items = await archiveItemsOf(input as InferActionInput<typeof archiveInput>, ctx);
+		const leadId = lead.leadOf(ctx.caller, ctx.sessions);
+		const words = leadId === null ? [] : wordsOf((await tend.sessions.transcript({ id: leadId })).items);
+		const ownNames = new Map(await Promise.all(items.map(async (item) => [item.id, (await subjectFor(item.id, ctx)).names] as const)));
+		const namedItself = (item: ArchiveItem): boolean => words.some((word) => namesSubject(word, ownNames.get(item.id) ?? []));
+		const skipsRunning = (item: ArchiveItem): boolean => leadId !== null && (item.inFolder || item.reach === "tree" || !namedItself(item));
+		return lead.press(archiveItems(items, skipsRunning), () => Promise.all(items.map((item) => groupSubjectFor(item.id, ctx))))(tend, input, ctx);
+	};
+	const guardedPress = (name: (typeof PRESSES)[number], run: Run): Run => {
+		if (name === "archive") return guardedArchive;
+		const subjects = async (input: Input, ctx: ActionProps) => Promise.all((await PRESS_KEYS[name](input)).map((named) => subjectFor(named, ctx)));
+		if (name === "answer") return (tend, input, ctx) => {
+			const called = ctx.caller;
+			const onBoard = isBoardQuestion(ctx, input);
+			if (called.kind === "agent" && !onBoard) throw new Error("Only the person answers a Worker's dialog.");
+			return lead.press((t: Handle, i: Input, c: ActionProps) => run(t, i, onBoard ? { ...c, caller: called } : c), subjects)(tend, input, ctx);
+		};
+		return lead.press(run, subjects);
+	};
 	const leading = (sections: Record<string, Section>): Record<string, Section> => Object.fromEntries(Object.entries(sections).map(([name, section]) => {
 		const run = section.run as Run;
-		if (isPress(name)) {
-			const key = PRESS_KEYS[name];
-			const subjects = async (input: Input, ctx: ActionProps) => Promise.all((await key(input)).map((named) => subjectFor(named, ctx)));
-			const guarded = name === "answer"
-				? (tend: Handle, input: Input, ctx: ActionProps) => {
-					const called = ctx.caller;
-					const onBoard = isBoardQuestion(ctx, input);
-					if (called.kind === "agent" && !onBoard) throw new Error("Only the person answers a Worker's dialog.");
-					return lead.press((t: Handle, i: Input, c: ActionProps) => run(t, i, onBoard ? { ...c, caller: called } : c), subjects)(tend, input, ctx);
-				}
-				: lead.press(run, subjects);
-			return [name, { ...section, run: guarded } as Section];
-		}
+		if (isPress(name)) return [name, { ...section, run: guardedPress(name, run) } as Section];
 		return [name, isPersonal(name) ? ({ ...section, run: lead.asPerson(run) } as Section) : section];
 	}));
 
@@ -875,10 +912,10 @@ export const createWorkersStation = (
 			...recoveryActions<WorkerRegion, WorkerCard>(workerController, { now, pause: sleep }),
 			archive: {
 				description:
-					"Archive Workers by list. Each item names one Worker and reach: worker for only that row, tree for that Worker plus every sub-Worker below it, including frontline Workers in the tree. The action checks each Worker, marks accepted Workers as leaving, redraws once, and clone cleanup continues in the background after restarts. Kept clones and failures appear on the board with retry.",
+					"Archive Workers by list. Each item names one Worker, or a folder for every Worker filed there, and reach: worker for only that row, tree for that Worker plus every sub-Worker below it, including frontline Workers in the tree. When the Lead Worker archives a tree or a folder, its running Workers are skipped and answered under skipped. The action checks each Worker, marks accepted Workers as leaving, redraws once, and clone cleanup continues in the background after restarts. Kept clones and failures appear on the board with retry.",
 				input: archiveInput,
 				delegable: true,
-				run: archiveWorker,
+				run: async (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) => archiveItems(await archiveItemsOf(input, ctx), () => false)(tend, input, ctx),
 			},
 			delete: reconciling({
 				description: "Permanently delete a Worker, live or archived — Tend's Delete: its record and its clone go, local edits and unpushed commits included. Requires confirmed: true.",

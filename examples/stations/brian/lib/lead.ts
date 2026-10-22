@@ -69,6 +69,8 @@ const escaped = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, "\
 export const namesSubject = (word: string, names: readonly string[]): boolean =>
 	names.some((name) => name.trim() !== "" && new RegExp(`(?<![\\w-])${escaped(name)}(?![\\w-])`, "i").test(word));
 
+export const GROUP_NAMING = "Naming a folder or a root Worker covers archiving and filing every Worker in it, running ones skipped; it never covers replying to or answering them.";
+
 export const leadPolicyOf = (name: string): string =>
 	`When the ${name} calls this, it acts with Brian's own hand. Allow it only on a subject Brian asked about in any of his messages to the ${name}, not only the newest, and never on one he said to leave alone.`;
 

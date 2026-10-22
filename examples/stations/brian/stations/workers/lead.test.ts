@@ -49,6 +49,12 @@ describe("the Lead Worker", () => {
 		expect(skill).toContain("frontline Workers included");
 		expect(skill).not.toContain('{by: "sessionId", id}');
 	});
+
+	test("its skill archives a folder Brian named, its running Workers skipped", () => {
+		const skill = workersLead("workers", WATCH, NO_MONITORS).skill;
+		expect(skill).toContain('{by: "folder", id, reach: "worker"}');
+		expect(skill).toContain("running ones are skipped and listed under `skipped`");
+	});
 });
 
 describe("Brian names a Worker", () => {

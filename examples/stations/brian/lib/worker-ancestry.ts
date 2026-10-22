@@ -11,3 +11,14 @@ export const supervisesThrough = (members: readonly Linked[], target: Linked, an
 	}
 	return false;
 };
+
+export const ancestorsOf = <T extends Linked>(members: readonly T[], target: Linked): T[] => {
+	const bySession = new Map(members.flatMap((member): [string, T][] => (member.sessionId == null ? [] : [[member.sessionId, member]])));
+	const found: T[] = [];
+	let current = target.supervisor === null ? undefined : bySession.get(target.supervisor);
+	for (let depth = 0; current !== undefined && depth < MAX_DEPTH; depth += 1) {
+		found.push(current);
+		current = current.supervisor === null ? undefined : bySession.get(current.supervisor);
+	}
+	return found;
+};

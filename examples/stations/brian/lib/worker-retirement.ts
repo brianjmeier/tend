@@ -13,9 +13,10 @@ export const BACKGROUND_DONE_REFUSAL =
 
 type ArchiveName = { workerId?: string; sessionId?: string; slot?: string };
 type ArchiveReach = "worker" | "tree";
-type ArchiveRequest = { by: "workerId" | "sessionId" | "slot"; id: string; reach: ArchiveReach };
+type ArchiveRequest = { by: "workerId" | "sessionId" | "slot"; id: string; reach: ArchiveReach; skipRunning: boolean };
 type ArchiveAccepted = { slot: string; sessionId: string | null; role: WorkerRole; reach: ArchiveReach };
 type ArchiveRefused = { workerId: string; reason: string };
+type ArchiveSkipped = { workerId: string; reason: "running" };
 type Leaving = NonNullable<RosterEntry["leaving"]>;
 
 const descendantOf = (worker: Pick<WorkerSummary, "slot" | "sessionId">): Descendant =>
@@ -169,9 +170,10 @@ export const createWorkerRetirement = ({
 		input: { workers: readonly ArchiveRequest[] },
 		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
 		standing?: WorkersProjection,
-	): Promise<{ accepted: ArchiveAccepted[]; refused: ArchiveRefused[] }> => {
+	): Promise<{ accepted: ArchiveAccepted[]; refused: ArchiveRefused[]; skipped: ArchiveSkipped[] }> => {
 		const accepted = new Map<string, ArchiveAccepted>();
 		const refused: ArchiveRefused[] = [];
+		const skipped: ArchiveSkipped[] = [];
 		const projection = await projectionFor(tend, ctx, standing);
 		const targetsOf = async (request: ArchiveRequest): Promise<WorkerSummary[]> => {
 			try {
@@ -183,6 +185,10 @@ export const createWorkerRetirement = ({
 		};
 		for (const request of input.workers) {
 			for (const target of await targetsOf(request)) {
+				if (request.skipRunning && target.state === "running") {
+					skipped.push({ workerId: target.slot, reason: "running" });
+					continue;
+				}
 				try {
 					refuseIfNotAllowed(projection.workers, target, requestedBy, archiveNameFor(target));
 					accepted.set(target.slot, { slot: target.slot, sessionId: target.sessionId, role: target.role, reach: request.reach });
@@ -193,7 +199,7 @@ export const createWorkerRetirement = ({
 		}
 		const marked = [...accepted.values()];
 		await leave(tend, ctx, new Map(marked.map((worker) => [worker.slot, { reach: worker.reach, end: "archive", by: requestedBy }])));
-		return { accepted: marked, refused };
+		return { accepted: marked, refused, skipped };
 	};
 
 	const leave = async (tend: WorkerTend, ctx: WorkerStation, marks: ReadonlyMap<string, Omit<Leaving, "at">>): Promise<void> => {
@@ -273,7 +279,7 @@ export const createWorkerRetirement = ({
 			skipped.push({ workerId: worker.slot, reason: "The Worker or one of its background descendants has not returned." });
 		}
 		const settled = own.filter((child) => isSettledTree(child)).map((worker): ArchiveRequest =>
-			worker.sessionId === null ? { by: "slot", id: worker.slot, reach: "worker" } : { by: "sessionId", id: worker.sessionId, reach: "worker" });
+			worker.sessionId === null ? { by: "slot", id: worker.slot, reach: "worker", skipRunning: false } : { by: "sessionId", id: worker.sessionId, reach: "worker", skipRunning: false });
 		const answered = await archiveMany(tend, ctx, { workers: settled }, requestedBy, projection);
 		return {
 			leaving: answered.accepted.map((worker) => worker.slot),
