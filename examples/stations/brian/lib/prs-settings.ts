@@ -8,7 +8,7 @@ export type Settings = { me: string; reviewBot: string; owner: string; repo: str
 	flakyTickets: { team: string; project: string }
 	/** The cheap model a fixer's guided option runs on; null leaves guided options refused. */
 	guided: { model: string; thinkingLevel: string | null } | null
-	/** Authors whose pull requests a public review of ours never lands on by itself: it is held for Post, whatever the reviewer judged. */
+	/** Authors whose approvals from a public review of ours never land by themselves: an APPROVE is held for Post; request-changes and comments post as the reviewer judged. */
 	holdApprovalsFrom?: readonly string[] };
 
 const prsStatePath = (environment: Readonly<Record<string, string | undefined>>) => join(defaultRosterRoot(environment, "prs"), "prs.json");

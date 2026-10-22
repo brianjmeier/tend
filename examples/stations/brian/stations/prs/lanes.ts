@@ -153,6 +153,10 @@ export type ReviewRoute = {
 
 const isHeldAuthor = (pr: PullRequest, settings: Settings) => (settings.holdApprovalsFrom ?? []).includes(pr.gh.author)
 
+export const REVIEW_POSTING = "A request-changes review posts to GitHub directly; the reviewer holds only what it judges you should read first."
+export const postingOf = (pr: PullRequest | undefined, settings: Settings) =>
+  pr !== undefined && isHeldAuthor(pr, settings) ? `An approval on #${pr.gh.number} waits for your Post; a request-changes review posts to GitHub directly.` : REVIEW_POSTING
+
 const publicBriefOf = (pr: PullRequest, settings: Settings) => {
   const earlier = pr.memory.draft
   const closer = isHeldAuthor(pr, settings)
@@ -410,7 +414,7 @@ export const postedReviewOutcomeOf = (report: Review, session: Session): Outcome
 export const draftedReviewOutcomeOf = (report: Review, session: Session): Outcome => ({ kind: "drafted", session: { ...session, running: false }, stamp: report.head, draft: report, kept: null, landing: landingOf(report) })
 
 const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
-  if (!report.land || !isHeldAuthor(pr, io.settings)) return report
+  if (!report.land || report.verdict !== "APPROVE" || !isHeldAuthor(pr, io.settings)) return report
   return { ...report, land: false, heldFor: report.heldFor.includes("reaches-someone") ? report.heldFor : [...report.heldFor, "reaches-someone"] }
 }
 

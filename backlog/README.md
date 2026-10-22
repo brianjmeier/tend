@@ -117,6 +117,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-16 — A Worker started along a workflow arrow starts with its stage brief and handoff, on the previous stage's branch](upkeep/issues/16-spawned-worker-starts-briefed-on-its-branch.md) | bug | done |
 | [UPK-17 — Erasing a workflow arrow on the board removes that edge](upkeep/issues/17-erased-workflow-arrow-removes-the-edge.md) | bug | done |
 | [UPK-18 — Monitors wake a session at a time and watch PRs per head, and every lead can hold them](upkeep/issues/18-monitors-wake-at-a-time-and-watch-prs.md) | bug | done |
+| [UPK-19 — The Review hold covers approvals only, and the Review press says so up front](upkeep/issues/19-review-hold-covers-approvals-only.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

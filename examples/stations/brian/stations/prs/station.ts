@@ -295,7 +295,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand, speaker) => standing.actions.fix(input.pr, wordsOf(hand, input.instruction), speaker, hand.kind)),
 			},
 			review: {
-				description: "Review this pull request. Answers `pending` when a reviewer starts on the next tick, `relayed` when the words reached the reviewer already on it, `started` when a reviewer woke for them, or `waiting` with `why` when nothing can start yet and the words wait. Refused while a worker runs or a press is pending.",
+				description: "Review this pull request. Answers `pending` when a reviewer starts on the next tick, `relayed` when the words reached the reviewer already on it, `started` when a reviewer woke for them, or `waiting` with `why` when nothing can start yet and the words wait, and `posting` says up front what reaches GitHub without a Post: an approval of an author whose approvals are held waits for your Post; a request-changes review posts to GitHub directly; the reviewer holds only what it judges you should read first. Refused while a worker runs or a press is pending.",
 				input: wordsInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand, speaker) => standing.actions.review(input.pr, wordsOf(hand, input.instruction), speaker)),
 			},

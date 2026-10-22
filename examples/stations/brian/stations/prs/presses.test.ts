@@ -38,6 +38,20 @@ const row = (tend: Tend, number: number) => {
 	return seen;
 };
 
+describe("The Review press says up front what posts without a Post", () => {
+	test("for an author whose approvals are held: an approval waits, a request-changes review posts directly", async () => {
+		const tend = await standing({ holdApprovalsFrom: ["reviewer-alpha"], prs: [theirs()] });
+		const answer = await tend.press.review(3462, "look");
+		expect(answer).toMatchObject({ pr: 3462, posting: "An approval on #3462 waits for your Post; a request-changes review posts to GitHub directly." });
+	});
+
+	test("for any other author: a request-changes review posts directly; the reviewer holds only what it judges", async () => {
+		const tend = await standing({ prs: [theirs()] });
+		const answer = await tend.press.review(3462, "look");
+		expect(answer).toMatchObject({ pr: 3462, posting: expect.stringContaining("posts to GitHub directly") });
+	});
+});
+
 describe("Review on a PR a session of ours already reviewed", () => {
 	test("sends that session the brief, naming the head it covered — no new worker", async () => {
 		const tend = await standing({ prs: [reviewedBefore("resting")] });

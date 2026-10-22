@@ -4,7 +4,7 @@ import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
-import { draftedReviewOutcomeOf, handFindingsBack, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { draftedReviewOutcomeOf, handFindingsBack, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
@@ -1188,9 +1188,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     verdict:   (n: number) => core.actions.press(n, "verdict"),
     followups: (n: number) => core.actions.press(n, "followups"),
     refile,
-    review:    (n: number, words: string | null, speaker: Speaker) => {
+    review:    async (n: number, words: string | null, speaker: Speaker) => {
       const pr = core.subjectOf(n)
-      return pressAnswer(n, core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, speaker)))
+      const answer = await pressAnswer(n, core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, speaker)))
+      return { ...answer, posting: postingOf(pr, io.settings) }
     },
     send:      (n: number, words: string, speaker: Speaker) => {
       const pr = core.subjectOf(n)
