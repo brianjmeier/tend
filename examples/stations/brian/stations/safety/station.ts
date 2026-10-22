@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { CHECK_PATIENCE_MS, defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
+import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
 import { deltaOf, prNamed, reviewerPreamble } from "./brief";
@@ -8,7 +8,7 @@ import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
 import { refuseUnread, settleOnce, type Answer } from "./lib/request-pass";
 import { decodePushLimits, PUSH_LIMIT_KINDS, ruleOn, type PushLimits } from "./push-limits";
-import { createReviewer, REVIEWER_REF } from "./reviewer";
+import { createReviewer, REVIEWER_REF, type HeldChecks } from "./reviewer";
 import { classify, decodeRules, narrowedBranches, NO_TIERS, pushRefusal, TIERS, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 
@@ -16,6 +16,7 @@ export const SAFETY_STATION = "safety";
 const VERDICT = `actions.${SAFETY_STATION}.verdict`;
 const MAX_REVIEWS = 50;
 const PROMPT_GRACE_MS = 30_000;
+export const REVIEW_GIVE_UP_MS = 1_800_000;
 const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
 const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
@@ -24,7 +25,7 @@ const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive
 
 export type SafetySettings = { rulesPath: string; policyPath: string; pushLimitsPath: string; home: string };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
-export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles };
+export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks };
 
 type SafetyTend = Tend<SafetyDraw, unknown>;
 
@@ -67,8 +68,9 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		preamble: () => reviewerPreamble(SAFETY_STATION, policy),
 		clock: seams.clock,
 		newCheckId: seams.newId,
+		held: seams.held,
 		maxReviews: MAX_REVIEWS,
-		deadlineMs: CHECK_PATIENCE_MS,
+		deadlineMs: REVIEW_GIVE_UP_MS,
 		promptGraceMs: PROMPT_GRACE_MS,
 		onFresh: () => cursors.clear(),
 		report: (line) => console.warn(`[${SAFETY_STATION}] ${line}`),

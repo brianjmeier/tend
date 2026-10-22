@@ -6,8 +6,8 @@ import { CHECK_PATIENCE_MS, local, type ActionProps, type ConversationTranscript
 import { zellij } from "tend/terminals";
 
 import { programCallOf } from "../../../../../packages/tend/src/program-calls";
-import { REVIEWER_REF } from "./reviewer";
-import { createSafetyStation, SAFETY_STATION } from "./station";
+import { REVIEWER_REF, type HeldChecks } from "./reviewer";
+import { createSafetyStation, REVIEW_GIVE_UP_MS, SAFETY_STATION } from "./station";
 
 const HOME = "/Users/brian";
 const RULES = "/Users/brian/.pi/agent/permissions.json";
@@ -29,7 +29,7 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 	...over,
 });
 
-const world = (files: Record<string, string>) => {
+const world = (files: Record<string, string>, held: HeldChecks = new Map()) => {
 	const disk = new Map(Object.entries(files));
 	const prompts: string[] = [];
 	const spawned: string[] = [];
@@ -48,6 +48,7 @@ const world = (files: Record<string, string>) => {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
+		held,
 	});
 	const tend = {
 		draw: async (draw: unknown) => { drawn.push(draw); },
@@ -331,14 +332,34 @@ describe("a lead's call", () => {
 		expect(await pending).toEqual({ allow: true, reason: "He means #3846 from yesterday." });
 	});
 
-	test("a reviewer that never answers is given up only when the gate stops listening, and a verdict after that is refused with nothing left waiting", async () => {
+	test("a verdict after the gate's patience still answers the check, so the gate tells it late", async () => {
 		const { judge, advance, answer } = world({ [RULES]: PI_FILE });
 		const pending = judge(leadCall, [said("user", "the one I mentioned yesterday")]);
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		advance(CHECK_PATIENCE_MS - 1);
+		advance(CHECK_PATIENCE_MS + 60_000);
+		await answer("chk-1", true, "He means #3846 from yesterday.");
+		expect(await pending).toEqual({ allow: true, reason: "He means #3846 from yesterday." });
+	});
+
+	test("a reviewer that never answers is given up after its own long wait, and a verdict after that is refused with nothing left waiting", async () => {
+		const { judge, advance, answer } = world({ [RULES]: PI_FILE });
+		const pending = judge(leadCall, [said("user", "the one I mentioned yesterday")]);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		advance(REVIEW_GIVE_UP_MS - 1);
 		advance(1);
-		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 300 seconds.");
+		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1800 seconds.");
 		await expect(answer("chk-1", false, "Too late.")).rejects.toThrow("No check chk-1 is waiting for a verdict.");
+	});
+
+	test("a check made before Safety was rebuilt is answered through the rebuilt station", async () => {
+		const held: HeldChecks = new Map();
+		const before = world({ [RULES]: PI_FILE }, held);
+		const pending = before.judge(leadCall, [said("user", "the one I mentioned yesterday")]);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const rebuilt = world({ [RULES]: PI_FILE }, held);
+		const onBoard: StationProps = { ...rebuilt.ctx, sessions: [{ id: "reviewer-1", callsign: "safe-owl", identityRevision: 0, asks: [], machine: "local", displayName: "Safety reviewer", alive: true, refs: [REVIEWER_REF] }] };
+		await rebuilt.station.actions!.verdict!.run(rebuilt.tend, { check: "chk-1", allow: true, reason: "He means #3846 from yesterday." } as never, { ...onBoard, caller: agentCaller("reviewer-1"), agentChoice: { kind: "not-requested" }, checked: null });
+		expect(await pending).toEqual({ allow: true, reason: "He means #3846 from yesterday." });
 	});
 
 	test("a reviewer still starting when the gate stops listening fails the check without a rejection nobody hears", async () => {
@@ -346,8 +367,8 @@ describe("a lead's call", () => {
 		const stuck = { ...(tend as object), sessions: { spawn: () => new Promise(() => {}), prompt: async () => {}, archive: async () => {} } } as never;
 		const pending = Promise.resolve(station.checker!.check(stuck, { call: leadCall, transcript: async () => ({ items: [] }) as never }, ctx));
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		advance(CHECK_PATIENCE_MS);
-		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 300 seconds.");
+		advance(REVIEW_GIVE_UP_MS);
+		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1800 seconds.");
 	});
 });
 

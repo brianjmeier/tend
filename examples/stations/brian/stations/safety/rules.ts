@@ -91,10 +91,51 @@ const stricter = (shared: Verdict | null, project: Verdict | null): Verdict | nu
 	return STRICTNESS[project.tier] > STRICTNESS[shared.tier] ? project : shared;
 };
 
+const SEPARATORS = ["&&", "||", ";", "|", "&", "\r\n", "\n"] as const;
+
+const unquotedPiecesOf = (command: string): readonly string[] | null => {
+	const pieces: string[] = [];
+	let piece = "";
+	let quote: "'" | '"' | null = null;
+	for (let at = 0; at < command.length; at += 1) {
+		const char = command[at]!;
+		if (quote === "'") {
+			piece += char;
+			if (char === "'") quote = null;
+			continue;
+		}
+		if (char === "\\" && at + 1 < command.length) {
+			piece += command.slice(at, at + 2);
+			at += 1;
+			continue;
+		}
+		if (quote === '"') {
+			piece += char;
+			if (char === '"') quote = null;
+			continue;
+		}
+		if (char === "'" || char === '"') {
+			quote = char;
+			piece += char;
+			continue;
+		}
+		const separator = SEPARATORS.find((candidate) => command.startsWith(candidate, at));
+		if (separator === undefined) {
+			piece += char;
+			continue;
+		}
+		pieces.push(piece);
+		piece = "";
+		at += separator.length - 1;
+	}
+	if (quote !== null) return null;
+	pieces.push(piece);
+	return pieces;
+};
+
 const segmentsOf = (command: string): readonly string[] => {
-	const segments = command
-		.replace(HARMLESS_REDIRECTIONS, "")
-		.split(/\s*(?:&&|\|\||;|\||&|\r?\n)\s*/)
+	const bare = command.replace(HARMLESS_REDIRECTIONS, "");
+	const segments = (unquotedPiecesOf(bare) ?? bare.split(/&&|\|\||;|\||&|\r?\n/))
 		.map((segment) => segment.replace(/\s+/g, " ").trim())
 		.filter(Boolean);
 	return segments.length === 0 ? [""] : segments;

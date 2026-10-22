@@ -125,6 +125,32 @@ describe("other kinds", () => {
 	});
 });
 
+describe("quoted shell text", () => {
+	const shell = rules({ shell: { allow: ["grep*", "echo*"], deny: ["rm -rf*"], check: [], denyAbsolute: [] } });
+
+	test("a separator inside quotes or after a backslash does not split the command", () => {
+		expect(classify(shell, NO_TIERS, call("shell", 'grep -n "a\\|b" f'), HOME)).toEqual({ tier: "allow", reason: "Matched grep*" });
+		expect(classify(shell, NO_TIERS, call("shell", "grep -n 'a|b;c&d' f"), HOME)).toEqual({ tier: "allow", reason: "Matched grep*" });
+		expect(classify(shell, NO_TIERS, call("shell", 'echo "a;b"'), HOME)).toEqual({ tier: "allow", reason: "Matched echo*" });
+		expect(classify(shell, NO_TIERS, call("shell", 'echo "say \\"x; y\\""'), HOME)).toEqual({ tier: "allow", reason: "Matched echo*" });
+		expect(classify(shell, NO_TIERS, call("shell", "echo a\\;b"), HOME)).toEqual({ tier: "allow", reason: "Matched echo*" });
+	});
+
+	test("unquoted separators still split, around quoted words too", () => {
+		expect(classify(shell, NO_TIERS, call("shell", "grep x; rm -rf y"), HOME)).toEqual({ tier: "deny", reason: "Matched rm -rf* (segment: rm -rf y)" });
+		expect(classify(shell, NO_TIERS, call("shell", 'grep "a|b" f && rm -rf y'), HOME).tier).toBe("deny");
+		expect(classify(shell, NO_TIERS, call("shell", "echo 'x'|rm -rf y"), HOME).tier).toBe("deny");
+	});
+
+	test("an unclosed quote splits as if there were no quotes", () => {
+		expect(classify(shell, NO_TIERS, call("shell", 'echo "a; rm -rf y'), HOME).tier).toBe("deny");
+	});
+
+	test("a substitution inside double quotes is still not vouched for", () => {
+		expect(classify(shell, NO_TIERS, call("shell", 'echo "$(rm -rf y; ls)"'), HOME).tier).toBe("check");
+	});
+});
+
 describe("editing the rules", () => {
 	test("adds a pattern to a kind's list once and keeps every other key of the file as it was", () => {
 		const file = { reviewer: { agent: "permission-reviewer" }, bash: { allow: ["git *"], deny: [] } };

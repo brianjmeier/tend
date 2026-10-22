@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import type { GatedCall } from "tend";
+import { CHECK_PATIENCE_MS, type GatedCall } from "tend";
 
-import { createReviewer, REVIEWER_REF, type ReviewerSessions } from "./reviewer";
+import { createReviewer, REVIEWER_REF, type HeldChecks, type ReviewerSessions } from "./reviewer";
 
 const CALL: GatedCall = {
 	sessionId: "worker-1",
@@ -32,7 +32,7 @@ const manualClock = () => {
 
 const holdsReviewerRef = (sessionId: string): boolean => sessionId.startsWith("reviewer-");
 
-const world = (standing: { id: string; alive: boolean }[] = [], overrides: Partial<ReviewerSessions> = {}) => {
+const world = (standing: { id: string; alive: boolean }[] = [], overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number } = {}) => {
 	const spawned: { displayName: string; unlisted?: true; refs?: unknown; conversation: { prompt?: string } }[] = [];
 	const prompts: { id: string; message: string }[] = [];
 	const archived: string[] = [];
@@ -46,7 +46,7 @@ const world = (standing: { id: string; alive: boolean }[] = [], overrides: Parti
 	const reports: string[] = [];
 	const { clock, advance } = manualClock();
 	let checks = 0;
-	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, onFresh: () => {}, report: (line) => { reports.push(line); } });
+	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, onFresh: () => {}, report: (line) => { reports.push(line); } });
 	const onBoard = standing.map((session) => ({ ...session, refs: [REVIEWER_REF] }));
 	return { reviewer, sessions, spawned, prompts, archived, reports, advance, onBoard };
 };
@@ -130,6 +130,28 @@ describe("the reviewer conversation", () => {
 		await settle();
 		advance(1_000);
 		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1 seconds.");
+	});
+
+	test("a verdict that comes after the gate's patience is delivered while the reviewer still holds the check", async () => {
+		const { reviewer, sessions, advance } = world([], {}, { deadlineMs: 30 * 60_000 });
+		const pending = reviewer.review(sessions, [], CALL, "x");
+		await settle();
+		advance(CHECK_PATIENCE_MS + 1);
+		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "Read-only." }, holdsReviewerRef);
+		expect(await pending).toEqual({ allow: true, reason: "Read-only." });
+	});
+
+	test("a verdict reaches a check the reviewer before a rebuild held, through the store both share", async () => {
+		const held: HeldChecks = new Map();
+		const before = world([], {}, { held });
+		const pending = before.reviewer.review(before.sessions, [], CALL, "x");
+		await settle();
+		const after = world([], {}, { held });
+		after.reviewer.verdict("reviewer-1", { check: "chk-1", allow: false, reason: "Not this task." }, holdsReviewerRef);
+		expect(await pending).toEqual({ allow: false, reason: "Not this task." });
+		expect(held.size).toBe(0);
+		before.advance(1_000);
+		expect(() => after.reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "again" }, holdsReviewerRef)).toThrow("No check chk-1 is waiting for a verdict.");
 	});
 
 	test("a prompt that reached the reviewer and then failed still takes its verdict", async () => {

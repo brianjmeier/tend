@@ -53,9 +53,10 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    - It reads Pi's `agents/permission-reviewer.md` as its policy, each call
      with who makes it, the station's policy, and the conversation since its
      last check of that session.
-   - It answers through `actions.safety.verdict`. A check waits for it as long
-     as the gate still listens (`CHECK_PATIENCE_MS`, five minutes), so a slow
-     reviewer's verdict still counts after the agent heard its call is pending.
+   - It answers through `actions.safety.verdict`. A check waits for it for up
+     to 30 minutes, so a slow reviewer's verdict still reaches the agent after
+     it heard its call is pending or backed up. Checks waiting for a verdict
+     are held for the whole daemon process, so a Safety rebuild keeps them.
    - After 50 checks it is replaced.
    - Every other call it tries is refused, except `mcp__tend__*` and Pi's
      `codemode` tool, which reach Tend, where each call is judged on its own.

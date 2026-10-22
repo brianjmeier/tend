@@ -167,10 +167,11 @@ starting, a rejection nobody awaited, and the daemon exited on it.
   station's word that an action only reads is not checked by anything.
 - **A check outlives the agent's wait.** The gate still answers within 45
   seconds. A checker still deciding then yields `PERMISSION_PENDING` — not a
-  refusal, not counted, not "the checker is down" — while the check runs on
-  for up to `CHECK_PATIENCE_MS` (five minutes, exported by the SDK so a
-  checker holds its own wait just as long). The same call made again meanwhile
-  waits for that same verdict instead of asking twice.
+  refusal, not counted, not "the checker is down" — while the check runs on.
+  Past `CHECK_PATIENCE_MS` (five minutes) the agent is told the checker's
+  review is backed up and that it will hear the verdict; the gate keeps
+  listening, so a slow checker is never reported as down. The same call made
+  again meanwhile waits for that same verdict instead of asking twice.
 - **The late verdict reaches the agent as mail from the checker station.** An
   allow becomes a pass for one run of that exact call within `LATE_PASS_MS`
   (three minutes on the gate's clock), journalled when used and gone after
@@ -180,6 +181,6 @@ starting, a rejection nobody awaited, and the daemon exited on it.
   and `stopAfter` (the one that reaches the limit stops the turn and is told
   as `PERMISSION_BLOCK`), and the same call made again that turn is refused as
   a repeat; it is told as `PERMISSION_DENIED`;
-  a checker silent past the patience is journalled and told as unavailable.
+  a checker that fails, at any time, is journalled and told as unavailable.
   Nothing else is kept: the in-flight entry ends with its verdict.
 

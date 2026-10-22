@@ -7,7 +7,8 @@ export const REVIEWER_REF: SessionRef = { kind: "safety-reviewer", id: "reviewer
 
 export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "archive">;
 type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[] };
-type Pending = { resolve: (verdict: CallVerdict) => void; reject: (error: Error) => void; timer: unknown };
+export type HeldCheck = { resolve: (verdict: CallVerdict) => void; reject: (error: Error) => void; cancel: () => void };
+export type HeldChecks = Map<string, HeldCheck>;
 
 export type VerdictInput = { check: string; allow: boolean; reason: string };
 
@@ -16,6 +17,7 @@ export type ReviewerOptions = {
 	preamble: () => string;
 	clock: KitTimers;
 	newCheckId: () => string;
+	held: HeldChecks;
 	maxReviews: number;
 	deadlineMs: number;
 	promptGraceMs: number;
@@ -28,7 +30,7 @@ const isReviewerRef = (ref: SessionRef): boolean => ref.kind === REVIEWER_REF.ki
 export const createReviewer = (options: ReviewerOptions) => {
 	let current: { id: string; reviews: number } | null = null;
 	let starting: Promise<{ id: string; reviews: number }> | null = null;
-	const pending = new Map<string, Pending>();
+	const pending = options.held;
 
 	const standingOf = (onBoard: readonly Standing[]): { id: string; reviews: number } | null => {
 		if (current !== null && onBoard.every((session) => session.id !== current!.id || session.alive)) return current;
@@ -69,18 +71,19 @@ export const createReviewer = (options: ReviewerOptions) => {
 					pending.delete(checkId);
 					reject(new Error(`The Safety reviewer did not answer within ${String(options.deadlineMs / 1000)} seconds.`));
 				}, options.deadlineMs);
-				pending.set(checkId, { resolve, reject, timer });
+				pending.set(checkId, { resolve, reject, cancel: () => options.clock.clearTimeout(timer) });
 			});
 			conversationFor(sessions, onBoard, checkPrompt(options.stationId, checkId, call, delta)).catch((error: unknown) => {
 				const waiting = pending.get(checkId);
 				if (waiting === undefined) return;
 				const why = error instanceof Error ? error.message : String(error);
 				options.report(`The Safety reviewer could not be asked about check ${checkId}: ${why}`);
-				options.clock.clearTimeout(waiting.timer);
-				waiting.timer = options.clock.setTimeout(() => {
+				waiting.cancel();
+				const grace = options.clock.setTimeout(() => {
 					pending.delete(checkId);
 					waiting.reject(new Error(`The Safety reviewer could not be asked: ${why}`));
 				}, options.promptGraceMs);
+				waiting.cancel = () => options.clock.clearTimeout(grace);
 			});
 			return answer;
 		},
@@ -89,7 +92,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const waiting = pending.get(input.check);
 			if (waiting === undefined) throw new Error(`No check ${input.check} is waiting for a verdict.`);
 			pending.delete(input.check);
-			options.clock.clearTimeout(waiting.timer);
+			waiting.cancel();
 			waiting.resolve(input.allow ? { allow: true, reason: input.reason } : { allow: false, reason: input.reason });
 		},
 	};

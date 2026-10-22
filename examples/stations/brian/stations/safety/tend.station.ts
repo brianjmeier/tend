@@ -1,4 +1,4 @@
-import { realSafetyFiles } from "./files";
+import { processHeldChecks, realSafetyFiles } from "./files";
 import { realStationIo } from "./lib/station-io";
 import { createWorkflowProfile } from "./lib/workflow-profile";
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings";
@@ -9,4 +9,4 @@ const io = realStationIo(process.env);
 
 const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, io);
 
-export default createSafetyStation(profile.execution.machine(), settingsOf(process.env), { clock: io.clock, newId: io.newId, files: realSafetyFiles });
+export default createSafetyStation(profile.execution.machine(), settingsOf(process.env), { clock: io.clock, newId: io.newId, files: realSafetyFiles, held: processHeldChecks() });

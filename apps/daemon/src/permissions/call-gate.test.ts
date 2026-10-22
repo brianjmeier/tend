@@ -161,16 +161,69 @@ describe("a checker that cannot answer", () => {
     expect(await gate.judge(callOf("one"))).toMatchObject({ verdict: "unavailable", reason: "The checker answered neither { allow: true, reason } nor { allow: false, reason }." })
   })
 
-  test("a checker that never answers is unavailable once its patience runs out, told to the agent that heard it was pending", async () => {
-    const { gate, told, advance, settle } = world({ check: () => new Promise(() => {}) })
+  test("a checker that fails after its patience ran out is told as unavailable", async () => {
+    let fail: (error: Error) => void = () => {}
+    const { gate, told, advance, settle } = world({ check: () => new Promise((_resolve, reject) => { fail = reject }) })
     const pending = gate.judge(callOf("one"))
     await settle()
-    advance(CHECK_DEADLINE_MS)
+    advance(CHECK_PATIENCE_MS)
     expect(await pending).toMatchObject({ verdict: "pending" })
-    advance(CHECK_PATIENCE_MS - CHECK_DEADLINE_MS)
+    told.length = 0
+    fail(new Error("The Safety reviewer could not be asked: spawn refused"))
     await settle()
-    expect(told).toEqual([{ sessionId: "worker-1", text: expect.stringMatching(/^PERMISSION_CHECKER_UNAVAILABLE\nCall: Bash one\nDiagnostics: The checker did not answer within 300 seconds\./) }])
-    expect(gate.checks({})).toMatchObject([{ verdict: "unavailable", reason: "The checker did not answer within 300 seconds." }])
+    expect(told).toEqual([{ sessionId: "worker-1", text: expect.stringMatching(/^PERMISSION_CHECKER_UNAVAILABLE\nCall: Bash one\nDiagnostics: The Safety reviewer could not be asked: spawn refused/) }])
+    expect(gate.checks({})).toMatchObject([{ verdict: "unavailable" }])
+  })
+})
+
+describe("a checker whose review is backed up past its patience", () => {
+  const slow = () => {
+    let answer: (verdict: unknown) => void = () => {}
+    return { answer: (verdict: unknown) => { answer(verdict) }, check: () => new Promise<unknown>((resolve) => { answer = resolve }) }
+  }
+  const backedUp = async () => {
+    const checker = slow()
+    const world_ = world({ check: checker.check })
+    const pending = world_.gate.judge(callOf("grep -n x f"))
+    await world_.settle()
+    world_.advance(CHECK_DEADLINE_MS)
+    await pending
+    world_.advance(CHECK_PATIENCE_MS - CHECK_DEADLINE_MS)
+    await world_.settle()
+    return { ...world_, checker }
+  }
+
+  test("the agent hears its call is still being reviewed, never that the checker is down", async () => {
+    const { told, gate } = await backedUp()
+    expect(told).toEqual([{ sessionId: "worker-1", text: "The checker's review is backed up: `Bash grep -n x f` is still being reviewed and you will be told its verdict. It is not refused and the checker is not down. Carry on with other work meanwhile." }])
+    expect(gate.checks({})).toEqual([])
+  })
+
+  test("an allow that comes after the patience is told as a late pass, and the call made again runs at once", async () => {
+    const { told, gate, checker, settle, asked } = await backedUp()
+    told.length = 0
+    checker.answer({ allow: true, reason: "Read-only." })
+    await settle()
+    expect(told).toEqual([{ sessionId: "worker-1", text: "The checker allowed `Bash grep -n x f` after your call stopped waiting: Read-only. Make the same call again within 3 minutes if you still need it; it runs once, at once." }])
+    expect(await gate.judge(callOf("grep -n x f"))).toEqual({ verdict: "allowed", reason: "Read-only." })
+    expect(asked).toHaveLength(1)
+  })
+
+  test("a deny that comes after the patience is told as a deny", async () => {
+    const { told, checker, settle } = await backedUp()
+    told.length = 0
+    checker.answer({ allow: false, reason: "Not this task's files." })
+    await settle()
+    expect(told).toEqual([{ sessionId: "worker-1", text: expect.stringMatching(/^PERMISSION_DENIED\nCall: Bash grep -n x f\nReason: Not this task's files\./) }])
+  })
+
+  test("the same call made again while backed up waits for that same review", async () => {
+    const { gate, checker, settle, asked } = await backedUp()
+    const again = gate.judge(callOf("grep -n x f"))
+    await settle()
+    checker.answer({ allow: true, reason: "Read-only." })
+    expect(await again).toEqual({ verdict: "allowed", reason: "Read-only." })
+    expect(asked).toHaveLength(1)
   })
 })
 

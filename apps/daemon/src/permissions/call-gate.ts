@@ -1,6 +1,6 @@
 import { CHECK_PATIENCE_MS, type AgentPermissions, type GatedCall, type PermissionCheck, type PermissionDecider, type PermissionVerdict } from "../../../../packages/tend/src/permissions"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import { withDeadline } from "../runtime/deadline"
+import { armDeadline } from "../runtime/deadline"
 import type { Clock } from "../runtime/timers"
 
 export const CHECK_DEADLINE_MS = 45_000
@@ -8,7 +8,6 @@ export const LATE_PASS_MS = 180_000
 const JOURNAL_SIZE = 500
 const MAX_SUBJECT_LENGTH = 500
 const MAX_REASON_LENGTH = 2_000
-const PATIENCE_MISSED = `The checker did not answer within ${String(CHECK_PATIENCE_MS / 1000)} seconds.`
 const STILL_DECIDING = "The checker has not answered yet."
 const MALFORMED = "The checker answered neither { allow: true, reason } nor { allow: false, reason }."
 const REPEATED = "This exact call was already refused this turn."
@@ -76,6 +75,9 @@ const pendingText = (call: GatedCall): string => [
 
 const lateAllowedText = (call: GatedCall, reason: string): string =>
   `The checker allowed \`${labelOf(call)}\` after your call stopped waiting: ${reason} Make the same call again within ${String(LATE_PASS_MS / 60_000)} minutes if you still need it; it runs once, at once.`
+
+const backedUpText = (call: GatedCall): string =>
+  `The checker's review is backed up: \`${labelOf(call)}\` is still being reviewed and you will be told its verdict. It is not refused and the checker is not down. Carry on with other work meanwhile.`
 
 const HEARD_LATE = "The checker answered after your call stopped waiting; the call did not run. "
 const EARLIER_TURN = "It was made in an earlier turn, so it does not count toward this turn's refusals. Do not retry this call or variants to route around the decision."
@@ -188,9 +190,18 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     }
     const deciding: Deciding = { turn, waiter: null }
     session.set(key, deciding)
-    withDeadline(() => options.check(permissions.checker, call).then(decisionOf), { ms: CHECK_PATIENCE_MS, timers: options.clock, expired: (): Decision => ({ kind: "unavailable", reason: PATIENCE_MISSED }) })
+    const isHeld = (): boolean => decidings.get(call.sessionId)?.get(key) === deciding
+    const backedUp = armDeadline({ ms: CHECK_PATIENCE_MS, timers: options.clock }, () => {
+      if (deciding.waiter !== null || !isHeld()) return
+      options.tell(permissions.checker, call.sessionId, backedUpText(call))
+        .catch((error: unknown) => { options.report("[tend] a permission check whose review is backed up could not be told:", error) })
+    })
+    Promise.resolve()
+      .then(() => options.check(permissions.checker, call))
+      .then(decisionOf)
       .catch((error: unknown): Decision => ({ kind: "unavailable", reason: clamp(messageOf(error), MAX_REASON_LENGTH) }))
       .then(async (decision) => {
+        backedUp.release()
         const held = decidings.get(call.sessionId)
         const stillHeld = held !== undefined && held.get(key) === deciding
         if (stillHeld) {
