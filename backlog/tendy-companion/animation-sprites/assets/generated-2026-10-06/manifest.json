@@ -1,0 +1,552 @@
+{
+  "thread": "codex://threads/01a112c1-9e76-7181-952c-e8492ff73f44",
+  "threadName": "Review Tendy companion handoff",
+  "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44",
+  "note": "Every image the thread generated. keptAs points at the backlog copy; images first kept elsewhere in the backlog are listed, not duplicated.",
+  "images": [
+    {
+      "generated": "exec-6bcc6456-ebc0-42b8-ba48-394f2de1156b.png",
+      "sha256": "c1c6b784cce0fcf6b2e54e67f3f0a39f3826c4feaddfa7619ba082559a2eb535",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T19:52",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-6bcc6456-ebc0-42b8-ba48-394f2de1156b.png"
+    },
+    {
+      "generated": "exec-d0bb26b5-be72-484e-9ed2-0768234d24d5.png",
+      "sha256": "277d44c3049895c3d1ccc073ed8cc8b1789d9825fa1f60f86806bb727ec1b978",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T19:53",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-d0bb26b5-be72-484e-9ed2-0768234d24d5.png"
+    },
+    {
+      "generated": "exec-13fa9f66-1cb9-4c29-879f-fe8091062db7.png",
+      "sha256": "36fa63c2c4e62953962165909db78d5cb2b4cc6a1dec465490a1894f5d4edb44",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T19:55",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-13fa9f66-1cb9-4c29-879f-fe8091062db7.png"
+    },
+    {
+      "generated": "exec-6948de14-8ade-477d-8ca5-c9e88300c88e.png",
+      "sha256": "60f63878883c9ad04ebacb00e0168d1bb25e6129053bd691a6a6ca05c6225cb9",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T20:18",
+      "keptAs": "visual-history/01-unfurled-leaf.png"
+    },
+    {
+      "generated": "exec-cb43b155-4f9d-430d-a0b5-4af70734ecd0.png",
+      "sha256": "068ae9fe6e16b6313eaaf9c8519a260d4674d7ce80e76ebc685772cde9a156ad",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T20:19",
+      "keptAs": "visual-history/02-leaf-fan.png"
+    },
+    {
+      "generated": "exec-eb9b682d-0918-44e6-aff1-7c0d88351e7c.png",
+      "sha256": "5e56b66185e2e5c1ec2a998ea5aed47460eb36d3b96e294ed3a507a29578fa86",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T20:20",
+      "keptAs": "visual-history/03-leaf-stage.png"
+    },
+    {
+      "generated": "exec-e35406b6-6d60-4f99-89a9-3bf1ec87940a.png",
+      "sha256": "0d636f02b1d9502fad357cf8f3115ff8c01e0184bdedbd172719dcb5d05943b9",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T20:40",
+      "keptAs": "visual-history/04-cropped-working-leaf.png"
+    },
+    {
+      "generated": "exec-6b3d6384-b6e8-46db-949c-e2ae4db24043.png",
+      "sha256": "13a633b0b80084e0551823cf86f21118e304bdd82af36e60b9da23c510ab1d62",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T20:42",
+      "keptAs": "visual-history/05-held-working-sheet.png"
+    },
+    {
+      "generated": "exec-4d6a03c3-d601-4610-b498-2f2d93b366b0.png",
+      "sha256": "56d996f42207932f1fb9032376aa28210c2a29777725b6cfe5484b28cd87c880",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T20:43",
+      "keptAs": "visual-history/06-shared-leaf-conversation.png"
+    },
+    {
+      "generated": "exec-7fe9e951-4f07-42ef-88fe-623eeb2f779d.png",
+      "sha256": "aaf3d20fb009f4f37f6ea506e53ef87ae8a8f5ff318415af5c0bb43368f8b58c",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T20:51",
+      "keptAs": "visual-history/07-companion-corner.png"
+    },
+    {
+      "generated": "exec-81295016-22a9-4061-a22b-6d9b8bb6f4d2.png",
+      "sha256": "22509e51fc91024835c31f6ec0d7e0dfb0892945f25939bfe3c41d2d18690d8b",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T20:52",
+      "keptAs": "visual-history/08-quiet-desk.png"
+    },
+    {
+      "generated": "exec-4f3bf329-da61-4734-b131-20d624fe500d.png",
+      "sha256": "deb98cbdd4b29260c57646534843ed827cf3d62877edb4b6292398a0f9dfcba7",
+      "width": 1484,
+      "height": 1060,
+      "generatedAt": "2026-10-06T20:54",
+      "keptAs": "visual-history/09-conversation-sidecar.png"
+    },
+    {
+      "generated": "exec-74481a3f-48c5-45ee-b8b8-346ab1ecab67.png",
+      "sha256": "c14f12d23af7a454f6d72350b768a81221e708d37a99454a6e319159110f3cec",
+      "width": 1448,
+      "height": 1086,
+      "generatedAt": "2026-10-06T21:01",
+      "keptAs": "notification-states/images/01-click-compose.png"
+    },
+    {
+      "generated": "exec-62201e9e-0891-4c45-9829-a19d013caa97.png",
+      "sha256": "5cafc1ec5df2eeb7daac02b792807a4734b54a9b81a8dc9d1c2f5bfc234f1c20",
+      "width": 1448,
+      "height": 1086,
+      "generatedAt": "2026-10-06T21:02",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-62201e9e-0891-4c45-9829-a19d013caa97.png"
+    },
+    {
+      "generated": "exec-1099005f-269c-4014-aeb6-939df776f10b.png",
+      "sha256": "c0b0b055e4ed274311c6efc3f0c938d5db59fdbf70667ee3a9e509abdaa53029",
+      "width": 1448,
+      "height": 1086,
+      "generatedAt": "2026-10-06T21:04",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-1099005f-269c-4014-aeb6-939df776f10b.png"
+    },
+    {
+      "generated": "exec-4d2a1ac9-ef3f-46f1-a117-5a2957461ac7.png",
+      "sha256": "600142e6c77dcf96bab8d4aa91427e978ad072cf228b1d5b9366d33335102ee3",
+      "width": 1254,
+      "height": 1254,
+      "generatedAt": "2026-10-06T21:10",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-4d2a1ac9-ef3f-46f1-a117-5a2957461ac7.png"
+    },
+    {
+      "generated": "exec-e93f95d1-dcea-4777-8033-3e20c5cf6ffa.png",
+      "sha256": "4d3816deb940402581e4b02b4e86ac54d6ee9a829728514d1e50ebc24e665acb",
+      "width": 1448,
+      "height": 1086,
+      "generatedAt": "2026-10-06T21:12",
+      "keptAs": "notification-states/images/02-activity-outcomes.png"
+    },
+    {
+      "generated": "exec-6af97b8d-5b8b-44d8-b803-d91530f0c5ed.png",
+      "sha256": "1c34e57e5b7ab9d42b19df6900003ff0d9a1f151fe7aefc350536482db792e7f",
+      "width": 1448,
+      "height": 1086,
+      "generatedAt": "2026-10-06T21:14",
+      "keptAs": "notification-states/images/03-notices-continuity.png"
+    },
+    {
+      "generated": "exec-dec83bca-7ff7-440d-b760-5f7149393c0e.png",
+      "sha256": "483ddbef8a831bbb1432b6378362b2565c4b91ac3957ecbe49b0912d9f368f4e",
+      "width": 1254,
+      "height": 1254,
+      "generatedAt": "2026-10-06T21:15",
+      "keptAs": "notification-states/images/04-control-reactions.png"
+    },
+    {
+      "generated": "exec-60b3e08c-84ff-42b5-90f2-85f2675bfabd.png",
+      "sha256": "4008e0c8ea22c567a2b61c49e3b1f82cfab1715f6ddb28d2b0933de3a8bf710c",
+      "width": 1485,
+      "height": 1059,
+      "generatedAt": "2026-10-06T21:18",
+      "keptAs": "notification-states/images/00-resting-full.png"
+    },
+    {
+      "generated": "exec-978386f5-529a-4d15-8cd4-90006f8e7952.png",
+      "sha256": "0af57d332f233739946a86fee0a18845a52a726e49e0af76fdc0d8170d289ec2",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T21:26",
+      "keptAs": "notification-states/local-leaf/01-leaf-bubble.png"
+    },
+    {
+      "generated": "exec-9ce90d6b-22a0-48d5-8eb2-ceb0034a5850.png",
+      "sha256": "07b7b378974cfc4b7a4c12d24adc40782fa06f4728e39428579a0f6ed9f0d0d9",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T21:30",
+      "keptAs": "notification-states/local-leaf/02-leaf-tray.png"
+    },
+    {
+      "generated": "exec-bed58840-1140-4331-9a21-ae5437e512d1.png",
+      "sha256": "b18e2fcfbf30a7d53dcae7ddbe8391781d7fbf01529393201e742a4a9612b763",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T21:32",
+      "keptAs": "notification-states/local-leaf/03-leaf-pocket.png"
+    },
+    {
+      "generated": "exec-effba8df-7c1f-48be-a814-d42ea7d50b20.png",
+      "sha256": "200eb86ef92717d8e5d9a84fd50f6e58258307dc365d7083be420c11fae09167",
+      "width": 1487,
+      "height": 1058,
+      "generatedAt": "2026-10-06T21:42",
+      "keptAs": "notification-states/local-leaf/04-refined-leaf-tray.png"
+    },
+    {
+      "generated": "exec-ce0a5dc6-87cc-4690-bfb4-2eb5f05acc0f.png",
+      "sha256": "bff560b60fc1089157f691a3680c7743f9acf9a4295e6d7f7745cbd69611c077",
+      "width": 1190,
+      "height": 1322,
+      "generatedAt": "2026-10-06T21:57",
+      "keptAs": "notification-states/local-leaf/05-color-size-study.png"
+    },
+    {
+      "generated": "exec-44236381-63bc-429d-bb6d-28653b3a4404.png",
+      "sha256": "c76e054a6eeca0acd39b4766cf01e876601a57205860688c251f9bca1ae9596b",
+      "width": 2172,
+      "height": 724,
+      "generatedAt": "2026-10-07T08:45",
+      "keptAs": "design-system-2026-10-07/assets/tendy-colors.png"
+    },
+    {
+      "generated": "exec-b25648c6-8850-49d4-a074-9dcc2a94e636.png",
+      "sha256": "f42a258ca1d44b5d51e3d1bad566d8503874a9e273fb521ad153d7a1b3728c35",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-07T16:15",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-b25648c6-8850-49d4-a074-9dcc2a94e636.png"
+    },
+    {
+      "generated": "exec-d7877415-435d-4b8e-8271-b86afd9e0136.png",
+      "sha256": "c9c3d8dcf383b4320f224bfb43eb24f8cae6d6460b01d9779e9eed6c4072c9ea",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-07T16:26",
+      "keptAs": "animation-sprites/assets/pose-source.png"
+    },
+    {
+      "generated": "exec-144cf2db-80fd-4a85-9866-0289a5eab2e1.png",
+      "sha256": "3839bb282551b1f54cd9bc0d66ab0e007b72f05396426dbff72da39d85e3eff2",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-07T16:39",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-144cf2db-80fd-4a85-9866-0289a5eab2e1.png"
+    },
+    {
+      "generated": "exec-70f8deab-c288-494b-a059-9de5e6425f01.png",
+      "sha256": "3b217fba230335c264a624f988185b1a64db80bfe6f16113faf9a0ac9fd6703b",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-07T16:40",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-70f8deab-c288-494b-a059-9de5e6425f01.png"
+    },
+    {
+      "generated": "exec-bec5659c-d3d9-4db5-9b06-c443e14be176.png",
+      "sha256": "65c6768a7ead3936a4fcf9f86abd12b51ad768f2ff935daa3f80ab219bc1f630",
+      "width": 1717,
+      "height": 916,
+      "generatedAt": "2026-10-07T16:55",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-bec5659c-d3d9-4db5-9b06-c443e14be176.png"
+    },
+    {
+      "generated": "exec-07d8a394-c9d2-483d-b347-70dd9fb01d5e.png",
+      "sha256": "9ad2476c9f72c596238b2423716b5c3d57b37811ceede672b1494cff1888e1fa",
+      "width": 1717,
+      "height": 916,
+      "generatedAt": "2026-10-07T16:56",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-07d8a394-c9d2-483d-b347-70dd9fb01d5e.png"
+    },
+    {
+      "generated": "exec-6efb595b-9999-443a-9ac0-a172a9cd7659.png",
+      "sha256": "59c5caccb7448ab4af8e068d1486da7dc8ce450e088beeb06cf1623c3075b5e7",
+      "width": 1717,
+      "height": 916,
+      "generatedAt": "2026-10-07T16:56",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-6efb595b-9999-443a-9ac0-a172a9cd7659.png"
+    },
+    {
+      "generated": "exec-bb3589a5-0850-44e7-9530-c916c192a21d.png",
+      "sha256": "c68b3079b3b0d32aae80960bb8b194b4e8c363133a3031ded5052a35696f4d9c",
+      "width": 1717,
+      "height": 916,
+      "generatedAt": "2026-10-07T16:57",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-bb3589a5-0850-44e7-9530-c916c192a21d.png"
+    },
+    {
+      "generated": "exec-805c8d7e-d4f8-43f3-9496-25190b17be30.png",
+      "sha256": "93c17aec02413ae43d2420b6e80cdb69ca6d10044052e5b6172c59bad569e0ce",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-07T17:31",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-805c8d7e-d4f8-43f3-9496-25190b17be30.png"
+    },
+    {
+      "generated": "exec-1f427db3-d108-43e7-9ef5-8fc25df38771.png",
+      "sha256": "fa768cdf872a993a5e1b0a814d7b88aff923201c3fdde469dc328aa35910e722",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-07T17:42",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-1f427db3-d108-43e7-9ef5-8fc25df38771.png"
+    },
+    {
+      "generated": "exec-382ca097-5183-49bb-a9f9-4c2bce729a1b.png",
+      "sha256": "395b8888ffd40fa8d89322271c3dc02d49cebf9630391c6e802ea771a00e9d0f",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-07T17:51",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-382ca097-5183-49bb-a9f9-4c2bce729a1b.png"
+    },
+    {
+      "generated": "exec-fefa4abb-f4c0-4433-8a48-1559bac87cd9.png",
+      "sha256": "5fe287dc111ca7ddd711107b2c35ccbca31f0dbf3546fe79f8fadcd2d4164632",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-07T17:56",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-fefa4abb-f4c0-4433-8a48-1559bac87cd9.png"
+    },
+    {
+      "generated": "exec-709c5f4d-0ece-4e5b-8351-8206ba46ff1e.png",
+      "sha256": "e485ffcba4a32353a1981fd520ee53aa207c1304286f8f4f4910aebd4d0c7269",
+      "width": 1774,
+      "height": 887,
+      "generatedAt": "2026-10-07T18:00",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-709c5f4d-0ece-4e5b-8351-8206ba46ff1e.png"
+    },
+    {
+      "generated": "exec-f3075f5a-4657-4de1-904f-698afd2df97f.png",
+      "sha256": "0a84889bbc021b973979c89eb3dfb9dae02e1e3761f7964cc0c8c30f68d77223",
+      "width": 1774,
+      "height": 887,
+      "generatedAt": "2026-10-07T18:04",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-f3075f5a-4657-4de1-904f-698afd2df97f.png"
+    },
+    {
+      "generated": "exec-3e236167-e2cb-4f5b-822d-e0d334453afa.png",
+      "sha256": "02f9609f0a78e8ee9aa945708d5507e356eaa294f3f5cd6723f5f8f9e53d7faf",
+      "width": 2172,
+      "height": 724,
+      "generatedAt": "2026-10-07T18:07",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-3e236167-e2cb-4f5b-822d-e0d334453afa.png"
+    },
+    {
+      "generated": "exec-ad94d860-c863-49f3-9980-2d8da38e53de.png",
+      "sha256": "4831c3b116fb340a3c6b91c505551a75124db783f2e521bd5e45be326a353d10",
+      "width": 1086,
+      "height": 1448,
+      "generatedAt": "2026-10-07T18:29",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-ad94d860-c863-49f3-9980-2d8da38e53de.png"
+    },
+    {
+      "generated": "exec-b5c73731-a244-4021-b124-7f3e926c0fb1.png",
+      "sha256": "d13c040c889a198ffd70bd5a33111a45d020e88aabcdef8bdbfef44adfb19a8a",
+      "width": 2172,
+      "height": 724,
+      "generatedAt": "2026-10-07T18:33",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-b5c73731-a244-4021-b124-7f3e926c0fb1.png"
+    },
+    {
+      "generated": "exec-2763cce4-b5bf-43fd-b6a8-dcf226981d27.png",
+      "sha256": "0f9bbe53451a3ad95981275916e68cf2ebdba65b6876b6aaf502e3f305aa8a61",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-07T18:44",
+      "keptAs": "animation-sprites/assets/quiet-colors-source.png"
+    },
+    {
+      "generated": "exec-36096114-5c60-4098-be18-2d3861c38b1a.png",
+      "sha256": "83e87d888c396cd0ebdc4b07091bb454760b5fa95f81092722ef25cf73b375f1",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T13:02",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-36096114-5c60-4098-be18-2d3861c38b1a.png"
+    },
+    {
+      "generated": "exec-f9284d69-88e0-4d0d-aed7-bddee8e1b17e.png",
+      "sha256": "be8ae535d3b07f5b322f5dca4ecb2300e06a7f4028e2153bcb965e4cb857b162",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T13:02",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-f9284d69-88e0-4d0d-aed7-bddee8e1b17e.png"
+    },
+    {
+      "generated": "exec-6aebc7f4-8934-41af-a83d-7965536077a9.png",
+      "sha256": "689f010c586aea8d0e3e0cfd767d29f2d33c348e4715b733d1faa4d3c67c3753",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T13:03",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-6aebc7f4-8934-41af-a83d-7965536077a9.png"
+    },
+    {
+      "generated": "exec-b0875626-ed8f-444e-bfc8-82d8cb08e408.png",
+      "sha256": "9b7b679116436aad72ae596e545430148f314260d989e66558a7d79211a9a94c",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T13:04",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-b0875626-ed8f-444e-bfc8-82d8cb08e408.png"
+    },
+    {
+      "generated": "exec-191eab9c-3f7f-466f-8c0f-58eb6d567e2a.png",
+      "sha256": "90567d3209c5df295d5ce59ee8046b4f4217977f5af353f219f00873d5d060e4",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T13:19",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-191eab9c-3f7f-466f-8c0f-58eb6d567e2a.png"
+    },
+    {
+      "generated": "exec-800d6366-6dd0-4723-9f76-15ef7cc1dab1.png",
+      "sha256": "6ec620589bda9e4b3bb99d9c434f9cb1f6a478f783b7d0b40b9afb3e84c7968a",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T13:19",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-800d6366-6dd0-4723-9f76-15ef7cc1dab1.png"
+    },
+    {
+      "generated": "exec-ddbb57ec-be94-40ce-ab0d-d5b915b34c72.png",
+      "sha256": "bb445bd1f7cf4c7a7b843de38b3ddb1670fdceb8a3e99632fdacbd9ddb8e2308",
+      "width": 1774,
+      "height": 887,
+      "generatedAt": "2026-10-08T13:28",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-ddbb57ec-be94-40ce-ab0d-d5b915b34c72.png"
+    },
+    {
+      "generated": "exec-93f2d886-0066-4c70-96ef-f414c236dbad.png",
+      "sha256": "502d51c2ab122e399e8063996980c4121b43e88dbc8a30005db7367b693289fb",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:18",
+      "keptAs": "animation-sprites/assets/v2/working-sage.png"
+    },
+    {
+      "generated": "exec-4f39c24a-ba82-43fa-b1f9-575b604e0060.png",
+      "sha256": "54013e9aa90e84a56d8d371bce09b55ef4a43f7e0ce25cec5b067c0a0e511812",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:19",
+      "keptAs": "animation-sprites/assets/generated-2026-10-06/exec-4f39c24a-ba82-43fa-b1f9-575b604e0060.png"
+    },
+    {
+      "generated": "exec-a060bf8e-0256-47ed-b0cd-2cbee8318584.png",
+      "sha256": "1750fa9f4d382b63427569ea880a04c0319f13afc31d751fbd31f88ab079c3e4",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:19",
+      "keptAs": "animation-sprites/assets/v2/quiet-sage.png"
+    },
+    {
+      "generated": "exec-a8591d5e-54ae-40c0-bf91-dc86c70155cf.png",
+      "sha256": "d163bb5e5d570eb6bf67c8eb879a7cc328c0ad2704d0dae847119fc9413bdc62",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:19",
+      "keptAs": "animation-sprites/assets/v2/quiet-lavender.png"
+    },
+    {
+      "generated": "exec-af2af448-2200-41b8-95a3-9511727ad7f3.png",
+      "sha256": "f022fa2a10e95c25baf31be0117b2baa1b8fddf03e1f22e60fc44deb833f8141",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:19",
+      "keptAs": "animation-sprites/assets/v2/attentive-sage.png"
+    },
+    {
+      "generated": "exec-37135689-5e1e-4456-b182-71982f44976b.png",
+      "sha256": "3f7fb026106f4a4ced209cdc0899fb0eca8af9f4d5c6bbb027f3db53cad69d47",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:39",
+      "keptAs": "animation-sprites/assets/v2/presenting-sage.png"
+    },
+    {
+      "generated": "exec-1c194dbc-a92d-4f24-aad6-6ff1ea8eb0af.png",
+      "sha256": "46160865a97ffad27bd3513a685455baec2f7e447d9d3a209386d3b31c43095c",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:40",
+      "keptAs": "animation-sprites/assets/v2/presenting-lavender.png"
+    },
+    {
+      "generated": "exec-43d6ecd5-27b1-4827-9580-61d0b73e066a.png",
+      "sha256": "85fcc128ddda044b03686cc1dfb305b2986bef6b191c46fa4c04e59319445690",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:40",
+      "keptAs": "animation-sprites/assets/v2/quiet-ochre.png"
+    },
+    {
+      "generated": "exec-d8ebb689-8644-4fbb-be2e-e806fcbf360e.png",
+      "sha256": "5c397e475b4bffcdf0cc7da8d36be9322e359f60ab926b89f37d87a1067edab0",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:40",
+      "keptAs": "animation-sprites/assets/v2/working-lavender.png"
+    },
+    {
+      "generated": "exec-dd925674-1176-4e16-a004-a781f5b7acbb.png",
+      "sha256": "ea71edcad9929ecc7ea39b7030a0467df2efaaa31ebb67afc29f98be89ee5732",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:41",
+      "keptAs": "animation-sprites/assets/v2/presenting-ochre.png"
+    },
+    {
+      "generated": "exec-b6249dd8-42e5-429a-bd7b-3cf149cdfe60.png",
+      "sha256": "9798fe46abdbe768b07ec390cb11554827333af009660b0942e422bde72ee74e",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:42",
+      "keptAs": "animation-sprites/assets/v2/quiet-rose.png"
+    },
+    {
+      "generated": "exec-e090be7e-067e-486c-888f-5c9b519d1976.png",
+      "sha256": "a21c3f57e942daaf1b3db92e2bc10bc91c6ee9887498113863712660234c36b2",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:42",
+      "keptAs": "animation-sprites/assets/v2/attentive-rose.png"
+    },
+    {
+      "generated": "exec-b601c0fa-3d29-418d-ae8b-1f1b7e3269d8.png",
+      "sha256": "a1e7ad87ab9019f00f428dc27dcf95004a275e111ce46f6f2708314a60538497",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:43",
+      "keptAs": "animation-sprites/assets/v2/working-rose.png"
+    },
+    {
+      "generated": "exec-78f02b6b-69a4-4437-b559-9e1d6d1b6b4b.png",
+      "sha256": "2384508b5261496036ee0fde563d9f03b4da617664d4f29862b993ed2dae6633",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:44",
+      "keptAs": "animation-sprites/assets/v2/presenting-rose.png"
+    },
+    {
+      "generated": "exec-0d950d87-6206-49bc-8872-f4d69a77b926.png",
+      "sha256": "8e01cfba0bcf81051ee8a887a39503f537160873af88a2678decefe655b97567",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:56",
+      "keptAs": "animation-sprites/assets/v2/working-ochre.png"
+    },
+    {
+      "generated": "exec-9600ddbf-139a-45db-9860-00f3f4dc5bc3.png",
+      "sha256": "6504c2c7cae3d7d324a72bf093fb97ba05ed542148b5f6b6bf1b14224e6f1485",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T14:57",
+      "keptAs": "animation-sprites/assets/v2/attentive-lavender.png"
+    },
+    {
+      "generated": "exec-26c68bbd-061f-4fa1-95f4-352c0687792d.png",
+      "sha256": "516ebe022a16f9bf7b57ea2ff01516b9d52c84eebc5f2c83dea495b2083d8b2b",
+      "width": 1536,
+      "height": 1024,
+      "generatedAt": "2026-10-08T15:15",
+      "keptAs": "animation-sprites/assets/v2/attentive-ochre.png"
+    }
+  ]
+}
