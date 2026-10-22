@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { stateRoot } from "./lib/private-state";
 import type { SafetySettings } from "./station";
 
 export const settingsOf = (environment: Readonly<Record<string, string | undefined>>): SafetySettings => {
@@ -9,5 +10,6 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		home,
 		rulesPath: environment.SAFETY_RULES_PATH ?? join(home, ".pi", "agent", "permissions.json"),
 		policyPath: environment.SAFETY_POLICY_PATH ?? join(home, ".pi", "agent", "agents", "permission-reviewer.md"),
+		pushLimitsPath: stateRoot(environment, "safety", "push-limits.json"),
 	};
 };

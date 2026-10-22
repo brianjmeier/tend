@@ -152,7 +152,7 @@ const listOf = (bash: Readonly<Record<string, unknown>>, tier: TierName): readon
 const branchesOf = (bash: Readonly<Record<string, unknown>>): readonly string[] | null =>
 	Array.isArray(bash.pushAllowBranches) ? (bash.pushAllowBranches as string[]) : null;
 
-const narrowedBranches = (shared: readonly string[] | null, project: readonly string[] | null): readonly string[] | null => {
+export const narrowedBranches = (shared: readonly string[] | null, project: readonly string[] | null): readonly string[] | null => {
 	if (shared === null) return project;
 	if (project === null) return shared;
 	return shared.filter((branch) => project.includes(branch));
@@ -181,23 +181,57 @@ export const withProject = (shared: RulesFile, project: RulesFile): ProjectRules
 	};
 };
 
-const GIT_LEAD = /^git\s+(?:(?:-C|-c)\s+\S+\s+|--[a-zA-Z-]+(?:=\S+)?\s+)*push(?:\s|$)/;
-const GIT_LEAD_STRIP = /^git\s+(?:(?:-C|-c)\s+\S+\s+|--[a-zA-Z-]+(?:=\S+)?\s+)*push\s*/;
 const VALUE_FLAGS: readonly string[] = ["-o", "--push-option", "--receive-pack", "--exec", "--repo", "--signed"];
 const UNVERIFIABLE = "Push shape not statically verifiable: use an explicit `git push <remote> <branch>` or `HEAD:<branch>` form.";
+const PUSH_WORD = /\b(?:push|send-pack)\b/;
+const GIT_ANYWHERE = /(?:^|\s)(?:\S*\/)?git(?:\s|$)/;
+const ALIAS = /alias\./i;
+const GIT_COMMANDS: ReadonlySet<string> = new Set([
+	"add", "am", "annotate", "apply", "archive", "bisect", "blame", "branch", "bundle", "cat-file", "check-attr", "check-ignore", "check-mailmap",
+	"check-ref-format", "checkout", "checkout-index", "cherry", "cherry-pick", "clean", "clone", "column", "commit", "commit-graph", "commit-tree",
+	"config", "count-objects", "credential", "describe", "diff", "diff-files", "diff-index", "diff-tree", "difftool", "fetch", "for-each-ref",
+	"format-patch", "fsck", "gc", "grep", "hash-object", "help", "init", "interpret-trailers", "log", "ls-files", "ls-remote", "ls-tree", "maintenance",
+	"merge", "merge-base", "merge-file", "merge-tree", "mktree", "mv", "name-rev", "notes", "prune", "pull", "push", "range-diff", "read-tree",
+	"rebase", "reflog", "remote", "repack", "replace", "rerere", "reset", "restore", "rev-list", "rev-parse", "revert", "rm", "send-pack", "shortlog",
+	"show", "show-branch", "show-ref", "sparse-checkout", "stash", "status", "stripspace", "submodule", "subtree", "switch", "symbolic-ref", "tag",
+	"update-index", "update-ref", "var", "verify-commit", "verify-tag", "version", "whatchanged", "worktree", "write-tree",
+]);
 
-const destinationsOf = (segment: string): readonly string[] | "unparseable" | null => {
-	if (!/\bpush\b/.test(segment)) return null;
-	if (!GIT_LEAD.test(segment) || /["'`$\\]/.test(segment)) return "unparseable";
-	const tokens = segment.replace(GIT_LEAD_STRIP, "").split(/\s+/).filter(Boolean);
-	if (tokens.some((token) => VALUE_FLAGS.includes(token))) return "unparseable";
-	const [, ...refspecs] = tokens.filter((token) => !token.startsWith("-"));
+type GitCall = { subcommand: string | null; rest: readonly string[]; aliased: boolean };
+
+const gitCallOf = (segment: string): GitCall | null => {
+	const tokens = segment.split(" ");
+	if (tokens[0] !== "git") return null;
+	let at = 1;
+	let aliased = false;
+	while (at < tokens.length && tokens[at]!.startsWith("-")) {
+		const option = tokens[at]!;
+		const value = option === "-C" || option === "-c" ? tokens[at + 1] ?? "" : option;
+		if (ALIAS.test(value)) aliased = true;
+		at += option === "-C" || option === "-c" ? 2 : 1;
+	}
+	return { subcommand: tokens[at] ?? null, rest: tokens.slice(at + 1), aliased };
+};
+
+const pushDestinationsOf = (segment: string, rest: readonly string[]): readonly string[] | "unparseable" => {
+	if (/["'`$\\]/.test(segment) || rest.some((token) => VALUE_FLAGS.includes(token))) return "unparseable";
+	const [, ...refspecs] = rest.filter((token) => !token.startsWith("-"));
 	if (refspecs.length === 0) return "unparseable";
 	return refspecs.map((refspec) => {
 		const target = refspec.replace(/^\+/, "");
 		const colon = target.indexOf(":");
 		return (colon >= 0 ? target.slice(colon + 1) : target).replace(/^refs\/heads\//, "");
 	});
+};
+
+const destinationsOf = (segment: string): readonly string[] | "unparseable" | null => {
+	const git = gitCallOf(segment);
+	if (git === null) return GIT_ANYWHERE.test(segment) || PUSH_WORD.test(segment) ? "unparseable" : null;
+	if (git.aliased) return "unparseable";
+	if (git.subcommand === null) return null;
+	if (git.subcommand === "push") return pushDestinationsOf(segment, git.rest);
+	if (!GIT_COMMANDS.has(git.subcommand) || PUSH_WORD.test(segment)) return "unparseable";
+	return null;
 };
 
 export const pushRefusal = (branches: readonly string[], subject: string): string | null => {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 
 import { isMissing } from "./lib/private-state";
 import type { SafetyFiles } from "./station";
@@ -14,6 +15,7 @@ export const realSafetyFiles: SafetyFiles = {
 		}
 	},
 	write: async (path, text) => {
+		await mkdir(dirname(path), { recursive: true });
 		const temporary = `${path}.tmp-${randomUUID()}`;
 		await writeFile(temporary, text, "utf8");
 		await rename(temporary, path);

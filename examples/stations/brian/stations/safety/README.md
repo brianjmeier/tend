@@ -16,7 +16,20 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    `denyAbsolute` and `check` count only where they are stricter than the
    shared verdict, its `pushAllowBranches` keeps only the shared file's
    branches it also names (or stands alone when the shared file names none),
-   and its `allow` and `mode: "replace"` are ignored. A `tend` key that
+   and its `allow` and `mode: "replace"` are ignored.
+   - **Push limits** — the agent can rewrite its project file, so a session's
+     binding push limit lives in Safety's own state
+     (`~/.local/state/tend/safety/push-limits.json`). A station sets it with a
+     `push-limit` request (`{ session, branches }`) and lifts it with
+     `push-limit-release` (`{ session }`). Safety refuses either from anyone
+     but a station, refuses a later limit that adds a branch, and lets only
+     the station that set a limit release it. The project file's list can
+     only narrow a stored limit. No station sets one yet.
+   - Under any limit, a `git push` must name its destinations plainly; `git
+     send-pack`, `git subtree push`, `-c alias.*`, a git subcommand that is
+     not built in (it may be an alias) and git started through another
+     command (`env git …`) are refused as unreadable.
+   A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
    `other`, each with `allow`, `deny`, `check` and `denyAbsolute`.
    - In a pattern, `*` matches anything, `~/` is home and `{cwd}` is the call's

@@ -129,6 +129,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-28 — A fresh database's seed runs where the Worker's own shell would, and a failed seed leaves .env on the database the Worker still holds](upkeep/issues/28-fresh-seed-runs-in-agent-shell-and-keeps-held-env.md) | bug | done |
 | [UPK-29 — An explicit pi pick only falls back when its own provider's account is spent](upkeep/issues/29-pi-spent-marks-keyed-by-provider.md) | bug | done |
 | [UPK-30 — tend main is the one source of Brian's stations, and a sync copies it into the live setup whole](upkeep/issues/30-tend-main-syncs-the-live-setup.md) | bug | done |
+| [UPK-31 — Safety holds a session's push limit in its own state, and under a limit refuses git forms that push without saying push](upkeep/issues/31-safety-holds-push-limits.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
