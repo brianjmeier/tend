@@ -350,10 +350,9 @@ const troublesIn = <L extends string>(value: unknown): Trouble<L>[] => {
 const questionIn = (value: unknown): Question | null => {
   if (value === null) return null
   if (!isRecord(value) || typeof value.text !== "string" || (value.options !== undefined && !Array.isArray(value.options))) throw new Error("Invalid lane question")
-  const options = (value.options ?? []) as QuestionOption[]
-  if (value.by === undefined) return { ...value, text: value.text, options, by: "agent" }
-  if (value.by === "agent" || value.by === "station") return { ...value, text: value.text, options, by: value.by }
-  throw new Error("Invalid lane question")
+  const by = value.by ?? "agent"
+  if (by !== "agent" && by !== "station") throw new Error("Invalid lane question")
+  return { ...value, text: value.text, options: (value.options ?? []) as QuestionOption[], by }
 }
 
 const heardIn = (value: unknown): HeardWords | null => {

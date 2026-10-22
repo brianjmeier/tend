@@ -147,8 +147,6 @@ export type ReviewRoute = {
   readonly isPublic: boolean
   readonly launch: (settings: Settings) => { model?: string; thinkingLevel?: string }
   readonly brief: (pr: PullRequest, settings: Settings) => string
-  readonly land: (pr: PullRequest, review: Review, io: Io, effectId: string) => Promise<void>
-  readonly hold: (pr: PullRequest, review: Review, io: Io) => Promise<void>
 }
 
 const isHeldAuthor = (pr: PullRequest, settings: Settings) => (settings.holdApprovalsFrom ?? []).includes(pr.gh.author)
@@ -164,8 +162,6 @@ const onGitHub: ReviewRoute = {
   isPublic: true,
   launch: () => ({}),
   brief: publicBriefOf,
-  land: postReview,
-  hold: tellHeld,
 }
 
 type Current = Awaited<ReturnType<Io["github"]["head"]>>
@@ -207,8 +203,6 @@ const inTend: ReviewRoute = {
   isPublic: false,
   launch: (settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
   brief: (pr, settings) => selfReviewBrief(pr, settings.me, openSelfReviewOf(pr)),
-  land: (pr, _review, io) => readied(pr, io),
-  hold: async () => {},
 }
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
 export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isAuthor(pr, me) ? inTend : onGitHub)
@@ -252,6 +246,12 @@ export const fixLane: Lane = {
   work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution),
 }
 
+export const handFindingsBack = async (pr: PullRequest, handBack: (pr: PullRequest, brief: string, requestId: string) => Promise<void>, requestId: string): Promise<void> => {
+  const findings = findingsAtHeadOf(pr)
+  if (findings === null) throw new Error(`PR #${pr.gh.number} has no self-review findings at its head`)
+  await handBack(pr, reviseBrief(pr, findings), requestId)
+}
+
 export const reviseLane: Lane = {
   name: "revise",
   switch: null,
@@ -259,9 +259,7 @@ export const reviseLane: Lane = {
   rebrief: null,
   rules: [isCaughtUp, isMine, isNotMerged, hasNoHeldFix, ...idle, doesOweRevision, isNotGivenUp],
   work: async (pr, io, _handoff, execution) => {
-    const findings = findingsAtHeadOf(pr)
-    if (findings === null) throw new Error(`PR #${pr.gh.number} has no self-review findings at its head`)
-    await io.handBack(pr, reviseBrief(pr, findings), execution.kind === "assignment" ? `revise-${execution.assignment.id}` : `revise-${pr.gh.head}`)
+    await handFindingsBack(pr, io.handBack, execution.kind === "assignment" ? `revise-${execution.assignment.id}` : `revise-${pr.gh.head}`)
     return { kind: "acted", stamp: pr.gh.head }
   },
 }
@@ -428,10 +426,10 @@ const settleReview = async (route: ReviewRoute, pr: PullRequest, judged: Review,
   if (!route.isPublic) return settleSelfReview(pr, judged, session, io, round)
   const report = heldForAuthor(pr, judged, io)
   if (!report.land) {
-    await route.hold(pr, report, io)
+    await tellHeld(pr, report, io)
     return draftedReviewOutcomeOf(report, session)
   }
-  await route.land(pr, report, io, effectId)
+  await postReview(pr, report, io, effectId)
   return postedReviewOutcomeOf(report, session)
 }
 

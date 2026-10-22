@@ -47,8 +47,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   let now = 100
   let facts: Facts[] = [{ id: "one", scope: "head-a", ids: ["A"] }]
   let roster: Session[] = []
-  let duringRead: (() => void) | null = null
-  let duringReadAsync: (() => Promise<void>) | null = null
+  let duringRead: (() => void | Promise<void>) | null = null
   let verifyRefusal: Error | null = null
   let settlements = 0
   const messages: { kind: "brief" | "words"; session: string; body: string }[] = []
@@ -106,10 +105,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   const source = {
     read: async () => {
       const read = facts
-      duringRead?.()
+      const meanwhile = duringRead
       duringRead = null
-      const meanwhile = duringReadAsync
-      duringReadAsync = null
       if (meanwhile !== null) await meanwhile()
       return read
     },
@@ -179,8 +176,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     create, io, source, lane,
     setFacts: (next: Facts[]) => { facts = next },
     setRoster: (next: Session[]) => { roster = next },
-    onRead: (meanwhile: () => void) => { duringRead = meanwhile },
-    onReadAsync: (meanwhile: () => Promise<void>) => { duringReadAsync = meanwhile },
+    onRead: (meanwhile: () => void | Promise<void>) => { duringRead = meanwhile },
     verifyRefuses: (error: Error | null) => { verifyRefusal = error },
     file: () => saved,
     seedFile: (text: string) => { saved = text },
@@ -476,7 +472,7 @@ describe("one subject's failure stays with that subject", () => {
     const { store } = await start(setup)
     const hung = deferred()
     const reached = deferred()
-    setup.onReadAsync(async () => { reached.resolve(); await hung.promise })
+    setup.onRead(async () => { reached.resolve(); await hung.promise })
     setup.now(1_000_000)
     void store.tick()
     await reached.promise

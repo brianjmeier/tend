@@ -3,8 +3,8 @@ import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
-import { escalationWords, guidedBrief, reviewForAuthor, reviseBrief } from "./briefs"
-import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewRoute } from "./lanes"
+import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
+import { draftedReviewOutcomeOf, handFindingsBack, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
@@ -18,7 +18,7 @@ import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
-import { findingsAtHeadOf, openSelfReviewOf } from "./obligations"
+import { openSelfReviewOf } from "./obligations"
 import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
@@ -73,12 +73,12 @@ export const fingerprintOf = (prs: PullRequest[]) => prs.map((pr) => `${pr.gh.nu
 
 const reviewOnGitHub = (facts: GitHubFacts, review: Review, effectId: string): boolean => facts.authoredReviews.some((posted) =>
   posted.id !== "" && posted.head === review.head && posted.state === (review.verdict === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED") && posted.body === reviewBodyOf(review, effectId))
-const postedReview = (pr: PullRequest, route: ReviewRoute, draft: Review): Effect<Io, Memory, void> => ({
+const postedReview = (pr: PullRequest, draft: Review): Effect<Io, Memory, void> => ({
   intent: (effectId) => ({ kind: "prs.post", payload: JSON.stringify({ pr: pr.gh.number, head: draft.head, verdict: draft.verdict, body: reviewBodyOf(draft, effectId) }) }),
   scope: draft.head,
   reopenRoute: null,
-  run: (io, effectId) => route.land(pr, draft, io, effectId),
-  then: (memory) => presses.postDone(memory, draft.head, route.lane),
+  run: (io, effectId) => postReview(pr, draft, io, effectId),
+  then: (memory) => presses.postDone(memory, draft.head, "review"),
   credit: "complete",
 })
 
@@ -760,11 +760,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     }
     const standingFor = new Set(standing.filter((request) => request.state === "pending").map((request) => request.revision.pr))
     const refusedFindings = openPrs().filter((pr) => !standingFor.has(pr.gh.number) && isOpenAt(pr.memory, pr.gh.head) && troubleOf(pr.memory, "station", "revise") !== undefined)
-    for (const pr of refusedFindings) await core.step(pr.gh.number, "revise", async () => {
-      const findings = findingsAtHeadOf(pr)
-      if (findings === null) throw new Error(`#${pr.gh.number} has no self-review findings at its head to hand to Workers again`)
-      await handToWorkers(pr, reviseBrief(pr, findings), `revise-${pr.gh.number}-${short(pr.gh.head)}-again-${troubleOf(pr.memory, "station", "revise")?.attempts ?? 0}`)
-    }, "keeps")
+    for (const pr of refusedFindings) await core.step(pr.gh.number, "revise", () => handFindingsBack(pr, handToWorkers, `revise-${pr.gh.number}-${short(pr.gh.head)}-again-${troubleOf(pr.memory, "station", "revise")?.attempts ?? 0}`), "keeps")
   }
   const readyAnswered = async (): Promise<void> => {
     for (const pr of openPrs().filter((each) => openSelfReviewOf(each)?.workerReply !== undefined)) {
@@ -878,7 +874,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const drafted = core.draftedOf(n, route.lane, policyRouteOf(n, route.lane))
     if (drafted.kind === "missing") throw new Error(`#${n}'s draft has no matching review assignment to post`)
     if (drafted.kind === "stale") throw new Error(`#${n}'s draft assignment is stale`)
-    await core.effect(n, route.lane, postedReview(pr, route, draft))
+    await core.effect(n, route.lane, postedReview(pr, draft))
     core.quicken()
   }
 
@@ -886,7 +882,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const draft = core.memoryOf(pr.gh.number).draft
     const route = routeOf(pr, io.settings.me)
     if (draft === null || !route.isPublic || draft.head !== pr.gh.head) throw new Error(`#${pr.gh.number} has no prepared review at its head to post.`)
-    await core.effect(pr.gh.number, route.lane, postedReview(pr, route, { ...draft, verdict }))
+    await core.effect(pr.gh.number, route.lane, postedReview(pr, { ...draft, verdict }))
     core.quicken()
   }
 
@@ -909,7 +905,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (draft === null || drafted.kind !== "drafted") throw new Error("the Post no longer matches its drafted execution.")
       if (drafted.assignment.id !== claim.assignmentId) throw new Error("the Post no longer matches its drafted assignment.")
       const effectId = manualEffectId(key)
-      if (reviewOnGitHub(source, draft, effectId)) await core.settle(n, "review", effectId, postedReview(pr, routeOfLane("review"), draft), { kind: "verified", result: undefined })
+      if (reviewOnGitHub(source, draft, effectId)) await core.settle(n, "review", effectId, postedReview(pr, draft), { kind: "verified", result: undefined })
       else await core.retract(n, "review", effectId)
       core.quicken()
       return

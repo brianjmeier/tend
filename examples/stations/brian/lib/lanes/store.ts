@@ -382,9 +382,13 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
 
   let onRoster = new Set<string>()
-  const syncRoster = async () => {
+  const readRoster = async () => {
     const roster = await io.roster()
     onRoster = new Set(roster.map((session) => session.id))
+    return roster
+  }
+  const syncRoster = async () => {
+    const roster = await readRoster()
     const observedAt = io.now()
     const quits = await commit((current) => {
       const synced = rosterMemories(current, roster, observedAt)
@@ -409,8 +413,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const factsReadAt = io.now()
     const facts = await source.read()
     isSeededOnly = false
-    const roster = await io.roster()
-    onRoster = new Set(roster.map((session) => session.id))
+    const roster = await readRoster()
     const observedAt = io.now()
     const quits = await commit((current) => {
       const synced = rosterMemories(current, roster, observedAt)
@@ -532,9 +535,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     }
     return outcome !== null && envelopeId !== null
   }
+  type Claim = Memory<D, L, C>["uncertainEffects"][string]
+  const isAcknowledgingFor = (lane: L, sessionId: string) => (claim: Claim) => claim.kind === "report" && claim.status === "acknowledging" && claim.lane === lane && claim.sessionId === sessionId
   const acknowledgeReport = async (key: K, lane: L, sessionId: string, envelopeId: string, requiresClaim = false): Promise<void> => {
     if (io.reports.ack === undefined) throw new Error("Obligation reports need acknowledgement")
-    const isOwn = (claim: Memory<D, L, C>["uncertainEffects"][string]) => claim.kind === "report" && claim.status === "acknowledging" && claim.lane === lane && claim.sessionId === sessionId
+    const isOwn = isAcknowledgingFor(lane, sessionId)
     const currentClaim = memoryOf(key).uncertainEffects[envelopeId]
     if (requiresClaim && currentClaim === undefined) throw new Error("The report lost its durable completion acknowledgement")
     if (currentClaim !== undefined && !isOwn(currentClaim)) throw new Error("The report no longer owns its completion acknowledgement")
@@ -548,10 +553,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     })
   }
   const forgetAcknowledged = async (key: K, lane: L, sessionId: string, pendingId: string | null): Promise<void> => {
-    const isGone = ([id, claim]: [string, Memory<D, L, C>["uncertainEffects"][string]]) => id !== pendingId && claim.kind === "report" && claim.status === "acknowledging" && claim.lane === lane && claim.sessionId === sessionId
+    const isOwn = isAcknowledgingFor(lane, sessionId)
+    const isGone = ([id, claim]: [string, Claim]) => id !== pendingId && isOwn(claim)
     if (!Object.entries(memoryOf(key).uncertainEffects).some(isGone)) return
-    await update(key, (memory) => ({ ...memory, uncertainEffects: Object.fromEntries(Object.entries(memory.uncertainEffects).filter((entry) => !isGone(entry))) }))
-    await clearTrouble(key, "ack", lane)
+    await update(key, (memory) => untroubled({ ...memory, uncertainEffects: Object.fromEntries(Object.entries(memory.uncertainEffects).filter((entry) => !isGone(entry))) }, "ack", lane))
   }
   const settleOne = async (key: K, lane: L, session: Session): Promise<void> => {
     const { peek, ack } = io.reports
