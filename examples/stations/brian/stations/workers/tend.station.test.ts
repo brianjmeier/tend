@@ -655,14 +655,18 @@ test("a row's answer rides sessions.respond in the daemon's one shape (R10): an 
   await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r7", answer: { kind: "choice", value: "a" } })).rejects.toThrow("not on the board")
 })
 
-test("a granted double can answer a visible select dialog but never a permission or secret", async () => {
+test("a session never answers a Worker's dialog, whatever its kind: that is the person's alone", async () => {
   const f = await fixture()
   expect(f.station.actions?.answer).toMatchObject({ access: "user", delegable: true })
   const caller = agentCaller("double-session")
   const withAsk = (requestId: string, kind: "select" | "permission" | "secret") => f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine,
     ...(session.id === f.isolated.id ? { conversation: { ...session.conversation!, ask: { requestId, kind } } } : {}),
   }))
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "safe-select", answer: { kind: "choice", value: "small" } }, caller, withAsk("safe-select", "select"))
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "safe-select", answer: { kind: "choice", value: "small" } }, caller, withAsk("safe-select", "select"))).rejects.toThrow("Only the person answers a Worker's dialog.")
+  const lead = await leadOf(f)
+  f.heard.set(lead.id, `called-${f.isolated.id}: take the small one`)
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "safe-select", answer: { kind: "choice", value: "small" } }, lead.caller, withAsk("safe-select", "select"))).rejects.toThrow("Only the person answers a Worker's dialog.")
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "safe-select", answer: { kind: "choice", value: "small" } }, { kind: "user" }, withAsk("safe-select", "select"))
   expect(f.kit.get(f.isolated.id).responses.at(-1)).toEqual({ requestId: "safe-select", answer: { kind: "choice", value: "small" } })
   await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "allow", answer: { kind: "choice", value: "Allow" } }, caller, withAsk("allow", "permission"))).rejects.toThrow("Only the person")
   await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "code", answer: { kind: "text", text: "secret" } }, caller, withAsk("code", "secret"))).rejects.toThrow("Only the person")

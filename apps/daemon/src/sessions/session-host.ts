@@ -907,7 +907,7 @@ export const createSessionHost = (options: {
     const operation = `actions.${stationId}.answer`
     const store = options.grantStore
     const granted = store !== undefined && await store.authorize({ sessionId: answererId, issuer: answerer.stationId, for: "user", operation, resource: "@action" })
-    if (!granted) speakably(`The session "${answererId}" holds no grant to ${operation} for "${askingId}".`)
+    if (!granted) speakably(`The session "${answererId}" holds no grant to ${operation}.`)
   }
 
   const grantsOr = (): SessionGrantStore => options.grantStore ?? speakably("Session grants are unavailable on this daemon.")

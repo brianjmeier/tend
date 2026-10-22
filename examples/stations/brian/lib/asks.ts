@@ -62,7 +62,6 @@ export const ASKS_SHAPE = "tend-asks";
 
 const NO_ASKS: readonly SessionAsk[] = [];
 
-/** The questions a session holds on its board; none when it is not on the board. */
 export const boardAsksOn = (sessions: readonly { readonly id: string; readonly asks: readonly SessionAsk[] }[], sessionId: string): readonly SessionAsk[] => {
 	const held = sessions.find((session) => session.id === sessionId);
 	return held === undefined ? NO_ASKS : held.asks;

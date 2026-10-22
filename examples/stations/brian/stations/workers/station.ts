@@ -628,7 +628,9 @@ export const createWorkersStation = (
 			const guarded = name === "answer"
 				? (tend: Handle, input: Input, ctx: ActionProps) => {
 					const called = ctx.caller;
-					return lead.press((t: Handle, i: Input, c: ActionProps) => run(t, i, isBoardQuestion(c, i) ? { ...c, caller: called } : c), subjects)(tend, input, ctx);
+					const onBoard = isBoardQuestion(ctx, input);
+					if (called.kind === "agent" && !onBoard) throw new Error("Only the person answers a Worker's dialog.");
+					return lead.press((t: Handle, i: Input, c: ActionProps) => run(t, i, onBoard ? { ...c, caller: called } : c), subjects)(tend, input, ctx);
 				}
 				: lead.press(run, subjects);
 			return [name, { ...section, run: guarded } as Section];
