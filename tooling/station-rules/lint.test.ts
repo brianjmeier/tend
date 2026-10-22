@@ -76,6 +76,27 @@ export const make = (headOf: (s: { ready: boolean }) => boolean) =>
   ]))).toEqual([`${helper}:3: cannot see what headOf reads`])
 })
 
+const nestedFactory = (stamp: string) => {
+  const helper = entry.replace("rules.ts", "helpers.ts")
+  return run(`import { memory } from "./helpers"
+${stamp}
+export const { isNotParked } = memory(stampOf)
+export const parked = isNotParked("fix")`, [
+    { path: helper, text: `import { rule } from "../../lib/rules-engine/rules"
+export const memory = (stampOf: (s: { head: string; lane: string }) => string) => ({
+  isNotParked: (lane: string) => rule("isNotParked", "parked", (s: { head: string; lane: string }) => s.lane !== lane || stampOf(s) === ""),
+})` },
+  ])
+}
+
+test("a factory returned from a factory keeps the outer arguments it closes over", () => {
+  expect(unknownCalls(nestedFactory(`const stampOf = (s: { head: string; lane: string }) => s.head`))).toEqual([])
+})
+
+test("an opaque outer argument is still refused inside a returned factory", () => {
+  expect(unknownCalls(nestedFactory(`declare const stampOf: (s: { head: string; lane: string }) => string`))).toEqual([`${entry.replace("rules.ts", "helpers.ts")}:3: cannot see what stampOf reads`])
+})
+
 test("missing entry sources cannot make an empty lint pass", () => {
   expect(() => lintStationRules({ sources: [api], libs, links: [], entries: [entry] })).toThrow(`Entry source not found: ${entry}`)
 })
@@ -147,6 +168,23 @@ test("an unresolved union spread can override a known held predicate", () => {
 const override = makeOverride()
 const ready = { ...rule("ready", "held", (s: { ready: boolean }) => s.ready), ...override } as const
 export const admitted = rule("admitted", "held", (s: { ready: boolean }) => doesPass([ready], s))`)).length).toBeGreaterThan(0)
+})
+
+const evaluatedNestedFactory = (stamp: string) => lintStationRules({ sources: [evaluationApi, { path: entry, text: `import { rule, doesPass } from "../../lib/rules-engine/rules"
+${stamp}
+const memory = (stampOf: (s: { head: string; lane: string }) => string) => ({
+  isNotParked: (lane: string) => ({ ...rule("isNotParked", "parked", (s: { head: string; lane: string }) => s.lane !== lane || stampOf(s) === ""), skip: null }),
+})
+const { isNotParked } = memory(stampOf)
+const rules = [isNotParked("fix")] as const
+export const admitted = rule("admitted", "held", (s: { head: string; lane: string }) => doesPass(rules, s))` }], libs, links: [], entries: [entry] }).map(({ finding }) => finding)
+
+test("engine evaluation sees through a factory returned from a factory", () => {
+  expect(unknownCalls(evaluatedNestedFactory(`const stampOf = (s: { head: string; lane: string }) => s.head`))).toEqual([])
+})
+
+test("engine evaluation still refuses an opaque outer argument of a returned factory", () => {
+  expect(unknownCalls(evaluatedNestedFactory(`declare const stampOf: (s: { head: string; lane: string }) => string`)).length).toBeGreaterThan(0)
 })
 
 test("unrelated station data can have a skip property", () => {

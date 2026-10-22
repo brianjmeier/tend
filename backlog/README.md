@@ -136,6 +136,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-35 — A report folds into another only when it is about the same failure](upkeep/issues/35-report-folds-only-on-same-failure.md) | bug | done |
 | [UPK-36 — The PRs visual fixtures render the current Pull Requests view again](upkeep/issues/36-prs-visual-fixtures-render.md) | bug | done |
 | [UPK-37 — A station header names stuck requests in plain words, and says nothing when none are stuck](upkeep/issues/37-station-header-names-stuck-requests.md) | bug | done |
+| [UPK-38 — check-station-rules sees what a factory returned from a factory reads](upkeep/issues/38-station-rules-follows-returned-factories.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

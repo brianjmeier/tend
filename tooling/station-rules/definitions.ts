@@ -148,7 +148,7 @@ export const definitionsOf = (checker: ts.TypeChecker, libPaths: ReadonlySet<str
     return null
   }
   const argumentsOf = (body: FunctionBody, call: ts.CallExpression, values: Values): Values => {
-    const local = new Map(values)
+    const local = new Map([...staticValue(call.expression, values, new Set()).values, ...values])
     for (let index = 0; index < body.parameters.length; index++) {
       const parameter = body.parameters[index]!
       const argument = call.arguments[index]
