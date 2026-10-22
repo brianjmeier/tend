@@ -37,7 +37,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,
 	],
 	monitors: [
-		`To wait until pull requests are ready at their current head — CI green there, the review bot approved that head — arm \`actions.${station}.watchPrs\` with \`{name, prs, require, then?}\`: \`prs\` is PR numbers ("3958") or \`["open"]\` for every open PR, including ones opened later; \`require\` lists \`ci-green-at-head\` and/or \`bot-approved-at-head\`. It mails you once per head, one mail a pass naming every PR newly met, and keeps watching new pushes until you remove it; \`then: {kind: "act", action, input}\` instead runs that action as you for each PR met, with \`pr\` added to its input. Use it, not \`watch\`, for CI and review-bot conditions.`,
+		`To wait until pull requests are ready at their current head — CI green there, the review bot approved that head — arm \`actions.${station}.watchPrs\` with \`{name, prs, require, then?}\`: \`prs\` is PR numbers ("3958") or \`["open"]\` for every open PR, including ones opened later; \`require\` lists \`ci-green-at-head\` and/or \`bot-approved-at-head\`. It mails you once per head, one mail a pass naming every PR newly met, and keeps watching new pushes until you remove it; \`then: {kind: "act", action, input}\` instead runs that action as you for each PR met, with \`pr\` added to its input; such a watch names its PRs (never \`["open"]\`) and is refused when armed if the action would be refused on any of them. Use it, not \`watch\`, for CI and review-bot conditions.`,
 	],
 	rules: [
 		STATION_LEAD_ON_PROJECTS,

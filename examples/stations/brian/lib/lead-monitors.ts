@@ -1,6 +1,6 @@
-import type { ActionCaller } from "tend";
+import type { ActionCaller, Tend } from "tend";
 
-import { wakeAtInput, type SessionMonitors, type WakeAtInput } from "./session-monitors";
+import { wakeAtInput, type MonitorActionCheck, type SessionMonitors, type WakeAtInput } from "./session-monitors";
 import { monitorThenOf, PR_REQUIREMENTS, type MonitorOwner, type MonitorThenInput } from "./worker-monitors";
 
 type Standing = readonly { id: string; refs?: readonly { kind: string }[] }[];
@@ -17,7 +17,7 @@ export const watchPrsInput = {
 	then: {
 		type: "object",
 		optional: true,
-		description: 'What firing does: { kind: "mail" } (the default) mails you; { kind: "act", action, input } runs that action as you for each PR met, with pr added to input.',
+		description: 'What firing does: { kind: "mail" } (the default) mails you; { kind: "act", action, input } runs that action as you for each PR met, with pr added to input; it names its PRs, never ["open"], and is checked for each when armed.',
 		properties: {
 			kind: { type: "string", enum: ["mail", "act"] },
 			action: { type: "string", optional: true, description: 'For kind "act": an operation you may call, e.g. actions.prs.auto-merge.' },
@@ -56,9 +56,10 @@ export const leadMonitorActions = (monitors: SessionMonitors, leadOf: (caller: A
 		watchPrs: {
 			description: "Mail me once per head when pull requests are ready there — CI green, the review bot approved that head — one mail a pass naming every PR newly met, until I remove it. Answers the monitor's id.",
 			input: watchPrsInput,
-			run: async (_tend: unknown, input: WatchPrsActionInput, ctx: Called) => {
+			run: async (tend: Pick<Tend, "actions">, input: WatchPrsActionInput, ctx: Called) => {
 				const owner = leadCalling(ctx);
-				return monitors.watchPrs(owner, { name: input.name, prs: input.prs, require: input.require, ...(input.description === undefined ? {} : { description: input.description }), ...(input.then === undefined ? {} : { then: monitorThenOf(input.then) }) });
+				const check: MonitorActionCheck = (as, operation, actionInput) => tend.actions.check({ as, operation, input: actionInput });
+				return monitors.watchPrs(owner, { name: input.name, prs: input.prs, require: input.require, ...(input.description === undefined ? {} : { description: input.description }), ...(input.then === undefined ? {} : { then: monitorThenOf(input.then) }) }, check);
 			},
 		},
 	};

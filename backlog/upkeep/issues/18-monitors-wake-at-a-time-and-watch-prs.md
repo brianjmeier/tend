@@ -71,3 +71,9 @@ the beat and does not drift by the loop's lateness. `bot-approved-at-head`
 reads the bot's latest review, so a later COMMENTED review on the same head
 does not count as approved. `runCheck` was left out of the shared runner:
 Workers keeps its own check path.
+
+Follow-up from the commit security review: a PR watch that acts now checks
+its action as its owner for every PR it names when it is armed (as a Worker's
+acting check monitor does), and refuses `["open"]` with `act`, so it can
+never press on a pull request nobody named. The call at fire time still goes
+through Tend's own grant and policy check.

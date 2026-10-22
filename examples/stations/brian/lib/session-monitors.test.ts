@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { REQUEST_ID_PATTERN } from "tend";
 import type { PrHead } from "./monitor-kinds";
-import { createSessionMonitors, type MonitorReach } from "./session-monitors";
+import { createSessionMonitors, type MonitorActionCheck, type MonitorReach } from "./session-monitors";
 import { createMonitorStore } from "./worker-monitors";
 
 const garbage: string[] = [];
@@ -35,11 +35,20 @@ const world = () => {
 			return {};
 		},
 	};
+	const checked: { as: string; operation: string; input: Record<string, unknown> }[] = [];
+	const check: MonitorActionCheck = async (as, operation, input) => {
+		checked.push({ as, operation, input });
+		return operation === "actions.prs.close" ? { ok: false, refusal: "close asks for confirmation" } : { ok: true };
+	};
 	const open = () => {
 		const monitors = createSessionMonitors({ store: createMonitorStore({ root }), now: () => now, newId: () => `monitor-${++ids}` });
-		return { ...monitors, pass: (live: readonly string[], prs?: readonly PrHead[]) => monitors.pass(reach, live, prs) };
+		return {
+			...monitors,
+			watchPrs: (owner: { sessionId: string }, input: Parameters<typeof monitors.watchPrs>[1]) => monitors.watchPrs(owner, input, check),
+			pass: (live: readonly string[], prs?: readonly PrHead[]) => monitors.pass(reach, live, prs),
+		};
 	};
-	return { open, mail, calls, at: (instant: number) => { now = instant; } };
+	return { open, mail, calls, checked, at: (instant: number) => { now = instant; } };
 };
 
 const pr = (number: number, head: string, over: Partial<PrHead> = {}): PrHead =>
@@ -142,4 +151,17 @@ test("every owner holds at most five monitors", async () => {
 	for (const index of [1, 2, 3, 4, 5]) await monitors.wakeAt({ sessionId: LEAD }, { name: `tick-${index}`, everyMinutes: 60 });
 	await expect(monitors.wakeAt({ sessionId: LEAD }, { name: "tick-6", everyMinutes: 60 })).rejects.toThrow("5 monitors");
 	await monitors.wakeAt({ sessionId: "sess-other" }, { name: "tick-1", everyMinutes: 60 });
+});
+
+test("a PR watch that acts is checked for every PR it names when it is armed, and never acts on every open PR", async () => {
+	const w = world();
+	const monitors = w.open();
+	await monitors.watchPrs({ sessionId: LEAD }, { name: "merge-both", prs: ["12", "13"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.prs.auto-merge", input: { on: true } } });
+	expect(w.checked).toEqual([
+		{ as: LEAD, operation: "actions.prs.auto-merge", input: { on: true, pr: 12 } },
+		{ as: LEAD, operation: "actions.prs.auto-merge", input: { on: true, pr: 13 } },
+	]);
+	await expect(monitors.watchPrs({ sessionId: LEAD }, { name: "close-12", prs: ["12"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.prs.close", input: {} } })).rejects.toThrow("close asks for confirmation");
+	await expect(monitors.watchPrs({ sessionId: LEAD }, { name: "merge-all", prs: ["open"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.prs.auto-merge", input: { on: true } } })).rejects.toThrow("names its PRs");
+	expect((await monitors.listFor({ sessionId: LEAD })).map((record) => record.name)).toEqual(["merge-both"]);
 });

@@ -30,6 +30,9 @@ export type WatchPrsInput = { name: string; prs: readonly string[]; require: rea
 
 export type MonitorFailure = { id: string; message: string };
 
+/** Whether the owner may call an action now, asked before a monitor that acts is armed. */
+export type MonitorActionCheck = (as: string, operation: string, input: Record<string, unknown>) => Promise<{ ok: true } | { ok: false; refusal: string }>;
+
 /** How a pass reaches sessions: mail one, or call an action as one. */
 export type MonitorReach = {
 	send: (mail: MonitorMail) => Promise<unknown>;
@@ -117,13 +120,25 @@ export const createSessionMonitors = ({
 		return { monitorId: record.id, name: record.name, dueAt };
 	};
 
-	const watchPrs = async (owner: MonitorOwner, input: WatchPrsInput): Promise<{ monitorId: string; name: string }> => {
+	const refusalToAct = async (owner: MonitorOwner, prs: number[] | "open", then: MonitorThen, check: MonitorActionCheck): Promise<string | null> => {
+		if (then.kind !== "act") return null;
+		if (prs === "open") return 'A PR watch that acts names its PRs; watch ["open"] with a mail instead.';
+		for (const pr of prs) {
+			const answer = await check(owner.sessionId, then.action, { ...then.input, pr });
+			if (!answer.ok) return `A PR watch acts only through an action you may call now; ${then.action} on #${pr} would be refused: ${answer.refusal}`;
+		}
+		return null;
+	};
+
+	const watchPrs = async (owner: MonitorOwner, input: WatchPrsInput, check: MonitorActionCheck): Promise<{ monitorId: string; name: string }> => {
 		const record: PrMonitor = {
 			...base(owner, input.name, input.description),
 			kind: "pr",
 			pr: { prs: prsOf(input.prs), require: requireOf(input.require), firedHeads: {} },
 			then: input.then ?? { kind: "mail" },
 		};
+		const refusal = await refusalToAct(owner, record.pr.prs, record.then, check);
+		if (refusal !== null) throw new Error(refusal);
 		await store.add(record);
 		return { monitorId: record.id, name: record.name };
 	};
