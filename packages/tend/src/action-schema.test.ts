@@ -6,6 +6,7 @@ import {
   validateActionInput,
   validateInputSchema,
 } from "./action-schema"
+import { decodeTendToolInput } from "./catalogue"
 
 test("a built-in nullable string stays distinct from an optional field", () => {
   const schema = {
@@ -234,7 +235,7 @@ describe("validateActionInput", () => {
       try {
         run()
       } catch (error) {
-        return error instanceof Error ? error.message : String(error)
+        return error instanceof Error ? error.message.split(" This action now takes ")[0] : String(error)
       }
       throw new Error("the action input unexpectedly passed")
     }
@@ -423,5 +424,75 @@ describe("expandToJsonSchema", () => {
         level: { type: "string", enum: ["lead", "peer"] },
       },
     })
+  })
+})
+
+describe("a refused input names the shape the action takes now", () => {
+  const workersSchema = {
+    workers: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          by: { type: "string", enum: ["slot", "sessionId", "workerId"] },
+          id: "string",
+          reach: { type: "string", enum: ["one", "tree"], optional: true },
+        },
+      },
+    },
+    confirmed: { type: "boolean", optional: true },
+  } as const
+
+  test("an unknown key names the current shape and that the tool list may be older", () => {
+    let refused: unknown
+    try {
+      validateActionInput(workersSchema, { by: "slot", id: "x" })
+    } catch (error) {
+      refused = error
+    }
+    expect((refused as Error).message).toBe(
+      `The input carries an unknown key "by". This action now takes {workers: [{by: 'slot'|'sessionId'|'workerId', id: string, reach?: 'one'|'tree'}], confirmed?: boolean}. Your tool list may be older than this daemon; re-read it.`,
+    )
+    expect((refused as { code?: unknown }).code).toBe("input-shape")
+  })
+
+  test("a missing field and a wrong type name the current shape without blaming the tool list", () => {
+    expect(() => validateActionInput(workersSchema, {})).toThrow(
+      `The input is missing "workers". This action now takes {workers: [{by:`,
+    )
+    expect(() => validateActionInput(workersSchema, { workers: [{ by: "slot", id: 1 }] })).toThrow(
+      "workers[0].id must be a string. This action now takes {workers: [{by:",
+    )
+    expect(() => validateActionInput(workersSchema, {})).not.toThrow("may be older")
+  })
+
+  test("a tool input refused names when and requestId with their shapes", () => {
+    let refused: unknown
+    try {
+      decodeTendToolInput("sessions.send", { id: "a", body: "b" })
+    } catch (error) {
+      refused = error
+    }
+    const message = (refused as Error).message
+    expect(message).toContain("This tool now takes {")
+    expect(message).toContain(`when: 'now'|'running'`)
+    expect(message).toContain(`delivery: 'queue'|'steer'`)
+    expect(message).toContain("requestId: string")
+    expect((refused as { code?: unknown }).code).toBe("input-shape")
+  })
+
+  test("a long shape is cut near 600 characters", () => {
+    const wide = Object.fromEntries(
+      Array.from({ length: 80 }, (_, index) => [`field${index}`, "string" as const]),
+    )
+    let refused: unknown
+    try {
+      validateActionInput(wide, {})
+    } catch (error) {
+      refused = error
+    }
+    const hint = (refused as Error).message.split("This action now takes ")[1]
+    expect(hint.length).toBeLessThanOrEqual(601)
+    expect(hint.endsWith("….")).toBe(true)
   })
 })

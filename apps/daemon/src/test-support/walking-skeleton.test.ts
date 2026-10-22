@@ -1208,7 +1208,8 @@ describe("an action over the wire — §7's complete integration", () => {
     expect(await stolen.json()).toEqual({
       error: {
         message:
-          "sessions.archive archives this session and takes no input; call it with {}. To wake another resting session, send it a coordination message with sessions.send.",
+          "sessions.archive archives this session and takes no input; call it with {}. To wake another resting session, send it a coordination message with sessions.send. This tool now takes {}. Your tool list may be older than this daemon; re-read it.",
+        code: "input-shape",
       },
     })
     expect(

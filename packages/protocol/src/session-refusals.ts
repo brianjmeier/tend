@@ -1,9 +1,10 @@
+import { INPUT_SHAPE } from "../../tend/src/action-schema"
 import { IDENTITY_REVISION_MOVED } from "../../tend/src/identity-revision"
 import { REF_OUT_OF_REACH } from "../../tend/src/ref-reach"
 import { errorCodeOf } from "../../tend/src/error-code"
 import { RUNNING_NEEDS_STEER, SESSION_NOT_FOUND, TURN_NOT_RUNNING } from "../../tend/src/turn-running"
 
-const SESSION_REFUSAL_CODES = [TURN_NOT_RUNNING, RUNNING_NEEDS_STEER, REF_OUT_OF_REACH, SESSION_NOT_FOUND] as const
+const SESSION_REFUSAL_CODES = [TURN_NOT_RUNNING, RUNNING_NEEDS_STEER, REF_OUT_OF_REACH, SESSION_NOT_FOUND, INPUT_SHAPE] as const
 
 export type SessionRefusalCode = (typeof SESSION_REFUSAL_CODES)[number]
 

@@ -26,6 +26,23 @@ export type SchemaNode =
 
 export type ActionInputSchema = Record<string, SchemaNode>
 
+export const INPUT_SHAPE = "input-shape" as const
+
+/** A refused input, its sentence closed by the shape the input takes now. */
+export class InputShapeRefused extends Error {
+  readonly code = INPUT_SHAPE
+  constructor(message: string) {
+    super(message)
+    this.name = "InputShapeRefused"
+  }
+}
+
+class UnknownKeyRefused extends Error {}
+
+const refuseUnknownKey = (message: string): never => {
+  throw new UnknownKeyRefused(message)
+}
+
 /** The TypeScript shape a declared schema promises. `enum` narrows only
  *  when the author writes the array `as const`; a plain literal widens. */
 export type InferActionInput<Schema extends ActionInputSchema> =
@@ -250,7 +267,7 @@ const decodeActionProperties = (
   const decoded = Object.create(null) as Record<string, unknown>
   for (const key of Object.keys(value)) {
     if (!Object.hasOwn(schema, key)) {
-      speakably(
+      refuseUnknownKey(
         path === undefined
           ? `The input carries an unknown key "${key}".`
           : `${path} carries an unknown key "${key}".`,
@@ -278,6 +295,19 @@ const refuseMissingField = (node: SchemaNode, propertyPath: string): never => {
   return speakably(`The input is missing "${propertyPath}".${choice}${meaning}`)
 }
 
+const unknownToolKeySentence = (path: string, key: string): string => {
+  if (path === "sessions.archive") {
+    return 'sessions.archive archives this session and takes no input; call it with {}. To wake another resting session, send it a coordination message with sessions.send.'
+  }
+  if (path === "sessions.deleteArchived") {
+    return "sessions.deleteArchived takes no input; call it with {}."
+  }
+  if (path === "sessions.spawn.launch") {
+    return `The launch does not know the key "${key}".`
+  }
+  return `${path} does not know the key "${key}".`
+}
+
 const decodeAdditionalProperty = (
   schema: ToolJsonSchema,
   value: unknown,
@@ -285,18 +315,7 @@ const decodeAdditionalProperty = (
   key: string,
 ): unknown => {
   if (schema.additionalProperties === false) {
-    if (path === "sessions.archive") {
-      speakably(
-        'sessions.archive archives this session and takes no input; call it with {}. To wake another resting session, send it a coordination message with sessions.send.',
-      )
-    }
-    if (path === "sessions.deleteArchived") {
-      speakably("sessions.deleteArchived takes no input; call it with {}.")
-    }
-    if (path === "sessions.spawn.launch") {
-      speakably(`The launch does not know the key "${key}".`)
-    }
-    speakably(`${path} does not know the key "${key}".`)
+    refuseUnknownKey(unknownToolKeySentence(path, key))
   }
   if (typeof schema.additionalProperties === "object") {
     return decodeToolNode(schema.additionalProperties, value, `${path}.${key}`, key)
@@ -449,13 +468,17 @@ export const decodeToolInput = (
   schema: ToolJsonSchema,
   value: unknown,
   procedure: string,
-): Record<string, unknown> => {
-  const decoded = decodeToolNode(schema, value, procedure)
-  if (!isPlainRecord(decoded)) {
-    speakably(`${procedure} must be a JSON object.`)
-  }
-  return decoded
-}
+): Record<string, unknown> =>
+  refusedWithShape(
+    () => {
+      const decoded = decodeToolNode(schema, value, procedure)
+      if (!isPlainRecord(decoded)) {
+        speakably(`${procedure} must be a JSON object.`)
+      }
+      return decoded
+    },
+    () => `This tool now takes ${cappedHint(renderShape(schema))}.`,
+  )
 
 const expandNode = (node: SchemaNode): ToolJsonSchema => {
   const shape = normalize(node)
@@ -497,4 +520,56 @@ export const expandToJsonSchema = (schema: ActionInputSchema): ToolJsonSchema =>
 export const validateActionInput = (
   schema: ActionInputSchema,
   value: unknown,
-): Record<string, unknown> => decodeActionProperties(schema, value)
+): Record<string, unknown> =>
+  refusedWithShape(
+    () => decodeActionProperties(schema, value),
+    () => `This action now takes ${shapeHintOf(schema)}.`,
+  )
+
+const SHAPE_HINT_CAP = 600
+
+const cappedHint = (hint: string): string =>
+  hint.length <= SHAPE_HINT_CAP ? hint : `${hint.slice(0, SHAPE_HINT_CAP - 1)}…`
+
+const quotedMember = (member: string | number | null): string =>
+  typeof member === "string" ? `'${member}'` : String(member)
+
+const renderObjectShape = (schema: ToolJsonSchema): string => {
+  const required = schema.required ?? []
+  const fields = Object.entries(schema.properties ?? {}).map(
+    ([name, child]) => `${name}${required.includes(name) ? "" : "?"}: ${renderShape(child)}`,
+  )
+  if (typeof schema.additionalProperties === "object") {
+    fields.push(`[key: string]: ${renderShape(schema.additionalProperties)}`)
+  }
+  return `{${fields.join(", ")}}`
+}
+
+const renderShape = (schema: ToolJsonSchema): string => {
+  if (schema.enum !== undefined) return schema.enum.map(quotedMember).join("|")
+  if (Array.isArray(schema.type)) {
+    const [present] = schema.type
+    return `${renderShape({ ...schema, type: present })}|null`
+  }
+  if (schema.type === "array") {
+    return `[${schema.items === undefined ? "unknown" : renderShape(schema.items)}]`
+  }
+  if (schema.type === "object") return renderObjectShape(schema)
+  return typeof schema.type === "string" ? schema.type : "unknown"
+}
+
+/** The input an action takes now, as one line of at most about 600 characters. */
+export const shapeHintOf = (schema: ActionInputSchema): string =>
+  cappedHint(renderShape(expandToJsonSchema(schema)))
+
+const STALE_TOOL_LIST = " Your tool list may be older than this daemon; re-read it."
+
+const refusedWithShape = <Decoded>(decode: () => Decoded, closing: () => string): Decoded => {
+  try {
+    return decode()
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    const stale = error instanceof UnknownKeyRefused ? STALE_TOOL_LIST : ""
+    throw new InputShapeRefused(`${error.message} ${closing()}${stale}`)
+  }
+}
