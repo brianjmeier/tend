@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asDecision, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -504,8 +504,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         throw error
       }
       if (settled.kind !== "noted") stoppedNow.get(key)?.delete(lane)
-      const decided = spec.onStuck === undefined ? settled : asDecision(settled, source.stampOf(standing))
-      await remembered(key, asReported(decided), lane, (memory) => {
+      await remembered(key, asReported(settled), lane, (memory) => {
         const next = heard(memory)
         if (envelopeId === null) return next
         const claim = next.uncertainEffects[envelopeId]

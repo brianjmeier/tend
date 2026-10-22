@@ -112,7 +112,7 @@ test("a pressed explanation names skipped checks and records only the press for 
 
 test("an explanation can clear a question with Press Fix without writing the PR or ledger", () => {
   const ledger = emptyLedger()
-  const pr = { ...subject({ number: 3670, author: ME, ci: "failing" }), memory: { ...EMPTY_MEMORY, question: { text: "Which way?", options: [], by: "agent" as const } } }
+  const pr = { ...subject({ number: 3670, author: ME, ci: "failing" }), memory: { ...EMPTY_MEMORY, question: { text: "Which way?", options: [] } } }
   const explanation = explainPr(pr, "brian", ledger, lanes, { fixing: "off", reviewing: "off" })
   expect(explanation.lanes.fix.decision).toMatchObject({ kind: "refused", reason: "asks you" })
   expect(explanation.lanes.fix.wouldOpen).toEqual([["Press Fix"], ["Fixing on", "Press Review"]].map((moves) => ({

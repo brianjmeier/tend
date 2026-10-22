@@ -63,7 +63,7 @@ export const withAsks = (subjects: readonly Subject[], asked: SessionAsks): Subj
     const session = subject.memory.sessions.spec
     const questions = session === undefined ? [] : openQuestionsOf(asked.get(session.id) ?? [])
     const first = questions[0]
-    const question = first === undefined ? null : { text: first.text, options: first.options.map((option) => ({ ...option, press: null, guidance: null })), by: "agent" as const }
+    const question = first === undefined ? null : { text: first.text, options: first.options.map((option) => ({ ...option, press: null, guidance: null })) }
     const memory = { ...subject.memory, question }
     if (session === undefined || first === undefined) return { ...subject, memory }
     return { ...subject, memory, asked: { session: session.id, questions } }

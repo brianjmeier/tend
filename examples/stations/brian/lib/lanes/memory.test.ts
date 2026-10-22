@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { begin, emptyLedger } from "../rules-engine"
-import { asDecision, asReported, decodeState, emptyMemory, encodeState, givenUpAt, hasGivenUp, hasLaneGivenUp, heard, isHeldAt, isReleasedAt, isUnresolvedEffect, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
+import { asReported, decodeState, emptyMemory, encodeState, givenUpAt, hasGivenUp, hasLaneGivenUp, heard, isHeldAt, isReleasedAt, isUnresolvedEffect, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
 
 type Lane = "fix" | "review" | "cleanup"
 const SPEC = { name: "prs.json", version: 5, keyOf: Number, switches: ["fixing", "reviewing"] as const }
@@ -22,23 +22,15 @@ describe("today's file", () => {
     expect(switches).toEqual({ fixing: "on", reviewing: "off" })
   })
 
-  test("a question keeps who asked it; one written before it named who asked reads as the worker's own, and any other asker is refused", () => {
-    const asked = remember(emptyMemory<null, Lane>(), { kind: "question", session: session("s"), question: { text: "keep both?", options: [], by: "agent" }, draft: null }, "fix")
+  test("a question keeps its text and options; one written before it carried options reads with none, and one without text is refused", () => {
+    const asked = remember(emptyMemory<null, Lane>(), { kind: "question", session: session("s"), question: { text: "keep both?", options: [] }, draft: null }, "fix")
     const text = encodeState(5, new Map([[7, asked]]), { fixing: "on", reviewing: "off" }, emptyLedger())
-    expect(decodeState(text, SPEC).memories.get(7)?.question).toEqual({ text: "keep both?", options: [], by: "agent" })
+    expect(decodeState(text, SPEC).memories.get(7)?.question).toEqual({ text: "keep both?", options: [] })
     const older = JSON.parse(text) as { memories: Record<string, Record<string, unknown>> }
-    older.memories["7"]!.question = { text: "keep both?", options: [] }
-    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.question).toEqual({ text: "keep both?", options: [], by: "agent" })
-    older.memories["7"]!.question = { text: "keep both?", options: [], by: "someone" }
+    older.memories["7"]!.question = { text: "keep both?" }
+    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.question).toEqual({ text: "keep both?", options: [] })
+    older.memories["7"]!.question = { options: [] }
     expect(() => decodeState(JSON.stringify(older), SPEC)).toThrow("Invalid lane question")
-  })
-
-  test("a question the station made from its own failure is a failure retrying cannot fix, so the lane gives up at once; the worker's own question stays a decision", () => {
-    const station = asDecision<null, Lane, string>({ kind: "question", session: session("s", true), question: { text: "Tend could not verify the push.", options: [], by: "station" }, draft: null }, "h1")
-    expect(station).toEqual({ kind: "failed", session: session("s"), stamp: "h1", why: "Tend could not verify the push.", error: { category: "station", message: "Tend could not verify the push.", retryable: false } })
-    expect(hasLaneGivenUp(remember(emptyMemory<null, Lane>(), station, "fix"), "h1", "fix")).toBe(true)
-    const agents = { kind: "question" as const, session: session("s"), question: { text: "keep both?", options: [], by: "agent" as const }, draft: null }
-    expect(asDecision<null, Lane, string>(agents, "h1")).toBe(agents)
   })
 
   test("an instruction keeps who said it; one written before it named a speaker, or an agent's without its callsign, reads as the station's words", () => {
@@ -187,21 +179,21 @@ describe("how a memory moves", () => {
 
   test("a quit keeps the worker's open question the way it keeps the draft and the person's words: the failure is noted, the question still waits", () => {
     let memory: Memory<null, Lane> = emptyMemory()
-    memory = remember(memory, { kind: "question", session: session("s"), question: { text: "keep both columns?", options: [], by: "agent" }, draft: null }, "fix")
+    memory = remember(memory, { kind: "question", session: session("s"), question: { text: "keep both columns?", options: [] }, draft: null }, "fix")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     expect(memory).toMatchObject({ question: { text: "keep both columns?" }, failures: { fix: { at: "h1" } }, sessions: { fix: { id: "s", running: false } } })
   })
 
   test("a question's choices stand with it through a quit and go with it when it is answered", () => {
     const options = [{ label: "Keep both", consequence: "Two columns until the backfill.", press: null, guidance: null }]
-    let memory: Memory<null, Lane> = remember(emptyMemory(), { kind: "question", session: session("s"), question: { text: "keep both columns?", options, by: "agent" }, draft: null }, "fix")
+    let memory: Memory<null, Lane> = remember(emptyMemory(), { kind: "question", session: session("s"), question: { text: "keep both columns?", options }, draft: null }, "fix")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     expect(memory).toMatchObject({ question: { text: "keep both columns?", options }, draft: null })
     expect(presses.answer(memory, { text: "Keep both", by: "user" })).toMatchObject({ question: null, instruction: { text: "Keep both", by: "user" } })
   })
 
   test("a report's outcome marks its session as having had its say, a start clears the mark, and a retirement carries no session to mark", () => {
-    const filed = asReported<null, Lane, string>({ kind: "question", session: session("s", true), question: { text: "?", options: [], by: "agent" }, draft: null })
+    const filed = asReported<null, Lane, string>({ kind: "question", session: session("s", true), question: { text: "?", options: [] }, draft: null })
     expect(filed).toMatchObject({ kind: "question", session: { id: "s", reported: true } })
     expect(asReported<null, Lane, string>({ kind: "failed", session: null, stamp: "h1" })).toEqual({ kind: "failed", session: null, stamp: "h1" })
     expect(asReported<null, Lane, string>({ kind: "retired", session: null })).toEqual({ kind: "retired", session: null })

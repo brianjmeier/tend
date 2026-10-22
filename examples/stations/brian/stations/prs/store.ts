@@ -12,7 +12,7 @@ import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker }
 import { CannotRetry, makeLaneStore, NotOwed, Resting, SEEDED_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, manualEffectKey, troubleOf, type EffectIntent, type Ref, type Trouble, type TroubleKind } from "./lib/lanes/memory"
 import { STATION_TROUBLE_TAG } from "./lead-ref"
-import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type Question, type QuestionOption, type Verdict } from "./memory"
+import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
@@ -303,9 +303,8 @@ const TROUBLE_WORDS: Readonly<Record<TroubleKind, string>> = {
   pass: "a pass of the station hung",
 }
 
-const asked = (by: Question["by"]) => (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [], by }, draft: null })
-const stationAsks = asked("station")
-const asksBrian = asked("agent")
+const asksBrian = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [] }, draft: null })
+const stationFailed = (session: Session, stamp: string, why: string): Outcome => ({ kind: "failed", session: { ...session, running: false }, stamp, why, error: { category: "station", message: why, retryable: false } })
 
 export const hungPassMailOf = (trouble: Trouble<LaneName>): string => [
   `Station trouble on the PRs station: ${TROUBLE_WORDS[trouble.kind]}.`,
@@ -577,7 +576,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         if (filed.lane === "review") return { kind: "drafted", session, stamp: draft.head, draft, kept: null, landing: { land: false, why: draft.why, verdict: draft.verdict, heldFor: draft.heldFor } }
         return { kind: "failed", session, stamp: pr.gh.head, why: `The worker's report ${refusal}.` }
       }
-      return stationAsks(session, `The worker's report ${refusal}. Ask for a report matching this assignment.`)
+      return stationFailed(session, pr.gh.head, `The worker's report ${refusal}. Ask for a report matching this assignment.`)
     }
     const approval = pushApprovals.get(pr.gh.number)
     const approvalMatches = approval !== undefined && approval.sessionId === filed.session.id && filed.execution.kind === "assignment" && filed.execution.assignment.id === approval.assignmentId

@@ -28,7 +28,7 @@ export type Refusal = { why: string }
 export const NO_REFUSAL: Refusal = { why: "" }
 
 export type QuestionOption = { label: string; consequence: string; press: string | null; guidance: string | null }
-export type Question = { text: string; options: QuestionOption[]; by: "agent" | "station" }
+export type Question = { text: string; options: QuestionOption[] }
 
 export type Released<L extends string = string> = { by: L; stamp: Stamp }
 export type ExecutionBinding = { sessionId: string; assignmentId: string; phase: "running" | "ready" | "drafted" | "completed" }
@@ -209,11 +209,6 @@ export const hasMovedNothing = (session: Session, progress: string): boolean => 
 export const endedTurn = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, session: Session): Memory<D, L, C> =>
   ({ ...memory, mode: "off", pending: null, actionError: null, sessions: withSession(memory.sessions, lane, { ...session, running: false }), released: releaseAfter(memory.released, lane) })
 
-export const asDecision = <D, L extends string, C extends string>(outcome: Outcome<D, L, C>, stamp: Stamp): Outcome<D, L, C> =>
-  outcome.kind === "question" && outcome.question.by === "station"
-    ? { kind: "failed", session: { ...outcome.session, running: false }, stamp, why: outcome.question.text, error: { category: "station", message: outcome.question.text, retryable: false } }
-    : outcome
-
 export const asReported = <D, L extends string, C extends string>(outcome: Outcome<D, L, C>): Outcome<D, L, C> => {
   if (outcome.kind === "acted" || outcome.kind === "retired" || outcome.kind === "noted" || outcome.session === null) return outcome
   return { ...outcome, session: { ...outcome.session, reported: true } }
@@ -353,9 +348,7 @@ const troublesIn = <L extends string>(value: unknown): Trouble<L>[] => {
 const questionIn = (value: unknown): Question | null => {
   if (value === null) return null
   if (!isRecord(value) || typeof value.text !== "string" || (value.options !== undefined && !Array.isArray(value.options))) throw new Error("Invalid lane question")
-  const by = value.by ?? "agent"
-  if (by !== "agent" && by !== "station") throw new Error("Invalid lane question")
-  return { ...value, text: value.text, options: (value.options ?? []) as QuestionOption[], by }
+  return { text: value.text, options: (value.options ?? []) as QuestionOption[] }
 }
 
 const heardIn = (value: unknown): HeardWords | null => {

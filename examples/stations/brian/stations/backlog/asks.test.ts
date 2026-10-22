@@ -121,7 +121,7 @@ test("a question on a session that is not the ticket's spec worker does not coun
   const other = withAsks([spec], new Map([["sess-builder", [specAsk()]]]))[0]!
   expect(other.memory.question).toBeNull()
   expect(other.asked).toBeUndefined()
-  const filed = { ...spec, memory: { ...spec.memory, question: { text: "Filed by the station", options: [], by: "station" as const } } }
+  const filed = { ...spec, memory: { ...spec.memory, question: { text: "Filed by the station", options: [] } } }
   const folded = withAsks([filed], new Map())[0]!
   expect(folded.memory.question).toBeNull()
   expect(hasNoOpenQuestion.holds(folded, "me")).toBe(true)

@@ -478,10 +478,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   quit is woken once, and that brief asks for the report again) must not
   hide the cause, and a worker that keeps failing reaches the PRs lead as
   station trouble. A refusal the station meets while settling is the
-  station's own question (`by: "station"`): it folds into a failure retrying
+  station's own failure, never a question: it settles as a failure retrying
   cannot fix and goes to the PRs lead, never under Needs you. An ADR push
   made without Brian's Push, or one the station cannot match against GitHub,
-  is Brian's to judge: it is the worker's question (`by: "agent"`) under
+  is Brian's to judge: it is a question under
   Needs you, and the lead is not mailed. A `ready`, or a `reviewed` with
   `land: false`, without `heldFor` is refused the same way; a question whose
   line is the background instead of the decision, or one the person answers in

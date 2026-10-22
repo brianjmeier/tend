@@ -15,12 +15,11 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   it (`waits`) instead of failing (`stops`).
 - **memory.ts** — what only Tend knows about a subject: one session per lane,
   the stamp each lane handled it at, the `refs` handling left on it (a
-  builder's pull request, kept after the builder is gone), a question and
-  who asked it (`by: agent · station`: a worker's own is a decision for a
-  person; one the station made from its own failure is, in a store with
-  `onStuck`, folded by `asDecision` into a failure retrying cannot fix, so it
-  reaches the station's hand-off instead of Needs you; one written before it
-  named who asked reads as the worker's), the words for the next brief with who said them (`instruction:
+  builder's pull request, kept after the builder is gone), a question for a
+  person to decide (a failure the station meets while settling is no
+  question: it settles as a failure retrying cannot fix, `error.retryable:
+  false`, so the lane gives up and the trouble reaches `onStuck`; one written
+  before questions carried options reads with none), the words for the next brief with who said them (`instruction:
   Said` — the person, an agent named by its callsign, or the station phrasing
   work such as a builder's questions sending the subject back; words written
   before they named a speaker, or an agent's before it carried a callsign,

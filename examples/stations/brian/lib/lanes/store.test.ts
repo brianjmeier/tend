@@ -7,7 +7,7 @@ import { rule } from "../rules-engine/rules"
 import { CannotRetry, makeLaneStore, Resting, SettlementNotApplied, type Effect, type Verified } from "./store"
 
 type Name = "fix" | "cleanup"
-type Report = { kind: "done" | "ready" | "drafted" | "unclear" | "question" | "stationAsks" | "failed"; assignmentId?: string; phase?: "initial" | "continuation" | "either"; scope?: string }
+type Report = { kind: "done" | "ready" | "drafted" | "unclear" | "question" | "stationFails" | "failed"; assignmentId?: string; phase?: "initial" | "continuation" | "either"; scope?: string }
 type Subject = { id: string; scope: string; ids: string[]; memory: Memory<null, Name>; readAt?: number }
 type Facts = { id: string; scope: string; ids: string[] }
 const session = (id: string): Session => ({ id, running: true, heldBy: null, checkout: `/work/${id}`, startedAt: 1, lastActiveAt: 1 })
@@ -163,8 +163,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       const refusedHere = refusalsBySubject.get(subject.id)
       if (refusedHere !== undefined) throw refusedHere
       settlements += 1
-      if (report.kind === "question") return { kind: "question", session: filed.session, question: { text: "Need a choice", options: [], by: "agent" }, draft: null }
-      if (report.kind === "stationAsks") return { kind: "question", session: filed.session, question: { text: "Tend could not verify the push.", options: [], by: "station" }, draft: null }
+      if (report.kind === "question") return { kind: "question", session: filed.session, question: { text: "Need a choice", options: [] }, draft: null }
+      if (report.kind === "stationFails") return { kind: "failed", session: filed.session, stamp: subject.scope, why: "Tend could not verify the push.", error: { category: "station", message: "Tend could not verify the push.", retryable: false } }
       if (report.kind === "failed") return { kind: "failed", session: filed.session, stamp: subject.scope }
       if (report.kind === "ready") return { kind: "handled", session: filed.session, stamp: "head-a", by: filed.lane, landing: { land: false, why: "held for Push", heldFor: [] } }
       if (report.kind === "drafted") return { kind: "drafted", session: filed.session, stamp: subject.scope, draft: null, kept: null }
@@ -405,10 +405,10 @@ describe("one subject's failure stays with that subject", () => {
     expect(setup.handedOn()[1]).toMatch(/^one worker:fix after 1: its worker failed 4 times/)
   })
 
-  test("a question the station made while settling is no decision: the lane gives up at this stamp and the trouble is handed on", async () => {
+  test("a failure the station meets while settling, which retrying cannot fix, gives the lane up at this stamp and is handed on", async () => {
     const setup = fixture()
     const { store, assignment } = await start(setup)
-    setup.report({ kind: "stationAsks", assignmentId: assignment.id }, "station-asks")
+    setup.report({ kind: "stationFails", assignmentId: assignment.id }, "station-fails")
     await store.tick()
     expect(store.memoryOf("one").question).toBeNull()
     expect(setup.handedOn()).toEqual(["one worker:fix after 1: its worker failed once: Tend could not verify the push."])
@@ -508,7 +508,7 @@ describe("one subject's failure stays with that subject", () => {
     setup.seedFile(JSON.stringify({ ...saved, memories: { one: { ...saved.memories.one, question: { text: "Which base?" } } } }))
     const restarted = setup.create()
     await restarted.load()
-    expect(restarted.memoryOf("one").question).toEqual({ text: "Which base?", options: [], by: "agent" })
+    expect(restarted.memoryOf("one").question).toEqual({ text: "Which base?", options: [] })
   })
 
   test("a pass that hangs past the deadline is let go: the next tick runs a whole pass and the hung one is handed on", async () => {
