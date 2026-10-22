@@ -143,6 +143,12 @@ const listOf = (bash: Readonly<Record<string, unknown>>, tier: TierName): readon
 const branchesOf = (bash: Readonly<Record<string, unknown>>): readonly string[] | null =>
 	Array.isArray(bash.pushAllowBranches) ? (bash.pushAllowBranches as string[]) : null;
 
+const narrowedBranches = (shared: readonly string[] | null, project: readonly string[] | null): readonly string[] | null => {
+	if (shared === null) return project;
+	if (project === null) return shared;
+	return shared.filter((branch) => project.includes(branch));
+};
+
 const NARROWING: readonly TierName[] = ["deny", "denyAbsolute", "check"];
 
 export type ProjectRules = { file: RulesFile; pushAllowBranches: readonly string[] | null };
@@ -161,7 +167,7 @@ export const withProject = (shared: RulesFile, project: RulesFile): ProjectRules
 	const own = bashOf(project);
 	return {
 		file: { ...shared, bash: { ...base, ...Object.fromEntries(NARROWING.map((tier) => [tier, [...listOf(base, tier), ...listOf(own, tier)]])) } },
-		pushAllowBranches: branchesOf(own) ?? branchesOf(base),
+		pushAllowBranches: narrowedBranches(branchesOf(base), branchesOf(own)),
 	};
 };
 

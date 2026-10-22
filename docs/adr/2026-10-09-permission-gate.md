@@ -96,8 +96,8 @@ ignores holds the other kinds. In order:
    prompts are untouched.
 2. The rules decide. For a shell call the project's `{cwd}/.pi/permissions.json`
    is merged in, but project rules can only narrow: its `deny`, `denyAbsolute`
-   and `check` lists add to the shared ones, and `pushAllowBranches` refuses a
-   push to any other branch, or to one whose shape cannot be read (any segment
+   and `check` lists add to the shared ones, and `pushAllowBranches` (kept to
+   the branches both files name) refuses a push to any other branch, or to one whose shape cannot be read (any segment
    with the word `push` that is not a plain, unquoted
    `git [options] push <remote> <refspec>`). Its `allow` lists and
    `mode: "replace"` are ignored without a word, because the agent being judged

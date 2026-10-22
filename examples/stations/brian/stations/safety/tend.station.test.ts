@@ -121,6 +121,13 @@ describe("a project's own bash rules can only narrow what the shared file allows
 		void pending;
 	});
 
+	test("a project's push branches narrow the shared ones and never add to them", async () => {
+		const both = (project: readonly string[]) => world({ [RULES]: JSON.stringify({ bash: { allow: ["git *"], pushAllowBranches: ["brian/x", "brian/y"] } }), [PROJECT]: JSON.stringify({ bash: { pushAllowBranches: project } }) });
+		expect(await both(["brian/x", "main"]).judge(callOf({ subject: "git push origin main" }))).toMatchObject({ allow: false });
+		expect(await both(["brian/x", "main"]).judge(callOf({ subject: "git push origin brian/x" }))).toEqual({ allow: true, reason: "Matched git *" });
+		expect(await both(["brian/x"]).judge(callOf({ subject: "git push origin brian/y" }))).toMatchObject({ allow: false });
+	});
+
 	test("pushAllowBranches refuses a push to any other branch and any push it cannot read", async () => {
 		expect(await limited("git push origin main")).toEqual({ allow: false, reason: "Push destination 'main' is not this task's branch (brian/x)." });
 		expect(await limited("git push")).toMatchObject({ allow: false });

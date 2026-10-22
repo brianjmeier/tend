@@ -13,7 +13,8 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
 2. **Rules** — `~/.pi/agent/permissions.json`, the file Pi's checker reads.
    Its `bash` lists judge shell commands. The project's
    `{cwd}/.pi/permissions.json` can only narrow them: its `deny`,
-   `denyAbsolute`, `check` and `pushAllowBranches` count, its `allow` and
+   `denyAbsolute` and `check` add, its `pushAllowBranches` keeps only the
+   shared file's branches it also names, and its `allow` and
    `mode: "replace"` are ignored. A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
    `other`, each with `allow`, `deny`, `check` and `denyAbsolute`.
