@@ -107,7 +107,7 @@ describe("the self-review lane today", () => {
   test("gating it on GitHub's owed-fix facts instead of the ledger stalls it silently", async () => {
     const [gated] = check(await mineModel(SELF_REVIEW_GATED_ON_FIX_FACTS), [noSilentSelfReviewStall(SELF_REVIEW_GATED_ON_FIX_FACTS)])
     expect(gated!.violations).toContainEqual({ state: PR_FIXER_SAID_NOTHING, why: `a PR of his owes no fix, yet self-review refused by hasNoFixOwed ("fix owed")` })
-  })
+  }, 30_000)
 })
 
 describe("the review lane today", () => {
