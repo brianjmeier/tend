@@ -648,7 +648,7 @@ describe("a pressed Fix", () => {
 		hearsAfterBrief(tend, "keep the migration in one commit");
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		await tend.press.fix(3260);
+		await expect(tend.press.fix(3260)).rejects.toThrow("#3260 already has a worker running.");
 		await tend.tick();
 		const his = { kind: "spoken", session: "sess-1", words: "keep the migration in one commit", from: "user" } as const;
 		expect(spoken(tend)[1]!.words).not.toContain("keep the migration in one commit");
@@ -669,7 +669,7 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		await tend.press.fix(3260);
+		await expect(tend.press.fix(3260)).rejects.toThrow("#3260 already has a worker running.");
 		await tend.tick();
 		const heard = spoken(tend).filter((event) => event.from === "user").map((event) => event.words);
 		expect(heard).toEqual(["rebase onto main and squash the fixups", "now squash to one commit"]);
@@ -699,7 +699,7 @@ describe("a pressed Fix", () => {
 		hearsAfterBrief(tend, "keep the migration in one commit");
 		tend.daemonLoses("sess-1");
 		await tend.tick();
-		await tend.press.fix(3260);
+		await expect(tend.press.fix(3260)).rejects.toThrow("#3260 already has a worker running.");
 		await tend.tick();
 		const fresh = started(tend).at(-1)!;
 		expect(fresh.session).not.toBe("sess-1");
@@ -3011,7 +3011,7 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 	test("the author's conversation never hears a review, and the reviewer's never fixes: a fix after a self-review starts the author's side", async () => {
 		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
 		await tend.tick();
-		await tend.press.review(9);
+		await expect(tend.press.review(9)).rejects.toThrow("#9 already has a worker running.");
 		await tend.tick();
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "clean and small" });
 		tend.worker("sess-1", "resting");
@@ -3606,5 +3606,68 @@ describe("station trouble the station recovers from or hands on", () => {
 			"What failed: The worker's report cannot file pushed from the review assignment. Ask for a report matching this assignment.",
 		]]);
 		expect(row(tend, 7).plate).not.toBe("needsYou");
+	});
+});
+
+describe("a fixer that went to Workers", () => {
+	const landedThenMoved = async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(9, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 9, session: "sess-1" }]);
+		await tend.reports.fix("sess-1", { pr: 9, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix" });
+		tend.worker("sess-1", "resting");
+		tend.github(9, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+		await tend.tick();
+		expect(row(tend, 9)).toMatchObject({ plate: "landed", headline: "Pushed · one-line fix" });
+		await tend.press.toWorkers(9);
+		await tend.press.switch("fixing", "off");
+		tend.github(9, { hasConflicts: true });
+		await tend.tick();
+		return tend;
+	};
+
+	test("leaves no Pushing behind: the row never says the fixer was told once no fixer is held", async () => {
+		const tend = await landedThenMoved();
+		expect(row(tend, 9).headline).not.toContain("Pushing");
+		expect((await tend.store().read().memories.get(9))?.released ?? null).toBeNull();
+	});
+
+	const withStoppedSelfReview = async () => {
+		const tend = await landedThenMoved();
+		await tend.press.review(9);
+		await tend.tick();
+		await tend.reports.review("sess-2", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard"], why: "one finding" });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		return tend;
+	};
+
+	test("an agent's Fix on the draft its fixer left, with only a stopped self-review held, says the draft stops it: on the answer and the row, never Pushing", async () => {
+		const tend = await withStoppedSelfReview();
+		expect(await tend.press.fix(9, "rebase onto main", "agent")).toEqual({ pr: 9, status: "waiting", why: "draft" });
+		await tend.tick();
+		expect(started(tend).filter((event) => event.goal.includes("Fix PR #9"))).toHaveLength(1);
+		expect(tend.store().read().memories.get(9)?.actionError).toBe("Could not start fix for #9 yet: draft. The words wait for it.");
+		expect(row(tend, 9).headline).not.toContain("Pushing");
+	});
+
+	test("Brian's Fix on that draft asks for it, and a fixer starts", async () => {
+		const tend = await withStoppedSelfReview();
+		expect(await tend.press.fix(9, "rebase onto main")).toEqual({ pr: 9, status: "pending" });
+		await tend.tick();
+		expect(started(tend).at(-1)).toMatchObject({ pr: 9, session: "sess-3", goal: expect.stringContaining("Fix PR #9") });
+		expect(row(tend, 9).headline).not.toContain("Pushing");
+	});
+
+	test("a Fix pressed while a worker runs or a press waits is refused with the reason, and the caller is never told it took", async () => {
+		const tend = await landedThenMoved();
+		await tend.press.review(9);
+		await tend.tick();
+		await expect(tend.press.fix(9, "rebase onto main", "agent")).rejects.toThrow("#9 already has a worker running.");
+		await tend.press.stop(9);
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		expect(await tend.press.fix(9, "rebase onto main")).toEqual({ pr: 9, status: "pending" });
+		await expect(tend.press.fix(9, "rebase onto main", "agent")).rejects.toThrow("A fix press is already pending on #9.");
 	});
 });

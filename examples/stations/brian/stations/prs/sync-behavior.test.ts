@@ -208,7 +208,7 @@ test("a PR on a bare branch files under the ticket whose builder opened it, in t
 test("a fixer on a PR whose ticket is in a project is shown its project's other sessions and the fence; a fixer on a PR in no project is not", async () => {
   const world: World = {
     backlog: { source: "backlog", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "namer", name: "Worker namer" }], tickets: [{ key: "THE-4932", project: "namer" }] } },
-    prs: [{ number: 1, author: ME, ci: "failing", branch: "brian/the-4932-namer" }, { number: 2, author: ME, ci: "failing", branch: "brian/tidy-docs" }],
+    prs: [{ number: 1, author: ME, ci: "failing", branch: "brian/the-4932-namer", remembered: { selfReviewedAtHead: true } }, { number: 2, author: ME, ci: "failing", branch: "brian/tidy-docs", remembered: { selfReviewedAtHead: true } }],
   }
   const tend = await tendOf(world)
   await tend.tick()

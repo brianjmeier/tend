@@ -107,6 +107,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-06 — Pantry copies email templates readable, so Kong serves them](upkeep/issues/06-pantry-copies-email-templates-readable.md) | bug | done |
 | [UPK-07 — Workers in a workflow stage find next/leave, get the database actions their stage needs, and can delegate](upkeep/issues/07-workflow-stage-workers-find-next-leave-and-delegate.md) | bug | done |
 | [UPK-08 — A delegate that falls back from a spent program says so, in its answer and in the child's first message](upkeep/issues/08-fallback-delegate-says-where-it-runs.md) | bug | done |
+| [UPK-09 — A Fix press answers only once a fixer can run, and "Pushing" never outlives its fixer](upkeep/issues/09-fix-press-answers-only-when-a-fixer-can-run.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

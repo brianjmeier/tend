@@ -235,7 +235,7 @@ const landedHeadline = (state: string, pr: PullRequest) => {
   return [state, ...verdictHeadlineOf(landing.verdict), landing.why].join(" · ")
 }
 const isFixHeld: Holds = (pr, me) => isAuthor(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
-const isFixReleased: Holds = (pr, me) => isAuthor(pr, me) && isReleasedAt(pr.memory, pr.gh.head, "fix")
+const isFixReleased: Holds = (pr, me) => isAuthor(pr, me) && pr.memory.sessions.fix !== undefined && isReleasedAt(pr.memory, pr.gh.head, "fix")
 const isReviewRedone: Holds = (pr, me) => isDraftReleased(pr, me) && routeOf(pr, me).isPublic
 const hasFixLanded: Holds = (pr, me) => isAuthor(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isAuthor(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")

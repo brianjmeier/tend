@@ -20,6 +20,7 @@ export class UncertainEffect extends Error {
 }
 export class SettlementNotApplied extends Error {}
 export class CannotRetry extends Error {}
+export type Pressed = { status: "pending" | "relayed" | "started" } | { status: "waiting"; why: string }
 export class NotOwed extends Error {
   constructor(label: string, lane: string) {
     super(`${label} needs no ${lane} now: nothing is owed`)
@@ -1098,10 +1099,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     return lane
   }
 
-  const press = (key: K, laneName: L, said: Said | null = null, how: { undoes?: boolean; asks?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } } = {}): Promise<void> => exclusive(key, async () => {
+  const press = (key: K, laneName: L, said: Said | null = null, how: { undoes?: boolean; asks?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } } = {}): Promise<Pressed> => exclusive(key, async () => {
     requireRead()
     const lane = laneNamed(laneName)
-    const result = await commit<{ kind: "relay"; session: Session } | { kind: "startedWithWords"; previous: Memory<D, L, C>; subject: S; session: Session; isOwn: boolean; assignment: Assignment; said: Said } | { kind: "reopenedRelay"; session: Session; assignment: Assignment; said: Said } | { kind: "ignored" } | { kind: "pressed"; previous: Memory<D, L, C>; admitted: boolean }>((current) => {
+    const result = await commit<{ kind: "relay"; session: Session } | { kind: "startedWithWords"; previous: Memory<D, L, C>; subject: S; session: Session; isOwn: boolean; assignment: Assignment; said: Said } | { kind: "reopenedRelay"; session: Session; assignment: Assignment; said: Said } | { kind: "pressed"; previous: Memory<D, L, C>; admitted: true } | { kind: "waiting"; why: string }>((current) => {
       const memory = memoryIn(current, key)
       const uncertain = unresolvedEffect(memory)
       if (uncertain !== null) throw new UncertainEffect(key, laneName, uncertain)
@@ -1153,20 +1154,28 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         const nextMemory = touched({ ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null }, toWake.id)
         return { next: withSubjectMemory(current, key, nextMemory), result: { kind: "relay" as const, session: toWake } }
       }
-      if ((isBusy(memory) && !isStopping(memory)) || memory.pending) return { next: current, result: { kind: "ignored" as const } }
+      if (isBusy(memory) && !isStopping(memory)) throw new Error(`${source.label(key)} already has a worker running.`)
+      if (memory.pending) throw new Error(`A ${memory.pending} press is already pending on ${source.label(key)}.`)
       const nextMemory = pressOf(memory, said)
       if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
       const reasons = stops(lane.rules, withMemory(subject, nextMemory), io.settings.me)
       if (reasons.length && said === null) throw new Error(`Cannot ${lane.name} ${source.label(key)}: ${reasonsOf(reasons)}. Refresh and try again.`)
-      const admitted = reasons.length === 0
-      if (admitted && how.reopen !== undefined) {
-        const reopened = beginReopened(nextMemory, null)
-        return { next: reopened.next, result: { kind: "pressed" as const, previous: memory, admitted: true } }
+      if (reasons.length) {
+        const why = reasonsOf(reasons)
+        const waiting = { ...nextMemory, actionError: `Could not start ${lane.name} for ${source.label(key)} yet: ${why}. The words wait for it.` }
+        return { next: withSubjectMemory(current, key, waiting), result: { kind: "waiting" as const, why } }
       }
-      const saved = admitted ? { ...nextMemory, pending: lane.name, actionError: null, refusal: null } : nextMemory
-      return { next: withSubjectMemory(current, key, saved), result: { kind: "pressed" as const, previous: memory, admitted } }
+      if (how.reopen !== undefined) {
+        const reopened = beginReopened(nextMemory, null)
+        return { next: reopened.next, result: { kind: "pressed" as const, previous: memory, admitted: true as const } }
+      }
+      const saved = { ...nextMemory, pending: lane.name, actionError: null, refusal: null }
+      return { next: withSubjectMemory(current, key, saved), result: { kind: "pressed" as const, previous: memory, admitted: true as const } }
     })
-    if (result.kind === "relay") return io.workers.relay(result.session, said!)
+    if (result.kind === "relay") {
+      await io.workers.relay(result.session, said!)
+      return { status: "relayed" }
+    }
     if (result.kind === "startedWithWords") {
       beforePress.set(key, result.previous)
       const stamp = source.stampOf(result.subject)
@@ -1192,16 +1201,17 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const relayed = rebrief === null ? result.said : persons
       if (relayed !== null) await io.workers.relay(started.session, relayed)
       await update(key, (memory) => heardBy(memory, started.session.id, persons))
-      return
+      return { status: "started" }
     }
     if (result.kind === "reopenedRelay") {
       if (how.reopen === undefined) throw new Error("Reopened work needs its relay")
-      return how.reopen.relay(result.session, result.said, result.assignment, io)
+      await how.reopen.relay(result.session, result.said, result.assignment, io)
+      return { status: "relayed" }
     }
-    if (result.kind === "pressed") {
-      if (result.admitted) beforePress.set(key, result.previous)
-      quicken()
-    }
+    if (result.kind === "waiting") return { status: "waiting", why: result.why }
+    beforePress.set(key, result.previous)
+    quicken()
+    return { status: "pending" }
   })
 
   const say = (key: K, laneName: L, said: Said): Promise<void> => exclusive(key, async () => {

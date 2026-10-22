@@ -284,12 +284,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		actions: titled(PRS_TITLES, PRS_EFFECTS, lead.policed({
 			...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation, { now, pause: sleep }),
 			fix: {
-				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",
+				description: "Fix this pull request of mine. Answers `pending` when a fixer starts on the next tick, `relayed` when the words reached the worker already on it, `started` when a worker woke for them, or `waiting` with `why` when nothing can start yet and the words wait. Refused while a worker runs or a press is pending.",
 				input: wordsInput, access: "all",
 				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand, speaker) => standing.actions.fix(input.pr, wordsOf(hand, input.instruction), speaker, hand.kind)),
 			},
 			review: {
-				description: "Review this pull request: a reviewer starts on the next tick, or the words reach the reviewer already on it.",
+				description: "Review this pull request. Answers `pending` when a reviewer starts on the next tick, `relayed` when the words reached the reviewer already on it, `started` when a reviewer woke for them, or `waiting` with `why` when nothing can start yet and the words wait. Refused while a worker runs or a press is pending.",
 				input: wordsInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand, speaker) => standing.actions.review(input.pr, wordsOf(hand, input.instruction), speaker)),
 			},

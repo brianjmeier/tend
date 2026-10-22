@@ -9,7 +9,7 @@ import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRe
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
-import { CannotRetry, makeLaneStore, NotOwed, Resting, SEEDED_WORD, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
+import { CannotRetry, makeLaneStore, NotOwed, Resting, SEEDED_WORD, type Acting, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, manualEffectKey, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
@@ -230,7 +230,7 @@ const leaving = (memory: Memory): Memory => {
 }
 const moved = (memory: Memory): Memory => {
   const { sessions: { fix: _, ...others }, ...rest } = leaving(memory)
-  return { ...rest, sessions: others }
+  return { ...rest, sessions: others, released: rest.released?.by === "fix" ? null : rest.released }
 }
 const TO_WORKERS = "prs.to-workers"
 type HandoffPayload = { pr: number; session: string; head: string }
@@ -1163,6 +1163,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await tellFixer(n, squashed.head, `@${io.settings.me} squashed #${n} to one commit on ${pr.gh.baseRef}, now head ${short(squashed.head)}. ${moveOnto(pr)}`)
   }
 
+  const pressAnswer = async (n: number, pressed: Promise<Pressed>) => ({ pr: n, ...(await pressed) })
+
   const actions = {
     choose,
     fix:       (n: number, words: string | null, speaker: Speaker, authority: CallerKind) => {
@@ -1175,14 +1177,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       const asks = authority === "user" && words !== null
       const said = saidOf(words, speaker)
       if (pr !== undefined && !owesFixOnPress(pr, asks && said !== null ? presses.ask(pr.memory, "fix", said, null) : presses.press(pr.memory, "fix", said))) throw new Error(`Cannot fix #${n}: nothing owed.`)
-      return core.actions.press(n, "fix", said, { asks })
+      return pressAnswer(n, core.actions.press(n, "fix", said, { asks }))
     },
     verdict:   (n: number) => core.actions.press(n, "verdict"),
     followups: (n: number) => core.actions.press(n, "followups"),
     refile,
     review:    (n: number, words: string | null, speaker: Speaker) => {
       const pr = core.subjectOf(n)
-      return core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, speaker))
+      return pressAnswer(n, core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, speaker)))
     },
     send:      (n: number, words: string, speaker: Speaker) => {
       const pr = core.subjectOf(n)
