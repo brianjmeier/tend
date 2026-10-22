@@ -2,7 +2,7 @@ import { join } from "node:path"
 import type { LogGroup, Report, ReportCall, ReportFiling, StationChange, StationChangeAuthor } from "tend"
 
 import { FIX_HOLD_MS, type Failure, type Fix } from "./fixes"
-import type { Case, GroupSeen, Spec } from "./memory"
+import type { Case, GroupSeen, Size, Spec } from "./memory"
 import type { Setup } from "./settings"
 
 const callLine = (call: ReportCall): string =>
@@ -51,7 +51,7 @@ export const keeperBrief = (setupStations: string): string => [
   "",
   "## Tend",
   "Tend is a UI for the workflows its user writes: stations hold the agent sessions they control, sessions move between them, and the work stays visible. One per-user TypeScript daemon (`apps/daemon/`) runs the station code; desktop and mobile apps render it; shared code lives in `packages/`.",
-  `Brian's stations (Workers, PRs, Pantry, Upkeep and the rest) are under \`examples/stations/brian/stations/\`, mirrored live into ${setupStations}/<station>/. A fix there lands on a reload; a fix anywhere else waits for Brian's install.`,
+  `Brian's stations (Workers, PRs, Pantry, Upkeep and the rest) are under \`examples/stations/brian/stations/\`, synced live into ${setupStations}/<station>/ by \`scripts/sync-setup.ts\` once it is on tend main. A fix there lands on a reload; a fix anywhere else waits for Brian's install.`,
   "Read `AGENTS.md`, `docs/architecture.md`, and `docs/agents/station-rules.md` before a spec that changes how a station decides. A spec keeps to their rules: agents see work, never routing; code decides what an if can decide.",
   "",
   "## Starting out",
@@ -73,7 +73,7 @@ export const keeperBrief = (setupStations: string): string => [
   "",
   "Work the oldest and the most-reported first, and merge every report that shares a cause before you spec it: one spec per cause. Never ask Brian what the code or the reporter can tell you.",
   "A spec fixes the cause, not the symptom, and does all of it: Brian does not want deep fixes deferred to later tickets. Name a report by what it asks, its id only in brackets.",
-  `Builders push to tend main and mirror station code into ${setupStations}/<station>/; you never build.`,
+  `Builders push to tend main and sync station code into ${setupStations}/<station>/ with \`scripts/sync-setup.ts\`; you never build.`,
   "Keep one board that maps the backlog — what needs Brian, what is asked, what is queued and building — and update it as things move.",
 ].join("\n")
 
@@ -130,11 +130,14 @@ const specBlock = (spec: Spec): string[] => [
   `Size: ${spec.size}`,
 ]
 
-const landingLines = (setupStations: string): string[] => [
+const INSTALL_LINE = "Station code reaches Brian's live setup before he installs. Any daemon procedure or kit field your station code newly calls is feature-detected (`typeof tend.<path> === \"function\"`, `field !== undefined`) and falls back to today's behaviour, with a test that runs the station against a tend lacking it."
+
+const landingLines = (setupStations: string, size: Size): string[] => [
   "",
-  "Test first in your clone, the gates green, then push to tend main.",
-  `When station code under examples/stations/brian/ changes, mirror it into ${setupStations}/<station>/ and push ai-sharing main.`,
-  "Commit the done ticket with the fix, then call `actions.upkeep.landed` with the commit and the size.",
+  "Test first in your clone, the gates green. Commit the done ticket with the fix, then push to tend main.",
+  `Never copy station code into the live setup while you build. After your fix is on tend main and its gates are green, run \`bun examples/stations/brian/scripts/sync-setup.ts ${setupStations}\` from your clone, then commit and push ai-sharing main. It refuses, naming the station, when the synced stations do not type-check against the daemon Brian has installed or their tests fail.`,
+  ...(size === "install" ? [INSTALL_LINE] : []),
+  "Then call `actions.upkeep.landed` with the commit and the size.",
   "When the spec is wrong, or the build meets a question only Brian or the reporter can answer, call `actions.upkeep.hold` with the reason and stop: the keeper settles it and you hear back.",
 ]
 
@@ -144,7 +147,7 @@ export const buildBrief = (held: Case, spec: Spec, report: Report | null, setupS
   ...BUILD,
   "",
   ...specBlock(spec),
-  ...landingLines(setupStations),
+  ...landingLines(setupStations, spec.size),
   ...(report === null ? [] : ["", ...reportBlock(report)]),
 ].join("\n")
 
@@ -152,7 +155,7 @@ export const rebuildWords = (held: Case, spec: Spec, setupStations: string): str
   `${held.id}: the keeper settled what you held on. Build the spec as it stands now.`,
   "",
   ...specBlock(spec),
-  ...landingLines(setupStations),
+  ...landingLines(setupStations, spec.size),
 ].join("\n")
 
 export const dismissedWords = (held: Case, reason: string): string =>

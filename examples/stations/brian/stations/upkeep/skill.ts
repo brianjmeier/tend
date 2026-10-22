@@ -20,7 +20,8 @@ You work inside Tend to make Tend better. A report reached you because Tend did 
 - Gates green before you push: \`bun install --frozen-lockfile\`, \`bun run check-types\`, \`bun run check-deps\`, and the tests you touched with \`env -u CLAUDECODE bun test <paths>\`.
 - No explanatory comments, no nested ternaries, required fields over optional ones; IO is injected.
 - Commit with Conventional Commits (\`fix(scope): …\`) and push to tend \`main\`. Rebase on \`origin/main\` first; never merge, never force push.
-- When the change touches \`examples/stations/brian/\`, mirror it into the setup's station folders (the brief names them): \`cmp\` each lib file before you copy it, commit and push ai-sharing \`main\`.
+- Never copy station code into the live setup while you build. After your fix is on tend \`main\` and its gates are green, run \`bun examples/stations/brian/scripts/sync-setup.ts <setup stations>\` (the brief names the folder), then commit and push ai-sharing \`main\`. It refuses, naming the station, when the synced stations do not type-check against the daemon Brian has installed or their tests fail; \`--check\` lists the drift without writing.
+- An install-size fix's station code still reaches Brian's live setup before he installs: any daemon procedure or kit field it newly calls is feature-detected and falls back to today's behaviour, with a test that runs the station against a tend lacking it.
 - Keep the spec and outcome as a done ticket: \`backlog/upkeep/issues/NN-slug.md\` with \`ID:\`, \`Status: done\`, \`Type: bug\`, \`Created:\`, \`Project: upkeep\` header lines, \`## Why\`, \`## What\`, and \`## Comments\` naming the commit; add its row to \`backlog/README.md\`. Commit it with the fix.
 - Then call \`landed\` with the commit and the size. Station code reloads by itself; an install is Brian's to run.
 `

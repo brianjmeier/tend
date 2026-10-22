@@ -237,7 +237,7 @@ test("only the keeper works the backlog; a written spec starts a builder at once
   const brief = f.wordsTo(builder.id)
   expect(brief).toContain("No one presses Go ahead")
   expect(brief).toContain("Cause: c")
-  expect(brief).toContain("/setup/brian-setup/tend/contexts/<station>/")
+  expect(brief).toContain("scripts/sync-setup.ts /setup/brian-setup/tend/contexts`")
   expect(f.tierOf("R-1")).toBe("Building")
   expect(f.lastDraw().needs).toBe(0)
 })
