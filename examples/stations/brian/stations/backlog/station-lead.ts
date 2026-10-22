@@ -1,13 +1,12 @@
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead"
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance"
-import { LEAD_NAME, LEAD_REF, STATION_TROUBLE_TAG } from "./lead-ref"
+import { LEAD_NAME, LEAD_REF } from "./lead-ref"
+import { STATION_TROUBLE_TAG } from "./lib/lead-ref"
 import type { RowState } from "./view"
 
-export { LEAD_NAME, LEAD_REF } from "./lead-ref"
+const LEAD_ACTIONS = ["read", "explain", "search", "inspectTicket"] as const
 
-export const LEAD_ACTIONS = ["read", "explain", "search", "inspectTicket"] as const
-
-export const leadSkill = (station: string): LeadSkill => ({
+const leadSkill = (station: string): LeadSkill => ({
   who: "his backlog: every ticket on the page, the spec writers and spec reviewers Backlog runs on them, and the builders it starts. You diagnose what the station could not move by itself; you do not do the workers' work, and you never press for him",
   reads: [
     `\`actions.${station}.read\` with \`{id}\`: one ticket as the source holds it, and what Backlog remembers of it — specced, a waiting proposal, the last word on landing, the sessions on it.`,

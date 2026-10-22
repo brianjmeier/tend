@@ -2,7 +2,8 @@
 import { PR_REF_KIND, type Project } from "./lib/projects"
 import { lanes } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
-import { isStuck, isWaitingForMemory, type Trouble } from "./lib/lanes/memory"
+import { isWaitingForMemory } from "./lib/lanes/memory"
+import { stationTroubleHeadline, stationTroubleOf } from "./lib/lanes/station-trouble"
 import { LEAD_NAME } from "./lead-ref"
 import { pick } from "./lib/rules-engine/rules"
 import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Facts, type Landed, type LaneName, type Memory, type Proposal, proposalOf, type Session, type Subject, type WornRef } from "./memory"
@@ -108,11 +109,10 @@ const waitsForMemory: Holds = (s) => isWaitingForMemory(s.memory)
 
 const cannotLeave = (f: Facts) => f.unarchived !== undefined
 
-const stationTroubleOf = (s: Subject): Trouble<LaneName> | undefined => s.memory.troubles.find((trouble) => trouble.kind !== "worker" && isStuck(trouble))
-const hasStationTrouble = (s: Subject): boolean => stationTroubleOf(s) !== undefined
+const hasStationTrouble = (s: Subject): boolean => stationTroubleOf(s.memory) !== undefined
 const troubleHeadline = (s: Subject): string => {
-  const trouble = stationTroubleOf(s)
-  return `station trouble · ${trouble?.why ?? ""} · ${trouble?.routed === true ? "with" : "telling"} the ${LEAD_NAME}`
+  const trouble = stationTroubleOf(s.memory)
+  return trouble === undefined ? "" : stationTroubleHeadline(trouble.why, trouble.routed, LEAD_NAME)
 }
 
 export const SITUATIONS: Situation[] = [

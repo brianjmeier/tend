@@ -2,6 +2,7 @@
 import { startWorker, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import type { Execution } from "./lib/lanes/bridge"
 import type { Filed } from "./lib/lanes/store"
+import { stationFailed } from "./lib/lanes/station-trouble"
 import { quietly } from "./lib/errors"
 import type { SessionAsks } from "./asks"
 import type { Ask } from "./lib/asks"
@@ -148,8 +149,6 @@ const filedForReview = (subject: Subject, spec: Spec, session: Session, stamp: s
   const kept: SpecReview = { kind: "spec-review", spec: { kind: "spec", body: spec.body, land: spec.land, why: spec.why }, round: nextRoundOf(subject), verdict: "pending", findings }
   return { kind: "handled", session, stamp, by: "spec-review", kept }
 }
-
-const stationFailed = (session: Session, stamp: string, why: string): Outcome => ({ kind: "failed", session: { ...session, running: false }, stamp, why, error: { category: "station", message: why, retryable: false } })
 
 const reviewed = async (subject: Subject, report: Extract<Report, { kind: "reviewed" }>, session: Session, stamp: string, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
   const review = reviewOf(subject.memory)

@@ -3,8 +3,8 @@ import { withAsks } from "./asks"
 import { withConversations } from "./conversation"
 import { lanes, settle, type Io } from "./lanes"
 import { asSeenBy, doesOwnSessions, fresh, pressed, type Said } from "./lib/lanes/lane"
-import { isUnresolvedEffect, manualEffectId, sessionsOf, type Trouble, type TroubleKind } from "./lib/lanes/memory"
-import { STATION_TROUBLE_TAG } from "./lead-ref"
+import { isUnresolvedEffect, manualEffectId, sessionsOf } from "./lib/lanes/memory"
+import { stuckToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
 import { makeLaneStore, UNCERTAIN_WORD, type Acting, type Effect, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, NO_URL, presses, proposalOf, STATE, SWITCHES, type Kept, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
@@ -76,37 +76,12 @@ const startStatus = (id: string, reopenRoute: string | null) => onTicket<void>(i
   credit: "confirm",
 })
 
-const TROUBLE_WORDS: Readonly<Record<TroubleKind, string>> = {
-  start: "its worker would not start",
-  settle: "the station could not settle its worker's report",
-  ack: "the station settled its worker's report but could not mark it read",
-  halt: "the station could not stop its stalled worker",
-  stop: "the station could not stop its worker when asked to",
-  effect: "the station cannot tell whether what it wrote reached the ticket",
-  ledger: "the station could not record what landed",
-  worker: "its worker gave up",
-  report: "the station could not take its worker's report",
-  station: "a step the station runs itself kept failing",
-  pass: "a pass of the station hung",
-}
+const STATION: StationOfTrouble = { name: "Backlog", wrote: "the ticket" }
 
-export const hungPassMailOf = (trouble: Trouble<LaneName>): string => [
-  `Station trouble on the Backlog station: ${TROUBLE_WORDS[trouble.kind]}.`,
-  `What failed: ${trouble.why}.`,
-  `The hung pass began at ${new Date(trouble.since).toISOString()}; the station's log says which step it waited on.`,
-].join("\n")
-
-export const stuckMailOf = (subject: Subject, trouble: Trouble<LaneName>): string => {
-  const lane = trouble.lane === null ? "" : `, ${trouble.lane} lane`
-  const session = trouble.lane === null ? undefined : subject.memory.sessions[trouble.lane]?.id
-  const inspect = trouble.lane === null ? `inspectTicket {id: "${subject.ticket.id}"}` : `inspectTicket {id: "${subject.ticket.id}", lane: "${trouble.lane}"}`
-  return [
-    `Station trouble on ${subject.ticket.id} (${subject.ticket.title}${lane}): ${TROUBLE_WORDS[trouble.kind]}.`,
-    `What failed: ${trouble.why}`,
-    trouble.retryable ? `It failed ${trouble.attempts} times since ${new Date(trouble.since).toISOString()}; the station keeps trying.` : "Retrying cannot fix it; the station stopped trying on this ticket as it stands.",
-    `Its transcript: ${inspect}${session === undefined ? "" : ` (session ${session})`}.`,
-  ].join("\n")
-}
+const stuckTicket = (subject: Subject): StuckSubject => ({
+  key: subject.ticket.id, whole: "ticket", label: subject.ticket.id, title: subject.ticket.title,
+  inspect: { verb: "inspectTicket", input: `id: "${subject.ticket.id}"` }, stopped: "on this ticket as it stands", extra: [],
+})
 
 export const makeStore = (outer: Io) => {
   let unarchived: ReadonlyMap<string, string> = new Map()
@@ -172,10 +147,7 @@ export const makeStore = (outer: Io) => {
         return { kind: "none" }
       },
     },
-    onStuck: async (subject, trouble, io) => {
-      if (subject === null) await io.lead.mail(hungPassMailOf(trouble), `${STATION_TROUBLE_TAG}-pass-${trouble.since}`)
-      else await io.lead.mail(stuckMailOf(subject, trouble), `${STATION_TROUBLE_TAG}-${subject.ticket.id}-${trouble.kind}-${trouble.lane ?? "ticket"}-${trouble.since}`)
-    },
+    onStuck: stuckToLead(STATION, stuckTicket),
   })
   const io = core.io
 

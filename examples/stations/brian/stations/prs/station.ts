@@ -29,7 +29,6 @@ import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { currentSession, type Mode, type Report } from "./memory";
 import { overviewOf, PR_FACTS, prFactsOf, prsLead, prSubject, UNLISTED_PR } from "./lead";
-import { STATION_TROUBLE_TAG } from "./lead-ref";
 import { hasGivenUp } from "./rules";
 import { pageInput, readSession, speakable, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
@@ -195,8 +194,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	};
 	const leadClone = (tend: PrsTend) => () => stationClone(tend, "lead");
 	const leadMail = async ({ tend, ctx }: Activation, body: string, requestId: string): Promise<void> => {
-		const { sessionId } = await lead.open(tend, ctx.sessions, leadClone(tend));
-		await tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", requestId, tags: [STATION_TROUBLE_TAG] });
+		await lead.mailTrouble(tend, ctx.sessions, leadClone(tend), body, requestId);
 	};
 
 	const activationOf = (tend: Tend<PrsDraw, WorkerCard>, ctx: Activation["ctx"]): Activation => ({ tend: tend as PrsTend, ctx });

@@ -193,8 +193,14 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   it. Trouble is stuck when retrying cannot fix it or the ladder ran out
   (`isStuck`). At the end of each pass, the store hands every stuck, unrouted
   trouble to the station's `onStuck(subject, trouble, io)` once and marks it
-  `routed` (Pull requests and Backlog each mail it to their station's lead,
-  tagged `station-trouble`). A hand-off that throws is warned about and tried again next pass.
+  `routed`. **station-trouble.ts** owns what both stations hand on:
+  `stuckToLead(station, stuckOf)` is their `onStuck` — one mail per trouble in
+  the same words, under a request id built from the subject's key, the
+  trouble's kind, lane and start, so a retried hand-off mails once — and
+  `stationFailed`, `stationTroubleOf` and `stationTroubleHeadline` are the
+  outcome, the find and the row's words. A station gives only its name, what
+  it writes to, and how its subject is named and inspected; the lead's
+  `mailTrouble` (lib/lead.ts) delivers it queued, tagged `station-trouble`. A hand-off that throws is warned about and tried again next pass.
   The ladder keeps retrying a routed step at its widest wait, so a cause
   that goes away still clears it. A tick that has hung for more than
   `HUNG_PASS_MS` (10 minutes, the loop host's pass deadline) is let go: the

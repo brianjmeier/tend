@@ -2,7 +2,7 @@ import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRo
 
 import { findOrCreateSession } from "./find-or-create-session";
 import { amongLeads } from "./among-leads";
-import { isAmongLeads, LEADS_KIND, leadRefOf } from "./lead-ref";
+import { isAmongLeads, LEADS_KIND, leadRefOf, STATION_TROUBLE_TAG } from "./lead-ref";
 import { createLeadTalkBack } from "./lead-talk-back";
 import { createLeadWatches, factLinesOf, WATCH_ACTIONS, type LeadWatchConfig } from "./lead-watch";
 import { renameSession } from "./session-identity";
@@ -132,6 +132,12 @@ export const createLead = (spec: LeadConfig) => {
 		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
 	const talkBack = createLeadTalkBack({ root: spec.watch.root, name: "lead-talk-back.json" });
 	const watches = createLeadWatches({ ...spec.watch, leadOf });
+	const open = async (tend: LeadTend, onBoard: readonly Worn[], cloneOf: () => Promise<string>): Promise<{ sessionId: string }> => {
+		const standing = onBoard.find(isLead);
+		const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, () => spawn(tend, cloneOf));
+		await authorize(tend, provided.id);
+		return { sessionId: provided.id };
+	};
 	return {
 		spec,
 		skill,
@@ -181,11 +187,10 @@ export const createLead = (spec: LeadConfig) => {
 				if (!isAmongLeads(session.refs ?? [])) await renameSession(tend.sessions, session.id, amongLeads);
 			}
 		},
-		open: async (tend: LeadTend, onBoard: readonly Worn[], cloneOf: () => Promise<string>): Promise<{ sessionId: string }> => {
-			const standing = onBoard.find(isLead);
-			const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, () => spawn(tend, cloneOf));
-			await authorize(tend, provided.id);
-			return { sessionId: provided.id };
+		open,
+		mailTrouble: async (tend: LeadTend, onBoard: readonly Worn[], cloneOf: () => Promise<string>, body: string, requestId: string): Promise<void> => {
+			const { sessionId } = await open(tend, onBoard, cloneOf);
+			await tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", requestId, tags: [STATION_TROUBLE_TAG] });
 		},
 		reset: async (tend: LeadTend, onBoard: readonly Worn[], cloneOf: () => Promise<string>): Promise<{ sessionId: string }> => {
 			const standing = onBoard.find(isLead);

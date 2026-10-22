@@ -12,7 +12,8 @@ import { listOf } from "./lib/text"
 import type { SessionPeerRef } from "tend"
 import { NO_PROJECTS, projectFiled, type Project, type ProjectIndex, type TicketKey } from "./lib/projects"
 import { pick, pickAll } from "./lib/rules-engine/rules"
-import { isStuck, isWaitingForMemory, troubleOf, type Failure, type Trouble } from "./lib/lanes/memory"
+import { isWaitingForMemory, troubleOf, type Failure, type Trouble } from "./lib/lanes/memory"
+import { stationTroubleHeadline, stationTroubleOf } from "./lib/lanes/station-trouble"
 import { LEAD_NAME } from "./lead-ref"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
@@ -177,12 +178,12 @@ const waitsForMemory: Holds = (pr) => isWaitingForMemory(pr.memory)
 const isMutedByMe: Holds    = (pr, me) => isAuthor(pr, me) && isMuted(pr)
 const isMutedForMe: Holds   = (pr, me) => !isAuthor(pr, me) && isMuted(pr)
 const isMyDraft: Holds      = (pr, me) => isAuthor(pr, me) && pr.gh.isDraft
-const stationTroubleOf = (pr: PullRequest): Trouble<LaneName> | undefined => pr.memory.troubles.find((trouble) => trouble.kind !== "worker" && isStuck(trouble))
 const workerTroubleOf = (isReading: boolean) => (pr: PullRequest): Trouble<LaneName> | undefined => troubleOf(pr.memory, "worker", givenUpLaneOf(pr, isReading))
-const hasStationTrouble: Holds = (pr) => stationTroubleOf(pr) !== undefined
+const hasStationTrouble: Holds = (pr) => stationTroubleOf(pr.memory) !== undefined
 const stuckHeadline = (reason: (pr: PullRequest, me: string) => string, stuck: (pr: PullRequest) => Trouble<LaneName> | undefined) => (pr: PullRequest, me: string): string =>
-  `station trouble · ${reason(pr, me)} · ${stuck(pr)?.routed === true ? "with" : "telling"} the ${LEAD_NAME}`
-const troubleHeadline = stuckHeadline((pr) => stationTroubleOf(pr)?.why ?? "", stationTroubleOf)
+  stationTroubleHeadline(reason(pr, me), stuck(pr)?.routed === true, LEAD_NAME)
+const stationTroubleOn = (pr: PullRequest): Trouble<LaneName> | undefined => stationTroubleOf(pr.memory)
+const troubleHeadline = stuckHeadline((pr) => stationTroubleOn(pr)?.why ?? "", stationTroubleOn)
 const gaveUpOnMine: Holds   = (pr, me) => isAuthor(pr, me) && hasGivenUp(pr)
 const gaveUpOnTheirs: Holds = (pr, me) => !isAuthor(pr, me) && hasGivenUp(pr)
 const gaveUpReadingMine: Holds = (pr, me) => isAuthor(pr, me) && hasGivenUpReading(pr)

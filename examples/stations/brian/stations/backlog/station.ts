@@ -56,7 +56,6 @@ import { noteHearingsFile } from "./note-hearings"
 import { createNoteTaker, forgetAnsweredNotes, normalTicketKey, noteIdOf, TICKET_NOTE, type Hearing, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
-import { STATION_TROUBLE_TAG } from "./lead-ref"
 import { readSession } from "./lib/lead"
 import { backlogLead, TICKET_FACTS, ticketFactsOf, UNLISTED_TICKET } from "./station-lead"
 
@@ -178,8 +177,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }))
   }
   const heldTickets = async (ids: readonly string[]) => {
-    const listed = new Set((await storeOf()).listed().map((subject) => subject.ticket.id))
-    return ids.filter((id) => listed.has(id))
+    const rows = new Set((await storeOf()).rows().map((row) => row.id))
+    return ids.filter((id) => rows.has(id))
   }
   const lead = backlogLead(stationId, { root: dirname(settings.statePath), facts: { subject: "ticket", facts: TICKET_FACTS, held: heldTickets, read: ticketFacts }, now: stamp, newId: profile.execution.newId })
   const leadClone = async (): Promise<string> => {
@@ -188,8 +187,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     return checkout
   }
   const leadMail = async ({ tend, ctx }: Activation, body: string, requestId: string): Promise<void> => {
-    const { sessionId } = await lead.open(tend, ctx.sessions, leadClone)
-    await tend.sessions.send({ id: sessionId, body, delivery: "queue", when: "now", requestId, tags: [STATION_TROUBLE_TAG] })
+    await lead.mailTrouble(tend, ctx.sessions, leadClone, body, requestId)
   }
 
   const store: Store = makeStore(backlogIo({ settings, newId: profile.execution.newId, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports, leadMail }))
