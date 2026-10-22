@@ -44,7 +44,6 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 	},
 	upkeep: {
 		dismiss: "Not a Tend problem is Brian's word on a report; the keeper closes one through notTend (ruling 2026-10-21)",
-		installed: "Installed says Brian ran the install the fix waits on; only he does that",
 		fix: "A fixer starts only when Brian presses Fix in Upkeep, never on its own (ruling 2026-10-15)",
 	},
 }
