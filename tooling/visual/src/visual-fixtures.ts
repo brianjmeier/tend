@@ -41,6 +41,7 @@ import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/
 import { decisionOf, type Checks as PrChecks, type PrReading, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
 import { placed } from "../../../examples/stations/brian/stations/prs/view-presentation"
 import { HELD_SECTION, PR_BOARD } from "../../../examples/stations/brian/stations/prs/memory"
+import { drawOf } from "../../../examples/stations/brian/stations/prs/testing/board"
 import type { StationRender } from "../../../packages/kit/src/station-view"
 
 const S2_DRAWS_AT = Date.parse("2026-09-03T12:00:00Z")
@@ -112,6 +113,24 @@ const mineRow = <Row extends { readonly pr: number; readonly glance: { readonly 
     ctas: (row.ctas ?? []).map((cta) => (cta.kind === "fix" ? { ...cta, label: mine.plate === "needsYou" ? "Fix" : "Watch" } : cta.kind === "merge" ? { ...cta, label: "Auto merge" } : cta)),
   }
 }
+const s2PrsDraw = drawOf({
+  now: new Date().toISOString(),
+  me: "brianjmeier",
+  repository: "example-org/monorepo",
+  switches: { fixing: "on", reviewing: "off" },
+  prs: [
+    { number: 3268, title: "fix(dashboard): select deep-linked comment card", author: "brianjmeier", ci: "failing", hasConflicts: true, waitingHours: 6, remembered: { fix: { state: "running", sessionId: "lane-3268" } } },
+    { number: 3119, title: "docs(arch): ADR-053 — notification system", author: "brianjmeier", isAdr: true, ci: "failing", failingChecks: ["ADR Approval Gate"], isAutoMergeOn: true, waitingHours: 30 },
+    { number: 3075, title: "feat(db): establish workspace document registry foundation", author: "brianjmeier", branch: "brianjmeier/registry", ci: "failing", failingChecks: ["ADR Approval Gate"], changesRequestedBy: ["alanpog"], hasConflicts: true, waitingHours: 72 },
+    { number: 3131, title: "feat(db): registry migrations + RLS on top of #3075", author: "brianjmeier", base: "brianjmeier/registry", isApproved: true, waitingHours: 48 },
+    { number: 3080, title: "ci: canary OpenCode on sandbox Vertex identity", author: "brianjmeier", isApproved: true, waitingHours: 20 },
+    { number: 3307, title: "fix(dashboard): harden mention composer selection", author: "brianjmeier", isApproved: true, waitingHours: 4 },
+    { number: 3220, title: "feat(auth): add reset-email deliverability diagnostics", author: "alanpog", requestedReviewers: ["brianjmeier"], waitingHours: 47 },
+    { number: 3303, title: "feat(devservers): least-privilege sandbox-secret access", author: "tiago", needsVolunteer: true, waitingHours: 21 },
+    { number: 3312, title: "spike: live tiles", author: "alanpog", isDraft: true, waitingHours: 10 },
+    { number: 3311, title: "wip: phone drawer", author: "brianjmeier", isDraft: true, waitingHours: 12 },
+  ],
+})
 const S2_FIX_HAND = { step: "rebase", line: "rebasing onto main, one conflict left in registry.sql" }
 const s2PrsBoard = {
   ...s2Draws.prs,
@@ -1249,7 +1268,7 @@ const s2Stations: readonly TendBoardStation[] = [
   {
     ...station("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running", since(22))]),
     ...fixtureView("prs"),
-    draw: s2PrsBoard,
+    draw: s2PrsDraw,
   },
   { ...station("planner", "Planner", []), ...fixtureView("planner") },
   { ...station("shells", "Shells", []), ...fixtureView("shells") },

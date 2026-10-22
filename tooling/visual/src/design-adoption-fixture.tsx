@@ -7,10 +7,12 @@ import {drawOf} from '../../../examples/stations/brian/stations/prs/testing/boar
 import Prs from '../../../examples/stations/brian/stations/prs/tend.view';
 import Shells from '../../../examples/stations/brian/stations/shells/tend.view';
 import Tunnels from '../../../examples/stations/brian/stations/tunnels/tend.view';
+import {callsignOf} from '../../../apps/daemon/src/state/callsign';
+import type {TendBoardStation} from '../../../packages/protocol/src/client';
 const now=Date.UTC(2026,8,13,20,0);
 const no=()=>{};const dispatch=async()=>{throw new Error('Reference fixture: actions are not connected');};
 const stage={key:null,open:no,close:no,openSession:no};
-const session=(id:string,name:string,status='idle',alive=true)=>({id,displayName:name,alive,machine:'local',terminal:'zellij',mail:{revision:0,count:0},card:{station:null,agent:null},conversation:{program:'pi',status,revision:1,epoch:1,pendingRequests:0},createdAt:new Date(now-14*60000).toISOString()});
+const session=(id:string,name:string,status:'idle'|'running'='idle',alive=true):TendBoardStation['sessions'][number]=>({id,displayName:name,callsign:callsignOf(id,new Set()),identityRevision:0,alive,machine:'local',terminal:'zellij',mail:{revision:0,count:0},card:{station:null,agent:null},conversation:{program:'pi',status,revision:1,epoch:1,pendingRequests:0,asks:{waiting:0,open:0}},createdAt:new Date(now-14*60000).toISOString()});
 const workers=[session('example-w1','Review the navigation focus states','running'),session('example-w2','Document the authored view API','idle'),session('example-w3','Check the dark-theme text pairs','idle',false)].map(s=>({...s,machine:'example-devbox'}));
 const workerDraw={summary:{live:2,resting:1,returned:0,pending:0,failed:0,departed:0,archived:0,migratedConversations:0},groups:workers.map((s,i)=>({head:{kind:'frontline',sessionId:s.id,slot:'example-slot-'+i,goal:s.displayName},members:[{slot:'example-slot-'+i,sessionId:s.id,role:'frontline',depth:0,status:i===2?'resting':'running',goal:s.displayName}]})),workers:workers.map((s,i)=>({slot:'example-slot-'+i,workerId:'example-slot-'+i,sessionId:s.id,role:'frontline',origin:{kind:'user'},supervisor:null,root:'example-slot-'+i,depth:0,goal:s.displayName,state:i===2?'resting':'running',createdAt:s.createdAt,workspace:{mode:'isolated',cwd:'/example/tend',repository:'tend',branch:i===0?'example/focus':'example/docs'}})),ungrouped:[],cleanupFailures:[]};
 const props=(draw:any,sessions:any[]=[])=>({draw,sessions,frame:null,dispatch,stage});
