@@ -326,8 +326,10 @@ export const forwardTransportOver = (
   report: (generation) => {
     void recovery
       .invalidate(generation)
-      .catch((error: unknown) => report(
-        `[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error))
+      .catch((error: unknown) => {
+        if (isMachineUnavailable(error, connection.id)) return
+        report(`[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error)
+      })
   },
 })
 

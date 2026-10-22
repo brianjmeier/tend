@@ -7920,6 +7920,7 @@ test("a forward's liveness probe is one `true` over the same SSH master, and a f
       invalidate: async (generation) => {
         invalidated.push(generation)
         if (generation === 5) throw new Error("the master's exit could not be observed")
+        if (generation === 6) throw new MachineUnavailable({ machineId: "brian@dev.internal" })
       },
     },
     (message, detail) => { reports.push({ message, detail }) },
@@ -7934,8 +7935,9 @@ test("a forward's liveness probe is one `true` over the same SSH master, and a f
   expect(transport.snapshot()).toBe(4)
   transport.report(4)
   transport.report(5)
+  transport.report(6)
   await Bun.sleep(0)
-  expect(invalidated).toEqual([4, 5])
+  expect(invalidated).toEqual([4, 5, 6])
   expect(reports.map(({ message }) => message)).toEqual([
     '[tend] the transport of "brian@dev.internal" could not be invalidated after a failure:',
   ])
