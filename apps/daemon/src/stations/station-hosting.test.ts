@@ -5450,8 +5450,8 @@ export default defineStation({
             input: { sessionId: { type: "string" }, ask: { type: "string" } },
             access: "user",
             delegable: true,
-            grantResource: "sessionId",
             async run(tend, input, ctx) {
+              if (input.ask === "dialog") return { dialog: true }
               await tend.sessions.answerAsk(input.sessionId, { ask: input.ask, values: ["A"], by: { kind: "session", sessionId: ctx.caller.sessionId } })
               return {}
             },
@@ -5466,8 +5466,9 @@ export default defineStation({
     const tokenOf = (id: string) => stationsOf(writer)[0].sessions.find((session: SessionRecord) => session.id === id)!.token
     const raised = await sessions.agentVerbs(asker.id, tokenOf(asker.id)).ask({ context: "c", questions: [{ question: "Which?", options: [] }], waits: true })
     await expect(host.invokeAction("workers", "answer", { sessionId: asker.id, ask: raised.ask }, tokenOf(lead.id))).rejects.toThrow("no current grant")
-    await sessions.verbsFor("workers").mintGrant!({ sessionId: lead.id, for: "user", resources: [asker.id], operations: ["actions.workers.answer"], epoch: "lead-answers" })
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: lead.id, for: "user", resources: ["@action"], operations: ["actions.workers.answer"], epoch: "lead-answers" })
     await host.invokeAction("workers", "answer", { sessionId: asker.id, ask: raised.ask }, tokenOf(lead.id))
+    expect(await host.invokeAction("workers", "answer", { sessionId: asker.id, ask: "dialog" }, tokenOf(lead.id))).toEqual({ dialog: true })
     const answered = stationsOf(writer)[0].sessions.find((session: SessionRecord) => session.id === asker.id)!.asks[0]
     expect(answered.answer).toMatchObject({ by: { kind: "session", sessionId: lead.id, name: "Lead" }, values: ["A"] })
   })

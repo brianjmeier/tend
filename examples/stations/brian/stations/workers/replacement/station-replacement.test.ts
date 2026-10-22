@@ -181,7 +181,7 @@ test("an open replacement confirm in the old record moves to the Worker's board 
 	asks.open({ id: "ask:old", from: { kind: "session", id: "sess-1" }, about: { kind: "station", id: "workers" }, to: { kind: "you" }, question: "Replace station workers: Two?", kind: "confirm", options: [] });
 	await replacements.stage({ askId: "ask:old", sessionId: "sess-1", stationId: "workers", destinationName: "workers", directory, carried: null, expectedSourceDigest: "0".repeat(64), sourceDigest: draft.sourceDigest, manifest: draft.manifest, message: { subject: "Two" } });
 	const board = sessionBoard("workers");
-	const world = { record: asks, sessions: [heldSession("sess-1", [])], raise: board.raise, station: "workers", title: "Workers", requestFor: async (ask: { id: string }) => { const staged = await replacements.find(ask.id); return staged === null ? null : stagedConfirm(staged); } };
+	const world = { record: asks, sessions: [heldSession("sess-1", [])], raise: board.raise, station: "workers", title: "Workers", requestFor: async (ask: { id: string }) => { const staged = await replacements.find(ask.id); return staged === null ? null : stagedConfirm(staged, []); } };
 	expect(await moveOpenAsks({ ...world, sessions: [heldSession("sess-1", board.asks())] })).toEqual([{ from: "ask:old", to: "ask:core-1" }]);
 	expect(asks.openAsks()).toEqual([]);
 	expect(asks.find("ask:old")?.movedTo).toBe("ask:core-1");

@@ -2671,6 +2671,7 @@ const unstagedVerbs = {
   rename: refuseSpeakably,
   desk: () => Promise.resolve(),
   answerAsk: () => Promise.resolve(),
+  reveal: () => Promise.resolve(),
   askOpen: () => Promise.resolve({ url: "https://example.test/sign-in" }),
   files: fixtureSessionFiles,
   restore: refuseSpeakably,

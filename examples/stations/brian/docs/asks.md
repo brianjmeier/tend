@@ -155,9 +155,8 @@ ticket or a thread only. On Workers, `view-model-rows.ts` folds it in after
 the roster's own reading (`withRecordAsk`). A Worker with a question waiting on
 its board reads `needs you` from Tend's own count (`asks.waiting` on the
 session), through the same `sessionLife` the other stations use; its Answer
-press opens the session, where the board stands at the questions page (the
-kit's `openSession` takes no board target, but Tend reveals the questions
-page whenever a question is raised).
+press is `openSession` with `{atShape: "tend-asks"}`: the shell asks the daemon
+to reveal the board that holds the questions page, and the Desk lands on it.
 
 ⌘K's Needs you reads the row states (L1), so the amber row is what it lists
 until the ask is answered.

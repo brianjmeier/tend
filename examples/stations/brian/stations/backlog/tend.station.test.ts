@@ -568,12 +568,16 @@ test("an open question to Brian that an older build left in the record moves ont
   expect(lane.asks).toHaveLength(1)
 })
 
-test("a spec worker's open question on its board holds the ticket through the station: Start is refused and the question is among the reasons a new spec would be, until it is answered", async () => {
+test("a spec worker's open question on its board holds Start through the station: Start names the question and delegates nothing while it stands, and delegates once it is answered", async () => {
   const f = await fixture()
   await f.loop()
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket is one file" }, agentCaller(spec.id))
+  f.kit.rest(spec.id)
+  f.pass(2)
+  await f.loop()
   const lane = f.kit.get(spec.id)
   const asked: SessionAsk = {
     id: "ask:core-1", askedAt: "2026-10-21T14:02:00.000Z", raisedBy: { kind: "agent" }, context: "Speccing THE-1",
@@ -581,12 +585,16 @@ test("a spec worker's open question on its board holds the ticket through the st
   }
   lane.asks.push(asked)
   await f.invoke("refresh", {})
-  expect(f.lastDraw().rows[0]!.whyNot.spec.join(" ")).toContain("asks you")
-  await expect(f.invoke("start", { id: "THE-1" })).rejects.toThrow("Cannot start THE-1")
+  expect(f.lastDraw().rows[0]!.whyNot.start.join(" ")).toContain("asks you")
+  await expect(f.invoke("start", { id: "THE-1" })).rejects.toThrow(/Cannot start THE-1: .*asks you/)
+  await f.loop()
   expect(f.requests.props("backlog").asked).toEqual([])
   lane.asks.splice(0, 1, { ...asked, answer: { at: "2026-10-21T14:05:00.000Z", by: { kind: "person" }, values: ["Yes"], delivery: { kind: "delivered", at: "2026-10-21T14:05:01.000Z" } } })
   await f.invoke("refresh", {})
-  expect(f.lastDraw().rows[0]!.whyNot.spec.join(" ")).not.toContain("asks you")
+  expect(f.lastDraw().rows[0]!.whyNot.start.join(" ")).not.toContain("asks you")
+  await f.invoke("start", { id: "THE-1" })
+  await f.loop()
+  expect(f.requests.props("backlog").asked).toHaveLength(1)
 })
 
 test("the spec session Brian presses for is spawned wearing its ticket — THE-1, its page, this desk — so the sidebar nests it under the row and an ask of its own is about the ticket unasked", async () => {

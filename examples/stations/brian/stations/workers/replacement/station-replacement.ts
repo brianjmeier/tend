@@ -153,10 +153,10 @@ export const commitMessageOf = (message: StationChangeMessage): StationChangeMes
 	return body.length === 0 ? { subject } : { subject, body };
 };
 
-export const stagedConfirm = (staged: StagedReplacement): SessionAskRequest => {
+export const stagedConfirm = (staged: StagedReplacement, changed: readonly string[]): SessionAskRequest => {
 	const tree = { files: staged.manifest.files.length, from: staged.expectedSourceDigest, to: staged.sourceDigest };
 	if (staged.carried === null) return replacementConfirm(staged.stationId, staged.message, tree);
-	return carriedConfirm(staged.stationId, staged.message, { ...tree, carried: staged.carried, changed: [] });
+	return carriedConfirm(staged.stationId, staged.message, { ...tree, carried: staged.carried, changed });
 };
 
 export type ReplacementActionsOptions = {
@@ -289,5 +289,10 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			return receipt;
 		},
 	};
-	return { stationSource, replaceStation, landReplacement };
+	const confirmFor = async (staged: StagedReplacement): Promise<SessionAskRequest> => {
+		if (staged.carried === null) return stagedConfirm(staged, []);
+		const proposal = await proposalOf(staged.stationId, staged.carried).catch(() => null);
+		return stagedConfirm(staged, proposal === null ? [] : proposal.changed);
+	};
+	return { stationSource, replaceStation, landReplacement, confirmFor };
 };

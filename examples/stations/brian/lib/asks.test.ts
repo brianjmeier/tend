@@ -213,7 +213,7 @@ describe("the verbs", () => {
 
 	test("a granted session answers a Worker's board question for the person, as itself; the person answers it on the board, never here", async () => {
 		const w = world([], onBoard([boardAsk()]));
-		expect(w.actions.answer).toMatchObject({ access: "user", delegable: true, grantResource: "sessionId" });
+		expect(w.actions.answer).toMatchObject({ access: "user", delegable: true });
 		await w.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: "ask:core-1", answer: { kind: "choice", value: "SQLite" } });
 		expect(w.boardAnswers).toEqual([{ id: "sess-builder", input: { ask: "ask:core-1", values: ["SQLite"], by: { kind: "session", sessionId: "sess-spec" } } }]);
 		await w.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: "ask:core-1", answer: { kind: "text", text: "Take the narrow fix." } });

@@ -41,9 +41,10 @@ export type MovedAsk = { readonly from: string; readonly to: string };
 
 type Raise = (sessionId: string, request: SessionAskRequest) => Promise<SessionAsk>;
 
-const standingMove = (session: StationProps["sessions"][number], request: SessionAskRequest, station: string): SessionAsk | undefined =>
+const standingMove = (session: StationProps["sessions"][number], request: SessionAskRequest, station: string, askedAt: string): SessionAsk | undefined =>
 	session.asks.find((candidate) =>
 		candidate.raisedBy.kind === "station" && candidate.raisedBy.stationId === station &&
+		(candidate.answer === null || candidate.askedAt >= askedAt) &&
 		candidate.context === request.context && candidate.questions[0]?.question === request.questions[0]?.question);
 
 export const moveOpenAsks = async (world: {
@@ -59,7 +60,7 @@ export const moveOpenAsks = async (world: {
 		const session = world.sessions.find((candidate) => isFromSession(candidate.id)(ask));
 		if (session !== undefined) {
 			const request = (await world.requestFor(ask)) ?? coreAskOf(ask, world.title);
-			const core = standingMove(session, request, world.station) ?? await world.raise(session.id, request);
+			const core = standingMove(session, request, world.station, ask.askedAt) ?? await world.raise(session.id, request);
 			world.record.moved(ask.id, core.id);
 			moved.push({ from: ask.id, to: core.id });
 		}

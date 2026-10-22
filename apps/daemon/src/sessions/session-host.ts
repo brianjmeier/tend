@@ -906,7 +906,7 @@ export const createSessionHost = (options: {
     if (answererId === askingId) speakably("A session does not answer its own question for the person.")
     const operation = `actions.${stationId}.answer`
     const store = options.grantStore
-    const granted = store !== undefined && await store.authorize({ sessionId: answererId, issuer: answerer.stationId, for: "user", operation, resource: askingId })
+    const granted = store !== undefined && await store.authorize({ sessionId: answererId, issuer: answerer.stationId, for: "user", operation, resource: "@action" })
     if (!granted) speakably(`The session "${answererId}" holds no grant to ${operation} for "${askingId}".`)
   }
 

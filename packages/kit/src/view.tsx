@@ -109,7 +109,10 @@ export type SessionCompose = { readonly compose: string }
 /** Lands on the session with the letter its mailbox holds at this mail
  *  revision in view, open. */
 export type SessionAtMail = { readonly atMail: number }
-export type SessionOpenOptions = SessionCompose | SessionAtMail
+/** Lands on the session with the board shape of this id in view: the session's
+ *  board that holds it, when it holds one. */
+export type SessionAtShape = { readonly atShape: string }
+export type SessionOpenOptions = SessionCompose | SessionAtMail | SessionAtShape
 
 export type IntakePrefill = {
   readonly prompt?: string

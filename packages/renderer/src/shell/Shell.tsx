@@ -1034,6 +1034,11 @@ export function Shell({
       openSession: (sessionId, how, options) => {
         if (sessionsById.has(sessionId) && !sessionsByIdRef.current.has(sessionId)) return
         if (options !== undefined && "atMail" in options) aims.aimAt(sessionId, options.atMail)
+        if (options !== undefined && "atShape" in options) {
+          const shape = options.atShape
+          const board = Object.entries(sessionsById.get(sessionId)?.session.conversation?.boards ?? {}).find(([, held]) => held.shapes.some((candidate) => candidate.id === shape))
+          if (board !== undefined) void client.sessions.reveal(sessionId, { board: board[0], shape }).catch(refuse)
+        }
         openSessionNow(sessionId, how, undefined, options !== undefined && "compose" in options ? options.compose : undefined)
       },
       openDesk: (target, how = "replace") => openTab(deskTab(target.station, target.desk), how),

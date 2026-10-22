@@ -33,6 +33,7 @@ import { LEAD_REF } from "./lead-ref";
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { beginNewWorker, NEW_WORKER_DESK, type DraftOpening } from "./new-worker";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
+import { ASKS_SHAPE } from "./lib/asks";
 import { messageOf } from "./lib/errors";
 import { useSessionRename } from "./lib/session-rename";
 import { clip } from "./lib/text";
@@ -318,8 +319,13 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 	}, [intakeRequest, consumeIntake]);
 
 	const phone = useScreen().kind === "phone";
+	const answerOnBoard = (id: string, openDesk: (how: SessionOpening) => void): void => {
+		const waiting = byId.get(id)?.conversation?.asks.waiting;
+		if (waiting !== undefined && waiting > 0 && stage.openSession !== undefined) stage.openSession(id, "replace", { atShape: ASKS_SHAPE });
+		else openDesk("replace");
+	};
 	const needsProps = (row: WorkerRow, id: string, openDesk: (how: SessionOpening) => void): Partial<RowProps> => {
-		if (row.ask === null || row.hand === null) return { lead: <Press kind="ghost" size="comfortable" icon="send" onClick={() => openDesk("replace")}>Answer</Press> };
+		if (row.ask === null || row.hand === null) return { lead: <Press kind="ghost" size="comfortable" icon="send" onClick={() => answerOnBoard(id, openDesk)}>Answer</Press> };
 		const readQuestion = () => openDesk("replace");
 		if (phone) return {
 			word: clip(row.hand, PHONE_ASK_CHARS),

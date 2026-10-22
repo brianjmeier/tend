@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ASKS_SHAPE } from "./lib/asks";
 import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, Link, Loader, MenuButton, type MenuItem, MarkdownPreview, Press, StateDot, useStationView, useControls, useNow, useScreen } from "tend/kit";
 
 import { engineFor, type Table } from "./lib/rules-engine/table";
@@ -41,7 +42,7 @@ function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly 
 			</span>
 			<span className="inline-flex items-center gap-2">
 				{press === null ? null : <VerbPress verb={press} id={row.id} controls={controls} instruction={words} onRun={onSent} />}
-				{askedOn === null || stage.openSession === undefined ? null : <Press kind="quiet" size="md" icon="send" onClick={() => stage.openSession?.(askedOn, "replace")}>Answer</Press>}
+				{askedOn === null || stage.openSession === undefined ? null : <Press kind="quiet" size="md" icon="send" onClick={() => stage.openSession?.(askedOn, "replace", { atShape: ASKS_SHAPE })}>Answer</Press>}
 			</span>
 		</div>
 	);

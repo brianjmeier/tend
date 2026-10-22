@@ -97,6 +97,8 @@ test("a Worker stages the merged subtree from the slot behind one confirm ask, a
 	const staged = (await actions.replaceStation.run(tend, { stationId: "pantry", carried, message } as never, worker)) as { askId: string; changed: string[] };
 	expect(staged).toMatchObject({ askId: "ask:core-1", carried, changed: ["pi/lessons.md"], files: 2 });
 	expect(board.asks()[0]!.questions[0]!.question).toBe("Carry pi of pantry's setup back?");
+	const stagedRecord = await replacementsRecord({ path: join(root, "replacements.json"), now: STAMP }).find("ask:core-1");
+	expect((await actions.confirmFor(stagedRecord!)).context).toContain("Changed on this machine: pi/lessons.md.");
 	expect(board.asks()[0]!.context).toStartWith(`Carrying pi of pantry's setup back: ${message.subject}. Changed on this machine: pi/lessons.md. 2 files,`);
 	expect(board.asks()[0]!.context).toContain(message.body);
 	await expect(actions.landReplacement.run(tend, { askId: "ask:core-1" } as never, worker)).rejects.toThrow("still open");

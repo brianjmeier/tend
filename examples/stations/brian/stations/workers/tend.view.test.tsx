@@ -59,13 +59,13 @@ const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
 
 const stageOf = (
   opened: Array<{ readonly key: string; readonly how: string | undefined }>,
-  sessions: Array<{ readonly id: string; readonly how: string }>,
+  sessions: Array<{ readonly id: string; readonly how: string; readonly options?: object }>,
   key: string | null = null,
 ): RegionStage => ({
   key,
   open: (which, how) => opened.push({ key: which, how }),
   close: () => opened.push({ key: "(closed)", how: undefined }),
-  openSession: (id, how) => sessions.push({ id, how }),
+  openSession: (id, how, options) => sessions.push({ id, how, ...(options === undefined ? {} : { options }) }),
 })
 
 const runtime: TendViewRuntime = {
@@ -724,9 +724,10 @@ describe("a Worker's question on its board is its row's `needs you`", () => {
     test(`Answer opens the exact worker, where the board stands at its question, and answers nothing at ${width}px`, () => {
       setScreenWidth(width)
       const opened: Array<{ key: string; how: string | undefined }> = []
+      const openedSessions: Array<{ id: string; how: string; options?: object }> = []
       const calls: object[] = []
       const view = render(<TendViewProvider runtime={runtime}>
-        <WorkersView draw={draw({})} sessions={[waiting, bare]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {} }} stage={stageOf(opened, [])} />
+        <WorkersView draw={draw({})} sessions={[waiting, bare]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {} }} stage={stageOf(opened, openedSessions)} />
       </TendViewProvider>)
       try {
         expect(view.getByRole("button", { name: /Fix the wheel focus ring/ }).textContent).toContain("needs you")
@@ -734,7 +735,8 @@ describe("a Worker's question on its board is its row's `needs you`", () => {
         answer.focus()
         expect(document.activeElement).toBe(answer)
         fireEvent.click(answer)
-        expect(opened).toEqual([{ key: sessionKey(fix.id), how: "replace" }])
+        expect(openedSessions).toEqual([{ id: fix.id, how: "replace", options: { atShape: "tend-asks" } }])
+        expect(opened).toEqual([])
         expect(calls).toEqual([])
       } finally {
         setScreenWidth(1440)

@@ -123,6 +123,7 @@ const archivingSessions = (archived: string[]): TendSessionVerbsPort => ({
   deleteArchived: async () => ({ deleted: 0, alreadyDeleting: 0, refused: [] }),
   desk: async () => {},
   answerAsk: async () => {},
+  reveal: async () => {},
   askOpen: async () => ({ url: "https://example.test/sign-in" }),
   files: { list: async () => { throw new Error("no files here") }, read: async () => { throw new Error("no files here") } },
   rename: async () => {},
@@ -1878,6 +1879,34 @@ describe("a view opens a session with words waiting in its composer", () => {
     expect(drafts).toEqual([["w1", "About THE-12: why is it held?"]])
     await waitFor(() => expect(view.getByRole("region", { name: "Extract Sprint on stage" }).querySelector("textarea")?.value).toBe("About THE-12: why is it held?"))
     expect(prompts).toEqual([])
+  })
+
+  test("openSession at a shape opens the session and asks the daemon to put the board that holds that shape in front of the person; a session with no such shape just opens", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const holder = { ...session("w1", "Extract Sprint"), conversation: { ...session("w1", "Extract Sprint").conversation!, boards: { b1: { revision: 2, shapes: [{ id: "box", kind: "rect", x: 0, y: 0, w: 10, h: 10 }] }, b2: { revision: 1, shapes: [{ id: "tend-asks", kind: "html", x: 0, y: 0, w: 480, h: 400, html: "<p>q</p>" }] } } as never } }
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/shapefp", fingerprint: "shapefp" }, sessions: [holder, session("w2", "Assess Deadline")] }
+    const revealed: [string, { board: string; shape: string }][] = []
+    const client = createFakeTendClient(
+      { ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } },
+      {
+        sessions: { ...archivingSessions([]), reveal: async (id, what) => { revealed.push([id, what]) } },
+        fetchViewBundle: async () =>
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default ({ stage }) => runtime.createElement("div", null,`,
+            `  runtime.createElement("button", { onClick: () => stage.openSession("w1", "beside", { atShape: "tend-asks" }) }, "Answer w1"),`,
+            `  runtime.createElement("button", { onClick: () => stage.openSession("w2", "beside", { atShape: "tend-asks" }) }, "Answer w2"))`,
+          ].join("\n"),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(await view.findByRole("button", { name: "Answer w1" }))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"]))
+    expect(revealed).toEqual([["w1", { board: "b2", shape: "tend-asks" }]])
+    fireEvent.click(view.getByRole("button", { name: "Answer w2" }))
+    await waitFor(() => expect(tabIds(view)).toContain("d:workers/session:w2"))
+    expect(revealed).toHaveLength(1)
   })
 
   test("openSession at a mail revision opens the session beside the page with its transcript aimed at that letter, and drafts nothing", async () => {

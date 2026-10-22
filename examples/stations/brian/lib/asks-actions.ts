@@ -317,7 +317,6 @@ export const askActions = <Region, Card>({ record, adapters = {}, otherwise, aud
 		input: answerInput,
 		access: "user",
 		delegable: true,
-		grantResource: "sessionId",
 		run: async (tend, input: AnswerInput, ctx) => {
 			const audience = audienceFor(ctx);
 			const standing = record.find(input.requestId);

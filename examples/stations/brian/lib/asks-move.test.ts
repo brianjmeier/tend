@@ -16,7 +16,7 @@ afterEach(() => {
 let tick = 0;
 const clock = () => new Date(Date.UTC(2026, 9, 21, 12, tick++)).toISOString();
 
-const recordWith = (asks: Omit<Ask, "askedAt" | "answer" | "movedTo">[]) => {
+const recordWith = (asks: (Omit<Ask, "askedAt" | "answer" | "movedTo"> & { askedAt?: string })[]) => {
 	const directory = mkdtempSync(join(tmpdir(), "tend-asks-move-"));
 	garbage.push(directory);
 	const record = asksRecord({ path: join(directory, "asks.json"), now: clock });
@@ -97,4 +97,13 @@ test("a move that raised its question but died before marking the record finds i
 	await board.raise("sess-1", { context: "Moved from Workers' earlier question.", questions: [{ question: "Which database?", options: [{ label: "Postgres", consequence: "Postgres" }] }], waits: true });
 	expect(await moveOpenAsks({ record, raise: board.raise, station: "workers", title: "Workers", requestFor: async () => null, sessions: [heldSession("sess-1", board.asks())] })).toEqual([{ from: "ask:a", to: "ask:core-1" }]);
 	expect(board.asks()).toHaveLength(1);
+});
+
+test("an answered board question raised before the record's ask is an earlier question and is not taken for its move", async () => {
+	const record = recordWith([{ ...ask("ask:a"), askedAt: "2026-10-22T00:00:00.000Z" }]);
+	const board = sessionBoard("workers");
+	await board.raise("sess-1", { context: "Moved from Workers' earlier question.", questions: [{ question: "Which database?", options: [{ label: "Postgres", consequence: "Moved without a stated outcome." }, { label: "SQLite", consequence: "Moved without a stated outcome." }] }], waits: true });
+	board.answer("ask:core-1", ["SQLite"], { kind: "person" });
+	expect(await moveOpenAsks({ record, raise: board.raise, station: "workers", title: "Workers", requestFor: async () => null, sessions: [heldSession("sess-1", board.asks())] })).toEqual([{ from: "ask:a", to: "ask:core-2" }]);
+	expect(board.asks()).toHaveLength(2);
 });

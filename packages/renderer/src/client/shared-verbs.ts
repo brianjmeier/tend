@@ -566,6 +566,9 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       answerAsk: async (id, input) => {
         await call("sessions.answerAsk", { id, ...input })
       },
+      reveal: async (id, what) => {
+        await call("sessions.reveal", { id, ...what })
+      },
       askOpen: async (id, ask) => decodeAskOpened(await call("sessions.askOpen", { id, ask })),
       files: {
         list: async (id, path) =>

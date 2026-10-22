@@ -37,7 +37,7 @@ type Happened =
 	| { kind: "dispatched"; action: string; input: object }
 	| { kind: "opened"; key: string; how?: string }
 	| { kind: "closed" }
-	| { kind: "sessionOpened"; id: string; how: string }
+	| { kind: "sessionOpened"; id: string; how: string; options?: object }
 	| { kind: "deskOpened"; station: string; desk: string; how?: string }
 	| { kind: "centerOpened"; title: string };
 
@@ -47,7 +47,7 @@ const stageOf = (happened: Happened[], key: string | null = null) => {
 		key,
 		open: (opened, how) => { happened.push({ kind: "opened", key: opened, ...(how === undefined ? {} : { how }) }); },
 		close: () => { happened.push({ kind: "closed" }); },
-		openSession: (id, how) => { happened.push({ kind: "sessionOpened", id, how }); },
+		openSession: (id, how, options) => { happened.push({ kind: "sessionOpened", id, how, ...(options === undefined ? {} : { options }) }); },
 		openDesk: (target, how) => { happened.push({ kind: "deskOpened", station: target.station, desk: target.desk, ...(how === undefined ? {} : { how }) }); },
 		openCommandCenter: (opened) => { mode = opened; happened.push({ kind: "centerOpened", title: opened.title }); return () => {}; },
 	};
@@ -254,7 +254,7 @@ describe("the Backlog page", () => {
 		fireEvent.click(lineOf(view, "THE-7").querySelector("[data-ref-chip='#212']") as HTMLElement);
 		expect(dispatched(happened)).toEqual([{ action: "start", input: { id: "THE-1" } }, { action: "open", input: { id: "THE-3" } }]);
 		expect(happened.filter((event) => event.kind !== "dispatched")).toEqual([
-			{ kind: "sessionOpened", id: "builder-2", how: "replace" },
+			{ kind: "sessionOpened", id: "builder-2", how: "replace", options: { atShape: "tend-asks" } },
 			{ kind: "deskOpened", station: "prs", desk: "212", how: "beside" },
 			{ kind: "deskOpened", station: "prs", desk: "212", how: "beside" },
 		]);
@@ -657,7 +657,7 @@ describe("the ticket desk", () => {
 		const question = next.querySelector("[data-question]") as HTMLElement;
 		expect(question.textContent).toBe("Keep the old name as an alias?YesNo");
 		fireEvent.click(within(next).getByText("Answer"));
-		expect(happened.filter((event) => event.kind !== "dispatched")).toContainEqual({ kind: "sessionOpened", id: "builder-2", how: "replace" });
+		expect(happened.filter((event) => event.kind !== "dispatched")).toContainEqual({ kind: "sessionOpened", id: "builder-2", how: "replace", options: { atShape: "tend-asks" } });
 		expect(dispatched(happened)).not.toContainEqual(expect.objectContaining({ action: "answer" }));
 	});
 

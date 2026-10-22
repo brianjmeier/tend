@@ -62,7 +62,7 @@ import { moveOpenAsks } from "./lib/asks-move";
 import { asksPath, asksRecord } from "./lib/asks-record";
 import { stateRoot } from "./lib/private-state";
 import { answerCarryConflicts, CARRY_CONFLICT, carryConflictsPath, carryConflictsRecord } from "./replacement/carried-replacement";
-import { replacementActions, replacementsPath, replacementsRecord, stagedConfirm } from "./replacement/station-replacement";
+import { replacementActions, replacementsPath, replacementsRecord } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import type { NodeSpawn } from "./workflows/workflow-launch";
 import { validRefs, type DelegateWorkerInput } from "./lib/delegation-admission";
@@ -668,7 +668,7 @@ export const createWorkersStation = (
 					})).slot }) }));
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
 				if (!hasMovedAsks) {
-					const moved = await quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: id, title: "Workers", requestFor: async (ask) => { const staged = await replacements.find(ask.id); return staged === null || staged.message === undefined ? null : stagedConfirm(staged); } }));
+					const moved = await quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: id, title: "Workers", requestFor: async (ask) => { const staged = await replacements.find(ask.id); return staged === null || staged.message === undefined ? null : replacement.confirmFor(staged); } }));
 					hasMovedAsks = moved !== undefined;
 				}
 				if (!hasHeardSpokenDrafts) {

@@ -36,6 +36,7 @@ const sessions = (
   deleteArchived: async () => ({ deleted: 0, alreadyDeleting: 0, refused: [] }),
   desk: async () => {},
   answerAsk: async () => {},
+  reveal: async () => {},
   askOpen: async () => ({ url: "https://example.test/sign-in" }),
   files: { list: async () => { throw new Error("no files here") }, read: async () => { throw new Error("no files here") } },
   rename: async () => {},

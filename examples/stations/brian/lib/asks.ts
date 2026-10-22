@@ -58,12 +58,14 @@ export type LandingWords = { readonly again: string; readonly refused: string; r
 
 export const CONFIRMED_ANSWER = "Yes";
 
+export const ASKS_SHAPE = "tend-asks";
+
 const NO_ASKS: readonly SessionAsk[] = [];
 
-/** The questions a session holds on its board; a daemon that predates them answers none. */
+/** The questions a session holds on its board; none when it is not on the board. */
 export const boardAsksOn = (sessions: readonly { readonly id: string; readonly asks: readonly SessionAsk[] }[], sessionId: string): readonly SessionAsk[] => {
 	const held = sessions.find((session) => session.id === sessionId);
-	return held !== undefined && Array.isArray(held.asks) ? held.asks : NO_ASKS;
+	return held === undefined ? NO_ASKS : held.asks;
 };
 
 export const confirmedAsk = (asks: readonly SessionAsk[], stationId: string, askId: string, words: LandingWords): SessionAsk & { answer: NonNullable<SessionAsk["answer"]> } => {

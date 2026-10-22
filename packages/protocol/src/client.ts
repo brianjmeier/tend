@@ -477,6 +477,8 @@ export interface TendSessionVerbsPort {
   ) => Promise<void>
   readonly desk: (id: string, desk: string | null) => Promise<void>
   readonly answerAsk: (id: string, input: SessionAnswerAskInput) => Promise<void>
+  /** Put a board shape of the session in front of the person: the session's Desk shows it. */
+  readonly reveal: (id: string, what: { readonly board: string; readonly shape: string }) => Promise<void>
   readonly askOpen: (id: string, ask: string) => Promise<{ readonly url: string }>
   /** The session's working folder on its machine, read for the person. */
   readonly files: TendSessionFilesPort
@@ -757,6 +759,7 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
   rename: noDaemon,
   desk: noDaemon,
   answerAsk: noDaemon,
+  reveal: noDaemon,
   askOpen: noDaemon,
   files: { list: noDaemon, read: noDaemon },
   send: noDaemon,
