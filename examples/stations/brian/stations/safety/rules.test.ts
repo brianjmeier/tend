@@ -46,6 +46,13 @@ describe("a project's own rules", () => {
 		expect(classify(shell, project, call("shell", "make deploy"), HOME)).toEqual({ tier: "check", reason: "Matched make *" });
 		expect(classify(shell, project, call("shell", "ls"), HOME)).toEqual({ tier: "check", reason: "No allow, deny or check rule matched." });
 	});
+
+	test("never allow, even when handed an allow list", () => {
+		const shell = rules({ shell: { allow: ["git *"], deny: [], check: ["git push*"], denyAbsolute: [] } });
+		const project = { allow: ["*"], deny: [], check: [], denyAbsolute: [] };
+		expect(classify(shell, project, call("shell", "curl https://x"), HOME)).toEqual({ tier: "check", reason: "No allow, deny or check rule matched." });
+		expect(classify(shell, project, call("shell", "git push origin main"), HOME)).toEqual({ tier: "check", reason: "Matched git push*" });
+	});
 });
 
 describe("a shell command", () => {

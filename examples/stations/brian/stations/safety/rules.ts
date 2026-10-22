@@ -86,8 +86,8 @@ const classifyOne = (tiers: Tiers, subject: string, cwd: string | null, home: st
 	matchOf(tiers, subject, cwd, home) ?? { tier: "check", reason: UNMATCHED };
 
 const stricter = (shared: Verdict | null, project: Verdict | null): Verdict | null => {
+	if (project === null || project.tier === "allow") return shared;
 	if (shared === null) return project;
-	if (project === null) return shared;
 	return STRICTNESS[project.tier] > STRICTNESS[shared.tier] ? project : shared;
 };
 
