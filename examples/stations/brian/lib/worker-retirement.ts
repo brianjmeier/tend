@@ -3,6 +3,7 @@ import { messageOf } from "./errors";
 import { groupBy } from "./group-by";
 import type { Descendant, DescendantEnd } from "./supervised-descendants";
 import { grouped, projectWorkers, type WorkerSummary, type WorkersProjection } from "./worker-projection";
+import { supervisesThrough } from "./worker-ancestry";
 import type { WorkerRecovery } from "./worker-recovery";
 import type { RosterEntry, WorkerOrigin, WorkerRole, WorkerRoster } from "./worker-roster";
 import type { WorkerStation, WorkerTend } from "./worker-tend";
@@ -33,23 +34,23 @@ export const createWorkerRetirement = ({
 	now,
 	end,
 	projectionFor,
-	recovery: { ownedWorker },
+	recovery: { controllableWorker },
 }: {
 	roster: WorkerRoster;
 	now: () => string;
 	end(tend: WorkerTend, child: Descendant, how: DescendantEnd): Promise<void>;
 	projectionFor(tend: WorkerTend, ctx: WorkerStation, standing: WorkersProjection | undefined): Promise<WorkersProjection>;
-	recovery: Pick<WorkerRecovery, "ownedWorker">;
+	recovery: Pick<WorkerRecovery, "controllableWorker">;
 }) => {
 	const archiveNameOf = async (
-		ctx: WorkerStation,
+		tend: WorkerTend,
 		input: ArchiveName,
 		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
 	): Promise<{ sessionId?: string; slot?: string }> => {
 		if (input.workerId !== undefined) {
 			if (input.slot !== undefined || input.sessionId !== undefined)
 				throw new Error("Name one workerId, session id, or slot.");
-			const entry = await ownedWorker(ctx, input.workerId, requestedBy);
+			const entry = await controllableWorker(tend, input.workerId, requestedBy);
 			return entry.sessionId ? { sessionId: entry.sessionId } : { slot: entry.slot };
 		}
 		if ((input.sessionId === undefined) === (input.slot === undefined)) {
@@ -65,7 +66,7 @@ export const createWorkerRetirement = ({
 		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
 		standing?: WorkersProjection,
 	): Promise<WorkerSummary> => {
-		const named = await archiveNameOf(ctx, input, requestedBy);
+		const named = await archiveNameOf(tend, input, requestedBy);
 		const projection = await projectionFor(tend, ctx, standing);
 		const worker = projection.workers.find(
 			(candidate) =>
@@ -79,6 +80,7 @@ export const createWorkerRetirement = ({
 	};
 
 	const refuseIfNotAllowed = (
+		workers: readonly WorkerSummary[],
 		worker: WorkerSummary,
 		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
 		named: ArchiveName,
@@ -88,9 +90,9 @@ export const createWorkerRetirement = ({
 		}
 		if (
 			requestedBy.kind === "session" &&
-			(worker.role !== "background" || worker.supervisor !== requestedBy.sessionId)
+			(worker.role !== "background" || !supervisesThrough(workers, worker, requestedBy.sessionId))
 		) {
-			throw new Error("A Worker supervisor can archive only its own direct background child.");
+			throw new Error(`Worker ${worker.slot} is not in your tree: a supervisor archives only the background Workers below it.`);
 		}
 		if (requestedBy.kind === "session" && worker.state !== "returned" && !(worker.state === "failed" && worker.sessionId === null)) {
 			throw new Error(
@@ -182,7 +184,7 @@ export const createWorkerRetirement = ({
 		for (const request of input.workers) {
 			for (const target of await targetsOf(request)) {
 				try {
-					refuseIfNotAllowed(target, requestedBy, archiveNameFor(target));
+					refuseIfNotAllowed(projection.workers, target, requestedBy, archiveNameFor(target));
 					accepted.set(target.slot, { slot: target.slot, sessionId: target.sessionId, role: target.role, reach: request.reach });
 				} catch (error) {
 					refused.push({ workerId: target.slot, reason: messageOf(error) });

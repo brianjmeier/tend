@@ -4,7 +4,7 @@ import { REQUEST_ID_PATTERN, SessionNotFound } from "tend"
 import { expect, test } from "bun:test"
 
 import type { RosterEntry } from "./roster-entry"
-import { createSupervisorMail, NEVER_STARTED_GRACE_MS, type WaitingMonitor } from "./supervisor-mail"
+import { createSupervisorMail, NEVER_STARTED_GRACE_MS, supervisorsAway, type WaitingMonitor } from "./supervisor-mail"
 import type { WorkerSession, WorkerTend } from "./worker-tend"
 import { CONTINUE_INSTRUCTION } from "./worker-diagnostics"
 import { CONTINUE_INSTRUCTION as DAEMON_CONTINUE_INSTRUCTION } from "../../../../apps/daemon/src/conversations/conversation-host"
@@ -12,6 +12,7 @@ import { CONTINUE_INSTRUCTION as DAEMON_CONTINUE_INSTRUCTION } from "../../../..
 const at = testClock({ startsAt: Date.parse("2026-09-21T15:28:00.000Z") }).at
 const isoAt = (offset: number) => new Date(at(offset)).toISOString()
 const CLOCK = isoAt(0)
+const HERE_ONLY: ReadonlySet<string> = new Set()
 
 const background = (over: Partial<RosterEntry> = {}): RosterEntry => ({
   slot: "sub",
@@ -77,16 +78,16 @@ test("a background lane that mailed its own supervisor rests as reported — the
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
-  const scans = await mail.scanRests(tend, sessions, read())
+  const scans = await mail.scanRests(tend, sessions, read(), HERE_ONLY)
   expect(scans).toHaveLength(1)
   expect(scans[0]).toMatchObject({ slot: "sub", sessionId: "sess-sub", reported: true })
   expect(scans[0]!.result?.summary).toBe("Worker reported and returned.")
 
-  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
+  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans, HERE_ONLY)
   expect(claimed).toHaveLength(1)
   expect(claimed[0]!.result?.summary).toBe("Worker reported and returned.")
 
-  await mail.mailCompletions(tend, sessions, claimed)
+  await mail.mailCompletions(tend, sessions, claimed, HERE_ONLY)
   expect(sent).toEqual([])
   expect(read()[0]).toMatchObject({ completionReported: true, completionMailedAt: CLOCK })
 })
@@ -97,13 +98,13 @@ test("the same lane with no mail of its own keeps the alarm, tagged a rest notic
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
-  const scans = await mail.scanRests(tend, sessions, read())
+  const scans = await mail.scanRests(tend, sessions, read(), HERE_ONLY)
   expect(scans).toHaveLength(1)
   expect(scans[0]).toMatchObject({ reported: false })
   expect(scans[0]!.result?.summary).toBe("Worker came to rest without reporting.")
 
-  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
-  await mail.mailCompletions(tend, sessions, claimed)
+  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans, HERE_ONLY)
+  await mail.mailCompletions(tend, sessions, claimed, HERE_ONLY)
   expect(sent).toHaveLength(1)
   expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "steer", tags: ["rest-notice"] })
   expect(sent[0]!.body).toContain("came to rest without reporting")
@@ -121,10 +122,10 @@ test("a lane whose program exited mid-turn without reporting tells its superviso
   }
   const sessions = sessionsOf(resting("sess-boss"), crashed)
 
-  const scans = await mail.scanRests(tend, sessions, read())
+  const scans = await mail.scanRests(tend, sessions, read(), HERE_ONLY)
   expect(scans[0]!.result).toMatchObject({ status: "failed", summary: "program exited before reporting" })
 
-  await mail.mailCompletions(tend, sessions, await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans))
+  await mail.mailCompletions(tend, sessions, await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans, HERE_ONLY), HERE_ONLY)
   expect(sent).toHaveLength(1)
   expect(sent[0]!.body).toContain("program exited before reporting")
 })
@@ -135,12 +136,12 @@ test("a lane that rests with a last message mails it to its supervisor as the re
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
-  const scans = await mail.scanRests(tend, sessions, read())
+  const scans = await mail.scanRests(tend, sessions, read(), HERE_ONLY)
   expect(scans).toHaveLength(1)
   expect(scans[0]).toMatchObject({ reported: false, finalMessage: "Opened draft PR #12" })
 
-  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
-  await mail.mailCompletions(tend, sessions, claimed)
+  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans, HERE_ONLY)
+  await mail.mailCompletions(tend, sessions, claimed, HERE_ONLY)
 
   expect(sent).toHaveLength(1)
   expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "steer", tags: ["rest-notice"] })
@@ -156,9 +157,9 @@ test("a rest claimed before a restart and mailed after it still carries the lane
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
-  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, [])
+  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, [], HERE_ONLY)
   expect(claimed).toHaveLength(1)
-  await mail.mailCompletions(tend, sessions, claimed)
+  await mail.mailCompletions(tend, sessions, claimed, HERE_ONLY)
 
   expect(sent).toHaveLength(1)
   expect(sent[0]!.body).toContain("came to rest. Its last message:")
@@ -172,9 +173,9 @@ test("a lane that failed still gets the failure envelope, never the finished for
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
-  const scans = await mail.scanRests(tend, sessions, read())
-  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
-  await mail.mailCompletions(tend, sessions, claimed)
+  const scans = await mail.scanRests(tend, sessions, read(), HERE_ONLY)
+  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans, HERE_ONLY)
+  await mail.mailCompletions(tend, sessions, claimed, HERE_ONLY)
 
   expect(sent).toHaveLength(1)
   expect(sent[0]!.body).toContain("failed")
@@ -192,10 +193,10 @@ test("a lane that already reported is not mailed again even with a last message"
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
-  const scans = await mail.scanRests(tend, sessions, read())
+  const scans = await mail.scanRests(tend, sessions, read(), HERE_ONLY)
   expect(scans[0]).toMatchObject({ reported: true })
-  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
-  await mail.mailCompletions(tend, sessions, claimed)
+  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans, HERE_ONLY)
+  await mail.mailCompletions(tend, sessions, claimed, HERE_ONLY)
 
   expect(sent).toEqual([])
   expect(read()[0]).toMatchObject({ completionReported: true, completionMailedAt: CLOCK })
@@ -210,7 +211,7 @@ test("mail from anyone but the lane's own session is no report", async () => {
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
-  const scans = await mail.scanRests(tend, sessions, read())
+  const scans = await mail.scanRests(tend, sessions, read(), HERE_ONLY)
   expect(scans[0]).toMatchObject({ reported: false })
 })
 
@@ -219,7 +220,7 @@ test("a launch that failed tells the supervisor once, tagged a launch failure", 
   const { tend, sent } = tendOver()
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
 
-  expect(await mail.mailLaunchFailures(tend, sessionsOf(running("sess-boss")), read())).toEqual([])
+  expect(await mail.mailLaunchFailures(tend, sessionsOf(running("sess-boss")), read(), HERE_ONLY)).toEqual([])
   expect(sent).toEqual([{
     id: "sess-boss",
     body: `Worker delegation "Fix the thing." (sub) failed before it started: no such repository. Failure claim ${isoAt(-18 * MINUTE)}.`,
@@ -296,9 +297,9 @@ test("the rest cycle's facts go once the lane works again", async () => {
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(running("sess-boss"), running("sess-sub"))
 
-  const scans = await mail.scanRests(tend, sessions, read())
+  const scans = await mail.scanRests(tend, sessions, read(), HERE_ONLY)
   expect(scans).toEqual([])
-  await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
+  await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans, HERE_ONLY)
 
   const entry = read()[0]!
   expect(entry.restNotifiedAt).toBeUndefined()
@@ -313,7 +314,7 @@ test("a report sent through one of Workers' actions is signed by the lane too, a
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
-  const scans = await mail.scanRests(tend, sessions, read())
+  const scans = await mail.scanRests(tend, sessions, read(), HERE_ONLY)
   expect(scans).toHaveLength(1)
   expect(scans[0]).toMatchObject({ reported: true })
   expect(scans[0]!.result?.summary).toBe("Worker reported and returned.")
@@ -339,9 +340,9 @@ const tick = async (
   sessions: Map<string, WorkerSession>,
   entries: RosterEntry[],
 ) => {
-  const scans = await mail.scanRests(tend, sessions, entries)
-  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
-  return mail.mailCompletions(tend, sessions, claimed)
+  const scans = await mail.scanRests(tend, sessions, entries, HERE_ONLY)
+  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans, HERE_ONLY)
+  return mail.mailCompletions(tend, sessions, claimed, HERE_ONLY)
 }
 
 test("a lane archived before it reported tells its supervisor so", async () => {
@@ -582,8 +583,31 @@ test("an interrupted rest claimed before a restart and mailed after it still say
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
-  await mail.mailCompletions(tend, sessions, await mail.claimRests({ sessions: [...sessions.values()] }, sessions, []))
+  await mail.mailCompletions(tend, sessions, await mail.claimRests({ sessions: [...sessions.values()] }, sessions, [], HERE_ONLY), HERE_ONLY)
 
   expect(sent).toHaveLength(1)
   expect(sent[0]!.body).toContain("was interrupted by a daemon restart")
+})
+
+test("a lane whose supervisor stands in another station but lives gets its rest notice", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver()
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+  const sessions = sessionsOf(resting("sess-sub"))
+  const away = await supervisorsAway({ sessions: { await: async () => ({ kind: "timeout" }) } }, read(), [...sessions.values()])
+  expect([...away]).toEqual(["sess-boss"])
+
+  const scans = await mail.scanRests(tend, sessions, read(), away)
+  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans, away)
+  await mail.mailCompletions(tend, sessions, claimed, away)
+
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({ id: "sess-boss", tags: ["rest-notice"] })
+  expect(read()[0]).toMatchObject({ supervisor: "sess-boss", completionMailedAt: CLOCK })
+})
+
+test("a supervisor Tend answers gone is not away, so its lane is not mailed", async () => {
+  const { read } = rosterHolding([background()])
+  const away = await supervisorsAway({ sessions: { await: async () => ({ kind: "session", state: "gone" }) } }, read(), [resting("sess-sub")])
+  expect([...away]).toEqual([])
 })

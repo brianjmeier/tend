@@ -38,7 +38,7 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 		transcript: async () => ({ items: [{ item: { role: "user", parts: [{ kind: "text", text: "Name this work" }] } }] }),
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
@@ -72,7 +72,7 @@ test("an arrival's or a verb's settle never names a lane: a lane gone between th
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
 	const warnings: string[] = []
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: (line) => { warnings.push(line) }, createSlot: fixture.io.newId,
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: (line) => { warnings.push(line) }, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
@@ -105,7 +105,7 @@ test("a reconcile, and a settle behind it, answer while a lane's naming is still
 		transcript: async () => ({ items: [{ item: { role: "user", parts: [{ kind: "text", text: "Fix the PR" }] } }] }),
 		rename: async () => {},
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }) } as unknown as WorkerTend
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
@@ -139,7 +139,7 @@ test("launch carries the authored goal as the session subtitle", async () => {
 		draw: async () => {},
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {},
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -154,7 +154,7 @@ test("launch carries the authored goal as the session subtitle", async () => {
 test("a new shared checkout is refused before admission", async () => {
 	const fixture = stationIoFixture();
 	const { roster, read } = rosterOf([])
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -187,7 +187,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 		draw: async () => {},
 	} } as unknown as WorkerTend
 	const policy = admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io))
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, now: () => new Date(fixture.clock.now()).toISOString(),
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({
@@ -206,7 +206,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	expect(entries).toEqual([])
 	expect(prepared).toBe(0)
 	expect(spawned).toEqual([])
-	const refusing = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
+	const refusing = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("policy refusal must precede a workspace") },
@@ -222,7 +222,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	expect(spawned[0].conversation).toMatchObject({ program: "opencode", model: { provider: "opencode-go", modelId: "gpt-5.6-luna" } })
 	expect(entries).toHaveLength(1)
 	expect(entries[0].recipe).toMatchObject({ program: "opencode", model: input.model })
-	const defaulting = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, now: () => new Date(fixture.clock.now()).toISOString(),
+	const defaulting = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
@@ -233,7 +233,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	expect(spawned[1].conversation.program).toBe("opencode")
 	expect(spawned[1].conversation).not.toHaveProperty("model")
 	expect(entries[1].recipe).not.toHaveProperty("model")
-	const aliases = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, now: () => new Date(fixture.clock.now()).toISOString(),
+	const aliases = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
@@ -261,7 +261,7 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
 	let slots = 0
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {},
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -348,7 +348,7 @@ const standing = (entries: any[]) => {
 	const fixture = stationIoFixture();
 	const { roster, read } = rosterOf(entries)
 	const clones = clonesOf(entries.map((entry) => entry.slot))
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: cleanupOf() as never,
 		workspacesFor: () => clones.workspaces as never,
@@ -418,7 +418,7 @@ test("archiveMany marks the whole requested tree leaving, including frontline su
 			return result;
 		},
 	} as unknown as WorkerTend;
-	delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+	delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesFor: () => clones.workspaces as never,
@@ -467,7 +467,7 @@ test("a leaving mark a daemon left behind is drained on the next pass, deepest f
 		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }),
 		manage: (start: () => { result: Promise<unknown>; teardown(): void }) => start().result,
 	} as unknown as WorkerTend;
-	delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+	delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesFor: () => clones.workspaces as never,
@@ -512,7 +512,7 @@ test("a leaving mark whose archive fails keeps its mark, records the failure, an
 		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }),
 		manage: () => new Promise(() => {}),
 	} as unknown as WorkerTend;
-	delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+	delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: cleanupOf() as never,
 		workspacesFor: () => clones.workspaces as never,
@@ -549,7 +549,7 @@ test("onLanded is told once per fresh spawn, with the session and slot, once the
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
 	let slots = 0
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {},
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -597,7 +597,7 @@ test("a Worker's log keeps speech, notices, and failed tool markers in order —
 		transcript: async () => ({ items, revision: 2, epoch: 1 }),
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -626,7 +626,7 @@ test("a delegate request replayed after the process dropped between admission an
 	const launches: Promise<unknown>[] = []
 	const tend = { sessions, manage: (work: () => { result: Promise<unknown> }) => { const launch = work().result; launches.push(launch); return launch } } as unknown as WorkerTend
 	let slots = 0
-	const activation = () => createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {},
+	const activation = () => createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -655,7 +655,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 		supervisor: "supervisor", root: "slot-1", goal: "Build it", workspace: { mode: "conversation" },
 		recipe: { workspace: { mode: "conversation" }, link: { session: "linked", board: "plan", shape: "box" } },
 	}
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: { entries: async () => [entry] } as never,
 		cleanup: {} as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -681,13 +681,13 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 	expect(grants.flatMap((grant) => grant.operations)).not.toContain("sessions.prompt")
 	expect(grants.flatMap((grant) => grant.operations)).not.toContain("requests.settle")
 	expect(await delegation.capabilitiesFor({ id: "stranger", displayName: "A stranger" })).toEqual([])
-	const occupied = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
+	const occupied = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: { entries: async () => [{ ...entry, sessionId: "real-worker" }] } as never,
 		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
 	expect(await occupied.capabilitiesFor({ id: "stranger", displayName: "worker:slot-1 · Spoofed" })).toEqual([])
-	const backlog = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
+	const backlog = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: { entries: async () => [{ ...entry, origin: { kind: "station", stationId: "my-backlog", goal: "Spec" } }] } as never,
 		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -712,7 +712,7 @@ test("a background child clones its supervisor's repository and branch where it 
 	const { roster, read } = rosterOf([reviewer] as never)
 	const tend = { sessions: new Proxy({}, { get: () => async () => ({}) }), manage: () => new Promise(() => {}) } as unknown as WorkerTend
 	let slots = 0
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {},
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -792,7 +792,7 @@ const pendingLaunch = (gates: { schedule: Step; prepare: Step; spawn: Step }) =>
 		remove: async (slot: string) => { onDisk.delete(slot) },
 		stopServices: async () => [],
 	}, fallback)
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: () => "slot-late",
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: () => "slot-late",
 		roster: roster as never,
 		cleanup: cleanupOf() as never,
 		workspacesFor: () => workspaces as never,
@@ -937,7 +937,7 @@ test("a lead's remove hook answers before its landed descendants are archived; t
 				return result;
 			},
 		} as unknown as WorkerTend;
-		delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+		delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 			roster: roster as never,
 			cleanup: cleanupOf() as never,
 			workspacesFor: () => clones.workspaces as never,
@@ -984,7 +984,7 @@ test("retrying a Worker whose launch failed keeps the workflow node, arrow and h
 const recoveryOf = (initial: any[]) => {
   const fixture = stationIoFixture()
   const { roster, read } = rosterOf(initial)
-  const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+  const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
     roster: roster as never,
     cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
     workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -1113,13 +1113,13 @@ test("a reconcile that finds a Worker leaving starts the drain itself, so every 
 	expect(unmanaged).toEqual([])
 })
 
-test("a settle pass reads the roster store four times: twice for talk-back, once for clone disposals, and once shared by its cleanup and the projection it answers", async () => {
+test("a settle pass reads the roster store five times: once for the supervisors standing elsewhere, twice for talk-back, once for clone disposals, and once shared by its cleanup and the projection it answers", async () => {
 	const fixture = stationIoFixture();
 	const { roster, read } = rosterOf([worker("a", "sess-a")]);
 	let reads = 0;
 	const counted = { ...roster, entries: async () => { reads += 1; return roster.entries(); } };
 	const clones = clonesOn(["a"]);
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: counted as never,
 		cleanup: cleanupOf() as never,
 		workspacesFor: () => clones.workspaces as never,
@@ -1131,7 +1131,7 @@ test("a settle pass reads the roster store four times: twice for talk-back, once
 	const tend = { sessions: new Proxy({ messages: async () => ({ messages: [], revision: 0 }) }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }), manage: () => new Promise(() => {}) } as unknown as WorkerTend;
 	const projection = await delegation.settle(tend, { sessions: [glance("sess-a")] as never[] });
 	expect(projection.workers.map((each) => each.slot)).toEqual(read().map((entry) => entry.slot));
-	expect(reads).toBe(4);
+	expect(reads).toBe(5);
 })
 
 test("a descendant restored after the drain archived it stays on the board: no later pass archives it again", async () => {
@@ -1169,7 +1169,7 @@ test("a delegate naming a program whose account is spent says where it runs and 
 		},
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions, manage: () => new Promise(() => {}) } as unknown as WorkerTend
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -1183,7 +1183,7 @@ test("a delegate naming a program whose account is spent says where it runs and 
 	expect(asked).toEqual([{ stationId: "workers", program: "claude-code" }])
 	expect(answer).toEqual({ status: "accepted", slot: "slot-1", workerId: "slot-1", ...fellBack })
 	expect(read()[0]).toMatchObject({ fellBack })
-	expect((await delegation.inspect(tend, ctx, { workerId: "slot-1" })).workers[0]).toMatchObject({ fellBack })
+	expect((await delegation.inspect(tend, ctx, { workerId: "slot-1" }, { kind: "user" })).workers[0]).toMatchObject({ fellBack })
 })
 
 test("a delegate that names no program asks nowhere where it lands, and answers as before", async () => {
@@ -1194,7 +1194,7 @@ test("a delegate that names no program asks nowhere where it lands, and answers 
 		landing: async (input: unknown) => { asked.push(input); return { program: "pi" } },
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions, manage: () => new Promise(() => {}) } as unknown as WorkerTend
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -1212,7 +1212,7 @@ test("on a daemon without sessions.landing a delegate naming a program is accept
 	const fixture = stationIoFixture();
 	const { roster } = rosterOf([])
 	const tend = { sessions: { messages: async () => ({ messages: [], nextRevision: 0 }) }, manage: () => new Promise(() => {}) } as unknown as WorkerTend
-	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
+	const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
@@ -1223,4 +1223,116 @@ test("on a daemon without sessions.landing a delegate naming a program is accept
 	const input = { role: "frontline" as const, goal: "Restack the PRs", origin: { kind: "user" as const }, workspace: { mode: "attached" as const, cwd: "/work/prs" }, program: "claude-code" }
 	const answer = await delegation.enqueue(tend, ctx, input, await delegation.validateSelection(tend, ctx, input))
 	expect(answer).toEqual({ status: "accepted", slot: "slot-1", workerId: "slot-1" })
+})
+
+const recoveryWith = (initial: any[], peerRosters: () => Promise<{ stationId: string; entries: any[] }[]>) => {
+  const fixture = stationIoFixture()
+  const { roster, read } = rosterOf(initial)
+  const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters, monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+    roster: roster as never,
+    cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+    workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+    now: () => new Date(fixture.clock.now()).toISOString(),
+    policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+  })
+  return { delegation, read }
+}
+
+test("a session reads the logs of, then waits on, a returned grandchild whose entry has departed, and gets its transcript and its return", async () => {
+  const { delegation } = recoveryWith([
+    worker("a", "sess-a"),
+    worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+    worker("c", "sess-c", { role: "background", supervisor: "sess-b", root: "a", departed: true }),
+  ], async () => [])
+  const ctx = { sessions: [glance("sess-a")] } as never
+  const tend = { sessions: {
+    transcript: async () => ({ items: [{ item: { role: "assistant", parts: [{ kind: "text", text: "Done; PR #12." }] } }], status: "idle", revision: 2, epoch: 1 }),
+  } } as unknown as WorkerTend
+
+  const logged = await delegation.logs(tend, ctx, { workerId: "c" }, { kind: "session", sessionId: "sess-a" })
+  expect(logged).toMatchObject({ status: "ok", workerId: "c", items: [{ text: "Done; PR #12." }] })
+  const waited = await delegation.wait(tend, ctx, { workerId: "c", timeoutMs: 0 }, { kind: "session", sessionId: "sess-a" }, waitTiming().timing)
+  expect(waited).toMatchObject({ status: "returned", workerId: "c", sessionId: "sess-c" })
+})
+
+test("a session outside the tree is refused by name, and an id no roster holds is refused as unknown", async () => {
+  const { delegation } = recoveryWith([
+    worker("a", "sess-a"),
+    worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+  ], async () => [])
+  const ctx = { sessions: [glance("sess-a"), glance("sess-b")] } as never
+  const tend = { sessions: { transcript: async () => ({ items: [], status: "idle" }) } } as unknown as WorkerTend
+  await expect(delegation.logs(tend, ctx, { workerId: "b" }, { kind: "session", sessionId: "sess-z" })).rejects.toThrow("not in your tree")
+  await expect(delegation.logs(tend, ctx, { workerId: "nope" }, { kind: "session", sessionId: "sess-a" })).rejects.toThrow("No Worker has the id nope")
+})
+
+test("a supervisor cancels its grandchild, and an archived one is refused as archived", async () => {
+  const { delegation } = recoveryWith([
+    worker("a", "sess-a"),
+    worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+    worker("c", "sess-c", { role: "background", supervisor: "sess-b", root: "a" }),
+    worker("d", "sess-d", { role: "background", supervisor: "sess-b", root: "a", archived: true }),
+  ], async () => [])
+  const ctx = { sessions: [glance("sess-a")] } as never
+  const tend = { sessions: {
+    transcript: async () => ({ items: [], status: "idle" }),
+    abort: async () => {},
+    await: async () => ({ kind: "timeout" }),
+  } } as unknown as WorkerTend
+  expect(await delegation.cancel(tend, ctx, { workerId: "c" }, { kind: "session", sessionId: "sess-a" })).toMatchObject({ status: "stopped", workerId: "c" })
+  await expect(delegation.cancel(tend, ctx, { workerId: "d" }, { kind: "session", sessionId: "sess-a" })).rejects.toThrow("Worker d is archived")
+})
+
+test("a PRs caller's wait on a Worker the Workers roster holds as its child answers, asked of Workers as that caller", async () => {
+  const { delegation } = recoveryWith([], async () => [{
+    stationId: "workers",
+    entries: [worker("c", "sess-c", { role: "background", supervisor: "sess-p", root: "c" })],
+  }])
+  const ctx = { sessions: [glance("sess-p")] } as never
+  const invoked: unknown[] = []
+  const tend = {
+    sessions: { transcript: async () => { throw new Error("a station reads only its own sessions") } },
+    actions: { invoke: async (input: unknown) => { invoked.push(input); return { status: "returned", workerId: "c", sessionId: "sess-c" } } },
+  } as unknown as WorkerTend
+  const waited = await delegation.wait(tend, ctx, { workerId: "c", timeoutMs: 0 }, { kind: "session", sessionId: "sess-p" }, waitTiming().timing)
+  expect(waited).toMatchObject({ status: "returned", workerId: "c" })
+  expect(invoked).toEqual([{ as: "sess-p", operation: "actions.workers.wait", input: { workerId: "c", timeoutMs: 0 } }])
+})
+
+test("a background delegate from a session in another station records that session as its supervisor, and a reconcile keeps it while that session lives", async () => {
+  const fixture = stationIoFixture()
+  const { roster, read } = rosterOf([])
+  const sessions = new Proxy({
+    messages: async () => ({ messages: [], nextRevision: 0 }),
+    spawn: async () => ({ id: "sess-child" }),
+    draw: async () => {},
+    transcript: async () => ({ items: [], status: "running" }),
+    await: async ({ session }: { session: { id: string } }) => session.id === "sess-elsewhere" ? { kind: "timeout" } : { kind: "session", state: "gone" },
+  }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+  const tend = { sessions, manage: () => new Promise(() => {}) } as unknown as WorkerTend
+  const delegation = createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
+    roster: roster as never,
+    cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+    workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+    createSlot: () => "slot-1",
+    now: () => new Date(fixture.clock.now()).toISOString(),
+    policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+  })
+  await delegation.delegate(tend, { sessions: [] }, { role: "background", goal: "Hold a database lease", origin: { kind: "session", sessionId: "sess-elsewhere" }, workspace: { mode: "conversation" } })
+  await delegation.reconcile(tend, { sessions: [glance("sess-child")] as never[] })
+  expect(read()[0]).toMatchObject({ sessionId: "sess-child", supervisor: "sess-elsewhere" })
+})
+
+test("a supervisor archives a returned grandchild and a failed launch its child started; a session outside the tree is refused by name", async () => {
+	const { delegation, tend, ctx } = standing([
+		worker("a", "sess-a"),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+		worker("c", "sess-c", { role: "background", supervisor: "sess-b", root: "a" }),
+		pendingChild("f", "sess-b", "a", { launchFailure: { at: "2026-10-09T00:00:00.000Z", message: "clone failed" } }),
+	])
+	const answer = await delegation.archiveMany(tend, ctx, { workers: [{ by: "workerId", id: "c", reach: "worker" }, { by: "workerId", id: "f", reach: "worker" }] }, { kind: "session", sessionId: "sess-a" })
+	expect(answer.accepted.map((each) => each.slot).sort()).toEqual(["c", "f"])
+	expect(answer.refused).toEqual([])
+	const outsider = await delegation.archiveMany(tend, ctx, { workers: [{ by: "workerId", id: "b", reach: "worker" }] }, { kind: "session", sessionId: "sess-z" })
+	expect(outsider.refused[0]!.reason).toContain("not in your tree")
 })

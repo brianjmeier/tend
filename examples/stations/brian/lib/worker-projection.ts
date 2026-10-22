@@ -122,6 +122,7 @@ export const withAdoptedSession = (entry: RosterEntry, sessionId: string): Roste
 export const reconciledEntries = (
 	entries: readonly RosterEntry[],
 	sessions: readonly WorkerSession[],
+	away: ReadonlySet<string>,
 ): RosterEntry[] => {
 	const live = new Map(sessions.map((session) => [session.id, session]));
 	const bySlot = new Map<string, WorkerSession>();
@@ -151,7 +152,8 @@ export const reconciledEntries = (
 		entry.supervisor !== null &&
 		entry.departed !== true &&
 		entry.archived !== true &&
-		!live.has(entry.supervisor)
+		!live.has(entry.supervisor) &&
+		!away.has(entry.supervisor)
 			? {
 					...entry,
 					supervisor: null,

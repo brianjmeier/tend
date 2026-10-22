@@ -8,14 +8,14 @@ import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
 import { createTalkBack } from "./talk-back";
-import { createSupervisorMail, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
+import { createSupervisorMail, supervisorsAway, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
 import { createWorkerLifecycle, supervisedDescendants } from "./worker-lifecycle";
 import { endLanded, isLanded, type Descendant, type DescendantEnd } from "./supervised-descendants";
 import { projectWorkers, reconciledEntries, type WorkersProjection } from "./worker-projection";
 import { createWorkerDrafts } from "./worker-drafts";
-import { createWorkerRecovery } from "./worker-recovery";
+import { createWorkerRecovery, type RosterPeer } from "./worker-recovery";
 import { createWorkerRetirement } from "./worker-retirement";
 import { slotFromDisplayName, type CleanupQueue, type RosterEntry, type WorkerRoster } from "./worker-roster";
 import type { ActionProps, ActionSection, StationProps, Tend } from "tend";
@@ -45,6 +45,7 @@ const report = (label: string, failures: readonly MailFailure[]): string[] =>
 
 export const createWorkerDelegation = ({
 	pending,
+	peerRosters,
 	roster,
 	cleanup,
 	workspacesFor,
@@ -63,6 +64,7 @@ export const createWorkerDelegation = ({
 	actionStationIds,
 }: {
 	pending: PendingPrograms;
+	peerRosters(): Promise<readonly RosterPeer[]>;
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
@@ -151,16 +153,17 @@ export const createWorkerDelegation = ({
 		await workspacesFor(tend, SHARED_NAMESPACE).pruneSpares?.(0);
 		await settleHandovers(new Set(ctx.sessions.map((session) => session.id)));
 		const sessions: Seen = new Map(ctx.sessions.map((session) => [session.id, session]));
+		const away = await supervisorsAway(tend, await roster.entries(), ctx.sessions);
 		const repairedAtStart = await roster.mutate((current) => {
-			const entries = reconciledEntries(current, ctx.sessions);
+			const entries = reconciledEntries(current, ctx.sessions, away);
 			return { entries, result: entries };
 		});
 		resumeLaunches(tend, ctx, repairedAtStart);
-		const launchFailures = await mailLaunchFailures(tend, sessions, repairedAtStart);
+		const launchFailures = await mailLaunchFailures(tend, sessions, repairedAtStart, away);
 		const leavingFailures = await mailLeavingFailures(tend, sessions, repairedAtStart);
-		const scans = await scanRests(tend, sessions, repairedAtStart);
-		const claimed = await claimRests(ctx, sessions, scans);
-		const notificationFailures = await mailCompletions(tend, sessions, claimed);
+		const scans = await scanRests(tend, sessions, repairedAtStart, away);
+		const claimed = await claimRests(ctx, sessions, scans, away);
+		const notificationFailures = await mailCompletions(tend, sessions, claimed, away);
 		const talkBackFailures = await talkBack.pass(tend, sessions, repairedAtStart, sessions);
 		const entries = await roster.entries();
 		await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
@@ -214,7 +217,7 @@ export const createWorkerDelegation = ({
 	): Promise<WorkersProjection> =>
 		standing === undefined ? settle(tend, ctx) : Promise.resolve(standing);
 
-	const recovery = createWorkerRecovery({ roster, now, standingProjection, launches });
+	const recovery = createWorkerRecovery({ roster, peerRosters, now, standingProjection, launches });
 	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => discardPending(tend as unknown as WorkerTend, slot) });
 	const retirement = createWorkerRetirement({ roster, now, end, projectionFor, recovery });
 

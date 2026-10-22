@@ -33,6 +33,8 @@ import { projectOfSession, wearingProject } from "./projects";
 import type { WorkersProjection } from "./worker-projection";
 import type { WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
 
+const NONE_AWAY: ReadonlySet<string> = new Set();
+
 export const ISOLATED_NAMESPACE = "workers";
 export const SHARED_NAMESPACE = "workers-shared";
 
@@ -218,7 +220,7 @@ export const createWorkerLaunches = ({
 			input.thinkingLevel === undefined
 				? thinkingLevel
 				: boundedText(input.thinkingLevel, "worker thinking level", 80);
-		const entries = reconciledEntries(await roster.entries(), ctx.sessions);
+		const entries = reconciledEntries(await roster.entries(), ctx.sessions, NONE_AWAY);
 		const supervisor =
 			input.role === "background" && origin.kind === "session" ? origin.sessionId : null;
 		const supervising =
@@ -343,7 +345,7 @@ export const createWorkerLaunches = ({
 	): Promise<{ adopted: Launched } | { accepted: RosterEntry & { launch: WorkerLaunch } }> => {
 		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
 		if (entry === undefined) throw new Error(`No accepted Worker holds the slot ${slot}.`);
-		const repaired = reconciledEntries([entry], ctx.sessions)[0]!;
+		const repaired = reconciledEntries([entry], ctx.sessions, NONE_AWAY)[0]!;
 		if (repaired.sessionId !== undefined) {
 			await roster.patch(slot, (candidate) => withAdoptedSession(candidate, repaired.sessionId!));
 			return { adopted: { sessionId: repaired.sessionId, slot } };

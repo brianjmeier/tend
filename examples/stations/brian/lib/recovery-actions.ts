@@ -13,14 +13,17 @@ const asksForBrief = (input: InferActionInput<typeof inspectInput>): boolean =>
 
 export const recoveryActions = <Region, Card extends WorkerCard>(workerController: WorkerDelegation, timing: WaitTiming): Record<string, ActionSection<Region, Card>> => ({
 	inspect: {
+		title: "Inspect Workers",
+		access: "all",
 		description:
 			"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, mail, and retry lineage — for one workerId, slot or sessionId. With {} it answers the roster in brief instead, and with root that tree in brief: each Worker not archived as workerId, title, state, supervisor and lastChangedAt, and how many are archived. self: true answers your own record, and its supervisor is who you report to.",
 		input: inspectInput,
 		run: (tend, input: InferActionInput<typeof inspectInput>, ctx) => {
-			if (asksForBrief(input)) return workerController.rosterBrief(ctx, input.root ?? null);
-			if (input.self !== true) return workerController.inspect(tend, ctx, input);
+			const reader = originOf(ctx.caller);
+			if (asksForBrief(input)) return workerController.rosterBrief(ctx, input.root ?? null, reader);
+			if (input.self !== true) return workerController.inspect(tend, ctx, input, reader);
 			if (ctx.caller.kind !== "agent") throw new Error("Only a Worker can inspect itself.");
-			return workerController.inspect(tend, ctx, { sessionId: ctx.caller.sessionId });
+			return workerController.inspect(tend, ctx, { sessionId: ctx.caller.sessionId }, reader);
 		},
 	},
 	models: {
@@ -31,8 +34,10 @@ export const recoveryActions = <Region, Card extends WorkerCard>(workerControlle
 		run: (tend, input: InferActionInput<typeof modelsInput>, ctx) => workerController.models(tend, ctx, { ...input, program: input.program ?? ctx.start?.program ?? (ctx.agentChoice.kind === "available" ? ctx.agentChoice.choice.program : undefined) }),
 	},
 	logs: {
+		title: "Read a Worker's log",
+		access: "all",
 		description:
-			"Read bounded worker transcript excerpts and its latest terminal error without filesystem access. Defaults to the last 20 items; use previousCursor for older pages. A changed transcript expires cursors.",
+			"Read bounded transcript excerpts and the latest terminal error of a Worker below you — your child, or one of its own, archived ones included — without filesystem access. Defaults to the last 20 items; use previousCursor for older pages. A changed transcript expires cursors.",
 		input: {
 			...workerIdInput,
 			cursor: { type: "string", optional: true },
@@ -42,7 +47,7 @@ export const recoveryActions = <Region, Card extends WorkerCard>(workerControlle
 	},
 	cancel: {
 		description:
-			"Abort your direct background child's running turn, preserving its workspace and transcript. Returns cancelling until a fresh snapshot observes stopped. Does not archive or reclaim files.",
+			"Abort the running turn of a background Worker below you — your child, or one of its own, preserving its workspace and transcript. Returns cancelling until a fresh snapshot observes stopped. Does not archive or reclaim files.",
 		input: workerIdInput,
 		run: (tend, input, ctx) => workerController.cancel(tend, ctx, input, originOf(ctx.caller)),
 	},
@@ -50,7 +55,7 @@ export const recoveryActions = <Region, Card extends WorkerCard>(workerControlle
 		title: "Wait for a Worker to rest",
 		access: "all",
 		description:
-			"Wait up to 45 seconds (timeoutMs at most 45000) for your direct child's rest and return its terminal diagnostics. Typed unavailable/unsupported results include recovery guidance; do not repeat unavailable calls.",
+			"Wait up to 45 seconds (timeoutMs at most 45000) for a Worker below you to rest — your child, or one of its own, wherever it stands — and return its terminal diagnostics. Typed unavailable/unsupported results include recovery guidance; do not repeat unavailable calls.",
 		input: { ...workerIdInput, timeoutMs: { type: "number", optional: true } },
 		run: (tend, input, ctx) => workerController.wait(tend, ctx, input, originOf(ctx.caller), timing),
 	},

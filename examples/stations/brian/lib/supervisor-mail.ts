@@ -9,6 +9,7 @@ import { isRetired } from "./worker-lifecycle";
 import type { MonitorRecord } from "./worker-monitors";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
 import { mailboxAfter } from "./worker-mailbox";
+import { answeredGone, type SessionAwait } from "./session-gone";
 import { laneAtRest, laneWorking, reconciledEntries } from "./worker-projection";
 import type { Seen, WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
 
@@ -39,14 +40,31 @@ type CompletionMail = RestScan & {
 	recovery: boolean;
 };
 
+export const supervisorsAway = async (
+	tend: { sessions: { await?: SessionAwait } },
+	entries: readonly RosterEntry[],
+	sessions: readonly Pick<WorkerSession, "id">[],
+): Promise<ReadonlySet<string>> => {
+	const sessionAwait = tend.sessions.await;
+	if (sessionAwait === undefined) return new Set();
+	const here = new Set(sessions.map((session) => session.id));
+	const asked = new Set(entries.flatMap((entry) => (entry.supervisor !== null && !isRetired(entry) && !here.has(entry.supervisor) ? [entry.supervisor] : [])));
+	const living = await Promise.all([...asked].map(async (id) => ((await answeredGone(sessionAwait, id)) ? [] : [id])));
+	return new Set(living.flat());
+};
+
+const supervisorStands = (supervisor: string, sessions: Seen, away: ReadonlySet<string>): boolean =>
+	sessions.has(supervisor) || away.has(supervisor);
+
 const supervisedLane = (
 	entry: RosterEntry,
 	sessions: Seen,
+	away: ReadonlySet<string>,
 ): entry is RosterEntry & { sessionId: string; supervisor: string } =>
 	entry.role === "background" &&
 	entry.sessionId !== undefined &&
 	entry.supervisor !== null &&
-	sessions.has(entry.supervisor);
+	supervisorStands(entry.supervisor, sessions, away);
 
 const neverStarted = (session: WorkerSession | undefined): boolean =>
 	session?.alive === true && session.conversation?.status === "idle" && session.conversation.revision === 0;
@@ -80,12 +98,13 @@ const isParked = (
 const isOwedLaunchFailureMail = (
 	entry: RosterEntry,
 	sessions: Seen,
+	away: ReadonlySet<string>,
 ): entry is RosterEntry & { supervisor: string; launchFailure: { at: string; message: string } } =>
 	entry.launchFailure !== undefined &&
 	entry.launchFailureMailedAt === undefined &&
 	entry.supervisor !== null &&
 	!isRetired(entry) &&
-	sessions.has(entry.supervisor);
+	supervisorStands(entry.supervisor, sessions, away);
 
 const isTheRestScanned = (
 	entry: RosterEntry,
@@ -154,9 +173,9 @@ export const createSupervisorMail = ({
 	const unstartedSince = new Map<string, number>();
 	let gone: ReadonlySet<string> = new Set();
 
-	const confirmedGone = async (tend: WorkerTend, entries: readonly RosterEntry[], sessions: Seen): Promise<ReadonlySet<string>> => {
+	const confirmedGone = async (tend: WorkerTend, entries: readonly RosterEntry[], sessions: Seen, away: ReadonlySet<string>): Promise<ReadonlySet<string>> => {
 		const absent = entries.flatMap((entry) =>
-			supervisedLane(entry, sessions) && !sessions.has(entry.sessionId) && entry.archived !== true && entry.completionMailedAt === undefined
+			supervisedLane(entry, sessions, away) && !sessions.has(entry.sessionId) && entry.archived !== true && entry.completionMailedAt === undefined
 				? [entry.sessionId]
 				: [],
 		);
@@ -198,9 +217,10 @@ export const createSupervisorMail = ({
 		tend: WorkerTend,
 		sessions: Seen,
 		entries: readonly RosterEntry[],
+		away: ReadonlySet<string>,
 	): Promise<MailFailure[]> => {
 		const notifications: MailFailure[] = [];
-		const owed = entries.filter((entry) => isOwedLaunchFailureMail(entry, sessions));
+		const owed = entries.filter((entry) => isOwedLaunchFailureMail(entry, sessions, away));
 		for (const failed of owed) {
 			const body = `Worker delegation "${failed.goal}" (${failed.slot}) failed before it started: ${failed.launchFailure.message}. Failure claim ${failed.launchFailure.at}.`;
 			try {
@@ -259,13 +279,14 @@ export const createSupervisorMail = ({
 		tend: WorkerTend,
 		sessions: Seen,
 		entries: readonly RosterEntry[],
+		away: ReadonlySet<string>,
 	): Promise<RestScan[]> => {
 		noteUnstarted(entries, sessions);
-		gone = await confirmedGone(tend, entries, sessions);
+		gone = await confirmedGone(tend, entries, sessions, away);
 		const waiting = await monitors();
 		const scans: RestScan[] = [];
 		const stopped = entries.flatMap((entry) => {
-			if (!supervisedLane(entry, sessions) || entry.restNotifiedAt !== undefined) return [];
+			if (!supervisedLane(entry, sessions, away) || entry.restNotifiedAt !== undefined) return [];
 			const stop = stopOf(entry, sessions);
 			return stop === undefined || isParked(entry, entries, waiting) ? [] : [{ entry, stop }];
 		});
@@ -345,10 +366,11 @@ export const createSupervisorMail = ({
 		ctx: WorkerStation,
 		sessions: Seen,
 		scans: readonly RestScan[],
+		away: ReadonlySet<string>,
 	): Promise<CompletionMail[]> => {
 		const scansBySlot = new Map(scans.map((scan) => [scan.slot, scan]));
 		return roster.mutate((current) => {
-			const repaired = reconciledEntries(current, ctx.sessions);
+			const repaired = reconciledEntries(current, ctx.sessions, away);
 			const mails: CompletionMail[] = [];
 			const entries = repaired.map((entry): RosterEntry => {
 				const sessionId = entry.sessionId;
@@ -373,7 +395,7 @@ export const createSupervisorMail = ({
 					mails.push({ ...scan, restNotifiedAt, recovery: false });
 					return claimed;
 				}
-				if (stop !== undefined && supervisedLane(entry, sessions) && isOwedCompletionMail(entry)) {
+				if (stop !== undefined && supervisedLane(entry, sessions, away) && isOwedCompletionMail(entry)) {
 					mails.push({
 						stop,
 						slot: entry.slot,
@@ -411,10 +433,11 @@ export const createSupervisorMail = ({
 		tend: WorkerTend,
 		sessions: Seen,
 		mails: readonly CompletionMail[],
+		away: ReadonlySet<string>,
 	): Promise<MailFailure[]> => {
 		const failures: MailFailure[] = [];
 		for (const claim of mails) {
-			const failure = await mailOneCompletion(tend, sessions, await withRecoveredMessage(tend, claim));
+			const failure = await mailOneCompletion(tend, sessions, away, await withRecoveredMessage(tend, claim));
 			if (failure !== undefined) failures.push(failure);
 		}
 		return failures;
@@ -423,11 +446,12 @@ export const createSupervisorMail = ({
 	const mailOneCompletion = async (
 		tend: WorkerTend,
 		sessions: Seen,
+		away: ReadonlySet<string>,
 		claim: CompletionMail,
 	): Promise<MailFailure | undefined> => {
 		const stillOwed = (entry: RosterEntry): boolean =>
 			entry.slot === claim.slot &&
-			supervisedLane(entry, sessions) &&
+			supervisedLane(entry, sessions, away) &&
 			entry.sessionId === claim.sessionId &&
 			entry.supervisor === claim.supervisor &&
 			isTheClaim(entry, claim);

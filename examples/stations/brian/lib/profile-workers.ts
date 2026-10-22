@@ -103,6 +103,7 @@ export const createProfileWorkers = (
 		);
 	const workspaceNamespace = workspaceNamespaceOf(namespace);
 	const cloneNamespace = workspaceNamespace(ISOLATED_NAMESPACE);
+	const peerRosters = async () => [{ stationId: profile.state.stationId(sibling), entries: await entriesOf(siblingRosterRoots, profile.repositories.catalog) }];
 	const peersOf = async (): Promise<HandoverPeer[]> => [{
 		entries: await entriesOf(siblingRosterRoots, profile.repositories.catalog),
 		namespace: workspaceNamespaceOf(sibling)(ISOLATED_NAMESPACE),
@@ -141,6 +142,7 @@ export const createProfileWorkers = (
 		cloneFor: async (tend, slot, repository, branch) => (await createWorkspaces(tend, cloneNamespace).prepare({ slot, repository, ...(branch === undefined ? {} : { branch }), warmSpare: true })).checkout,
 		delegation: createWorkerDelegation({
 			pending: filePendingPrograms(join(rosterRoot, "pending-programs.json")),
+			peerRosters,
 			monitors: monitors.list,
 			warn: (line) => console.warn(`[${namespace}] ${line}`),
 			createSlot: profile.execution.newId,			ownerStationId: profile.state.stationId(namespace),

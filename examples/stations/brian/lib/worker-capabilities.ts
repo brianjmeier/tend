@@ -14,7 +14,7 @@ const WORKERS_ACTIONS = [
 	"removeFolder", "orderFolders", "sortFolder",
 ] as const;
 
-const PUBLISHED_WORKERS_ACTIONS = ["delegate", "ask", "requestTunnel", "releaseTunnel", "database", "releaseDatabase"] as const;
+const PUBLISHED_WORKERS_ACTIONS = ["delegate", "inspect", "logs", "wait", "ask", "requestTunnel", "releaseTunnel", "database", "releaseDatabase"] as const;
 const COLLABORATION_ACTIONS = ["actions.backlog.collaborate"] as const;
 
 const SUB_WORKER_ACTIONS = ["delegate", "models", "inspect", "logs", "wait", "cancel", "retry", "clearSettled"] as const;

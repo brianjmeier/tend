@@ -1,5 +1,5 @@
 import type { Renaming } from "./session-identity";
-import type { AgentModel, Tend } from "tend";
+import type { AgentModel, SessionAwaitAnswer, Tend } from "tend";
 import type { Card } from "./card";
 import type { ManagedCommandHost } from "./managed-command";
 import type { WorkerTranscript } from "./worker-diagnostics";
@@ -22,6 +22,7 @@ export type MailAuthor =
 
 export interface WorkerTend extends ManagedCommandHost {
 	requests: Tend["requests"];
+	actions: Pick<Tend["actions"], "invoke">;
 	stations?: {
 		models(input: { stationId: string; program: string }): Promise<{
 			models: unknown; thinkingLevels: unknown;
@@ -63,9 +64,9 @@ export interface WorkerTend extends ManagedCommandHost {
 			status?: "ok" | "unavailable"; sourceProgram?: string; sourceSessionId?: string;
 		}>;
 		await?(input: {
-			session: { id: string; until: "resting" };
+			session: { id: string; until: "resting" | "gone" };
 			timeoutMs?: number;
-		}): Promise<unknown>;
+		}): Promise<SessionAwaitAnswer>;
 		send(input: { id: string; body: string; delivery: "queue" | "steer"; when: "now"; requestId: string; tags?: string[] }): Promise<unknown>;
 		messages(input: { id?: string; afterRevision?: number; limit?: number }): Promise<{
 			messages: Array<{

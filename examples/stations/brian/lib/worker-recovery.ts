@@ -2,8 +2,10 @@ import { partsTextOf } from "./conversation-naming";
 import { titleFromDisplayName } from "./display-name";
 import { messageOf } from "./errors";
 import { diagnosticText, itemOf, resultFromTranscript, type WorkerResult, type WorkerTranscript } from "./worker-diagnostics";
+import { supervisesThrough } from "./worker-ancestry";
 import { isRetired } from "./worker-lifecycle";
-import type { WorkerOrigin, WorkerRoster } from "./worker-roster";
+import type { RosterEntry, WorkerOrigin, WorkerRoster } from "./worker-roster";
+import { answeredGone } from "./session-gone";
 import { mailSummary } from "./worker-mailbox";
 import type { WorkerLaunches } from "./worker-launch";
 import type { WorkerState, WorkerSummary, WorkersProjection } from "./worker-projection";
@@ -89,27 +91,44 @@ const lastChangeOf = (worker: WorkerSummary): string | null => {
 	return moments.length === 0 ? null : moments.reduce((latest, at) => (at > latest ? at : latest));
 };
 
+export type RosterPeer = { stationId: string; entries: readonly RosterEntry[] };
+
+type Reader = Extract<WorkerOrigin, { kind: "user" | "session" }>;
+
+type Found = { entry: RosterEntry; standsIn: string | null; members: readonly RosterEntry[] };
+
+const readsWholeRoster = (ctx: WorkerStation, reader: Reader): boolean =>
+	reader.kind === "user" || ctx.sessions.some((session) => session.id === reader.sessionId);
+
 export const createWorkerRecovery = ({
 	roster,
+	peerRosters,
 	now,
 	standingProjection,
 	launches: { admitted, scheduleLaunch },
 }: {
 	roster: WorkerRoster;
+	peerRosters(): Promise<readonly RosterPeer[]>;
 	now: () => string;
 	standingProjection(ctx: WorkerStation): Promise<WorkersProjection>;
 	launches: Pick<WorkerLaunches, "admitted" | "scheduleLaunch">;
 }) => {
+	const seenBy = (ctx: WorkerStation, reader: Reader, workers: readonly WorkerSummary[]) => (worker: WorkerSummary): boolean =>
+		readsWholeRoster(ctx, reader) || (reader.kind === "session" && supervisesThrough(workers, worker, reader.sessionId));
+
 	const inspect = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
-		input: { workerId?: string; slot?: string; sessionId?: string; root?: string } = {},
+		input: { workerId?: string; slot?: string; sessionId?: string; root?: string },
+		reader: Reader,
 		standing?: WorkersProjection,
 	): Promise<{ workers: WorkerSummary[]; ungrouped: string[] }> => {
 		const projection = standing ?? await standingProjection(ctx);
 		const visible = new Set(ctx.sessions.map((session) => session.id));
+		const seen = seenBy(ctx, reader, projection.workers);
 		const selected = projection.workers.filter(
 			(worker) =>
+				seen(worker) &&
 				(input.workerId === undefined || worker.slot === input.workerId) &&
 				(input.slot === undefined || worker.slot === input.slot) &&
 				(input.sessionId === undefined || worker.sessionId === input.sessionId) &&
@@ -140,10 +159,11 @@ export const createWorkerRecovery = ({
 		return { workers, ungrouped: projection.ungrouped };
 	};
 
-	const rosterBrief = async (ctx: WorkerStation, root: string | null): Promise<RosterBrief> => {
+	const rosterBrief = async (ctx: WorkerStation, root: string | null, reader: Reader): Promise<RosterBrief> => {
 		const projection = await standingProjection(ctx);
 		const sessions = new Map(ctx.sessions.map((session) => [session.id, session]));
-		const members = projection.workers.filter((worker) => root === null || worker.root === root);
+		const seen = seenBy(ctx, reader, projection.workers);
+		const members = projection.workers.filter((worker) => seen(worker) && (root === null || worker.root === root));
 		const standing = members.filter((worker) => worker.state !== "archived");
 		return {
 			workers: standing.map((worker) => ({
@@ -160,35 +180,55 @@ export const createWorkerRecovery = ({
 		};
 	};
 
-	const ownedWorker = async (
-		ctx: WorkerStation,
-		workerId: string,
-		caller: Extract<WorkerOrigin, { kind: "user" | "session" }>,
-	) => {
-		const entry = (await roster.entries()).find(
-			(e) => e.slot === workerId || e.sessionId === workerId,
-		);
-		if (
-			!entry ||
-			isRetired(entry) ||
-			(entry.sessionId && !ctx.sessions.some((s) => s.id === entry.sessionId))
-		)
-			throw new Error("Worker is not visible in this station.");
-		if (
-			caller.kind === "session" &&
-			(entry.role !== "background" || entry.supervisor !== caller.sessionId)
-		)
-			throw new Error("A supervisor may control only its own direct background child.");
+	const located = async (workerId: string): Promise<Found> => {
+		const own = await roster.entries();
+		const peers = await peerRosters();
+		const members = [...own, ...peers.flatMap((peer) => peer.entries)];
+		const named = (entry: RosterEntry): boolean => entry.slot === workerId || entry.sessionId === workerId;
+		const here = own.find(named);
+		if (here !== undefined) return { entry: here, standsIn: null, members };
+		for (const peer of peers) {
+			const there = peer.entries.find(named);
+			if (there !== undefined) return { entry: there, standsIn: peer.stationId, members };
+		}
+		throw new Error(`No Worker has the id ${workerId}.`);
+	};
+
+	const yours = async (workerId: string, caller: Reader): Promise<Found> => {
+		const found = await located(workerId);
+		if (caller.kind === "session" && !supervisesThrough(found.members, found.entry, caller.sessionId))
+			throw new Error(`Worker ${found.entry.slot} is not in your tree: only the session that delegated it, or a session above that one, reaches it.`);
+		return found;
+	};
+
+	const readableWorker = async (workerId: string, caller: Reader): Promise<Found> => {
+		const found = await yours(workerId, caller);
+		if (isRetired(found.entry) && found.entry.sessionId === undefined)
+			throw new Error(`Worker ${found.entry.slot} was archived before it had a session; there is nothing to read.`);
+		return found;
+	};
+
+	const controllableWorker = async (tend: WorkerTend, workerId: string, caller: Reader): Promise<RosterEntry> => {
+		const { entry, standsIn } = await yours(workerId, caller);
+		if (standsIn !== null)
+			throw new Error(`Worker ${entry.slot} stands in ${standsIn}; cancel, retry or archive it with actions.${standsIn}.`);
+		if (entry.archived === true) throw new Error(`Worker ${entry.slot} is archived; there is nothing left to control.`);
+		if (entry.departed === true) throw new Error(`Worker ${entry.slot} has left this station; control it where it stands now.`);
+		if (entry.sessionId !== undefined && tend.sessions.await !== undefined && await answeredGone(tend.sessions.await, entry.sessionId))
+			throw new Error(`Worker ${entry.slot}'s session is gone; there is nothing left to control.`);
 		return entry;
 	};
 
-	const logs = async (
+	const askedWhereItStands = (tend: WorkerTend, standsIn: string, verb: "logs" | "wait", input: Record<string, unknown>, caller: Reader): Promise<unknown> => {
+		if (caller.kind !== "session") throw new Error(`This Worker stands in ${standsIn}; read it with actions.${standsIn}.${verb}.`);
+		return tend.actions.invoke({ as: caller.sessionId, operation: `actions.${standsIn}.${verb}`, input });
+	};
+
+	const logsOf = async (
 		tend: WorkerTend,
-		ctx: WorkerStation,
+		entry: RosterEntry,
 		input: { workerId: string; cursor?: string; limit?: number },
-		caller: Extract<WorkerOrigin, { kind: "user" | "session" }>,
 	) => {
-		const entry = await ownedWorker(ctx, input.workerId, caller);
 		if (!entry.sessionId)
 			return {
 				status: "pending" as const,
@@ -228,13 +268,24 @@ export const createWorkerRecovery = ({
 		}
 	};
 
+	const logs = async (
+		tend: WorkerTend,
+		_ctx: WorkerStation,
+		input: { workerId: string; cursor?: string; limit?: number },
+		caller: Reader,
+	): ReturnType<typeof logsOf> => {
+		const { entry, standsIn } = await readableWorker(input.workerId, caller);
+		if (standsIn === null) return logsOf(tend, entry, input);
+		return askedWhereItStands(tend, standsIn, "logs", input, caller) as ReturnType<typeof logsOf>;
+	};
+
 	const cancel = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
 		input: { workerId: string },
-		caller: Extract<WorkerOrigin, { kind: "user" | "session" }>,
+		caller: Reader,
 	) => {
-		const entry = await ownedWorker(ctx, input.workerId, caller);
+		const entry = await controllableWorker(tend, input.workerId, caller);
 		if (!entry.sessionId)
 			throw new Error(
 				"Worker is still provisioning; inspect until a session exists before cancelling.",
@@ -284,14 +335,12 @@ export const createWorkerRecovery = ({
 		}
 	};
 
-	const wait = async (
+	const waitOn = async (
 		tend: WorkerTend,
-		ctx: WorkerStation,
+		entry: RosterEntry,
 		input: { workerId: string; timeoutMs?: number },
-		caller: Extract<WorkerOrigin, { kind: "user" | "session" }>,
 		timing: WaitTiming,
 	) => {
-		const entry = await ownedWorker(ctx, input.workerId, caller);
 		const timeoutMs = input.timeoutMs ?? 30000;
 		if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_WAIT_MS)
 			throw new Error(`Wait timeout must be between 0 and ${String(MAX_WAIT_MS)} milliseconds; wait again for longer.`);
@@ -338,13 +387,25 @@ export const createWorkerRecovery = ({
 		}
 	};
 
+	const wait = async (
+		tend: WorkerTend,
+		_ctx: WorkerStation,
+		input: { workerId: string; timeoutMs?: number },
+		caller: Reader,
+		timing: WaitTiming,
+	): ReturnType<typeof waitOn> => {
+		const { entry, standsIn } = await readableWorker(input.workerId, caller);
+		if (standsIn === null) return waitOn(tend, entry, input, timing);
+		return askedWhereItStands(tend, standsIn, "wait", input, caller) as ReturnType<typeof waitOn>;
+	};
+
 	const retry = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
 		input: { workerId: string; model?: string; thinkingLevel?: string },
-		caller: Extract<WorkerOrigin, { kind: "user" | "session" }>,
+		caller: Reader,
 	) => {
-		const entry = await ownedWorker(ctx, input.workerId, caller);
+		const entry = await controllableWorker(tend, input.workerId, caller);
 		if (entry.sessionId) {
 			const snapshot = await tend.sessions.transcript({ id: entry.sessionId });
 			if (!hasSettled(snapshot))
@@ -383,7 +444,7 @@ export const createWorkerRecovery = ({
 		};
 	};
 
-	return { inspect, rosterBrief, ownedWorker, logs, cancel, wait, retry };
+	return { inspect, rosterBrief, controllableWorker, logs, cancel, wait, retry };
 };
 
 export type WorkerRecovery = ReturnType<typeof createWorkerRecovery>;

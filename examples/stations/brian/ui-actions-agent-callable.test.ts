@@ -172,6 +172,7 @@ const LEADS = {
 	prs: { ref: "prs-lead", exempt: {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",
 		models: "a PR worker's own model catalogue, not a press", wait: "a sub-Worker's rest read, not a press",
+		inspect: "a supervisor's read of its own tree, not a press", logs: "a supervisor's read of its own tree, not a press",
 		switchProgram: "the Workers lead moves every station's Workers in one call and reaches this one through its own grant",
 	} as Reasons },
 	workers: { ref: "workers-lead", exempt: {
@@ -180,7 +181,7 @@ const LEADS = {
 		newWorker: "the New worker draft; ruled out with delegate", prestart: "the New worker draft; ruled out with delegate",
 		holdDraftWords: "the New worker draft; ruled out with delegate", discardDraft: "the New worker draft; ruled out with delegate",
 		stationSource: "station replacement, ruled out (W4)", replaceStation: "station replacement, ruled out (W4)", landReplacement: "station replacement, ruled out (W4)",
-		ask: "a Worker's own question to Brian", wait: "a Worker's own rest read", models: "a Worker's own model catalogue",
+		ask: "a Worker's own question to Brian", wait: "a Worker's own rest read", logs: "a supervisor's read of its own tree", models: "a Worker's own model catalogue",
 		replyToWorker: "Brian's own reply to a Worker; the Lead mails a Worker with sessions.send instead",
 		next: "a workflow node's own step", leave: "a workflow node's own step",
 	} as Reasons },
