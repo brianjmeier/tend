@@ -79,10 +79,6 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	resetLead: "Start the PRs lead afresh",
 	overview: "Read every pull request",
 	inspectPr: "Inspect one pull request",
-	watchPrs: "Watch pull requests until they are ready at their head",
-	wakeAt: "Wake the PRs lead at a time",
-	listMonitors: "List the PRs lead's monitors",
-	removeMonitor: "Remove one of the PRs lead's monitors",
 };
 
 export type { PrsDraw, Row } from "./view";
