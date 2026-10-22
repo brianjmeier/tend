@@ -20,7 +20,7 @@ import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
-import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
+import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
 
@@ -34,6 +34,8 @@ export type Io = LaneIo<Report> & {
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
   /** Backlog's station id: the desk a PR's project ref opens. */
   backlogStation: string
+  /** Whether the database request Workers holds under this id is answered. */
+  isLeaseReady: (requestId: string) => Promise<boolean>
   lead: { mail: (body: string, requestId: string) => Promise<void> }
   /** This station's sessions as the daemon has them, and their stamping
    *  with the refs of the ticket each is on (`lib/projects/stamp`). */
@@ -241,7 +243,7 @@ export const fixLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rebrief: rebriefOf,
-  rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotGivenUp, isFixAllowed],
+  rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotParked("fix"), isNotGivenUp, isFixAllowed],
   work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution),
 }
 
@@ -446,6 +448,7 @@ export const settle = async (pr: PullRequest, report: Report, filed: FiledRun, i
     case "question": return { kind: "question", session, question: { text: report.question, options: report.options }, draft: preparedReviewOf(report.prepared, report.question) }
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, ...(filed.lane === "fix" ? { sourceVersion: pr.gh.baseHead } : {}), keepDraft: filed.lane === "fix" && keepDraft }
     case "failed":   return { kind: "noted", session: filed.session, why: report.reason }
+    case "blocked":  return { kind: "parked", session, stamp: pr.gh.head, assignmentId: assignmentOf(filed.execution).id, waitsOn: report.waitsOn, reason: report.reason }
     case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io, reviewEffectOf(report), filed.execution.kind === "assignment" ? roundAtOf(filed.execution.assignment.ids) : 1)
     case "ejection": return settleEjection(report, session)
     case "followups": return { kind: "handled", session, stamp: pr.gh.head, by: "followups" }

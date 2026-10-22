@@ -147,6 +147,7 @@ export const makeStore = (outer: Io) => {
         return { kind: "none" }
       },
     },
+    conditions: outer.conditions,
     onStuck: stuckToLead(STATION, stuckTicket),
   })
   const io = core.io

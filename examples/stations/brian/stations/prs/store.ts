@@ -10,6 +10,7 @@ import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { CannotRetry, makeLaneStore, NotOwed, Resting, SEEDED_WORD, type Acting, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
+import { mergeWatch } from "./lib/lanes/parking"
 import { isUnresolvedEffect, manualEffectId, manualEffectKey, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
@@ -597,6 +598,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return settleFiled(pr, report, { ...filed, session: { ...guiding.fixer, running: false } }, io)
   }
 
+  const merges = mergeWatch()
+  const openNumbers = (): number[] => core.read().subjects.filter((pr) => !pr.gh.isMerged).map((pr) => pr.gh.number)
   const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, LaneWorld, HeldFor>({
     io: stamped,
     source,
@@ -639,6 +642,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       }
       const failure = pr.memory.failures[lane]
       if (lane === "review" && category !== "station" && failure !== undefined && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, failure)))
+    },
+    conditions: {
+      isMet: async (waitsOn) => (waitsOn.kind === "pr-merged" ? merges.hasLeft(openNumbers(), waitsOn.pr) : outer.isLeaseReady(waitsOn.requestId)),
     },
     handoff: wokenOnItsSide,
     keepsConversations: true,

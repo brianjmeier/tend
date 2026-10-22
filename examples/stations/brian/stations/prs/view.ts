@@ -14,6 +14,7 @@ import { NO_PROJECTS, projectFiled, type Project, type ProjectIndex, type Ticket
 import { pick, pickAll } from "./lib/rules-engine/rules"
 import { isWaitingForMemory, troubleOf, type Failure, type Trouble } from "./lib/lanes/memory"
 import { stationTroubleHeadline, stationTroubleOf } from "./lib/lanes/station-trouble"
+import { isParkedAt, waitingWordOf } from "./lib/lanes/parking"
 import { LEAD_NAME } from "./lead-ref"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
@@ -199,6 +200,8 @@ const gaveUpReadingReason = (pr: PullRequest): string => failureReason(givenUpRe
 const gaveUpHeadline = (lane: Lane) => (pr: PullRequest, me: string) => [gaveUpReason(pr), ...refusalsOf(lane, pr, me)].join(" · ")
 const gaveUpOnMineRefused: Holds   = (pr, me) => gaveUpOnMine(pr, me) && refusalsOf(fixLane, pr, me).length > 0
 const gaveUpOnTheirsRefused: Holds = (pr, me) => gaveUpOnTheirs(pr, me) && refusalsOf(reviewLane, pr, me).length > 0
+const isFixParked: Holds = (pr, me) => isAuthor(pr, me) && pr.memory.parked?.lane === "fix" && isParkedAt(pr.memory.parked, pr.gh.head)
+const parkedHeadline = (pr: PullRequest): string => (pr.memory.parked === null ? "" : waitingWordOf(pr.memory.parked.waitsOn))
 const isLeftToYou: Holds    = (pr, me) => isAuthor(pr, me) && isFixOwed(pr, me) && !pr.memory.pressed && pr.memory.mode === "off"
 const isSelfReviewing: Holds = (pr) => isRunning(pr.memory.sessions["self-review"])
 const isJudgingEjection: Holds = (pr) => isRunning(pr.memory.sessions.verdict)
@@ -327,6 +330,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Reviewing again", [on("isReviewRedone", "no released review to redo", isReviewRedone)], "working", null, "working", says(() => "Reviewing again · the head moved", "ok", null)),
   row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn", null)),
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
+  row("Parked", [on("isFixParked", "no fix parked", isFixParked), cannotLand], "yours", "fix", "resting", says(parkedHeadline, "none", null)),
   row("Station trouble", [on("hasStationTrouble", "no station trouble", hasStationTrouble), waitsOnNothingOfYours], "working", null, "working", says(troubleHeadline, "warn", null)),
   rowFrom("Self-review findings with Workers", [hasFindingsWithWorkers], "working", null, "working", saysFrom(findingsHeadline, "ok", null)),
   row("Gave up on the verdict", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesVerdict], "working", "retryVerdict", "working", says(stuckHeadline(gaveUpReason, workerTroubleOf(false)), "bad", null)),

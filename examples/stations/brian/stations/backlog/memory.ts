@@ -2,6 +2,7 @@
 import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 import type { Stacked } from "./stacks"
+import type { WaitsOn } from "./lib/lanes/parking"
 
 export type { Landed, Mode, Session, Stamp, Ref as WornRef } from "./lib/lanes/memory"
 export { currentSession, hasLandedAt, heldWordOf, isHeldAt, NO_URL, presses, remember, wordOf } from "./lib/lanes/memory"
@@ -29,6 +30,7 @@ export type Report = (
   | { kind: "ready"; summary: string; branch: string; why: string }
   | { kind: "nothing"; reason: string }
   | { kind: "failed"; reason: string }
+  | { kind: "blocked"; reason: string; waitsOn: WaitsOn }
   | { kind: "unclear"; questions: string[] }
   | { kind: "reviewed"; verdict: "approved" | "changes"; findings: string[]; why: string }
 ) & { assignmentId?: string }

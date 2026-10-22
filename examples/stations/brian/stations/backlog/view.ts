@@ -3,6 +3,7 @@ import { PR_REF_KIND, type Project } from "./lib/projects"
 import { lanes } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { isWaitingForMemory } from "./lib/lanes/memory"
+import { isParkedAt, waitingWordOf } from "./lib/lanes/parking"
 import { stationTroubleHeadline, stationTroubleOf } from "./lib/lanes/station-trouble"
 import { LEAD_NAME } from "./lead-ref"
 import { pick } from "./lib/rules-engine/rules"
@@ -114,6 +115,11 @@ const withTrouble = (s: Subject, situation: Situation, headline: string): string
   if (trouble === undefined || situation.state === "needs") return headline
   return stationTroubleHeadline(trouble.why, trouble.routed, LEAD_NAME)
 }
+const parkedOn = (s: Subject, lane: LaneName): boolean => s.memory.parked?.lane === lane && isParkedAt(s.memory.parked, stampOf(s))
+const parkedHeadline = (s: Subject): string => {
+  const word = s.memory.parked === null ? "" : waitingWordOf(s.memory.parked.waitsOn)
+  return `${word.charAt(0).toUpperCase()}${word.slice(1)}`
+}
 const hasWorkerGivenUp = (s: Subject): boolean => givenUpAt(s.memory, stampOf(s)).some(([, failure]) => failure.by === "worker")
 
 export const SITUATIONS: Situation[] = [
@@ -129,6 +135,8 @@ export const SITUATIONS: Situation[] = [
   { holds: hasBuildLanded,                   press: null,     headline: builtHeadline,                            tone: "ok",   state: "resting" },
   { holds: isInReview,                       press: null,     headline: () => "In review",                        tone: "ok",   state: "resting" },
   { holds: hasBuilder,                       press: null,     headline: () => "Building",                         tone: "ok",   state: "working" },
+  { holds: (f) => parkedOn(f, "spec"),       press: "spec",   headline: parkedHeadline,                           tone: "none", state: "resting" },
+  { holds: (f) => parkedOn(f, "start"),      press: "start",  headline: parkedHeadline,                           tone: "none", state: "resting" },
   { holds: hasSpecStalled,                   press: "retrySpec", headline: (s) => `Spec did not start · ${s.specStalled}`, tone: "bad", state: "needs" },
   { holds: (f) => hasWorkerGivenUp(f) && !f.isSpecced, press: "spec", headline: gaveUpHeadline,                 tone: "bad",  state: "needs" },
   { holds: hasWorkerGivenUp,                 press: "start",  headline: gaveUpHeadline,                           tone: "bad",  state: "needs" },

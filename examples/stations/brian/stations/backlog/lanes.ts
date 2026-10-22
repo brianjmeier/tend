@@ -10,13 +10,14 @@ import { branchOf, buildBrief, specBrief, specReviewBrief } from "./briefs"
 import { reportRefusalOf } from "./report"
 import { decisionOf, isRevisionDue, isSimpleTicket, nextRoundOf, reviewOf } from "./loop"
 import { proposalOf, type Kept, type LaneName, type Outcome, type Proposal, type Report, type Session, type Spec, type SpecReview, type Subject, type SwitchName, type WornRef } from "./memory"
-import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowedOrBuilding, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
+import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowedOrBuilding, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotParked, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
 import type { Builds } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
 import { PR_REF_KIND, refsOnTicket } from "./lib/projects"
+import { withChangeOpening, type Conditions } from "./lib/lanes/parking"
 
 
 export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: WornRef[]; assignmentId: string }) => Promise<Session> }
@@ -40,6 +41,8 @@ export type Io = LaneIo<Report> & {
   builds: Builds
   owedSpecs: OwedSpecs
   lead: { mail: (body: string, requestId: string) => Promise<void> }
+  /** Whether what a parked ticket waits on has changed. */
+  conditions: Conditions
 }
 
 export type Lane = LaneOf<Subject, Kept, Io, SwitchName, LaneName>
@@ -54,7 +57,8 @@ const assignmentIdOf = (execution: Execution): string => {
 const delegateBuilder: Lane["work"] = async (subject, io, _handoff, execution) => {
   const assignmentId = assignmentIdOf(execution)
   const { goal, instruction } = buildBrief(subject, io.settings)
-  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal, instruction, refs: refsOf(subject, io), assignmentId })
+  const opened = withChangeOpening(goal, subject.memory.parked?.lane === "start" ? subject.memory.parked : null, stampOf(subject))
+  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal: opened, instruction, refs: refsOf(subject, io), assignmentId })
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, stamp: stampOf(subject), relayed: null }
 }
@@ -67,7 +71,7 @@ export const specLane: Lane = {
   switch: "speccing",
   needsWorker: true,
   rebrief: null,
-  rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowedOrBuilding],
+  rules: [isCaughtUp, isListed, ...unclaimed, isNotParked("spec"), isNotGivenUp, isAllowedOrBuilding],
   work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: refsOf(subject, io) }),
 }
 
@@ -98,7 +102,7 @@ export const startLane: Lane = {
   needsWorker: false,
   rebrief: null,
   ownsSessions: false,
-  rules: [isCaughtUp, ...startable, ...unclaimed, isNotGivenUp, isAllowedOrBuilding],
+  rules: [isCaughtUp, ...startable, ...unclaimed, isNotParked("start"), isNotGivenUp, isAllowedOrBuilding],
   work: delegateBuilder,
 }
 
@@ -168,6 +172,7 @@ export const settle = async (subject: Subject, report: Report, filed: Filed<Lane
     case "ready":   return { kind: "handled", session, stamp, by: "start", landing: { land: false, why: report.why, heldFor: [] } }
     case "nothing": return isRevisionDue(subject) ? { kind: "failed", session, stamp, why: "it filed nothing while a spec review's findings stood" } : { kind: "handled", session, stamp, by: filed.lane }
     case "failed":  return { kind: "failed", session, stamp }
+    case "blocked": return { kind: "parked", session, stamp, assignmentId: assignmentIdOf(filed.execution), waitsOn: report.waitsOn, reason: report.reason }
     case "unclear": return { kind: "cleared", session, clears: "spec", instruction: { text: questionsText(report.questions), by: "station" } }
     case "spec": {
       const standing = proposalOf(subject.memory.draft)

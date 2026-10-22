@@ -25,9 +25,12 @@ describe("a worker's report", () => {
     expect(() => reportOf({ kind: "ready", summary: "pushed", why: "touches auth" })).toThrow("needs `branch`")
     expect(() => reportOf({ kind: "nothing" })).toThrow("needs `reason`")
     expect(() => reportOf({ kind: "failed" })).toThrow("needs `reason`")
+    expect(() => reportOf({ kind: "blocked", reason: "needs #212" })).toThrow("needs `waitsOn`")
+    expect(() => reportOf({ kind: "blocked", reason: "needs #212", waitsOn: { kind: "pr-merged" } })).toThrow("needs `waitsOn`")
+    expect(reportOf({ kind: "blocked", reason: "needs #212", waitsOn: { kind: "pr-merged", pr: 212 } })).toEqual({ kind: "blocked", reason: "needs #212", waitsOn: { kind: "pr-merged", pr: 212 } })
     expect(() => reportOf({ kind: "unclear" })).toThrow("needs `questions`")
     expect(() => reportOf({ kind: "unclear", questions: [" "] })).toThrow("needs `questions`")
-    expect(() => reportOf({ kind: "question" } as never)).toThrow("spec, done, ready, nothing, failed, unclear")
+    expect(() => reportOf({ kind: "question" } as never)).toThrow("spec, done, ready, nothing, failed, blocked, unclear")
   })
 
   test("a review decodes to its verdict and findings, and changes need a finding", () => {
@@ -39,8 +42,8 @@ describe("a worker's report", () => {
     expect(() => reportOf({ kind: "reviewed", verdict: "approved" })).toThrow("needs `why`")
   })
 
-  test("the schema the tool is served names the seven kinds and every field a kind needs", () => {
-    expect([...reportInput.kind.enum]).toEqual(["spec", "done", "ready", "nothing", "failed", "unclear", "reviewed"])
-    expect(Object.keys(reportInput)).toEqual(["kind", "body", "land", "why", "summary", "pr", "branch", "reason", "questions", "verdict", "findings"])
+  test("the schema the tool is served names the eight kinds and every field a kind needs", () => {
+    expect([...reportInput.kind.enum]).toEqual(["spec", "done", "ready", "nothing", "failed", "blocked", "unclear", "reviewed"])
+    expect(Object.keys(reportInput)).toEqual(["kind", "body", "land", "why", "summary", "pr", "branch", "reason", "waitsOn", "questions", "verdict", "findings"])
   })
 })

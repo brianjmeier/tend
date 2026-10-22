@@ -4,6 +4,7 @@ import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captur
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
 import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
+import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
 const CADENCE_MS = [60_000, 120_000, 120_000] as const
@@ -74,6 +75,7 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
   ledger: { station: string; subjectOf: (subject: S) => LedgerSubject }
   settle: (subject: S, report: R, filed: Filed<L> & { execution: Execution }, io: Io) => Promise<Outcome<D, L, C>>
   accounting: Accounting<S, D, L, C, R>
+  conditions: Conditions
   handoff?: Handoff<S, L>
   onGiveUp?: (subject: S, lane: L, outcome: Outcome<D, L, C>, io: Io) => Promise<void>
   afterSettle?: (key: K, lane: L, outcome: Outcome<D, L, C>) => Promise<void>
@@ -274,6 +276,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
           if (standing !== undefined) engine = abandonAssignment(engine, standing, "closed")
         }
       }
+      if (outcome.kind === "parked") {
+        const parkedId = assignment?.id ?? previous.bindings[lane]?.assignmentId ?? previous.reserved[lane]
+        if (engine.assignments.some((entry) => entry.id === parkedId && entry.status === "assigned")) memory = { ...memory, reserved: { ...memory.reserved, [lane]: parkedId } }
+      }
       if (outcome.kind === "failed") {
         const binding = previous.bindings[lane]
         const assignmentId = assignment?.id ?? binding?.assignmentId ?? previous.reserved[lane]
@@ -330,7 +336,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
           const landing = outcome.kind === "handled" && outcome.landing !== undefined ? memory.landing : null
           memory = { ...memory, heldBindings: without(memory.heldBindings, lane), landing }
         }
-        if (memory.reserved[lane] === assignment.id && outcome.kind !== "failed") memory = { ...memory, reserved: without(memory.reserved, lane) }
+        if (memory.reserved[lane] === assignment.id && outcome.kind !== "failed" && outcome.kind !== "parked") memory = { ...memory, reserved: without(memory.reserved, lane) }
       }
       return { next: withSubjectMemory({ ...current, engine }, key, memory), result: undefined }
     })
@@ -924,6 +930,17 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     }
   }, "clears")
 
+  const checkParked = async () => {
+    for (const [key, memory] of [...state.memories]) {
+      const parked = memory.parked
+      if (parked === null || parked.met) continue
+      await guarded(key, "station", parked.lane, async () => {
+        if (!(await spec.conditions.isMet(parked.waitsOn))) return
+        await update(key, (current) => (current.parked === null ? current : { ...current, parked: { ...current.parked, met: true }, ...(current.parked.pressed ? { pressed: true, pressedFor: current.parked.lane } : {}) }))
+      }, "clears")
+    }
+  }
+
   const tickLane = async (lane: Lane<S, D, Io, W, L, C>) => {
     const subjects = state.subjects.map((subject) => viewOf(lane, subject))
     await failStoppedPresses(lane, subjects)
@@ -944,7 +961,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const orphanStanding = (memory: Memory<D, L, C>, engine: Ledger, lane: L, session: Session) => {
     const binding = memory.bindings[lane]
-    if (binding === undefined || !isOwned(lane) || !isAbandoned(session, io.now()) || binding.phase !== "running" || binding.sessionId !== session.id || unresolvedEffect(memory) !== null) return null
+    if (binding === undefined || memory.parked?.lane === lane || !isOwned(lane) || !isAbandoned(session, io.now()) || binding.phase !== "running" || binding.sessionId !== session.id || unresolvedEffect(memory) !== null) return null
     const standing = currentAssignment(engine, binding.assignmentId)
     return standing?.status === "assigned" ? { binding, standing } : null
   }
@@ -1052,6 +1069,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       retryStops,
       () => (isRefreshDue() ? refreshUnlessResting() : Promise.resolve()),
       applyHolds,
+      checkParked,
       ...lanes.map((lane) => () => tickLane(lane)),
       releaseOrphans,
       retryLedger,

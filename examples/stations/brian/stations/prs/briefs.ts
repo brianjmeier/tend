@@ -52,6 +52,7 @@ const FIX_REPORT = [
   "- kind `question` with `question` when only a person can decide — one concrete question; with a `push` option, `head` too;",
   QUESTION_SHAPE,
   "- kind `nothing` with `reason` when there was nothing to do at this head;",
+  "- kind `blocked` with `reason` and `waitsOn` when the work waits on something outside your reach the station can check — `{kind: \"pr-merged\", pr}` for another pull request, `{kind: \"lease-ready\", requestId}` for a database you asked Workers for; the station holds your assignment and briefs you again once it changes, so do not file `failed` for it;",
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
   FIX_OPTIONS,

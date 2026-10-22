@@ -39,7 +39,7 @@ export const isClaimedByUs = (pr: PullRequest, me: string) => liveClaimerOf(pr) 
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 export const hasMyChangeRequest = (pr: PullRequest) => pr.gh.myLastVerdict !== null && pr.gh.myLastVerdict.state === "CHANGES_REQUESTED"
 
-export const { isCaughtUp, isNotMuted, isNotStopping, isNotWaitingOnSubWorker, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
+export const { isCaughtUp, isNotMuted, isNotStopping, isNotWaitingOnSubWorker, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotParked, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
 export const isNotGivenUp = skipOnPress(rule("isNotGivenUp", "gave up at this head", (pr) => !hasGivenUp(pr)))
 export const isNothingGivenUp = skipOnPress(rule("isNothingGivenUp", "gave up at this head", (pr) => !hasGivenUpAt(pr.memory, headOf(pr))))
 

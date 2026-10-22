@@ -2,6 +2,7 @@
 import type { GitHubFacts, Head } from "./facts"
 import type { Filing } from "./filings"
 import type { HeldFor } from "./lib/landing-judgment"
+import type { WaitsOn } from "./lib/lanes/parking"
 import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, type QuestionOption, type Switches as LaneSwitches } from "./lib/lanes/memory"
 
 export type { Landed, Mode, Question, QuestionOption, Session } from "./lib/lanes/memory"
@@ -28,6 +29,7 @@ export type Report = (
   | { kind: "question"; question: string; options: QuestionOption[]; prepared: Armed }
   | { kind: "nothing"; reason: string }
   | { kind: "failed"; reason: string }
+  | { kind: "blocked"; reason: string; waitsOn: WaitsOn }
   | Ejection
   | Followups
 ) & { assignmentId?: string; phase?: "initial" | "continuation" }

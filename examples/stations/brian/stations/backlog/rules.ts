@@ -84,7 +84,7 @@ export const isSpeccing = (subject: Subject) => isRunning(subject.memory.session
 const NOW: readonly Status[] = ["inProgress", "inReview"]
 export const isNow = (status: Status) => NOW.includes(status)
 
-export const { isCaughtUp, isNotMuted, isNotStopping, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<Subject, LaneName>(stampOf)
+export const { isCaughtUp, isNotMuted, isNotStopping, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isNotParked, isAllowed } = memoryRules<Subject, LaneName>(stampOf)
 export const isAllowedOrBuilding = skipOnPress(rule("isAllowed", "switch off", (s) => s.memory.mode !== "off" || s.buildsOnceSpecced === true))
 
 export const isListed     = rule("isListed",     "gone from the source", (s) => !s.ticket.isGone)

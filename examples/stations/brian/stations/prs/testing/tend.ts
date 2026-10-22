@@ -290,6 +290,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let undraftRefusal: string | null = null
   let duringUndraft: (() => void) | null = null
   let ledgerRefusal: string | null = null
+  const readyLeases = new Set<string>()
   let gitPushRefusal: string | null = null
   let acknowledgeRefusal: string | null = null
   const acknowledgedReports: string[] = []
@@ -423,6 +424,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       forget: async (id) => { revisionRequests.delete(id) },
     },
     backlogStation: "backlog",
+    isLeaseReady: async (requestId) => readyLeases.has(requestId),
     lead: { mail: async (body, requestId) => { if (!leadMails.some((mail) => mail.requestId === requestId)) leadMails.push({ body, requestId }) } },
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
@@ -804,6 +806,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     githubRefusesUndraft: (reason: string | null) => { undraftRefusal = reason },
     duringUndraft: (change: () => void) => { duringUndraft = change },
     ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
+    leaseReady: (requestId: string) => { readyLeases.add(requestId) },
     gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },
     fileRefusesIn: (writesBefore: number, reason: string) => { fileRefusal = { writesBefore, reason } },
     daemonLoses: (session: string) => { lost.add(session) },
@@ -891,6 +894,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (verdict === "already-fixed") return await filed({ kind: "nothing", reason: report.summary ?? "nothing to do" })
         return await filed({ kind: "failed", reason: report.summary ?? verdict })
       },
+      blocked: async (session: string, report: { pr: number; reason: string; waitsOn: { kind: "pr-merged"; pr: number } | { kind: "lease-ready"; requestId: string } }) => { await file(session, { kind: "blocked", reason: report.reason, waitsOn: report.waitsOn }) },
       ejection: async (session: string, report: { pr: number; isFlaky: boolean; check: string; why: string }) => { await file(session, { kind: "ejection", isFlaky: report.isFlaky, check: report.check, why: report.why }) },
       followups: async (session: string, report: { pr: number; followups: Followup[] }) => { await file(session, { kind: "followups", followups: report.followups }) },
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },

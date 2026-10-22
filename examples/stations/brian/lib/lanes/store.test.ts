@@ -172,6 +172,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       return { kind: "handled", session: filed.session, stamp: subject.scope, sourceVersion: report.scope, by: filed.lane }
     },
     accounting,
+    conditions: { isMet: async () => false },
     pace: { afterAct },
     keepsConversations,
     afterSettle: async () => { followUps += 1; if (afterSettleError !== null) throw afterSettleError },

@@ -27,6 +27,7 @@ test("a fresh PR manual effect after a completed Review press owes no manual rev
     source: { read: unused, build: absent, keyOf: p => p.gh.number, stampOf: p => p.gh.head, ghost: absent, fingerprint: () => "", progressOf: () => "", label: String },
     settle: unused,
     accounting: { kind: "obligations", assignment: (p, lane, ledger) => assignmentOf(p, lane, DEV, ledger, []), reportIdentity: () => ({ kind: "missing" }), outcome: () => ({ kind: "none" }) },
+    conditions: { isMet: async () => false },
   }, { subjects: [pr], memories: new Map([[pr.gh.number, memory]]) })
   await core.effect(pr.gh.number, "review", {
     scope: pr.gh.head, reopenRoute: null, intent: () => ({ kind: "review", payload: "prepared" }),

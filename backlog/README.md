@@ -112,6 +112,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-11 — A bare Review press starts a reviewer, and no press is answered with an empty success](upkeep/issues/11-bare-review-press-starts-a-reviewer.md) | bug | done |
 | [UPK-12 — A session's capability refusal says which check failed, and a live session is not refused as stopped](upkeep/issues/12-capability-refusal-names-the-check.md) | bug | done |
 | [UPK-13 — A supervisor can read and wait on its own children and grandchildren wherever they stand](upkeep/issues/13-supervisor-reaches-its-whole-tree.md) | bug | done |
+| [UPK-14 — A Worker blocked on something outside its reach parks its assignment until a condition the station can check](upkeep/issues/14-blocked-work-parks-until-its-condition-changes.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

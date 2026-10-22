@@ -58,6 +58,7 @@ export const specBrief = (subject: Subject, settings: Settings) => lines([
   peersOf(subject),
   FILE_THE_REPORT,
   "- kind `spec` with `body`, `land` and `why`: the spec, in markdown; it goes onto the ticket as a comment, and the builder reads that comment as the plan.",
+  "- kind `blocked` with `reason` and `waitsOn` when the work waits on something outside your reach the station can check — `{kind: \"pr-merged\", pr}` for a pull request that has to merge first, `{kind: \"lease-ready\", requestId}` for a database you asked Workers for; the station keeps the ticket and briefs you again once it changes, so do not file `failed` or an unchanged spec for it;",
   "- kind `failed` with `reason` when you could not finish.",
   othersWords(subject.memory.instruction) !== null && `\n${othersWords(subject.memory.instruction)}`,
 ])
@@ -116,6 +117,7 @@ const buildBriefOf = (subject: Subject, settings: Settings, body: string, instru
   "- kind `ready` with `summary`, `branch` and `why` when you held it — the branch pushed, the pull request not opened;",
   "- kind `unclear` with `questions` when the scope is not pinned;",
   "- kind `nothing` with `reason` when there was nothing to do;",
+  "- kind `blocked` with `reason` and `waitsOn` when the work waits on something outside your reach the station can check — `{kind: \"pr-merged\", pr}` for a pull request that has to merge first, `{kind: \"lease-ready\", requestId}` for a database you asked Workers for; the station keeps the ticket and briefs you again once it changes, so do not file `failed` or an unchanged spec for it;",
   "- kind `failed` with `reason` when you could not finish.",
   instruction !== null && `\n${instruction}`,
 ])

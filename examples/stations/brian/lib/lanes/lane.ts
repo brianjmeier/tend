@@ -3,6 +3,7 @@ import { asReadBy, hasGivenUp, unheardBy, isBusy, isHandledBy, isHandledFor, isM
 import { doesPass, rule, wait, type Rule, type Skip } from "../rules-engine/rules"
 import type { Execution } from "./bridge"
 import type { Assignment } from "../rules-engine"
+import { isParkedAt, withChangeOpening } from "./parking"
 
 export type CallerKind = "user" | "agent"
 export type Speaker = { by: "user" } | { by: "agent"; callsign: string } | { by: "station" }
@@ -77,6 +78,7 @@ export const memoryRules = <S extends Remembered<unknown, L>, L extends string =
   isNotHandled:      (lane: L, how: { durable?: boolean; reason?: string } = {}) =>
     skipOnPress(rule<S>("isNotHandled", how.reason ?? "handled at this stamp", (s) => !(how.durable === true ? isHandledFor(s.memory, lane) : isHandledBy(s.memory, stampOf(s), lane)))),
   isNotGivenUp:      skipOnPress(rule<S>("isNotGivenUp", "gave up at this head", (s) => !hasGivenUp(s.memory, stampOf(s)))),
+  isNotParked:       (lane: L) => skipOnPress(rule<S>("isNotParked", "parked until what it waits on changes", (s) => s.memory.parked?.lane !== lane || !isParkedAt(s.memory.parked, stampOf(s)))),
   isAllowed:         skipOnPress(rule<S>("isAllowed", "switch off", (s) => s.memory.mode !== "off")),
 } as const)
 
@@ -110,7 +112,8 @@ export const reaskOf = (refusal: Refusal): string => `Your last report was refus
 
 export const startWorker = async <S extends Remembered<D, L, C>, D = DraftOf<S>, L extends string = LaneOf<S>, C extends string = CriterionOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, { brief, instruction, stamp, branch, handoff = fresh(), refs = [], launch = {}, compactAfterIdleMs }: Start<S, NoInfer<L>>): Promise<Outcome<D, L, C>> => {
   const wake = sessionToWake(subject, lane, handoff)
-  const asked = subject.memory.refusal === null ? brief : `${brief}\n\n${reaskOf(subject.memory.refusal)}`
+  const opened = withChangeOpening(brief, subject.memory.parked?.lane === lane ? subject.memory.parked : null, stamp)
+  const asked = subject.memory.refusal === null ? opened : `${opened}\n\n${reaskOf(subject.memory.refusal)}`
   const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: asked, branch, refs, ...launch })
   if (!isNew) {
     await compactIfCold(io, session, compactAfterIdleMs)

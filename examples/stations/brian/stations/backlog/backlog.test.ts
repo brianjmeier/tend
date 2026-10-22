@@ -76,6 +76,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   const ledger: LedgerRecord[] = []
   const leadMails: { body: string; requestId: string }[] = []
   let listing: (() => Promise<void>) | null = null
+  const merged = new Set<number>()
   const io: Io = {
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
     station: "backlog",
@@ -91,6 +92,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     ledger: { append: async (record) => { ledger.push(record) } },
     lead: { mail: async (body, requestId) => { if (!leadMails.some((held) => held.requestId === requestId)) leadMails.push({ body, requestId }) } },
     warn: () => {},
+    conditions: { isMet: async (waitsOn) => waitsOn.kind === "pr-merged" && merged.has(waitsOn.pr) },
     tickets: {
       name: "Linear · THE",
       list: async () => {
@@ -230,6 +232,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     linearNow: (next: (Given & { hoursAgo?: number })[]) => { listed = next.map(ticket).map(withPosted) },
     linearComment: (id: string, words: string) => { listed = listed.map((candidate) => (candidate.id === id ? commented(candidate, [words]) : candidate)) },
     wait: (minutes: number) => { now += minutes * MINUTE_MS },
+    merge: (pr: number) => { merged.add(pr) },
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     loseNextCommentReceipt: () => { loseCommentReceipt = true },
     refuseNextCommentBeforeWrite: () => { refuseCommentBeforeWrite = true },
@@ -676,6 +679,34 @@ describe("speccing", () => {
     await tend.store.actions.spec("THE-1")
     await tend.tick()
     expect(spoken(tend)).toHaveLength(4)
+  })
+
+  test("a spec worker blocked on an unmerged pull request parks: no brief while #212 is open, exactly one once it merges, opening with what changed", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", { kind: "blocked", reason: "the build needs #212's rule on main", waitsOn: { kind: "pr-merged", pr: 212 } })
+    await tend.tick()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Waiting on #212 to merge" })
+    await tend.tick()
+    await tend.tick()
+    expect(spoken(tend)).toEqual([])
+    tend.merge(212)
+    await tend.tick()
+    await tend.tick()
+    expect(spoken(tend)).toHaveLength(1)
+    expect(spoken(tend)[0]!.words.startsWith("What changed: #212 is merged or closed.")).toBe(true)
+    expect(started(tend)).toHaveLength(1)
+  })
+
+  test("a parked spec worker is briefed again when a person presses Spec, though #212 is still open", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", { kind: "blocked", reason: "the build needs #212's rule on main", waitsOn: { kind: "pr-merged", pr: 212 } })
+    await tend.tick()
+    await tend.store.actions.spec("THE-1")
+    await tend.tick()
+    expect(spoken(tend)).toHaveLength(1)
+    expect(spoken(tend)[0]!.words.startsWith("What changed: a person pressed it on while it was waiting on #212 to merge.")).toBe(true)
   })
 
   test("a spec worker waiting on its sub-Worker past the silence limit is neither stopped nor woken; once it takes its own turn again, a stall is stopped", async () => {

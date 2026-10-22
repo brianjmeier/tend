@@ -16,6 +16,8 @@ import { quietly } from "./lib/errors"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session"
 import type { Mailbox } from "./lib/lanes/mailbox"
+import { isLeaseAnswered, mergeWatch } from "./lib/lanes/parking"
+import { prsPath, readPrs } from "./lib/published-prs"
 import { appendLedger, ledgerPath } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
 import { managedDefaultBranch, type ManagedRepositories } from "./lib/managed-workspaces"
@@ -114,6 +116,11 @@ export const backlogIo = (world: IoWorld): Io => {
   const owedFile = join(dirname(settings.statePath), OWED_SPECS_FILE)
   const storedOwed = loadDurableFileSync(owedFile, { decode: decodeOwedSpecs, missing: () => [] })
   const owedSpecs = owedSpecsOf(storedOwed.ok ? storedOwed.value : [], (held) => saveDurableFile(owedFile, held), now)
+  const merges = mergeWatch()
+  const hasMerged = async (pr: number): Promise<boolean> => {
+    const read = await readPrs(prsPath(world.environment, "prs"))
+    return read.kind === "published" && merges.hasLeft(read.published.prs.map((published) => published.number), pr)
+  }
 
   return {
     settings,
@@ -131,6 +138,7 @@ export const backlogIo = (world: IoWorld): Io => {
         await writeFile(path, text)
       },
     },
+    conditions: { isMet: (waitsOn) => (waitsOn.kind === "pr-merged" ? hasMerged(waitsOn.pr) : isLeaseAnswered(current().tend.requests, waitsOn.requestId)) },
     filter: () => ({ clauses: filters.selected().clauses }),
     asks: () => openAsksOf(asks),
     sessionAsks: () => new Map(current().ctx.sessions.map((session) => [session.id, session.asks] as const)),

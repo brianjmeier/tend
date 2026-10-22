@@ -412,6 +412,42 @@ describe("a pressed Fix", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · tests hang · with the PRs lead" });
 	});
 
+	test("a fixer blocked on its database parks: ticks at the same head send no brief until the request resolves, then one that opens with what changed", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		await tend.reports.blocked("sess-1", { pr: 3260, reason: "no database for the integration tests", waitsOn: { kind: "lease-ready", requestId: "lease-shared-sess-1" } });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ headline: "waiting for its database", press: "Fix" });
+		for (let pass = 1; pass <= 5; pass += 1) await tend.tick();
+		expect(spoken(tend)).toEqual([]);
+		expect(tend.store().read().memories.get(3260)?.failures.fix).toBeUndefined();
+		tend.leaseReady("lease-shared-sess-1");
+		await tend.tick();
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(1);
+		expect(spoken(tend)[0]!.words.startsWith("What changed: its database is ready.")).toBe(true);
+		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("a fixer blocked on another pull request is briefed again once that one merges", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } }), mine(3261)] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		await tend.reports.blocked("sess-1", { pr: 3260, reason: "needs #3261's migration", waitsOn: { kind: "pr-merged", pr: 3261 } });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ headline: "waiting on #3261 to merge" });
+		await tend.tick();
+		expect(spoken(tend)).toEqual([]);
+		tend.github(3261, { isMerged: true });
+		await tend.tick();
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(1);
+		expect(spoken(tend)[0]!.words.startsWith("What changed: #3261 is merged or closed.")).toBe(true);
+	});
+
 	test("a worker whose program fails after filing failed is woken again too, in its checkout: the turn end counts, not the report; a new head starts the count over", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
