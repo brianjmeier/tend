@@ -1127,7 +1127,7 @@ type HeldForAgent = { readonly limit: UsageLimit; readonly failedPrompt: Handoff
 const CONVERSATION_DIAGNOSTIC_INTERVAL_MS = 60_000
 const PROBE_PROMPT = "Reply with one word."
 const PROBE_DEADLINE_MS = 5 * 60_000
-const CONTINUE_INSTRUCTION = "Continue the interrupted work."
+export const CONTINUE_INSTRUCTION = "Continue the interrupted work."
 
 export const reportConversationDiagnostic = (
   entry: { diagnosticReportedAt?: number },

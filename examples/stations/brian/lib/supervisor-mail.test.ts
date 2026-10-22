@@ -1,11 +1,13 @@
 
 import { MINUTE, SECOND, testClock } from "tend/testing"
-import { REQUEST_ID_PATTERN } from "tend"
+import { REQUEST_ID_PATTERN, SessionNotFound } from "tend"
 import { expect, test } from "bun:test"
 
 import type { RosterEntry } from "./roster-entry"
 import { createSupervisorMail, NEVER_STARTED_GRACE_MS, type WaitingMonitor } from "./supervisor-mail"
 import type { WorkerSession, WorkerTend } from "./worker-tend"
+import { CONTINUE_INSTRUCTION } from "./worker-diagnostics"
+import { CONTINUE_INSTRUCTION as DAEMON_CONTINUE_INSTRUCTION } from "../../../../apps/daemon/src/conversations/conversation-host"
 
 const at = testClock({ startsAt: Date.parse("2026-09-21T15:28:00.000Z") }).at
 const isoAt = (offset: number) => new Date(at(offset)).toISOString()
@@ -49,12 +51,15 @@ const sessionsOf = (...sessions: WorkerSession[]): Map<string, WorkerSession> =>
 
 type Mail = { id: string; revision: number; from: { kind: string; sessionId?: string; stationId?: string }; body: string; createdAt: string }
 
-const tendOver = (mailbox: Mail[] = [], items: readonly unknown[] = []) => {
+const tendOver = (mailbox: Mail[] = [], items: readonly unknown[] = [], { gone = [], status = "exited" }: { gone?: string[]; status?: string } = {}) => {
   const sent: { id: string; body: string; delivery: string; when: string; requestId: string; tags?: string[] }[] = []
   const tend = {
     sessions: {
-      messages: async () => ({ messages: mailbox, nextRevision: mailbox.length }),
-      transcript: async () => ({ items, status: "exited" }),
+      messages: async ({ id }: { id?: string }) => {
+        if (id !== undefined && gone.includes(id)) throw new SessionNotFound(id)
+        return { messages: mailbox, nextRevision: mailbox.length }
+      },
+      transcript: async () => ({ items, status }),
       send: async (input: { id: string; body: string; delivery: string; when: string; requestId: string; tags?: string[] }) => {
         if (!REQUEST_ID_PATTERN.test(input.requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.")
         sent.push(input)
@@ -139,8 +144,9 @@ test("a lane that rests with a last message mails it to its supervisor as the re
 
   expect(sent).toHaveLength(1)
   expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "steer", tags: ["rest-notice"] })
-  expect(sent[0]!.body).toContain("finished")
+  expect(sent[0]!.body).toContain("came to rest. Its last message:")
   expect(sent[0]!.body).toContain("Opened draft PR #12")
+  expect(sent[0]!.body).not.toContain("finished")
   expect(sent[0]!.body).not.toContain("came to rest without reporting")
 })
 
@@ -155,7 +161,7 @@ test("a rest claimed before a restart and mailed after it still carries the lane
   await mail.mailCompletions(tend, sessions, claimed)
 
   expect(sent).toHaveLength(1)
-  expect(sent[0]!.body).toContain("finished")
+  expect(sent[0]!.body).toContain("came to rest. Its last message:")
   expect(sent[0]!.body).toContain("Opened draft PR #12")
   expect(read()[0]!.completionMailedAt).toBe(CLOCK)
 })
@@ -351,9 +357,9 @@ test("a lane archived before it reported tells its supervisor so", async () => {
   expect(read()[0]!.completionMailedAt).toBe(CLOCK)
 })
 
-test("a lane whose session left the station tells its supervisor once", async () => {
+test("a lane whose session Tend confirms gone tells its supervisor once that it left", async () => {
   const { roster, read } = rosterHolding([background()])
-  const { tend, sent } = tendOver()
+  const { tend, sent } = tendOver([], [], { gone: ["sess-sub"] })
   const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(running("sess-boss"))
 
@@ -492,4 +498,92 @@ test("the rest notice names the lane by its title, never by its goal", async () 
   expect(sent).toHaveLength(1)
   expect(sent[0]!.body).toContain('Worker lane "Fix the thing"')
   expect(sent[0]!.body).not.toContain("Then report back")
+})
+
+test("a lane interrupted by a daemon restart says so, never that it rested without reporting, and carries no failure", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver([], [
+    { item: { role: "agent", parts: [{ kind: "text", text: "working" }] } },
+    { item: { role: "user", parts: [{ kind: "text", text: CONTINUE_INSTRUCTION }] } },
+  ])
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(running("sess-boss"), resting("sess-sub")), read())
+
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.body).toContain("was interrupted by a daemon restart and has not resumed; send it mail to continue it")
+  expect(sent[0]!.body).not.toContain("without reporting")
+  expect(sent[0]!.body).not.toContain("failed")
+  expect(sent[0]!.body).not.toContain("{")
+})
+
+test("an unreported progress ping is mailed as a rest with its last message, never as finished", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver([], [{ item: { role: "agent", parts: [{ kind: "text", text: "CI is still running" }] } }])
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(running("sess-boss"), resting("sess-sub")), read())
+
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.body).toContain("CI is still running")
+  expect(sent[0]!.body).not.toContain("finished")
+})
+
+test("a lane missing from Workers' sessions but still standing in Tend mails nothing", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver([], [{ item: { role: "agent", parts: [{ kind: "text", text: "still going" }] } }], { status: "running" })
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(running("sess-boss")), read())
+  await tick(mail, tend, sessionsOf(running("sess-boss")), read())
+
+  expect(sent).toEqual([])
+  expect(read()[0]!.restNotifiedAt).toBeUndefined()
+})
+
+test("two rest cycles ending on the same last message send one notice", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver([], [{ item: { role: "agent", parts: [{ kind: "text", text: "Waiting on CI." }] } }])
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(running("sess-boss"), resting("sess-sub")), read())
+  await tick(mail, tend, sessionsOf(running("sess-boss"), running("sess-sub")), read())
+  await tick(mail, tend, sessionsOf(running("sess-boss"), resting("sess-sub")), read())
+
+  expect(sent).toHaveLength(1)
+  expect(read()[0]).toMatchObject({ completionMailedAt: CLOCK })
+  expect(read()[0]!.restNotifiedAt).toBeDefined()
+})
+
+test("a rest cycle ending on a new last message sends a new notice", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const items: unknown[] = [{ item: { role: "agent", parts: [{ kind: "text", text: "Waiting on CI." }] } }]
+  const { tend, sent } = tendOver([], items)
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(running("sess-boss"), resting("sess-sub")), read())
+  await tick(mail, tend, sessionsOf(running("sess-boss"), running("sess-sub")), read())
+  items.push({ item: { role: "agent", parts: [{ kind: "text", text: "CI failed on lint." }] } })
+  await tick(mail, tend, sessionsOf(running("sess-boss"), resting("sess-sub")), read())
+
+  expect(sent.map((mailed) => mailed.body.includes("CI failed on lint."))).toEqual([false, true])
+})
+
+test("the restart continuation the daemon sends is the one rest notices recognise", () => {
+  expect(DAEMON_CONTINUE_INSTRUCTION).toBe(CONTINUE_INSTRUCTION)
+})
+
+test("an interrupted rest claimed before a restart and mailed after it still says it was interrupted", async () => {
+  const { roster, read } = rosterHolding([background({ restNotifiedAt: isoAt(-2 * MINUTE), restNotifiedRevision: 4, completionReported: false })])
+  const { tend, sent } = tendOver([], [
+    { item: { role: "agent", parts: [{ kind: "text", text: "working" }] } },
+    { item: { role: "user", parts: [{ kind: "text", text: CONTINUE_INSTRUCTION }] } },
+  ])
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+  const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
+
+  await mail.mailCompletions(tend, sessions, await mail.claimRests({ sessions: [...sessions.values()] }, sessions, []))
+
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.body).toContain("was interrupted by a daemon restart")
 })

@@ -342,9 +342,15 @@ recipient reads the tags on the header Tend writes, never in the body.
 
 A background Worker never stops unheard. Its supervisor, while on the
 board, gets a `rest-notice` when the Worker rests without reporting, fails,
-is archived or leaves the station before reporting, or sits idle five
-minutes without starting its first turn; a report this cycle stands in for
-the notice. A Worker resting while it waits is parked and sends nothing: on
+is interrupted by a daemon restart and has not resumed, is archived or
+leaves the station before reporting, or sits idle five minutes without
+starting its first turn; a report this cycle stands in for the notice. A
+rest with a last message says the Worker came to rest and quotes it —
+never "finished", which only a report earns. A Worker missing from Workers'
+own session list has left only when it is archived or Tend answers that its
+session is not found; otherwise it may be running elsewhere and nothing is
+sent. The stop and last message of each mailed rest are kept as a hash: a
+later rest that says the same thing is stamped without mailing again. A Worker resting while it waits is parked and sends nothing: on
 a sub-Worker of its own not yet accounted for, or on a monitor that is
 enabled, unpaused and notifies. When the wait ends the Worker either wakes
 to its child's mail or its rest goes up as usual — a monitor that pauses

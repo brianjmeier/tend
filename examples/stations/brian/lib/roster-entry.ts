@@ -88,6 +88,7 @@ export type RosterEntry = {
 	restNotifiedRevision?: number;
 	completionReported?: boolean;
 	completionMailedAt?: string;
+	restNotifiedMessage?: string;
 	/** How far talk-back has read this Worker: the input revision it last
 	 *  saw on the board, and the mailbox revision it read up to then. */
 	heard?: { input: number; mail: number };

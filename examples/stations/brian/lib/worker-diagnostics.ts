@@ -140,6 +140,16 @@ export const textOf = (parts: unknown): string =>
 				.join("\n\n")
 				.trim()
 		: "";
+export const CONTINUE_INSTRUCTION = "Continue the interrupted work.";
+export const interruptedByRestart = (snapshot: WorkerTranscript): boolean => {
+	const items: readonly unknown[] = Array.isArray(snapshot.items) ? snapshot.items : [];
+	for (let i = items.length - 1; i >= 0; i--) {
+		const item = itemOf(items[i]);
+		if (item.role === "agent") return false;
+		if (item.role === "user") return textOf(item.parts) === CONTINUE_INSTRUCTION;
+	}
+	return false;
+};
 export const finalMessageOf = (snapshot: WorkerTranscript): string | null => {
 	const items: readonly unknown[] = Array.isArray(snapshot.items) ? snapshot.items : [];
 	for (let i = items.length - 1; i >= 0; i--) {
