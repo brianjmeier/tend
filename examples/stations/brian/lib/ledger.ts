@@ -11,8 +11,12 @@ export const ledgerPath = (environment: Readonly<Record<string, string | undefin
 
 const encodeRecord = (record: LedgerRecord): string => `${JSON.stringify(record)}\n`
 
-export const decodeLedger = (text: string): LedgerRecord[] =>
-  text.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line) as LedgerRecord)
+const identityOf = (record: LedgerRecord): string => JSON.stringify([record.at, record.station, record.lane, record.subject.id, record.stamp, record.session])
+
+export const decodeLedger = (text: string): LedgerRecord[] => {
+  const records = text.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line) as LedgerRecord)
+  return [...new Map(records.map((record) => [identityOf(record), record])).values()]
+}
 
 export const appendLedger = async (path: string, record: LedgerRecord): Promise<void> => {
   await mkdir(dirname(path), { recursive: true })

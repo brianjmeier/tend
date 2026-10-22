@@ -157,15 +157,22 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   routed}`). It is logged through `io.warn`, and the pass goes on to every
   other subject. Each trouble keeps its own ladder and its own `routed` mark, so
   two steps failing on one subject never reset each other. The step that
-  failed clears its own trouble when it next succeeds. Trouble retrying
-  cannot fix ends when the subject's stamp moves past `at`. A whole-memory
+  failed clears its own trouble when it next succeeds. Trouble also ends
+  once its step no longer runs:
+  - a `settle`, `ack` or `halt` trouble whose lane has no session;
+  - a `ledger` trouble with no line left in `unledgered`;
+  - a `stop` trouble with no session left in `unstopped`;
+  - any other trouble once the subject's stamp has moved past `at`, and the
+    step, due this pass, did not fail again at the new stamp.
+
+  A whole-memory
   `write` keeps every trouble. A failed step waits out a ladder counted in
   passes (`wait`: it runs again 1, 2, 4, 8… passes later, capped at
   `TROUBLE_ATTEMPTS`). A start the lane's work refused counts on the same
   ladder, so a refused start is not tried, nor its claim comment posted, on
-  every pass. A stop the worker refused (`stop`) is tried again on the ladder
-  while the session is on the roster and ends when it leaves; this retry
-  lives in memory and does not outlive a restart. A step the station runs
+  every pass. A session whose stop was refused is kept in `unstopped`. It is
+  stopped again on the ladder while it is on the roster, including after a
+  restart, and dropped once it leaves. A step the station runs
   itself outside a lane's work goes through the store's `step(subject, lane,
   work, success)`, `fail(subject, lane, why)` and `clear(subject, lane)`, and
   is `station` trouble on the same ladder. A step that throws `CannotRetry`
@@ -184,8 +191,10 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   The ladder keeps retrying a routed step at its widest wait, so a cause
   that goes away still clears it. A tick that has hung for more than
   `HUNG_PASS_MS` (10 minutes, the loop host's pass deadline) is let go: the
-  next tick runs a whole pass instead of waiting on it, and the hung one goes
-  to `onStuck(null, {kind: "pass"})`.
+  next tick runs a whole pass instead of waiting on it. The let-go pass stops
+  at its next step, and a refresh it finishes late never replaces facts read
+  after it began. The first let-go of a hang goes to `onStuck(null, {kind:
+  "pass"})`. Later let-goes are only warned about until a pass finishes.
 
   **Effects verify themselves.** At the end of every pass each uncertain
   effect (a report whose settlement or follow-up was cut off, a manual write
@@ -197,7 +206,12 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   `unknown` one as `effect` trouble, naming the failure that began it, and
   checks again on the ladder. A claim the hook can never check throws
   `CannotRetry` and is handed on at once. With no hook every check is
-  `unknown`: the store never guesses that a write reached its source. Only the source asking to rest ends a pass early, and a failed
+  `unknown`: the store never guesses that a write reached its source.
+  `absent` means "read it again", so a station returns it only when running
+  the same report's settlement twice is safe. A re-read report whose
+  assignment already settled is refused at admission and only acknowledged.
+  Any work a station's `afterSettle` does must read its source before it
+  acts, so a second run finds the work done. Only the source asking to rest ends a pass early, and a failed
   read of the source still fails the tick, since no subject owns it.
   The store's `io` is the station's with its source's writes wrapped: every
   one stamps the act on its subject. A `Source` says how to read, build,
@@ -246,7 +260,8 @@ carries a name: it says "a person", and the person's own words ride under
 outcome with a `landing`; the memory keeps it; the row says it; the ledger
 records it for the retrospective (`lib/ledger.ts`:
 `$XDG_STATE_HOME/tend/ledger/<station>.jsonl`, `readLedger(stations,
-since)`).
+since)`). A line written twice, because a write landed but reported a
+failure and was retried, reads back once.
 
 ## The handoff seam
 

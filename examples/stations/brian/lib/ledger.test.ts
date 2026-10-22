@@ -41,6 +41,15 @@ describe("the ledger", () => {
     expect(read[0]!.subject.id).toBe("THE-1")
   })
 
+  test("a line written twice, because the first write landed but reported a failure, reads back once", async () => {
+    const environment = await stateHome()
+    const path = ledgerPath(environment, "prs")
+    await appendLedger(path, record("prs", 7))
+    await appendLedger(path, record("prs", 7))
+    await appendLedger(path, record("prs", 8))
+    expect((await readLedger(["prs"], 0, environment)).map((entry) => entry.at)).toEqual([7, 8])
+  })
+
   test("a station that never landed anything reads as none", async () => {
     const environment = await stateHome()
     expect(await readLedger(["prs"], 0, environment)).toEqual([])

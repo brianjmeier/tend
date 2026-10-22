@@ -191,7 +191,6 @@ const markedReady = async (pr: PullRequest, head: Head, io: Io): Promise<void> =
   }
   if (after.isDraft) throw new SettlementNotApplied("GitHub has not confirmed the pull request is ready. Retry this self-review settlement.")
 }
-/** Marks a draft on main ready at the head GitHub shows; a stacked draft waits for its base. */
 export const readied = async (pr: PullRequest, io: Io): Promise<void> => {
   const current = await currentOf(pr, io)
   if (isStacked(pr.gh) || current.baseRef !== "main" || !current.isDraft) return

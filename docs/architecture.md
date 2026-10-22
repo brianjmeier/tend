@@ -591,8 +591,10 @@ reported, and followed by the next pass after the failure wait. A let-go pass
 may still be running, so the new pass can overlap it. Station code that shares
 work between passes has to drop work begun past the deadline instead of awaiting
 it: the lanes store does this for its own tick. A store tick begun more than 10
-minutes ago is let go, the next tick runs a whole pass, and the hung one goes to
-the station's `onStuck` as `pass` trouble. Which step a pass hung on is
+minutes ago is let go and the next tick runs a whole pass. The let-go pass stops
+at its next step and never writes facts older than the ones the newer pass read.
+The first let-go of a hang goes to the station's `onStuck` as `pass` trouble, and
+nothing more is sent until a pass finishes. Which step a pass hung on is
 the station's to say: an authored loop can race its awaits against the signal
 so the pass ends with an error naming the step (the PRs station's
 `lib/pass-step.ts`).

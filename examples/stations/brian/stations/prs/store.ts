@@ -1135,7 +1135,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     core.quicken()
   }
 
-  /** A fixer someone sent to Workers comes back with new work: its PR is self-reviewed once more. */
   const adopt = async (n: number, session: Session) => {
     const departure = departures.get(n)
     if (departure?.left === true && departure.by !== "station") await core.actions.reopen(n, policyRouteOf(n, "self-review"))
