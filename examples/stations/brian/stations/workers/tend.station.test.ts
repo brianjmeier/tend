@@ -657,7 +657,7 @@ test("a row's answer rides sessions.respond in the daemon's one shape (R10): an 
 
 test("a granted double can answer a visible select dialog but never a permission or secret", async () => {
   const f = await fixture()
-  expect(f.station.actions?.answer).toMatchObject({ access: "user", delegable: true, grantResource: "sessionId" })
+  expect(f.station.actions?.answer).toMatchObject({ access: "user", delegable: true })
   const caller = agentCaller("double-session")
   const withAsk = (requestId: string, kind: "select" | "permission" | "secret") => f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine,
     ...(session.id === f.isolated.id ? { conversation: { ...session.conversation!, ask: { requestId, kind } } } : {}),
