@@ -104,6 +104,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-03 — A Safety verdict that arrives after the reviewer prompt failed is kept, not dropped](upkeep/issues/03-safety-keeps-verdict-after-failed-prompt.md) | bug | done |
 | [UPK-04 — The Workers database call answers within the agent's tool timeout and says what Pantry is waiting on](upkeep/issues/04-workers-database-answers-within-tool-timeout.md) | bug | done |
 | [UPK-05 — PR Workers are granted the board and report actions their brief tells them to use](upkeep/issues/05-prs-workers-get-their-board-and-report-actions.md) | bug | done |
+| [UPK-06 — Pantry copies email templates readable, so Kong serves them](upkeep/issues/06-pantry-copies-email-templates-readable.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

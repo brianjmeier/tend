@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -51,6 +51,18 @@ const healthOf = async (connect: DatabaseConnect): Promise<string> => {
 	return `/auth/v1/health ${auth.status}, /rest/v1/ ${rest.status}`;
 };
 
+const templatesOf = (config: string): string[] =>
+	[...config.matchAll(/^\s*\[auth\.email\.template\.([a-z_]+)\][^[]*?^\s*content_path\s*=/gm)].map((match) => match[1]!);
+
+const servedTemplates = async (project: string, connect: DatabaseConnect): Promise<string> => {
+	if (connect.needs === "db") return "no templates";
+	const templates = templatesOf(await readFile(join(source!, "config.toml"), "utf8"));
+	const answers = await Promise.all(templates.map(async (name) => ({ name, answer: await runner.run(["docker", "exec", `supabase_kong_${project}`, "wget", "-q", "-O", "/dev/null", `http://127.0.0.1:8088/email/${name}.html`]) })));
+	const refused = answers.filter(({ answer }) => answer.exitCode !== 0);
+	if (refused.length > 0) throw new Error(`Kong did not serve the email templates GoTrue reads: ${refused.map(({ name, answer }) => `/email/${name}.html ${answer.stderr.trim()}`).join(", ")}`);
+	return `${answers.length} email templates served`;
+};
+
 const root = await mkdtemp(join(tmpdir(), "pantry-smoke-"));
 const projects: { workdir: string; project: string }[] = [];
 try {
@@ -70,6 +82,7 @@ try {
 		const started = await timed(() => driver.bringUp(lease.workdir, lease.project, { needs }));
 		const idle = await memoryOf(lease.project);
 		console.log(`${needs}: copy ${cloned.seconds.toFixed(1)} s, start ${started.seconds.toFixed(1)} s, idle ${(idle / MIB).toFixed(0)} MiB (asks ${(NEED_OF[needs].bytes / MIB).toFixed(0)} MiB), ${await healthOf(started.value)}, API ${apiOf(started.value) ?? "none"}`);
+		if (needs === "auth") console.log(`${needs}: ${await servedTemplates(lease.project, started.value)}`);
 		if (needs === "auth" && during !== null) await measuredDuring(lease.project, started.value, needs);
 	}
 } finally {

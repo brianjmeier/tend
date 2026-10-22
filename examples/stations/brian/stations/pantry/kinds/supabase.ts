@@ -1,6 +1,6 @@
 
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, relative } from "node:path";
 
 import { isRecord } from "../lib/decode";
@@ -100,11 +100,21 @@ export const contentPathsOf = (config: string): string[] =>
 		.map((match) => normalize(match[1] ?? match[2]!))
 		.filter((path) => !isAbsolute(path) && path !== ".." && !path.startsWith("../") && !path.startsWith("supabase/"));
 
+const openFoldersTo = async (workdir: string, folder: string): Promise<void> => {
+	let at = workdir;
+	for (const part of folder.split("/").filter((name) => name !== "." && name !== "")) {
+		at = join(at, part);
+		await mkdir(at, { recursive: true, mode: 0o755 });
+		await chmod(at, 0o755);
+	}
+};
+
 const copyContentFiles = async (projectRoot: string, workdir: string, config: string): Promise<void> => {
 	for (const path of contentPathsOf(config)) {
 		try {
-			await mkdir(dirname(join(workdir, path)), { recursive: true, mode: 0o700 });
+			await openFoldersTo(workdir, dirname(path));
 			await cp(join(projectRoot, path), join(workdir, path));
+			await chmod(join(workdir, path), 0o644);
 		} catch (error) {
 			if (!isMissing(error)) throw error;
 		}

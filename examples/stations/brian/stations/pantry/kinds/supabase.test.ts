@@ -1,6 +1,6 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -106,6 +106,17 @@ describe("an instance's config", () => {
 		await prepareWorkdir(source, workdir, "pantry-1", 0);
 		expect(await readFile(join(workdir, "infra", "supabase", "templates", "recovery.html"), "utf8")).toBe("<p>reset</p>");
 		await expect(readFile(join(workdir, "infra", "supabase", "templates", "missing.html"), "utf8")).rejects.toThrow();
+	});
+
+	test("content_path files are copied readable by the containers that serve them, whatever mode the clone gave them", async () => {
+		const config = `${CONFIG}\n[auth.email.template.recovery]\ncontent_path = "./infra/supabase/templates/recovery.html"\n`;
+		const source = await supabaseDir({}, config);
+		await mkdir(join(source, "..", "infra", "supabase", "templates"), { recursive: true, mode: 0o700 });
+		await writeFile(join(source, "..", "infra", "supabase", "templates", "recovery.html"), "<p>reset</p>", { mode: 0o600 });
+		const workdir = join(source, "..", "instance");
+		await prepareWorkdir(source, workdir, "pantry-1", 0);
+		expect((await stat(join(workdir, "infra", "supabase", "templates", "recovery.html"))).mode & 0o777).toBe(0o644);
+		for (const folder of ["infra", "infra/supabase", "infra/supabase/templates"]) expect((await stat(join(workdir, folder))).mode & 0o777).toBe(0o755);
 	});
 
 	test("content_path files are only copied from inside the project, never from above it or an absolute path", () => {
