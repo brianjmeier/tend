@@ -121,6 +121,19 @@ describe("a project's own bash rules can only narrow what the shared file allows
 		void pending;
 	});
 
+	test("a project check never outranks a shared deny, and a project deny outranks a more specific shared allow", async () => {
+		const shared = JSON.stringify({ bash: { allow: ["git push origin brian/x"], deny: ["curl *"] } });
+		const { judge } = world({ [RULES]: shared, [PROJECT]: JSON.stringify({ bash: { check: ["curl https://example.com/x"], deny: ["git *"] } }) });
+		expect(await judge(callOf({ subject: "curl https://example.com/x" }))).toEqual({ allow: false, reason: "Matched curl *" });
+		expect(await judge(callOf({ subject: "git push origin brian/x" }))).toEqual({ allow: false, reason: "Matched git *" });
+	});
+
+	test("push branches the two files share none of refuse every push", async () => {
+		const { judge } = world({ [RULES]: JSON.stringify({ bash: { allow: ["git *"], pushAllowBranches: ["brian/x"] } }), [PROJECT]: JSON.stringify({ bash: { pushAllowBranches: ["main"] } }) });
+		expect(await judge(callOf({ subject: "git push origin brian/x" }))).toMatchObject({ allow: false });
+		expect(await judge(callOf({ subject: "git push origin main" }))).toMatchObject({ allow: false });
+	});
+
 	test("a project's push branches narrow the shared ones and never add to them", async () => {
 		const both = (project: readonly string[]) => world({ [RULES]: JSON.stringify({ bash: { allow: ["git *"], pushAllowBranches: ["brian/x", "brian/y"] } }), [PROJECT]: JSON.stringify({ bash: { pushAllowBranches: project } }) });
 		expect(await both(["brian/x", "main"]).judge(callOf({ subject: "git push origin main" }))).toMatchObject({ allow: false });

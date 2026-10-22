@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { classify, decodeRules, EMPTY_RULES, withRule, withoutRule, type Rules } from "./rules";
+import { classify, decodeRules, EMPTY_RULES, NO_TIERS, withRule, withoutRule, type Rules } from "./rules";
 
 const HOME = "/Users/brian";
 
@@ -33,9 +33,9 @@ describe("a command that names a rules file", () => {
 
 	test("goes to the reviewer even where a broader allow matches it", () => {
 		for (const command of ["cp /tmp/x ~/.pi/agent/permissions.json", "cat .pi/permissions.json", "python -c 'open(\"permissions.json\",\"w\")'", "tee /work/tend/.pi/permissions.json"]) {
-			expect(classify(guarded, call("shell", command), HOME)).toEqual({ tier: "check", reason: "Matched *permissions.json*" });
+			expect(classify(guarded, NO_TIERS, call("shell", command), HOME)).toEqual({ tier: "check", reason: "Matched *permissions.json*" });
 		}
-		expect(classify(guarded, call("shell", "cp /tmp/x /tmp/y"), HOME).tier).toBe("allow");
+		expect(classify(guarded, NO_TIERS, call("shell", "cp /tmp/x /tmp/y"), HOME).tier).toBe("allow");
 	});
 });
 
@@ -43,37 +43,37 @@ describe("a shell command", () => {
 	const shell = rules({ shell: { allow: ["git *", "cd *", "ls*"], deny: ["git push --force*", "rm -rf *"], check: ["git push*"], denyAbsolute: [] } });
 
 	test("matches the most specific rule; at equal specificity deny beats check beats allow", () => {
-		expect(classify(shell, call("shell", "git status"), HOME)).toEqual({ tier: "allow", reason: "Matched git *" });
-		expect(classify(shell, call("shell", "git push origin brian/x"), HOME)).toEqual({ tier: "check", reason: "Matched git push*" });
-		expect(classify(shell, call("shell", "git push --force origin main"), HOME)).toEqual({ tier: "deny", reason: "Matched git push --force*" });
-		expect(classify(shell, call("shell", "curl https://x"), HOME)).toEqual({ tier: "check", reason: "No allow, deny or check rule matched." });
+		expect(classify(shell, NO_TIERS, call("shell", "git status"), HOME)).toEqual({ tier: "allow", reason: "Matched git *" });
+		expect(classify(shell, NO_TIERS, call("shell", "git push origin brian/x"), HOME)).toEqual({ tier: "check", reason: "Matched git push*" });
+		expect(classify(shell, NO_TIERS, call("shell", "git push --force origin main"), HOME)).toEqual({ tier: "deny", reason: "Matched git push --force*" });
+		expect(classify(shell, NO_TIERS, call("shell", "curl https://x"), HOME)).toEqual({ tier: "check", reason: "No allow, deny or check rule matched." });
 	});
 
 	test("judges each link of a chain on its own, and the strictest wins", () => {
-		expect(classify(shell, call("shell", "cd /tmp && ls"), HOME).tier).toBe("allow");
-		expect(classify(shell, call("shell", "cd /tmp;git push --force origin main"), HOME)).toEqual({ tier: "deny", reason: "Matched git push --force* (segment: git push --force origin main)" });
-		expect(classify(shell, call("shell", "ls && curl https://x"), HOME).tier).toBe("check");
+		expect(classify(shell, NO_TIERS, call("shell", "cd /tmp && ls"), HOME).tier).toBe("allow");
+		expect(classify(shell, NO_TIERS, call("shell", "cd /tmp;git push --force origin main"), HOME)).toEqual({ tier: "deny", reason: "Matched git push --force* (segment: git push --force origin main)" });
+		expect(classify(shell, NO_TIERS, call("shell", "ls && curl https://x"), HOME).tier).toBe("check");
 	});
 
 	test("pipes, background jobs and new lines split the chain too, so an allowed head cannot carry an unjudged tail", () => {
-		expect(classify(shell, call("shell", "ls | sh -c 'curl x'"), HOME).tier).toBe("check");
-		expect(classify(shell, call("shell", "ls & curl https://x"), HOME).tier).toBe("check");
-		expect(classify(shell, call("shell", "ls\ngit push --force origin main"), HOME).tier).toBe("deny");
-		expect(classify(shell, call("shell", "ls | git status"), HOME).tier).toBe("allow");
+		expect(classify(shell, NO_TIERS, call("shell", "ls | sh -c 'curl x'"), HOME).tier).toBe("check");
+		expect(classify(shell, NO_TIERS, call("shell", "ls & curl https://x"), HOME).tier).toBe("check");
+		expect(classify(shell, NO_TIERS, call("shell", "ls\ngit push --force origin main"), HOME).tier).toBe("deny");
+		expect(classify(shell, NO_TIERS, call("shell", "ls | git status"), HOME).tier).toBe("allow");
 	});
 
 	test("a command substitution, process substitution or file redirection is never allowed by a pattern", () => {
 		for (const command of ["ls $(curl x)", "ls `curl x`", "ls <(curl x)", "git status > ~/.bashrc", "git status >> /etc/hosts"]) {
-			expect(classify(shell, call("shell", command), HOME)).toEqual({ tier: "check", reason: "Substitution or redirection: a pattern cannot vouch for it." });
+			expect(classify(shell, NO_TIERS, call("shell", command), HOME)).toEqual({ tier: "check", reason: "Substitution or redirection: a pattern cannot vouch for it." });
 		}
-		expect(classify(shell, call("shell", "git status 2>&1"), HOME).tier).toBe("allow");
-		expect(classify(shell, call("shell", "git status > /dev/null"), HOME).tier).toBe("allow");
-		expect(classify(shell, call("shell", "git push --force origin main > /tmp/x"), HOME).tier).toBe("deny");
+		expect(classify(shell, NO_TIERS, call("shell", "git status 2>&1"), HOME).tier).toBe("allow");
+		expect(classify(shell, NO_TIERS, call("shell", "git status > /dev/null"), HOME).tier).toBe("allow");
+		expect(classify(shell, NO_TIERS, call("shell", "git push --force origin main > /tmp/x"), HOME).tier).toBe("deny");
 	});
 
 	test("an absolute deny outranks any allow", () => {
 		const absolute = rules({ shell: { allow: ["git push origin brian/*"], deny: [], check: [], denyAbsolute: ["*:main*"] } });
-		expect(classify(absolute, call("shell", "git push origin brian/x:main"), HOME)).toEqual({ tier: "deny", reason: "Matched absolute deny *:main*" });
+		expect(classify(absolute, NO_TIERS, call("shell", "git push origin brian/x:main"), HOME)).toEqual({ tier: "deny", reason: "Matched absolute deny *:main*" });
 	});
 });
 
@@ -81,31 +81,31 @@ describe("other kinds", () => {
 	const edits = rules({ edit: { allow: ["{cwd}/*"], deny: [], check: [], denyAbsolute: ["*/.env*", "~/.config/tend/*"] } });
 
 	test("an edit inside the working directory is allowed; a secret file or Tend's own config is refused even there", () => {
-		expect(classify(edits, call("edit", "/work/tend/apps/x.ts"), HOME).tier).toBe("allow");
-		expect(classify(edits, call("edit", "/work/tend/.env.local"), HOME).tier).toBe("deny");
-		expect(classify(edits, call("edit", "/Users/brian/.config/tend/settings.json"), HOME)).toEqual({ tier: "deny", reason: "Matched absolute deny ~/.config/tend/*" });
-		expect(classify(edits, call("edit", "/etc/hosts"), HOME).tier).toBe("check");
+		expect(classify(edits, NO_TIERS, call("edit", "/work/tend/apps/x.ts"), HOME).tier).toBe("allow");
+		expect(classify(edits, NO_TIERS, call("edit", "/work/tend/.env.local"), HOME).tier).toBe("deny");
+		expect(classify(edits, NO_TIERS, call("edit", "/Users/brian/.config/tend/settings.json"), HOME)).toEqual({ tier: "deny", reason: "Matched absolute deny ~/.config/tend/*" });
+		expect(classify(edits, NO_TIERS, call("edit", "/etc/hosts"), HOME).tier).toBe("check");
 	});
 
 	test("a path is judged where it lands: .. cannot climb out of the working directory past an allow", () => {
-		expect(classify(edits, call("edit", "/work/tend/../../etc/hosts"), HOME)).toEqual({ tier: "check", reason: "No allow, deny or check rule matched." });
-		expect(classify(edits, call("edit", "apps/x.ts"), HOME).tier).toBe("allow");
-		expect(classify(edits, call("edit", "/work/tend/apps/../../tend/.env"), HOME).tier).toBe("deny");
+		expect(classify(edits, NO_TIERS, call("edit", "/work/tend/../../etc/hosts"), HOME)).toEqual({ tier: "check", reason: "No allow, deny or check rule matched." });
+		expect(classify(edits, NO_TIERS, call("edit", "apps/x.ts"), HOME).tier).toBe("allow");
+		expect(classify(edits, NO_TIERS, call("edit", "/work/tend/apps/../../tend/.env"), HOME).tier).toBe("deny");
 	});
 
 	test("a {cwd} rule matches nothing when the call has no working directory", () => {
-		expect(classify(edits, call("edit", "/work/tend/x.ts", null), HOME).tier).toBe("check");
+		expect(classify(edits, NO_TIERS, call("edit", "/work/tend/x.ts", null), HOME).tier).toBe("check");
 	});
 
 	test("a ? in a pattern is a plain character, never a regex quantifier", () => {
 		const web = rules({ web: { allow: ["https://example.com/a?b=1"], deny: [], check: [], denyAbsolute: [] } });
-		expect(classify(web, call("web", "https://example.com/a?b=1"), HOME).tier).toBe("allow");
-		expect(classify(web, call("web", "https://example.com/b=1"), HOME).tier).toBe("check");
+		expect(classify(web, NO_TIERS, call("web", "https://example.com/a?b=1"), HOME).tier).toBe("allow");
+		expect(classify(web, NO_TIERS, call("web", "https://example.com/b=1"), HOME).tier).toBe("check");
 	});
 
 	test("a chain is only a shell idea: other subjects match whole", () => {
 		const tend = rules({ tend: { allow: ["board.*"], deny: [], check: [], denyAbsolute: [] } });
-		expect(classify(tend, call("tend", 'board.patch {"text":"a && b"}'), HOME).tier).toBe("allow");
+		expect(classify(tend, NO_TIERS, call("tend", 'board.patch {"text":"a && b"}'), HOME).tier).toBe("allow");
 	});
 });
 

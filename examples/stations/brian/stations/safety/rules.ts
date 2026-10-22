@@ -12,7 +12,7 @@ export type RulesFile = Readonly<Record<string, unknown>>;
 
 const KINDS: readonly GatedCallKind[] = ["shell", "edit", "read", "mcp", "tend", "web", "other"];
 const TEND_KINDS = KINDS.filter((kind) => kind !== "shell");
-const NO_TIERS: Tiers = { allow: [], deny: [], check: [], denyAbsolute: [] };
+export const NO_TIERS: Tiers = { allow: [], deny: [], check: [], denyAbsolute: [] };
 export const EMPTY_RULES: Rules = Object.fromEntries(KINDS.map((kind) => [kind, NO_TIERS])) as Rules;
 const UNMATCHED = "No allow, deny or check rule matched.";
 const UNVOUCHED = "Substitution or redirection: a pattern cannot vouch for it.";
@@ -73,14 +73,20 @@ const matches = (pattern: string, subject: string, cwd: string | null, home: str
 	return concrete !== null && globToRegex(concrete).test(subject);
 };
 
-const classifyOne = (tiers: Tiers, subject: string, cwd: string | null, home: string): Verdict => {
+const matchOf = (tiers: Tiers, subject: string, cwd: string | null, home: string): Verdict | null => {
 	const absolute = tiers.denyAbsolute.find((pattern) => matches(pattern, subject, cwd, home));
 	if (absolute !== undefined) return { tier: "deny", reason: `Matched absolute deny ${absolute}` };
 	const matched = (["allow", "deny", "check"] as const).flatMap((tier) =>
 		tiers[tier].filter((pattern) => matches(pattern, subject, cwd, home)).map((pattern) => ({ tier, pattern, score: specificity(pattern) })));
 	const [best] = matched.sort((a, b) => b.score - a.score || STRICTNESS[b.tier] - STRICTNESS[a.tier]);
-	return best === undefined ? { tier: "check", reason: UNMATCHED } : { tier: best.tier, reason: `Matched ${best.pattern}` };
+	return best === undefined ? null : { tier: best.tier, reason: `Matched ${best.pattern}` };
 };
+
+const classifyOne = (tiers: Tiers, subject: string, cwd: string | null, home: string): Verdict =>
+	matchOf(tiers, subject, cwd, home) ?? { tier: "check", reason: UNMATCHED };
+
+const stricter = (shared: Verdict, project: Verdict | null): Verdict =>
+	project !== null && STRICTNESS[project.tier] > STRICTNESS[shared.tier] ? project : shared;
 
 const segmentsOf = (command: string): readonly string[] => {
 	const segments = command
@@ -91,20 +97,20 @@ const segmentsOf = (command: string): readonly string[] => {
 	return segments.length === 0 ? [""] : segments;
 };
 
-const segmentVerdict = (tiers: Tiers, segment: string, cwd: string | null, home: string): Verdict => {
-	const verdict = classifyOne(tiers, segment, cwd, home);
+const segmentVerdict = (tiers: Tiers, project: Tiers, segment: string, cwd: string | null, home: string): Verdict => {
+	const verdict = stricter(classifyOne(tiers, segment, cwd, home), matchOf(project, segment, cwd, home));
 	return verdict.tier === "allow" && UNSAFE.test(segment) ? { tier: "check", reason: UNVOUCHED } : verdict;
 };
 
 const landingOf = (subject: string, cwd: string | null): string =>
 	posix.isAbsolute(subject) ? posix.normalize(subject) : cwd === null ? subject : posix.resolve(cwd, subject);
 
-export const classify = (rules: Rules, call: Pick<GatedCall, "kind" | "subject" | "cwd">, home: string): Verdict => {
+export const classify = (rules: Rules, project: Tiers, call: Pick<GatedCall, "kind" | "subject" | "cwd">, home: string): Verdict => {
 	const tiers = rules[call.kind];
 	if (PATH_KINDS.includes(call.kind)) return classifyOne(tiers, landingOf(call.subject, call.cwd), call.cwd, home);
 	if (call.kind !== "shell") return classifyOne(tiers, call.subject, call.cwd, home);
 	const segments = segmentsOf(call.subject);
-	const verdicts = segments.map((segment) => ({ segment, verdict: segmentVerdict(tiers, segment, call.cwd, home) }));
+	const verdicts = segments.map((segment) => ({ segment, verdict: segmentVerdict(tiers, project, segment, call.cwd, home) }));
 	const denied = verdicts.find(({ verdict }) => verdict.tier === "deny");
 	if (denied !== undefined) return segments.length > 1 ? { tier: "deny", reason: `${denied.verdict.reason} (segment: ${denied.segment})` } : denied.verdict;
 	const checked = verdicts.find(({ verdict }) => verdict.tier === "check");
@@ -151,7 +157,7 @@ const narrowedBranches = (shared: readonly string[] | null, project: readonly st
 
 const NARROWING: readonly TierName[] = ["deny", "denyAbsolute", "check"];
 
-export type ProjectRules = { file: RulesFile; pushAllowBranches: readonly string[] | null };
+export type ProjectRules = { file: RulesFile; project: Tiers; pushAllowBranches: readonly string[] | null };
 
 const isPatterns = (value: unknown): boolean => Array.isArray(value) && value.every((pattern) => typeof pattern === "string" && pattern.trim() !== "");
 
@@ -166,7 +172,8 @@ export const withProject = (shared: RulesFile, project: RulesFile): ProjectRules
 	const base = bashOf(shared);
 	const own = bashOf(project);
 	return {
-		file: { ...shared, bash: { ...base, ...Object.fromEntries(NARROWING.map((tier) => [tier, [...listOf(base, tier), ...listOf(own, tier)]])) } },
+		file: shared,
+		project: { ...NO_TIERS, ...Object.fromEntries(NARROWING.map((tier) => [tier, listOf(own, tier)])) },
 		pushAllowBranches: narrowedBranches(branchesOf(base), branchesOf(own)),
 	};
 };

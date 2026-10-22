@@ -7,7 +7,7 @@ import { deltaOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
 import { createReviewer, REVIEWER_REF } from "./reviewer";
-import { classify, decodeRules, pushRefusal, TIERS, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
+import { classify, decodeRules, NO_TIERS, pushRefusal, TIERS, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 
 export const SAFETY_STATION = "safety";
@@ -81,11 +81,11 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	};
 	const projectRules = async (call: GatedCall): Promise<ProjectRules> => {
 		const shared = await rulesFile();
-		if (call.kind !== "shell" || call.cwd === null) return { file: shared, pushAllowBranches: null };
+		if (call.kind !== "shell" || call.cwd === null) return { file: shared, project: NO_TIERS, pushAllowBranches: null };
 		const text = await seams.files.read(join(call.cwd, ".pi", "permissions.json"));
 		const parsed = text === null ? null : parseOrNull(text);
 		const merged = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? withProject(shared, parsed as RulesFile) : null;
-		return merged ?? { file: shared, pushAllowBranches: null };
+		return merged ?? { file: shared, project: NO_TIERS, pushAllowBranches: null };
 	};
 	const loadPolicy = async (): Promise<void> => {
 		const text = await seams.files.read(settings.policyPath);
@@ -115,7 +115,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const project = await projectRules(call);
 		const pushRefused = project.pushAllowBranches === null ? null : pushRefusal(project.pushAllowBranches, call.subject);
 		if (pushRefused !== null) return { allow: false, reason: pushRefused };
-		const verdict = classify(decodeRules(project.file), call, settings.home);
+		const verdict = classify(decodeRules(project.file), project.project, call, settings.home);
 		if (verdict.tier === "allow" && !carriesPolicy(call)) return { allow: true, reason: verdict.reason };
 		if (verdict.tier === "deny") return { allow: false, reason: verdict.reason };
 		const page = await request.transcript({});

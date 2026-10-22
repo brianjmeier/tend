@@ -95,10 +95,13 @@ ignores holds the other kinds. In order:
    because a rule's reason is only ever `Matched <pattern>`. Native permission
    prompts are untouched.
 2. The rules decide. For a shell call the project's `{cwd}/.pi/permissions.json`
-   is merged in, but project rules can only narrow: its `deny`, `denyAbsolute`
-   and `check` lists add to the shared ones, and `pushAllowBranches` (kept to
-   the branches both files name) refuses a push to any other branch, or to one whose shape cannot be read (any segment
-   with the word `push` that is not a plain, unquoted
+   can only narrow them. Its `deny`, `denyAbsolute` and `check` lists are
+   judged on their own, and their verdict counts only when it is stricter than
+   the shared file's, so a project `check` never softens a shared `deny`. Its
+   `pushAllowBranches` keeps only the branches the shared file also names (or
+   stands alone when the shared file names none), and refuses a push to any
+   other branch, or to one whose shape cannot be read (any segment with the
+   word `push` that is not a plain, unquoted
    `git [options] push <remote> <refspec>`). Its `allow` lists and
    `mode: "replace"` are ignored without a word, because the agent being judged
    can write that file. The shared file's `denyAbsolute` keeps the agent from
