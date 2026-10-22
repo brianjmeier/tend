@@ -81,7 +81,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
 
 export type Failure = { at: Stamp; count: number; why: string; retryable: boolean }
 
-export const TROUBLE_KINDS = ["start", "settle", "ack", "halt", "stop", "effect", "ledger", "worker", "station", "pass"] as const
+export const TROUBLE_KINDS = ["start", "settle", "ack", "halt", "stop", "effect", "ledger", "worker", "report", "station", "pass"] as const
 export type TroubleKind = typeof TROUBLE_KINDS[number]
 export type Trouble<L extends string = string> = { kind: TroubleKind; lane: L | null; at: Stamp; since: number; attempts: number; retryable: boolean; why: string; wait: number; routed: boolean }
 export const TROUBLE_ATTEMPTS = 5

@@ -152,7 +152,7 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   a report, halting a stalled worker, writing the ledger — run apart: one that
   throws is written on that subject in its `troubles`, one per kind and lane
   (`{kind: start · settle · ack · halt · stop · effect · ledger · worker ·
-  station · pass, lane, at, since, attempts, retryable, why, wait,
+  report · station · pass, lane, at, since, attempts, retryable, why, wait,
   routed}`). It is logged through `io.warn`, and the pass goes on to every
   other subject. Each trouble keeps its own ladder and its own `routed` mark, so
   two steps failing on one subject never reset each other. The step that
@@ -161,7 +161,8 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   - a `settle`, `ack` or `halt` trouble whose lane has no session;
   - a `ledger` trouble with no line left in `unledgered`;
   - a `stop` trouble with no session left in `unstopped`;
-  - a `worker` trouble once its lane has not given up at the current stamp;
+  - a `worker` or `report` trouble once its lane has not given up at the
+    current stamp;
   - any other trouble once it has waited out its ladder and the subject's
     stamp has moved past `at`.
 
@@ -182,7 +183,9 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
 
   **Nothing is left stuck.** A lane whose worker failed until it gave up is
   `worker` trouble at that stamp (each later failure there renews it, and it
-  ends once the lane is no longer given up). A lane that gave up before the
+  ends once the lane is no longer given up); one the station failed itself
+  while settling (`error.category: "station"`, such as a report it could not
+  take) is `report` trouble, whose `why` is the station's own words. A lane that gave up before the
   store kept trouble gets its `worker` trouble on the first pass that reads
   it. Trouble is stuck when retrying cannot fix it or the ladder ran out
   (`isStuck`). At the end of each pass, the store hands every stuck, unrouted

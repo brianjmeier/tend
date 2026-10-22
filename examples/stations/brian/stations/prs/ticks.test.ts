@@ -3594,7 +3594,10 @@ describe("station trouble the station recovers from or hands on", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(commented(tend).filter((event) => event.body.includes("the claim is withdrawn"))).toEqual([]);
-		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #7 (PR 7, review lane): its worker gave up."]);
+		expect(tend.leadMails().map(({ body }) => body.split("\n").slice(0, 2))).toEqual([[
+			"Station trouble on #7 (PR 7, review lane): the station could not take its worker's report.",
+			"What failed: The worker's report cannot file pushed from the review assignment. Ask for a report matching this assignment.",
+		]]);
 		expect(row(tend, 7).plate).not.toBe("needsYou");
 	});
 });

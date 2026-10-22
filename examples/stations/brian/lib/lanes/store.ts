@@ -248,8 +248,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       await update(key, (current) => ({ ...current, unledgered: current.unledgered.filter((each) => ledgerIdentityOf(each) !== ledgerIdentityOf(record)) }))
     }, "clears")
   }
-  const workerTroubleOf = (lane: L, failure: Failure): TroubleSeen<L> =>
-    ({ kind: "worker", lane, why: `its worker failed ${failure.count === 1 ? "once" : `${failure.count} times`}: ${failure.why}`, retryable: false })
+  const givenUpTroubleOf = (kind: "worker" | "report", lane: L, failure: Failure): TroubleSeen<L> =>
+    (kind === "report" ? { kind, lane, why: failure.why, retryable: false } : { kind, lane, why: `its worker failed ${failure.count === 1 ? "once" : `${failure.count} times`}: ${failure.why}`, retryable: false })
   const remembered = async (key: K, outcome: Outcome<D, L, C>, lane: L, andThen: (memory: Memory<D, L, C>) => Memory<D, L, C> = (memory) => memory, assignment: Assignment | null = null) => {
     const wasGivenUp = outcome.kind === "failed" && hasLaneGivenUp(memoryOf(key), outcome.stamp, lane)
     const failedBefore = memoryOf(key).failures[lane]?.count ?? 0
@@ -334,8 +334,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const failure = memoryOf(key).failures[lane]
     if (outcome.kind !== "failed" || failure === undefined || !hasLaneGivenUp(memoryOf(key), outcome.stamp, lane)) return
     if (failure.count > failedBefore) {
-      await clearTrouble(key, "worker", lane)
-      await noteTrouble(key, workerTroubleOf(lane, failure))
+      const kind = outcome.error?.category === "station" ? "report" : "worker"
+      await clearTrouble(key, kind, lane)
+      await noteTrouble(key, givenUpTroubleOf(kind, lane, failure))
     }
     const subject = subjectOf(key)
     if (!wasGivenUp && subject !== undefined && spec.onGiveUp !== undefined) await spec.onGiveUp(subject, lane, outcome, io)
@@ -1006,7 +1007,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
 
   const isTroubleStanding = (memory: Memory<D, L, C>, stamp: Stamp, trouble: Trouble<L>): boolean => {
-    if (trouble.kind === "worker") return trouble.at === stamp && trouble.lane !== null && hasLaneGivenUp(memory, stamp, trouble.lane)
+    if (trouble.kind === "worker" || trouble.kind === "report") return trouble.at === stamp && trouble.lane !== null && hasLaneGivenUp(memory, stamp, trouble.lane)
     if (trouble.kind === "stop") return memory.unstopped.length > 0
     if (trouble.kind === "ledger") return memory.unledgered.some((record) => record.lane === trouble.lane)
     if (SESSION_TROUBLES.includes(trouble.kind) && (trouble.lane === null || memory.sessions[trouble.lane] === undefined)) return false
@@ -1014,8 +1015,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
   const noteGivenUp = async (subject: S) => {
     const key = source.keyOf(subject)
-    const unnoted = givenUpAt(memoryOf(key), source.stampOf(subject)).filter(([lane]) => troubleOf(memoryOf(key), "worker", lane) === undefined)
-    for (const [lane, failure] of unnoted) await noteTrouble(key, workerTroubleOf(lane, failure))
+    const unnoted = givenUpAt(memoryOf(key), source.stampOf(subject)).filter(([lane]) => troubleOf(memoryOf(key), "worker", lane) === undefined && troubleOf(memoryOf(key), "report", lane) === undefined)
+    for (const [lane, failure] of unnoted) await noteTrouble(key, givenUpTroubleOf("worker", lane, failure))
   }
   const handOn = async (subject: S | null, trouble: Trouble<L>): Promise<boolean> => {
     if (spec.onStuck === undefined) return false

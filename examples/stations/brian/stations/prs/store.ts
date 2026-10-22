@@ -299,6 +299,7 @@ const TROUBLE_WORDS: Readonly<Record<TroubleKind, string>> = {
   effect: "the station cannot tell whether what it posted reached GitHub",
   ledger: "the station could not record what landed",
   worker: "its worker gave up",
+  report: "the station could not take its worker's report",
   station: "a step the station runs itself kept failing",
   pass: "a pass of the station hung",
 }

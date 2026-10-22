@@ -411,7 +411,7 @@ describe("one subject's failure stays with that subject", () => {
     setup.report({ kind: "stationFails", assignmentId: assignment.id }, "station-fails")
     await store.tick()
     expect(store.memoryOf("one").question).toBeNull()
-    expect(setup.handedOn()).toEqual(["one worker:fix after 1: its worker failed once: Tend could not verify the push."])
+    expect(setup.handedOn()).toEqual(["one report:fix after 1: Tend could not verify the push."])
   })
 
   test("a hand-off that throws is warned about and tried again next pass", async () => {
