@@ -83,6 +83,15 @@ describe("the rules decide first", () => {
 		expect(spawned).toEqual([]);
 	});
 
+	test("the programs' own ask tools are refused with Tend's ask, even where the rules allow them", async () => {
+		const { judge, spawned } = world({ [RULES]: JSON.stringify({ tend: { other: { allow: ["AskUserQuestion *", "ask_user *", "TodoWrite *"] } } }) });
+		const sentence = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
+		expect(await judge(callOf({ kind: "other", tool: "AskUserQuestion", subject: "AskUserQuestion {}" }))).toEqual({ allow: false, reason: sentence });
+		expect(await judge(callOf({ door: "pi", kind: "other", tool: "ask_user", subject: "ask_user {}" }))).toEqual({ allow: false, reason: sentence });
+		expect(await judge(callOf({ kind: "other", tool: "TodoWrite", subject: "TodoWrite {}" }))).toEqual({ allow: true, reason: "Matched TodoWrite *" });
+		expect(spawned).toEqual([]);
+	});
+
 	test("a rules file that cannot be read whole fails the check, so the gate refuses it as unavailable", async () => {
 		const { judge } = world({ [RULES]: "{ not json" });
 		await expect(judge(callOf({}))).rejects.toThrow();

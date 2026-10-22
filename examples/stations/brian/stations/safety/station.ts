@@ -11,6 +11,8 @@ import { drawOf, type SafetyDraw } from "./view";
 export const SAFETY_STATION = "safety";
 const VERDICT = `actions.${SAFETY_STATION}.verdict`;
 const MAX_REVIEWS = 50;
+const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
+export const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
 export type SafetySettings = { rulesPath: string; policyPath: string; home: string };
@@ -85,6 +87,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		const { call } = request;
 		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
+		const nativeAsk = call.kind === "other" ? NATIVE_ASKS[call.tool] : undefined;
+		if (nativeAsk !== undefined) return { allow: false, reason: nativeAsk };
 		const verdict = classify(decodeRules(await rulesFile()), call, settings.home);
 		if (verdict.tier === "allow" && !carriesPolicy(call)) return { allow: true, reason: verdict.reason };
 		if (verdict.tier === "deny") return { allow: false, reason: verdict.reason };

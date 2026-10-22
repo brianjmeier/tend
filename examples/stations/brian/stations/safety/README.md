@@ -6,6 +6,11 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
 
 ## How a call is judged
 
+0. **Native asks** — Claude Code's `AskUserQuestion` and Pi's `ask_user` are
+   refused before the rules with "Ask with mcp__tend__sessions_ask", so a
+   question goes to the person's board, not a terminal dialog. Pi's door must
+   be in the agent policy's `permissions.gated` for its calls to reach Safety.
+   Permission prompts are untouched.
 1. **Rules** — `~/.pi/agent/permissions.json`, the file Pi's checker reads.
    Its `bash` lists judge shell commands with Pi's semantics. A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
