@@ -192,7 +192,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (memory === previous) return { next: current, result: memory }
     return { next: withSubjectMemory(current, key, memory), result: memory }
   })
-  const write = async (key: K, memory: Memory<D, L, C>): Promise<void> => { await update(key, (current) => ({ ...memory, bindings: current.bindings, heldBindings: current.heldBindings, reserved: current.reserved, uncertainEffects: current.uncertainEffects, troubles: current.troubles, unledgered: current.unledgered, actionError: unresolvedEffect(current) === null ? memory.actionError : UNCERTAIN_WORD })) }
+  const write = async (key: K, memory: Memory<D, L, C>): Promise<void> => { await update(key, (current) => ({ ...memory, bindings: current.bindings, heldBindings: current.heldBindings, reserved: current.reserved, uncertainEffects: current.uncertainEffects, troubles: current.troubles, unledgered: current.unledgered, unstopped: current.unstopped, actionError: unresolvedEffect(current) === null ? memory.actionError : UNCERTAIN_WORD })) }
 
   let clock = 0
   const stamp = () => (clock = Math.max(io.now(), clock + 1))
@@ -662,25 +662,24 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     catch { await io.workers.stop(session) }
   }
 
-  const halting = new Map<string, { key: K; session: Session }>()
+  const withoutUnstopped = (memory: Memory<D, L, C>, id: string): Memory<D, L, C> => ({ ...memory, unstopped: memory.unstopped.filter((each) => each.id !== id) })
   const stopWorker = async (key: K, session: Session) => {
     try { await halt(session) }
     catch (error) { throw new Error(`Could not stop ${source.label(key)}'s worker: ${messageOf(error)}.`) }
-    halting.delete(session.id)
+    if (memoryOf(key).unstopped.some((each) => each.id === session.id)) await update(key, (memory) => withoutUnstopped(memory, session.id))
   }
   const issueHalt = (key: K, session: Session) => {
     void stopWorker(key, session).catch(async (error: unknown) => {
-      halting.set(session.id, { key, session })
+      await update(key, (memory) => ({ ...memory, unstopped: [...withoutUnstopped(memory, session.id).unstopped, session] }))
       await noteTrouble(key, { kind: "stop", lane: null, why: messageOf(error), retryable: true })
     })
   }
   const retryStops = async () => {
-    for (const [id, { key, session }] of [...halting]) {
-      if (onRoster.has(id)) await guarded(key, "stop", null, () => stopWorker(key, session), "clears")
-      else halting.delete(id)
+    for (const [key, memory] of [...state.memories]) for (const session of memory.unstopped) {
+      if (onRoster.has(session.id)) await guarded(key, "stop", null, () => stopWorker(key, session), "clears")
+      else await update(key, (current) => withoutUnstopped(current, session.id))
     }
   }
-  const isHalting = (key: K) => [...halting.values()].some((each) => each.key === key)
 
   const reap = (subject: S, lane: L, session: Session) => exclusive(source.keyOf(subject), async () => {
     const key = source.keyOf(subject)
@@ -1003,7 +1002,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const isTroubleStanding = (key: K, memory: Memory<D, L, C>, stamp: Stamp, trouble: Trouble<L>): boolean => {
     if (trouble.kind === "worker") return trouble.at === stamp && trouble.lane !== null && hasLaneGivenUp(memory, stamp, trouble.lane)
-    if (trouble.kind === "stop") return isHalting(key)
+    if (trouble.kind === "stop") return memory.unstopped.length > 0
     return trouble.retryable || trouble.at === stamp
   }
   const noteGivenUp = async (subject: S) => {

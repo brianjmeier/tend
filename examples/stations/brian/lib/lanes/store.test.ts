@@ -443,6 +443,23 @@ describe("one subject's failure stays with that subject", () => {
     expect(troublesOf(store)).toBe("")
   })
 
+  test("a refused stop outlives a restart: the restarted store keeps stopping the worker and hands it on when the ladder runs out", async () => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    setup.refuseStops("the pane did not answer")
+    await store.actions.stop("one")
+    await store.tick()
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    for (let pass = 1; pass <= 20; pass += 1) await restarted.tick()
+    expect(setup.handedOn()).toEqual(["one stop:null after 5: Could not stop one's worker: the pane did not answer."])
+    setup.refuseStops(null)
+    for (let pass = 1; pass <= 20; pass += 1) await restarted.tick()
+    expect(setup.stops()).toBe(1)
+    expect(troublesOf(restarted)).toBe("")
+  })
+
   test("a worker that never stops but leaves the board ends the stop trouble with it", async () => {
     const setup = fixture()
     const { store } = await start(setup)
