@@ -1658,11 +1658,6 @@ test("a redial its pending phone activation refuses says why in the log once, th
   }
 })
 
-const waitUntil = async (condition: () => boolean): Promise<void> => {
-  for (let turn = 0; !condition() && turn < 1_000; turn += 1) await Bun.sleep(0)
-  expect(condition()).toBe(true)
-}
-
 const masterRunning = (pid: number, preamble = ""): SshCommandResult => ({ exitCode: 0, stdout: "", stderr: `${preamble}Master running (pid=${pid})\r\n` })
 
 type StandingMaster = {
@@ -1698,6 +1693,7 @@ const pendingBehindStandingMaster = async (master: StandingMaster) => {
   const standing = Bun.serve({ unix: controlPath, fetch: () => new Response("an earlier Tend's master") })
   const calls: string[] = []
   const spawns: string[][] = []
+  const spawned = Promise.withResolvers<void>()
   const runner: SshProcessRunner = { run: async argv => {
     if (argv[1] === "-G") return sshAnswer(0, "hostname dev.internal\nuser brian\n")
     calls.push(argv.join(" "))
@@ -1711,6 +1707,7 @@ const pendingBehindStandingMaster = async (master: StandingMaster) => {
   }, spawn: argv => {
     calls.push(`spawn ${argv.slice(0, 2).join(" ")}`)
     spawns.push([...argv])
+    spawned.resolve()
     throw new Error("the new master reached the machine")
   } }
   const pauses = master.pauses
@@ -1724,7 +1721,7 @@ const pendingBehindStandingMaster = async (master: StandingMaster) => {
     linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory, platform: master.platform, pid: master.pid,
     ...(pauses === undefined ? {} : { sleep: async (milliseconds: number) => { pauses.push(milliseconds) } }) })
   gateway.setHomeGrantLease(async (_expected, work) => work(new AbortController().signal))
-  return { calls, spawns, controlPath, machineId, gateway, machine: await gateway.resolve("dev"),
+  return { calls, spawns, spawned: spawned.promise, controlPath, machineId, gateway, machine: await gateway.resolve("dev"),
     refusal: (detail: string) => expect(readFileSync(logPath, "utf8")).toContain(
       `[tend] the pending phone activation on "${machineId}" could not be recovered:\n    The machine "${machineId}" is unreachable. (local) ${detail}`),
     close: async () => {
@@ -1847,20 +1844,23 @@ test("a pending phone recovery refused at boot is dialled again on the ordinary 
   let holder = "70498"
   const world = await pendingBehindStandingMaster(standingMaster({ parent: async () => sshAnswer(0, `${holder}\n`) }))
   const waits: Array<{ milliseconds: number; release: () => void }> = []
+  const firstWait = Promise.withResolvers<void>()
   const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     merger: createSnapshotMerger({ local: empty }), gateway: world.gateway, collectFiles: async () => [],
     sleep: (milliseconds, signal) => new Promise<void>((resolve, reject) => {
       waits.push({ milliseconds, release: resolve })
+      firstWait.resolve()
       signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
     }) })
   try {
     await expect(coordinator.connectForMachine(world.machineId)).resolves.toBeUndefined()
     expect(world.calls).toEqual([`ssh -S ${world.controlPath} -O check -- dev`, "/bin/ps -o ppid= -p 4242"])
-    await waitUntil(() => waits.length === 1)
+    await firstWait.promise
+    expect(waits).toHaveLength(1)
     expect(waits[0]!.milliseconds).toBe(100)
     holder = "1"
     waits[0]!.release()
-    await waitUntil(() => world.calls.includes("spawn ssh -M"))
+    await world.spawned
     expect(world.calls.slice(2)).toEqual([
       `ssh -S ${world.controlPath} -O check -- dev`,
       "/bin/ps -o ppid= -p 4242",
