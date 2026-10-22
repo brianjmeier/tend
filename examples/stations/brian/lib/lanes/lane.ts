@@ -106,7 +106,6 @@ const compactIfCold = async <R>(io: LaneIo<R>, session: Session, afterIdleMs: nu
   try { await io.workers.compact(session) } catch { return }
 }
 
-/** A refused report is asked for again in the next brief its lane sends. */
 export const reaskOf = (refusal: Refusal): string => `Your last report was refused: it ${refusal.why}. File it again in the shape the brief asks for.`
 
 export const startWorker = async <S extends Remembered<D, L, C>, D = DraftOf<S>, L extends string = LaneOf<S>, C extends string = CriterionOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, { brief, instruction, stamp, branch, handoff = fresh(), refs = [], launch = {}, compactAfterIdleMs }: Start<S, NoInfer<L>>): Promise<Outcome<D, L, C>> => {

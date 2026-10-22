@@ -936,6 +936,18 @@ describe("a fix worker's report", () => {
 		expect(tend.ledger).toEqual([]);
 	});
 
+	test("station trouble never hides a PR that is ready to land: the lead keeps the trouble, the row offers the landing", async () => {
+		const tend = await standing({ prs: [mine(5, { isApproved: true, reviewBot: "reviewedHead", remembered: { selfReviewedAtHead: true } })] });
+		await tend.tick();
+		expect(row(tend, 5)).toMatchObject({ plate: "ready", press: "Merge" });
+		const stuck = { kind: "ledger" as const, lane: "fix" as const, at: headOf(5), since: 0, attempts: 5, retryable: true, why: "Could not write #5's landing to the ledger: EACCES.", wait: 0, routed: true };
+		await tend.rebootRemembering(5, (memory) => ({ ...memory, troubles: [stuck], unledgered: [{ station: "prs", lane: "fix", subject: { id: "#5", url: "https://github.com/acme/repo/pull/5", title: "PR 5" }, stamp: headOf(5), land: true, session: "sess-1", why: "fixed", at: 0 }] }));
+		tend.ledgerRefuses("EACCES");
+		await tend.tick();
+		expect(tend.troubles()).toContain("#5 ledger: Could not write #5's landing to the ledger");
+		expect(row(tend, 5)).toMatchObject({ plate: "ready", press: "Merge" });
+	});
+
 	test("CI turning red at the head the worker pushed is a fix owed once more: the worker is woken at that head; nothing to do there, its pushed word leaves the row, and nothing more starts while CI stays red", async () => {
 		const tend = await reported({ pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" }, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		tend.github(3260, { ci: "failing" });
@@ -3500,5 +3512,45 @@ describe("a PR whose manual fix is bound", () => {
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr)).toEqual([3044, 3044]);
 		expect(started(tend)[1]!.goal).not.toContain("Fix PR");
+	});
+});
+
+describe("station trouble the station recovers from or hands on", () => {
+	const asked = (number: number): WorldPull => ({ number, ci: "green", requestedReviewers: [ME] });
+
+	test("a review lane that gave up before trouble was kept is handed to the PRs lead by the first pass after the install", async () => {
+		const tend = await standing({ prs: [asked(7)] });
+		await tend.rebootRemembering(7, (memory) => ({ ...memory, failures: { review: { at: headOf(7), count: 4, why: "the program exited", retryable: true } }, troubles: [] }));
+		await tend.tick();
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #7 (PR 7, review lane): its worker gave up."]);
+		expect(row(tend, 7).headline).toBe("station trouble · failed 4 times at this head · the program exited · with the PRs lead");
+	});
+
+	test("a pass that hangs is let go once it is past the deadline: the next pass runs whole, and the PRs lead hears of the hung one", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+		const reached = Promise.withResolvers<void>();
+		tend.whileGitHubAnswers(async () => {
+			reached.resolve();
+			await new Promise<void>(() => {});
+		});
+		void tend.tick();
+		await reached.promise;
+		tend.wait(11);
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 7 }]);
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on the PRs station: a pass of the station hung."]);
+	});
+
+	test("a reviewer whose report the station cannot take gives up as station trouble: no public withdrawal, the PRs lead hears of it", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+		await tend.tick();
+		const assignmentId = tend.store().read().engine.assignments.at(-1)!.id;
+		tend.reports.unadmitted("sess-1", { kind: "pushed", head: PUSHED, summary: "done", why: "pushed from the review", assignmentId });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(commented(tend).filter((event) => event.body.includes("the claim is withdrawn"))).toEqual([]);
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #7 (PR 7, review lane): its worker gave up."]);
+		expect(row(tend, 7).plate).not.toBe("needsYou");
 	});
 });

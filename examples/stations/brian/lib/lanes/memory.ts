@@ -275,7 +275,6 @@ const STALL_MS = 20 * 60_000
 const CEILING_MS = 120 * 60_000
 export const isAbandoned = (session: Session, now: number) => !session.running && now - session.lastActiveAt > STALL_MS
 export const isPastCeiling = (session: Session, now: number) => now - session.startedAt > CEILING_MS
-/** Waiting for memory spares a worker the silence limit, never the ceiling. */
 export const isStalled = (session: Session, now: number) =>
   session.running && session.waitingForAgent !== true && ((session.waitingForMemory !== true && session.heldBy === null && now - session.lastActiveAt > STALL_MS) || isPastCeiling(session, now))
 
@@ -348,7 +347,6 @@ const troublesIn = <L extends string>(value: unknown): Trouble<L>[] => {
   return value.map((each) => troubleIn<L>(each))
 }
 
-/** A question written before it named who asked was the worker's own, and one written without options offered none. */
 const questionIn = (value: unknown): Question | null => {
   if (value === null) return null
   if (!isRecord(value) || typeof value.text !== "string" || (value.options !== undefined && !Array.isArray(value.options))) throw new Error("Invalid lane question")

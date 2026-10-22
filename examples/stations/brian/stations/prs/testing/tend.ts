@@ -891,6 +891,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       ejection: async (session: string, report: { pr: number; isFlaky: boolean; check: string; why: string }) => { await file(session, { kind: "ejection", isFlaky: report.isFlaky, check: report.check, why: report.why }) },
       followups: async (session: string, report: { pr: number; followups: Followup[] }) => { await file(session, { kind: "followups", followups: report.followups }) },
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },
+      unadmitted: (session: string, report: Report) => { hold(session, report) },
     },
     seen: (): Seen[] => seenRows(store.rows()),
     cells: () => {

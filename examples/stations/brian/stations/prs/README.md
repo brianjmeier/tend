@@ -277,7 +277,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     pushed or not — settles the round: the draft is marked ready at the head
     GitHub shows, tried again on every tick until it is (the row says why
     meanwhile), and no second round follows. Findings Workers could not take
-    are written on the row. The fixer never sees self-review findings.
+    are handed to them again on the PR's ladder and reach the PRs lead when it
+    runs out. The fixer never sees self-review findings.
     Review runs another past a give-up · not given up
     → no claim — the self-review itself stays inside Tend even when the
     reviewer pushes code — and a new reviewer each round that never saw the
@@ -447,13 +448,22 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   checked by the store's `verify` hook against a fresh GitHub read: it
   settles when GitHub shows it, is freed to post again when GitHub shows it
   absent, and stays the PR's trouble ("Tend could not check whether this post
-  reached GitHub: …") while the read fails or does not match. A PR whose
-  trouble is stuck — a worker that gave up, a step retrying cannot fix, a
-  ladder run out — is mailed once to the PRs lead (`onStuck`, tagged
-  `station-trouble`, opening the lead if none stands) with the PR, its lane,
-  what failed and the `inspectPr` call that reads its transcript. Its row
-  reads station trouble under Working; it reaches Needs you only when the
-  lead asks Brian.
+  reached GitHub: …") while the read fails or does not match. A fix or
+  self-review report cut off the same way is freed to be read again when it
+  is still the first in its worker's mailbox. A hand-off to Workers is checked
+  again on the ladder. Any other claim cannot be checked and goes to the lead
+  at once. Self-review findings Workers refuse are `station` trouble on the
+  revise lane: the hand-off is made again on the ladder, and Workers' answer
+  clears it. A PR whose trouble is stuck (a worker that gave up, a step
+  retrying cannot fix, a ladder run out) is mailed once to the PRs lead
+  (`onStuck`, tagged `station-trouble`, opening the lead if none stands). The
+  mail names the PR, its lane, what failed, and the `inspectPr` call that
+  reads its transcript. A hung pass is mailed the same way without a PR. Its
+  row reads station trouble under Working, below every row that waits on
+  Brian (Ready to land, Asked you, Re-review due). It reaches Needs you only
+  when the lead asks Brian. A review lane that gives up on station trouble
+  posts no "the claim is withdrawn" comment: its worker did nothing wrong in
+  public.
 - **mailbox.ts** — the workers' reports on disk (`prs.reports.json` beside
   the state) until the tick settles and acknowledges a self-review, so a
   refused current-head check can be retried after a reload. Public reviews
@@ -463,14 +473,16 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   refused (`ReportRefused`) in its own sentence. A report in a shape the
   action cannot read — `needsBrian` for `land`, no `why` — is refused to
   the worker *and* written onto the PR's memory (`refusal`, `reportOnto`),
-  so the row says `report refused · needs \`land\` · asked again` under
+  so the row says `report refused · needs \`land\` · asked again at its next wake` under
   Working: the worker's next move (it writes its word in chat and quits; the
   quit is woken once, and that brief asks for the report again) must not
   hide the cause, and a worker that keeps failing reaches the PRs lead as
-  station trouble. A refusal the station meets while settling, and an ADR
-  push it cannot match against GitHub, are the station's own questions
-  (`by: "station"`): they fold into a failure retrying cannot fix and go to
-  the PRs lead, never under Needs you. A `ready`, or a `reviewed` with
+  station trouble. A refusal the station meets while settling is the
+  station's own question (`by: "station"`): it folds into a failure retrying
+  cannot fix and goes to the PRs lead, never under Needs you. An ADR push
+  made without Brian's Push, or one the station cannot match against GitHub,
+  is Brian's to judge: it is the worker's question (`by: "agent"`) under
+  Needs you, and the lead is not mailed. A `ready`, or a `reviewed` with
   `land: false`, without `heldFor` is refused the same way; a question whose
   line is the background instead of the decision, or one the person answers in
   words whose `held-ask` section was never drawn, or an option past its own

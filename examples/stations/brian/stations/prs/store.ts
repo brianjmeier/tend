@@ -4,7 +4,7 @@ import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewForAuthor, reviseBrief } from "./briefs"
-import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
+import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewRoute } from "./lanes"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
@@ -73,7 +73,7 @@ export const fingerprintOf = (prs: PullRequest[]) => prs.map((pr) => `${pr.gh.nu
 
 const reviewOnGitHub = (facts: GitHubFacts, review: Review, effectId: string): boolean => facts.authoredReviews.some((posted) =>
   posted.id !== "" && posted.head === review.head && posted.state === (review.verdict === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED") && posted.body === reviewBodyOf(review, effectId))
-const postedReview = (pr: PullRequest, route: ReviewRoute, draft: Review): Effect<Io, Memory, ReviewLanding> => ({
+const postedReview = (pr: PullRequest, route: ReviewRoute, draft: Review): Effect<Io, Memory, void> => ({
   intent: (effectId) => ({ kind: "prs.post", payload: JSON.stringify({ pr: pr.gh.number, head: draft.head, verdict: draft.verdict, body: reviewBodyOf(draft, effectId) }) }),
   scope: draft.head,
   reopenRoute: null,
@@ -909,7 +909,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (draft === null || drafted.kind !== "drafted") throw new Error("the Post no longer matches its drafted execution.")
       if (drafted.assignment.id !== claim.assignmentId) throw new Error("the Post no longer matches its drafted assignment.")
       const effectId = manualEffectId(key)
-      if (reviewOnGitHub(source, draft, effectId)) await core.settle(n, "review", effectId, postedReview(pr, routeOfLane("review"), draft), { kind: "verified", result: { kind: "landed", kept: null } })
+      if (reviewOnGitHub(source, draft, effectId)) await core.settle(n, "review", effectId, postedReview(pr, routeOfLane("review"), draft), { kind: "verified", result: undefined })
       else await core.retract(n, "review", effectId)
       core.quicken()
       return

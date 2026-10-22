@@ -144,46 +144,58 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   afresh. Every outcome that carries a
   `landing` is appended to the ledger (`spec.ledger`: the station's name
   and the subject as a record names it) once it has folded into the memory
-  and been written; a line the ledger refuses is the subject's trouble and
-  costs nothing else.
+  and been written. A line the ledger refuses is kept in the subject's
+  `unledgered` lines and written again on the `ledger` trouble's ladder
+  until the ledger takes it. It costs nothing else.
 
   **One subject's failure stays with that subject.** The station's own steps
   on a subject — starting a lane, settling a report or a quit, acknowledging
   a report, halting a stalled worker, writing the ledger — run apart: one that
-  throws is written on that subject as its `trouble` (`{kind: start · settle
-  · ack · halt · effect · ledger · worker, lane, at, since, attempts,
-  retryable, why, routed}`), logged through `io.warn`, and the pass goes on
-  to every other subject. The step that failed clears it when it next
-  succeeds; trouble retrying cannot fix ends when the subject's stamp moves
-  past `at`; a whole-memory `write` keeps it. A failed step waits out a
-  ladder counted in passes (`wait`: it runs again 1, 2, 4, 8… passes later,
-  capped at `TROUBLE_ATTEMPTS`), and a start the lane's work refused counts
-  on the same ladder, so a refused start is not tried — nor its claim comment
-  posted — on every pass. A step the station runs itself outside a lane's
-  work goes through the store's `step(subject, lane, work)` and fails as
-  `station` trouble on the same ladder.
+  throws is written on that subject in its `troubles`, one per kind and lane
+  (`{kind: start · settle · ack · halt · stop · effect · ledger · worker ·
+  station · pass, lane, at, since, attempts, retryable, why, wait,
+  routed}`). It is logged through `io.warn`, and the pass goes on to every
+  other subject. Each trouble keeps its own ladder and its own `routed` mark, so
+  two steps failing on one subject never reset each other. The step that
+  failed clears its own trouble when it next succeeds. Trouble retrying
+  cannot fix ends when the subject's stamp moves past `at`. A whole-memory
+  `write` keeps every trouble. A failed step waits out a ladder counted in
+  passes (`wait`: it runs again 1, 2, 4, 8… passes later, capped at
+  `TROUBLE_ATTEMPTS`). A start the lane's work refused counts on the same
+  ladder, so a refused start is not tried, nor its claim comment posted, on
+  every pass. A stop the worker refused (`stop`) is tried again on the ladder
+  while the session is on the roster and ends when it leaves; this retry
+  lives in memory and does not outlive a restart. A step the station runs
+  itself outside a lane's work goes through the store's `step(subject, lane,
+  work, success)`, `fail(subject, lane, why)` and `clear(subject, lane)`, and
+  is `station` trouble on the same ladder. A step that throws `CannotRetry`
+  is trouble retrying cannot fix.
 
   **Nothing is left stuck.** A lane whose worker failed until it gave up is
   `worker` trouble at that stamp (each later failure there renews it, and it
-  ends once the lane is no longer given up). Trouble is stuck when retrying
-  cannot fix it or the ladder ran out (`isStuck`); at the end of each pass
-  the store hands every stuck, unrouted trouble to the station's
-  `onStuck(subject, trouble, io)` once and marks it `routed`. A hand-off that
-  throws is warned about and tried again next pass. The ladder keeps
-  retrying a routed step at its widest wait, so a cause that goes away
-  still clears it.
+  ends once the lane is no longer given up). A lane that gave up before the
+  store kept trouble gets its `worker` trouble on the first pass that reads
+  it. Trouble is stuck when retrying cannot fix it or the ladder ran out
+  (`isStuck`). At the end of each pass, the store hands every stuck, unrouted
+  trouble to the station's `onStuck(subject, trouble, io)` once and marks it
+  `routed`. A hand-off that throws is warned about and tried again next pass.
+  The ladder keeps retrying a routed step at its widest wait, so a cause
+  that goes away still clears it. A tick that has hung for more than
+  `HUNG_PASS_MS` (10 minutes, the loop host's pass deadline) is let go: the
+  next tick runs a whole pass instead of waiting on it, and the hung one goes
+  to `onStuck(null, {kind: "pass"})`.
 
   **Effects verify themselves.** At the end of every pass each uncertain
   effect (a report whose settlement or follow-up was cut off, a manual write
   whose answer was lost) is checked on its subject's ladder through the
-  station's `verify(subject, {id, effect}, io)` → `landed · absent ·
-  unknown`. The hook may settle the claim itself; otherwise the store
-  acknowledges a `landed` report, frees an `absent` report to be read again
-  (its settled assignment then acknowledges it) or retracts an `absent`
-  write so its lane may run again, and keeps an `unknown` one as `effect`
-  trouble — naming the failure that began it — to check again later. With no
-  hook every check is `unknown`: the store never guesses that a write reached
-  its source. Only the source asking to rest ends a pass early, and a failed
+  station's `verify(subject, {id, effect}, io)` → `absent · unknown`. The
+  hook settles a claim it finds landed itself. Otherwise the store frees an
+  `absent` report to be read again (its settled assignment then acknowledges
+  it), or retracts an `absent` write so its lane may run again. It keeps an
+  `unknown` one as `effect` trouble, naming the failure that began it, and
+  checks again on the ladder. A claim the hook can never check throws
+  `CannotRetry` and is handed on at once. With no hook every check is
+  `unknown`: the store never guesses that a write reached its source. Only the source asking to rest ends a pass early, and a failed
   read of the source still fails the tick, since no subject owns it.
   The store's `io` is the station's with its source's writes wrapped: every
   one stamps the act on its subject. A `Source` says how to read, build,

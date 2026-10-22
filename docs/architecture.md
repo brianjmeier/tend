@@ -584,10 +584,15 @@ and reported, so a planned stop never waits on authored code
 ([daemon runtime ownership](daemon-runtime-ownership.md#cancelling-authored-work)).
 A pass also has a deadline, `loopPassDeadlineMs(every)` = max(10 min,
 10 × `every`): past it the host reports once (`[tend] the <station> loop pass
-has run for …`), wears `loop-failing`, and aborts the pass's signal. Passes
-never overlap: the next one waits for the hung one to end, and one that still
-ignores its aborted signal a second deadline later is let go, reported, and
-followed by the next pass after the failure wait. Which step a pass hung on is
+has run for …`), wears `loop-failing`, and aborts the pass's signal. The host
+starts no pass while one runs: the next one waits for the hung one to end, and
+one that still ignores its aborted signal a second deadline later is let go,
+reported, and followed by the next pass after the failure wait. A let-go pass
+may still be running, so the new pass can overlap it. Station code that shares
+work between passes has to drop work begun past the deadline instead of awaiting
+it: the lanes store does this for its own tick. A store tick begun more than 10
+minutes ago is let go, the next tick runs a whole pass, and the hung one goes to
+the station's `onStuck` as `pass` trouble. Which step a pass hung on is
 the station's to say: an authored loop can race its awaits against the signal
 so the pass ends with an error naming the step (the PRs station's
 `lib/pass-step.ts`).

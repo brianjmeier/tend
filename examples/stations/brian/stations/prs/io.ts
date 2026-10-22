@@ -176,7 +176,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		git: {
 			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current()), [...argv], { source: "prs.push" }), prepared),
 			squash: (number, target) => {
-				const options = { source: "prs.squash", timeoutMs: SQUASH_TIMEOUT_MS };
+				const options = { source: "prs.squash", timeoutMs: SQUASH_TIMEOUT_MS, signal: current().ctx.signal };
 				const runs = {
 					local: (argv: readonly string[]) => runChecked(world.localRunnerOf(current().tend), argv, options),
 					remote: (argv: readonly string[]) => runChecked(world.githubRunnerOf(current()), argv, options),

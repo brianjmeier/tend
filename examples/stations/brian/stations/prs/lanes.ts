@@ -34,7 +34,6 @@ export type Io = LaneIo<Report> & {
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
   /** Backlog's station id: the desk a PR's project ref opens. */
   backlogStation: string
-  /** Mails the PRs lead, opening it when none stands; `requestId` makes a retry the same mail. */
   lead: { mail: (body: string, requestId: string) => Promise<void> }
   /** This station's sessions as the daemon has them, and their stamping
    *  with the refs of the ticket each is on (`lib/projects/stamp`). */
@@ -143,13 +142,12 @@ const tellHeld = (pr: PullRequest, review: Review, io: Io) => {
   return commentBestEffort(pr, io, heldComment(review, io.settings.me, since))
 }
 
-export type ReviewLanding = { kind: "landed"; kept: Review | null }
 export type ReviewRoute = {
   readonly lane: "review" | "self-review"
   readonly isPublic: boolean
   readonly launch: (settings: Settings) => { model?: string; thinkingLevel?: string }
   readonly brief: (pr: PullRequest, settings: Settings) => string
-  readonly land: (pr: PullRequest, review: Review, io: Io, effectId: string) => Promise<ReviewLanding>
+  readonly land: (pr: PullRequest, review: Review, io: Io, effectId: string) => Promise<void>
   readonly hold: (pr: PullRequest, review: Review, io: Io) => Promise<void>
 }
 
@@ -166,7 +164,7 @@ const onGitHub: ReviewRoute = {
   isPublic: true,
   launch: () => ({}),
   brief: publicBriefOf,
-  land: async (pr, review, io, effectId) => { await postReview(pr, review, io, effectId); return { kind: "landed", kept: null } },
+  land: postReview,
   hold: tellHeld,
 }
 
@@ -209,7 +207,7 @@ const inTend: ReviewRoute = {
   isPublic: false,
   launch: (settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
   brief: (pr, settings) => selfReviewBrief(pr, settings.me, openSelfReviewOf(pr)),
-  land: async (pr, review, io) => { await readied(pr, io); return { kind: "landed", kept: review } },
+  land: (pr, _review, io) => readied(pr, io),
   hold: async () => {},
 }
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
@@ -419,15 +417,15 @@ const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
 
 const isApproved = (report: Review) => report.land || report.verdict === "APPROVE"
 
-const settleSelfReview = async (pr: PullRequest, report: Review, session: Session, io: Io, effectId: string, round: number): Promise<Outcome> => {
+const settleSelfReview = async (pr: PullRequest, report: Review, session: Session, io: Io, round: number): Promise<Outcome> => {
   if (!isApproved(report)) return { kind: "handled", session, stamp: report.head, by: inTend.lane, kept: { ...report, round } }
   const landing = { ...report, land: true, round }
-  const landed = await inTend.land(pr, landing, io, effectId)
-  return { kind: "handled", session, stamp: report.head, by: inTend.lane, landing: landingOf(landing), kept: landed.kept }
+  await readied(pr, io)
+  return { kind: "handled", session, stamp: report.head, by: inTend.lane, landing: landingOf(landing), kept: landing }
 }
 
 const settleReview = async (route: ReviewRoute, pr: PullRequest, judged: Review, session: Session, io: Io, effectId: string, round: number): Promise<Outcome> => {
-  if (!route.isPublic) return settleSelfReview(pr, judged, session, io, effectId, round)
+  if (!route.isPublic) return settleSelfReview(pr, judged, session, io, round)
   const report = heldForAuthor(pr, judged, io)
   if (!report.land) {
     await route.hold(pr, report, io)

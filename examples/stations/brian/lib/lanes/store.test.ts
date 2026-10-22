@@ -64,6 +64,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   const warnings: string[] = []
   let started = 0
   let startRefusal: string | null = null
+  let stopRefusal: string | null = null
+  let stops = 0
   let refusedStarts = 0
   const reports: { id: string; session: string; report: Report }[] = []
   const io: LaneIo<Report> = {
@@ -88,7 +90,11 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       findOrCreate: async (remembered) => ({ session: remembered ?? session("worker"), isNew: remembered === null }),
       send: async (worker, body) => { if (beforeSend !== null) await beforeSend(body); messages.push({ kind: "brief", session: worker.id, body }) },
       relay: async (worker, said) => { messages.push({ kind: "words", session: worker.id, body: said.text }) },
-      stop: async () => {}, retire: async () => {},
+      stop: async () => {
+        if (stopRefusal !== null) throw new Error(stopRefusal)
+        stops += 1
+      },
+      retire: async () => {},
     },
     reports: {
       take: async (worker) => reports.splice(reports.findIndex((entry) => entry.session === worker.id), 1)[0]?.report ?? null,
@@ -194,6 +200,8 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     failSettlementOf: (id: string, error: Error | null) => { if (error === null) refusalsBySubject.delete(id); else refusalsBySubject.set(id, error) },
     starts: () => started,
     refuseStarts: (why: string | null) => { startRefusal = why },
+    refuseStops: (why: string | null) => { stopRefusal = why },
+    stops: () => stops,
     verifyAs: (next: Verified) => { verdict = next },
     checks: () => checks,
     handedOn: () => [...handedOn],
@@ -423,6 +431,44 @@ describe("one subject's failure stays with that subject", () => {
     expect(troublesOf(restarted)).toBe("settle: refused")
     setup.seedFile(setup.file()!.replace('"kind": "settle"', '"kind": "nonsense"'))
     await expect(setup.create().load()).rejects.toThrow("Invalid lane trouble")
+  })
+
+  test("a worker that refuses to stop is stopped again on the ladder until it does", async () => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    setup.refuseStops("the pane did not answer")
+    await store.actions.stop("one")
+    await store.tick()
+    expect(troublesOf(store)).toBe("stop: Could not stop one's worker: the pane did not answer.")
+    setup.refuseStops(null)
+    await store.tick()
+    await store.tick()
+    expect(setup.stops()).toBe(1)
+    expect(troublesOf(store)).toBe("")
+  })
+
+  test("a worker that never stops but leaves the board ends the stop trouble with it", async () => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    setup.refuseStops("the pane did not answer")
+    await store.actions.stop("one")
+    await store.tick()
+    setup.setRoster([])
+    await store.refresh()
+    await store.tick()
+    expect(troublesOf(store)).toBe("")
+    expect(setup.handedOn()).toEqual([])
+  })
+
+  test("a question saved before questions carried options or who asked loads as the worker's question with no options", async () => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    await store.tick()
+    const saved = JSON.parse(setup.file()!) as { memories: Record<string, Record<string, unknown>> }
+    setup.seedFile(JSON.stringify({ ...saved, memories: { one: { ...saved.memories.one, question: { text: "Which base?" } } } }))
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.memoryOf("one").question).toEqual({ text: "Which base?", options: [], by: "agent" })
   })
 
   test("a pass that hangs past the deadline is let go: the next tick runs a whole pass and the hung one is handed on", async () => {

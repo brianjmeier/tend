@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { APPROVED, earlierRoundWords, isApprovedIn, isRoundOwed, loopHeadline, MAX_ROUNDS, needsChangesLine, reviseOrAsk, roundsIn, stageOf, type LoopFacts, type LoopNouns, type Stage } from "."
+import { APPROVED, earlierRoundWords, loopHeadline, MAX_ROUNDS, needsChangesLine, reviseOrAsk, roundsIn, stageOf, type LoopFacts, type LoopNouns, type Stage } from "."
 
 const PR: LoopNouns = { subject: "PR", review: "self-review" }
 const TICKET: LoopNouns = { subject: "ticket", review: "spec review" }
@@ -50,18 +50,6 @@ describe("what a row says in each stage", () => {
 describe("rounds", () => {
   test("a round is one assignment's credit, however many obligations it carried", () => {
     expect(roundsIn([{ assignmentId: "1", scope: "a" }, { assignmentId: "1", scope: "a" }, { assignmentId: "2", scope: "b" }])).toBe(2)
-  })
-
-  test("the last credit decides whether the loop is approved", () => {
-    expect(isApprovedIn([{ assignmentId: "1", scope: "a" }, { assignmentId: "2", scope: APPROVED }])).toBe(true)
-    expect(isApprovedIn([{ assignmentId: "1", scope: APPROVED }, { assignmentId: "2", scope: "a" }])).toBe(false)
-    expect(isApprovedIn([])).toBe(false)
-  })
-
-  test("a round is owed until approved or out of rounds", () => {
-    expect(isRoundOwed({ approved: false, rounds: MAX_ROUNDS - 1 })).toBe(true)
-    expect(isRoundOwed({ approved: true, rounds: 0 })).toBe(false)
-    expect(isRoundOwed({ approved: false, rounds: MAX_ROUNDS })).toBe(false)
   })
 })
 
