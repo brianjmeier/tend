@@ -163,7 +163,7 @@ import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import type { AskWait } from "../../../../packages/protocol/src/session-ask"
-import { exhaustedUntilOf, fallbackLadderOf, isExhausted, isSameAccount, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
+import { choiceWordsOf, exhaustedUntilOf, fallbackLadderOf, isExhausted, isSameAccount, keptEffortOf, ledgerAccountOf, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
 import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
 import { withDeadline } from "../runtime/deadline"
@@ -4456,7 +4456,7 @@ export const createConversationHost = (options: {
     const until = exhaustedUntilOf(limit, now(), probeOf(fallback?.rules.probes ?? [], current) !== undefined)
     if (limit.exhausted) {
       movedOnWarning.delete(id)
-      await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until })
+      await agentPolicy.accounts.markExhausted(current.program, ledgerAccountOf(current), { window: limit.window, until })
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
       probes?.wake()
     }
@@ -4528,11 +4528,13 @@ export const createConversationHost = (options: {
     const offered = fallbackLadderOf(writer.current().agents).filter(rung => policy.programOf(stationId, rung.program) !== undefined)
     const target = nextFallback(offered, resolved, ledgerOf(policy.accounts))
     if (target === undefined) return unmoved
+    const program = policy.programOf(stationId, target.program)!
+    const thinkingLevel = keptEffortOf(program.effort, choice.thinkingLevel, target.effort)
     return {
       choice: {
-        program: policy.programOf(stationId, target.program)!,
+        program,
         ...(target.model === undefined ? {} : { model: target.model }),
-        ...(target.effort === undefined ? {} : { thinkingLevel: target.effort }),
+        ...(thinkingLevel === undefined ? {} : { thinkingLevel }),
         ...(target.account === undefined ? {} : { account: target.account }),
       },
       fallbackFrom: { choice: resolved, window: spent.window, resetsAt: spent.until ?? new Date(now()).toISOString() },
@@ -4560,8 +4562,12 @@ export const createConversationHost = (options: {
   }
 
   const fallbackLineOf = (landed: ConversationSpawnInput, from: ConversationFallbackFrom): string => {
-    const runsOn = landed.model === undefined ? landed.program.id : `${landed.program.id} · ${modelValueOf(landed.model)}`
-    return `You run on ${runsOn} because ${from.choice.program} is spent until ${from.resetsAt} (${from.window}).`
+    const runsOn = choiceWordsOf({
+      program: landed.program.id,
+      ...(landed.model === undefined ? {} : { model: landed.model }),
+      ...(landed.thinkingLevel === undefined ? {} : { effort: landed.thinkingLevel }),
+    })
+    return `You were asked to run on ${choiceWordsOf(from.choice)}; you run on ${runsOn} instead, because that account is spent until ${from.resetsAt} (${from.window}).`
   }
 
   const toldOfFallback = (landed: ConversationSpawnInput, from: ConversationFallbackFrom | undefined): ConversationSpawnInput =>

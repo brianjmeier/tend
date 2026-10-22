@@ -1,6 +1,6 @@
 
 import { speakably } from "../../../../packages/protocol/src/errors"
-import type { AgentChoice, AgentOverride, AgentModelCatalog, AgentProgram, FallbackProbe } from "../../../../packages/tend/src/index"
+import type { AgentChoice, AgentModel, AgentOverride, AgentModelCatalog, AgentProgram, FallbackProbe, ProgramEffort } from "../../../../packages/tend/src/index"
 import { modelValueOf } from "../../../../packages/tend/src/agent-model"
 import type { AgentLaunchPreview } from "../../../../packages/protocol/src/agents-wire"
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
@@ -29,9 +29,12 @@ export type ExhaustionLedger = {
 
 export const NO_AGENT_OVERRIDE: AgentOverride = Object.freeze({})
 
-const accountOf = (choice: { readonly account?: string }): string => choice.account ?? OWN_ACCOUNT
+type Account = { readonly program: string; readonly account?: string; readonly model?: AgentModel }
 
-type Account = { readonly program: string; readonly account?: string }
+export const ledgerAccountOf = (choice: Account): string | undefined =>
+  choice.account ?? (choice.model !== undefined && "provider" in choice.model ? choice.model.provider : undefined)
+
+const accountOf = (choice: Account): string => ledgerAccountOf(choice) ?? OWN_ACCOUNT
 
 export const isSameAccount = (left: Account, right: Account): boolean =>
   left.program === right.program && accountOf(left) === accountOf(right)
@@ -152,6 +155,12 @@ export const nextFallback = (
   ledger: ExhaustionLedger,
 ): AgentChoice | undefined =>
   ladder.find((rung) => !isSameAccount(rung, current) && !isExhausted(rung, ledger))
+
+export const keptEffortOf = (offered: ProgramEffort, asked: string | undefined, rung: string | undefined): string | undefined =>
+  asked !== undefined && offered.kind !== "none" && offered.levels.includes(asked) ? asked : rung
+
+export const choiceWordsOf = (choice: AgentChoice): string =>
+  [choice.program, ...(choice.model === undefined ? [] : [modelValueOf(choice.model)]), ...(choice.effort === undefined ? [] : [choice.effort])].join(" · ")
 
 export const returnDueAt = (
   from: { readonly choice: AgentChoice; readonly resetsAt: string },

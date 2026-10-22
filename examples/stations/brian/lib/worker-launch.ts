@@ -125,9 +125,11 @@ export const createWorkerLaunches = ({
 			...(thinkingLevel === undefined ? {} : { thinkingLevel }),
 		});
 		if (landing.fallbackFrom === undefined) return undefined;
+		const words = (parts: readonly (string | undefined)[]): string => parts.filter((part) => part !== undefined).join(" · ");
+		const asked = words([program, modelRoute, thinkingLevel]);
 		return {
-			runsOn: landing.model === undefined ? landing.program : `${landing.program} · ${modelValueOf(landing.model)}`,
-			because: `${landing.fallbackFrom.program} is spent until ${landing.fallbackFrom.resetsAt}`,
+			runsOn: words([landing.program, landing.model === undefined ? undefined : modelValueOf(landing.model), landing.thinkingLevel]),
+			because: `asked for ${asked}; that account is spent until ${landing.fallbackFrom.resetsAt}`,
 		};
 	};
 	const validateSelection = async (tend: WorkerTend, ctx: WorkerStation, input: SelectionInput): Promise<ValidatedSelection> => {

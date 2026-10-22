@@ -9703,6 +9703,29 @@ describe("a usage limit", () => {
     await host.rest(id, "person")
   }, 20_000)
 
+  test("a spent limit on a provider-routed model marks that provider's account, not the whole program", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const target = plainAgent("fake-b")
+    const { policy, marks } = policyOf([source, target])
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+    await governedBy(writer, [{ program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Provider limited", program: source }, "first attempt")
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === id
+          ? mapConversationRun(session, (run) => ({ ...run, configured: { model: { provider: "fireworks", modelId: "deepseek-v4-1-flash" } } }))
+          : session),
+      })),
+    }))
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+    await until(() => marks.length > 0 ? true : undefined, "the spent mark")
+    expect(marks).toEqual([{ program: "fake-a", account: "fireworks", window: "seven_day", until: RESETS }])
+    await until(() => runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the move")
+    await host.rest(id, "person")
+  }, 20_000)
+
   test("a fallback move that reports idle without settled does not leave later prompts fenced", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const target = idleOnlyAgent("fake-b")
@@ -10642,7 +10665,7 @@ describe("a usage limit", () => {
       const spawned = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Spent with words", program: source, prompt: { message: "go", voice: PERSON } })
       expect(spawned.fallbackFrom).toEqual({ program: "fake-a", window: "seven_day", resetsAt: RESETS })
       const first = await until(() => userTexts(host, spawned.id)[0], "the first prompt")
-      expect(first).toBe(`You run on fake-b because fake-a is spent until ${RESETS} (seven_day).\n\ngo`)
+      expect(first).toBe(`You were asked to run on fake-a; you run on fake-b instead, because that account is spent until ${RESETS} (seven_day).\n\ngo`)
       await until(() => host.transcript(spawned.id)?.status === "idle" ? true : undefined, "the first turn")
       await host.rest(spawned.id, "person")
     }, 20_000)
@@ -10654,6 +10677,32 @@ describe("a usage limit", () => {
       expect(host.landing("workers", { program: source })).toEqual({ program: "fake-b", fallbackFrom: { program: "fake-a", window: "seven_day", resetsAt: RESETS } })
       expect(writer.current().stations.flatMap(station => station.sessions)).toEqual([])
     })
+
+    test("keeps the thinking level it was asked for when the landing program offers it, else wears the rung's", async () => {
+      const source = { ...plainAgent("fake-a"), effort: { kind: "live", levels: ["medium", "high"] } } as const
+      const offering = { ...plainAgent("fake-b"), effort: { kind: "live", levels: ["medium", "high"] } } as const
+      const lacking = { ...plainAgent("fake-c"), effort: { kind: "live", levels: ["medium"] } } as const
+      const { policy, marks } = policyOf([source, offering, lacking])
+      marks.push({ program: "fake-a", account: "own", window: "seven_day", until: RESETS })
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), RESET_AT - HOUR) })
+      await governedBy(writer, [{ program: "fake-b", effort: "medium" }])
+      expect(host.landing("workers", { program: source, thinkingLevel: "high" })).toMatchObject({ program: "fake-b", thinkingLevel: "high" })
+      await governedBy(writer, [{ program: "fake-c", effort: "medium" }])
+      expect(host.landing("workers", { program: source, thinkingLevel: "high" })).toMatchObject({ program: "fake-c", thinkingLevel: "medium" })
+    })
+
+    test("names what was asked for and what it runs on, model and thinking included", async () => {
+      const source = plainAgent("fake-a")
+      const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+      marks.push({ program: "fake-a", account: "fireworks", window: "seven_day", until: RESETS })
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), RESET_AT - HOUR) })
+      await governedBy(writer, [{ program: "fake-b", model: { modelId: "fake-2" } }])
+      const spawned = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Asked for DeepSeek", program: source, model: { provider: "fireworks", modelId: "deepseek" }, thinkingLevel: "high", prompt: { message: "go", voice: PERSON } })
+      const first = await until(() => userTexts(host, spawned.id)[0], "the first prompt")
+      expect(first).toBe(`You were asked to run on fake-a · fireworks/deepseek · high; you run on fake-b · fake-2 instead, because that account is spent until ${RESETS} (seven_day).\n\ngo`)
+      await until(() => host.transcript(spawned.id)?.status === "idle" ? true : undefined, "the first turn")
+      await host.rest(spawned.id, "person")
+    }, 20_000)
 
     test("goes back to the agent it was meant for once that limit resets and it is idle", async () => {
       const clock = manualTimers({ startsAt: 0 })

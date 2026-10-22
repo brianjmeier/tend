@@ -53,6 +53,7 @@ export interface WorkerTend extends ManagedCommandHost {
 		landing?(input: { stationId: string; program: string; model?: AgentModel; thinkingLevel?: string }): Promise<{
 			program: string;
 			model?: AgentModel;
+			thinkingLevel?: string;
 			fallbackFrom?: { program: string; window: string; resetsAt: string };
 		}>;
 		identity: Renaming["identity"];
