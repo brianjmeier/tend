@@ -80,6 +80,7 @@ const world = async () => {
 	const stand = (sessionId: string) => { standing = [...standing, { sessionId, station: "workers", cwd: clone, repository: "monorepo" }]; };
 	const databases = createDatabases({
 		adapters: DATABASE_ADAPTERS,
+		commandsOf: () => ({ run: async () => ({ exitCode: 0, stdout: "", stderr: "" }) }),
 		waitMs: DATABASE_WAIT_MS,
 		report: () => {},
 		pantry: "pantry",

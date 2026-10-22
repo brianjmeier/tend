@@ -2,7 +2,7 @@
 import { join } from "node:path";
 
 import { isRecord } from "./lib/decode";
-import { holderFrom, isNeed, storedConnectOf, type Need } from "./lib/pantry-protocol";
+import { holderFrom, isNeed, MAIN_SLOT, storedConnectOf, type Need } from "./lib/pantry-protocol";
 import { ensurePrivateDirectory, readPrivateJson, writePrivateJson } from "./lib/private-state";
 import type { Golden } from "./golden";
 import { EMPTY_POOL, KEPT_FROM_THE_START, type Instance, type Lease, type PoolState, type PoolStore } from "./pool";
@@ -45,7 +45,7 @@ const leaseOf = (written: Written) => (value: unknown): Lease => {
 	if (!isRecord(value) || !isWord(value.id) || !isWord(value.instance) || !isMode(value.mode) || !isRecord(value.holder) ||
 		!isWord(value.holder.station) || !isWord(value.holder.sessionId) || !isWord(value.grantedAt) || !isWord(value.renewedAt)) throw new Error(SHAPE);
 	const holder = holderFrom({ ...value.holder, station: value.holder.station, sessionId: value.holder.sessionId });
-	return { ...value, needs: needsOf(value.needs, written), holder } as Lease;
+	return { ...value, needs: needsOf(value.needs, written), slot: isWord(value.slot) ? value.slot : MAIN_SLOT, holder } as Lease;
 };
 
 const isGoldenRecord = (value: Record<string, unknown>): boolean =>

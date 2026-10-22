@@ -7,6 +7,8 @@ import {
 	configureRequestId,
 	DATABASE_CONFIGURE,
 	leaseAskOf,
+	MAIN_SLOT,
+	MAX_SLOTS,
 	PANTRY_LEASE,
 	PANTRY_RELEASE,
 	PANTRY_RENEW,
@@ -61,11 +63,12 @@ export type Lease = {
 	instance: string;
 	mode: LeaseMode;
 	needs: Need;
+	slot: string;
 	holder: Holder;
 	grantedAt: string;
 	renewedAt: string;
 	request?: string;
-	configured?: Configured;
+	configured?: Configured | null;
 };
 
 export type PoolState = { since: string | null; goldens: Golden[]; instances: Instance[]; leases: Lease[]; events: PantryEvent[] };
@@ -304,10 +307,10 @@ export const createPantry = (deps: PoolDeps) => {
 		await settleOnce(pass.tend.requests, request.id, { refusal });
 	};
 
-	const isHeldBy = (lease: Lease, holder: Holder, mode: LeaseMode): boolean => lease.holder.sessionId === holder.sessionId && lease.mode === mode;
+	const isHeldBy = (lease: Lease, holder: Holder, slot: string, mode: LeaseMode): boolean => lease.holder.sessionId === holder.sessionId && lease.slot === slot && lease.mode === mode;
 
-	const refuseAsking = async (pass: RequestPass, request: StationRequest, held: readonly Lease[], ask: Pick<Lease, "holder" | "mode">, refusal: string): Promise<void> => {
-		const kept = held.some((lease) => isHeldBy(lease, ask.holder, ask.mode)) ? " You keep the database you hold." : "";
+	const refuseAsking = async (pass: RequestPass, request: StationRequest, held: readonly Lease[], ask: Pick<Lease, "holder" | "slot" | "mode">, refusal: string): Promise<void> => {
+		const kept = held.some((lease) => isHeldBy(lease, ask.holder, ask.slot, ask.mode)) ? " You keep the database you hold." : "";
 		await refuse(pass, request, `${refusal}${kept}`);
 	};
 
@@ -321,11 +324,12 @@ export const createPantry = (deps: PoolDeps) => {
 			return released(state, [lease.id], "its database failed");
 		}
 		const configurationRequestId = configureRequestId(lease.id);
-		const asked = lease.configured === undefined
+		const known = lease.slot === MAIN_SLOT ? lease.configured : null;
+		const asked = known === undefined
 			? (await pass.tend.requests.list({ id: configurationRequestId })).requests[0] ?? null
 			: null;
-		const configuration = configurationOf({ configured: lease.configured, request: asked, requestId: configurationRequestId }).value;
-		let configured: Configured;
+		const configuration = configurationOf({ configured: known, request: asked, requestId: configurationRequestId }).value;
+		let configured: Configured | null;
 		switch (configuration.kind) {
 			case "done":
 				configured = configuration.configured;
@@ -348,7 +352,7 @@ export const createPantry = (deps: PoolDeps) => {
 		const isAnswered = await settleOnce(pass.tend.requests, request.id, { result: answer });
 		if (!isAnswered) return released(state, [lease.id], "its request was answered elsewhere");
 		const answered = withLease(state, lease.id, (held) => ({ ...held, configured, request: undefined, renewedAt: iso(now()) }));
-		const replaced = others.filter((held) => isHeldBy(held, lease.holder, lease.mode)).map((held) => held.id);
+		const replaced = others.filter((held) => isHeldBy(held, lease.holder, lease.slot, lease.mode)).map((held) => held.id);
 		return released(answered, replaced, "its holder moved to its new database");
 	};
 
@@ -383,8 +387,8 @@ export const createPantry = (deps: PoolDeps) => {
 			const instance = state.instances.find((candidate) => candidate.id === lease.instance);
 			return instance !== undefined && instance.golden !== null && instance.digest === digest && isUsable(instance);
 		};
-		const held = state.leases.find((lease) => isHeldBy(lease, ask.holder, ask.mode) && lease.needs === ask.needs && isOnThisSchema(lease));
-		if (held === undefined) return { state, lease: null };
+		const held = state.leases.find((lease) => isHeldBy(lease, ask.holder, ask.slot, ask.mode) && lease.needs === ask.needs && isOnThisSchema(lease));
+		if (held === undefined || ask.fresh) return { state, lease: null };
 		const lease: Lease = { ...held, request: requestId, configured: undefined, renewedAt: iso(now()) };
 		return { state: withLease(state, held.id, () => lease), lease };
 	};
@@ -495,6 +499,11 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 		if (prepared.kind === "progress") return progress(pass, prepared.state, prepared.lease, request);
 		const current = prepared.state;
+		const slots = [...new Set(current.leases.filter((lease) => lease.holder.sessionId === ask.holder.sessionId).map((lease) => lease.slot))];
+		if (!slots.includes(ask.slot) && slots.length >= MAX_SLOTS) {
+			await refuse(pass, request, `You hold ${slots.length} databases (${slots.join(", ")}); release one with releaseDatabase { lease }.`);
+			return current;
+		}
 		let problem: string | null;
 		let cli: string;
 		try {
@@ -543,7 +552,7 @@ export const createPantry = (deps: PoolDeps) => {
 			return place.state;
 		}
 		const at = iso(now());
-		const lease: Lease = { id: `l-${deps.newId()}`, instance: place.instance.id, mode: ask.mode, needs: ask.needs, holder: ask.holder, grantedAt: at, renewedAt: at, request: request.id };
+		const lease: Lease = { id: `l-${deps.newId()}`, instance: place.instance.id, mode: ask.mode, needs: ask.needs, slot: ask.slot, holder: ask.holder, grantedAt: at, renewedAt: at, request: request.id };
 		return progress(pass, { ...place.state, leases: [...place.state.leases, lease] }, lease, request);
 	};
 
@@ -555,9 +564,13 @@ export const createPantry = (deps: PoolDeps) => {
 			await refuse(pass, request, messageOf(error));
 			return state;
 		}
-		const going = state.leases.filter((lease) => ("lease" in ask ? lease.id === ask.lease : lease.holder.sessionId === ask.holder));
+		const isSlotAsked = (slot: string): boolean => !("slot" in ask) || ask.slot === slot;
+		const going = state.leases.filter((lease) => ("lease" in ask ? lease.id === ask.lease : lease.holder.sessionId === ask.holder && isSlotAsked(lease.slot)));
 		if ("holder" in ask) {
-			const withdrawn = pending.filter((candidate) => candidate.kind === PANTRY_LEASE && going.every((lease) => lease.request !== candidate.id) && heldBy(candidate) === ask.holder);
+			const withdrawn = pending.filter((candidate) => {
+				const asker = askerOf(candidate);
+				return candidate.kind === PANTRY_LEASE && going.every((lease) => lease.request !== candidate.id) && asker !== undefined && asker.sessionId === ask.holder && isSlotAsked(asker.slot);
+			});
 			for (const request of withdrawn) await refuse(pass, request, "Its holder released its databases before one was ready.");
 		}
 		for (const lease of going.filter((candidate) => candidate.request !== undefined)) {
@@ -568,9 +581,10 @@ export const createPantry = (deps: PoolDeps) => {
 		return released(state, going.map((lease) => lease.id), "its holder was done with it");
 	};
 
-	const heldBy = (request: StationRequest): string | undefined => {
+	const askerOf = (request: StationRequest): { sessionId: string; slot: string } | undefined => {
 		try {
-			return leaseAskOf(request.input).holder.sessionId;
+			const ask = leaseAskOf(request.input);
+			return { sessionId: ask.holder.sessionId, slot: ask.slot };
 		} catch {
 			return undefined;
 		}

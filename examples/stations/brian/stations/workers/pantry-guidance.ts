@@ -23,6 +23,19 @@ Storage, Studio, edge functions and analytics never run: the monorepo keeps
 files in GCS. With db, your .env names only the database and its Supabase API
 keys go back to what they were; ask auth when a test calls the API.
 
+Which database you get says what is in it. Without fresh, Workers may hand
+you the shared database every Worker on this schema uses: it keeps whatever
+earlier work migrated or seeded, and the answer says so. Ask with fresh: true
+for a clean database of your own, started from the schema and given the
+repository's standard seed (in the monorepo, db:seed) before Workers answers.
+
+You may hold up to 3 databases at once, each under a lease name. main (the
+default) is the one your .env points at. Ask with lease "a", "b" or any short
+name for another database of your own — for a second PR or a red proof beside
+your main work. Those answer with URLs only; your .env still points at your
+main database, so pass their URLs to what you run. Give one back with
+releaseDatabase { lease }; releaseDatabase with no lease gives back all of them.
+
 Pantry's refusal says whose trouble it is. "Your source is broken" means the
 fix is in your checkout: do what the refusal says, then ask again. Asking
 again without that fix fails the same way, and it is not a Tend report.

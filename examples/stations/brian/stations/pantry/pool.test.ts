@@ -158,14 +158,14 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		await pantry.settled();
 		return draw;
 	};
-	const ask = (session: string, schema: string, mode: LeaseMode = "shared", needs: Need = "full") =>
-		workers.open({ id: leaseRequestId(mode, session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/${schema}`, mode, needs, holder: { station: "workers", sessionId: session, name: `${session} name` } } });
+	const ask = (session: string, schema: string, mode: LeaseMode = "shared", needs: Need = "full", slot = "main", fresh = false) =>
+		workers.open({ id: leaseRequestId(mode, session, slot), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/${schema}`, mode, needs, slot, fresh, holder: { station: "workers", sessionId: session, name: `${session} name` } } });
 	const configure = async (refusal?: string) => {
 		for (const request of kit.props("workers").requests.filter((candidate) => candidate.kind === "configure")) {
 			await workers.settle(refusal === undefined ? { id: request.id, result: { file: ".env", keys: ["SUPABASE_DB_URL"] } } : { id: request.id, refusal });
 		}
 	};
-	const outcomeOf = (session: string, mode: LeaseMode = "shared") => kit.props("workers").asked.find((request) => request.id === leaseRequestId(mode, session))?.outcome;
+	const outcomeOf = (session: string, mode: LeaseMode = "shared", slot = "main") => kit.props("workers").asked.find((request) => request.id === leaseRequestId(mode, session, slot))?.outcome;
 	const granted = async (session: string, mode: LeaseMode = "shared") => {
 		await pass();
 		await pass();
@@ -194,6 +194,65 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
 	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
 };
+
+describe("a holder's named leases", () => {
+	const isolatedOf = async (w: ReturnType<typeof world>, slot: string, fresh = false) => {
+		await w.ask("a", "schema-1", "isolated", "db", slot, fresh);
+		await w.pass();
+		await w.pass();
+		await w.configure();
+		await w.pass();
+		return w.outcomeOf("a", "isolated", slot);
+	};
+
+	test("a named lease settles with configured: null and asks Workers to configure nothing", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		expect(await isolatedOf(w, "x")).toMatchObject({ state: "settled", result: { mode: "isolated", configured: null } });
+		expect(w.kit.props("workers").requests.filter((request) => request.kind === "configure")).toEqual([]);
+		expect(w.state().leases).toMatchObject([{ slot: "x" }]);
+	});
+
+	test("a holder answered on two leases keeps both", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		const main = await isolatedOf(w, "main");
+		const named = await isolatedOf(w, "x");
+		expect(main).toMatchObject({ state: "settled", result: { configured: { file: ".env" } } });
+		expect(named).toMatchObject({ state: "settled" });
+		expect(w.state().leases.map((lease) => lease.slot).sort()).toEqual(["main", "x"]);
+		expect(new Set(w.state().leases.map((lease) => lease.instance)).size).toBe(2);
+	});
+
+	test("a fourth lease is refused, naming the three the holder keeps", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		for (const slot of ["main", "a", "b"]) await isolatedOf(w, slot);
+		expect(await isolatedOf(w, "c")).toMatchObject({ state: "refused", refusal: "You hold 3 databases (main, a, b); release one with releaseDatabase { lease }." });
+		expect(w.state().leases.map((lease) => lease.slot)).toEqual(["main", "a", "b"]);
+	});
+
+	test("a fresh ask while holding a ready isolated lease places a new instance from the golden and lets the old one go", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		const first = (await isolatedOf(w, "main")) as { result: { instance: string } };
+		await w.kit.handle("workers").forget({ id: leaseRequestId("isolated", "a") });
+		const fresh = (await isolatedOf(w, "main", true)) as { result: { instance: string } };
+		expect(fresh.result.instance).not.toBe(first.result.instance);
+		expect(new Set(w.calls.filter((call) => call.startsWith("clone "))).size).toBe(2);
+		expect(w.state().leases.map((lease) => lease.instance)).toEqual([fresh.result.instance]);
+	});
+
+	test("releasing one lease by holder and slot leaves the others", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await isolatedOf(w, "main");
+		await isolatedOf(w, "x");
+		await w.kit.handle("workers").open({ id: "release-a-x", to: "pantry", kind: "release", input: { holder: "a", slot: "x" } });
+		await w.pass();
+		expect(w.state().leases.map((lease) => lease.slot)).toEqual(["main"]);
+	});
+});
 
 describe("explaining a lease", () => {
 	test("explaining reads the decision and changes neither the pool nor the waiting request", async () => {
@@ -611,7 +670,7 @@ describe("moving the old pool over", () => {
 		const running = ["r1", "r2", "r3"].map((id, index) => old(id, "isolated", "ready", 12 + index));
 		const stopped = Array.from({ length: 9 }, (_, index) => old(`s${index}`, "shared", "stopped", 2 + index));
 		const failed = Array.from({ length: 6 }, (_, index) => old(`f${index}`, index % 2 === 0 ? "isolated" : "shared", "failed", 20 + index));
-		const leases = running.map((instance, index) => ({ id: `l-${instance.id}`, instance: instance.id, mode: "isolated", holder: { station: "workers", sessionId: `held-${index}`, name: `Worker ${index}` }, grantedAt: "2026-10-16T09:00:00.000Z", renewedAt: "2026-10-01T09:59:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }));
+		const leases = running.map((instance, index) => ({ id: `l-${instance.id}`, instance: instance.id, mode: "isolated", slot: "main", holder: { station: "workers", sessionId: `held-${index}`, name: `Worker ${index}` }, grantedAt: "2026-10-16T09:00:00.000Z", renewedAt: "2026-10-01T09:59:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }));
 		w.seed(poolStateOf({ instances: [...failed, ...stopped, ...running], leases, events: [] }));
 		w.leaveFolders([...stopped, ...running].map((instance) => instance.id), Date.parse("2026-10-15T18:00:00.000Z"));
 		await w.reload().pass();
@@ -630,7 +689,7 @@ describe("moving the old pool over", () => {
 			...EMPTY_POOL,
 			since: "2026-10-01T09:00:00.000Z",
 			instances: [{ id: "old", digest: "digest-of-schema-1", golden: null, mode: "isolated", needs: "full", block: 0, workdir: "/pantry/old", state: "ready", dirty: false, createdAt: "2026-10-01T09:00:00.000Z", connect: { needs: "full", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "a", serviceRoleKey: "s" } }],
-			leases: [{ id: "l-old", instance: "old", mode: "isolated", needs: "full", holder: { station: "workers", sessionId: "a", name: "a name" }, grantedAt: "2026-10-01T09:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z" }],
+			leases: [{ id: "l-old", instance: "old", mode: "isolated", needs: "full", slot: "main", holder: { station: "workers", sessionId: "a", name: "a name" }, grantedAt: "2026-10-01T09:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z" }],
 		});
 		w.schemas("schema-1");
 		await w.reload().pass();

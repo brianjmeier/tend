@@ -67,10 +67,10 @@ export const isRunning = (instance: Instance): boolean => instance.state === "st
 
 export const placementOf = (
 	state: PoolState,
-	ask: Pick<LeaseAsk, "mode" | "needs">,
+	ask: Pick<LeaseAsk, "mode" | "needs" | "fresh">,
 	golden: string,
 ): Shown<Placement> => {
-	const covering = ask.mode === "shared"
+	const covering = ask.mode === "shared" && !ask.fresh
 		? state.instances.filter((instance) => instance.mode === "shared" && instance.golden === golden && isUsable(instance) && covers(instance.needs, ask.needs))
 		: [];
 	const shared = covering.sort((left, right) => Number(isRunning(right)) - Number(isRunning(left)) || NEEDS.indexOf(left.needs) - NEEDS.indexOf(right.needs))[0] ?? null;
@@ -114,17 +114,17 @@ const READINESS = readiness.table<Readiness>([
 
 export const readinessOf = (instance: Instance | null): Shown<Readiness> => readiness.show(READINESS, instance);
 
-type ConfigurationFacts = { configured: Configured | undefined; request: StationRequest | null; requestId: string };
+type ConfigurationFacts = { configured: Configured | null | undefined; request: StationRequest | null; requestId: string };
 type AnsweredRequest<S extends StationRequestOutcome["state"]> = StationRequest & { outcome: Extract<StationRequestOutcome, { state: S }> };
 type Configuration =
-	| { kind: "done"; configured: Configured }
+	| { kind: "done"; configured: Configured | null }
 	| { kind: "open"; requestId: string }
 	| { kind: "wait" }
 	| { kind: "refuse"; requestId: string; refusal: string }
 	| { kind: "read-result"; requestId: string; result: unknown };
 
 const configuration = engineFor<ConfigurationFacts>();
-const isConfigured = configuration.guard("isConfigured", "The clone still needs its database configuration.", (facts): facts is ConfigurationFacts & { configured: Configured } => facts.configured !== undefined);
+const isConfigured = configuration.guard("isConfigured", "The clone still needs its database configuration.", (facts): facts is ConfigurationFacts & { configured: Configured | null } => facts.configured !== undefined);
 const hasNoRequest = configuration.check("hasNoRequest", "Workers already has the configuration request.", (facts) => facts.request === null);
 const isRefused = configuration.guard("isRefused", "Workers did not refuse the configuration.", (facts): facts is ConfigurationFacts & { request: AnsweredRequest<"refused"> } => facts.request !== null && facts.request.outcome.state === "refused");
 const isSettled = configuration.guard("isSettled", "Workers has not supplied the configuration result.", (facts): facts is ConfigurationFacts & { request: AnsweredRequest<"settled"> } => facts.request !== null && facts.request.outcome.state === "settled");

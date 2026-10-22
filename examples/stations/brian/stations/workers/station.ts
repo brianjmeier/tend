@@ -79,10 +79,10 @@ import { createFolderStore } from "./folders/worker-folders-store";
 import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
 import { recoveryActions } from "./lib/recovery-actions";
 import { WORKERS_SETTINGS } from "./settings";
-import { createDatabases, DATABASE_WAIT_MS, databaseInput, refuseDatabaseDrift, type DatabaseHolder } from "./database";
+import { createDatabases, DATABASE_WAIT_MS, databaseInput, refuseDatabaseDrift, type DatabaseHolder, type LeaseChoice } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
-import { DATABASE_CONFIGURE, isNeed, type LeaseMode, type Need } from "./lib/pantry-protocol";
+import { DATABASE_CONFIGURE, isNeed, isSlot, MAIN_SLOT, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
@@ -180,6 +180,16 @@ const SCHEMA_PATHS = ["supabase/migrations/", "supabase/seed"];
 const needOf = (needs: unknown): Need => {
 	if (!isNeed(needs)) throw new Error("Choose what the database needs: db, auth or full.");
 	return needs;
+};
+
+const slotOf = (lease: unknown): string => {
+	if (!isSlot(lease)) throw new Error("A lease is named in 1 to 24 lowercase letters, digits or dashes, like main, a or pr-3974.");
+	return lease;
+};
+
+const leaseChoiceOf = (input: { lease?: unknown; fresh?: unknown }): LeaseChoice => {
+	if (input.fresh !== undefined && typeof input.fresh !== "boolean") throw new Error("fresh is true or false.");
+	return { slot: input.lease === undefined ? MAIN_SLOT : slotOf(input.lease), fresh: input.fresh === true };
 };
 
 const babysitterOf = (caller: Caller, named: string | undefined): string => {
@@ -381,6 +391,7 @@ export const createWorkersStation = (
 	};
 	const databases = createDatabases({
 		adapters: DATABASE_ADAPTERS,
+		commandsOf: (tend) => seams.commands?.(tend) ?? profile.execution.commands(tend),
 		waitMs: DATABASE_WAIT_MS,
 		report: line => console.error(`[${id}] ${line}`),
 		pantry: profile.state.stationId("pantry"),
@@ -408,22 +419,22 @@ export const createWorkersStation = (
 		profile.providers.pantry
 			? {
 					database: {
-					description: "Request a local database from Pantry for your checkout. Choose needs explicitly: db for migrations, codegen and SQL-only tests; auth for integration tests and db:seed; full for the dashboard dev server and e2e. Pantry points your clone's gitignored .env at the database and returns its URLs. Call once before app/tests/migrations, and again after changing a migration. It answers within a minute; if Pantry is still working you get a message when it is ready, and Workers keeps your place. Never run supabase start, stop, status or db reset yourself.",
+					description: "Request a local database from Pantry for your checkout. Choose needs explicitly: db for migrations, codegen and SQL-only tests; auth for integration tests and db:seed; full for the dashboard dev server and e2e. Your main database (lease main, the default) is written to your clone's gitignored .env; another lease name (a, b, pr-3974) gives you another database of your own as URLs only, up to 3 in all. fresh: true starts a clean one of your own from the schema with the repository's standard seed; otherwise you may get the shared database every Worker on this schema uses, with what earlier work left in it. Call once before app/tests/migrations, and again after changing a migration. It answers within a minute; if Pantry is still working you get a message when it is ready, and Workers keeps your place. Never run supabase start, stop, status or db reset yourself.",
 						access: "all" as const,
 						input: databaseInput,
-						run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { needs: Need }, ctx: ActionProps) => {
+						run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { needs: Need; lease?: string; fresh?: boolean }, ctx: ActionProps) => {
 							const sessionId = agentSessionOf(ctx.caller, "A database is asked for by the Worker that needs it.");
 							const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
 							const name = session === undefined ? sessionId : session.displayName.trim() === "" ? session.callsign : session.displayName;
-							return databases.ask(tend, sessionId, name, await leaseModeOf(tend, sessionId), needOf(input.needs));
+							return databases.ask(tend, sessionId, name, await leaseModeOf(tend, sessionId), needOf(input.needs), leaseChoiceOf(input));
 						},
 					},
 					releaseDatabase: {
-						description: "Give back every database you hold from the Pantry station (an isolated one is dropped).",
+						description: "Give back a database you hold from the Pantry station (an isolated one is dropped): name its lease, or name none to give back every one. Releasing main puts your .env back.",
 						access: "all" as const,
-						input: {},
-						run: (tend: Tend<WorkerRegion, WorkerCard>, _input: unknown, ctx: ActionProps) =>
-							databases.release(tend.requests, agentSessionOf(ctx.caller, "A database is released by the Worker that holds it.")),
+						input: { lease: databaseInput.lease },
+						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { lease?: string }, ctx: ActionProps) =>
+							databases.release(tend.requests, agentSessionOf(ctx.caller, "A database is released by the Worker that holds it."), input.lease === undefined ? undefined : slotOf(input.lease)),
 					},
 				}
 			: {};

@@ -15,7 +15,11 @@ export type Need = typeof NEEDS[number];
 
 export const covers = (offered: Need, asked: Need): boolean => NEEDS.indexOf(offered) >= NEEDS.indexOf(asked);
 
-export type LeaseAsk = { kind: "supabase"; source: string; mode: LeaseMode; needs: Need; holder: Holder };
+export const MAIN_SLOT = "main";
+export const MAX_SLOTS = 3;
+export const isSlot = (value: unknown): value is string => typeof value === "string" && /^[a-z0-9-]{1,24}$/.test(value);
+
+export type LeaseAsk = { kind: "supabase"; source: string; mode: LeaseMode; needs: Need; slot: string; fresh: boolean; holder: Holder };
 
 export type DatabaseConnect =
 	| { needs: "db"; dbUrl: string }
@@ -23,9 +27,9 @@ export type DatabaseConnect =
 
 export type Configured = { file: string; keys: string[] };
 
-export type Leased = { lease: string; instance: string; mode: LeaseMode; needs: Need; connect: DatabaseConnect; configured: Configured };
+export type Leased = { lease: string; instance: string; mode: LeaseMode; needs: Need; connect: DatabaseConnect; configured: Configured | null };
 
-export type ReleaseAsk = { holder: string } | { lease: string };
+export type ReleaseAsk = { holder: string } | { holder: string; slot: string } | { lease: string };
 export type Released = { released: string[] };
 
 export type RenewAsk = { holders: string[] };
@@ -40,7 +44,8 @@ const PANTRY_TROUBLE = "This is Pantry's trouble, not your source's: ask again, 
 
 export const troubleTold = (trouble: Trouble, what: string): string => `${what} ${trouble === "source" ? SOURCE_BROKEN : PANTRY_TROUBLE}`;
 
-export const leaseRequestId = (mode: LeaseMode, sessionId: string): string => `lease-${mode}-${sessionId}`;
+export const leaseRequestId = (mode: LeaseMode, sessionId: string, slot: string = MAIN_SLOT): string =>
+	slot === MAIN_SLOT ? `lease-${mode}-${sessionId}` : `lease-${mode}-${sessionId}-${slot}`;
 
 export const configureRequestId = (lease: string): string => `configure-${lease}`;
 
@@ -73,16 +78,19 @@ const isConfigured = (value: unknown): value is Configured =>
 	isRecord(value) && isWord(value.file) && Array.isArray(value.keys) && value.keys.every(isWord);
 
 export const leaseAskOf = (value: unknown): LeaseAsk => {
-	if (!isRecord(value) || value.kind !== "supabase" || !isWord(value.source) || !value.source.startsWith("/") || !isMode(value.mode) || !isNeed(value.needs) || !isHolder(value.holder)) {
-		throw new Error("Pantry reads a lease as { kind: \"supabase\", source: <absolute path>, mode: shared|isolated, needs: db|auth|full, holder }.");
+	const slot = isRecord(value) && value.slot !== undefined ? value.slot : MAIN_SLOT;
+	const fresh = isRecord(value) && value.fresh !== undefined ? value.fresh : false;
+	if (!isRecord(value) || value.kind !== "supabase" || !isWord(value.source) || !value.source.startsWith("/") || !isMode(value.mode) || !isNeed(value.needs) || !isSlot(slot) || typeof fresh !== "boolean" || !isHolder(value.holder)) {
+		throw new Error("Pantry reads a lease as { kind: \"supabase\", source: <absolute path>, mode: shared|isolated, needs: db|auth|full, slot?: a-z0-9-, fresh?: boolean, holder }.");
 	}
-	return { kind: "supabase", source: value.source, mode: value.mode, needs: value.needs, holder: holderFrom(value.holder) };
+	return { kind: "supabase", source: value.source, mode: value.mode, needs: value.needs, slot, fresh, holder: holderFrom(value.holder) };
 };
 
 export const releaseAskOf = (value: unknown): ReleaseAsk => {
-	if (isRecord(value) && isWord(value.holder)) return { holder: value.holder };
+	if (isRecord(value) && isWord(value.holder) && isSlot(value.slot)) return { holder: value.holder, slot: value.slot };
+	if (isRecord(value) && isWord(value.holder) && value.slot === undefined) return { holder: value.holder };
 	if (isRecord(value) && isWord(value.lease)) return { lease: value.lease };
-	throw new Error("Pantry reads a release as { holder } or { lease }.");
+	throw new Error("Pantry reads a release as { holder }, { holder, slot } or { lease }.");
 };
 
 export const renewAskOf = (value: unknown): RenewAsk => {
@@ -106,7 +114,7 @@ export const configuredOf = (value: unknown): Configured => {
 };
 
 export const leasedOf = (value: unknown): Leased => {
-	if (!isRecord(value) || !isWord(value.lease) || !isWord(value.instance) || !isMode(value.mode) || !isNeed(value.needs) || !isConnect(value.connect) || !isConfigured(value.configured)) {
+	if (!isRecord(value) || !isWord(value.lease) || !isWord(value.instance) || !isMode(value.mode) || !isNeed(value.needs) || !isConnect(value.connect) || !(value.configured === null || isConfigured(value.configured))) {
 		throw new Error("Pantry answered a lease without its database.");
 	}
 	return { lease: value.lease, instance: value.instance, mode: value.mode, needs: value.needs, connect: value.connect, configured: value.configured };
