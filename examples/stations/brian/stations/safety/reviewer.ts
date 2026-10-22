@@ -18,7 +18,9 @@ export type ReviewerOptions = {
 	newCheckId: () => string;
 	maxReviews: number;
 	deadlineMs: number;
+	promptGraceMs: number;
 	onFresh: () => void;
+	report: (line: string) => void;
 };
 
 const isReviewerRef = (ref: SessionRef): boolean => ref.kind === REVIEWER_REF.kind && ref.id === REVIEWER_REF.id;
@@ -69,18 +71,21 @@ export const createReviewer = (options: ReviewerOptions) => {
 				}, options.deadlineMs);
 				pending.set(checkId, { resolve, reject, timer });
 			});
-			try {
-				const [, verdict] = await Promise.all([conversationFor(sessions, onBoard, checkPrompt(options.stationId, checkId, call, delta)), answer]);
-				return verdict;
-			} catch (error) {
+			conversationFor(sessions, onBoard, checkPrompt(options.stationId, checkId, call, delta)).catch((error: unknown) => {
 				const waiting = pending.get(checkId);
-				pending.delete(checkId);
-				if (waiting !== undefined) options.clock.clearTimeout(waiting.timer);
-				throw error;
-			}
+				if (waiting === undefined) return;
+				const why = error instanceof Error ? error.message : String(error);
+				options.report(`The Safety reviewer could not be asked about check ${checkId}: ${why}`);
+				options.clock.clearTimeout(waiting.timer);
+				waiting.timer = options.clock.setTimeout(() => {
+					pending.delete(checkId);
+					waiting.reject(new Error(`The Safety reviewer could not be asked: ${why}`));
+				}, options.promptGraceMs);
+			});
+			return answer;
 		},
-		verdict: (sessionId: string, input: VerdictInput): void => {
-			if (current?.id !== sessionId) throw new Error("Only the Safety reviewer answers checks.");
+		verdict: (sessionId: string, input: VerdictInput, holdsReviewerRef: (sessionId: string) => boolean): void => {
+			if (current?.id !== sessionId && !holdsReviewerRef(sessionId)) throw new Error("Only the Safety reviewer answers checks.");
 			const waiting = pending.get(input.check);
 			if (waiting === undefined) throw new Error(`No check ${input.check} is waiting for a verdict.`);
 			pending.delete(input.check);

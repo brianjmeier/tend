@@ -13,6 +13,7 @@ import { drawOf, type SafetyDraw } from "./view";
 export const SAFETY_STATION = "safety";
 const VERDICT = `actions.${SAFETY_STATION}.verdict`;
 const MAX_REVIEWS = 50;
+const PROMPT_GRACE_MS = 30_000;
 const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
 const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
@@ -66,7 +67,9 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		newCheckId: seams.newId,
 		maxReviews: MAX_REVIEWS,
 		deadlineMs: CHECK_PATIENCE_MS,
+		promptGraceMs: PROMPT_GRACE_MS,
 		onFresh: () => cursors.clear(),
+		report: (line) => console.warn(`[${SAFETY_STATION}] ${line}`),
 	});
 
 	const rulesFile = async (): Promise<RulesFile> => {
@@ -153,7 +156,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				description: "Answer one check: allow it or refuse it, with one short sentence. Only the Safety reviewer calls this.",
 				input: verdictInput,
 				run: async (_tend, input: InferActionInput<typeof verdictInput>, ctx: ActionProps) => {
-					reviewer.verdict(agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks."), input);
+					reviewer.verdict(agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks."), input, (sessionId) => isReviewerSession(sessionId, ctx));
 					return {};
 				},
 			},

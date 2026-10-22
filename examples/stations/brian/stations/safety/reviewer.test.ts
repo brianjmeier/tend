@@ -30,7 +30,9 @@ const manualClock = () => {
 	};
 };
 
-const world = (standing: { id: string; alive: boolean }[] = []) => {
+const holdsReviewerRef = (sessionId: string): boolean => sessionId.startsWith("reviewer-");
+
+const world = (standing: { id: string; alive: boolean }[] = [], overrides: Partial<ReviewerSessions> = {}) => {
 	const spawned: { displayName: string; unlisted?: true; refs?: unknown; conversation: { prompt?: string } }[] = [];
 	const prompts: { id: string; message: string }[] = [];
 	const archived: string[] = [];
@@ -39,12 +41,14 @@ const world = (standing: { id: string; alive: boolean }[] = []) => {
 		spawn: async (input) => { spawned.push(input as never); return { id: `reviewer-${String(++ids)}` }; },
 		prompt: async (input) => { prompts.push({ id: input.id, message: input.message }); return { turn: "started" }; },
 		archive: async (id) => { archived.push(id); },
+		...overrides,
 	};
+	const reports: string[] = [];
 	const { clock, advance } = manualClock();
 	let checks = 0;
-	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, maxReviews: 2, deadlineMs: 1_000, onFresh: () => {} });
+	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, onFresh: () => {}, report: (line) => { reports.push(line); } });
 	const onBoard = standing.map((session) => ({ ...session, refs: [REVIEWER_REF] }));
-	return { reviewer, sessions, spawned, prompts, archived, advance, onBoard };
+	return { reviewer, sessions, spawned, prompts, archived, reports, advance, onBoard };
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -58,7 +62,7 @@ describe("the reviewer conversation", () => {
 		expect(spawned[0]).toMatchObject({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF] });
 		expect(spawned[0]!.conversation.prompt).toStartWith("PREAMBLE\n\nCheck chk-1\n");
 		expect(reviewer.isReviewer("reviewer-1")).toBe(true);
-		reviewer.verdict("reviewer-1", { check: "chk-1", allow: false, reason: "Brian asked for a branch." });
+		reviewer.verdict("reviewer-1", { check: "chk-1", allow: false, reason: "Brian asked for a branch." }, holdsReviewerRef);
 		expect(await pending).toEqual({ allow: false, reason: "Brian asked for a branch." });
 	});
 
@@ -70,8 +74,8 @@ describe("the reviewer conversation", () => {
 		expect(spawned).toHaveLength(0);
 		expect(prompts.map((prompt) => prompt.id)).toEqual(["reviewer-7", "reviewer-7"]);
 		expect(prompts[0]!.message).toStartWith("PREAMBLE\n\nCheck chk-1");
-		reviewer.verdict("reviewer-7", { check: "chk-2", allow: true, reason: "Read-only." });
-		reviewer.verdict("reviewer-7", { check: "chk-1", allow: false, reason: "No." });
+		reviewer.verdict("reviewer-7", { check: "chk-2", allow: true, reason: "Read-only." }, holdsReviewerRef);
+		reviewer.verdict("reviewer-7", { check: "chk-1", allow: false, reason: "No." }, holdsReviewerRef);
 		expect(await second).toEqual({ allow: true, reason: "Read-only." });
 		expect(await first).toEqual({ allow: false, reason: "No." });
 	});
@@ -81,14 +85,14 @@ describe("the reviewer conversation", () => {
 		for (const subject of ["a", "b"]) {
 			const pending = reviewer.review(sessions, [], { ...CALL, subject }, "x");
 			await settle();
-			reviewer.verdict("reviewer-1", { check: `chk-${subject === "a" ? 1 : 2}`, allow: true, reason: "ok" });
+			reviewer.verdict("reviewer-1", { check: `chk-${subject === "a" ? 1 : 2}`, allow: true, reason: "ok" }, holdsReviewerRef);
 			await pending;
 		}
 		const third = reviewer.review(sessions, [], { ...CALL, subject: "c" }, "x");
 		await settle();
 		expect(archived).toEqual(["reviewer-1"]);
 		expect(spawned).toHaveLength(2);
-		reviewer.verdict("reviewer-2", { check: "chk-3", allow: true, reason: "ok" });
+		reviewer.verdict("reviewer-2", { check: "chk-3", allow: true, reason: "ok" }, holdsReviewerRef);
 		await third;
 	});
 
@@ -97,7 +101,7 @@ describe("the reviewer conversation", () => {
 		for (const subject of ["a", "b"]) {
 			const pending = reviewer.review(sessions, [], { ...CALL, subject }, "x");
 			await settle();
-			reviewer.verdict("reviewer-1", { check: `chk-${subject === "a" ? 1 : 2}`, allow: true, reason: "ok" });
+			reviewer.verdict("reviewer-1", { check: `chk-${subject === "a" ? 1 : 2}`, allow: true, reason: "ok" }, holdsReviewerRef);
 			await pending;
 		}
 		const owing = reviewer.review(sessions, [], { ...CALL, subject: "c" }, "x");
@@ -105,8 +109,8 @@ describe("the reviewer conversation", () => {
 		await settle();
 		expect(archived).toEqual(["reviewer-1"]);
 		expect(spawned).toHaveLength(2);
-		reviewer.verdict("reviewer-2", { check: "chk-3", allow: true, reason: "ok" });
-		reviewer.verdict("reviewer-2", { check: "chk-4", allow: true, reason: "ok" });
+		reviewer.verdict("reviewer-2", { check: "chk-3", allow: true, reason: "ok" }, holdsReviewerRef);
+		reviewer.verdict("reviewer-2", { check: "chk-4", allow: true, reason: "ok" }, holdsReviewerRef);
 		await Promise.all([owing, together]);
 	});
 
@@ -114,9 +118,9 @@ describe("the reviewer conversation", () => {
 		const { reviewer, sessions } = world();
 		const pending = reviewer.review(sessions, [], CALL, "x");
 		await settle();
-		expect(() => reviewer.verdict("worker-1", { check: "chk-1", allow: true, reason: "me" })).toThrow("Only the Safety reviewer answers checks.");
-		expect(() => reviewer.verdict("reviewer-1", { check: "chk-9", allow: true, reason: "?" })).toThrow("No check chk-9 is waiting for a verdict.");
-		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "ok" });
+		expect(() => reviewer.verdict("worker-1", { check: "chk-1", allow: true, reason: "me" }, holdsReviewerRef)).toThrow("Only the Safety reviewer answers checks.");
+		expect(() => reviewer.verdict("reviewer-1", { check: "chk-9", allow: true, reason: "?" }, holdsReviewerRef)).toThrow("No check chk-9 is waiting for a verdict.");
+		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "ok" }, holdsReviewerRef);
 		await pending;
 	});
 
@@ -126,5 +130,40 @@ describe("the reviewer conversation", () => {
 		await settle();
 		advance(1_000);
 		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1 seconds.");
+	});
+
+	test("a prompt that reached the reviewer and then failed still takes its verdict", async () => {
+		const { reviewer, sessions, reports } = world([{ id: "reviewer-1", alive: true }], {
+			prompt: async () => { throw new Error("the steer was not acknowledged"); },
+		});
+		const pending = reviewer.review(sessions, [{ id: "reviewer-1", alive: true, refs: [REVIEWER_REF] }], CALL, "x");
+		await settle();
+		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "ok" }, holdsReviewerRef);
+		expect(await pending).toEqual({ allow: true, reason: "ok" });
+		expect(reports).toEqual(["The Safety reviewer could not be asked about check chk-1: the steer was not acknowledged"]);
+	});
+
+	test("a failed prompt with no verdict fails the check after the grace", async () => {
+		const { reviewer, sessions, advance } = world([], { spawn: async () => { throw new Error("spawn refused"); } });
+		const pending = reviewer.review(sessions, [], CALL, "x");
+		let failed: unknown = null;
+		pending.catch((error: unknown) => { failed = error; });
+		await settle();
+		advance(299);
+		await settle();
+		expect(failed).toBeNull();
+		advance(1);
+		await expect(pending).rejects.toThrow("The Safety reviewer could not be asked: spawn refused");
+	});
+
+	test("a freshly spawned reviewer that answers before its spawn returns is heard", async () => {
+		const { reviewer, sessions } = world([], {
+			spawn: async () => {
+				reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "quick" }, holdsReviewerRef);
+				return { id: "reviewer-1" };
+			},
+		});
+		const pending = reviewer.review(sessions, [], CALL, "x");
+		expect(await pending).toEqual({ allow: true, reason: "quick" });
 	});
 });
