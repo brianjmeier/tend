@@ -128,6 +128,11 @@ describe("a project's own bash rules can only narrow what the shared file allows
 		expect(await judge(callOf({ subject: "git push origin brian/x" }))).toEqual({ allow: false, reason: "Matched git *" });
 	});
 
+	test("a project absolute deny refuses what the shared file allows, and names itself", async () => {
+		const { judge } = world({ [RULES]: JSON.stringify({ bash: { allow: ["git *"] } }), [PROJECT]: JSON.stringify({ bash: { denyAbsolute: ["git push*"] } }) });
+		expect(await judge(callOf({ subject: "git push origin brian/x" }))).toEqual({ allow: false, reason: "Matched absolute deny git push*" });
+	});
+
 	test("push branches the two files share none of refuse every push", async () => {
 		const { judge } = world({ [RULES]: JSON.stringify({ bash: { allow: ["git *"], pushAllowBranches: ["brian/x"] } }), [PROJECT]: JSON.stringify({ bash: { pushAllowBranches: ["main"] } }) });
 		expect(await judge(callOf({ subject: "git push origin brian/x" }))).toMatchObject({ allow: false });

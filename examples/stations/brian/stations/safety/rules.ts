@@ -85,8 +85,11 @@ const matchOf = (tiers: Tiers, subject: string, cwd: string | null, home: string
 const classifyOne = (tiers: Tiers, subject: string, cwd: string | null, home: string): Verdict =>
 	matchOf(tiers, subject, cwd, home) ?? { tier: "check", reason: UNMATCHED };
 
-const stricter = (shared: Verdict, project: Verdict | null): Verdict =>
-	project !== null && STRICTNESS[project.tier] > STRICTNESS[shared.tier] ? project : shared;
+const stricter = (shared: Verdict | null, project: Verdict | null): Verdict | null => {
+	if (shared === null) return project;
+	if (project === null) return shared;
+	return STRICTNESS[project.tier] > STRICTNESS[shared.tier] ? project : shared;
+};
 
 const segmentsOf = (command: string): readonly string[] => {
 	const segments = command
@@ -98,7 +101,7 @@ const segmentsOf = (command: string): readonly string[] => {
 };
 
 const segmentVerdict = (tiers: Tiers, project: Tiers, segment: string, cwd: string | null, home: string): Verdict => {
-	const verdict = stricter(classifyOne(tiers, segment, cwd, home), matchOf(project, segment, cwd, home));
+	const verdict = stricter(matchOf(tiers, segment, cwd, home), matchOf(project, segment, cwd, home)) ?? { tier: "check" as const, reason: UNMATCHED };
 	return verdict.tier === "allow" && UNSAFE.test(segment) ? { tier: "check", reason: UNVOUCHED } : verdict;
 };
 

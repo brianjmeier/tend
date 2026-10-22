@@ -39,6 +39,15 @@ describe("a command that names a rules file", () => {
 	});
 });
 
+describe("a project's own rules", () => {
+	test("send a call to the reviewer under their own name when the shared file has nothing to say", () => {
+		const shell = rules({ shell: { allow: ["git *"], deny: [], check: [], denyAbsolute: [] } });
+		const project = { allow: [], deny: [], check: ["make *"], denyAbsolute: [] };
+		expect(classify(shell, project, call("shell", "make deploy"), HOME)).toEqual({ tier: "check", reason: "Matched make *" });
+		expect(classify(shell, project, call("shell", "ls"), HOME)).toEqual({ tier: "check", reason: "No allow, deny or check rule matched." });
+	});
+});
+
 describe("a shell command", () => {
 	const shell = rules({ shell: { allow: ["git *", "cd *", "ls*"], deny: ["git push --force*", "rm -rf *"], check: ["git push*"], denyAbsolute: [] } });
 
