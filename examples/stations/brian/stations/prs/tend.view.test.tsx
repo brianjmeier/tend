@@ -242,6 +242,9 @@ describe("the Pull requests page", () => {
 		expect(reviewing.getAttribute("aria-checked")).toBe("false");
 		expect(fixing.getAttribute("aria-checked")).toBe("false");
 		expect(slot.querySelector(".uppercase")).toBeNull();
+		const modes = slot.querySelector("[data-modes]") as HTMLElement;
+		expect(modes.contains(reviewing) && modes.contains(fixing)).toBe(true);
+		expect(modes.className).toContain("gap-6");
 		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
 		expect(view.container.querySelector("[data-strip]")).toBeNull();
 		expect(view.container.textContent).not.toContain("switch off");
@@ -446,6 +449,33 @@ describe("the Pull requests page", () => {
 		expect([...desk.container.querySelectorAll("[data-gate]")].map((gate) => gate.children[1]?.textContent)).toEqual(["CI", "Review", "Rebase", "Merge"]);
 	});
 
+	test("the list is one grid: the column labels, every group header and every row share its columns, the right-hand cluster sized to its content; a row with no press puts its ⋯ right after its age", () => {
+		const backlog = {
+			source: "backlog", publishedAt: 0, items: [],
+			index: { prefixes: ["THE"], projects: [{ id: "namer", name: "Worker namer" }], tickets: [{ key: "THE-4932", project: "namer" }, { key: "THE-4933", project: "namer" }] },
+		} as World["backlog"];
+		const view = pageOf(drawOf({ now: NOW, backlog, prs: [
+			{ number: 3, requestedReviewers: [ME], branch: "brian/the-4933-stamp-the-key", waitingHours: 9 },
+			{ number: 4, requestedReviewers: [ME], branch: "brian/the-4932-namer-finds-the-ticket", waitingHours: 8 },
+			{ number: 3467, isApproved: true, waitingHours: 120 },
+		] }));
+		fireEvent.click(headerOf(view, "idle"));
+		const grid = view.container.querySelector("[data-pr-grid]") as HTMLElement;
+		expect(grid.className).toContain("max-content");
+		expect(grid.className).not.toContain("180px");
+		const columns = view.container.querySelector("[data-columns]") as HTMLElement;
+		expect(columns.className).toContain("grid-cols-subgrid");
+		for (const line of view.container.querySelectorAll("[data-line]")) expect(line.className).toContain("grid-cols-subgrid");
+		const tier = headerOf(view, "needs");
+		const project = within(tierOf(view, "needs").querySelector('[data-project="namer"]') as HTMLElement).getByRole("button", { name: /Worker namer/ });
+		expect(project.className).toBe(tier.className.replace("mt-0", "mt-3"));
+		expect(headerOf(view, "idle").className).toContain("mt-3");
+		expect(tier.className).toContain("grid-cols-subgrid");
+		const idle = tierOf(view, "idle").querySelector('[data-pr="3467"] [data-acts]') as HTMLElement;
+		expect(idle.querySelector("[data-lead]")).toBeNull();
+		expect(idle.children).toHaveLength(1);
+	});
+
 	test("a tier holding Brian's own PRs and a PR on no project draws both, each its own cell, and React is told no two cells are one", () => {
 		const warned: string[] = [];
 		const original = console.error;
@@ -459,22 +489,29 @@ describe("the Pull requests page", () => {
 		expect(warned.filter((line) => line.includes("same key"))).toEqual([]);
 	});
 
-	test("a row's status reads in words with an icon, its full headline in the tip: asked you beside a market row's author, re-review due, and a worker's question as asks you, none of them amber; the age stays faint (R15)", () => {
+	test("a row's status reads in words with an icon, tinted by meaning, its full headline in the tip: what waits on Brian (asked you, asks you) amber, work in progress green, nothing happening faint; the age stays faint (R15)", () => {
 		const view = pageOf(draw);
 		const asked = tierOf(view, "needs").querySelector('[data-pr="3473"]') as HTMLElement;
 		const status = asked.querySelector("[data-status]") as HTMLElement;
 		expect(status.textContent).toBe("asked you");
 		expect(status.querySelector("svg")).not.toBeNull();
-		expect(status.className).not.toContain("text-amber");
+		expect(status.className).toContain("text-amber");
+		expect(status.querySelector("svg")?.closest("[data-status]")).toBe(status);
 		expect(within(asked).getByRole("button", { name: /Show PRs by/ })).toBeDefined();
 		const rereview = pageOf(drawOf({ now: NOW, prs: [{ number: 3394, myReviewAt: "a".repeat(40), head: "b".repeat(40), isApprovalShort: true }] }));
 		expect((rereview.container.querySelector('[data-pr="3394"] [data-status]') as HTMLElement).textContent).toBe("re-review due");
 		const asking = pageOf(drawOf({ now: NOW, prs: [mine(3394, { waitingHours: 2, remembered: { fix: { state: "question", question: "keep both columns?" } } })] }));
 		const question = asking.container.querySelector('[data-pr="3394"] [data-status]') as HTMLElement;
 		expect(question.textContent).toBe("asks you");
-		expect(question.className).not.toContain("text-amber");
+		expect(question.className).toContain("text-amber");
 		expect(asking.getByText("2h").className).toContain("text-faint");
-		expect(asking.container.querySelector('[data-pr="3394"] .text-amber')).toBeNull();
+		const working = tierOf(view, "running").querySelector('[data-pr="3300"] [data-status]') as HTMLElement;
+		expect(working.textContent).toBe("fixing");
+		expect(working.className).toContain("text-green");
+		fireEvent.click(headerOf(view, "idle"));
+		const later = tierOf(view, "idle").querySelector('[data-pr="3467"] [data-status]') as HTMLElement;
+		expect(later.textContent).toBe("not asked");
+		expect(later.className).toContain("text-faint");
 	});
 
 	test("a Working row's Stop is a quiet icon under the pointer and the first item of its ⋯, without a redundant worker row", async () => {
@@ -560,7 +597,7 @@ describe("the Pull requests page", () => {
 		expect([...quiet.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["idle"]);
 	});
 
-	test("a fix held for Brian's eyes needs him: `Fix ready` in words, not amber, the dot haloed, Push as the lead; pushed, the row rests in Idle naming itself landed — `Pushed` green, a hollow dot, no lead (land or hold)", async () => {
+	test("a fix held for Brian's eyes needs him: `Fix ready` in amber words, the dot haloed, Push as the lead; pushed, the row rests in Idle naming itself landed — `Pushed` green, a hollow dot, no lead (land or hold)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const drawn = drawOf({ now: NOW, prs: [
 			mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } }),
@@ -575,7 +612,7 @@ describe("the Pull requests page", () => {
 		expect(headerOf(view, "idle").textContent).toBe("Idle1");
 		const held = tierOf(view, "needs").querySelector('[data-pr="3260"]') as HTMLElement;
 		expect((held.querySelector("[data-status]") as HTMLElement).textContent).toBe("Fix ready");
-		expect((held.querySelector("[data-status]") as HTMLElement).className).not.toContain("text-amber");
+		expect((held.querySelector("[data-status]") as HTMLElement).className).toContain("text-amber");
 		expect(held.querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs");
 		expect(held.querySelector("[data-state]")?.className).toContain("shadow-[0_0_0_3px_");
 		const push = within(held.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Push" });

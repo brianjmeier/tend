@@ -9,8 +9,8 @@ import { prFilterKey } from "./pr-filters";
 import { PrAuthor, ProjectChip } from "./PrFilters";
 import type { Project } from "./lib/projects";
 import { plateFactOf, prAge } from "./presentation";
-import { GATE_LABEL, gateStatusOf, leadOf, type Status, statusOf } from "./view-presentation";
-import type { Gate, Row, Tone } from "./view";
+import { GATE_LABEL, gateStatusOf, leadOf, type Status, statusOf, type StatusTone } from "./view-presentation";
+import type { Gate, Row } from "./view";
 import { CloseConfirm, closeVerbsOf, failureOf, HIT_32, hoverVerbsOf, leadItemsOf, leadPressOf, rewriteVerbsOf, rowMenuOf, settingVerbsOf } from "./verbs";
 
 type Stage = RegionProps["stage"];
@@ -20,14 +20,14 @@ export const dotClassOf = (state: LifeState): string | undefined => (state === "
 
 export const headlineFactsOf = (row: Row): string[] => row.headline.split(" · ").filter((text) => text.length > 0);
 
-const STATUS_TONE: Readonly<Record<Tone, string>> = { bad: "text-red", warn: "text-ink", ok: "text-green", none: "text-ink" };
+const STATUS_TONE: Readonly<Record<StatusTone, string>> = { failing: "text-red", yours: "text-amber", moving: "text-green", waiting: "text-ink", quiet: "text-faint" };
 function StatusCell({ row, status }: { readonly row: Row; readonly status: Status }) {
 	if (row.pending) return <span role="status" className="inline-flex min-w-0 items-center gap-1 text-meta text-muted"><Loader size="sm" label="Pending" /> <span className="truncate">{row.headline}</span></span>;
 	return (
 		<Tip text={row.headline === "" ? status.words : row.headline}>
 			<span data-status="" className={cx("flex min-w-0 items-center gap-[6px] text-meta", STATUS_TONE[status.tone])}>
 				<Icon name={status.icon} size={12} />
-				<span className="line-clamp-2 leading-[1.25]">{status.words}</span>
+				<span className="whitespace-nowrap">{status.words}</span>
 			</span>
 		</Tip>
 	);
@@ -63,14 +63,9 @@ const GateWords = ({ gates }: { readonly gates: readonly Gate[] }) => (
 	<span data-gate-words="" className="text-note text-muted">{gates.map((gate) => `${GATE_LABEL[gate.id]} ${gate.facts.join(", ")}`).join(" · ")}</span>
 );
 
-function ChildFrame({ children }: { readonly children: ReactNode }) {
-	return (
-		<div className="relative pl-9 phone:pl-4">
-			<span aria-hidden="true" className="absolute left-[26px] -top-1 h-[26px] w-3 rounded-bl-[6px] border-b-[1.5px] border-l-[1.5px] border-line-strong phone:hidden" />
-			{children}
-		</div>
-	);
-}
+const Elbow = ({ depth }: { readonly depth: number }) => (
+	<span aria-hidden="true" className="mr-2 inline-block h-[10px] w-3 flex-none -translate-y-[3px] rounded-bl-[6px] border-b-[1.5px] border-l-[1.5px] border-line-strong" style={{ marginLeft: (depth - 1) * 16 }} />
+);
 
 function FoldChip({ count, open, onToggle }: { readonly count: number; readonly open: boolean; readonly onToggle: () => void }) {
 	const word = `${count} stacked`;
@@ -91,18 +86,23 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 }
 
 
-export const COLUMNS = cx(
-	"grid gap-x-[10px] pl-[10px] pr-2",
-	"grid-cols-[14px_42px_minmax(0,1fr)_180px_44px_136px]",
-	"@max-[1100px]/prs:grid-cols-[14px_42px_minmax(0,1fr)_44px_136px]",
-);
+export const GRID = "grid grid-cols-[10px_14px_52px_minmax(0,max-content)_max-content_max-content_max-content_minmax(8px,1fr)]";
+export const ROW = "col-span-full grid grid-cols-subgrid";
+export const CELL = {
+	dot: "col-start-2 justify-self-center",
+	num: "col-start-3 pl-[10px]",
+	title: "col-start-4 pl-[10px]",
+	status: "col-start-5 pl-5 @max-[1100px]/prs:col-start-4 @max-[1100px]/prs:row-start-2 @max-[1100px]/prs:pl-[10px]",
+	age: "col-start-6 pl-5",
+	acts: "col-start-7 pl-5 @max-[1100px]/prs:row-span-2",
+	below: "col-[3/-1] pl-[10px]",
+	label: "col-[4/-1] pl-[10px]",
+} as const;
 const LINE = cx(
-	COLUMNS,
+	ROW,
 	"group h-10 items-center rounded-press hover:bg-hover",
 	"@max-[1100px]/prs:h-auto @max-[1100px]/prs:grid-rows-[20px_18px] @max-[1100px]/prs:py-[6px]",
 );
-const REFUSAL = "col-start-2 -col-end-1";
-const NARROW = { dot: "justify-self-center @max-[1100px]/prs:col-[1] @max-[1100px]/prs:row-[1]", num: "@max-[1100px]/prs:col-[2] @max-[1100px]/prs:row-[1]", words: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[1]", next: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[2]", age: "@max-[1100px]/prs:col-[4] @max-[1100px]/prs:row-[1]", acts: "@max-[1100px]/prs:col-[5] @max-[1100px]/prs:row-[1/3]" };
 const REVEAL = "opacity-0 transition-opacity duration-150 ease-out group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none";
 
 export function Line({ node, depth, project = null, controls, stage, folds, onFold }: { readonly node: Node; readonly depth: number; readonly project?: Project | null; readonly controls: Controls; readonly stage: Stage; readonly folds: ReadonlySet<number>; readonly onFold: (pr: number) => void }) {
@@ -127,7 +127,7 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 	const line = (
 		<>
 			<div
-				className={cx(LINE, menuOpen && "bg-hover")}
+				data-line="" className={cx(LINE, menuOpen && "bg-hover")}
 				onClick={openDesk}
 				onClickCapture={(event) => {
 					if (!event.metaKey || (event.target instanceof Element && event.target.closest("a, button, input, textarea, select, label") !== null)) return;
@@ -136,13 +136,14 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 					stage.open(key, "tab");
 				}}
 			>
-				<button type="button" aria-label={`Why #${row.number} is here`} aria-expanded={isWhyOpen} className={cx("flex cursor-pointer border-0 bg-transparent p-0", NARROW.dot)} onClick={(event) => { event.stopPropagation(); setWhyOpen(!isWhyOpen); }}>
+				<button type="button" aria-label={`Why #${row.number} is here`} aria-expanded={isWhyOpen} className={cx("flex cursor-pointer border-0 bg-transparent p-0", CELL.dot)} onClick={(event) => { event.stopPropagation(); setWhyOpen(!isWhyOpen); }}>
 					<StateDot state={row.state} className={dotClassOf(row.state)} />
 				</button>
-				<span className={cx("font-mono text-fact text-faint", NARROW.num)} onClick={(event) => event.stopPropagation()}>
+				<span className={cx("font-mono text-fact text-faint", CELL.num)} onClick={(event) => event.stopPropagation()}>
 					<Link href={row.url} label={`#${row.number} on GitHub`}>#{row.number}</Link>
 				</span>
-				<span className={cx("flex min-w-0 items-center", NARROW.words)}>
+				<span className={cx("flex min-w-0 items-center", CELL.title)}>
+					{depth === 0 ? null : <Elbow depth={depth} />}
 					{project === null ? null : <ProjectChip project={project.name} onSelect={() => stage.open(prFilterKey({ authors: [], statuses: [], projects: [project.name] }))} />}
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
@@ -151,25 +152,24 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 					{plateWord(plateFact)}
 					{row.isMine ? null : <span className="ml-2 flex-none"><PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} /></span>}
 				</span>
-				<span data-next="" className={cx("flex min-w-0 items-center", NARROW.next)}>
+				<span data-next="" className={cx("flex items-center", CELL.status)}>
 					<StatusCell row={row} status={shownStatusOf(row, [plateFact, ...tags])} />
 				</span>
-				<Age row={row} className={NARROW.age} />
-				<span data-acts="" className={cx("flex items-center justify-end gap-1 self-center", NARROW.acts)} onClick={(event) => event.stopPropagation()}>
-					{leadPress === undefined ? <span className="w-[104px]" /> : <span data-lead="" className={cx("flex w-[104px] justify-end", needsYou ? undefined : REVEAL)}>{leadPress}</span>}
+				<Age row={row} className={CELL.age} />
+				<span data-acts="" className={cx("flex items-center gap-1 self-center", CELL.acts)} onClick={(event) => event.stopPropagation()}>
+					{leadPress === undefined ? null : <span data-lead="" className={cx("flex", needsYou ? undefined : REVEAL)}>{leadPress}</span>}
 					<MenuButton items={rowMenuOf(row, controls, openExternal, () => setClosing(true), leadItems)} label={`More on #${row.number}`} onOpenChange={setMenuOpen} className={HIT_32} />
 					{isClosing ? <CloseConfirm row={row} controls={controls} onDone={() => setClosing(false)} /> : null}
 				</span>
 			</div>
-			{isWhyOpen ? <div className={cx(COLUMNS, "pb-2")}><span className={cx(REFUSAL, "flex flex-col gap-1")}><Why row={row} />{row.isMine ? <GateWords gates={row.gates} /> : null}</span></div> : null}
-			{refusal === undefined ? null : <div role="alert" className={cx(COLUMNS, "pb-1 text-note text-red")}><span className={REFUSAL}>{refusal}</span></div>}
+			{isWhyOpen ? <div className={cx(ROW, "pb-2")}><span className={cx(CELL.below, "flex flex-col gap-1")}><Why row={row} />{row.isMine ? <GateWords gates={row.gates} /> : null}</span></div> : null}
+			{refusal === undefined ? null : <div role="alert" className={cx(ROW, "pb-1 text-note text-red")}><span className={CELL.below}>{refusal}</span></div>}
 		</>
 	);
-	const subtree = (
-		<div data-pr={row.number} aria-busy={Boolean(row.pending) || undefined}>
+	return (
+		<div data-pr={row.number} aria-busy={Boolean(row.pending) || undefined} className={ROW}>
 			{line}
 			{open ? node.children.map((child) => <Line key={child.row.number} node={child} depth={depth + 1} controls={controls} stage={stage} folds={folds} onFold={onFold} />) : null}
 		</div>
 	);
-	return depth === 0 ? subtree : <ChildFrame>{subtree}</ChildFrame>;
 }

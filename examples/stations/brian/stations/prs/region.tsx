@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, IconButton, Plate, RegionActions, type RegionProps, Suggestion, Switch, useIntents, useStationView } from "tend/kit";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, FOCUS_RING, Icon, IconButton, type LifeState, RegionActions, type RegionProps, StateDot, Suggestion, Switch, useIntents, useStationView } from "tend/kit";
 import { projectCellKey } from "./lib/projects";
 
 import { toggled, useFolds } from "./lib/folds";
-import { ATTENTION_LABEL, type Attention } from "./lib/inbox";
-import { ProjectCellRows } from "./lib/projects/group";
+import { ATTENTION_LABEL, type Attention, LIFE_OF_ATTENTION } from "./lib/inbox";
+import { isProjectCellOpen, projectFoldOf } from "./lib/projects/group";
 import { pageOf } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrFilters } from "./PrFilters";
@@ -12,7 +12,7 @@ import { LeadSlot } from "./lib/lead-slot";
 import { LEAD_REF } from "./lead-ref";
 import { prSearchRecords, readAgeWord } from "./presentation";
 import { PrDesk } from "./desk";
-import { COLUMNS, Line } from "./line";
+import { CELL, GRID, Line, ROW } from "./line";
 import { asDrawn, projectionOf, rowKey } from "./intents";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { Mode } from "./memory";
@@ -55,6 +55,21 @@ function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly n
 			/>
 			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
 		</span>
+	);
+}
+
+const HEADER = cx(ROW, "mb-1 h-7 cursor-pointer items-center rounded-press border-0 bg-transparent p-0 text-left text-meta font-medium text-muted hover:bg-hover", FOCUS_RING);
+
+function GroupHeader({ label, count, open, onToggle, first, dot }: { readonly label: string; readonly count: number; readonly open: boolean; readonly onToggle: () => void; readonly first: boolean; readonly dot: LifeState | null }) {
+	return (
+		<button type="button" aria-expanded={open} className={cx(HEADER, first ? "mt-0" : "mt-3")} onClick={onToggle}>
+			<span className={cx(CELL.dot, "text-faint")}><Icon name={open ? "chevron_d" : "chevron_r"} size={12} /></span>
+			{dot === null ? null : <span className={cx(CELL.num, "flex justify-self-end")}><StateDot state={dot} /></span>}
+			<span className={cx(dot === null ? CELL.below : CELL.label, "flex min-w-0 items-center gap-2")}>
+				<span className="truncate">{label}</span>
+				<span className="font-mono text-fact font-normal text-faint">{count}</span>
+			</span>
+		</button>
 	);
 }
 
@@ -106,8 +121,10 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 			{draw === null ? null : (
 				<RegionActions>
 					<PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />
-					<ModeRail draw={draw} name="reviewing" controls={controls} />
-					<ModeRail draw={draw} name="fixing" controls={controls} />
+					<span data-modes="" className="inline-flex items-center gap-6">
+						<ModeRail draw={draw} name="reviewing" controls={controls} />
+						<ModeRail draw={draw} name="fixing" controls={controls} />
+					</span>
 					<IconButton
 						name="refresh"
 						label="Refresh"
@@ -133,45 +150,46 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 					))}
 				</div>
 			) : (
-				<div className="@container/prs px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0">
-					<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={LEAD_REF} label="PRs lead" />
-					{refresh.failure === undefined ? null : (
-						<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>
-							{refresh.failure}
-						</Banner>
-					)}
+				<div data-pr-grid="" className={cx("@container/prs px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0", GRID)}>
+					<div className="col-span-full">
+						<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={LEAD_REF} label="PRs lead" />
+						{refresh.failure === undefined ? null : (
+							<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>
+								{refresh.failure}
+							</Banner>
+						)}
+					</div>
 					{screen.tiers.length === 0 ? null : (
-						<div data-columns="" aria-hidden="true" className={cx(COLUMNS, "sticky top-0 z-[2] h-7 items-center bg-surface text-fact text-faint @max-[1100px]/prs:hidden")}>
-							<span />
-							<span />
-							<span>Pull request</span>
-							<span>Status</span>
-							<span className="text-right">Age</span>
-							<span />
+						<div data-columns="" aria-hidden="true" className={cx(ROW, "sticky top-0 z-[2] h-7 items-center bg-surface text-fact text-faint @max-[1100px]/prs:hidden")}>
+							<span className={CELL.title}>Pull request</span>
+							<span className={CELL.status}>Status</span>
+							<span className={cx(CELL.age, "text-right")}>Age</span>
 						</div>
 					)}
-					{screen.tiers.map(({ attention: id, count, cells }) => {
+					{screen.tiers.map(({ attention: id, count, cells }, place) => {
 						const open = filtering || !folded.has(id) || (id === "running" && shown.some((row) => row.pending));
+						const folds = filtering ? NO_FOLDS : projectFolds;
 						return (
-							<div key={id} data-tier={id}>
-								<div className="sticky top-7 z-[1] flex bg-surface @max-[1100px]/prs:top-0">
-									<Plate
-										label={ATTENTION_LABEL[id]}
-										count={count}
-										open={open}
-										onToggle={() => toggleTier(id)}
-										className="min-w-0 flex-1"
-									/>
+							<div key={id} data-tier={id} className={ROW}>
+								<div className={cx(ROW, "sticky top-7 z-[1] bg-surface @max-[1100px]/prs:top-0")}>
+									<GroupHeader label={ATTENTION_LABEL[id]} count={count} open={open} onToggle={() => toggleTier(id)} first={place === 0} dot={null} />
 								</div>
-								{open ? cells.map((cell, place) => (
-									<ProjectCellRows key={projectCellKey(cell, place)} cell={cell} scope={id} folds={filtering ? NO_FOLDS : projectFolds} onToggle={toggleProject}>
-										{cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={filtering ? NO_FOLDS : rowFolds} onFold={toggleRow} />)}
-									</ProjectCellRows>
-								)) : null}
+								{open ? cells.map((cell, at) => {
+									const lines = cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={filtering ? NO_FOLDS : rowFolds} onFold={toggleRow} />);
+									const fold = projectFoldOf(id, cell);
+									if (fold === null || !cell.headed) return <Fragment key={projectCellKey(cell, at)}>{lines}</Fragment>;
+									const isOpen = isProjectCellOpen(id, cell, folds);
+									return (
+										<div key={projectCellKey(cell, at)} data-project={cell.project.id} className={ROW}>
+											<GroupHeader label={cell.project.name} count={cell.rows.length} open={isOpen} onToggle={() => toggleProject(fold)} first={false} dot={LIFE_OF_ATTENTION[cell.rows[0]!.attention]} />
+											{isOpen ? lines : null}
+										</div>
+									);
+								}) : null}
 							</div>
 						);
 					})}
-					{screen.tiers.length === 0 ? <EmptyState icon="git">{filtering ? "No pull requests match these filters" : "No pull requests"}</EmptyState> : null}
+					{screen.tiers.length === 0 ? <div className="col-span-full"><EmptyState icon="git">{filtering ? "No pull requests match these filters" : "No pull requests"}</EmptyState></div> : null}
 				</div>
 			)}
 		</>

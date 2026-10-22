@@ -5,12 +5,12 @@ import { LIFE_OF_ATTENTION, type Attention, type InboxCell } from "../inbox";
 import type { Project, ProjectCell } from "./index";
 
 /** What a project cell folds by inside its scope (a tier, or a plate's tier). */
-const foldOfCell = (scope: string, cell: ProjectCell<unknown>): string | null =>
+export const projectFoldOf = (scope: string, cell: ProjectCell<unknown>): string | null =>
 	cell.headed ? `${scope}:${cell.project.id}` : null;
 
 /** A bare cell is always open; a headed one unless the person folded it. */
 export const isProjectCellOpen = (scope: string, cell: ProjectCell<unknown>, folds: ReadonlySet<string>): boolean => {
-	const fold = foldOfCell(scope, cell);
+	const fold = projectFoldOf(scope, cell);
 	return fold === null || !folds.has(fold);
 };
 
@@ -52,7 +52,7 @@ export function ProjectCellRows({ cell, scope, folds, onToggle, children }: {
 	readonly onToggle: (fold: string) => void;
 	readonly children: ReactNode;
 }) {
-	const fold = foldOfCell(scope, cell);
+	const fold = projectFoldOf(scope, cell);
 	if (fold === null || !cell.headed) return <>{children}</>;
 	return (
 		<ProjectGroup project={cell.project} attention={cell.rows[0]!.attention} count={cell.rows.length} open={!folds.has(fold)} onToggle={() => onToggle(fold)}>

@@ -6,23 +6,24 @@ import type { Gate, GateId, Row, Tone, Verb } from "./view"
 export const PR_BOARD = "pr"
 export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: "Review", rebase: "Rebase", land: "Merge" }
 
-export type Status = { words: string; tone: Tone; icon: IconName }
+export type StatusTone = "failing" | "yours" | "moving" | "waiting" | "quiet"
+export type Status = { words: string; tone: StatusTone; icon: IconName }
 
 const BLOCKED: Readonly<Record<GateId, (gate: Gate) => Status>> = {
-  ci: () => ({ words: "CI failing", tone: "bad", icon: "x" }),
-  rebase: () => ({ words: "needs rebase", tone: "bad", icon: "git" }),
-  land: () => ({ words: "dropped from queue", tone: "bad", icon: "x" }),
-  review: (gate) => ({ words: gate.facts[0] ?? "changes requested", tone: "bad", icon: "pencil" }),
+  ci: () => ({ words: "CI failing", tone: "failing", icon: "x" }),
+  rebase: () => ({ words: "needs rebase", tone: "failing", icon: "git" }),
+  land: () => ({ words: "dropped from queue", tone: "failing", icon: "x" }),
+  review: (gate) => ({ words: gate.facts[0] ?? "changes requested", tone: "failing", icon: "pencil" }),
 }
 const WAITING: Readonly<Record<GateId, Status>> = {
-  ci: { words: "checks running", tone: "none", icon: "clock" },
-  review: { words: "awaiting review", tone: "none", icon: "eye" },
-  rebase: { words: "needs rebase", tone: "none", icon: "git" },
-  land: { words: "ready to merge", tone: "ok", icon: "check" },
+  ci: { words: "checks running", tone: "waiting", icon: "clock" },
+  review: { words: "awaiting review", tone: "waiting", icon: "eye" },
+  rebase: { words: "needs rebase", tone: "waiting", icon: "git" },
+  land: { words: "ready to merge", tone: "moving", icon: "check" },
 }
 const LANDING: Readonly<Record<string, Status>> = {
-  "in the merge queue": { words: "in merge queue", tone: "ok", icon: "merge" },
-  "auto merge on": { words: "merging when green", tone: "ok", icon: "merge" },
+  "in the merge queue": { words: "in merge queue", tone: "moving", icon: "merge" },
+  "auto merge on": { words: "merging when green", tone: "moving", icon: "merge" },
 }
 const BLOCKING_ORDER: readonly GateId[] = ["ci", "rebase", "land", "review"]
 const WAITING_ORDER: readonly GateId[] = ["ci", "review", "rebase", "land"]
@@ -34,11 +35,12 @@ export const gateStatusOf = (gates: readonly Gate[]): Status => {
   const waiting = WAITING_ORDER.find((id) => of(id, "warn") !== undefined)
   if (waiting !== undefined) return WAITING[waiting]
   const land = gates.find((gate) => gate.id === "land")
-  return LANDING[land?.facts[0] ?? ""] ?? (land?.tone === "ok" ? WAITING.land : { words: "not ready", tone: "none", icon: "clock" })
+  return LANDING[land?.facts[0] ?? ""] ?? (land?.tone === "ok" ? WAITING.land : { words: "not ready", tone: "quiet", icon: "clock" })
 }
 
 const TONE_ICON: Readonly<Record<Tone, IconName>> = { bad: "x", warn: "clock", ok: "check", none: "clock" }
-const wordToneOf = (row: Pick<Row, "headlineTone" | "isWorking">): Tone => (row.headlineTone === "warn" || (row.isWorking && row.headlineTone === "ok") ? "none" : row.headlineTone)
+const WORD_TONE: Readonly<Record<Tone, StatusTone>> = { bad: "failing", warn: "yours", ok: "moving", none: "quiet" }
+const wordToneOf = (row: Pick<Row, "headlineTone" | "isWorking">): StatusTone => (row.isWorking && row.headlineTone === "none" ? "waiting" : WORD_TONE[row.headlineTone])
 const wordIconOf = (row: Pick<Row, "headlineGate" | "headlineTone" | "isWorking">): IconName => {
   if (row.headlineGate === "review") return "eye"
   return row.isWorking && row.headlineTone !== "bad" ? "bolt" : TONE_ICON[row.headlineTone]

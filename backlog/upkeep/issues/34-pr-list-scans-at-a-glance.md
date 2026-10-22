@@ -89,3 +89,20 @@ out. Each group header repeated the column labels, the modes read
 - `bun run check-station-rules` fails on main before this change
   (`lib/lanes/lane.ts:81: cannot see what stampOf reads`). This change does not
   touch that file.
+- Follow-up from Brian, looking at it live:
+  - Status is tinted by meaning again, icon and words together: amber for
+    what waits on him (Review ready, Fix ready, asked/asks you), green for
+    work in progress or fine (fixing, self-review, ready to merge, merging
+    when green), red for failing or refused, ink for waiting on others
+    (checks running, awaiting review), faint when nothing is happening (not
+    asked, later).
+  - The list is one CSS grid. The column labels, every group header and
+    every row share its columns through subgrid.
+  - The status column is as wide as its longest phrase, and Age, the press
+    and the ⋯ follow it with even 20px gaps. A row with no press puts its ⋯
+    right after its age.
+  - Tier and project headers share one header: 12px above every group
+    except the first, 4px down to the first row. The tier label sits on the
+    # column, and the project label sits on the titles.
+  - The two mode switches sit 24px apart, against 8px from each label to its
+    switch.
