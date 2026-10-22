@@ -15,6 +15,7 @@ export type Settings = {
   fixesPath: string
   workspaceRepo: ManagedRepository
   setup: Setup
+  tendCheckout: string
 }
 
 export const setupStationsOf = (setup: Setup): string => join(setup.checkout, setup.root, setup.stations)
@@ -29,4 +30,5 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
     root: join("brian-setup", "tend"),
     stations: "contexts",
   },
+  tendCheckout: environment.UPKEEP_TEND_CHECKOUT ?? join(environment.HOME ?? "~", "dev", "tend"),
 })

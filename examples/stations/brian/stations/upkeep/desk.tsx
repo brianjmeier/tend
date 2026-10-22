@@ -38,16 +38,7 @@ function Decisions({ drawn, dispatch }: { readonly drawn: DrawnCase; readonly di
 	const [closing, setClosing] = useState(false);
 	const [reason, setReason] = useState("");
 	const closeKey = controlKey("dismiss", drawn.id);
-	const installKey = controlKey("installed", drawn.id);
-	const failure = controls.state(closeKey).failure ?? controls.state(installKey).failure;
-	if (drawn.phase === "installing") {
-		return (
-			<div className="flex flex-wrap items-center gap-2">
-				<Press kind="primary" size="sm" icon="check" busy={controls.state(installKey).busy === true} onClick={() => controls.run(installKey, "installed", { report: drawn.id })}>Installed</Press>
-				{failure === undefined ? null : <Banner tone="lost">{failure}</Banner>}
-			</div>
-		);
-	}
+	const failure = controls.state(closeKey).failure;
 	if (!CLOSABLE.includes(drawn.phase)) return null;
 	return (
 		<div className="grid gap-2">

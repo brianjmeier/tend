@@ -57,7 +57,7 @@ const fixture = () => {
   const state = realpathSync(mkdtempSync(join(tmpdir(), "tend-upkeep-state-")))
   garbage.push(state)
   const settings: Settings = { statePath: join(state, "upkeep.json"), fixesPath: join(state, "fixes.json"), workspaceRepo: "tend",
-    setup: { repository: "ai-sharing", checkout: "/setup", root: "brian-setup/tend", stations: "contexts" } }
+    setup: { repository: "ai-sharing", checkout: "/setup", root: "brian-setup/tend", stations: "contexts" }, tendCheckout: "/tend" }
   let now = NOW
   const profile = createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, machine: "local", namingModel: "", guidedModel: "", agentShell: "" }, stationIoFixture().io)
   const cloned: string[] = []
@@ -72,7 +72,7 @@ const fixture = () => {
   ])
   const runner = { run: async (argv: readonly string[], options?: { cwd?: string }) => {
     ran.push({ argv, cwd: options?.cwd ?? "" })
-    const key = [...answers.keys()].find((prefix) => argv.join(" ").startsWith(prefix))
+    const key = [...answers.keys()].filter((prefix) => argv.join(" ").startsWith(prefix)).sort((a, b) => b.length - a.length)[0]
     return key === undefined ? { exitCode: 0, stdout: "", stderr: "" } : answers.get(key)!
   } }
   const make = () => createUpkeepStation(profile, settings, { now: () => now, environment: { XDG_STATE_HOME: state }, workers: { workspacesFor: () => workspaces }, commands: () => runner })
@@ -93,6 +93,7 @@ const fixture = () => {
   let refuseLoad: string | null = null
   const requests = requestTestKit({ stations: ["upkeep"] })
   let failing = 0
+  let running: string | null = null
   let holding: { reached: () => void; release: Promise<void>; open: () => void } | null = null
   let reached = Promise.resolve()
   let releaseHeld = () => {}
@@ -117,6 +118,7 @@ const fixture = () => {
         return { requestId: input.requestId, stationId: "prs", sourceDigest: `d-${loads.length}`, destinationName: input.destinationName, activation: { machine: DEVBOX, fingerprint: `fp-${loads.length}`, revision: 3 }, viewStatus: "absent" }
       },
     },
+    updates: { status: async () => { if (running === null) throw new Error("The Tend app has not said its update state yet."); return { line: running } } },
     logs: { groups: async () => { groupReads += 1; return { hosts: [{ machine: "local", local: true, groups }, { machine: DEVBOX, local: false, groups: devboxGroups }], unreachable: [] } } },
     sessions: {
       ...kit.sessions,
@@ -170,7 +172,7 @@ const fixture = () => {
     log: (...next: LogGroup[]) => { groups = next },
     logDevbox: (...next: LogGroup[]) => { devboxGroups = next },
     health: (here: StationHealth[], there: StationHealth[]) => { local = here; devbox = there },
-    loads, ran, cloned, answers, refuseLoad: (why: string | null) => { refuseLoad = why },
+    loads, ran, cloned, answers, updateLine: (line: string | null) => { running = line }, refuseLoad: (why: string | null) => { refuseLoad = why },
     fixer: () => kit.props().find((session) => session.displayName.startsWith("F-"))!,
     row: (key: string) => draws.at(-1)!.stations.find((row) => row.key === key),
     groupReads: () => groupReads,
@@ -185,7 +187,7 @@ test("Upkeep stands on this Mac; Brian's presses are his, the keeper's and build
   expect(f.station.machine.transport).toBe("local")
   expect(Object.fromEntries(Object.entries(f.station.actions ?? {}).map(([name, action]) => [name, [action.access ?? "station", action.delegable === true]]))).toEqual({
     switchProgram: ["user", true], report: ["user", true], keeper: ["user", true], merge: ["station", false], ask: ["station", false], askReporter: ["station", false],
-    writeSpec: ["station", false], notTend: ["station", false], hold: ["station", false], dismiss: ["user", false], landed: ["station", false], installed: ["user", false],
+    writeSpec: ["station", false], notTend: ["station", false], hold: ["station", false], dismiss: ["user", false], landed: ["station", false], 
     uplifters: ["user", true], watcherModel: ["user", true], fix: ["user", false], landFix: ["station", false], cannotFix: ["station", false], letGo: ["user", true], watch: ["user", true],
   })
   expect(f.station.offers).toEqual({ stationFailure: "fix" })
@@ -330,20 +332,61 @@ test("a joined report leaves the page into the other; a station fix lands done, 
   expect(f.wordsTo(keeper)).toContain("R-1 landed in tend abc1234def.")
 })
 
-test("an app fix waits for Brian's install, and Installed tells the reporters", async () => {
+const twoInstalling = async () => {
   const f = fixture()
-  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
-  await f.invoke("writeSpec", { ...f.spec, size: "install" }, f.as(f.keeper().id))
-  await f.invoke("landed", { commit: "abc1234def", size: "install" }, f.as(f.builders()[0]!.id))
-  expect(f.tierOf("R-1")).toBe("Needs your install")
-  expect(f.lastDraw().needs).toBe(1)
-  expect(f.mail.filter((sent) => sent.id === "fixer-1")).toEqual([])
-  await f.invoke("installed", { report: "R-1" })
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", { ...f.spec, size: "install" }, f.as(keeper))
+  await f.invoke("writeSpec", { ...f.spec, report: "R-2", size: "install" }, f.as(keeper))
+  const builderOf = (id: string) => f.builders().find((session) => session.displayName.startsWith(`${id} · `))!.id
+  await f.invoke("landed", { commit: "aaa1111", size: "install" }, f.as(builderOf("R-1")))
+  await f.invoke("landed", { commit: "bbb2222", size: "install" }, f.as(builderOf("R-2")))
+  return f
+}
+
+const RELEASED = "rel1310 chore(release): 0.0.1-alpha.1310\nrel131 chore(release): 0.0.1-alpha.131\n"
+
+test("an app fix waits for the next install on its own, needing nothing from Brian", async () => {
+  const f = await twoInstalling()
+  expect(f.tierOf("R-1")).toBe("In the next install")
+  expect(f.lastDraw().needs).toBe(0)
+  expect(f.mail.filter((sent) => sent.id.startsWith("fixer"))).toEqual([])
+})
+
+test("the running build whose release commit carries a fix moves it to done and tells its reporters once; a fix it does not carry waits", async () => {
+  const f = await twoInstalling()
+  f.updateLine("alpha.131 is running")
+  f.answers.set("git log origin/main", { exitCode: 0, stdout: RELEASED, stderr: "" })
+  f.answers.set("git merge-base --is-ancestor aaa1111 rel131", { exitCode: 0, stdout: "", stderr: "" })
+  f.answers.set("git merge-base --is-ancestor bbb2222 rel131", { exitCode: 1, stdout: "", stderr: "" })
+  await f.loop()
   expect(f.tierOf("R-1")).toBe("Done")
-  expect(f.mail.filter((sent) => sent.id === "fixer-1").map((sent) => sent.body)).toEqual([
-    "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend abc1234def, and Brian has installed it, so it should work now.",
+  expect(f.tierOf("R-2")).toBe("In the next install")
+  expect(f.ran.filter((run) => run.cwd === "/tend").map((run) => run.argv[1])).toEqual(["fetch", "log", "merge-base", "merge-base"])
+  expect(f.mail.filter((sent) => sent.id.startsWith("fixer"))).toEqual([
+    { id: "fixer-1", body: "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend aaa1111, and Brian has installed it, so it should work now." },
   ])
+  await f.loop()
+  expect(f.mail.filter((sent) => sent.id.startsWith("fixer"))).toHaveLength(1)
+  expect(f.tierOf("R-2")).toBe("In the next install")
+})
+
+test("nothing moves while the daemon will not say what runs, while an update only waits, or when no release commit names the running version", async () => {
+  const f = await twoInstalling()
+  f.answers.set("git merge-base --is-ancestor", { exitCode: 0, stdout: "", stderr: "" })
+  await f.loop()
+  f.updateLine("alpha.132 ready")
+  await f.loop()
+  expect(f.ran.filter((run) => run.cwd === "/tend")).toEqual([])
+  f.updateLine("alpha.131 is running")
+  f.answers.set("git log origin/main", { exitCode: 0, stdout: "rel1310 chore(release): 0.0.1-alpha.1310\n", stderr: "" })
+  await f.loop()
+  f.answers.set("git log origin/main", { exitCode: 128, stdout: "", stderr: "fatal: not a git repository" })
+  await f.loop()
+  expect(f.tierOf("R-1")).toBe("In the next install")
+  expect(f.tierOf("R-2")).toBe("In the next install")
+  expect(f.mail.filter((sent) => sent.id.startsWith("fixer"))).toEqual([])
 })
 
 test("a product question needs Brian's answer on the page and in the keeper's conversation; the spec he settles is built", async () => {

@@ -53,10 +53,10 @@ const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching, stations: 
 	stations,
 	tiers: [
 		{ phase: "asking" as const, label: "Needs your answer", cases: cases.filter((drawn) => drawn.phase === "asking") },
-		{ phase: "installing" as const, label: "Needs your install", cases: cases.filter((drawn) => drawn.phase === "installing") },
+		{ phase: "installing" as const, label: "In the next install", cases: cases.filter((drawn) => drawn.phase === "installing") },
 		{ phase: "building" as const, label: "Building", cases: cases.filter((drawn) => drawn.phase === "building") },
 	].filter((tier) => tier.cases.length > 0),
-	needs: cases.filter((drawn) => drawn.phase === "asking" || drawn.phase === "installing").length,
+	needs: cases.filter((drawn) => drawn.phase === "asking").length,
 	keeper: { session: "sess-keeper", open: cases.length },
 	agents: {
 		uplifters: [{ id: "claude-code:claude-opus-5-5", label: "Claude Code · claude-opus-5-5" }, { id: "pi:openai-codex/gpt-6.1-sol", label: "Pi · openai-codex/gpt-6.1-sol" }],
@@ -174,7 +174,7 @@ describe("the Upkeep page", () => {
 	});
 
 	test("the station's subtitle counts what needs Brian", () => {
-		expect(present({ draw: drawOf([ready, installing, speccing]) } as never)).toEqual({ subtitle: "2 need you · 3 open · keeper and builders on Claude Code · claude-opus-5-5, then Pi · openai-codex/gpt-6.1-sol · this Mac" });
+		expect(present({ draw: drawOf([ready, installing, speccing]) } as never)).toEqual({ subtitle: "1 needs you · 3 open · keeper and builders on Claude Code · claude-opus-5-5, then Pi · openai-codex/gpt-6.1-sol · this Mac" });
 	});
 });
 
@@ -209,10 +209,10 @@ describe("a builder's desk", () => {
 		expect(dispatched(happened)).toEqual([{ action: "dismiss", input: { report: "R-14", reason: "An agent pressed it." } }]);
 	});
 
-	test("an app fix waits on Installed", () => {
-		const { view, happened } = mountDesk(drawOf([installing]), "sess-13", [sessionOf("sess-13", "R-13")]);
-		fireEvent.click(pressIn(view.container, "Installed"));
-		expect(dispatched(happened)).toEqual([{ action: "installed", input: { report: "R-13" } }]);
+	test("an app fix in the next install offers no press: Upkeep sees the install on its own", () => {
+		const { view } = mountDesk(drawOf([installing]), "sess-13", [sessionOf("sess-13", "R-13")]);
+		expect(view.container.textContent).toContain("R-13 · In the next install");
+		expect(view.container.querySelector("button[data-press]")).toBeNull();
 	});
 
 	test("a fixer's desk carries the failure on top of its conversation, and Let it go while it needs Brian", () => {

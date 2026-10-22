@@ -6,7 +6,7 @@ import type { DrawnWatcher, StationPhase, UpkeepDraw } from "./view"
 
 export const PHASE_DOT: Readonly<Record<Phase, DotState>> = {
   asking: "needs",
-  installing: "needs",
+  installing: "working",
   waiting: "working",
   reading: "working",
   queued: "working",

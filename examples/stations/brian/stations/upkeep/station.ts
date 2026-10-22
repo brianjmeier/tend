@@ -28,6 +28,7 @@ import {
   type AgentPick, type Case, type GroupSeen, type State,
 } from "./memory"
 import { setupStationsOf, type Settings } from "./settings"
+import { carryingRelease, type ReleaseIo } from "./release"
 import { upkeepSkill } from "./skill"
 import { storedAt } from "./stored"
 import { drawOf, pickLabel, stationRowsOf, type UpkeepDraw } from "./view"
@@ -47,7 +48,6 @@ const UPKEEP_TITLES: Readonly<Record<string, string>> = {
   report: "Report a problem",
   keeper: "Open the keeper",
   dismiss: "Not a Tend problem",
-  installed: "Installed",
   watch: "Log watcher on or off",
   uplifters: "Choose the uplifters' models",
   watcherModel: "Choose the log watcher's model",
@@ -437,6 +437,25 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     }
   }
 
+  const installedNow = async (tend: UpkeepTend, id: string): Promise<void> => {
+    const done = await upkeepFile.update((standing) => {
+      if (caseNamed(standing, id).phase !== "installing") return { next: standing, value: null }
+      const made = installed(standing, id)
+      return { next: made.state, value: made.held }
+    })
+    if (done === null || done.outcome.kind !== "landed") return
+    await tellReporters(tend, done, fixedWords(done, done.outcome.commit, "install"))
+  }
+
+  const releases = new Map<string, string>()
+  const installCheck = async (tend: UpkeepTend): Promise<void> => {
+    const waiting = (await upkeepFile.read()).cases.flatMap((held) => held.phase === "installing" && held.outcome.kind === "landed" ? [{ id: held.id, commit: held.outcome.commit }] : [])
+    if (waiting.length === 0) return
+    const runner = seams.commands(tend)
+    const release: ReleaseIo = { run: (argv) => runner.run(argv, { cwd: settings.tendCheckout, timeoutMs: 60_000, source: "upkeep.install-check" }), log: (line) => console.error(`[upkeep] ${line}`) }
+    for (const id of await carryingRelease(release, () => tend.updates.status(), releases, waiting)) await installedNow(tend, id)
+  }
+
   const pass = async (tend: UpkeepTend, ctx: StationProps) => {
     const failures: unknown[] = []
     const step = async (work: () => Promise<void>) => {
@@ -451,6 +470,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     await step(() => startBuilders(tend, ctx))
     await step(() => watch(tend, ctx))
     await step(() => moveFixes(tend, ctx))
+    await step(() => installCheck(tend))
     await draw(tend)
     if (failures.length > 0) throw failures[0]
   }
@@ -628,20 +648,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
           await tellKeeper(tend as UpkeepTend, ctx, landedKeeperWords(done, input.commit, size), [])
           await startBuilders(tend as UpkeepTend, ctx)
           await draw(tend)
-          return { report: done.id, waiting: size === "reload" ? "nothing: you can stop" : "Brian's install: you can stop" }
-        },
-      },
-      installed: {
-        description: "Installed: the app now carries the fix; the sessions that reported it are told.",
-        input: caseInput, access: "user",
-        run: async (tend, input: InferActionInput<typeof caseInput>) => {
-          const done = await changed(tend, (standing) => {
-            const made = installed(standing, input.report)
-            return { next: made.state, value: made.held }
-          })
-          const commit = done.outcome.kind === "landed" ? done.outcome.commit : ""
-          await tellReporters(tend as UpkeepTend, done, fixedWords(done, commit, "install"))
-          return { report: done.id, done: true }
+          return { report: done.id, waiting: size === "reload" ? "nothing: you can stop" : "the next install: you can stop" }
         },
       },
       uplifters: {

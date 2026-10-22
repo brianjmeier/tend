@@ -111,7 +111,7 @@ export const holdWords = (held: Case, reason: string): string =>
   [`${held.id}: its builder holds — ${reason}`, "", "Settle it: ask the reporter or Brian, then write the spec again (the same builder picks it up), or close it."].join("\n")
 
 export const landedKeeperWords = (held: Case, commit: string, size: "reload" | "install"): string =>
-  `${held.id} landed in tend ${commit}${size === "install" ? "; it waits for Brian's install" : ""}.`
+  `${held.id} landed in tend ${commit}${size === "install" ? "; it lands with the next install" : ""}.`
 
 const BUILD = [
   "You are an uplifter builder in Upkeep, on Brian's Mac: you are here to improve Tend, inside Tend. Load the `uplifter` skill and follow it.",

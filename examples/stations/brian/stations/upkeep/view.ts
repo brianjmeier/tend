@@ -61,13 +61,13 @@ export type DrawnKeeper = { session: string | null; open: number }
 
 export type UpkeepDraw = { tiers: readonly Tier[]; stations: readonly DrawnStation[]; needs: number; keeper: DrawnKeeper; agents: DrawnAgents; watcher: DrawnWatcher }
 
-export const TIER_ORDER: readonly Phase[] = ["asking", "installing", "waiting", "building", "queued", "reading", "done", "dismissed"]
+export const TIER_ORDER: readonly Phase[] = ["asking", "waiting", "building", "queued", "reading", "installing", "done", "dismissed"]
 
-export const NEEDS_YOU: readonly Phase[] = ["asking", "installing"]
+export const NEEDS_YOU: readonly Phase[] = ["asking"]
 
 export const TIER_LABEL: Readonly<Record<Phase, string>> = {
   asking: "Needs your answer",
-  installing: "Needs your install",
+  installing: "In the next install",
   waiting: "Asking the reporter",
   building: "Building",
   queued: "Queued for a builder",
@@ -126,7 +126,7 @@ const PHASE_META: Readonly<Record<Phase, string>> = {
   waiting: "keeper asked the reporter",
   queued: "spec written · waiting for a builder",
   building: "builder building",
-  installing: "landed · needs your install",
+  installing: "landed · in the next install",
   done: "landed",
   dismissed: "not a Tend problem",
   joined: "joined",

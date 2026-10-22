@@ -16,7 +16,7 @@ One standing **keeper** owns the backlog; Brian talks to one conversation, never
 2. **Asking the reporter** — `askReporter` mails the agents that filed it; Upkeep reads each one's reply once it rests and mails it to the keeper, or says none came in two hours.
 3. **Needs your answer** — only a product decision goes to Brian: `ask` marks it, and the keeper asks him in its conversation.
 4. **Queued, then Building** — `writeSpec` settles the spec and Upkeep starts a builder on it at once, three at most at a time, on the uplifters' models (a model this Mac does not offer is skipped; a builder that cannot start is tried again after half an hour). No one presses Go ahead. The builder builds test-first, pushes to tend main, mirrors station code into the setup's station folders, commits the done ticket under `backlog/upkeep/`, and calls `landed` — or `hold` with the reason, which goes back to the keeper; the spec written again goes to the same builder.
-5. **Done**, or **Needs your install** until Brian presses **Installed**. Every reporting session, of the report and of the ones joined to it, hears once. Done and closed reports leave the page after the last five.
+5. **Done**, or **In the next install** until the Tend build running here carries its commit; Upkeep sees that on its own. Every reporting session, of the report and of the ones joined to it, hears once. Done and closed reports leave the page after the last five.
 
 State from the per-report Upkeep (version 1) migrates on read: its uplifters rest and their reports go to the keeper.
 
