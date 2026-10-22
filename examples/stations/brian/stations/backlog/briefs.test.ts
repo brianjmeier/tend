@@ -3,11 +3,11 @@ import { describe, expect, test } from "bun:test"
 
 import { requestTestKit } from "tend/testing"
 
-import { BUILD_BRIEF_MAX_BYTES, buildBrief, specBrief } from "./briefs"
+import { BRIEF_MAX_BYTES, buildBrief, specBrief, specReviewBrief } from "./briefs"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { projectPeerGuidance } from "./lib/projects/peer-guidance"
 import { R16_DRIVES_WORK } from "../../testing/r16-fence"
-import { EMPTY_MEMORY, type Mode, type Subject } from "./memory"
+import { EMPTY_MEMORY, type Mode, type SpecReview, type Subject } from "./memory"
 import type { Said } from "./lib/lanes/lane"
 import type { Settings } from "./settings"
 import type { Ticket } from "./sources/contract"
@@ -138,7 +138,7 @@ describe("a build brief rides a delegate request, whose input is at most 16 KiB"
   test("a long ticket's body is cut where the brief would overflow, saying where the rest is; the delegation is taken and the brief still ends with its report", async () => {
     expect(new TextEncoder().encode(JSON.stringify(LONG_BODY)).length).toBeGreaterThan(16 * 1024)
     const brief = buildGoal(subject({ id: "THE-9", body: LONG_BODY }, "on"), SETTINGS)
-    expect(new TextEncoder().encode(JSON.stringify(brief)).length).toBeLessThanOrEqual(BUILD_BRIEF_MAX_BYTES)
+    expect(new TextEncoder().encode(JSON.stringify(brief)).length).toBeLessThanOrEqual(BRIEF_MAX_BYTES)
     expect(brief).toContain("\nStep 0: \"keep\" the ✓ deadline\n")
     expect(brief).not.toContain("Step 899:")
     expect(brief).toContain("The ticket's body runs on past what a brief can carry: read it whole with `actions.backlog.read`.")
@@ -149,7 +149,7 @@ describe("a build brief rides a delegate request, whose input is at most 16 KiB"
   test("words somebody else left for the builder, too long even without the body, are cut last, saying so; the delegation is still taken", async () => {
     const words = "Prefer the existing queue. ".repeat(900)
     const brief = buildGoal(subject({ id: "THE-9", body: LONG_BODY }, "on", { text: words, by: "station" }), SETTINGS)
-    expect(new TextEncoder().encode(JSON.stringify(brief)).length).toBeLessThanOrEqual(BUILD_BRIEF_MAX_BYTES)
+    expect(new TextEncoder().encode(JSON.stringify(brief)).length).toBeLessThanOrEqual(BRIEF_MAX_BYTES)
     expect(brief).not.toContain("Step 0:")
     expect(brief).toContain("The ticket's body runs on past what a brief can carry")
     expect(brief).toContain("\nPrefer the existing queue. Prefer")
@@ -164,7 +164,66 @@ describe("a build brief rides a delegate request, whose input is at most 16 KiB"
     const long = buildBrief(subject({ id: "THE-9", body: LONG_BODY }, "on", { text: "Prefer the existing queue. ".repeat(900), by: "user" }), SETTINGS)
     expect(long.goal).not.toContain("Prefer the existing queue.")
     expect(long.instruction).toContain("(These words ran past what a brief can carry and were cut here.)")
-    expect(new TextEncoder().encode(JSON.stringify(long.goal)).length + new TextEncoder().encode(JSON.stringify(long.instruction)).length).toBeLessThanOrEqual(BUILD_BRIEF_MAX_BYTES)
+    expect(new TextEncoder().encode(JSON.stringify(long.goal)).length + new TextEncoder().encode(JSON.stringify(long.instruction)).length).toBeLessThanOrEqual(BRIEF_MAX_BYTES)
+  })
+})
+
+describe("a spec brief and a spec review brief ride mail, whose body is at most 16 KiB", () => {
+  const bytes = (text: string) => new TextEncoder().encode(JSON.stringify(text)).length
+  const reviewed = (spec: string, verdict: SpecReview["verdict"], findings: readonly string[], body: string): Subject => ({
+    ticket: ticket({ id: "THE-6161", body }),
+    memory: { ...EMPTY_MEMORY, mode: "on", kept: { kind: "spec-review", spec: { kind: "spec", body: spec, land: true, why: "settled" }, round: 2, verdict, findings } },
+  })
+  const SPEC_LINE = "The spec names the decoder, the queue and the ✓ deadline.\n"
+
+  test("a revision whose earlier spec is too long leaves it on the ticket and says where to read it; the ticket body and every finding stay", () => {
+    const spec = SPEC_LINE.repeat(260)
+    const body = "Ticket body line.\n".repeat(230)
+    expect(bytes(spec)).toBeGreaterThan(15 * 1024)
+    const brief = specBrief(reviewed(spec, "changes", ["Name the queue.", "Say which decoder."], body), SETTINGS)
+    expect(bytes(brief)).toBeLessThanOrEqual(BRIEF_MAX_BYTES)
+    expect(brief).toContain("The spec it judged is the ticket's last spec comment: read it with `actions.backlog.read`.")
+    expect(brief).not.toContain(SPEC_LINE)
+    expect(brief).toContain(body)
+    expect(brief).toContain("- Name the queue.")
+    expect(brief).toContain("- Say which decoder.")
+    expect(brief).toContain("- kind `failed` with `reason` when you could not finish.")
+  })
+
+  test("a revision that fits carries the earlier spec whole", () => {
+    const brief = specBrief(reviewed("A short spec.", "changes", ["Name the queue."], ""), SETTINGS)
+    expect(brief).toContain("The spec it judged, in case you start from here:\nA short spec.")
+  })
+
+  test("each finding is capped, with a cut mark, so one long finding cannot crowd out the rest", () => {
+    const brief = specBrief(reviewed("A short spec.", "changes", ["x".repeat(3000), "Name the queue."], ""), SETTINGS)
+    expect(brief).not.toContain("x".repeat(700))
+    expect(brief).toContain(`- ${"x".repeat(100)}`)
+    expect(brief).toContain("(cut)")
+    expect(brief).toContain("- Name the queue.")
+  })
+
+  test("a revision with a long ticket body too cuts the body, saying where the rest is", () => {
+    const brief = specBrief(reviewed(SPEC_LINE.repeat(260), "changes", ["Name the queue."], "Ticket body line.\n".repeat(900)), SETTINGS)
+    expect(bytes(brief)).toBeLessThanOrEqual(BRIEF_MAX_BYTES)
+    expect(brief).toContain("The ticket's body runs on past what a brief can carry: read it whole with `actions.backlog.read`.")
+    expect(brief).toContain("- Name the queue.")
+  })
+
+  test("a spec under review that is too long keeps its head and names where to read the rest", () => {
+    const spec = SPEC_LINE.repeat(350)
+    expect(bytes(spec)).toBeGreaterThan(20 * 1024)
+    const brief = specReviewBrief(reviewed(spec, "pending", [], "Ticket body line.\n"))
+    expect(bytes(brief)).toBeLessThanOrEqual(BRIEF_MAX_BYTES)
+    expect(brief).toContain(`The spec:\n${SPEC_LINE}${SPEC_LINE}`)
+    expect(brief).toContain("read the rest as the ticket's last spec comment")
+    expect(brief).toContain("- kind `failed` with `reason` when you could not finish.")
+  })
+
+  test("a spec under review that fits stays whole", () => {
+    const brief = specReviewBrief(reviewed(SPEC_LINE.repeat(3), "pending", [], ""))
+    expect(brief).toContain(`The spec:\n${SPEC_LINE.repeat(3)}`)
+    expect(brief).not.toContain("read the rest")
   })
 })
 

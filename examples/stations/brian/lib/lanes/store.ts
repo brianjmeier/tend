@@ -25,6 +25,8 @@ export class UncertainEffect extends Error {
 }
 export class SettlementNotApplied extends Error {}
 export class CannotRetry extends Error {}
+const CANNOT_RETRY_ADVICE = "Retrying cannot fix it."
+const isOversizedMessage = (why: string) => /A message body is at most \d+ KiB/.test(why)
 export type Pressed = { status: "pending" | "relayed" | "started" } | { status: "waiting"; why: string }
 export class NotOwed extends Error {
   constructor(label: string, lane: string) {
@@ -816,7 +818,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       })
       let outcome: Outcome<D, L, C>
       try { outcome = await work(captured.subject, io, handoff, captured.execution) }
-      catch (error) { await refuseStart(lane, key, messageOf(error), "Try again."); return null }
+      catch (error) {
+        const why = messageOf(error)
+        if (!isOversizedMessage(why)) { await refuseStart(lane, key, why, "Try again."); return null }
+        await refuseStart(lane, key, why, CANNOT_RETRY_ADVICE)
+        throw new CannotRetry(memoryOf(key).actionError ?? why)
+      }
       await recordOutcome(key, laneName, outcome, captured.execution)
       beforePress.delete(key)
       return outcome

@@ -29,60 +29,7 @@ const peersOf = (subject: Subject) => subject.ticket.project !== null && `\n${pr
 
 const REVISE_ASK = "ask the person with `sessions_ask`, naming the finding, the change it would force and the choices, then end your turn; the answer reaches you as mail"
 
-const revisionOf = (subject: Subject) => {
-  const review = reviewOf(subject.memory)
-  if (review === null || review.verdict !== "changes") return false
-  return lines([
-    needsChangesLine(SPEC_REVIEW_NOUNS, subject.ticket.id),
-    ...review.findings.map((finding) => `- ${finding}`),
-    "The spec it judged, in case you start from here:",
-    review.spec.body,
-    "Address each finding in a revised spec and file it again; the next round reviews the new spec. If you disagree with a finding, say why in the spec.",
-    reviseOrAsk(REVISE_ASK),
-  ])
-}
-
-export const specBrief = (subject: Subject, settings: Settings) => lines([
-  `Spec ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
-  subject.ticket.body.length > 0 && `\n${subject.ticket.body}\n`,
-  revisionOf(subject),
-  "Read the ticket, its comments (`actions.backlog.read`) and the code it names. Write the spec a builder can start from: what it is, where in the code it lives, the approach, the risks, what it duplicates or depends on.",
-  "- `actions.backlog.search` for duplicates before you spec — a duplicate is usually Done; name it in the spec.",
-  "- `actions.backlog.split` when it is more than one pull request: one sub-issue per PR, each with its own title and body.",
-  "- `actions.backlog.update` for a status, priority, parent, title or body that the spec settles; `actions.backlog.comment` for anything the ticket should carry.",
-  asking(settings, subject),
-  "Never write code, and never change the ticket through Linear yourself: the Backlog posts.",
-  LANDING_JUDGMENT,
-  SPEC_LANDING,
-  HOLDING_A_WRITE,
-  peersOf(subject),
-  FILE_THE_REPORT,
-  "- kind `spec` with `body`, `land` and `why`: the spec, in markdown; it goes onto the ticket as a comment, and the builder reads that comment as the plan.",
-  "- kind `blocked` with `reason` and `waitsOn` when the work waits on something outside your reach the station can check — `{kind: \"pr-merged\", pr}` for a pull request that has to merge first, `{kind: \"lease-ready\", requestId}` for a database you asked Workers for; the station keeps the ticket and briefs you again once it changes, so do not file `failed` or an unchanged spec for it;",
-  "- kind `failed` with `reason` when you could not finish.",
-  othersWords(subject.memory.instruction) !== null && `\n${othersWords(subject.memory.instruction)}`,
-])
-
-export const specReviewBrief = (subject: Subject) => {
-  const review = reviewOf(subject.memory)
-  if (review === null) throw new Error(`${subject.ticket.id} has no spec under review`)
-  return lines([
-    `Review the spec filed for ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
-    subject.ticket.body.length > 0 && `\n${subject.ticket.body}\n`,
-    "Read the ticket, its comments (`actions.backlog.read`) and the code it names. Ask what a builder would find unclear, wrong or missing in this spec, and check each claim it makes about the code against the code.",
-    review.round > 1 && earlierRoundWords("The last spec review asked for these changes; check each one is addressed in this spec:", review.findings, null),
-    "The spec:",
-    review.spec.body,
-    "You only judge the spec: never write code, never change the ticket, never rewrite the spec yourself.",
-    FILE_THE_REPORT,
-    "- kind `reviewed` with `verdict` (`approved` when a builder could start from the spec as it stands, `changes` when it needs work), `findings` (one line each; at least one with `changes`) and `why`;",
-    "- kind `failed` with `reason` when you could not finish.",
-  ])
-}
-
-export const branchOf = (subject: Subject, settings: Settings) => `${settings.branch}/${subject.ticket.id.toLowerCase()}`
-
-export const BUILD_BRIEF_MAX_BYTES = 12 * 1024
+export const BRIEF_MAX_BYTES = 12 * 1024
 
 const encoder = new TextEncoder()
 const jsonBytes = (text: string) => encoder.encode(JSON.stringify(text)).length
@@ -99,8 +46,99 @@ const longestHead = (text: string, fits: (head: string) => boolean): string => {
   return points.slice(0, low).join("")
 }
 
+/** A part of a brief that may be cut: `cut` turns the head kept into the
+ *  text the brief carries, saying where the rest is. */
+type Cuttable = { whole: string; cut: (head: string) => string }
+
+/** Composes the brief whole; while it is over `BRIEF_MAX_BYTES`, cuts the
+ *  parts in the order given, each to the longest head that still fits. */
+const fitBrief = <K extends string, T>(compose: (texts: Record<K, string>) => T, size: (brief: T) => number, parts: Record<K, Cuttable>): T => {
+  const texts = Object.fromEntries(Object.entries<Cuttable>(parts).map(([key, part]) => [key, part.whole])) as Record<K, string>
+  const fits = (candidate: Record<K, string>) => size(compose(candidate)) <= BRIEF_MAX_BYTES
+  for (const key of Object.keys(parts) as K[]) {
+    if (fits(texts)) break
+    const part = parts[key]
+    if (part.whole.length === 0) continue
+    texts[key] = part.cut(longestHead(part.whole, (head) => fits({ ...texts, [key]: part.cut(head) })))
+  }
+  return compose(texts)
+}
+
 const BODY_CUT = "…\n\nThe ticket's body runs on past what a brief can carry: read it whole with `actions.backlog.read`."
 const INSTRUCTION_CUT = "…\n\n(These words ran past what a brief can carry and were cut here.)"
+const EARLIER_SPEC_CUT = "The spec it judged is the ticket's last spec comment: read it with `actions.backlog.read`."
+const SPEC_CUT = "…\n\nThe spec runs on past what a brief can carry: read the rest as the ticket's last spec comment with `actions.backlog.read`."
+const FINDING_MAX_CHARS = 600
+
+const cappedFindings = (findings: readonly string[]) => findings.map((finding) => {
+  const points = Array.from(finding)
+  return points.length > FINDING_MAX_CHARS ? `${points.slice(0, FINDING_MAX_CHARS).join("")}… (cut)` : finding
+})
+
+const revisionOf = (subject: Subject, earlierSpec: string) => {
+  const review = reviewOf(subject.memory)
+  if (review === null || review.verdict !== "changes") return false
+  return lines([
+    needsChangesLine(SPEC_REVIEW_NOUNS, subject.ticket.id),
+    ...cappedFindings(review.findings).map((finding) => `- ${finding}`),
+    earlierSpec,
+    "Address each finding in a revised spec and file it again; the next round reviews the new spec. If you disagree with a finding, say why in the spec.",
+    reviseOrAsk(REVISE_ASK),
+  ])
+}
+
+const specBriefOf = (subject: Subject, settings: Settings, texts: Record<"earlierSpec" | "body" | "instruction", string>) => lines([
+  `Spec ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
+  texts.body.length > 0 && `\n${texts.body}\n`,
+  revisionOf(subject, texts.earlierSpec),
+  "Read the ticket, its comments (`actions.backlog.read`) and the code it names. Write the spec a builder can start from: what it is, where in the code it lives, the approach, the risks, what it duplicates or depends on.",
+  "- `actions.backlog.search` for duplicates before you spec — a duplicate is usually Done; name it in the spec.",
+  "- `actions.backlog.split` when it is more than one pull request: one sub-issue per PR, each with its own title and body.",
+  "- `actions.backlog.update` for a status, priority, parent, title or body that the spec settles; `actions.backlog.comment` for anything the ticket should carry.",
+  asking(settings, subject),
+  "Never write code, and never change the ticket through Linear yourself: the Backlog posts.",
+  LANDING_JUDGMENT,
+  SPEC_LANDING,
+  HOLDING_A_WRITE,
+  peersOf(subject),
+  FILE_THE_REPORT,
+  "- kind `spec` with `body`, `land` and `why`: the spec, in markdown; it goes onto the ticket as a comment, and the builder reads that comment as the plan.",
+  "- kind `blocked` with `reason` and `waitsOn` when the work waits on something outside your reach the station can check — `{kind: \"pr-merged\", pr}` for a pull request that has to merge first, `{kind: \"lease-ready\", requestId}` for a database you asked Workers for; the station keeps the ticket and briefs you again once it changes, so do not file `failed` or an unchanged spec for it;",
+  "- kind `failed` with `reason` when you could not finish.",
+  texts.instruction.length > 0 && `\n${texts.instruction}`,
+])
+
+export const specBrief = (subject: Subject, settings: Settings): string => {
+  const review = reviewOf(subject.memory)
+  const earlierSpec = review === null ? "" : `The spec it judged, in case you start from here:\n${review.spec.body}`
+  return fitBrief((texts) => specBriefOf(subject, settings, texts), jsonBytes, {
+    earlierSpec: { whole: earlierSpec, cut: () => EARLIER_SPEC_CUT },
+    body: { whole: subject.ticket.body, cut: (head) => `${head}${BODY_CUT}` },
+    instruction: { whole: othersWords(subject.memory.instruction) ?? "", cut: (head) => `${head}${INSTRUCTION_CUT}` },
+  })
+}
+
+export const specReviewBrief = (subject: Subject): string => {
+  const review = reviewOf(subject.memory)
+  if (review === null) throw new Error(`${subject.ticket.id} has no spec under review`)
+  return fitBrief((texts) => lines([
+    `Review the spec filed for ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
+    texts.body.length > 0 && `\n${texts.body}\n`,
+    "Read the ticket, its comments (`actions.backlog.read`) and the code it names. Ask what a builder would find unclear, wrong or missing in this spec, and check each claim it makes about the code against the code.",
+    review.round > 1 && earlierRoundWords("The last spec review asked for these changes; check each one is addressed in this spec:", cappedFindings(review.findings), null),
+    "The spec:",
+    texts.spec,
+    "You only judge the spec: never write code, never change the ticket, never rewrite the spec yourself.",
+    FILE_THE_REPORT,
+    "- kind `reviewed` with `verdict` (`approved` when a builder could start from the spec as it stands, `changes` when it needs work), `findings` (one line each; at least one with `changes`) and `why`;",
+    "- kind `failed` with `reason` when you could not finish.",
+  ]), jsonBytes, {
+    body: { whole: subject.ticket.body, cut: (head) => `${head}${BODY_CUT}` },
+    spec: { whole: review.spec.body, cut: (head) => `${head}${SPEC_CUT}` },
+  })
+}
+
+export const branchOf = (subject: Subject, settings: Settings) => `${settings.branch}/${subject.ticket.id.toLowerCase()}`
 
 const buildBriefOf = (subject: Subject, settings: Settings, body: string, instruction: string | null) => lines([
   `Build ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
@@ -126,21 +164,17 @@ const buildBriefOf = (subject: Subject, settings: Settings, body: string, instru
  *  the builder, said after it as their own turn (null when there are none). */
 export type Briefing = { goal: string; instruction: string | null }
 
+
 export const buildBrief = (subject: Subject, settings: Settings): Briefing => {
-  const { body } = subject.ticket
   const said = subject.memory.instruction
-  const instruction = said === null ? null : said.text
-  const briefingOf = (bodyText: string, words: string | null): Briefing => personsWords(said) !== null
-    ? { goal: buildBriefOf(subject, settings, bodyText, null), instruction: words }
-    : { goal: buildBriefOf(subject, settings, bodyText, words), instruction: null }
-  const fits = (briefing: Briefing) => jsonBytes(briefing.goal) + (briefing.instruction === null ? 0 : jsonBytes(briefing.instruction)) <= BUILD_BRIEF_MAX_BYTES
-  const whole = briefingOf(body, instruction)
-  if (fits(whole)) return whole
-  const bodyCut = (head: string) => `${head}${BODY_CUT}`
-  const bodyHead = longestHead(body, (head) => fits(briefingOf(bodyCut(head), instruction)))
-  const withBodyCut = briefingOf(bodyCut(bodyHead), instruction)
-  if (fits(withBodyCut) || instruction === null) return withBodyCut
-  const instructionCut = (head: string) => `${head}${INSTRUCTION_CUT}`
-  const instructionHead = longestHead(instruction, (head) => fits(briefingOf(bodyCut(""), instructionCut(head))))
-  return briefingOf(bodyCut(""), instructionCut(instructionHead))
+  const ownTurn = personsWords(said) !== null
+  return fitBrief((texts): Briefing => {
+    const words = said === null ? null : texts.instruction
+    return ownTurn
+      ? { goal: buildBriefOf(subject, settings, texts.body, null), instruction: words }
+      : { goal: buildBriefOf(subject, settings, texts.body, words), instruction: null }
+  }, (briefing) => jsonBytes(briefing.goal) + (briefing.instruction === null ? 0 : jsonBytes(briefing.instruction)), {
+    body: { whole: subject.ticket.body, cut: (head) => `${head}${BODY_CUT}` },
+    instruction: { whole: said === null ? "" : said.text, cut: (head) => `${head}${INSTRUCTION_CUT}` },
+  })
 }

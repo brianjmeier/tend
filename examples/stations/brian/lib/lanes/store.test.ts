@@ -288,6 +288,19 @@ describe("one subject's failure stays with that subject", () => {
     expect(setup.starts()).toBe(1)
   })
 
+  test("a start refused because its message body is too large is handed on after one try, since retrying cannot shrink it", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    setup.refuseStarts("A message body is at most 16 KiB; this one is 17782 bytes.")
+    await store.actions.setSwitch("working", "on")
+    await store.tick()
+    expect(setup.handedOn()).toHaveLength(1)
+    for (let pass = 2; pass <= 9; pass += 1) await store.tick()
+    expect(setup.refusedStarts()).toBe(1)
+    expect(setup.handedOn()).toEqual(["one start:fix after 1: Could not start fix for one: A message body is at most 16 KiB; this one is 17782 bytes.. Retrying cannot fix it."])
+  })
+
   test("two steps failing on one subject each climb their own ladder, and both are handed on", async () => {
     const setup = fixture()
     const store = setup.create()
