@@ -22,6 +22,7 @@ export type Landed<L extends string = string, C extends string = string> = Landi
 export type LedgerSubject = { id: string; url: string; title: string }
 export const NO_URL = ""
 export type LedgerRecord = { at: number; station: string; lane: string; subject: LedgerSubject; stamp: Stamp; land: boolean; why: string; session: string }
+export const ledgerIdentityOf = (record: LedgerRecord): string => JSON.stringify([record.at, record.station, record.lane, record.subject.id, record.stamp, record.session])
 
 export type Refusal = { why: string }
 export const NO_REFUSAL: Refusal = { why: "" }
