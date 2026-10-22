@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { Composer, Press, ProgramMark, sessionKey, useMintId, useStationView, UserTurn, type DeskProps, type IntakePrefill } from "tend/kit";
-import type { AgentLaunchPreview } from "../../../../../packages/protocol/src/agents-wire";
+import type { AgentLaunchPreview } from "tend";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { DraftBar, defaultWorkspaceOf, draftWorkspaceOf, letDraftGo, sessionIdOf, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
