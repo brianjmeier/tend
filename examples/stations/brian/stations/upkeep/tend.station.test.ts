@@ -123,7 +123,7 @@ const fixture = () => {
     sessions: {
       ...kit.sessions,
       spawn,
-      send: async (input: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }) => { mail.push({ id: input.id, body: input.body }); if (input.id.startsWith("sess-test")) await kit.sessions.send(input) },
+      send: async (input: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }) => { const bytes = new TextEncoder().encode(input.body).length; if (bytes > 16 * 1024) throw new Error(`A message body is at most 16 KiB; this one is ${bytes} bytes.`); mail.push({ id: input.id, body: input.body }); if (input.id.startsWith("sess-test")) await kit.sessions.send(input) },
       rest: async (id: string) => { rested.push(id); if (id.startsWith("sess-test")) kit.rest(id) },
       transcript: async ({ id }: { id: string }) => {
         const held = transcripts.get(id)
@@ -223,6 +223,29 @@ test("the keeper hears at most eight reports at a time, and the next ones only o
   f.kit.settle(keeper)
   await f.loop()
   expect(f.wordsTo(keeper)).toContain("2 reports for the backlog")
+})
+
+const bulkyFiling = (index: number): ReportFiling => ({
+  ...agentFiling(`fixer-${index}`, "steady-whale"), by: "agent", happened: "x".repeat(3000), evidence: ["e".repeat(2000)],
+  calls: Array.from({ length: 5 }, () => ({ operation: "board.read", input: { board: "b".repeat(2000) }, outcome: "succeeded", answer: null, at: "2026-10-09T11:58:00.000Z" })),
+}) as ReportFiling
+
+test("an oversized batch goes to the keeper in mails that fit, the rest on later passes, and the loop never fails on it", async () => {
+  const f = fixture()
+  f.file(reportOf(1, [agentFiling("fixer-0", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  f.kit.settle(keeper)
+  f.file(reportOf(1, [agentFiling("fixer-0", "lucky-otter")]), ...Array.from({ length: 8 }, (_, index) => reportOf(index + 2, Array.from({ length: 5 }, (_, filing) => bulkyFiling(filing)))))
+  await f.loop()
+  const first = f.mail.filter((sent) => sent.id === keeper).map((sent) => sent.body).join("\n")
+  expect(first).toContain("## R-2")
+  expect(first).not.toContain("## R-9")
+  for (let turn = 0; turn < 8 && !f.mail.some((sent) => sent.id === keeper && sent.body.includes("## R-9")); turn += 1) {
+    f.kit.settle(keeper)
+    await f.loop()
+  }
+  expect(f.mail.some((sent) => sent.id === keeper && sent.body.includes("## R-9"))).toBe(true)
 })
 
 test("only the keeper works the backlog; a written spec starts a builder at once on its own clone, with no Go ahead", async () => {

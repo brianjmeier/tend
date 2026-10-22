@@ -2,6 +2,7 @@
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, personsWords } from "./lib/lanes/lane"
 import { projectPeerGuidance } from "./lib/projects/peer-guidance"
+import { MAIL_FITS_BYTES } from "./lib/text"
 import { earlierRoundWords, needsChangesLine, reviseOrAsk } from "./lib/revision-loop"
 import { reviewOf, SPEC_REVIEW_NOUNS } from "./loop"
 import type { Subject } from "./memory"
@@ -29,7 +30,7 @@ const peersOf = (subject: Subject) => subject.ticket.project !== null && `\n${pr
 
 const REVISE_ASK = "ask the person with `sessions_ask`, naming the finding, the change it would force and the choices, then end your turn; the answer reaches you as mail"
 
-export const BRIEF_MAX_BYTES = 12 * 1024
+export const BRIEF_MAX_BYTES = MAIL_FITS_BYTES
 
 const encoder = new TextEncoder()
 const jsonBytes = (text: string) => encoder.encode(JSON.stringify(text)).length

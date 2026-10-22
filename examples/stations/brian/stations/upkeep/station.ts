@@ -3,7 +3,7 @@ import { agentProgramsFor, withSkills } from "tend/agents"
 import { zellij } from "tend/terminals"
 
 import {
-  buildBrief, closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, groupsWords, handedWords, healthyWords, holdWords, KEEPER_NAME, keeperBrief, landedKeeperWords,
+  buildBrief, closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, groupsWords, handedMail, healthyWords, holdWords, KEEPER_NAME, keeperBrief, landedKeeperWords,
   landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, reporterQuestionWords, WATCHER_BRIEF, yourReportWords,
 } from "./brief"
 import { afterHealth, cannotFix, failingStationsOf, failureOf, FIXES_FILE, fixNamed, landable, landedFix, letGo, openFixOf, opened, stationOn, withFixer, type Fix, type Moved } from "./fixes"
@@ -241,8 +241,9 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     if (before.keeper !== null && !(await isOnBoard(tend.sessions, before.keeper))) await toKeeper(tend, ctx, "Upkeep brought you back; carry on with the backlog.", [])
     const batch = toHand(await upkeepFile.read())
     if (batch.length === 0) return
-    await toKeeper(tend, ctx, handedWords(batch.map((held) => ({ held, report: reportOfCase(listing, held) }))), batch.map((held) => held.id))
-    await upkeepFile.update((current) => ({ next: handed(current, batch.map((held) => held.id)), value: null }))
+    const mail = handedMail(batch.map((held) => ({ held, report: reportOfCase(listing, held) })))
+    await toKeeper(tend, ctx, mail.words, mail.ids)
+    await upkeepFile.update((current) => ({ next: handed(current, mail.ids), value: null }))
   }
 
   const answered = async (tend: UpkeepTend, ctx: StationProps, waiting: Case, words: string): Promise<void> => {

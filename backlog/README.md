@@ -137,6 +137,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-36 — The PRs visual fixtures render the current Pull Requests view again](upkeep/issues/36-prs-visual-fixtures-render.md) | bug | done |
 | [UPK-37 — A station header names stuck requests in plain words, and says nothing when none are stuck](upkeep/issues/37-station-header-names-stuck-requests.md) | bug | done |
 | [UPK-38 — check-station-rules sees what a factory returned from a factory reads](upkeep/issues/38-station-rules-follows-returned-factories.md) | bug | done |
+| [UPK-39 — Upkeep's mail to the keeper always fits the message limit](upkeep/issues/39-keeper-mail-fits-message-limit.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

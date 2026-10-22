@@ -2,29 +2,44 @@ import { join } from "node:path"
 import type { LogGroup, Report, ReportCall, ReportFiling, StationChange, StationChangeAuthor } from "tend"
 
 import { FIX_HOLD_MS, type Failure, type Fix } from "./fixes"
+import { bytesOf, clip, countWord, fitBytes, MAIL_FITS_BYTES } from "./lib/text"
 import type { Case, GroupSeen, Size, Spec } from "./memory"
 import type { Setup } from "./settings"
 
+const INPUT_AT_MOST = 300
+const CALLS_SHOWN = 3
+const CASE_AT_MOST = MAIL_FITS_BYTES - 256
+const WORDS_AT_MOST = MAIL_FITS_BYTES - 1024
+const CUT = "… (cut)"
+
 const callLine = (call: ReportCall): string =>
-  `- ${call.at} ${call.operation}${call.input === null ? "" : ` ${JSON.stringify(call.input)}`} → ${call.outcome}${call.answer === null ? "" : `: ${call.answer}`}`
+  `- ${call.at} ${call.operation}${call.input === null ? "" : ` ${clip(JSON.stringify(call.input), INPUT_AT_MOST)}`} → ${call.outcome}${call.answer === null ? "" : `: ${call.answer}`}`
 
 const callsBlock = (heading: string, calls: readonly ReportCall[]): string[] =>
   calls.length === 0 ? [] : ["", heading, ...calls.map(callLine)]
 
-const filingBlock = (filing: ReportFiling, index: number): string[] => {
+const filingTitle = (filing: ReportFiling, index: number): string => {
   const who = filing.by === "agent"
     ? `${filing.session.displayName} (${filing.session.callsign}) in station ${filing.session.stationId} at version ${filing.session.stationVersion ?? "unknown"}, ${filing.session.program ?? "a terminal"}${filing.session.model === null ? "" : ` · ${filing.session.model}`}`
     : `station ${filing.stationId} at version ${filing.stationVersion ?? "unknown"}`
-  return [
-    `### Filing ${index + 1} — ${who}, ${filing.at}`,
-    "",
-    `Tried: ${filing.tried}`,
-    `Happened: ${filing.happened}`,
-    `Expected: ${filing.expected}`,
-    ...(filing.evidence.length === 0 ? [] : ["", "Evidence:", "```", ...filing.evidence, "```"]),
-    ...(filing.by === "agent" ? callsBlock("Its last calls and Tend's answers:", filing.calls) : []),
-  ]
+  return `Filing ${index + 1} — ${who}, ${filing.at}`
 }
+
+const filingBlock = (filing: ReportFiling, index: number): string[] => [
+  `### ${filingTitle(filing, index)}`,
+  "",
+  `Tried: ${filing.tried}`,
+  `Happened: ${filing.happened}`,
+  `Expected: ${filing.expected}`,
+  ...(filing.evidence.length === 0 ? [] : ["", "Evidence:", "```", ...filing.evidence, "```"]),
+  ...(filing.by === "agent" ? callsBlock("Its last calls and Tend's answers:", filing.calls) : []),
+]
+
+const cappedFiling = (filing: ReportFiling): ReportFiling =>
+  filing.by === "agent" ? { ...filing, calls: filing.calls.slice(-CALLS_SHOWN) } : filing
+
+const laterFilings = (report: Report): string[] =>
+  report.count <= 1 ? [] : [`+${countWord(report.count - 1, "more filing")}, same trouble:`, ...report.filings.slice(1).map((filing, index) => `- ${filingTitle(filing, index + 1)}`), ""]
 
 const filingsWord = (report: Report): string => {
   if (report.count === 1) return "One filing."
@@ -32,12 +47,22 @@ const filingsWord = (report: Report): string => {
   return `${report.count} filings of the same trouble.`
 }
 
-const reportBlock = (report: Report): string[] => [
+const reportHead = (report: Report): string[] => [
   `## Report ${report.number} on ${report.machine} — ${report.title}`,
   "",
   `Build: ${report.build}. ${filingsWord(report)}`,
   "",
+]
+
+const reportBlock = (report: Report): string[] => [
+  ...reportHead(report),
   ...report.filings.flatMap((filing, index) => [...filingBlock(filing, index), ""]),
+]
+
+const keeperReportBlock = (report: Report): string[] => [
+  ...reportHead(report),
+  ...report.filings.slice(0, 1).flatMap((filing) => [...filingBlock(cappedFiling(filing), 0), ""]),
+  ...laterFilings(report),
 ]
 
 export const KEEPER_NAME = "Upkeep keeper"
@@ -82,14 +107,29 @@ const standingLines = (held: Case): string[] => held.question === null ? [] : [`
 const reportLines = (held: Case, report: Report | null): string[] => {
   if (held.origin.kind === "you") return [`## ${held.id} — a report from Brian`, "", "He is telling you what went wrong in this conversation: ask him what he tried, what happened and what he expected, and where.", ...(held.origin.page === null ? [] : [`He pressed Report a problem on this page: ${held.origin.page}.`]), ""]
   if (report === null) return [`## ${held.id} — ${held.title}`, "", "Its report is no longer listed by Tend: read what you can, or close it.", ""]
-  return [`## ${held.id}`, "", ...reportBlock(report)]
+  return [`## ${held.id}`, "", ...keeperReportBlock(report)]
 }
 
-export const handedWords = (cases: readonly { held: Case; report: Report | null }[]): string => [
+export type Handing = { held: Case; report: Report | null }
+
+const cutTail = (held: Case): string =>
+  held.origin.kind === "report" ? `\n… (cut; read report ${held.origin.number} on ${held.origin.machine} in full)` : `\n${CUT}`
+
+const caseWords = ({ held, report }: Handing): string =>
+  fitBytes([...reportLines(held, report), ...standingLines(held)].join("\n"), CASE_AT_MOST, cutTail(held))
+
+export const handedWords = (cases: readonly Handing[]): string => [
   `${cases.length === 1 ? "One report" : `${cases.length} reports`} for the backlog:`,
   "",
-  ...cases.flatMap(({ held, report }) => [...reportLines(held, report), ...standingLines(held)]),
+  ...cases.map(caseWords),
 ].join("\n")
+
+export const handedMail = (cases: readonly Handing[]): { words: string; ids: readonly string[] } => {
+  let count = 1
+  while (count < cases.length && bytesOf(handedWords(cases.slice(0, count + 1))) <= MAIL_FITS_BYTES) count += 1
+  const packed = cases.slice(0, count)
+  return { words: handedWords(packed), ids: packed.map(({ held }) => held.id) }
+}
 
 export const yourReportWords = (held: Case): string => handedWords([{ held: { ...held, question: null }, report: null }])
 
@@ -102,13 +142,13 @@ export const reporterQuestionWords = (held: Case, question: string, mark: string
 ].join("\n")
 
 export const reporterAnswerWords = (held: Case, session: string, answer: string): string =>
-  [`${held.id}: ${session}, which reported it, answered your question:`, "", answer].join("\n")
+  [`${held.id}: ${session}, which reported it, answered your question:`, "", fitBytes(answer, WORDS_AT_MOST, CUT)].join("\n")
 
 export const noAnswerWords = (held: Case): string =>
   `${held.id}: the agents that reported it did not answer in two hours. Work it from what you have, ask Brian, or close it.`
 
 export const holdWords = (held: Case, reason: string): string =>
-  [`${held.id}: its builder holds — ${reason}`, "", "Settle it: ask the reporter or Brian, then write the spec again (the same builder picks it up), or close it."].join("\n")
+  [`${held.id}: its builder holds — ${fitBytes(reason, WORDS_AT_MOST, CUT)}`, "", "Settle it: ask the reporter or Brian, then write the spec again (the same builder picks it up), or close it."].join("\n")
 
 export const landedKeeperWords = (held: Case, commit: string, size: "reload" | "install"): string =>
   `${held.id} landed in tend ${commit}${size === "install" ? "; it lands with the next install" : ""}.`

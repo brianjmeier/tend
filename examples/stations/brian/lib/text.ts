@@ -48,3 +48,23 @@ export const ageOf = (iso: string | null, now: number): string => {
 	if (hours < DAYS_FROM_HOURS) return `${hours}h`;
 	return `${Math.max(1, Math.round(hours / 24))}d`;
 };
+
+const encoder = new TextEncoder();
+
+export const bytesOf = (text: string): number => encoder.encode(text).length;
+
+export const MAIL_FITS_BYTES = 12 * 1024;
+
+export const fitBytes = (text: string, limit: number, tail: string): string => {
+	if (bytesOf(text) <= limit) return text;
+	const room = limit - bytesOf(tail);
+	let head = "";
+	let used = 0;
+	for (const point of text) {
+		const size = bytesOf(point);
+		if (used + size > room) break;
+		head += point;
+		used += size;
+	}
+	return `${head}${tail}`;
+};
