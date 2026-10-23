@@ -38,6 +38,10 @@ import { makeStore, type Sender, type Store } from "./store";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
+import { githubNameOf } from "./lib/managed-repositories";
+import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./reads";
+
+const GITHUB_ORIGIN = /^git@github\.com:[^/]+\/[^/]+\.git$/;
 
 const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	push: "outside",
@@ -79,6 +83,10 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	resetLead: "Start the PRs lead afresh",
 	overview: "Read every pull request",
 	inspectPr: "Inspect one pull request",
+	find: "Find pull requests",
+	view: "Read a pull request",
+	diff: "Read a pull request's diff",
+	checkLogs: "Read a failed check's log",
 };
 
 export type { PrsDraw, Row } from "./view";
@@ -172,6 +180,42 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		lane: { type: "string", optional: true, description: "The worker to read: fix, review, self-review… Omit for the PR's current worker." },
 		...pageInput,
 	} as const;
+	const reads = prReads({
+		runner: { run: (argv, options) => githubRunnerOf(current()).run(argv, options) },
+		repository,
+		managed: Object.entries(profile.repositories.catalog).filter(([, entry]) => GITHUB_ORIGIN.test(entry.origin)).map(([name]) => githubNameOf(name, profile.repositories.catalog)),
+	});
+	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;
+	const findInput = {
+		...repoInput,
+		author: { type: "string", optional: true, description: "Only pull requests by this GitHub login; \"me\" is the signed-in gh user. Default: anyone." },
+		state: { type: "string", enum: [...FIND_STATES], optional: true, description: "open, merged, closed (closed without merging) or all. Default open; with commit, default all." },
+		head: { type: "string", optional: true, description: "Only pull requests from this head branch." },
+		base: { type: "string", optional: true, description: "Only pull requests into this base branch." },
+		text: { type: "string", optional: true, description: "Words to search titles and bodies for (GitHub search syntax)." },
+		commit: { type: "string", optional: true, description: "A commit SHA: answers the pull requests that hold it." },
+		limit: { type: "number", optional: true, description: "How many rows to answer, 1 to 100. Default 30." },
+		after: { type: "string", optional: true, description: "Continue a partial answer: pass the answer's next back as the whole input instead of setting this." },
+	} as const;
+	const viewInput = {
+		...repoInput, ...prInput,
+		include: { type: "array", items: "string", optional: true, description: `Which parts to read, any of: ${VIEW_SECTIONS.join(", ")}. Default body, checks, threads.` },
+		after: { type: "string", optional: true, description: "Continue one partial list: pass the list's next back as the whole input instead of setting this." },
+		page: { type: "number", optional: true, description: "Which page of a long body, from 1. Default 1." },
+	} as const;
+	const diffInput = {
+		...repoInput, ...prInput,
+		files: { type: "array", items: "string", optional: true, description: "Only files matching these globs, such as src/**/*.ts. Default every file." },
+		nameOnly: { type: "boolean", optional: true, description: "true answers the changed files with their line counts and no patches. Default false." },
+		page: { type: "number", optional: true, description: "Which page of patches, from 1. Default 1." },
+	} as const;
+	const logsInput = {
+		...repoInput, ...prInput,
+		check: { type: "string", description: "The check's name as view's checks list it, such as \"test\"." },
+		lines: { type: "number", optional: true, description: `How many log lines per page. Default ${LOG_LINES}.` },
+		page: { type: "number", optional: true, description: "Page 1 is the end of the log; page 2 the lines before it, and so on. Default 1." },
+	} as const;
+	const reading = <I,>(read: (input: I) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => within(activationOf(tend, ctx), () => read(input));
 	const prFacts = async (ids: readonly string[]) => {
 		const standing = await storeOf();
 		const subjects = new Map(standing.listed().map((pr) => [`${pr.gh.number}`, pr]));
@@ -449,6 +493,26 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					if (worker === null) return { pr, worker: null };
 					return { pr, worker, ...(await readSession(tend, worker, input)) };
 				}),
+			},
+			find: {
+				description: `Find pull requests in a repository, read from GitHub; no checkout or working directory needed. One row each: number, title, state (OPEN, MERGED or CLOSED; merged is never shown as closed), draft, base, head, headSha, ci (passing, failing, pending or none, from the head commit's checks), reviewDecision, unresolvedThreads and updatedAt. Inputs, all optional: repo, author ("me" for the signed-in gh user), state (default open), head, base, text, commit (the pull requests holding that commit), limit (default 30, at most 100). Every answer says shown and total; when it is partial, next holds the input that reads the rest: call find again with next as the whole input. Example: actions.prs.find({ author: "me", state: "all", limit: 10 }).`,
+				input: findInput, access: "all",
+				run: reading(reads.find),
+			},
+			view: {
+				description: `Read one pull request from GitHub: its state, branches and head, plus the parts you include. include is any of ${VIEW_SECTIONS.join(", ")}; default body, checks, threads. body is the full description, paged by ${PAGE_BYTES} bytes (page). checks lists every check on the head commit, failing first, each with its state, conclusion, url and commit, and a summary (passing, failing, pending or none; skipped checks never make it failing). threads lists every review thread, resolved and outdated ones too, each with its threadId, path:line and every comment's commentId, author and full body. comments are the general comments; reviews are every review with its state, PENDING included; timeline is merged, closed, reopened, review and draft events with times; files are the changed paths with line counts. Each list says shown and total; when partial, its next is the input that reads the rest: call view again with it. Example: actions.prs.view({ pr: 123, include: ["checks", "reviews"] }).`,
+				input: viewInput, access: "all",
+				run: reading(reads.view),
+			},
+			diff: {
+				description: `Read a pull request's diff from GitHub as one patch per file, in pages of about ${PAGE_BYTES} bytes. files narrows it to paths matching globs; nameOnly: true answers only the changed paths and their line counts. A file too large for one page is split across pages, each piece marked with its part. Each page names every file still to come under remaining and the input for the next page under next: call diff again with next to continue. No file is ever left out silently. Example: actions.prs.diff({ pr: 123, files: ["src/**"] }).`,
+				input: diffInput, access: "all",
+				run: reading(reads.diff),
+			},
+			checkLogs: {
+				description: `Read the log of one check on a pull request's head commit, from GitHub. Answers the failed step's name and the last ${LOG_LINES} lines up to the last error (lines changes the page size); page 2 is the lines before those, and next is the input for the earlier page. When the check is an external status, or GitHub keeps no log, log is null and why says so and where to read it instead. check is the name view's checks list. Example: actions.prs.checkLogs({ pr: 123, check: "test" }). (actions.prs.logs is a different read: a sub-Worker's log.)`,
+				input: logsInput, access: "all",
+				run: reading(reads.logs),
 			},
 			report: { ...reporting, run: (tend, input, ctx: ActionProps) => within(activationOf(tend, ctx), () => reporting.run(tend, input, ctx)) },
 			babysit: {

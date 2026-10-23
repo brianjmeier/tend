@@ -699,6 +699,44 @@ the handoff â€” a `babysit-withdrawn` word from the source, or a refusal here â€
 and a PRs-born session no longer on this board is refused on the next tick).
 The tick refuses any request of a kind it does not read.
 
+## Reading pull requests from any session
+
+Four reads, `find`, `view`, `diff` and `checkLogs`, are offered to every Tend
+session (`access: "all"`), so an agent reads a pull request through
+`actions.prs.*` instead of pr-tools or raw `gh`. They live in `reads.ts` and
+go through the station's own GitHub runner: the rate-limit budget, the retry
+of timeouts and 5xx answers, and the one-at-a-time command service. None needs
+a checkout or a working directory: `repo` is an optional `owner/name` among the
+repositories the station manages, and defaults to the PRs repository.
+
+- `find` answers one row per pull request: number, title, state (`MERGED` is
+  never shown as `CLOSED`), draft, base, head, head SHA, `ci` from the head
+  commit's checks, the review decision, unresolved threads and `updatedAt`.
+  It filters by author (`me` is the signed-in gh user), state, head, base and
+  text through GitHub's search, and by commit through the commit's pulls.
+- `view` reads the parts named in `include` (default body, checks, threads):
+  checks one per row, failing first, with a summary computed from the head
+  commit's checks the way `lib/github.ts` does (skipped never fails it);
+  every review thread with its node id, each comment's database id and full
+  body, outdated and resolved ones flagged; comments; reviews, `PENDING`
+  included; timeline events; files with their line counts.
+- `diff` answers per-file patches in pages of about 40 KB, or with `nameOnly`
+  only the paths. A file too large for a page is split across pages with its
+  `part`, and every file not on this page is named under `remaining`.
+- `checkLogs` answers the tail of a check's log on the head commit, cut at its last
+  error, 200 lines a page from the end; an external status, or a job with no
+  log, answers `log: null` with the reason. (`logs` stays the sub-Worker
+  log read.)
+
+Nothing is cut silently. Every list answers `shown` and `total`; a partial one
+also answers `next`, the exact input that reads the rest, and `more`, a line
+saying so. Every refusal says what went wrong and what to do next, in plain
+words: an unmanaged repository names the managed ones, an unknown pull request
+points at `find`, a bad `include` lists the valid parts, an unknown check lists
+the pull request's checks, a spent rate limit says when to retry, a timeout or
+5xx says it is safe to retry, a signed-out gh says so. No stderr or stack
+reaches the answer.
+
 ## Settings
 
 `PRS_DEV_LOGIN`, `PRS_REPOSITORY` (owner/name), `PRS_WORKSPACE_REPO`,

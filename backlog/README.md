@@ -155,6 +155,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-54 — One landing notice per fix: a keeper who also reported the trouble hears it once, and each mail arrives once](upkeep/issues/54-one-landing-notice-per-fix.md) | bug | done |
 | [UPK-55 — The PRs station archives every worker a PR remembers when the PR merges or closes, even one it lost track of](upkeep/issues/55-prs-retires-every-remembered-worker.md) | bug | done |
 | [UPK-56 — A Claude Code steer that missed its turn's last read waits for the next turn instead of going again](upkeep/issues/56-claude-code-steer-outlives-turn.md) | bug | done |
+| [UPK-57 — PRs offers every session complete PR reads: find, view, diff and check logs (slice 1 of the pr-tools replacement)](upkeep/issues/57-prs-reads-for-every-session.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

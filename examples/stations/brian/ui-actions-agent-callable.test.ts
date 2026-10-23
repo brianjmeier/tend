@@ -173,6 +173,8 @@ const LEADS = {
 		models: "a PR worker's own model catalogue, not a press", wait: "a sub-Worker's rest read, not a press",
 		inspect: "a supervisor's read of its own tree, not a press", logs: "a supervisor's read of its own tree, not a press",
 		switchProgram: "the Workers lead moves every station's Workers in one call and reaches this one through its own grant",
+		find: "a pull request read every session holds, not a press", view: "a pull request read every session holds, not a press",
+		diff: "a pull request read every session holds, not a press", checkLogs: "a pull request read every session holds, not a press",
 	} as Reasons },
 	workers: { ref: "workers-lead", exempt: {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",

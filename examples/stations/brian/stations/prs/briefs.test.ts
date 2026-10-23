@@ -130,7 +130,8 @@ test("self-review commits its work, then a Claude Opus sub-Worker simplifies and
   const brief = selfReviewBrief(pr, DEV, null);
   expect(brief).not.toContain("claudeCode");
   expect(brief.indexOf("commit it on this PR's branch")).toBeLessThan(brief.indexOf("actions.prs.delegate"));
-  expect(brief).toContain("gh pr diff <PR number> --name-only");
+  expect(brief).toContain("`actions.prs.diff({ pr: <PR number>, nameOnly: true })`");
+  expect(brief).not.toContain("gh pr diff");
   expect(brief).toContain("git diff --name-only origin/<PR head branch> HEAD");
   expect(brief).toContain('`program: "claude-code"`');
   expect(brief).toContain("the Claude Opus model `actions.prs.models` lists");
@@ -149,6 +150,11 @@ describe("the brief spells the report action's exact shape", () => {
 	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
 	const verdict = verdictBrief(pull({ number: 3813, author: ME }), { id: "drop-1", reason: "failed_checks", at: "2026-09-11T11:00:00Z" });
 	const followups = followupsBrief(pull({ number: 3814, author: ME }), [{ id: "PRR_1", by: "reviewer-alpha", body: "LGTM" }]);
+
+	test("the follow-ups worker reads the approvals through the PRs station, not raw gh", () => {
+		expect(followups).toContain('`actions.prs.view({ pr: 3814, include: ["reviews", "threads"] })`');
+		expect(followups).not.toContain("gh api graphql");
+	});
 
 	test("every kind the action accepts is spelled by the fix, review, verdict or follow-ups brief, on a line naming every field the decoder refuses it without", () => {
 		const kinds = reportInput.kind.enum as readonly Kind[];
