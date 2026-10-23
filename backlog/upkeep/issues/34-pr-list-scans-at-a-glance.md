@@ -106,3 +106,7 @@ out. Each group header repeated the column labels, the modes read
     # column, and the project label sits on the titles.
   - The two mode switches sit 24px apart, against 8px from each label to its
     switch.
+- Second follow-up from Brian: every row reserves the 104px press slot,
+  including Running and Idle rows with no press, so every ⋯ sits in one
+  column. A press that appears only on hover shows in that slot. The layout
+  and the 20px gaps are unchanged.

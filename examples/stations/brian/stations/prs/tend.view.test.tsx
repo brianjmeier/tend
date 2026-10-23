@@ -449,7 +449,7 @@ describe("the Pull requests page", () => {
 		expect([...desk.container.querySelectorAll("[data-gate]")].map((gate) => gate.children[1]?.textContent)).toEqual(["CI", "Review", "Rebase", "Merge"]);
 	});
 
-	test("the list is one grid: the column labels, every group header and every row share its columns, the right-hand cluster sized to its content; a row with no press puts its ⋯ right after its age", () => {
+	test("the list is one grid: the column labels, every group header and every row share its columns, the right-hand cluster sized to its content; every row reserves its press slot so every ⋯ sits in one column", () => {
 		const backlog = {
 			source: "backlog", publishedAt: 0, items: [],
 			index: { prefixes: ["THE"], projects: [{ id: "namer", name: "Worker namer" }], tickets: [{ key: "THE-4932", project: "namer" }, { key: "THE-4933", project: "namer" }] },
@@ -473,7 +473,12 @@ describe("the Pull requests page", () => {
 		expect(tier.className).toContain("grid-cols-subgrid");
 		const idle = tierOf(view, "idle").querySelector('[data-pr="3467"] [data-acts]') as HTMLElement;
 		expect(idle.querySelector("[data-lead]")).toBeNull();
-		expect(idle.children).toHaveLength(1);
+		const slots = [...view.container.querySelectorAll("[data-acts]")].map((acts) => acts.firstElementChild as HTMLElement);
+		expect(slots.length).toBeGreaterThan(2);
+		for (const slot of slots) expect(slot.className).toContain("w-[104px]");
+		expect(slots.every((slot) => slot.hasAttribute("data-press-slot"))).toBe(true);
+		expect((idle.firstElementChild as HTMLElement).children).toHaveLength(0);
+		expect(tierOf(view, "needs").querySelector("[data-press-slot] [data-lead]")).not.toBeNull();
 	});
 
 	test("a tier holding Brian's own PRs and a PR on no project draws both, each its own cell, and React is told no two cells are one", () => {

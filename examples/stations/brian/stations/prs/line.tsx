@@ -157,7 +157,9 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 				</span>
 				<Age row={row} className={CELL.age} />
 				<span data-acts="" className={cx("flex items-center gap-1 self-center", CELL.acts)} onClick={(event) => event.stopPropagation()}>
-					{leadPress === undefined ? null : <span data-lead="" className={cx("flex", needsYou ? undefined : REVEAL)}>{leadPress}</span>}
+					<span data-press-slot="" className="flex w-[104px] justify-end">
+						{leadPress === undefined ? null : <span data-lead="" className={cx("flex", needsYou ? undefined : REVEAL)}>{leadPress}</span>}
+					</span>
 					<MenuButton items={rowMenuOf(row, controls, openExternal, () => setClosing(true), leadItems)} label={`More on #${row.number}`} onOpenChange={setMenuOpen} className={HIT_32} />
 					{isClosing ? <CloseConfirm row={row} controls={controls} onDone={() => setClosing(false)} /> : null}
 				</span>
