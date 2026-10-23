@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { CHECK_PATIENCE_MS, type GatedCall, type SessionRef, type TurnEnd } from "tend";
+import { CHECK_PATIENCE_MS, type GatedCall, type ReportInput, type SessionRef, type TurnEnd } from "tend";
 
-import { createReviewer, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerSessions } from "./reviewer";
+import { createReviewer, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerSessions, type ReviewerTend } from "./reviewer";
 
 const callOf = (sessionId: string, subject = "git push origin main"): GatedCall => ({
 	sessionId,
@@ -32,7 +32,8 @@ const manualClock = () => {
 	};
 };
 
-type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; turnEnd?: TurnEnd } };
+type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; revision: number; turnEnd?: TurnEnd } };
+type Glance = { status: string; revision?: number; turnEnd?: TurnEnd };
 const reviewerOn = (id: string, caller: string | null, alive = true): Standing => ({ id, alive, refs: caller === null ? [REVIEWER_REF] : [REVIEWER_REF, reviewsRef(caller)] });
 
 type Peer = { id: string; refs: SessionRef[]; station: { id: string; name: string }; archived: boolean };
@@ -66,22 +67,26 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	} satisfies ReviewerSessions;
 	const sessions: ReviewerSessions = { ...fake, archive: async (id: string) => { archived.push(id); }, ...overrides } as ReviewerSessions;
 	const reports: string[] = [];
+	const filed: ReportInput[] = [];
+	const tend: ReviewerTend = { sessions, reports: { file: async (input) => { filed.push(input); return { machine: "local", number: filed.length, title: input.title, joined: 0 }; } } };
 	const { clock, advance } = manualClock();
 	let checks = 0;
-	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
-	const review = (caller: string, subject?: string) => reviewer.review(sessions, board, callOf(caller, subject), "delta");
+	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
+	const review = (caller: string, subject?: string) => reviewer.review(tend, board, callOf(caller, subject), "delta");
 	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
-	const fail = (id: string, conversation: Standing["conversation"] = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = conversation; };
-	const reconcile = () => reviewer.reconcile(sessions, board);
-	return { reviewer, sessions, spawned, prompts, deleted, archived, asked, revived, fresh, reports, advance, board, review, answer, fail, reconcile };
+	const fail = (id: string, conversation: Glance = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = { revision: 0, ...conversation }; };
+	let turns = 0;
+	const settled = (id: string) => { board.find((session) => session.id === id)!.conversation = { status: "idle", revision: ++turns, turnEnd: { kind: "ended" } }; };
+	const reconcile = () => reviewer.reconcile(tend, board);
+	return { reviewer, sessions, tend, filed, settled, spawned, prompts, deleted, archived, asked, revived, fresh, reports, advance, board, review, answer, fail, reconcile };
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("one reviewer per gated session", () => {
 	test("(a) the gated sessions each get a reviewer before any check, and a check goes to its own caller's with no new spawn", async () => {
-		const { reviewer, sessions, spawned, prompts, board, review, answer } = world();
-		await reviewer.gated(sessions, board, [A, B]);
+		const { reviewer, tend, spawned, prompts, board, review, answer } = world();
+		await reviewer.gated(tend, board, [A, B]);
 		expect(spawned.map((entry) => entry.refs)).toEqual([[REVIEWER_REF, reviewsRef(A)], [REVIEWER_REF, reviewsRef(B)]]);
 		expect(spawned[0]!.prompt).toStartWith("PREAMBLE\n\n");
 		expect(spawned[0]!.prompt).not.toContain("Check chk-");
@@ -123,15 +128,15 @@ describe("one reviewer per gated session", () => {
 	});
 
 	test("(c) a caller no longer gated loses its reviewer once it holds no check, and not before", async () => {
-		const { reviewer, sessions, board, deleted, review, answer } = world();
-		await reviewer.gated(sessions, board, [A, B]);
+		const { reviewer, tend, board, deleted, review, answer } = world();
+		await reviewer.gated(tend, board, [A, B]);
 		const owing = review(A);
 		await settle();
-		await reviewer.gated(sessions, board, [B]);
+		await reviewer.gated(tend, board, [B]);
 		expect(deleted).toEqual([]);
 		answer("reviewer-1", "chk-1");
 		await owing;
-		await reviewer.gated(sessions, board, [B]);
+		await reviewer.gated(tend, board, [B]);
 		expect(deleted).toEqual(["reviewer-1"]);
 		expect(board.map((session) => session.id)).toEqual(["reviewer-2"]);
 	});
@@ -165,8 +170,8 @@ describe("one reviewer per gated session", () => {
 	});
 
 	test("(e) a verdict from another caller's reviewer, from a session that is no reviewer, or for no check, is refused", async () => {
-		const { reviewer, sessions, board, review, answer } = world();
-		await reviewer.gated(sessions, board, [A, B]);
+		const { reviewer, tend, board, review, answer } = world();
+		await reviewer.gated(tend, board, [A, B]);
 		const pending = review(A);
 		await settle();
 		expect(() => answer("reviewer-2", "chk-1")).toThrow("Check chk-1 is not yours: another session's reviewer answers it.");
@@ -232,12 +237,12 @@ describe("one reviewer per gated session", () => {
 		const held: HeldChecks = new Map();
 		let verdict: unknown = null;
 		held.set("chk-old", { resolve: (answer: unknown) => { verdict = answer; }, reject: () => {}, cancel: () => {} } as never);
-		const { reviewer, sessions, board, deleted, answer } = world({}, { held, board: [reviewerOn("reviewer-old", null)] });
-		await reviewer.gated(sessions, board, []);
+		const { reviewer, tend, board, deleted, answer } = world({}, { held, board: [reviewerOn("reviewer-old", null)] });
+		await reviewer.gated(tend, board, []);
 		expect(deleted).toEqual([]);
 		answer("reviewer-old", "chk-old");
 		expect(verdict).toEqual({ allow: true, reason: "ok" });
-		await reviewer.gated(sessions, board, []);
+		await reviewer.gated(tend, board, []);
 		expect(deleted).toEqual(["reviewer-old"]);
 	});
 });
@@ -334,7 +339,7 @@ describe("a reviewer that cannot run", () => {
 		await answeredOnce(made);
 		made.fail("reviewer-1");
 		await made.reconcile();
-		await made.reviewer.gated(made.sessions, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A]);
 		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
 		const next = made.review(A);
 		await settle();
@@ -351,7 +356,7 @@ describe("a reviewer that cannot run", () => {
 		await made.reconcile();
 		await expect(first).rejects.toThrow(UNAVAILABLE);
 		await expect(made.review(A)).rejects.toThrow(UNAVAILABLE);
-		await made.reviewer.gated(made.sessions, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A]);
 		expect(made.spawned).toHaveLength(1);
 		made.advance(100);
 		const second = made.review(A);
@@ -363,7 +368,7 @@ describe("a reviewer that cannot run", () => {
 		made.advance(100);
 		await expect(made.review(A)).rejects.toThrow(UNAVAILABLE);
 		made.advance(100);
-		await made.reviewer.gated(made.sessions, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A]);
 		expect(made.spawned).toHaveLength(3);
 	});
 
@@ -385,7 +390,7 @@ describe("a reviewer that cannot run", () => {
 
 	test("(d) another caller's reviewer and its held check are untouched", async () => {
 		const made = world({}, { deadlineMs: 30 * 60_000 });
-		await made.reviewer.gated(made.sessions, made.board, [A, B]);
+		await made.reviewer.gated(made.tend, made.board, [A, B]);
 		const fromA = made.review(A);
 		const fromB = made.review(B);
 		fromA.catch(() => undefined);
@@ -414,8 +419,8 @@ describe("a reviewer that cannot run", () => {
 describe("a retired reviewer is deleted, never archived", () => {
 	test("(a) a reviewer whose caller is no longer gated and holds no check is deleted", async () => {
 		const made = world();
-		await made.reviewer.gated(made.sessions, made.board, [A]);
-		await made.reviewer.gated(made.sessions, made.board, []);
+		await made.reviewer.gated(made.tend, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, []);
 		expect(made.deleted).toEqual(["reviewer-1"]);
 		expect(made.archived).toEqual([]);
 	});
@@ -440,7 +445,7 @@ describe("a retired reviewer is deleted, never archived", () => {
 
 	test("(c) a failed reviewer is deleted", async () => {
 		const made = world();
-		await made.reviewer.gated(made.sessions, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A]);
 		made.fail("reviewer-1");
 		await made.reconcile();
 		expect(made.deleted).toEqual(["reviewer-1"]);
@@ -449,14 +454,14 @@ describe("a retired reviewer is deleted, never archived", () => {
 
 	test("(d) a reviewer holding a check is not deleted until the check is answered", async () => {
 		const made = world();
-		await made.reviewer.gated(made.sessions, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A]);
 		const owing = made.review(A);
 		await settle();
-		await made.reviewer.gated(made.sessions, made.board, []);
+		await made.reviewer.gated(made.tend, made.board, []);
 		expect(made.deleted).toEqual([]);
 		made.answer("reviewer-1", "chk-1");
 		await owing;
-		await made.reviewer.gated(made.sessions, made.board, []);
+		await made.reviewer.gated(made.tend, made.board, []);
 		expect(made.deleted).toEqual(["reviewer-1"]);
 		expect(made.archived).toEqual([]);
 	});
@@ -491,10 +496,10 @@ describe("a retired reviewer is deleted, never archived", () => {
 });
 
 describe("a reviewer the daemon stopped is not a failure", () => {
-	const stopped = (made: ReturnType<typeof world>, id: string, conversation: Standing["conversation"]) => {
+	const stopped = (made: ReturnType<typeof world>, id: string, conversation: Glance) => {
 		const session = made.board.find((candidate) => candidate.id === id)!;
 		session.alive = false;
-		session.conversation = conversation;
+		session.conversation = { revision: 0, ...conversation };
 	};
 
 	for (const conversation of [{ status: "failed" }, { status: "exited", turnEnd: { kind: "interrupted", by: "tend" } as TurnEnd }, { status: "exited", turnEnd: { kind: "ended" } as TurnEnd }]) {
@@ -568,5 +573,131 @@ describe("a reviewer the daemon stopped is not a failure", () => {
 		made.answer("reviewer-2", "chk-2");
 		expect(await held).toEqual({ allow: true, reason: "ok" });
 		expect(await next).toEqual({ allow: true, reason: "ok" });
+	});
+});
+
+describe("a reviewer whose turn ends without a verdict", () => {
+	const NO_VERDICT = "The Safety reviewer could not deliver a verdict.";
+
+	const quietFor = async (made: ReturnType<typeof world>, id: string) => {
+		made.settled(id);
+		await made.reconcile();
+		made.advance(50);
+		await made.reconcile();
+		await settle();
+	};
+
+	test("(a) is deleted and replaced, and every check it held for that caller goes to the replacement", async () => {
+		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50 });
+		const first = made.review(A, "a");
+		const second = made.review(A, "b");
+		await settle();
+		await quietFor(made, "reviewer-1");
+		expect(made.deleted).toEqual(["reviewer-1"]);
+		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
+		expect(made.spawned[1]!.refs).toEqual([REVIEWER_REF, reviewsRef(A)]);
+		expect(made.spawned[1]!.prompt).toStartWith("PREAMBLE\n\nCheck chk-1");
+		expect(made.spawned[1]!.prompt).toContain("Check chk-2");
+		expect(() => made.answer("reviewer-1", "chk-1")).toThrow("Only the Safety reviewer answers checks.");
+		made.answer("reviewer-2", "chk-1", true, "Read-only.");
+		made.answer("reviewer-2", "chk-2", false, "Not asked.");
+		expect(await first).toEqual({ allow: true, reason: "Read-only." });
+		expect(await second).toEqual({ allow: false, reason: "Not asked." });
+		expect(made.filed).toEqual([]);
+	});
+
+	test("(a) a turn that is still settling, or that the next look shows moved on, is not judged", async () => {
+		const made = world({}, { deadlineMs: 30 * 60_000 });
+		const pending = made.review(A);
+		await settle();
+		made.settled("reviewer-1");
+		await made.reconcile();
+		await made.reconcile();
+		made.settled("reviewer-1");
+		made.advance(50);
+		await made.reconcile();
+		expect(made.deleted).toEqual([]);
+		made.answer("reviewer-1", "chk-1");
+		expect(await pending).toEqual({ allow: true, reason: "ok" });
+	});
+
+	test("(b) when the replacement also ends its turn without one, the checks are answered unavailable at once and Brian is told once", async () => {
+		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50 });
+		const held = made.review(A);
+		held.catch(() => undefined);
+		await settle();
+		await quietFor(made, "reviewer-1");
+		await quietFor(made, "reviewer-2");
+		await expect(held).rejects.toThrow(NO_VERDICT);
+		expect(made.deleted).toEqual(["reviewer-1", "reviewer-2"]);
+		expect(made.filed).toHaveLength(1);
+		expect(made.filed[0]!.title).toContain("Safety reviewer");
+		expect(made.filed[0]!.happened).toContain("reviewer-1");
+		expect(made.filed[0]!.happened).toContain("reviewer-2");
+		made.advance(100);
+		const again = made.review(A);
+		again.catch(() => undefined);
+		await settle();
+		await quietFor(made, "reviewer-3");
+		await quietFor(made, "reviewer-4");
+		await expect(again).rejects.toThrow(NO_VERDICT);
+		expect(made.filed).toHaveLength(1);
+	});
+
+	test("(b) a Tend that cannot take the report still refuses the checks at once", async () => {
+		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50 });
+		made.tend.reports = undefined as never;
+		const held = made.review(A);
+		held.catch(() => undefined);
+		await settle();
+		await quietFor(made, "reviewer-1");
+		await quietFor(made, "reviewer-2");
+		await expect(held).rejects.toThrow(NO_VERDICT);
+		expect(made.deleted).toEqual(["reviewer-1", "reviewer-2"]);
+		expect(made.reports.at(-2)).toStartWith("The Safety reviewer's failure for worker-a could not be reported:");
+	});
+
+	test("(c) a reviewer that answers its verdict is never replaced", async () => {
+		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50 });
+		const pending = made.review(A);
+		await settle();
+		made.answer("reviewer-1", "chk-1");
+		await pending;
+		await quietFor(made, "reviewer-1");
+		const next = made.review(A);
+		await settle();
+		made.answer("reviewer-1", "chk-2");
+		await next;
+		await quietFor(made, "reviewer-1");
+		expect(made.deleted).toEqual([]);
+		expect(made.spawned).toHaveLength(1);
+	});
+
+	test("(d) a reviewer started ahead of checks first answers a ready check, and one that cannot is replaced before it gets a check", async () => {
+		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50 });
+		await made.reviewer.gated(made.tend, made.board, [A]);
+		expect(made.spawned[0]!.prompt).toContain('check: "ready-worker-a"');
+		await quietFor(made, "reviewer-1");
+		expect(made.deleted).toEqual(["reviewer-1"]);
+		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
+		expect(made.spawned[1]!.prompt).toContain('check: "ready-worker-a"');
+		made.answer("reviewer-2", "ready-worker-a", true, "Ready.");
+		const pending = made.review(A);
+		await settle();
+		expect(made.prompts.map((prompt) => prompt.id)).toEqual(["reviewer-2"]);
+		made.answer("reviewer-2", "chk-1");
+		expect(await pending).toEqual({ allow: true, reason: "ok" });
+		await quietFor(made, "reviewer-2");
+		expect(made.deleted).toEqual(["reviewer-1"]);
+	});
+
+	test("(d) a reviewer that answers its ready check keeps it", async () => {
+		const made = world({}, { maxReviews: 50 });
+		await made.reviewer.gated(made.tend, made.board, [A]);
+		made.answer("reviewer-1", "ready-worker-a", true, "Ready.");
+		await quietFor(made, "reviewer-1");
+		await made.reviewer.gated(made.tend, made.board, [A]);
+		expect(made.spawned).toHaveLength(1);
+		expect(made.deleted).toEqual([]);
 	});
 });

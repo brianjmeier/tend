@@ -19,6 +19,7 @@ const PROMPT_GRACE_MS = 30_000;
 export const REVIEW_GIVE_UP_MS = 1_800_000;
 export const RESTART_WAIT_MS = 15_000;
 const RESTART_WAIT_MOST_MS = 240_000;
+const SETTLE_MS = 20_000;
 const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
 const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
@@ -85,6 +86,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		promptGraceMs: PROMPT_GRACE_MS,
 		restartWaitMs: RESTART_WAIT_MS,
 		restartWaitMostMs: RESTART_WAIT_MOST_MS,
+		settleMs: SETTLE_MS,
 		onFresh: (caller) => { cursors.delete(caller); },
 		report: (line) => console.warn(`[${SAFETY_STATION}] ${line}`),
 	});
@@ -169,7 +171,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		}
 		await loadPolicy();
 		const delta = deltaOf(page.items, cursors.get(call.sessionId) ?? null);
-		const answer = await reviewer.review(tend.sessions, ctx.sessions, call, delta.text);
+		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text);
 		cursors.set(call.sessionId, delta.last);
 		return answer;
 	};
@@ -187,7 +189,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 
 	const gated = async (tend: SafetyTend, sessions: readonly { sessionId: string }[], ctx: StationProps): Promise<void> => {
 		await loadPolicy();
-		await reviewer.gated(tend.sessions, ctx.sessions, sessions.map((session) => session.sessionId));
+		await reviewer.gated(tend, ctx.sessions, sessions.map((session) => session.sessionId));
 	};
 	const hearing = { check, gated };
 
@@ -206,7 +208,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 			run: async (tend, ctx) => {
 				await refuseUnread({ tend, ctx }, PUSH_LIMIT_KINDS, "Safety");
 				await servePushLimits(tend, ctx.requests);
-				await reviewer.reconcile(tend.sessions, ctx.sessions);
+				await reviewer.reconcile(tend, ctx.sessions);
 				await draw(tend);
 			},
 		},

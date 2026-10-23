@@ -161,6 +161,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-60 — `tend call` and `tend action` refuse stray arguments instead of dropping them](upkeep/issues/60-cli-refuses-stray-arguments.md) | bug | done |
 | [UPK-61 — PRs offers every session the PR writes: edit, reply, review, merge, close, request review, dismiss, attach (slice 2 of the pr-tools replacement)](upkeep/issues/61-prs-writes-for-every-session.md) | bug | done |
 | [UPK-62 — A station can cap its model price, and Safety's $0.50 per 1M input cap is enforced in the model picker and again in the daemon](upkeep/issues/62-station-model-price-ceiling.md) | bug | done |
+| [UPK-63 — A Safety reviewer that cannot reach its verdict tool is replaced at once, not left to time out every check after 30 minutes](upkeep/issues/63-safety-replaces-a-reviewer-that-cannot-reach-its-verdict-tool.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

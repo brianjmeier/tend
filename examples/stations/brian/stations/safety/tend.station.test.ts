@@ -402,7 +402,7 @@ describe("a reviewer for each gated session", () => {
 		await station.checker!.gated!(tend, [{ sessionId: "worker-1", callsign: "amber-otter", station: "workers" }], ctx);
 		expect(spawned).toHaveLength(1);
 		expect(spawned[0]).toContain("The policy:\n\nDeny harm, not style.");
-		expect(spawned[0]).toContain("Answer only \"Ready.\"");
+		expect(spawned[0]).toContain('actions_safety_verdict({ check: "ready-worker-1", allow: true, reason: "Ready." })');
 		const pending = judge(firstCall);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(spawned).toHaveLength(1);

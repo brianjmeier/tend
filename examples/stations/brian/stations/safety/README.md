@@ -82,6 +82,16 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      fresh one. When fresh reviewers keep failing before their first verdict,
      the next start waits (15 seconds, doubling, at most 4 minutes) and checks
      meanwhile are refused at once.
+   - A reviewer started before any check first answers a ready check
+     (`ready-<session>`) through its verdict tool, so one that cannot reach
+     the tool shows it before it is handed a real check.
+   - A reviewer whose turn ends and stays quiet for 20 seconds while it still
+     owes a verdict cannot reach its verdict tool. It is deleted and a fresh
+     reviewer takes every check it held for that session. If that fresh
+     reviewer also ends its turn without a verdict, those checks are refused
+     at once with "The Safety reviewer could not deliver a verdict.", the
+     next start waits as above, and Safety files one Tend report until a
+     verdict is heard again.
    - After 50 checks it is replaced, but only while its session holds no other
      check. The new reviewer starts before the old one is deleted.
    - Every other call it tries is refused, except `mcp__tend__*` and Pi's

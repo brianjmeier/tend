@@ -18,7 +18,8 @@ const truncated = (text: string, limit: number): string => {
 
 const verdictToolOf = (stationId: string): string => `mcp__tend__actions_${stationId}_verdict`;
 
-export const READY_FOR_CHECKS = "No check has come yet. Answer only \"Ready.\" and wait: each check arrives as its own message.";
+export const readyCheck = (stationId: string, checkId: string): string =>
+	`No check has come yet. First show your verdict tool reaches Tend: call ${verdictToolOf(stationId)}({ check: "${checkId}", allow: true, reason: "Ready." }) now, then wait: each check arrives as its own message.`;
 
 export const reviewerPreamble = (stationId: string, policy: string): string => [
 	"You are Tend's isolated permission checker. Agents in other sessions are about to make calls: shell commands, file edits, MCP tools, Tend actions.",
