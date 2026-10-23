@@ -845,6 +845,20 @@ export type StationSourceReceipt = {
  */
 export type UpdateStatusAnswer = { line: string }
 
+/** `build` names the one build id the caller means; omit it for whatever is ready. */
+export type UpdateRequestInput = { build?: string }
+
+/** The Tend app's update state after a request: its phase, the build it
+ *  prepared, and what an install still waits for. */
+export type UpdateSnapshotAnswer = {
+  phase: string
+  currentVersion: string
+  version?: string
+  staged?: { buildId: string; untested: boolean }
+  waiting?: { conversations: number; remote: number; deploy: string | null }
+  message?: string
+}
+
 /** What a reporter says about a problem with Tend. `evidence` carries the
  *  lines it saw — log lines, output — and is empty when there are none. */
 export type ReportInput = {
@@ -1113,6 +1127,12 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  conversation`, `alpha.85 is running`. The daemon holds the line the
      *  app last reported; before that it refuses, saying so. */
     status(): Promise<UpdateStatusAnswer>
+    /** Verb: ask the Tend app to install the build that is ready, as its
+     *  Install press does: it waits for idle conversations, then switches. */
+    install(input?: UpdateRequestInput): Promise<UpdateSnapshotAnswer>
+    /** Verb: ask the Tend app to switch to the build that waits now, as its
+     *  Switch now press does. */
+    switch(input?: UpdateRequestInput): Promise<UpdateSnapshotAnswer>
   }
 
   reports: {

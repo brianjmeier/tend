@@ -60,6 +60,8 @@ import type {
   StationHistoryReceipt,
   StationSourceInput,
   StationSourceReceipt,
+  UpdateRequestInput,
+  UpdateSnapshotAnswer,
   UpdateStatusAnswer,
   ReportInput,
   ReportListing,
@@ -267,6 +269,7 @@ export const makeTendHandle = (options: {
   readStationSource?: (input: StationSourceInput) => Promise<StationSourceReceipt>
   readStationHistory?: (input: StationHistoryInput) => Promise<StationHistoryReceipt>
   readUpdateStatus?: () => Promise<UpdateStatusAnswer>
+  requestUpdate?: (verb: "install" | "switch", input: UpdateRequestInput) => Promise<UpdateSnapshotAnswer>
   reports?: StationReports
   readLogGroups?: () => Promise<LogGroupListing>
   readStationHealth?: () => Promise<StationHealthListing>
@@ -426,6 +429,16 @@ export const makeTendHandle = (options: {
         assertLive()
         if (!options.readUpdateStatus) throw new Error("Update status is unavailable on this daemon.")
         return options.readUpdateStatus()
+      },
+      install: async (input = {}) => {
+        assertLive()
+        if (!options.requestUpdate) throw new Error("Update status is unavailable on this daemon.")
+        return options.requestUpdate("install", input)
+      },
+      switch: async (input = {}) => {
+        assertLive()
+        if (!options.requestUpdate) throw new Error("Update status is unavailable on this daemon.")
+        return options.requestUpdate("switch", input)
       },
     },
     logs: {

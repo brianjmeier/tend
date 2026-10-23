@@ -80,7 +80,7 @@ import type { UpdateLine } from "./update-status"
 import type { Reports } from "../reports/reports"
 import type { LogGroups } from "../diagnostics/log-groups"
 import type { MachineMemoryOwner } from "../machines/machine-memory"
-import type { ReportInput, StationHealth } from "../../../../packages/tend/src/index"
+import type { ReportInput, StationHealth, UpdateRequestInput } from "../../../../packages/tend/src/index"
 
 type ReviewedReach =
   | { readonly kind: "none" }
@@ -739,6 +739,14 @@ export const buildProcedures = (options: {
     "permissions.allowOnce": async (input, execution) => {
       requireUser(execution)
       return user.allowOnce(input as PermissionAllowOnceInput)
+    },
+    "updates.install": async (input) => {
+      if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
+      return options.updateLine.install(input as UpdateRequestInput)
+    },
+    "updates.switch": async (input) => {
+      if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
+      return options.updateLine.switch(input as UpdateRequestInput)
     },
     "reports.file": async (input, execution) => {
       const caller = execution?.caller

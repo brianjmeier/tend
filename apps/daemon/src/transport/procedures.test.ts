@@ -330,7 +330,7 @@ describe("the user's session procedures", () => {
   })
 
   test("updates.status reads back the line the desktop last reported, to anyone, and is listed as a read for the user and for agents", async () => {
-    const { writer, procedures } = await openWorld({ updateLine: createUpdateLine() })
+    const { writer, procedures } = await openWorld({ updateLine: createUpdateLine({ state: async () => null, install: async () => null, switchNow: async () => null }) })
     const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
     await expect(procedures["updates.status"]({})).rejects.toThrow("The Tend app has not reported its update state to this daemon.")
     await procedures["updates.report"]({ line: "alpha.86 ready" })
@@ -353,6 +353,78 @@ describe("the user's session procedures", () => {
     const { writer, procedures } = await openWorld({ updateLine: createRemoteUpdateLine("brian@dev-brian") })
     const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
     await expect(procedures["updates.status"]({}, agent)).rejects.toThrow("Tend's update state is known only to the daemon on the computer that runs the Tend app; this daemon runs on brian@dev-brian.")
+    await runtime.dispose(); await writer.close()
+  })
+
+  const STAGED = { revision: 4, phase: "staged", currentVersion: "0.0.1-alpha.137", version: "0.0.1-alpha.139", token: "update-7", staged: { buildId: "0.0.1-alpha.139+3e6c060fd3e0", untested: false } }
+  const attachedApp = (state: unknown) => {
+    const asked: Array<{ verb: string; token?: string }> = []
+    const app = {
+      state: async () => state,
+      install: async (token: string) => {
+        asked.push({ verb: "install", token })
+        return { ...STAGED, revision: 5, phase: "waiting", waiting: { conversations: 2, remote: 0, deploy: null } }
+      },
+      switchNow: async () => {
+        asked.push({ verb: "switch" })
+        return { revision: 6, phase: "installing", currentVersion: "0.0.1-alpha.137", version: "0.0.1-alpha.139" }
+      },
+    }
+    return { asked, app }
+  }
+
+  test("updates.install asks the attached app to install the ready build with its offer's token and answers the app's new state", async () => {
+    const { asked, app } = attachedApp(STAGED)
+    const { writer, procedures } = await openWorld({ updateLine: createUpdateLine(app) })
+    expect(await procedures["updates.install"]({})).toEqual({
+      phase: "waiting", currentVersion: "0.0.1-alpha.137", version: "0.0.1-alpha.139",
+      staged: { buildId: "0.0.1-alpha.139+3e6c060fd3e0", untested: false }, waiting: { conversations: 2, remote: 0, deploy: null },
+    })
+    expect(asked).toEqual([{ verb: "install", token: "update-7" }])
+    await expect(procedures["updates.install"]({ build: "0.0.1-alpha.138+aaaaaaaaaaaa" })).rejects.toThrow("The ready build is 0.0.1-alpha.139+3e6c060fd3e0, not 0.0.1-alpha.138+aaaaaaaaaaaa.")
+    expect(asked).toHaveLength(1)
+    await procedures["updates.install"]({ build: "0.0.1-alpha.139+3e6c060fd3e0" })
+    expect(asked).toHaveLength(2)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("updates.switch asks the attached app to switch to the build that waits, and refuses one that is only ready", async () => {
+    const waiting = attachedApp({ ...STAGED, phase: "waiting", waiting: { conversations: 1, remote: 0, deploy: null } })
+    const { writer, procedures } = await openWorld({ updateLine: createUpdateLine(waiting.app) })
+    expect(await procedures["updates.switch"]({})).toEqual({ phase: "installing", currentVersion: "0.0.1-alpha.137", version: "0.0.1-alpha.139" })
+    expect(waiting.asked).toEqual([{ verb: "switch" }])
+    const ready = attachedApp(STAGED)
+    const second = await openWorld({ updateLine: createUpdateLine(ready.app) })
+    await expect(second.procedures["updates.switch"]({})).rejects.toThrow("0.0.1-alpha.139+3e6c060fd3e0 is ready but not installing; tend update install starts it.")
+    expect(ready.asked).toEqual([])
+    await runtime.dispose(); await writer.close(); await second.writer.close()
+  })
+
+  test("updates.install refuses when no app is attached and when nothing is ready", async () => {
+    const remote = await openWorld({ updateLine: createRemoteUpdateLine("brian@dev-brian") })
+    await expect(remote.procedures["updates.install"]({})).rejects.toThrow("Install from the Mac app; this daemon has no app attached.")
+    await expect(remote.procedures["updates.switch"]({})).rejects.toThrow("Install from the Mac app; this daemon has no app attached.")
+    const absent = await openWorld({ updateLine: createUpdateLine(attachedApp(null).app) })
+    await expect(absent.procedures["updates.install"]({})).rejects.toThrow("Install from the Mac app; this daemon has no app attached.")
+    const idle = attachedApp({ revision: 1, phase: "idle", currentVersion: "0.0.1-alpha.137" })
+    const nothing = await openWorld({ updateLine: createUpdateLine(idle.app) })
+    await expect(nothing.procedures["updates.install"]({})).rejects.toThrow("Nothing is ready to install; run install:local first.")
+    await expect(nothing.procedures["updates.switch"]({})).rejects.toThrow("Nothing is ready to install; run install:local first.")
+    expect(idle.asked).toEqual([])
+    await runtime.dispose(); await remote.writer.close(); await absent.writer.close(); await nothing.writer.close()
+  })
+
+  test("a session reaches updates.install and updates.switch only with a grant", async () => {
+    const { asked, app } = attachedApp(STAGED)
+    const { writer, procedures, sessions } = await openWorld({ updateLine: createUpdateLine(app) }, true)
+    const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Keeper", launch: { executable: "sh" } })) as { id: string }).id
+    const agent = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+    await expect(procedures["updates.install"]({}, agent)).rejects.toThrow("no current grant")
+    await expect(procedures["updates.switch"]({}, agent)).rejects.toThrow("no current grant")
+    expect(asked).toEqual([])
+    await sessions.verbsFor("workers").mintGrant!({ sessionId, for: "session", resources: ["@tool"], operations: ["updates.install", "updates.switch"], epoch: "keeper-installs" })
+    expect((await procedures["updates.install"]({}, agent)) as { phase: string }).toMatchObject({ phase: "waiting" })
+    expect(asked).toEqual([{ verb: "install", token: "update-7" }])
     await runtime.dispose(); await writer.close()
   })
 

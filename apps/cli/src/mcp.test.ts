@@ -161,7 +161,7 @@ describe("tend mcp", () => {
       procedures: buildProcedures({
         sessions,
         sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
-        updateLine: createUpdateLine(),
+        updateLine: createUpdateLine({ state: async () => null, install: async () => null, switchNow: async () => null }),
         drawStation: async () => {},
         actionTools: (audience) => audience.kind === "agent" ? actionsOf(audience.stationId) : [...actionsOf("workers"), ...actionsOf("prs")],
         releaseMachinePin: async () => {}, restartStation: async () => {},

@@ -45,7 +45,53 @@ pub async fn on_wake(sleep: Sleep, clock: Clock, reasons: mpsc::Sender<CheckReas
     }
 }
 
-async fn answer_poke(mut stream: tokio::net::UnixStream, reasons: mpsc::Sender<CheckReason>) {
+#[derive(Debug, PartialEq, Eq)]
+enum Request {
+    Check,
+    State,
+    Install(String),
+    SwitchNow,
+}
+
+fn request_of(head: &[u8]) -> Option<Request> {
+    if head.starts_with(UPDATE_CHECK_REQUEST) {
+        return Some(Request::Check);
+    }
+    let line = std::str::from_utf8(head).ok()?.split("\r\n").next()?;
+    let mut words = line.split(' ');
+    let (method, path, version) = (words.next()?, words.next()?, words.next()?);
+    if !version.starts_with("HTTP/1.") || words.next().is_some() {
+        return None;
+    }
+    match (method, path) {
+        ("GET", "/native/update-state") => Some(Request::State),
+        ("POST", "/native/update-switch") => Some(Request::SwitchNow),
+        ("POST", path) => path
+            .strip_prefix("/native/update-install/")
+            .filter(|token| !token.is_empty() && token.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'))
+            .map(|token| Request::Install(token.to_owned())),
+        _ => None,
+    }
+}
+
+fn empty(status: &str) -> Vec<u8> {
+    format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes()
+}
+
+fn answered(kind: &str, status: &str, body: &[u8]) -> Vec<u8> {
+    let mut answer = format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).into_bytes();
+    answer.extend_from_slice(body);
+    answer
+}
+
+fn snapshot_answer(result: Result<Snapshot, String>) -> Vec<u8> {
+    match result.and_then(|snapshot| serde_json::to_vec(&snapshot).map_err(|error| error.to_string())) {
+        Ok(body) => answered("application/json", "200 OK", &body),
+        Err(message) => answered("text/plain; charset=utf-8", "409 Conflict", message.as_bytes()),
+    }
+}
+
+async fn answer_request<B: Backend>(mut stream: tokio::net::UnixStream, reasons: mpsc::Sender<CheckReason>, owner: Arc<Updater<B>>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut head = Vec::new();
     let mut chunk = [0u8; 512];
@@ -60,23 +106,23 @@ async fn answer_poke(mut stream: tokio::net::UnixStream, reasons: mpsc::Sender<C
         Ok::<(), std::io::Error>(())
     })
     .await;
-    let answer: &[u8] = if read.is_ok_and(|read| read.is_ok()) && head.starts_with(UPDATE_CHECK_REQUEST) && header_end(&head).is_some() {
-        if offer_check(&reasons, CheckReason::Poke) {
-            b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        } else {
-            b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        }
-    } else {
-        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    let request = (read.is_ok_and(|read| read.is_ok()) && header_end(&head).is_some()).then(|| request_of(&head)).flatten();
+    let answer = match request {
+        Some(Request::Check) if offer_check(&reasons, CheckReason::Poke) => empty("202 Accepted"),
+        Some(Request::Check) => empty("503 Service Unavailable"),
+        Some(Request::State) => snapshot_answer(owner.read()),
+        Some(Request::Install(token)) => snapshot_answer(owner.install(&token).await),
+        Some(Request::SwitchNow) => snapshot_answer(owner.switch_now().await),
+        None => empty("404 Not Found"),
     };
-    stream.write_all(answer).await.ok();
+    stream.write_all(&answer).await.ok();
 }
 
-pub async fn serve_pokes(listener: tokio::net::UnixListener, reasons: mpsc::Sender<CheckReason>) {
+pub async fn serve_requests<B: Backend>(listener: tokio::net::UnixListener, reasons: mpsc::Sender<CheckReason>, owner: Arc<Updater<B>>) {
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
-                tokio::spawn(answer_poke(stream, reasons.clone()));
+                tokio::spawn(answer_request(stream, reasons.clone(), owner.clone()));
             }
             Err(error) => {
                 eprintln!("[tend shell] the update-check socket stopped accepting: {error}");
@@ -109,9 +155,10 @@ pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, poke_socket: PathBuf) {
     let clock: Clock = Arc::new(|| (Instant::now(), SystemTime::now()));
     tauri::async_runtime::spawn(every(CHECK_EVERY, sleep.clone(), reasons.clone()));
     tauri::async_runtime::spawn(on_wake(sleep, clock, reasons.clone()));
+    let served = owner.clone();
     tauri::async_runtime::spawn(async move {
         match bind_pokes(&poke_socket) {
-            Ok(listener) => serve_pokes(listener, reasons).await,
+            Ok(listener) => serve_requests(listener, reasons, served).await,
             Err(error) => eprintln!("[tend shell] {} could not be opened: {error}", poke_socket.display()),
         }
     });
@@ -127,6 +174,8 @@ pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, poke_socket: PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::updater::{Hold, Phase};
+    use super::super::updater::tests::{staged, until, world};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -175,31 +224,82 @@ mod tests {
         watch.abort();
     }
 
-    #[tokio::test]
-    async fn a_poke_on_the_update_check_socket_fires_a_check_and_nothing_else_does() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join(UPDATE_CHECK_SOCKET);
-        std::fs::write(&path, "stale").unwrap();
-        let (reasons, mut received) = mpsc::channel(1);
-        let served = tokio::spawn(serve_pokes(bind_pokes(&path).unwrap(), reasons));
-        let ask = |request: &'static str| {
+    fn asker(path: std::path::PathBuf) -> impl Fn(String) -> Pin<Box<dyn Future<Output = String> + Send>> {
+        move |request: String| {
             let path = path.clone();
-            async move {
+            Box::pin(async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
                 let mut stream = tokio::net::UnixStream::connect(path).await.unwrap();
                 stream.write_all(request.as_bytes()).await.unwrap();
                 let mut answer = String::new();
                 stream.read_to_string(&mut answer).await.unwrap();
                 answer
-            }
-        };
-        let other = ask("GET /native/update-check HTTP/1.1\r\nHost: localhost\r\n\r\n").await;
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_poke_on_the_update_check_socket_fires_a_check_and_nothing_else_does() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(UPDATE_CHECK_SOCKET);
+        std::fs::write(&path, "stale").unwrap();
+        let (reasons, mut received) = mpsc::channel(1);
+        let (owner, _, _) = world(false);
+        let served = tokio::spawn(serve_requests(bind_pokes(&path).unwrap(), reasons, owner));
+        let ask = asker(path.clone());
+        let other = ask("GET /native/update-check HTTP/1.1\r\nHost: localhost\r\n\r\n".into()).await;
         assert!(other.starts_with("HTTP/1.1 404"), "{other}");
         assert!(received.try_recv().is_err());
-        let poked = ask("POST /native/update-check HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n").await;
+        let poked = ask("POST /native/update-check HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n".into()).await;
         assert!(poked.starts_with("HTTP/1.1 202"), "{poked}");
         assert_eq!(received.recv().await, Some(CheckReason::Poke));
         served.abort();
+    }
+
+    fn body_of(answer: &str) -> serde_json::Value {
+        serde_json::from_str(&answer[answer.find("\r\n\r\n").unwrap() + 4..]).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_daemons_install_request_installs_the_offer_as_the_install_press_does_and_waits_for_idle() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(UPDATE_CHECK_SOCKET);
+        let (reasons, _received) = mpsc::channel(1);
+        let (owner, backend, restarts) = world(false);
+        let token = staged(&owner).await;
+        backend.hold_gate.held.store(true, Ordering::SeqCst);
+        let served = tokio::spawn(serve_requests(bind_pokes(&path).unwrap(), reasons, owner.clone()));
+        let ask = asker(path.clone());
+        let state = ask("GET /native/update-state HTTP/1.1\r\nHost: tend.local\r\n\r\n".into()).await;
+        assert!(state.starts_with("HTTP/1.1 200"), "{state}");
+        assert_eq!(body_of(&state)["token"], token.as_str());
+        let early = ask("POST /native/update-switch HTTP/1.1\r\nHost: tend.local\r\n\r\n".into()).await;
+        assert!(early.starts_with("HTTP/1.1 409") && early.ends_with("Only an update that waits can switch now."), "{early}");
+        let installed = ask(format!("POST /native/update-install/{token} HTTP/1.1\r\nHost: tend.local\r\n\r\n")).await;
+        assert!(installed.starts_with("HTTP/1.1 200"), "{installed}");
+        assert_eq!(body_of(&installed)["phase"], "waiting");
+        until(&owner, |_| !backend.holds.lock().unwrap().is_empty()).await;
+        assert_eq!(*backend.holds.lock().unwrap(), [Hold::WhenIdle]);
+        assert_eq!(owner.read().unwrap().phase, Phase::Waiting);
+        let again = ask(format!("POST /native/update-install/{token} HTTP/1.1\r\nHost: tend.local\r\n\r\n")).await;
+        assert!(again.starts_with("HTTP/1.1 409") && again.ends_with("An update operation is already active."), "{again}");
+        let switched = ask("POST /native/update-switch HTTP/1.1\r\nHost: tend.local\r\n\r\n".into()).await;
+        assert!(switched.starts_with("HTTP/1.1 200"), "{switched}");
+        backend.install_gate.release();
+        while restarts.load(Ordering::SeqCst) == 0 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(*backend.holds.lock().unwrap(), [Hold::WhenIdle, Hold::Forced]);
+        served.abort();
+    }
+
+    #[test]
+    fn only_the_named_update_routes_are_requests() {
+        assert_eq!(request_of(b"POST /native/update-install/update-3 HTTP/1.1\r\n\r\n"), Some(Request::Install("update-3".into())));
+        assert_eq!(request_of(b"POST /native/update-install/ HTTP/1.1\r\n\r\n"), None);
+        assert_eq!(request_of(b"POST /native/update-install/a%20b HTTP/1.1\r\n\r\n"), None);
+        assert_eq!(request_of(b"GET /native/update-install/update-3 HTTP/1.1\r\n\r\n"), None);
+        assert_eq!(request_of(b"POST /native/update-state HTTP/1.1\r\n\r\n"), None);
     }
 
     #[tokio::test]

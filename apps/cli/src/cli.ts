@@ -82,6 +82,9 @@ export const USAGE = `tend — Tend's daemon from a shell
                                            the daemon log's tail (default 100 lines); --export also
                                            writes the tail and the daemon's trace capture as JSON
   tend update status                       the update line the Tend app shows on the board
+  tend update install [<build>]            install the ready build as the app's Install press does:
+                                           it waits for idle conversations, then switches
+  tend update switch [<build>]             switch to the build that waits now, as Switch now does
   tend rollback [--yes]                    return this Mac and its remotes to the build before the last
                                            install; says what will be lost, acts only with --yes
 
@@ -597,9 +600,14 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "update": {
-        const [what] = need(parsed, "tend update status", 1)
-        if (what !== "status") throw new UsageError("tend update status")
-        io.stdout(`${updateLineOf(await api.read("updates.status", {}, STATUS_READ_MS))}\n`)
+        const usage = "tend update status | tend update install|switch [<build>]"
+        const [what, build] = need(parsed, usage, 1, 2)
+        if (what === "status" && build === undefined) {
+          io.stdout(`${updateLineOf(await api.read("updates.status", {}, STATUS_READ_MS))}\n`)
+          return EXIT_OK
+        }
+        if (what !== "install" && what !== "switch") throw new UsageError(usage)
+        print(await invoke(`updates.${what}`, build === undefined ? {} : { build }))
         return EXIT_OK
       }
       case "gateway": {

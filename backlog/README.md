@@ -167,6 +167,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-66 — A fix round with nothing to do leaves the head alone; a bot that answered the nudge is not nudged again](upkeep/issues/66-fix-round-with-nothing-to-do-leaves-the-head-alone.md) | bug | done |
 | [UPK-67 — The setup carry never writes into a git checkout reached through ~/.pi or ~/.claude](upkeep/issues/67-carry-never-links-into-a-git-checkout.md) | bug | done |
 | [UPK-68 — One shared cheap-model seam, used first to triage standalone PR comments before a full fixer starts](upkeep/issues/68-cheap-model-triages-standalone-pr-comments.md) | bug | done |
+| [UPK-69 — A ready update installs and switches from the daemon: `updates.install`, `updates.switch`, `tend update install\|switch`](upkeep/issues/69-install-and-switch-a-ready-update-from-the-daemon.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

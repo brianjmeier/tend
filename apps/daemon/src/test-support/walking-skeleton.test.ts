@@ -705,6 +705,8 @@ describe("an action over the wire — §7's complete integration", () => {
       "permissions.checks",
       "permissions.allowOnce",
       "updates.status",
+      "updates.install",
+      "updates.switch",
       "reports.list",
       "logs.groups",
       "memory.machines",

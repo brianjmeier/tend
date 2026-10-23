@@ -195,6 +195,19 @@ test("Upkeep stands on this Mac; Brian's presses are his, the keeper's and build
   expect(programs.every((program) => program.skills?.uplifter?.includes("You are here to improve Tend, inside Tend.") === true)).toBe(true)
 })
 
+test("the keeper alone holds the grant to install and switch Tend updates; builders and strangers do not", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", { ...f.spec, report: "R-1" }, f.as(keeper))
+  const scopesOf = async (id: string) => f.station.sessionCapabilities!.forSession({ id, displayName: "someone", alive: true }, { machine: "local", id: "upkeep", title: "Upkeep", sessions: [] } as never)
+  const installs = { operations: ["updates.install", "updates.switch"], resources: ["@tool"] }
+  expect(await scopesOf(keeper)).toContainEqual(installs)
+  expect(await scopesOf(f.builders()[0]!.id)).not.toContainEqual(installs)
+  expect(await scopesOf("stranger")).not.toContainEqual(installs)
+})
+
 test("new reports start no agent of their own: one keeper on Claude Code with Brian's own account hears them, and they read as the keeper reading", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))

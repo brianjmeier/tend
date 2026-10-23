@@ -7819,7 +7819,7 @@ export default defineStation({
     return directory
   }
 
-  const openOwnerWorld = async (hosting: Pick<HostingOptions, "ownedStationsPerOwner"> = {}) => {
+  const openOwnerWorld = async (hosting: Pick<HostingOptions, "ownedStationsPerOwner" | "requestUpdate"> = {}) => {
     let declaredMachines: ReadonlyMap<string, string> = new Map()
     const world = await openWorld({ ...hosting, grants: true, machinePins: { declareMachines: (machines) => { declaredMachines = machines } } })
     await writeStationDirectory(world.stationsRoot, "owner", ownerSource("owner"))
@@ -7882,6 +7882,29 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toContain("taught")
     expect(world.host.resolvesAs("wf-taught")).toBe("teacher")
     expect(world.host.resolvesAs("teacher")).toBe("teacher")
+  })
+
+  test("a session-owned station cannot ask the Tend app to install or switch an update", async () => {
+    const asked: string[] = []
+    const world = await openOwnerWorld({ requestUpdate: async (verb) => { asked.push(verb); return { phase: "waiting", currentVersion: "0.0.1-alpha.137" } } })
+    const directory = await temporary.create("tend-owned-")
+    await writeFile(join(directory, "tend.station.ts"), `
+import { defineStation, local, type Terminal } from "tend"
+${fakeTerminalSource}
+export default defineStation({
+  id: "wf-installing",
+  title: "Installing node",
+  machine: local({ terminal }),
+  actions: {
+    install: { description: "Install.", input: {}, access: "user", run: (tend) => tend.updates.install({}) },
+    switchNow: { description: "Switch.", input: {}, access: "user", run: (tend) => tend.updates.switch({}) },
+  },
+})
+`)
+    await world.activate(directory, "wf-installing")
+    await expect(world.host.invokeAction("wf-installing", "install", {})).rejects.toThrow("Update status is unavailable on this daemon.")
+    await expect(world.host.invokeAction("wf-installing", "switchNow", {})).rejects.toThrow("Update status is unavailable on this daemon.")
+    expect(asked).toEqual([])
   })
 
   test("a session-owned station can neither act for a session nor check acting for one; its owner acts", async () => {

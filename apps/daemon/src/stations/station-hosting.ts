@@ -584,6 +584,7 @@ export const startStationHosting = (options: {
   readStationSource?: (stationId: string, input: import("../../../../packages/tend/src/index").StationSourceInput) => Promise<import("../../../../packages/tend/src/index").StationSourceReceipt>
   readStationHistory?: (stationId: string, input: import("../../../../packages/tend/src/index").StationHistoryInput) => Promise<import("../../../../packages/tend/src/index").StationHistoryReceipt>
   readUpdateStatus?: () => Promise<import("../../../../packages/tend/src/index").UpdateStatusAnswer>
+  requestUpdate?: (verb: "install" | "switch", input: import("../../../../packages/tend/src/index").UpdateRequestInput) => Promise<import("../../../../packages/tend/src/index").UpdateSnapshotAnswer>
   reports?: import("../sessions/tend-handle").StationReports
   logLine?: DaemonLog["line"]
   readLogGroups?: () => Promise<import("../../../../packages/tend/src/index").LogGroupListing>
@@ -810,6 +811,7 @@ export const startStationHosting = (options: {
       readStationSource: options.readStationSource === undefined || isOwned ? undefined : input => options.readStationSource!(config.id, input),
       readStationHistory: options.readStationHistory === undefined || isOwned ? undefined : input => options.readStationHistory!(config.id, input),
       readUpdateStatus: options.readUpdateStatus,
+      requestUpdate: isOwned ? undefined : options.requestUpdate,
       reports: options.reports,
       readLogGroups: options.readLogGroups,
       readStationHealth: options.readStationHealth,

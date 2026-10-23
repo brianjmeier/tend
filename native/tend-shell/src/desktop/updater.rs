@@ -765,13 +765,13 @@ impl<B: Backend> Drop for Updater<B> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use tokio::sync::Notify;
 
-    struct Gate {
-        held: AtomicBool,
+    pub(in crate::desktop) struct Gate {
+        pub(in crate::desktop) held: AtomicBool,
         open: Notify,
     }
     impl Gate {
@@ -783,20 +783,20 @@ mod tests {
                 self.open.notified().await;
             }
         }
-        fn release(&self) {
+        pub(in crate::desktop) fn release(&self) {
             self.open.notify_one();
         }
     }
 
-    struct Permit(Arc<AtomicUsize>);
+    pub(in crate::desktop) struct Permit(Arc<AtomicUsize>);
     impl Drop for Permit {
         fn drop(&mut self) { self.0.fetch_add(1, Ordering::SeqCst); }
     }
-    struct Fake {
+    pub(in crate::desktop) struct Fake {
         offered: Mutex<(String, Build)>,
         check_gate: Arc<Gate>,
         download_gate: Arc<Gate>,
-        install_gate: Arc<Gate>,
+        pub(in crate::desktop) install_gate: Arc<Gate>,
         stage_gate: Arc<Gate>,
         refuse_check: Mutex<Option<String>>,
         refuse_download: Mutex<Option<String>>,
@@ -807,9 +807,9 @@ mod tests {
         installs: Mutex<Vec<(String, PathBuf)>>,
         refuse_preflight: AtomicBool,
         recheck_hold: AtomicBool,
-        hold_gate: Arc<Gate>,
+        pub(in crate::desktop) hold_gate: Arc<Gate>,
         hold_waits: Mutex<Option<Waiting>>,
-        holds: Mutex<Vec<Hold>>,
+        pub(in crate::desktop) holds: Mutex<Vec<Hold>>,
         checks: AtomicUsize,
         refuse_commit: AtomicBool,
         permit_drops: Arc<AtomicUsize>,
@@ -908,7 +908,7 @@ mod tests {
             Box::pin(async move { if refused { Err("handoff refused".into()) } else { Ok(()) } })
         }
     }
-    fn world(fail_install: bool) -> (Arc<Updater<Fake>>, Arc<Fake>, Arc<AtomicUsize>) {
+    pub(in crate::desktop) fn world(fail_install: bool) -> (Arc<Updater<Fake>>, Arc<Fake>, Arc<AtomicUsize>) {
         let backend = Arc::new(Fake {
             offered: Mutex::new(("2.0.0-alpha.86".into(), Build { id: "2.0.0-alpha.86+aaaaaaaaaaaa".into(), untested: false })),
             check_gate: Gate::new(false),
@@ -949,7 +949,7 @@ mod tests {
             restarts,
         )
     }
-    async fn until<B: Backend>(owner: &Updater<B>, done: impl Fn(&Snapshot) -> bool) -> Snapshot {
+    pub(in crate::desktop) async fn until<B: Backend>(owner: &Updater<B>, done: impl Fn(&Snapshot) -> bool) -> Snapshot {
         tokio::time::timeout(std::time::Duration::from_secs(2), async {
             loop {
                 let state = owner.read().unwrap();
@@ -972,7 +972,7 @@ mod tests {
     async fn settled<B: Backend>(owner: &Arc<Updater<B>>) -> Snapshot {
         settled_on(owner, Asked::Person).await
     }
-    async fn staged(owner: &Arc<Updater<Fake>>) -> String {
+    pub(in crate::desktop) async fn staged(owner: &Arc<Updater<Fake>>) -> String {
         let staged = settled(owner).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
         staged.token.unwrap()

@@ -1397,8 +1397,22 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "updates.status",
     kind: "read",
-    description: "Read Tend's update state as the one line the Tend app shows on the board and in Settings, such as `alpha.86 ready`, `alpha.86 waits: 1 conversation` or `alpha.85 is running`: {line}. Only the daemon on the computer that runs the Tend app knows it; a remote machine's daemon refuses.",
+    description: "Read Tend's update state as the one line the Tend app shows on the board and in Settings, such as `alpha.86 ready`, `alpha.86 waits: 1 conversation` or `alpha.85 is running`: {line}. A ready build installs with updates.install (`tend update install`); one that waits switches now with updates.switch (`tend update switch`). Only the daemon on the computer that runs the Tend app knows it; a remote machine's daemon refuses.",
     input: { type: "object", additionalProperties: false, required: [], properties: {} },
+    agent: { omit: [] },
+  },
+  {
+    name: "updates.install",
+    kind: "verb",
+    description: "Ask the Tend app to install the build that is ready, as its Install press does: it waits until conversations are idle, then switches. Pass `build` to install only that build id. Answers the app's update state {phase, currentVersion, version, staged, waiting, message}. Refuses when no app is attached to this daemon or nothing is ready. A session reaches it only with a grant.",
+    input: { type: "object", additionalProperties: false, required: [], properties: { build: nonEmptyStringToolSchema } },
+    agent: { omit: [] },
+  },
+  {
+    name: "updates.switch",
+    kind: "verb",
+    description: "Ask the Tend app to switch now to the build that waits for idle conversations, as its Switch now press does; the conversations it waited for are cut off. Pass `build` to switch only to that build id. Answers the app's update state {phase, currentVersion, version, staged, waiting, message}. A session reaches it only with a grant.",
+    input: { type: "object", additionalProperties: false, required: [], properties: { build: nonEmptyStringToolSchema } },
     agent: { omit: [] },
   },
   {

@@ -166,7 +166,9 @@ const world = (answers: Record<string, unknown> = {}) => {
       }
       const name = url.pathname.slice("/v1/rpc/".length)
       if (name === "tools") return Response.json(CATALOGUE)
-      if (name in answers) return Response.json(answers[name])
+      const answer = answers[name]
+      if (answer instanceof Response) return answer
+      if (name in answers) return Response.json(answer)
       return Response.json(
         { error: { message: `The procedure "${name}" does not exist.` } },
         { status: 400 },
@@ -290,6 +292,22 @@ describe("the commands", () => {
     expect(it.stdout()).toBe("alpha.86 waits: 1 conversation, dev-brian deploying\n")
     expect(it.rpcCalls()).toEqual([{ path: "/v1/rpc/updates.status", method: "POST", body: {} }])
     expect(await runTendCli(["update"], world().io)).toBe(EXIT_USAGE)
+  })
+
+  test("update install and update switch ask the Tend app through the daemon and print its update state or the refusal", async () => {
+    const waiting = { phase: "waiting", currentVersion: "0.0.1-alpha.137", version: "0.0.1-alpha.139", waiting: { conversations: 2, remote: 0, deploy: null } }
+    const it = world({ "updates.install": waiting, "updates.switch": { phase: "installing", currentVersion: "0.0.1-alpha.137", version: "0.0.1-alpha.139" } })
+    expect(await runTendCli(["update", "install"], it.io)).toBe(EXIT_OK)
+    expect(JSON.parse(it.stdout())).toEqual(waiting)
+    expect(await runTendCli(["update", "switch", "0.0.1-alpha.139+3e6c060fd3e0"], it.io)).toBe(EXIT_OK)
+    expect(it.rpcCalls()).toEqual([
+      { path: "/v1/rpc/updates.install", method: "POST", body: { invocationId: "inv-1" } },
+      { path: "/v1/rpc/updates.switch", method: "POST", body: { build: "0.0.1-alpha.139+3e6c060fd3e0", invocationId: "inv-2" } },
+    ])
+    const refused = world({ "updates.install": Response.json({ error: { message: "Install from the Mac app; this daemon has no app attached." } }, { status: 400 }) })
+    expect(await runTendCli(["update", "install"], refused.io)).toBe(EXIT_REFUSED)
+    expect(refused.stderr()).toBe("tend: Install from the Mac app; this daemon has no app attached.\n")
+    expect(await runTendCli(["update", "remove"], world().io)).toBe(EXIT_USAGE)
   })
 
   test("a verb is stamped with a minted invocationId; a read is not; an action always is", async () => {

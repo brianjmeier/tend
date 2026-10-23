@@ -1,5 +1,6 @@
 import { dialWebSocket } from "../phone/relay-link"
 import { createRemoteUpdateLine, createUpdateLine } from "../transport/update-status"
+import { APP_UPDATE_SOCKET, createAppUpdates } from "../transport/app-updates"
 import { agentToolInputsOf } from "../sessions/agent-tool-inputs"
 import { secureRandom } from "../runtime/random"
 
@@ -534,7 +535,7 @@ const boot = bootDaemonWithRollback({
     let stationLoads: ReturnType<typeof createStationLoadService> | undefined
     const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: realClock })
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
-    const updateLine = machineId === "local" ? createUpdateLine() : createRemoteUpdateLine(machineId)
+    const updateLine = machineId === "local" ? createUpdateLine(createAppUpdates(join(dirname(socketPath), APP_UPDATE_SOCKET), (url, init) => fetch(url, init))) : createRemoteUpdateLine(machineId)
     const logGroups = createLogGroups({ path: daemonLogPathFor(stateDirectory), file: realLogFile })
     const proceduresServed = Promise.withResolvers<ReturnType<typeof buildProcedures>>()
     const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS,
@@ -567,6 +568,7 @@ const boot = bootDaemonWithRollback({
       },
       readStationHistory: (_stationId, input) => readStationHistory(input),
       readUpdateStatus: async () => updateLine.status(),
+      requestUpdate: (verb, input) => verb === "install" ? updateLine.install(input) : updateLine.switch(input),
       readLogGroups: async () => decodeLogGroupListing(await (await proceduresServed.promise)["logs.groups"]!({})),
       readStationHealth: async () => decodeStationHealthListing(await (await proceduresServed.promise)["stations.health"]!({})),
       servedSnapshots: snapshotProjections.desktop,
