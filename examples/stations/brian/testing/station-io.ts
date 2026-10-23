@@ -11,7 +11,7 @@ export const stationIoFixture = (options: { spawn?: typeof Bun.spawn; signal?: t
 		environment: { HOME: "/nonexistent/tend-test-home", XDG_STATE_HOME: "/nonexistent/tend-test-state", PATH: "/usr/bin:/bin", PI_OFFLINE: "1" },
 		fetch: Object.assign(async () => { throw new Error("The station fixture makes no HTTP request."); }, { preconnect: () => {} }),
 		newId,
-		workspaceStorage: createWorkspaceStorage(newId),
+		workspaceStorage: createWorkspaceStorage(newId, clock.now),
 		spawn: options.spawn ?? Bun.spawn,
 		signal: options.signal ?? process.kill,
 		pid: 1,

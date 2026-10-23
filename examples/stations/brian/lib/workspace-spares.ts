@@ -90,6 +90,10 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 		if (failures.length > 0) throw new AggregateError(failures, "Spare cleanup failed.");
 	};
 
+	const sweep = (root: ManagedRoot, olderThanMs: number): Promise<void> => exclusive(async () => {
+		for (const path of await root.storage.abandoned(root.path, olderThanMs)) await root.storage.remove(inside(root.path, path));
+	});
+
 	const standGeneration = async (request: WarmRequest, signal: AbortSignal): Promise<"ready" | "skipped"> => {
 		const { repository, origin, branch } = request;
 		checkActive(signal);
@@ -206,5 +210,5 @@ export const createWorkspaceSpares = ({ host, report, ownedRoot }: {
 			return "ready";
 		});
 	};
-	return { claim, warm, fetch, trim };
+	return { claim, warm, fetch, trim, sweep };
 };

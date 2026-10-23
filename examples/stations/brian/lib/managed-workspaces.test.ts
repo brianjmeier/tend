@@ -38,7 +38,7 @@ describe("inspectCleanup", () => {
 			namespace: "workers",
 			root: join(scratch, "root"),
 			home: scratch,
-			storage: createWorkspaceStorage(() => `temporary-${++temporaryId}`),
+			storage: createWorkspaceStorage(() => `temporary-${++temporaryId}`, () => 0),
 			host: { manage: () => Promise.reject(new Error("This cleanup fixture admits no background work.")) },
 			report: outcome => { if ("error" in outcome) throw outcome.error; },
 			repositories: { tend: { origin: `file://${origin}`, defaultBranch: "main" } },
@@ -129,7 +129,7 @@ describe("repositoryOfCheckout", () => {
 		await mkdir(join(scratch, "root"), { mode: 0o700 });
 		repositories = { tend: { origin: `file://${origin}`, defaultBranch: "main" } };
 		let temporaryId = 0;
-		storage = createWorkspaceStorage(() => `temporary-${++temporaryId}`);
+		storage = createWorkspaceStorage(() => `temporary-${++temporaryId}`, () => 0);
 		workspaces = createManagedWorkspaces({
 			namespace: "workers",
 			root: join(scratch, "root"),

@@ -58,7 +58,7 @@ export const realStationIo = (environment: Readonly<Record<string, string | unde
 	environment,
 	fetch,
 	newId: randomUUID,
-	workspaceStorage: createWorkspaceStorage(randomUUID),
+	workspaceStorage: createWorkspaceStorage(randomUUID, Date.now),
 	spawn: Bun.spawn,
 	signal: process.kill,
 	pid: process.pid,

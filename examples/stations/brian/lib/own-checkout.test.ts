@@ -52,7 +52,7 @@ const harness = async (
 	const own = createOwnCheckouts({
 		roster,
 		commands: runner(git),
-		storage: createWorkspaceStorage(() => "temporary"),
+		storage: createWorkspaceStorage(() => "temporary", () => 0),
 		catalog,
 		ownClone: async (slot, repository, branch) => { asked.push({ slot, repository, branch }); return CLONE; },
 		carry: async (from, to) => { carried.push({ from, to }); return carry(from, to); },

@@ -686,7 +686,7 @@ describe("putting the clone back", () => {
 			namespace: "workers",
 			root: join(directory, "root"),
 			home: directory,
-			storage: createWorkspaceStorage(() => `temporary-${++temporaryId}`),
+			storage: createWorkspaceStorage(() => `temporary-${++temporaryId}`, () => 0),
 			host: { manage: () => Promise.reject(new Error("This cleanup fixture admits no background work.")) },
 			report: outcome => { if ("error" in outcome) throw outcome.error; },
 			repositories: { monorepo: { origin: `file://${join(directory, "origin.git")}`, defaultBranch: "main" } },

@@ -73,6 +73,7 @@ export const deterministicSlot = (seed: string): string => {
 };
 
 const CONTROL = /[\u0000-\u0020\u007f]/;
+const ABANDONED_AFTER_MS = 60 * 60 * 1_000;
 const ROOT_ERROR = "The managed workspace root is not private owned state.";
 
 export const repositoryOfCheckout = async (
@@ -249,7 +250,9 @@ export const createManagedWorkspaces = ({
 		stopServices,
 		dropServiceData: (projects) => dropServiceData(runner, projects),
 		pruneSpares: async (keep) => {
-			await spares.trim(await ownedRoot(), keep);
+			const owned = await ownedRoot();
+			await spares.trim(owned, keep);
+			await spares.sweep(owned, ABANDONED_AFTER_MS);
 		},
 		warm: async (name) => {
 			const repository = repositories[name];

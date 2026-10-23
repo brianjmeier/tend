@@ -129,7 +129,7 @@ const world = async (withStorage: (storage: WorkspaceStorage) => WorkspaceStorag
 			tend: { origin: `file://${origin}`, defaultBranch: "main" },
 			other: { origin: `file://${origin}`, defaultBranch: "feature" },
 		},
-		storage: withStorage(createWorkspaceStorage(() => `id-${++ids}`)), host: owner.host,
+		storage: withStorage(createWorkspaceStorage(() => `id-${++ids}`, () => 0)), host: owner.host,
 		report: (outcome: typeof outcomes[number]) => { outcomes.push(outcome); },
 	};
 	const workspaces = createManagedWorkspaces(options);
