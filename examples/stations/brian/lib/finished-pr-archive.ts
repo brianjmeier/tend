@@ -1,5 +1,5 @@
 import { currentBranch } from "./git-branch";
-import { pullRequestStateOf } from "./github";
+import { pullRequestStateOf } from "./pull-request-state";
 import type { ManagedCommandRunner } from "./managed-command";
 import { githubNameOf, isManagedRepository, managedDefaultBranch, type ManagedRepositories } from "./managed-repositories";
 import type { RosterEntry } from "./roster-entry";

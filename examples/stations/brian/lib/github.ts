@@ -1,5 +1,4 @@
 import { boundedLine, isRecord } from "./decode";
-import { runChecked, type ManagedCommandRunner } from "./managed-command";
 
 
 export type CheckSummary = {
@@ -125,16 +124,4 @@ export const rollupSummary = (value: unknown): CheckSummary | undefined => {
 	if (!isRecord(value) || typeof value.state !== "string") return undefined;
 	const state = ROLLUP_STATE_OF[value.state];
 	return state === undefined ? undefined : { state, failing: [] };
-};
-
-export type PullRequestState = "OPEN" | "MERGED" | "CLOSED";
-
-const PULL_REQUEST_STATES: ReadonlySet<string> = new Set<PullRequestState>(["OPEN", "MERGED", "CLOSED"]);
-
-export const pullRequestStateOf = async (runner: ManagedCommandRunner, repository: string, ref: string): Promise<PullRequestState> => {
-	const parsed: unknown = JSON.parse(await runChecked(runner, ["gh", "pr", "view", ref, "--repo", repository, "--json", "state"]));
-	if (!isRecord(parsed) || typeof parsed.state !== "string" || !PULL_REQUEST_STATES.has(parsed.state)) {
-		throw new Error(`GitHub answered pull request ${ref} in ${repository} without a known state.`);
-	}
-	return parsed.state as PullRequestState;
 };

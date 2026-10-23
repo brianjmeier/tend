@@ -95,7 +95,7 @@ const ciOf = (states: readonly { name: string; state: CheckState }[]): Ci => {
 };
 
 const headCommitOf = (pr: unknown): unknown => list(field(pr, "commits", "nodes")).map((node) => field(node, "commit")).find((commit) => text(field(commit, "oid")) === text(field(pr, "headRefOid")));
-const contextsOf = (pr: unknown): unknown => field(headCommitOf(pr), "statusCheckRollup", "contexts");
+const checkNodesOf = (pr: unknown): unknown => field(headCommitOf(pr), "statusCheckRollup", "contexts");
 const knownStates = (nodes: readonly unknown[]) => nodes.flatMap((node) => {
 	const state = checkStateOf(node);
 	return state === undefined ? [] : [state];
@@ -119,7 +119,7 @@ const rowOf = (pr: unknown): FindRow => ({
 	base: text(field(pr, "baseRefName")) ?? "",
 	head: text(field(pr, "headRefName")) ?? "",
 	headSha: text(field(pr, "headRefOid")) ?? "",
-	ci: ciOf(knownStates(list(field(contextsOf(pr), "nodes")))),
+	ci: ciOf(knownStates(list(field(checkNodesOf(pr), "nodes")))),
 	reviewDecision: plainWord(text(field(pr, "reviewDecision"))) ?? "none yet",
 	unresolvedThreads: unresolvedOf(pr),
 	updatedAt: text(field(pr, "updatedAt")) ?? "",
@@ -187,7 +187,7 @@ const SECTION_QUERY: Readonly<Record<ListSection, string>> = {
 };
 
 const SECTION_FIELD: Readonly<Record<ListSection, (pr: unknown) => unknown>> = {
-	checks: contextsOf,
+	checks: checkNodesOf,
 	threads: (pr) => field(pr, "reviewThreads"),
 	comments: (pr) => field(pr, "comments"),
 	reviews: (pr) => field(pr, "reviews"),
@@ -279,7 +279,7 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 
 	const checksOf = (pr: unknown) => {
 		const commit = text(field(pr, "headRefOid")) ?? "";
-		const rows = list(field(contextsOf(pr), "nodes")).flatMap((node) => {
+		const rows = list(field(checkNodesOf(pr), "nodes")).flatMap((node) => {
 			const check = checkOf(node, commit);
 			return check === null ? [] : [check];
 		});
@@ -413,7 +413,7 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 			const { rows } = checksOf(read);
 			seen.push(...rows.map((row) => row.name));
 			found.push(...rows.filter((row) => row.name === name));
-			const connection = contextsOf(read);
+			const connection = checkNodesOf(read);
 			const cursor = text(field(connection, "pageInfo", "endCursor"));
 			if (field(connection, "pageInfo", "hasNextPage") !== true || cursor === null) break;
 			after = cursor;

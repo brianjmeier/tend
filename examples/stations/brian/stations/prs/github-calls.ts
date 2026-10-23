@@ -55,12 +55,12 @@ export const githubCalls = ({ runner, repository, managed, source, kind }: { run
 		if (TRANSIENT.test(said)) {
 			return new Refused(kind === "read"
 				? `GitHub did not answer for ${about}, even after the station tried again. It is safe to retry this read.`
-				: `GitHub did not answer for ${about}, so the station cannot tell whether it changed. Read it with actions.prs.view before you try again.`);
+				: `GitHub did not answer for ${about}, so the station cannot tell whether it changed. Read it with actions.prs.view to see whether it changed, and call again only if it did not.`);
 		}
 		if (SPAWN.test(said)) return new Refused(`gh could not start on the machine the PRs station runs on, so ${about} was not ${done}. Check that gh is installed there; then it is safe to retry.`);
 		return new Refused(kind === "read"
 			? `GitHub refused to read ${about}: ${firstLine(said)} Check the inputs; it is safe to retry.`
-			: `GitHub refused to change ${about}: ${firstLine(said)} Check the inputs, then try again.`);
+			: `GitHub refused to change ${about}: ${firstLine(said)} Fix what GitHub named in the inputs, then call again.`);
 	};
 
 	const run = async (argv: string[]) => {
