@@ -30,6 +30,10 @@ const PI_CATALOG_STATE = "tend-model-state"
 const PI_CATALOG_MODELS = "tend-model-list"
 const catalogText = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
+const price = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0
+/** Pi lists USD per 1M tokens; a station's price cap reads `cost.input`. */
+const catalogCost = (cost: unknown): { cost?: { input: number; output: number } } =>
+  isRecord(cost) && price(cost.input) && price(cost.output) ? { cost: { input: cost.input, output: cost.output } } : {}
 export const piModelInventory = (state: unknown, models: unknown): AgentModelInventory => {
   const offered = isRecord(models) ? models.models : undefined
   if (!Array.isArray(offered)) throw catalogUnavailable("Pi's model list answer carried no list of models")
@@ -41,7 +45,7 @@ export const piModelInventory = (state: unknown, models: unknown): AgentModelInv
     const value = `${raw.provider}/${raw.id}`
     if (seen.has(value)) return []
     seen.add(value)
-    return [{ value, provider: raw.provider, id: raw.id, name: catalogText(raw.name, 200) ? raw.name : raw.id }]
+    return [{ value, provider: raw.provider, id: raw.id, name: catalogText(raw.name, 200) ? raw.name : raw.id, ...catalogCost(raw.cost) }]
   })
   const data = isRecord(state) ? state : undefined
   const selected = isRecord(data?.model) ? data.model : undefined

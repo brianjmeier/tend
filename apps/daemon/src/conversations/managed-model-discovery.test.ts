@@ -214,6 +214,21 @@ test("Pi's state names the configured launch model and thinking level, not the f
   })
 })
 
+test("Pi's listed prices reach the catalog, so a station's price cap can admit a priced model", () => {
+  expect(piModelInventory(
+    {},
+    { models: [
+      { provider: "litellm", id: "fireworks/global/deepseek-v4-1-flash", name: "DeepSeek", cost: { input: 0.22, output: 0.66, cacheRead: 0.007, cacheWrite: 0 } },
+      { provider: "litellm", id: "unpriced", name: "Unpriced" },
+      { provider: "litellm", id: "garbled", name: "Garbled", cost: { input: "free", output: -1 } },
+    ] },
+  ).rows).toEqual([
+    { value: "litellm/fireworks/global/deepseek-v4-1-flash", provider: "litellm", id: "fireworks/global/deepseek-v4-1-flash", name: "DeepSeek", cost: { input: 0.22, output: 0.66 } },
+    { value: "litellm/unpriced", provider: "litellm", id: "unpriced", name: "Unpriced" },
+    { value: "litellm/garbled", provider: "litellm", id: "garbled", name: "Garbled" },
+  ])
+})
+
 test("Pi listing one model twice still has a catalog: the row Pi itself runs for that value stands once", () => {
   expect(piModelInventory(
     {},
