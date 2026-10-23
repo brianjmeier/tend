@@ -2903,6 +2903,17 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai please review" }]);
 	});
 
+	test("no nudge again at a head where the bot answered the nudge without a review", async () => {
+		const committedAt = Date.parse(NOW) - 31 * 60_000;
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed({ comments: [
+			{ id: "nudge", at: committedAt - 60_000, by: ME, words: "@coderabbitai I pushed, please rereview" },
+			{ id: "bot-failed", at: committedAt + 60_000, by: "coderabbitai", isBot: true, words: `@${ME} I couldn't produce a complete response to this request. Please try again.` },
+		] })] });
+		await tend.tick();
+		await tend.tick();
+		expect(commented(tend)).toEqual([]);
+	});
+
 	test.each<[string, Partial<WorldPull>]>([
 		["the push was not his", { lastCommitBy: "reviewer-alpha" }],
 		["the bot already reviewed this head", { reviewBot: "reviewedHead" }],

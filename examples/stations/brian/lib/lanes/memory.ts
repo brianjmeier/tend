@@ -121,7 +121,7 @@ export const MAX_ATTEMPTS = 4
 
 export type Outcome<D, L extends string = string, C extends string = string> =
   | { kind: "started"; session: Session; stamp: Stamp; relayed: Said | null; from?: L }
-  | { kind: "handled"; session: Session; stamp: Stamp; by: L; sourceVersion?: Stamp; refs?: Ref[]; acted?: boolean; landing?: Landing<C>; keepDraft?: boolean; kept?: D | null }
+  | { kind: "handled"; session: Session; stamp: Stamp; by: L; sourceVersion?: Stamp; refs?: Ref[]; acted?: boolean; landing?: Landing<C>; keepDraft?: boolean; kept?: D | null; flag?: string }
   | { kind: "drafted"; session: Session; stamp: Stamp; draft: D; landing?: Landing<C>; kept: D | null }
   | { kind: "question"; session: Session; question: Question; draft: D | null }
   | { kind: "failed"; session: Session | null; stamp: Stamp; error?: FailureError | null; why?: string }
@@ -196,7 +196,7 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
     case "parked":   return { ...settled, draft: memory.draft, parked: { lane, assignmentId: outcome.assignmentId, waitsOn: outcome.waitsOn, stamp: outcome.stamp, reason: outcome.reason, met: false, pressed: memory.pressed && (memory.pressedFor === null || memory.pressedFor === lane) } }
     case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction, heardWords: memory.heardWords }
     case "drafted":  return { ...settled, draft: outcome.draft, kept: outcome.kept ?? memory.kept, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
-    case "handled":  return { ...settled, draft: outcome.keepDraft === true ? memory.draft : null, kept: outcome.kept ?? memory.kept, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, handledSources: outcome.sourceVersion === undefined ? without(memory.handledSources, outcome.by) : { ...memory.handledSources, [outcome.by]: outcome.sourceVersion }, refs: withRefs(memory.refs, outcome.refs), landing: outcome.keepDraft === true && memory.draft !== null ? memory.landing : withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
+    case "handled":  return { ...settled, actionError: outcome.flag ?? null, draft: outcome.keepDraft === true ? memory.draft : null, kept: outcome.kept ?? memory.kept, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, handledSources: outcome.sourceVersion === undefined ? without(memory.handledSources, outcome.by) : { ...memory.handledSources, [outcome.by]: outcome.sourceVersion }, refs: withRefs(memory.refs, outcome.refs), landing: outcome.keepDraft === true && memory.draft !== null ? memory.landing : withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
     case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), handledSources: without(memory.handledSources, outcome.clears), pressedFor: outcome.clears, instruction: outcome.instruction, landing: null }
   }
 }

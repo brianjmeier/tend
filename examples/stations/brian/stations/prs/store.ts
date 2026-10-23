@@ -662,10 +662,18 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const local = preparedCommitOf(report)
     if (filed.lane === "fix" && local !== null) await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local, sessionId: filed.session.id }) })
     else if (filed.lane === "fix" && preparedPushes.has(pr.gh.number)) await changePrepared((prepared) => { prepared.delete(pr.gh.number) })
-    const settled = await settle(pr, report, filed, io)
+    const settled = await flaggedIfMoved(pr, report, filed, await settle(pr, report, filed, io), io)
     if (report.kind === "ejection" && report.isFlaky) await fileFlake(pr.gh.number, ejectionEventOfRun(filed), flakeTicketOf(pr, report, io.settings))
     if (report.kind === "followups") await fileFollowups(pr.gh.number, followupTicketsOf(pr, report, filed, io.settings))
     return settled
+  }
+
+  const flaggedIfMoved = async (pr: PullRequest, report: Report, filed: Filed<LaneName>, settled: Outcome, io: Io): Promise<Outcome> => {
+    const briefedAt = pr.memory.lastAssignments[filed.session.id]?.head
+    if (report.kind !== "nothing" || filed.lane !== "fix" || settled.kind !== "handled" || briefedAt === undefined || briefedAt === pr.gh.head) return settled
+    const flag = `The fix round reported nothing but moved the head from ${short(briefedAt)} to ${short(pr.gh.head)}.`
+    await quietly(io.workers.send(filed.session, `${flag} A round with nothing to fix must leave the head alone: no rebase, squash, amend or push, even when the branch is behind ${pr.gh.baseRef}. Say what moved it and whether it should stand.`, ["brief"], `moved-${filed.session.id}-${pr.gh.head}`))
+    return { ...settled, flag }
   }
 
   const ESCALATED_TRANSCRIPT_CHARS = 12_000

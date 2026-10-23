@@ -164,6 +164,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-63 — A Safety reviewer that cannot reach its verdict tool is replaced at once, not left to time out every check after 30 minutes](upkeep/issues/63-safety-replaces-a-reviewer-that-cannot-reach-its-verdict-tool.md) | bug | done |
 | [UPK-64 — actions.prs.resolve only touches the named PR's own review threads](upkeep/issues/64-prs-resolve-stays-on-its-pr.md) | bug | done |
 | [UPK-65 — Every Worker is granted the PRs station's session reads and writes, so actions.prs.* reaches its catalogue](upkeep/issues/65-workers-granted-prs-session-verbs.md) | bug | done |
+| [UPK-66 — A fix round with nothing to do leaves the head alone; a bot that answered the nudge is not nudged again](upkeep/issues/66-fix-round-with-nothing-to-do-leaves-the-head-alone.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

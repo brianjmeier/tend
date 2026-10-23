@@ -197,6 +197,8 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const committedAt = commit === undefined ? who.now : Date.parse(commit.committedDate)
   const isMyNudge = (comment: { author: { login: string }; body: string }) => comment.author.login === who.me && comment.body.includes(`@${reviewBotLoginOf(who.reviewBot)}`)
   const myLastNudge = node.comments.nodes.filter(isMyNudge).at(-1)
+  const botLastComment = node.comments.nodes.filter((comment) => comment.author.login === reviewBotLoginOf(who.reviewBot)).at(-1)
+  const isAnsweredAtHead = (nudge: Comment) => botLastComment !== undefined && Date.parse(botLastComment.createdAt) > committedAt && Date.parse(botLastComment.createdAt) > Date.parse(nudge.createdAt)
   const rollup = commit?.statusCheckRollup?.state
   const opinions = latestOpinionsOf(node.reviewHistory.nodes)
   const changeRequests = opinions.filter((review) => review.state === "CHANGES_REQUESTED")
@@ -258,7 +260,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
     reviewBotVerdictAtHead: botLatest !== undefined && isAtHead(botLatest) ? botLatest.state : null,
-    hasNudgedThisHead: myLastNudge !== undefined && Date.parse(myLastNudge.createdAt) > committedAt,
+    hasNudgedThisHead: myLastNudge !== undefined && (Date.parse(myLastNudge.createdAt) > committedAt || isAnsweredAtHead(myLastNudge)),
     reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now, node.latestReviews.nodes),
     isRereviewAsked: node.comments.nodes.some(isRereviewAskOf(node.author.login, who.me, node.myReviews.nodes[0]?.submittedAt ?? EPOCH)),
     isRereviewAskedSinceHeld: isRereviewAskedSinceHeld(node.comments.nodes, node.author.login, who.me),

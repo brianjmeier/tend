@@ -115,12 +115,16 @@ export const followupsBrief = (pr: PullRequest, approvals: readonly Approval[]) 
 const ejectedLine = (ejected: Dequeued) => `- The merge queue ejected this PR at ${ejected.at} (${ejected.reason}). The station asks a separate worker whether that failure is flaky, then files the flake or rebases on GitHub and puts the PR back in the queue itself: do not rebase it or put it back in the queue for it.`
 const rebaseRefusedLine = (pr: PullRequest) => `- The merge queue ejected this PR for a real failure and the station asked GitHub to rebase it onto ${pr.gh.baseRef}: GitHub could not, because it conflicts. ${rebaseOnto(pr)}, resolve the conflicts, and push with \`--force-with-lease\`.`
 
+const REBASE_RULE = "Rebase only for a conflict, a stack promotion or a refused rebase, or right before pushing a real fix this round already makes. Never rebase, squash, amend or force-push only because the branch is behind its base. With nothing to fix, file `nothing` and leave the head exactly as it is: no rebase, squash or push."
+
 export const fixBrief = (pr: PullRequest, me: string) => {
   const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length
+  const standalone = pr.gh.standaloneReviewCommentsAtHead
   const promoted = PROMOTED[String(pr.gh.isDraft)]
   return lines([
     `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
     "Use the `pr-fix-agent` skill. Start with `git status`; treat every finding as a hypothesis; test and typecheck the touched scope; commit only this PR's branch.",
+    REBASE_RULE,
     pr.gh.hasConflicts && `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}; resolve conflicts.`,
     pr.gh.promoteFrom !== null && `- PR #${pr.gh.promoteFrom} merged and this ${promoted.what} now points to main. ${rebaseOnto(pr)}.${promoted.after}`,
     pr.gh.dequeued !== null && ejectedLine(pr.gh.dequeued),
@@ -129,6 +133,7 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
     pr.gh.commentedReviewsAtHead.length > 0 && `- ${commentedBy(pr.gh).map((login) => `@${login}`).join(", ")} reviewed without approving or requesting changes; treat their comments as requested changes and address them.`,
     threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,
+    standalone.length > 0 && `- ${standalone.length} standalone PR comment since this head (by ${[...new Set(standalone.map((comment) => `@${comment.by}`))].join(", ")}): read it; if it asks for no change, reply if useful and file \`nothing\`, leaving the head untouched.`,
     `- Reply in every review thread you address; do not resolve human threads (resolve bot threads you fully addressed).`,
     pr.gh.isAdr ? "This PR is labeled ADR. Propose the fix for a person's approval: commit locally, do not push or undraft, and file `ready` with a specific summary and reason. A person will inspect the diff and press Push if they approve." : pr.gh.promoteFrom !== null ? "Finish this stack rebase by pushing the rebased branch and filing `pushed`; the station then marks a draft ready for review. Ask a concrete question or file `failed` if you cannot safely do that." : LANDING_JUDGMENT,
     pr.gh.isAdr ? "Only after the person tells you `Push it.` may you push the held commit and file `pushed`." : pr.gh.promoteFrom !== null ? null : FIX_LANDING,

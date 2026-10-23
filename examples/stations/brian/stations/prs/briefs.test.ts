@@ -40,6 +40,17 @@ describe("the fix brief", () => {
 		expect(brief).toContain("- kind `question` with `question` when only a person can decide");
 	});
 
+	test("states one rebase rule, then a line for each fix reason, the standalone comment included", () => {
+		const commentAt = Date.parse("2026-09-11T11:55:00Z");
+		const brief = fixBrief(pull({ number: 3260, author: ME, ci: "failing", changesRequestedBy: ["reviewer-alpha"], threads: [{ by: "reviewer-alpha" }], comments: [{ id: "c", at: commentAt, by: "coderabbitai", isBot: true, words: "I couldn't produce a complete response." }] }), DEV);
+		expect(brief).toContain("Rebase only for a conflict, a stack promotion or a refused rebase, or right before pushing a real fix this round already makes. Never rebase, squash, amend or force-push only because the branch is behind its base. With nothing to fix, file `nothing` and leave the head exactly as it is: no rebase, squash or push.");
+		expect(brief).toContain("- CI is failing; make it green.");
+		expect(brief).toContain("- A reviewer requested changes; address them.");
+		expect(brief).toContain("- 1 review threads await your reply.");
+		expect(brief).toContain("- 1 standalone PR comment since this head (by @coderabbitai): read it; if it asks for no change, reply if useful and file `nothing`, leaving the head untouched.");
+		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).not.toContain("standalone PR comment");
+	});
+
 	test("the person's own words are not the station's brief; words the station phrased ride at the end as its own, never under his login", () => {
 		expect(fixBrief(pull({ number: 3260, author: ME }, "keep the migration in one commit"), DEV)).not.toContain("keep the migration in one commit");
 		expect(fixBrief(pull({ number: 3260, author: ME }, "Rebase #3260 onto origin/main", { by: "station" }), DEV).endsWith("\nRebase #3260 onto origin/main")).toBe(true);

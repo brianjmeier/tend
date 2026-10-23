@@ -394,3 +394,39 @@ test("a held draft replies once per new native ask, while Post leaves later revi
   await tend.tick()
   expect(tend.explain(n).lanes.review.assigned.map((entry) => entry.id)).toContain("ask:comment-C")
 })
+
+test("the review bot's issue comment after my head, even its failure reply to a nudge, is still read by a fix round", async () => {
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{
+    number: n, author: ME, reviewBot: "reviewedOlderHead", remembered: { selfReviewedAtHead: true },
+    comments: [{ id: "bot-failed", at: now - 5 * 60_000, by: "coderabbitai", isBot: true, words: `@${ME} I couldn't produce a complete response to this request. Please try again.` }],
+  }] })
+  await tend.tick()
+  expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual(["comment:bot-failed"])
+})
+
+const commentRound = () => tendOf({ switches: { fixing: "on" }, prs: [{
+  number: n, author: ME, reviewBot: "reviewedOlderHead", remembered: { selfReviewedAtHead: true },
+  comments: [{ id: "bot-failed", at: now - 5 * 60_000, by: "coderabbitai", isBot: true, words: "I couldn't produce a complete response to this request. Please try again." }],
+}] })
+
+test("a fix round that reports nothing and leaves the head alone is credited as before", async () => {
+  const tend = await commentRound()
+  await tend.tick()
+  await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  expect(idsOf(tend).satisfied.map((entry) => entry.id)).toEqual(["comment:bot-failed"])
+  expect(tend.seen()[0]!.refusal).toBeNull()
+})
+
+test("a fix round that reports nothing but moved the head is flagged on the desk and told so", async () => {
+  const tend = await commentRound()
+  await tend.tick()
+  tend.github(n, { head: nextHead })
+  await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
+  tend.worker("sess-1", "resting")
+  await tend.tick()
+  const flag = `The fix round reported nothing but moved the head from ${head.slice(0, 7)} to ${nextHead.slice(0, 7)}.`
+  expect(tend.seen()[0]!.refusal).toContain(flag)
+  expect(tend.happened.filter((event) => event.kind === "spoken" && event.session === "sess-1").map((event) => event.kind === "spoken" ? event.words : "")).toEqual([expect.stringContaining(flag)])
+})

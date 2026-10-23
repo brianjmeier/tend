@@ -112,3 +112,16 @@ test("the review bot's verdict at head is its latest review, and only when that 
 	expect(verdictOf([bot("approve-head", headOf(number), "APPROVED"), bot("comment-head", headOf(number), "COMMENTED")])).toBe("COMMENTED");
 	expect(verdictOf([{ id: "member", head: headOf(number), by: "reviewer-alpha", state: "APPROVED", body: "" }])).toBeNull();
 });
+
+test("the review bot's reply to my nudge at this head, with no review, counts as asked at this head", () => {
+	const now = Date.parse("2026-09-25T12:00:00Z");
+	const committedAt = now - 60 * 60_000;
+	const pr = { number: 3701, author: "brian", headAgeMinutes: 60, comments: [
+		{ id: "nudge", at: committedAt - 5 * 60_000, by: "brian", words: "@coderabbitai I pushed, please rereview" },
+		{ id: "bot-failed", at: committedAt + 5 * 60_000, by: "coderabbitai", isBot: true, words: "@brian I couldn't produce a complete response to this request. Please try again." },
+	] };
+	const node = nodeOf(pr, { prs: [pr] }, now, now - 60 * 60_000);
+	expect(factsOf(node, { me: "brian", reviewBot: "coderabbitai[bot]", now }).hasNudgedThisHead).toBe(true);
+	const quiet = { ...pr, comments: pr.comments.slice(0, 1) };
+	expect(factsOf(nodeOf(quiet, { prs: [quiet] }, now, now - 60 * 60_000), { me: "brian", reviewBot: "coderabbitai[bot]", now }).hasNudgedThisHead).toBe(false);
+});
