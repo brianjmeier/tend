@@ -57,7 +57,7 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 		},
 		prompt: async (input) => { prompts.push({ id: input.id, message: input.message }); return { turn: "started" }; },
 		delete: async (id) => { deleted.push(id); const at = board.findIndex((session) => session.id === id); if (at >= 0) board.splice(at, 1); },
-		revive: async (id) => { revived.push(id); board.find((session) => session.id === id)!.alive = true; },
+		revive: async (id) => { revived.push(id); const session = board.find((candidate) => candidate.id === id)!; session.alive = true; delete session.conversation; },
 		peers: async (ref) => {
 			asked.push(ref);
 			if (store.peers instanceof Error) throw store.peers;
@@ -487,5 +487,86 @@ describe("a retired reviewer is deleted, never archived", () => {
 		const made = world({ delete: async (id) => { if (id === "reviewer-old-1") throw new Error("gone"); } }, { peers: [peerOf("reviewer-old-1", true), peerOf("reviewer-old-2", true)] });
 		await made.reconcile();
 		expect(made.reports).toEqual(["The Safety reviewer reviewer-old-1 could not be deleted: gone"]);
+	});
+});
+
+describe("a reviewer the daemon stopped is not a failure", () => {
+	const stopped = (made: ReturnType<typeof world>, id: string, conversation: Standing["conversation"]) => {
+		const session = made.board.find((candidate) => candidate.id === id)!;
+		session.alive = false;
+		session.conversation = conversation;
+	};
+
+	for (const conversation of [{ status: "failed" }, { status: "exited", turnEnd: { kind: "interrupted", by: "tend" } as TurnEnd }, { status: "exited", turnEnd: { kind: "ended" } as TurnEnd }]) {
+		test(`(a) a stopped reviewer reading ${conversation.status} is revived and asked the caller's next check, with nothing refused, deleted or waited on`, async () => {
+			const made = world({}, { maxReviews: 50 });
+			const first = made.review(A);
+			await settle();
+			made.answer("reviewer-1", "chk-1");
+			await first;
+			stopped(made, "reviewer-1", conversation);
+			const next = made.review(A);
+			await settle();
+			expect(made.revived).toEqual(["reviewer-1"]);
+			expect(made.prompts.at(-1)).toMatchObject({ id: "reviewer-1" });
+			expect(made.prompts.at(-1)!.message).toContain("Check chk-2");
+			expect(made.deleted).toEqual([]);
+			expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1"]);
+			made.answer("reviewer-1", "chk-2");
+			expect(await next).toEqual({ allow: true, reason: "ok" });
+			const third = made.review(A);
+			await settle();
+			made.answer("reviewer-1", "chk-3");
+			await third;
+		});
+	}
+
+	test("(b) a reviewer whose own turn ended in a model error is still refused at once and replaced", async () => {
+		const made = world({}, { maxReviews: 50 });
+		const first = made.review(A);
+		await settle();
+		made.answer("reviewer-1", "chk-1");
+		await first;
+		const held = made.review(A);
+		await settle();
+		made.fail("reviewer-1", { status: "failed", turnEnd: { kind: "ended" } });
+		await made.reconcile();
+		await expect(held).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error.");
+		expect(made.deleted).toEqual(["reviewer-1"]);
+		expect(made.revived).toEqual([]);
+	});
+
+	test("(c) a check held across a restart is re-sent to the revived reviewer without waiting for another check", async () => {
+		const made = world({}, { deadlineMs: 30 * 60_000 });
+		const held = made.review(A);
+		await settle();
+		stopped(made, "reviewer-1", { status: "exited", turnEnd: { kind: "interrupted", by: "tend" } });
+		await made.reconcile();
+		expect(made.revived).toEqual(["reviewer-1"]);
+		expect(made.prompts.at(-1)).toMatchObject({ id: "reviewer-1" });
+		expect(made.prompts.at(-1)!.message).toContain("Check chk-1");
+		await made.reconcile();
+		expect(made.revived).toEqual(["reviewer-1"]);
+		made.answer("reviewer-1", "chk-1");
+		expect(await held).toEqual({ allow: true, reason: "ok" });
+		expect(made.deleted).toEqual([]);
+	});
+
+	test("(c) when the stopped reviewer cannot be revived, a fresh one is started with the held checks and asked the next one", async () => {
+		const made = world({ revive: async () => { throw new Error("no recorded launch"); } }, { deadlineMs: 30 * 60_000 });
+		const held = made.review(A);
+		await settle();
+		stopped(made, "reviewer-1", { status: "failed" });
+		const next = made.review(A, "git push origin feature");
+		await settle();
+		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
+		expect(made.spawned[1]!.prompt).toStartWith("PREAMBLE\n\nCheck chk-1");
+		expect(made.prompts.at(-1)).toMatchObject({ id: "reviewer-2" });
+		expect(made.prompts.at(-1)!.message).toContain("Check chk-2");
+		expect(made.deleted).toEqual(["reviewer-1"]);
+		made.answer("reviewer-2", "chk-1");
+		made.answer("reviewer-2", "chk-2");
+		expect(await held).toEqual({ allow: true, reason: "ok" });
+		expect(await next).toEqual({ allow: true, reason: "ok" });
 	});
 });

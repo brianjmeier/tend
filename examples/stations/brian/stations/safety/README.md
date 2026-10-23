@@ -57,6 +57,9 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    - Each reviewer carries the `safety-reviewer` ref and a `safety-reviews`
      ref naming its session, so a rebuilt Safety finds it again. A resting
      reviewer is revived for its next check.
+   - A reviewer the daemon stopped (a restart, a rest, a memory or idle stop)
+     has not failed. It is revived and asked its held checks again at once; if
+     it cannot be revived, a fresh one starts with them.
    - A session's checks never wait on another session's reviewer.
    - Its agent comes from the agent policy, like a Worker's (Settings › Agents ›
      Safety), and falls back the same way.
@@ -68,8 +71,8 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      reviewer's verdict still reaches the agent after it heard its call is
      pending or backed up. Checks waiting for a verdict are held for the whole
      daemon process, so a Safety rebuild keeps them.
-   - A reviewer that cannot run (its turn failed or its program exited in
-     error) is reported at once and replaced: its held checks are refused as
+   - A reviewer that cannot run (its own turn ended in an error, or its
+     program exited in error while a turn ran) is reported at once and replaced: its held checks are refused as
      unavailable with the reason, it is deleted, and the next check starts a
      fresh one. When fresh reviewers keep failing before their first verdict,
      the next start waits (15 seconds, doubling, at most 4 minutes) and checks
