@@ -15,6 +15,19 @@ export const CLONE_RETENTION = {
 	leftWithoutArchiving: said("left without archiving", "The session left without archiving; the clone stayed."),
 } as const;
 
+const removeByHand = "Remove the clone by hand once its work is safe.";
+
+export const UNVERIFIED = {
+	metadataMissing: said("metadata missing", `metadata.json is missing beside the checkout, so Tend cannot confirm it made this clone. ${removeByHand}`),
+	metadataMismatched: said("metadata mismatched", `metadata.json does not match this clone, so Tend cannot confirm it made it. ${removeByHand}`),
+	metadataPermissions: (path: string) => said("metadata permissions changed", `metadata.json is not private to you: chmod 600 ${path}`),
+	repositoryUnmanaged: (repository: string) => said("repository no longer managed", `The clone's repository ${repository} is no longer in the managed catalog. Add it back, or ${removeByHand.toLowerCase()}`),
+	checkoutMissing: said("checkout missing", `The checkout directory is missing or is a symbolic link. ${removeByHand}`),
+	checkoutPermissions: (path: string) => said("checkout permissions changed", `The checkout has group or other permissions: chmod 700 ${path}`),
+	checkoutOwner: (path: string) => said("checkout owned by another user", `The checkout belongs to another user: chown "$(whoami)" ${path}`),
+	gitNotDirectory: (path: string) => said(".git is not a directory", `The checkout's .git is not a real directory, such as a worktree file, so Tend cannot read its history. Restore ${path} or ${removeByHand.toLowerCase()}`),
+} as const;
+
 export const couldNotVerify = (detail: string): CloneRetention => said("could not verify", `Could not verify the checkout: ${detail}`);
 
 const BY_SENTENCE = new Map([

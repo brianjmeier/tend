@@ -217,13 +217,14 @@ export const createManagedWorkspaces = ({
 		const info = await storage.standingAt(destination);
 		if (info === undefined) return assessed("missing", CLONE_RETENTION.removed);
 		if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(SLOT_ERROR);
-		const metadata = await storage.readOwnedMetadata(join(destination, "metadata.json"), slot, repositories);
-		await storage.assertCheckout(owned.path, checkout);
-		if ((await storage.names(destination)).some((name) => name !== "checkout" && name !== "metadata.json")) {
-			return assessed("preserved", CLONE_RETENTION.extraFiles);
-		}
 		const options = { cwd: checkout, source: "workers.clone-cleanup" };
 		try {
+			const ownership = await storage.verifyOwnedClone(owned.path, destination, slot, repositories);
+			if ("kept" in ownership) return assessed("preserved", ownership.kept);
+			const metadata = ownership.owned;
+			if ((await storage.names(destination)).some((name) => name !== "checkout" && name !== "metadata.json")) {
+				return assessed("preserved", CLONE_RETENTION.extraFiles);
+			}
 			const origin = (await git(["remote", "get-url", "origin"], options)).trim();
 			if (origin !== metadata.origin) return assessed("preserved", CLONE_RETENTION.originChanged);
 			const status = await git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching"], options);

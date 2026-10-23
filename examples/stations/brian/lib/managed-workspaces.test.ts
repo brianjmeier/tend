@@ -1,10 +1,10 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createManagedWorkspaces, repositoryOfCheckout, type ManagedWorkspaces } from "./managed-workspaces";
+import { createManagedWorkspaces, repositoryOfCheckout, WorkspacePreservedError, type ManagedWorkspaces } from "./managed-workspaces";
 import type { ManagedRepositories } from "./managed-repositories";
 import { createWorkspaceStorage } from "./workspace-storage";
 
@@ -20,6 +20,7 @@ const authored = { GIT_AUTHOR_NAME: "cleanup", GIT_AUTHOR_EMAIL: "cleanup@exampl
 describe("inspectCleanup", () => {
 	let scratch = "";
 	let workspaces: ManagedWorkspaces;
+	const catalog: { tend: { origin: string; defaultBranch: string } } = { tend: { origin: "", defaultBranch: "main" } };
 
 	beforeAll(async () => {
 		scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-cleanup-")));
@@ -41,7 +42,7 @@ describe("inspectCleanup", () => {
 			storage: createWorkspaceStorage(() => `temporary-${++temporaryId}`, () => 0),
 			host: { manage: () => Promise.reject(new Error("This cleanup fixture admits no background work.")) },
 			report: outcome => { if ("error" in outcome) throw outcome.error; },
-			repositories: { tend: { origin: `file://${origin}`, defaultBranch: "main" } },
+			repositories: catalog,
 			runner: {
 				run: async (argv, options = {}) => {
 					const child = Bun.spawn([...argv], { cwd: options.cwd ?? scratch, env: { ...process.env, ...authored }, stdout: "pipe", stderr: "pipe" });
@@ -50,6 +51,7 @@ describe("inspectCleanup", () => {
 				},
 			},
 		});
+		catalog.tend.origin = `file://${origin}`;
 	});
 
 	afterAll(async () => {
@@ -107,6 +109,64 @@ describe("inspectCleanup", () => {
 		await writeFile(join(checkout, "README.md"), "stashed\n");
 		await shell(["git", "stash", "-q"], checkout, authored);
 		expect(await verdict(slot)).toEqual({ status: "preserved", fragment: "local commits outside origin" });
+	});
+
+	const keptAndStanding = async (slot: string, checkout: string) => {
+		const removal = await workspaces.remove(slot).then(() => undefined, (error: unknown) => error);
+		expect(removal).toBeInstanceOf(WorkspacePreservedError);
+		expect((await stat(checkout)).isDirectory()).toBe(true);
+		return workspaces.inspectCleanup!(slot);
+	};
+
+	test("a checkout that gained group-write permission is kept, saying which permission and the chmod that fixes it", async () => {
+		const { slot, checkout } = await fresh();
+		await chmod(checkout, 0o770);
+		const kept = await keptAndStanding(slot, checkout);
+		expect(kept).toMatchObject({ status: "preserved", fragment: "checkout permissions changed" });
+		expect(kept.reason).toContain(`chmod 700 ${checkout}`);
+	});
+
+	test("a clone whose metadata.json is gone is kept as metadata missing", async () => {
+		const { slot, checkout } = await fresh();
+		await rm(join(checkout, "..", "metadata.json"));
+		expect(await keptAndStanding(slot, checkout)).toMatchObject({ status: "preserved", fragment: "metadata missing" });
+	});
+
+	test("a clone whose metadata names another slot is kept as metadata mismatched", async () => {
+		const { slot, checkout } = await fresh();
+		const metadata = join(checkout, "..", "metadata.json");
+		const recorded = JSON.parse(await Bun.file(metadata).text()) as Record<string, unknown>;
+		await rm(metadata);
+		await writeFile(metadata, JSON.stringify({ ...recorded, slot: "someone-else" }), { mode: 0o600 });
+		expect(await keptAndStanding(slot, checkout)).toMatchObject({ status: "preserved", fragment: "metadata mismatched" });
+	});
+
+	test("a checkout whose .git became a worktree file is kept, saying so", async () => {
+		const { slot, checkout } = await fresh();
+		await rm(join(checkout, ".git"), { recursive: true, force: true });
+		await writeFile(join(checkout, ".git"), "gitdir: /elsewhere\n");
+		expect(await keptAndStanding(slot, checkout)).toMatchObject({ status: "preserved", fragment: ".git is not a directory" });
+	});
+
+	test("a missing checkout directory is kept, saying so", async () => {
+		const { slot, checkout } = await fresh();
+		await rm(checkout, { recursive: true, force: true });
+		const removal = await workspaces.remove(slot).then(() => undefined, (error: unknown) => error);
+		expect(removal).toBeInstanceOf(WorkspacePreservedError);
+		expect((await stat(join(checkout, ".."))).isDirectory()).toBe(true);
+	});
+
+	test("a clone whose catalog origin changed after it was cloned still matches its own metadata and is reclaimed", async () => {
+		const { slot, checkout } = await fresh();
+		const recorded = catalog.tend.origin;
+		catalog.tend.origin = "https://example.test/tend.git";
+		try {
+			expect(await verdict(slot)).toEqual({ status: "clean", fragment: "clean" });
+			await workspaces.remove(slot);
+			expect(await stat(checkout).then(() => true, () => false)).toBe(false);
+		} finally {
+			catalog.tend.origin = recorded;
+		}
 	});
 });
 

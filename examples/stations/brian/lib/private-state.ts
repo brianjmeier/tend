@@ -38,7 +38,7 @@ export const whenMissing = async <T>(read: Promise<T>, missing: T): Promise<T> =
 	}
 };
 
-const ownedByCurrentUser = (uid: number): boolean => {
+export const ownedByCurrentUser = (uid: number): boolean => {
 	const expected = process.getuid?.();
 	return expected === undefined || uid === expected;
 };
