@@ -230,3 +230,38 @@ test("numbers that reach GitHub's path or a typed field must be whole and positi
 	expect(await refusal(writes.reviewPr({ pr: 7, verdict: "comment", comments: [{ path: "a", line: "@/etc/passwd" as unknown as number, body: "b" }] }))).toContain("line");
 	expect(writesTo(calls)).toEqual([]);
 });
+
+const threadMutations = (calls: readonly (readonly string[])[]) =>
+	writesTo(calls).filter((argv) => named(argv, "ResolveThread") || named(argv, "UnresolveThread")).map((argv) => argv.find((arg) => arg.startsWith("thread="))?.slice("thread=".length));
+
+test("resolve given only foreign ids changes nothing", async () => {
+	const { writes, calls } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : undefined));
+	const answer = await writes.resolve({ pr: 7, threads: ["PRRT_x", "PRRT_y"], resolved: false });
+	expect(answer.results.map((result) => result.ok)).toEqual([false, false]);
+	expect(writesTo(calls)).toEqual([]);
+});
+
+test("reply and resolve refuse a foreign thread id in the same words", async () => {
+	const { writes } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : undefined));
+	const replied = await writes.reply({ pr: 7, replies: [{ threadId: "PRRT_elsewhere", body: "a" }] });
+	const resolved = await writes.resolve({ pr: 7, threads: ["PRRT_elsewhere"] });
+	expect(replied.results[0]).toEqual({ threadId: "PRRT_elsewhere", ok: false, why: '#7 has no review thread PRRT_elsewhere. actions.prs.view({ pr: 7, include: ["threads"] }) lists its threadIds and commentIds.' });
+	expect(resolved.results[0]).toEqual(replied.results[0] as typeof resolved.results[number]);
+});
+
+test("dismiss names the review under the pull request's own path, so GitHub refuses another PR's review", async () => {
+	const { writes, calls } = world(() => undefined, { author: "alice" });
+	await writes.dismiss({ pr: 7, reviewId: 9, message: "Stale." });
+	const put = writesTo(calls)[0]!;
+	expect(methodOf(put)).toBe("PUT");
+	expect(restPath(put)).toBe("repos/acme/widgets/pulls/7/reviews/9/dismissals");
+});
+
+test("a pending move acts only on your own pending review of that pull request and takes no review id", async () => {
+	const { writes, calls } = world(() => undefined, { pending: [55] });
+	await writes.reviewPr({ pr: 7, pending: "discard", ...({ reviewId: 999 } as object) });
+	expect(writesTo(calls).map(restPath)).toEqual(["repos/acme/widgets/pulls/7/reviews/55"]);
+	const none = world(() => undefined);
+	expect(await refusal(none.writes.reviewPr({ pr: 7, pending: "submit" }))).toContain("no pending review on #7");
+	expect(writesTo(none.calls)).toEqual([]);
+});

@@ -60,6 +60,9 @@ const nowOf = (pr: unknown): Now => ({
 const pendingSentence = (pr: number): string =>
 	`Your pending review on #${pr} holds this reply back: GitHub takes no single reply while you have a review in progress. Finish it with actions.prs.reviewPr({ pr: ${pr}, pending: "submit" }), or drop it with pending: "discard", then reply again.`;
 
+const notOnPr = (pr: number, named: string): string =>
+	`#${pr} has ${named}. actions.prs.view({ pr: ${pr}, include: ["threads"] }) lists its threadIds and commentIds.`;
+
 const isOneOf = <T extends string>(values: readonly T[], value: string): value is T => (values as readonly string[]).includes(value);
 
 const oneOf = <T extends string>(values: readonly T[], value: string, name: string): T => {
@@ -167,7 +170,7 @@ export const prWrites = ({ runner, repository, managed }: { runner: ManagedComma
 			}
 			if (threadId === undefined || thread === undefined) {
 				const named = item.threadId === undefined ? `no review comment ${item.commentId}` : `no review thread ${item.threadId}`;
-				results.push({ ...to, ok: false, why: `#${input.pr} has ${named}. actions.prs.view({ pr: ${input.pr}, include: ["threads"] }) lists its threadIds and commentIds.` });
+				results.push({ ...to, ok: false, why: notOnPr(input.pr, named) });
 				continue;
 			}
 			const what = `the reply on ${about(repo, input.pr)}`;
@@ -191,7 +194,7 @@ export const prWrites = ({ runner, repository, managed }: { runner: ManagedComma
 		const results = [];
 		for (const thread of input.threads) {
 			if (!threads.has(thread)) {
-				results.push({ threadId: thread, ok: false, why: `#${input.pr} has no review thread ${thread}. actions.prs.view({ pr: ${input.pr}, include: ["threads"] }) lists its threadIds.` });
+				results.push({ threadId: thread, ok: false, why: notOnPr(input.pr, `no review thread ${thread}`) });
 				continue;
 			}
 			try {
