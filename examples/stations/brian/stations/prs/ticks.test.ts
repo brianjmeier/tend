@@ -2035,6 +2035,8 @@ describe("Reviewing on", () => {
 	});
 });
 
+const REWORKED = "4".repeat(40);
+const REFUSED_FINDINGS = "Workers could not take the self-review's findings: No Worker took the findings. Work #9 yourself or start a Worker on it; a new head gets a fresh self-review.";
 const handedRevisions = (tend: Tend) => tend.happened.filter((event) => event.kind === "revisionHanded");
 
 describe("self review runs to completion on its own", () => {
@@ -2398,44 +2400,43 @@ describe("self review runs to completion on its own", () => {
 		expect(draftsFlipped(tend)).toEqual([READY]);
 	});
 
-	test("findings Workers could not take are handed to them again on the PR's ladder; their answer then settles the findings and the trouble with them", async () => {
+	test("findings Workers could not take are handed to them once per head: the PR keeps standing trouble that names the refusal, told to the PRs lead once", async () => {
 		const tend = await handedBack();
 		tend.workersRefuse("No Worker took the findings.");
-		await tend.tick();
-		expect(tend.troubles()).toBe("#9 station: Workers could not take the self-review's findings: No Worker took the findings.");
-		await tend.tick();
-		await tend.tick();
-		expect(handedRevisions(tend)).toHaveLength(2);
-		tend.workersAnswer("Added the guard.");
-		await tend.tick();
-		await tend.tick();
-		expect(draftsFlipped(tend)).toEqual([READY]);
-		expect(tend.troubles()).toBe("");
+		for (let pass = 1; pass <= 30; pass += 1) await tend.tick();
+		expect(handedRevisions(tend)).toHaveLength(1);
+		expect(tend.troubles()).toBe(`#9 station: ${REFUSED_FINDINGS}`);
+		expect(row(tend, 9).headline).toContain(REFUSED_FINDINGS);
+		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #9 (PR 9, revise lane): a step the station runs itself kept failing."]);
 		expect(started(tend)).toHaveLength(1);
-		expect(tend.leadMails()).toEqual([]);
 	});
 
-	test("findings Workers refused stop being trouble once the head moves past them", async () => {
-		const tend = await handedBack();
+	test("findings Workers refused stop being trouble once the head moves past them, and the next round's findings at a new head are handed over once", async () => {
+		const tend = await handedBack({ remembered: { session: { id: "author-9", state: "resting", role: "hand" } } });
 		tend.workersRefuse("No Worker took the findings.");
 		await tend.tick();
-		expect(tend.troubles()).toBe("#9 station: Workers could not take the self-review's findings: No Worker took the findings.");
+		expect(tend.troubles()).toBe(`#9 station: ${REFUSED_FINDINGS}`);
 		tend.github(9, { head: PUSHED, lastCommitBy: ME });
 		await tend.tick();
 		await tend.tick();
 		expect(tend.troubles()).toBe("");
 		expect(row(tend, 9).headline).not.toContain("station trouble");
-	});
-
-	test("findings Workers keep refusing reach the PRs lead once the ladder runs out, never Brian", async () => {
-		const tend = await handedBack();
-		for (let pass = 1; pass <= 30; pass += 1) {
-			tend.workersRefuse("No Worker took the findings.");
-			await tend.tick();
-		}
-		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #9 (PR 9, revise lane): a step the station runs itself kept failing."]);
-		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "station trouble · Workers could not take the self-review's findings: No Worker took the findings. · with the PRs lead" });
-		expect(started(tend)).toHaveLength(1);
+		await tend.adopt(9);
+		tend.worker("author-9", "resting");
+		await tend.tick();
+		await tend.press.toWorkers(9);
+		tend.github(9, { head: REWORKED, lastCommitBy: ME });
+		await tend.adopt(9);
+		tend.worker("author-9", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend).map((event) => event.session)).toEqual(["sess-1", "sess-2"]);
+		await tend.reports.review("sess-2", { pr: 9, event: "REQUEST_CHANGES", head: REWORKED, hold: true, findings: ["the parser still needs its guard"], why: "one finding" });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		for (let pass = 1; pass <= 5; pass += 1) await tend.tick();
+		expect(handedRevisions(tend).map((event) => event.head === REWORKED)).toEqual([false, true]);
 	});
 
 	test("a PR whose start keeps failing does not hold the one slot of the tick: the next oldest starts", async () => {

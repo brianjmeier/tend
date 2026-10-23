@@ -4,7 +4,7 @@ import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
-import { draftedReviewOutcomeOf, handFindingsBack, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
@@ -727,18 +727,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     for (const request of finished) {
       const { revision } = request
       const isOpen = isOpenAt(core.memoryOf(revision.pr), revision.head)
-      if (isOpen && request.state === "refused") await core.fail(revision.pr, "revise", `Workers could not take the self-review's findings: ${request.refusal}`)
+      if (isOpen && request.state === "refused") await core.fail(revision.pr, "revise", `Workers could not take the self-review's findings: ${request.refusal} Work #${revision.pr} yourself or start a Worker on it; a new head gets a fresh self-review.`)
       if (isOpen && request.state === "answered") {
         await core.update(revision.pr, (memory) => ({ ...memory, kept: { ...memory.kept!, workerReply: { id: request.id, text: replyTextOf(request) } } }))
         await core.clear(revision.pr, "revise")
       }
       await outer.revisions.forget(request.id)
     }
-    const standingFor = new Set(standing.filter((request) => request.state === "pending").map((request) => request.revision.pr))
     const withReviseTrouble = openPrs().filter((pr) => troubleOf(pr.memory, "station", "revise") !== undefined)
     for (const pr of withReviseTrouble.filter((each) => !isOpenAt(each.memory, each.gh.head))) await core.clear(pr.gh.number, "revise")
-    const refusedFindings = withReviseTrouble.filter((pr) => !standingFor.has(pr.gh.number) && isOpenAt(pr.memory, pr.gh.head))
-    for (const pr of refusedFindings) await core.step(pr.gh.number, "revise", () => handFindingsBack(pr, handToWorkers, `revise-${pr.gh.number}-${short(pr.gh.head)}-again-${troubleOf(pr.memory, "station", "revise")?.attempts ?? 0}`), "keeps")
   }
   const readyAnswered = async (): Promise<void> => {
     for (const pr of openPrs().filter((each) => openSelfReviewOf(each)?.workerReply !== undefined)) {

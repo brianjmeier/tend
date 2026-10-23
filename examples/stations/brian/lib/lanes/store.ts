@@ -1348,7 +1348,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, nextReadAt, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, lastAssignmentOf, reportOfSession, perform, effect, settle, retract,
     step: (key: K, lane: L, work: () => Promise<void>, success: "clears" | "keeps") => guarded(key, "station", lane, work, success),
-    fail: (key: K, lane: L, why: string) => noteTrouble(key, { kind: "station", lane, why, retryable: true }),
+    fail: (key: K, lane: L, why: string) => noteTrouble(key, { kind: "station", lane, why, retryable: false }),
     clear: (key: K, lane: L) => clearTrouble(key, "station", lane),
     isOccupied: (key: K) => inFlight.has(key), holdLanes, reconcileReport, actions }
 }
