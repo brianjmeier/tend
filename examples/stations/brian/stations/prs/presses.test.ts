@@ -1107,7 +1107,7 @@ describe("the PR says on GitHub why it went to Workers and what came back", () =
 		const told = toldTo(tend, "sess-fix");
 		expect(told).toHaveLength(1);
 		expect(told[0]!.words).toContain("HTTP 502 from GitHub");
-		expect(told[0]!.words).toContain("gh pr edit 3462 --body-file");
+		expect(told[0]!.words).toContain("actions.prs.edit({ pr: 3462, body })");
 		expect(commented(tend).filter((body) => body.includes("Back for review"))).toHaveLength(1);
 	});
 });

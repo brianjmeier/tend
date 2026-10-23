@@ -1,0 +1,217 @@
+import { expect, test } from "bun:test";
+
+import { budgetedRunner, createRateLimitGate } from "./lib/github-budget";
+import { cautiousGitHubRunner, createGitHubCommandService } from "./lib/github-service";
+import type { ManagedCommandResult } from "./lib/managed-command";
+import { prReads } from "./reads";
+import station from "./tend.station";
+import { prWrites, WRITE_ACTIONS } from "./writes";
+
+type Answer = ManagedCommandResult | Error;
+
+const ok = (body: unknown): ManagedCommandResult => ({ exitCode: 0, stdout: typeof body === "string" ? body : JSON.stringify(body), stderr: "" });
+const failed = (stderr: string): ManagedCommandResult => ({ exitCode: 1, stdout: "", stderr });
+const queryOf = (argv: readonly string[]) => argv.find((arg) => arg.startsWith("query="))?.slice("query=".length) ?? "";
+const named = (argv: readonly string[], name: string) => argv[2] === "graphql" && new RegExp(`^\\s*(query|mutation) ${name}\\b`).test(queryOf(argv));
+const restPath = (argv: readonly string[]) => (argv[1] === "api" && argv[2] !== "graphql" ? argv.find((arg) => arg.startsWith("repos/")) ?? "" : "");
+const methodOf = (argv: readonly string[]) => (argv.includes("-X") ? argv[argv.indexOf("-X") + 1]! : "GET");
+
+const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[] } = {}) => {
+	const calls: (readonly string[])[] = [];
+	const at = 1_000_000;
+	const service = createGitHubCommandService({ record: () => {}, now: () => at, requestId: () => `r${calls.length}`, pid: 1 });
+	const prFacts = {
+		data: {
+			viewer: { login: "me" },
+			repository: { pullRequest: {
+				id: "PR_node", number: 7, title: "Widgets", state: "OPEN", isDraft: false, url: "https://github.com/acme/widgets/pull/7",
+				baseRefName: "main", headRefName: "me/widgets", author: { login: facts.author ?? "me" }, autoMergeRequest: null, reviewDecision: null,
+				reviews: { nodes: (facts.pending ?? []).map((id) => ({ databaseId: id, author: { login: "me" } })) },
+			} },
+		},
+	};
+	const fake = {
+		run: async (argv: readonly string[]) => {
+			calls.push(argv);
+			const answered = answer(argv) ?? (named(argv, "PrFacts") ? ok(prFacts) : ok({}));
+			if (answered instanceof Error) throw answered;
+			return answered;
+		},
+	};
+	const runner = budgetedRunner(cautiousGitHubRunner(fake, service), { gate: createRateLimitGate({ now: () => at, random: () => 0 }), now: () => at, warn: () => {}, sleep: async () => {} });
+	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
+	return { calls, writes: prWrites(shape), reads: prReads(shape) };
+};
+
+const refusal = async (promise: Promise<unknown>): Promise<string> => {
+	try { await promise; }
+	catch (error) { return (error as Error).message; }
+	throw new Error("expected a refusal");
+};
+
+const writesTo = (calls: readonly (readonly string[])[]) => calls.filter((argv) => methodOf(argv) !== "GET" || argv[1] === "pr" || /^\s*mutation/.test(queryOf(argv)));
+
+const THREADS = { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [
+	{ id: "PRRT_one", isResolved: false, comments: { nodes: [{ databaseId: 101 }, { databaseId: 102 }] } },
+	{ id: "PRRT_two", isResolved: false, comments: { nodes: [{ databaseId: 201 }] } },
+] } } } } };
+
+test("edit refuses a pull request someone else wrote", async () => {
+	const { writes, calls } = world(() => undefined, { author: "alice" });
+	const said = await refusal(writes.edit({ pr: 7, body: "new" }));
+	expect(said).toContain("only your own PRs");
+	expect(said).toContain("alice");
+	expect(writesTo(calls)).toEqual([]);
+});
+
+test("edit with nothing to change is refused before GitHub is asked", async () => {
+	const { writes, calls } = world(() => undefined);
+	expect(await refusal(writes.edit({ pr: 7 }))).toContain("at least one of title, body, base or draft");
+	expect(calls).toEqual([]);
+});
+
+test("edit of the body answers the changed field and the pull request's state", async () => {
+	const { writes, calls } = world(() => undefined);
+	const answer = await writes.edit({ pr: 7, body: "Fixes the gears." });
+	expect(answer.changed).toEqual(["body"]);
+	expect(answer.now.state).toBe("OPEN");
+	const patch = writesTo(calls).find((argv) => methodOf(argv) === "PATCH")!;
+	expect(restPath(patch)).toBe("repos/acme/widgets/pulls/7");
+	expect(patch).toContain("body=Fixes the gears.");
+	expect(patch.some((arg) => arg.startsWith("title="))).toBe(false);
+});
+
+test("a reply to a comment id reaches that comment's thread", async () => {
+	const { writes, calls } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : restPath(argv).endsWith("/replies") ? ok({ id: 900, html_url: "u900" }) : undefined));
+	const answer = await writes.reply({ pr: 7, replies: [{ commentId: 102, body: "Done." }] });
+	expect(answer.results).toEqual([{ commentId: 102, threadId: "PRRT_one", ok: true, posted: "u900" }]);
+	expect(restPath(writesTo(calls)[0]!)).toBe("repos/acme/widgets/pulls/7/comments/101/replies");
+});
+
+test("a batch with one bad id answers each reply and still posts the good ones", async () => {
+	const { writes, calls } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : restPath(argv).endsWith("/replies") ? ok({ id: 900, html_url: "u" }) : undefined));
+	const answer = await writes.reply({ pr: 7, replies: [{ threadId: "PRRT_one", body: "a" }, { commentId: 999, body: "b" }, { threadId: "PRRT_two", body: "c", resolve: true }] });
+	expect(answer.results.map((result) => result.ok)).toEqual([true, false, true]);
+	expect(answer.results[1]).toMatchObject({ commentId: 999, why: expect.stringContaining("no review comment 999") });
+	expect(answer.results[2]).toMatchObject({ resolved: true });
+	expect(writesTo(calls).filter((argv) => restPath(argv).endsWith("/replies")).map(restPath)).toEqual([
+		"repos/acme/widgets/pulls/7/comments/101/replies",
+		"repos/acme/widgets/pulls/7/comments/201/replies",
+	]);
+	expect(writesTo(calls).some((argv) => named(argv, "ResolveThread"))).toBe(true);
+});
+
+test("a reply blocked by your pending review says so and names review pending submit or discard", async () => {
+	const { writes, calls } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : undefined), { pending: [55] });
+	const said = await refusal(writes.reply({ pr: 7, replies: [{ threadId: "PRRT_one", body: "a" }] }));
+	expect(said).toContain("pending review");
+	expect(said).toContain('actions.prs.reviewPr({ pr: 7, pending: "submit" })');
+	expect(said).toContain('pending: "discard"');
+	expect(writesTo(calls)).toEqual([]);
+});
+
+test("GitHub's own pending-review refusal of a reply gets the same sentence", async () => {
+	const { writes } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : restPath(argv).endsWith("/replies") ? failed("gh: Validation Failed (HTTP 422)\nUser can only have one pending review per pull request") : undefined));
+	const answer = await writes.reply({ pr: 7, replies: [{ threadId: "PRRT_one", body: "a" }] });
+	expect(answer.results[0]).toMatchObject({ ok: false, why: expect.stringContaining('pending: "submit"') });
+});
+
+test("a pending review is submitted, and another is discarded", async () => {
+	const submitting = world(() => undefined, { pending: [55] });
+	const submitted = await submitting.writes.reviewPr({ pr: 7, pending: "submit" });
+	expect(submitted.done).toContain("submitted");
+	const submit = writesTo(submitting.calls)[0]!;
+	expect(restPath(submit)).toBe("repos/acme/widgets/pulls/7/reviews/55/events");
+	expect(submit).toContain("event=COMMENT");
+
+	const discarding = world(() => undefined, { pending: [56] });
+	const discarded = await discarding.writes.reviewPr({ pr: 7, pending: "discard" });
+	expect(discarded.done).toContain("discarded");
+	const discard = writesTo(discarding.calls)[0]!;
+	expect(methodOf(discard)).toBe("DELETE");
+	expect(restPath(discard)).toBe("repos/acme/widgets/pulls/7/reviews/56");
+});
+
+test("approving your own pull request is refused in plain words", async () => {
+	const { writes, calls } = world(() => undefined);
+	const said = await refusal(writes.reviewPr({ pr: 7, verdict: "approve" }));
+	expect(said).toContain("cannot approve your own pull request");
+	expect(writesTo(calls)).toEqual([]);
+});
+
+test("a review with line comments posts each one at its path and line", async () => {
+	const { writes, calls } = world(() => undefined, { author: "alice" });
+	await writes.reviewPr({ pr: 7, verdict: "request-changes", body: "Two things.", comments: [{ path: "src/a.ts", line: 3, body: "Rename" }] });
+	const post = writesTo(calls)[0]!;
+	expect(restPath(post)).toBe("repos/acme/widgets/pulls/7/reviews");
+	expect(post).toContain("event=REQUEST_CHANGES");
+	expect(post).toContain("comments[][path]=src/a.ts");
+	expect(post).toContain("comments[][line]=3");
+});
+
+test("merge with auto true switches auto-merge on with the default squash", async () => {
+	const { writes, calls } = world(() => undefined);
+	const answer = await writes.merge({ pr: 7, auto: true });
+	expect(answer.done).toContain("auto-merge is on");
+	expect(writesTo(calls)[0]).toEqual(["gh", "pr", "merge", "7", "--repo", "acme/widgets", "--squash", "--auto"]);
+});
+
+test("merge refuses another author's pull request", async () => {
+	const { writes, calls } = world(() => undefined, { author: "alice" });
+	expect(await refusal(writes.merge({ pr: 7 }))).toContain("only your own PRs");
+	expect(writesTo(calls)).toEqual([]);
+});
+
+test("dismiss without a message is refused", async () => {
+	const { writes, calls } = world(() => undefined, { author: "alice" });
+	expect(await refusal(writes.dismiss({ pr: 7, reviewId: 9, message: " " }))).toContain("dismiss needs a message");
+	expect(calls).toEqual([]);
+});
+
+test("attach never surfaces a gh extension error and says how to link the image instead", async () => {
+	const { writes, calls } = world((argv) => (named(argv, "PrFacts") ? undefined : failed("unknown command \"image\" for \"gh\"")));
+	const said = await refusal(writes.attach({ pr: 7, files: ["shots/after.png"], to: "comment" }));
+	expect(calls.every((argv) => named(argv, "PrFacts"))).toBe(true);
+	expect(said).not.toContain("unknown command");
+	expect(said).not.toMatch(/extension/i);
+	expect(said).toContain("commit");
+	expect(said).toContain("https://github.com/acme/widgets/blob/me/widgets/shots/after.png?raw=true");
+});
+
+test("attach refuses a path outside the caller's workspace", async () => {
+	const { writes, calls } = world(() => undefined);
+	expect(await refusal(writes.attach({ pr: 7, files: ["../secrets.png"], to: "body" }))).toContain("inside your workspace");
+	expect(await refusal(writes.attach({ pr: 7, files: ["/etc/passwd"], to: "body" }))).toContain("inside your workspace");
+	expect(calls).toEqual([]);
+});
+
+test("a write in another repository is refused the way reads refuse it", async () => {
+	const { writes } = world(() => undefined);
+	expect(await refusal(writes.comment({ repo: "evil/repo", pr: 7, body: "hi" }))).toContain("is not a repository this station manages");
+});
+
+test("rate limit, timeout and auth failures say what reads say", async () => {
+	const cases: [Answer, string][] = [
+		[failed("gh: API rate limit exceeded for user. [rate reset in 12m0s]"), "rate limit is spent"],
+		[new Error("gh timed out after 30000ms."), "did not answer"],
+		[failed("To get started with GitHub CLI, please run:  gh auth login"), "gh is not signed in"],
+	];
+	for (const [failure, sentence] of cases) {
+		const { writes, reads } = world((argv) => (argv[2] === "rate_limit" ? failed("") : failure));
+		const wrote = await refusal(writes.comment({ pr: 7, body: "hi" }));
+		const read = await refusal(reads.view({ pr: 7 }));
+		expect(wrote).toContain(sentence);
+		expect(read).toContain(sentence);
+		expect(wrote).not.toContain("30000ms");
+	}
+});
+
+test("every write is offered to every session and its description names every input", () => {
+	for (const name of WRITE_ACTIONS) {
+		const action = station.actions![name]!;
+		expect(action.access).toBe("all");
+		expect(action.description).toContain(`actions.prs.${name}(`);
+		for (const input of Object.keys(action.input ?? {})) expect(action.description).toContain(input);
+	}
+	expect(station.actions!.merge!.description).toContain("only when the person asked");
+});

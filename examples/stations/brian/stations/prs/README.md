@@ -737,6 +737,34 @@ the pull request's checks, a spent rate limit says when to retry, a timeout or
 5xx says it is safe to retry, a signed-out gh says so. No stderr or stack
 reaches the answer.
 
+## Writing to pull requests from any session
+
+The writes live in `writes.ts` beside the reads, with the same shape: `repo`
+is optional and limited to the managed repositories, no working directory,
+the station's runner and budget, and the same plain refusals (`github-calls.ts`
+holds the mapping both use). Writes are never retried: a timeout says the
+station cannot tell whether it changed, and to read the PR before trying
+again. Each answers `done`, what changed, and `now`, the PR's state in brief.
+Every write goes through Safety as the caller's own tool call.
+
+- `edit` changes title, body, base or draft, only on the gh user's own PRs.
+- `reply` posts a batch of thread replies by `threadId` or `commentId`, one
+  result each; `resolve` resolves or unresolves threads. While the gh user has
+  a pending review on the PR, GitHub takes no single reply, so `reply` says so
+  and names `reviewPr` with `pending: "submit"` or `"discard"`.
+- `reviewPr` posts a review (approve, comment, request-changes, line comments)
+  or submits or discards the pending one; approving or requesting changes on
+  your own PR is refused as GitHub would. (`review` stays the press that
+  starts the station's reviewer.)
+- `comment`, `requestReview`, `dismiss` (a message is required).
+- `merge` (default squash; `auto` turns auto-merge on or off), `closePr` and
+  `reopen`, only on your own PRs. (`close` stays the page's close, which asks
+  first.)
+- `attach` uploads nothing: GitHub has no supported upload outside its web
+  page. It refuses with the steps instead, commit the image to the PR's branch
+  and link it, and the markdown for each file. Paths must be relative to the
+  caller's workspace.
+
 ## Settings
 
 `PRS_DEV_LOGIN`, `PRS_REPOSITORY` (owner/name), `PRS_WORKSPACE_REPO`,

@@ -1,7 +1,7 @@
 import { checkStateOf, worstByName, type CheckState } from "./lib/github";
 import { isRecord } from "./lib/decode";
-import { messageOf } from "./lib/errors";
 import type { ManagedCommandRunner } from "./lib/managed-command";
+import { count, field, githubCalls, graphqlArgv, list, NOT_FOUND, Refused, text, type Repository } from "./github-calls";
 
 export const PAGE_BYTES = 40_000;
 export const LOG_LINES = 200;
@@ -23,19 +23,12 @@ export type ViewInput = { repo?: string; pr: number; include?: readonly string[]
 export type DiffInput = { repo?: string; pr: number; files?: readonly string[]; nameOnly?: boolean; page?: number };
 export type LogsInput = { repo?: string; pr: number; check: string; lines?: number; page?: number };
 
-export class ReadRefused extends Error {}
 
-const field = (value: unknown, ...path: string[]): unknown => path.reduce<unknown>((at, key) => (isRecord(at) ? at[key] : undefined), value);
-const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
-const count = (value: unknown): number => (typeof value === "number" ? value : 0);
-const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const login = (value: unknown): string | null => text(field(value, "login"));
 const encoder = new TextEncoder();
 const byteLength = (value: string): number => encoder.encode(value).length;
 const plainWord = (value: string | null): string | null => (value === null ? null : value.toLowerCase().replace(/_/g, " "));
 const sortedBy = <T,>(items: readonly T[], key: (item: T) => number): T[] => [...items].sort((a, b) => key(a) - key(b));
-
-type Repository = { owner: string; name: string; full: string };
 
 const piecesOf = (body: string, limit: number): string[] => {
 	const pieces: string[] = [];
@@ -70,8 +63,8 @@ const piecesOf = (body: string, limit: number): string[] => {
 
 const pageOf = (pages: number, page: number | undefined): number => {
 	const asked = page ?? 1;
-	if (!Number.isInteger(asked) || asked < 1) throw new ReadRefused(`page counts from 1; ${asked} is not a page. Leave page out for the first one.`);
-	if (asked > pages) throw new ReadRefused(`page ${asked} is past the last page, ${pages}. Ask for page ${pages} or lower.`);
+	if (!Number.isInteger(asked) || asked < 1) throw new Refused(`page counts from 1; ${asked} is not a page. Leave page out for the first one.`);
+	if (asked > pages) throw new Refused(`page ${asked} is past the last page, ${pages}. Ask for page ${pages} or lower.`);
 	return asked;
 };
 
@@ -80,12 +73,6 @@ export const pagedText = (body: string, page: number | undefined, limit = PAGE_B
 	const at = pageOf(pieces.length, page);
 	return { text: pieces[at - 1]!, page: at, pages: pieces.length };
 };
-
-const graphqlArgv = (query: string, strings: Record<string, string | undefined>, numbers: Record<string, number>): string[] => [
-	"gh", "api", "graphql", "-f", `query=${query}`,
-	...Object.entries(strings).flatMap(([key, value]) => (value === undefined ? [] : ["-f", `${key}=${value}`])),
-	...Object.entries(numbers).flatMap(([key, value]) => ["-F", `${key}=${value}`]),
-];
 
 const CHECK_NODE = `__typename
 	... on CheckRun { databaseId name status conclusion detailsUrl }
@@ -153,10 +140,10 @@ const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const BRANCH = /^[^\s"':]+$/;
 
 const searchTermsOf = (input: FindInput) => {
-	if (input.text !== undefined && QUALIFIER.test(input.text)) throw new ReadRefused("text is plain words; use the author, state, head, base or commit inputs instead of qualifiers");
-	if (input.author !== undefined && input.author !== "me" && !LOGIN.test(input.author)) throw new ReadRefused(`author ${JSON.stringify(input.author)} is not a GitHub login. Pass a login, or "me" for the person gh is signed in as.`);
+	if (input.text !== undefined && QUALIFIER.test(input.text)) throw new Refused("text is plain words; use the author, state, head, base or commit inputs instead of qualifiers");
+	if (input.author !== undefined && input.author !== "me" && !LOGIN.test(input.author)) throw new Refused(`author ${JSON.stringify(input.author)} is not a GitHub login. Pass a login, or "me" for the person gh is signed in as.`);
 	for (const [name, value] of [["head", input.head], ["base", input.base]] as const) {
-		if (value !== undefined && !BRANCH.test(value)) throw new ReadRefused(`${name} ${JSON.stringify(value)} is not a branch name: a branch name has no spaces, quotes or colons.`);
+		if (value !== undefined && !BRANCH.test(value)) throw new Refused(`${name} ${JSON.stringify(value)} is not a branch name: a branch name has no spaces, quotes or colons.`);
 	}
 	return [
 		input.author === undefined ? "" : `author:${input.author === "me" ? "@me" : input.author}`,
@@ -272,57 +259,8 @@ const lastIndexWhere = <T,>(items: readonly T[], matches: (item: T) => boolean):
 	return -1;
 };
 
-const RATE_LIMITED = /rate limit/i;
-const TRANSIENT = /timed out|\b(502|503|504)\b|Bad Gateway|Service Unavailable|Gateway Time-?out|unexpected EOF|connection reset|i\/o timeout|TLS handshake timeout|dial tcp|no such host|temporarily unavailable|Something went wrong while executing your query/i;
-const SIGNED_OUT = /gh auth login|Bad credentials|HTTP 401|not logged in|authentication required|requires authentication/i;
-const NO_PR = /Could not resolve to a PullRequest/i;
-const NO_REPOSITORY = /Could not resolve to a Repository/i;
-const NOT_FOUND = /Not Found|HTTP 404/i;
-const SPAWN = /ENOENT|EACCES|posix_spawn|spawn|executable/i;
-
 export const prReads = ({ runner, repository, managed }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[] }) => {
-	const repositories = [...new Set([repository, ...managed])];
-	const managedLine = `The repositories this station manages: ${repositories.join(", ")}.`;
-
-	const repositoryOf = (repo: string | undefined): Repository => {
-		const full = repo ?? repository;
-		const match = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/.exec(full);
-		if (match === null || !repositories.includes(full)) throw new ReadRefused(`${JSON.stringify(full)} is not a repository this station manages. ${managedLine} Pass one of them as repo, or leave repo out for ${repository}.`);
-		return { owner: match[1]!, name: match[2]!, full };
-	};
-
-	const plainly = (error: unknown, about: string): Error => {
-		if (error instanceof ReadRefused) return error;
-		const said = messageOf(error);
-		if (RATE_LIMITED.test(said) || /resting/i.test(said)) {
-			const until = /until ([^.]+)\./.exec(said)?.[1];
-			return new ReadRefused(`GitHub's rate limit is spent, so ${about} was not read. ${until === undefined ? "Retry in a few minutes." : `Retry after ${until}.`}`);
-		}
-		if (SIGNED_OUT.test(said)) return new ReadRefused(`gh is not signed in on the machine the PRs station runs on, so ${about} was not read. Ask the person to run \`gh auth login\` there, then retry.`);
-		if (NO_REPOSITORY.test(said)) return new ReadRefused(`GitHub has no repository by that name, so ${about} was not read. ${managedLine}`);
-		if (NO_PR.test(said) || NOT_FOUND.test(said)) return new ReadRefused(`GitHub found no ${about}. Check the pull request number; actions.prs.find lists the pull requests there. ${managedLine}`);
-		if (TRANSIENT.test(said)) return new ReadRefused(`GitHub did not answer for ${about}, even after the station tried again. It is safe to retry this read.`);
-		if (SPAWN.test(said)) return new ReadRefused(`gh could not start on the machine the PRs station runs on, so ${about} was not read. Check that gh is installed there; then it is safe to retry.`);
-		return new ReadRefused(`GitHub refused to read ${about}: ${said.split("\n")[0]!.replace(/^gh exited with status \d+\.\s*/, "").slice(0, 200)} Check the inputs; it is safe to retry.`);
-	};
-
-	const call = async (argv: string[], about: string): Promise<string> => {
-		let result: Awaited<ReturnType<ManagedCommandRunner["run"]>>;
-		try { result = await runner.run(argv, { source: SOURCE }); }
-		catch (error) { throw plainly(error, about); }
-		if (result.exitCode !== 0) throw plainly(new Error(`${result.stderr}\n${result.stdout}`), about);
-		return result.stdout;
-	};
-
-	const json = async (argv: string[], about: string): Promise<unknown> => {
-		const out = await call(argv, about);
-		let parsed: unknown;
-		try { parsed = JSON.parse(out); }
-		catch { throw new ReadRefused(`GitHub's answer for ${about} was not readable. It is safe to retry.`); }
-		const errors = list(field(parsed, "errors"));
-		if (errors.length > 0) throw plainly(new Error(errors.map((error) => text(field(error, "message")) ?? "unknown").join("; ")), about);
-		return parsed;
-	};
+	const { repositories, repositoryOf, plainly, run, call, json, guarded } = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
 
 	const viewQuery = (sections: readonly ViewSection[]) => {
 		const lists = sections.filter((section): section is ListSection => section !== "body");
@@ -368,7 +306,7 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		const repo = repositoryOf(input.repo);
 		const limit = Math.min(Math.max(Math.floor(input.limit ?? 30), 1), LIST_SIZE);
 		const state = input.state ?? (input.commit === undefined ? "open" : "all");
-		if (!isFindState(state)) throw new ReadRefused(`state ${JSON.stringify(state)} is not one of: ${FIND_STATES.join(", ")}.`);
+		if (!isFindState(state)) throw new Refused(`state ${JSON.stringify(state)} is not one of: ${FIND_STATES.join(", ")}.`);
 		const asked = searchTermsOf(input);
 		if (input.commit !== undefined) return findByCommit(repo, input.commit, state, limit);
 		const terms = [`repo:${repo.full}`, "is:pr", STATE_QUALIFIER[state], ...asked].filter((term) => term !== "");
@@ -389,14 +327,14 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 	const sectionsOf = (include: readonly string[] | undefined): ViewSection[] => {
 		if (include === undefined || include.length === 0) return [...DEFAULT_SECTIONS];
 		const unknown = include.filter((section) => !isSection(section));
-		if (unknown.length > 0) throw new ReadRefused(`include holds ${unknown.map((section) => JSON.stringify(section)).join(", ")}, which view does not know. The valid ones: ${VIEW_SECTIONS.join(", ")}.`);
+		if (unknown.length > 0) throw new Refused(`include holds ${unknown.map((section) => JSON.stringify(section)).join(", ")}, which view does not know. The valid ones: ${VIEW_SECTIONS.join(", ")}.`);
 		return [...new Set(include as readonly ViewSection[])];
 	};
 
 	const view = async (input: ViewInput) => {
 		const repo = repositoryOf(input.repo);
 		const sections = sectionsOf(input.include);
-		if (input.after !== undefined && (sections.length !== 1 || sections[0] === "body")) throw new ReadRefused("after continues one list: pass include with exactly that list, as the answer's next does.");
+		if (input.after !== undefined && (sections.length !== 1 || sections[0] === "body")) throw new Refused("after continues one list: pass include with exactly that list, as the answer's next does.");
 		const pr = await readPr(repo, input.pr, sections, input.after);
 		const answer: Record<string, unknown> = {
 			repo: repo.full, number: field(pr, "number"), title: field(pr, "title"), state: field(pr, "state"), draft: field(pr, "isDraft") === true,
@@ -483,7 +421,7 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		const check = sortedBy(found, (row) => SEVERITY[row.state])[0];
 		if (check === undefined) {
 			const names = [...new Set(seen)];
-			throw new ReadRefused(`#${pr}'s head commit has no check named ${JSON.stringify(name)}. ${names.length === 0 ? "It has no checks at all." : `Its checks: ${names.join(", ")}.`}`);
+			throw new Refused(`#${pr}'s head commit has no check named ${JSON.stringify(name)}. ${names.length === 0 ? "It has no checks at all." : `Its checks: ${names.join(", ")}.`}`);
 		}
 		return check;
 	};
@@ -495,16 +433,18 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		const elsewhere = check.url === null ? "" : ` Read it at ${check.url}.`;
 		if (check.kind === "external status") return { ...about, log: null, why: `No log: ${check.name} is an external status, not a GitHub Actions job, so GitHub keeps no log for it.${elsewhere}` };
 		const what = `the log of ${check.name} on #${input.pr}`;
-		const job = await runner.run(["gh", "api", `repos/${repo.full}/actions/jobs/${check.jobId}`], { source: SOURCE }).catch((error: unknown) => { throw plainly(error, what); });
+		const job = await run(["gh", "api", `repos/${repo.full}/actions/jobs/${check.jobId}`]);
+		if (job instanceof Error) throw plainly(job, what);
 		if (job.exitCode !== 0) {
 			if (!NOT_FOUND.test(`${job.stderr}\n${job.stdout}`)) throw plainly(new Error(`${job.stderr}\n${job.stdout}`), what);
 			return { ...about, log: null, why: `No log: ${check.name} did not run in GitHub Actions, so GitHub keeps no log for it.${elsewhere}` };
 		}
 		let steps: unknown[];
 		try { steps = list(field(JSON.parse(job.stdout), "steps")); }
-		catch { throw new ReadRefused(`GitHub's answer for ${what} was not readable. It is safe to retry.`); }
+		catch { throw new Refused(`GitHub's answer for ${what} was not readable. It is safe to retry.`); }
 		const step = text(field(steps.find((candidate) => field(candidate, "conclusion") === "failure"), "name"));
-		const raw = await runner.run(["gh", "api", `repos/${repo.full}/actions/jobs/${check.jobId}/logs`], { source: SOURCE }).catch((error: unknown) => { throw plainly(error, what); });
+		const raw = await run(["gh", "api", `repos/${repo.full}/actions/jobs/${check.jobId}/logs`]);
+		if (raw instanceof Error) throw plainly(raw, what);
 		if (raw.exitCode !== 0) {
 			if (!NOT_FOUND.test(`${raw.stderr}\n${raw.stdout}`)) throw plainly(new Error(`${raw.stderr}\n${raw.stdout}`), what);
 			return { ...about, step, log: null, why: `No log: GitHub has no log for ${check.name}; it expired, the job never ran a step, or it has not written one yet.${elsewhere}` };
@@ -525,11 +465,6 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 			next: more ? { repo: repo.full, pr: input.pr, check: check.name, ...(input.lines === undefined ? {} : { lines: input.lines }), page: page + 1 } : null,
 			...(more ? { more: `Earlier lines 1–${start} are on later pages: call actions.prs.checkLogs with next as the input` } : {}),
 		};
-	};
-
-	const guarded = <I, O>(read: (input: I) => Promise<O>) => async (input: I): Promise<O> => {
-		try { return await read(input); }
-		catch (error) { throw plainly(error, "the pull request"); }
 	};
 
 	return { find: guarded(find), view: guarded(view), diff: guarded(diff), logs: guarded(logs), repositories };

@@ -40,6 +40,8 @@ import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
 import { githubNameOf } from "./lib/managed-repositories";
 import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./reads";
+import { prWrites, WRITE_ACTIONS } from "./writes";
+import { writeActionsOf } from "./write-actions";
 
 const GITHUB_ORIGIN = /^git@github\.com:[^/]+\/[^/]+\.git$/;
 
@@ -52,6 +54,7 @@ const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	squash: "outside",
 	close: "outside",
 	choose: "outside",
+	...Object.fromEntries(WRITE_ACTIONS.filter((name) => name !== "attach").map((name) => [name, "outside" as const])),
 };
 
 const PRS_TITLES: Readonly<Record<string, string>> = {
@@ -87,6 +90,17 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	view: "Read a pull request",
 	diff: "Read a pull request's diff",
 	checkLogs: "Read a failed check's log",
+	edit: "Edit a pull request",
+	reply: "Reply to review threads",
+	resolve: "Resolve review threads",
+	reviewPr: "Post a review on GitHub",
+	comment: "Comment on a pull request",
+	merge: "Merge or auto-merge a pull request",
+	closePr: "Close a pull request on GitHub",
+	reopen: "Reopen a pull request",
+	requestReview: "Request reviewers",
+	dismiss: "Dismiss a review",
+	attach: "Put images on a pull request",
 };
 
 export type { PrsDraw, Row } from "./view";
@@ -180,11 +194,13 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		lane: { type: "string", optional: true, description: "The worker to read: fix, review, self-review… Omit for the PR's current worker." },
 		...pageInput,
 	} as const;
-	const reads = prReads({
-		runner: { run: (argv, options) => githubRunnerOf(current()).run(argv, options) },
+	const github = {
+		runner: { run: (argv: readonly string[], options?: Parameters<ReturnType<typeof githubRunnerOf>["run"]>[1]) => githubRunnerOf(current()).run(argv, options) },
 		repository,
 		managed: Object.entries(profile.repositories.catalog).filter(([, entry]) => GITHUB_ORIGIN.test(entry.origin)).map(([name]) => githubNameOf(name, profile.repositories.catalog)),
-	});
+	};
+	const reads = prReads(github);
+	const writes = prWrites(github);
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;
 	const findInput = {
 		...repoInput,
@@ -514,6 +530,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				input: logsInput, access: "all",
 				run: reading(reads.logs),
 			},
+			...writeActionsOf(writes, repository, reads.repositories, reading),
 			report: { ...reporting, run: (tend, input, ctx: ActionProps) => within(activationOf(tend, ctx), () => reporting.run(tend, input, ctx)) },
 			babysit: {
 				description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. End your turn after acceptance.",

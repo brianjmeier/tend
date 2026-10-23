@@ -245,8 +245,8 @@ const findingsComment = (id: string, findings: readonly string[]) => {
 }
 const backComment = (id: string, summary: string) => [noteMarker("handback", id), `Back for review: ${summary}`].join("\n")
 const HANDBACK_WORDS: Readonly<Record<HandbackWrite, { what: string; next: (n: number) => string }>> = {
-  summary: { what: "post your summary", next: (n) => `Post it yourself: \`gh pr comment ${n} --body-file <file>\`, the file starting "Back for review: ".` },
-  body: { what: "set the PR description", next: (n) => `Set it yourself: write the description to a file and run \`gh pr edit ${n} --body-file <file>\`.` },
+  summary: { what: "post your summary", next: (n) => `Post it yourself with \`actions.prs.comment({ pr: ${n}, body })\`, the body starting "Back for review: ".` },
+  body: { what: "set the PR description", next: (n) => `Set it yourself with \`actions.prs.edit({ pr: ${n}, body })\`, the body the whole new description.` },
 }
 const departurePath = (statePath: string) => `${statePath}.to-workers.json`
 const departureText = (departures: Map<number, Departure>) => JSON.stringify({ version: 1, departures: Object.fromEntries(departures) })

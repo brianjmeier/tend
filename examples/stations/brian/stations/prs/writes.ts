@@ -1,0 +1,303 @@
+import { isAbsolute, normalize } from "node:path";
+
+import type { ManagedCommandRunner } from "./lib/managed-command";
+import { count, field, githubCalls, graphqlArgv, list, Refused, text, type Repository } from "./github-calls";
+
+const SOURCE = "prs.writes";
+const THREAD_PAGE = 100;
+
+export const WRITE_ACTIONS = ["edit", "reply", "resolve", "reviewPr", "comment", "merge", "closePr", "reopen", "requestReview", "dismiss", "attach"] as const;
+export const VERDICTS = ["approve", "comment", "request-changes"] as const;
+export const PENDING_MOVES = ["submit", "discard"] as const;
+export const MERGE_METHODS = ["squash", "merge", "rebase"] as const;
+export const ATTACH_TO = ["comment", "body"] as const;
+
+type Verdict = (typeof VERDICTS)[number];
+type MergeMethod = (typeof MERGE_METHODS)[number];
+type Target = { repo?: string; pr: number };
+
+export type EditInput = Target & { title?: string; body?: string; base?: string; draft?: boolean };
+export type ReplyItem = { threadId?: string; commentId?: number; body: string; resolve?: boolean };
+export type ReplyInput = Target & { replies: readonly ReplyItem[] };
+export type ResolveInput = Target & { threads: readonly string[]; resolved?: boolean };
+export type ReviewInput = Target & { verdict?: string; body?: string; comments?: readonly { path: string; line: number; body: string }[]; pending?: string };
+export type CommentInput = Target & { body: string };
+export type MergeInput = Target & { method?: string; auto?: boolean };
+export type CloseInput = Target & { comment?: string };
+export type RequestReviewInput = Target & { reviewers: readonly string[] };
+export type DismissInput = Target & { reviewId: number; message: string };
+export type AttachInput = Target & { files: readonly string[]; to: string; caption?: string };
+
+const EVENT: Readonly<Record<Verdict, string>> = { approve: "APPROVE", comment: "COMMENT", "request-changes": "REQUEST_CHANGES" };
+const VERDICT_WORD: Readonly<Record<Verdict, string>> = { approve: "approved", comment: "commented", "request-changes": "requested changes" };
+const PENDING_BLOCKS = /pending review/i;
+
+const FACTS = `query PrFacts($owner: String!, $name: String!, $number: Int!) { viewer { login } repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+	id number title state isDraft url baseRefName headRefName author { login } autoMergeRequest { enabledAt mergeMethod } reviewDecision
+	reviews(states: [PENDING], first: 20) { nodes { databaseId author { login } } }
+} } }`;
+
+const THREADS = `query PrThreads($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+	reviewThreads(first: ${THREAD_PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { id isResolved comments(first: ${THREAD_PAGE}) { nodes { databaseId } } } }
+} } }`;
+
+const RESOLVE = "mutation ResolveThread($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
+const UNRESOLVE = "mutation UnresolveThread($thread: ID!) { unresolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
+
+type Facts = { viewer: string; author: string; head: string; pending: number[]; now: Now };
+type Now = { state: string; draft: boolean; title: string; base: string; autoMerge: string | null; reviewDecision: string; url: string };
+
+const nowOf = (pr: unknown): Now => ({
+	state: text(field(pr, "state")) ?? "UNKNOWN",
+	draft: field(pr, "isDraft") === true,
+	title: text(field(pr, "title")) ?? "",
+	base: text(field(pr, "baseRefName")) ?? "",
+	autoMerge: field(pr, "autoMergeRequest") === null || field(pr, "autoMergeRequest") === undefined ? null : `on (${(text(field(pr, "autoMergeRequest", "mergeMethod")) ?? "").toLowerCase()})`,
+	reviewDecision: (text(field(pr, "reviewDecision")) ?? "none yet").toLowerCase().replace(/_/g, " "),
+	url: text(field(pr, "url")) ?? "",
+});
+
+const pendingSentence = (pr: number): string =>
+	`Your pending review on #${pr} holds this reply back: GitHub takes no single reply while you have a review in progress. Finish it with actions.prs.reviewPr({ pr: ${pr}, pending: "submit" }), or drop it with pending: "discard", then reply again.`;
+
+const isOneOf = <T extends string>(values: readonly T[], value: string): value is T => (values as readonly string[]).includes(value);
+
+const oneOf = <T extends string>(values: readonly T[], value: string, name: string): T => {
+	if (!isOneOf(values, value)) throw new Refused(`${name} ${JSON.stringify(value)} is not one of: ${values.join(", ")}.`);
+	return value;
+};
+
+const blank = (value: string | undefined): boolean => value === undefined || value.trim() === "";
+
+export const prWrites = ({ runner, repository, managed }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[] }) => {
+	const reading = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
+	const writing = githubCalls({ runner, repository, managed, source: SOURCE, kind: "write" });
+	const { repositoryOf } = writing;
+	const about = (repo: Repository, pr: number) => `pull request #${pr} in ${repo.full}`;
+
+	const factsOf = async (repo: Repository, pr: number): Promise<Facts> => {
+		const answer = await reading.json(graphqlArgv(FACTS, { owner: repo.owner, name: repo.name }, { number: pr }), about(repo, pr));
+		const read = field(answer, "data", "repository", "pullRequest");
+		if (read === null || read === undefined) throw reading.plainly(new Error("Could not resolve to a PullRequest"), about(repo, pr));
+		const viewer = text(field(answer, "data", "viewer", "login")) ?? "";
+		return {
+			viewer,
+			author: text(field(read, "author", "login")) ?? "",
+			head: text(field(read, "headRefName")) ?? "",
+			pending: list(field(read, "reviews", "nodes")).filter((review) => text(field(review, "author", "login")) === viewer).map((review) => count(field(review, "databaseId"))),
+			now: nowOf(read),
+		};
+	};
+
+	const ownOnly = (facts: Facts, pr: number, what: string): void => {
+		if (facts.author !== facts.viewer) throw new Refused(`${what} changes only your own PRs: #${pr} is by ${facts.author}, and gh is signed in as ${facts.viewer}. Leave it to its author; actions.prs.comment says something on it.`);
+	};
+
+	const settled = async (repo: Repository, pr: number) => (await factsOf(repo, pr)).now;
+
+	const edit = async (input: EditInput) => {
+		const repo = repositoryOf(input.repo);
+		const fields = (["title", "body", "base"] as const).filter((name) => input[name] !== undefined);
+		if (fields.length === 0 && input.draft === undefined) throw new Refused("edit needs at least one of title, body, base or draft; it was given none.");
+		const facts = await factsOf(repo, input.pr);
+		ownOnly(facts, input.pr, "edit");
+		if (fields.length > 0) await writing.call(["gh", "api", "-X", "PATCH", `repos/${repo.full}/pulls/${input.pr}`, ...fields.flatMap((name) => ["-f", `${name}=${input[name]}`])], about(repo, input.pr));
+		if (input.draft !== undefined) await writing.call(["gh", "pr", "ready", String(input.pr), "--repo", repo.full, ...(input.draft ? ["--undo"] : [])], about(repo, input.pr));
+		const changed = [...fields, ...(input.draft === undefined ? [] : ["draft"])];
+		return { repo: repo.full, pr: input.pr, done: `Changed ${changed.join(", ")} on #${input.pr}.`, changed, now: await settled(repo, input.pr) };
+	};
+
+	const threadsOf = async (repo: Repository, pr: number) => {
+		const threads = new Map<string, { firstComment: number }>();
+		const comments = new Map<number, string>();
+		let after: string | undefined;
+		for (;;) {
+			const answer = await reading.json(graphqlArgv(THREADS, { owner: repo.owner, name: repo.name, after }, { number: pr }), `the review threads of ${about(repo, pr)}`);
+			const connection = field(answer, "data", "repository", "pullRequest", "reviewThreads");
+			for (const thread of list(field(connection, "nodes"))) {
+				const id = text(field(thread, "id")) ?? "";
+				const ids = list(field(thread, "comments", "nodes")).map((comment) => count(field(comment, "databaseId")));
+				threads.set(id, { firstComment: ids[0] ?? 0 });
+				for (const comment of ids) comments.set(comment, id);
+			}
+			const cursor = text(field(connection, "pageInfo", "endCursor"));
+			if (field(connection, "pageInfo", "hasNextPage") !== true || cursor === null) return { threads, comments };
+			after = cursor;
+		}
+	};
+
+	const setResolved = async (repo: Repository, pr: number, thread: string, resolved: boolean) => {
+		await writing.json(graphqlArgv(resolved ? RESOLVE : UNRESOLVE, { thread }, {}), `thread ${thread} on ${about(repo, pr)}`);
+	};
+
+	const failure = (error: unknown, what: string): string => writing.plainly(error, what).message;
+
+	const replied = async (repo: Repository, pr: number, comment: number, body: string, what: string): Promise<unknown> => {
+		const refused = (said: string) => (PENDING_BLOCKS.test(said) ? new Refused(pendingSentence(pr)) : writing.plainly(new Error(said), what));
+		const result = await writing.run(["gh", "api", "-X", "POST", `repos/${repo.full}/pulls/${pr}/comments/${comment}/replies`, "-f", `body=${body}`]);
+		if (result instanceof Error) throw refused(result.message);
+		if (result.exitCode !== 0) throw refused(`${result.stderr}\n${result.stdout}`);
+		try { return JSON.parse(result.stdout); }
+		catch { return {}; }
+	};
+
+	const reply = async (input: ReplyInput) => {
+		const repo = repositoryOf(input.repo);
+		if (input.replies.length === 0) throw new Refused("reply needs at least one item in replies.");
+		const facts = await factsOf(repo, input.pr);
+		if (facts.pending.length > 0) throw new Refused(pendingSentence(input.pr));
+		const { threads, comments } = await threadsOf(repo, input.pr);
+		const results = [];
+		for (const item of input.replies) {
+			const to = item.threadId === undefined ? { commentId: item.commentId } : { threadId: item.threadId };
+			const threadId = item.threadId ?? (item.commentId === undefined ? undefined : comments.get(item.commentId));
+			const thread = threadId === undefined ? undefined : threads.get(threadId);
+			if (item.threadId === undefined && item.commentId === undefined) {
+				results.push({ ...to, ok: false, why: "Each reply needs threadId or commentId; this one has neither." });
+				continue;
+			}
+			if (blank(item.body)) {
+				results.push({ ...to, ok: false, why: "This reply's body is empty; nothing was posted." });
+				continue;
+			}
+			if (threadId === undefined || thread === undefined) {
+				const named = item.threadId === undefined ? `no review comment ${item.commentId}` : `no review thread ${item.threadId}`;
+				results.push({ ...to, ok: false, why: `#${input.pr} has ${named}. actions.prs.view({ pr: ${input.pr}, include: ["threads"] }) lists its threadIds and commentIds.` });
+				continue;
+			}
+			const what = `the reply on ${about(repo, input.pr)}`;
+			try {
+				const posted = await replied(repo, input.pr, thread.firstComment, item.body, what);
+				if (item.resolve === true) await setResolved(repo, input.pr, threadId, true);
+				results.push({ ...to, ...(item.threadId === undefined ? { threadId } : {}), ok: true, posted: text(field(posted, "html_url")) ?? "", ...(item.resolve === true ? { resolved: true } : {}) });
+			} catch (error) {
+				results.push({ ...to, ok: false, why: failure(error, what) });
+			}
+		}
+		const posted = results.filter((result) => result.ok).length;
+		return { repo: repo.full, pr: input.pr, done: `Posted ${posted} of ${results.length} replies on #${input.pr}.`, results, now: facts.now };
+	};
+
+	const resolve = async (input: ResolveInput) => {
+		const repo = repositoryOf(input.repo);
+		if (input.threads.length === 0) throw new Refused("resolve needs at least one threadId in threads.");
+		const resolved = input.resolved ?? true;
+		const results = [];
+		for (const thread of input.threads) {
+			try {
+				await setResolved(repo, input.pr, thread, resolved);
+				results.push({ threadId: thread, ok: true });
+			} catch (error) {
+				results.push({ threadId: thread, ok: false, why: failure(error, `thread ${thread} on ${about(repo, input.pr)}`) });
+			}
+		}
+		const done = results.filter((result) => result.ok).length;
+		return { repo: repo.full, pr: input.pr, done: `${resolved ? "Resolved" : "Unresolved"} ${done} of ${results.length} threads on #${input.pr}.`, results, now: await settled(repo, input.pr) };
+	};
+
+	const refuseSelfVerdict = (facts: Facts, pr: number, verdict: Verdict): void => {
+		if (verdict === "comment" || facts.author !== facts.viewer) return;
+		throw new Refused(`GitHub does not let you ${verdict === "approve" ? "approve" : "request changes on"} your own pull request, and #${pr} is yours, so you cannot ${verdict === "approve" ? "approve your own pull request" : "request changes on it"}. Use verdict "comment", or ask someone with actions.prs.requestReview.`);
+	};
+
+	const reviewPr = async (input: ReviewInput) => {
+		const repo = repositoryOf(input.repo);
+		const facts = await factsOf(repo, input.pr);
+		const what = `the review on ${about(repo, input.pr)}`;
+		if (input.pending !== undefined) {
+			const move = oneOf(PENDING_MOVES, input.pending, "pending");
+			const id = facts.pending[0];
+			if (id === undefined) throw new Refused(`You have no pending review on #${input.pr}, so there is nothing to ${move}.`);
+			if (move === "discard") {
+				await writing.call(["gh", "api", "-X", "DELETE", `repos/${repo.full}/pulls/${input.pr}/reviews/${id}`], what);
+				return { repo: repo.full, pr: input.pr, done: `Your pending review on #${input.pr} is discarded; its comments are gone.`, now: facts.now };
+			}
+			const verdict = oneOf(VERDICTS, input.verdict ?? "comment", "verdict");
+			refuseSelfVerdict(facts, input.pr, verdict);
+			await writing.call(["gh", "api", "-X", "POST", `repos/${repo.full}/pulls/${input.pr}/reviews/${id}/events`, "-f", `event=${EVENT[verdict]}`, ...(input.body === undefined ? [] : ["-f", `body=${input.body}`])], what);
+			return { repo: repo.full, pr: input.pr, done: `Your pending review on #${input.pr} is submitted: ${VERDICT_WORD[verdict]}.`, now: await settled(repo, input.pr) };
+		}
+		if (input.verdict === undefined) throw new Refused("reviewPr needs verdict (approve, comment or request-changes), or pending (submit or discard).");
+		const verdict = oneOf(VERDICTS, input.verdict, "verdict");
+		refuseSelfVerdict(facts, input.pr, verdict);
+		const comments = input.comments ?? [];
+		if (verdict !== "approve" && blank(input.body) && comments.length === 0) throw new Refused(`A ${verdict} review needs a body or line comments saying what to change.`);
+		await writing.call([
+			"gh", "api", "-X", "POST", `repos/${repo.full}/pulls/${input.pr}/reviews`, "-f", `event=${EVENT[verdict]}`,
+			...(input.body === undefined ? [] : ["-f", `body=${input.body}`]),
+			...comments.flatMap((comment) => ["-f", `comments[][path]=${comment.path}`, "-F", `comments[][line]=${comment.line}`, "-f", `comments[][body]=${comment.body}`]),
+		], what);
+		return { repo: repo.full, pr: input.pr, done: `Reviewed #${input.pr}: ${VERDICT_WORD[verdict]}${comments.length === 0 ? "" : `, with ${comments.length} line comments`}.`, now: await settled(repo, input.pr) };
+	};
+
+	const comment = async (input: CommentInput) => {
+		const repo = repositoryOf(input.repo);
+		if (blank(input.body)) throw new Refused("comment needs a body; it was empty.");
+		const posted = await writing.json(["gh", "api", "-X", "POST", `repos/${repo.full}/issues/${input.pr}/comments`, "-f", `body=${input.body}`], about(repo, input.pr));
+		return { repo: repo.full, pr: input.pr, done: `Commented on #${input.pr}.`, posted: text(field(posted, "html_url")) ?? "", now: await settled(repo, input.pr) };
+	};
+
+	const merge = async (input: MergeInput) => {
+		const repo = repositoryOf(input.repo);
+		const method: MergeMethod = oneOf(MERGE_METHODS, input.method ?? "squash", "method");
+		const facts = await factsOf(repo, input.pr);
+		ownOnly(facts, input.pr, "merge");
+		const mode = input.auto === undefined ? [] : [input.auto ? "--auto" : "--disable-auto"];
+		const argv = input.auto === false ? ["gh", "pr", "merge", String(input.pr), "--repo", repo.full, "--disable-auto"] : ["gh", "pr", "merge", String(input.pr), "--repo", repo.full, `--${method}`, ...mode];
+		await writing.call(argv, about(repo, input.pr));
+		const done = input.auto === undefined ? `Merged #${input.pr} (${method}).` : input.auto ? `#${input.pr}: auto-merge is on (${method}); GitHub merges it once its checks and reviews pass.` : `#${input.pr}: auto-merge is off.`;
+		return { repo: repo.full, pr: input.pr, done, now: await settled(repo, input.pr) };
+	};
+
+	const closePr = async (input: CloseInput) => {
+		const repo = repositoryOf(input.repo);
+		const facts = await factsOf(repo, input.pr);
+		ownOnly(facts, input.pr, "closePr");
+		await writing.call(["gh", "pr", "close", String(input.pr), "--repo", repo.full, ...(blank(input.comment) ? [] : ["--comment", input.comment!])], about(repo, input.pr));
+		return { repo: repo.full, pr: input.pr, done: `Closed #${input.pr} without merging${blank(input.comment) ? "" : ", with your comment"}; actions.prs.reopen opens it again.`, now: await settled(repo, input.pr) };
+	};
+
+	const reopen = async (input: Target) => {
+		const repo = repositoryOf(input.repo);
+		const facts = await factsOf(repo, input.pr);
+		ownOnly(facts, input.pr, "reopen");
+		await writing.call(["gh", "pr", "reopen", String(input.pr), "--repo", repo.full], about(repo, input.pr));
+		return { repo: repo.full, pr: input.pr, done: `Reopened #${input.pr}.`, now: await settled(repo, input.pr) };
+	};
+
+	const requestReview = async (input: RequestReviewInput) => {
+		const repo = repositoryOf(input.repo);
+		const reviewers = input.reviewers.map((reviewer) => reviewer.trim().replace(/^@/, "")).filter((reviewer) => reviewer !== "");
+		if (reviewers.length === 0) throw new Refused("requestReview needs at least one GitHub login in reviewers.");
+		const fields = reviewers.flatMap((reviewer) => (reviewer.includes("/") ? ["-f", `team_reviewers[]=${reviewer.split("/")[1]}`] : ["-f", `reviewers[]=${reviewer}`]));
+		await writing.call(["gh", "api", "-X", "POST", `repos/${repo.full}/pulls/${input.pr}/requested_reviewers`, ...fields], about(repo, input.pr));
+		return { repo: repo.full, pr: input.pr, done: `Asked ${reviewers.join(", ")} to review #${input.pr}.`, now: await settled(repo, input.pr) };
+	};
+
+	const dismiss = async (input: DismissInput) => {
+		if (blank(input.message)) throw new Refused("dismiss needs a message saying why the review is dismissed; GitHub shows it on the pull request.");
+		const repo = repositoryOf(input.repo);
+		await writing.call(["gh", "api", "-X", "PUT", `repos/${repo.full}/pulls/${input.pr}/reviews/${input.reviewId}/dismissals`, "-f", `message=${input.message}`, "-f", "event=DISMISS"], `review ${input.reviewId} on ${about(repo, input.pr)}`);
+		return { repo: repo.full, pr: input.pr, done: `Dismissed review ${input.reviewId} on #${input.pr}.`, now: await settled(repo, input.pr) };
+	};
+
+	const attach = async (input: AttachInput) => {
+		const to = oneOf(ATTACH_TO, input.to, "to");
+		if (input.files.length === 0) throw new Refused("attach needs at least one path in files.");
+		const outside = input.files.filter((file) => isAbsolute(file) || normalize(file).split(/[\\/]/).includes(".."));
+		if (outside.length > 0) throw new Refused(`attach reads files only inside your workspace, given relative to it; ${outside.join(", ")} is not. Pass a path like shots/after.png.`);
+		const repo = repositoryOf(input.repo);
+		const facts = await factsOf(repo, input.pr);
+		const links = input.files.map((file) => `![${input.caption ?? file}](https://github.com/${repo.full}/blob/${facts.head}/${normalize(file)}?raw=true)`);
+		const next = to === "comment" ? `actions.prs.comment({ pr: ${input.pr}, body })` : `actions.prs.edit({ pr: ${input.pr}, body })`;
+		throw new Refused(`GitHub has no supported way to upload an image except its web page, so nothing was attached to #${input.pr}. Instead, commit ${input.files.join(", ")} to the branch ${facts.head} and push it, then put ${links.join(" ")} in the body you pass to ${next}.`);
+	};
+
+	const { guarded } = writing;
+	return {
+		edit: guarded(edit), reply: guarded(reply), resolve: guarded(resolve), reviewPr: guarded(reviewPr), comment: guarded(comment), merge: guarded(merge),
+		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: guarded(requestReview), dismiss: guarded(dismiss), attach: guarded(attach),
+	};
+};
+
+export type PrWrites = ReturnType<typeof prWrites>;
