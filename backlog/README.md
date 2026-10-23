@@ -152,6 +152,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-51 — Workers archives an exited worker once its PR is merged or closed, so its clone is reclaimed](upkeep/issues/51-workers-archives-finished-pr-workers.md) | bug | done |
 | [UPK-52 — Tend sweeps its own stale temporary workspace folders (.spare-*.tmp, .<slot>-remove-*.tmp)](upkeep/issues/52-sweep-stale-temporary-workspaces.md) | bug | done |
 | [UPK-53 — A clone Tend cannot verify is kept with the reason it failed, not stuck as "could not verify: not owned state"](upkeep/issues/53-unverifiable-clone-kept-with-reason.md) | bug | done |
+| [UPK-54 — One landing notice per fix: a keeper who also reported the trouble hears it once, and each mail arrives once](upkeep/issues/54-one-landing-notice-per-fix.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -132,8 +132,10 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   }
 
   const isRunning = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
-  const tell = (tend: UpkeepTend, ctx: StationProps, id: string, words: string): Promise<void> =>
-    continueSession(tend.sessions, { id, running: isRunning(ctx, id) }, words, [], `upkeep-${profile.execution.newId()}`)
+  const newRequestId = (): string => `upkeep-${profile.execution.newId()}`
+
+  const tell = (tend: UpkeepTend, ctx: StationProps, id: string, words: string, requestId: string): Promise<void> =>
+    continueSession(tend.sessions, { id, running: isRunning(ctx, id) }, words, [], requestId)
 
   const delegateOnLadder = async (tend: UpkeepTend, ctx: StationProps, brief: string, repository: ManagedRepository): Promise<string> => {
     const standing = await upkeepFile.read()
@@ -168,14 +170,14 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     return { id: session }
   }
 
-  const toKeeper = async (tend: UpkeepTend, ctx: StationProps, words: string, handing: readonly string[]): Promise<string> => {
+  const toKeeper = async (tend: UpkeepTend, ctx: StationProps, words: string, handing: readonly string[], requestId: string): Promise<string> => {
     const provided = await findOrCreateSession(tend.sessions, (await upkeepFile.read()).keeper, () => spawnKeeper(tend, ctx, words, handing))
-    if (provided.how !== "created") await tell(tend, ctx, provided.id, words)
+    if (provided.how !== "created") await tell(tend, ctx, provided.id, words, requestId)
     return provided.id
   }
 
-  const tellKeeper = async (tend: UpkeepTend, ctx: StationProps, words: string, handing: readonly string[]): Promise<void> => {
-    try { await toKeeper(tend, ctx, words, handing) }
+  const tellKeeper = async (tend: UpkeepTend, ctx: StationProps, words: string, handing: readonly string[], requestId: string): Promise<void> => {
+    try { await toKeeper(tend, ctx, words, handing, requestId) }
     catch (error) { console.error("[upkeep] could not tell the keeper:", error) }
   }
 
@@ -193,7 +195,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const reportersOf = (standing: State, held: Case): { held: Case; sessions: readonly string[] }[] =>
     [held, ...joinedTo(standing, held.id)].map((one) => {
       const report = reportOfCase(listing, one)
-      const sessions = report === null ? [] : report.filings.flatMap((filing) => filing.by === "agent" && filing.session.id !== standing.watcher.session ? [filing.session.id] : [])
+      const sessions = report === null ? [] : report.filings.flatMap((filing) => filing.by === "agent" && filing.session.id !== standing.watcher.session && filing.session.id !== standing.keeper ? [filing.session.id] : [])
       return { held: one, sessions: [...new Set(sessions)] }
     })
 
@@ -238,11 +240,11 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const handToKeeper = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
     const before = await upkeepFile.read()
     if (before.keeper !== null && isRunning(ctx, before.keeper)) return
-    if (before.keeper !== null && !(await isOnBoard(tend.sessions, before.keeper))) await toKeeper(tend, ctx, "Upkeep brought you back; carry on with the backlog.", [])
+    if (before.keeper !== null && !(await isOnBoard(tend.sessions, before.keeper))) await toKeeper(tend, ctx, "Upkeep brought you back; carry on with the backlog.", [], newRequestId())
     const batch = toHand(await upkeepFile.read())
     if (batch.length === 0) return
     const mail = handedMail(batch.map((held) => ({ held, report: reportOfCase(listing, held) })))
-    await toKeeper(tend, ctx, mail.words, mail.ids)
+    await toKeeper(tend, ctx, mail.words, mail.ids, newRequestId())
     await upkeepFile.update((current) => ({ next: handed(current, mail.ids), value: null }))
   }
 
@@ -251,7 +253,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       const heard = reporterAnswered(standing, waiting.id, waiting.asked!.at)
       return { next: heard.state, value: heard.moved }
     })
-    if (moved) await tellKeeper(tend, ctx, words, [waiting.id])
+    if (moved) await tellKeeper(tend, ctx, words, [waiting.id], newRequestId())
   }
 
   const answerOf = async (tend: UpkeepTend, session: string, mark: string): Promise<string | null> => {
@@ -291,7 +293,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     const setupStations = setupStationsOf(settings.setup)
     const spawn = async () => ({ id: await delegateOnLadder(tend, ctx, buildBrief(queued, spec, reportOfCase(listing, queued), setupStations), settings.workspaceRepo) })
     const provided = await findOrCreateSession(tend.sessions, queued.builder, spawn)
-    if (provided.how !== "created") await tell(tend, ctx, provided.id, rebuildWords(queued, spec, setupStations))
+    if (provided.how !== "created") await tell(tend, ctx, provided.id, rebuildWords(queued, spec, setupStations), newRequestId())
     const started = await upkeepFile.update((standing) => {
       const built = buildStarted(standing, queued.id, provided.id)
       return { next: built.state, value: built.held }
@@ -334,7 +336,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         const moved = builderStopped(standing, held_.id, builder, isGone)
         return { next: moved.state, value: moved.held }
       })
-      if (stopped !== null && stopped.phase === "reading") await tellKeeper(tend, ctx, holdWords(stopped, STOPPED), [stopped.id])
+      if (stopped !== null && stopped.phase === "reading") await tellKeeper(tend, ctx, holdWords(stopped, STOPPED), [stopped.id], newRequestId())
     }
   }
 
@@ -359,7 +361,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     if (fresh.length > 0) {
       const words = groupsWords(fresh)
       const provided = await findOrCreateSession(tend.sessions, (await upkeepFile.read()).watcher.session, () => spawnWatcher(tend, ctx, words))
-      if (provided.how !== "created") await tell(tend, ctx, provided.id, words)
+      if (provided.how !== "created") await tell(tend, ctx, provided.id, words, newRequestId())
       groups = fresh
     }
     await upkeepFile.update((standing) => ({ next: watcherPassed(standing, at, read).state, value: null }))
@@ -433,7 +435,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     })
     for (const { fix, move } of moves) {
       const words = MOVE_WORDS[move]
-      if (words !== null && fix.fixer !== null) await tell(tend, ctx, fix.fixer, words(fix))
+      if (words !== null && fix.fixer !== null) await tell(tend, ctx, fix.fixer, words(fix), newRequestId())
       if (move === "healthy" && fix.fixer !== null) await tend.sessions.rest(fix.fixer)
     }
   }
@@ -509,7 +511,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const started = startedByYou(standing, now(), ctx.from?.page ?? null)
             return { next: started.state, value: started.opened }
           })
-          const session = await toKeeper(tend as UpkeepTend, ctx, yourReportWords(made), [made.id])
+          const session = await toKeeper(tend as UpkeepTend, ctx, yourReportWords(made), [made.id], newRequestId())
           await draw(tend)
           return { report: made.id, session, open: { session } }
         },
@@ -617,7 +619,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const made = held(standing, session, input.reason)
             return { next: made.state, value: made.held }
           })
-          await tellKeeper(tend as UpkeepTend, ctx, holdWords(holding, input.reason), [holding.id])
+          await tellKeeper(tend as UpkeepTend, ctx, holdWords(holding, input.reason), [holding.id], newRequestId())
           return { report: holding.id, waiting: "the keeper" }
         },
       },
@@ -629,7 +631,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const made = dismissed(standing, caseNamed(standing, input.report), "you", input.reason)
             return { next: made.state, value: made.held }
           })
-          if ((await upkeepFile.read()).keeper !== null) await tellKeeper(tend as UpkeepTend, ctx, dismissedWords(closed, input.reason), [])
+          if ((await upkeepFile.read()).keeper !== null) await tellKeeper(tend as UpkeepTend, ctx, dismissedWords(closed, input.reason), [], newRequestId())
           await restBuilder(tend as UpkeepTend, closed)
           await tellReporters(tend as UpkeepTend, closed, closedWords(closed, input.reason))
           return { report: closed.id, closed: true }
@@ -641,15 +643,17 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         run: async (tend, input: InferActionInput<typeof landedInput>, ctx: ActionProps) => {
           const session = agentSessionOf(ctx.caller, "Only the report's builder says its fix landed.")
           const size = input.size as "reload" | "install"
-          const done = await changed(tend, (standing) => {
+          const { done, again } = await changed(tend, (standing) => {
             const made = landed(standing, session, input.commit, size)
-            return { next: made.state, value: made.held }
+            return { next: made.state, value: { done: made.held, again: made.again } }
           })
+          const answer = { report: done.id, waiting: size === "reload" ? "nothing: you can stop" : "the next install: you can stop" }
+          if (again) return answer
           if (size === "reload") await tellReporters(tend as UpkeepTend, done, fixedWords(done, input.commit, size))
-          await tellKeeper(tend as UpkeepTend, ctx, landedKeeperWords(done, input.commit, size), [])
+          await tellKeeper(tend as UpkeepTend, ctx, landedKeeperWords(done, input.commit, size), [], `upkeep-landed-${done.id}-${input.commit}`)
           await startBuilders(tend as UpkeepTend, ctx)
           await draw(tend)
-          return { report: done.id, waiting: size === "reload" ? "nothing: you can stop" : "the next install: you can stop" }
+          return answer
         },
       },
       uplifters: {

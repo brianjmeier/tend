@@ -279,11 +279,13 @@ export const dismissed = (state: State, target: Case, by: "keeper" | "you", reas
   return { state: replaced(state, next), held: next }
 }
 
-export const landed = (state: State, session: string, commit: string, size: Size): { state: State; held: Case } => {
+export const landed = (state: State, session: string, commit: string, size: Size): { state: State; held: Case; again: boolean } => {
+  const already = state.cases.find((held) => held.builder === session && held.outcome.kind === "landed" && held.outcome.commit === commit)
+  if (already !== undefined) return { state, held: already, again: true }
   const building = caseOfBuilder(state, session)
   if (building.phase === "installing") throw new Error(`${building.id} has landed; it waits for Brian's install.`)
   const next: Case = { ...building, phase: size === "reload" ? "done" : "installing", outcome: { kind: "landed", commit, size } }
-  return { state: replaced(state, next), held: next }
+  return { state: replaced(state, next), held: next, again: false }
 }
 
 export const installed = (state: State, id: string): { state: State; held: Case } => {

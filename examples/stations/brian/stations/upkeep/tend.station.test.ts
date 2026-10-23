@@ -355,6 +355,48 @@ test("a joined report leaves the page into the other; a station fix lands done, 
   expect(f.wordsTo(keeper)).toContain("R-1 landed in tend abc1234def.")
 })
 
+test("a keeper who reported the trouble hears its landing once, in the keeper's words", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling(keeper, "steady-whale")]))
+  await f.loop()
+  await f.invoke("writeSpec", { ...f.spec, report: "R-2" }, f.as(keeper))
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(f.builders()[0]!.id))
+  const words = f.wordsTo(keeper)
+  expect(words).toContain("R-2 landed in tend abc1234def.")
+  expect(words).not.toContain("Upkeep fixed what you reported")
+})
+
+test("a report the keeper filed and Upkeep closes is not also mailed to the keeper as its reporter", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling(keeper, "steady-whale")]))
+  await f.loop()
+  await f.invoke("notTend", { report: "R-2", reason: "dev-brian ran out of disk." }, f.as(keeper))
+  expect(f.mail.filter((sent) => sent.id === keeper && sent.body.includes("dev-brian ran out of disk."))).toEqual([])
+})
+
+test("a second landed call for the same case and commit sends no notice again", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  const builder = f.builders()[0]!.id
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder))
+  const first = f.wordsTo(keeper)
+  const mailed = f.mail.length
+  await expect(f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder))).resolves.toMatchObject({ report: "R-1" })
+  expect(f.wordsTo(keeper)).toBe(first)
+  expect(f.mail.length).toBe(mailed)
+  expect(first.split("R-1 landed in tend abc1234def.").length).toBe(2)
+  await expect(f.invoke("landed", { commit: "fff9999", size: "reload" }, f.as(builder))).rejects.toThrow()
+})
+
 const twoInstalling = async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
