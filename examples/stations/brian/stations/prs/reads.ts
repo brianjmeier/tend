@@ -92,6 +92,7 @@ const CHECK_NODE = `__typename
 	... on StatusContext { context state targetUrl }`;
 
 const ROW = `fragment Row on PullRequest {
+	repository { nameWithOwner }
 	number title state isDraft baseRefName headRefName headRefOid updatedAt reviewDecision
 	reviewThreads(first: ${LIST_SIZE}) { totalCount nodes { isResolved } }
 	commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: ${LIST_SIZE}) { nodes { ${CHECK_NODE} } } } } } }
@@ -147,7 +148,23 @@ const STATE_MATCHES: Readonly<Record<FindState, (state: string) => boolean>> = {
 const isFindState = (value: string): value is FindState => (FIND_STATES as readonly string[]).includes(value);
 const isSection = (value: string): value is ViewSection => (VIEW_SECTIONS as readonly string[]).includes(value);
 
-const quoted = (value: string): string => (/[\s"]/.test(value) ? `"${value.replace(/"/g, "")}"` : value);
+const QUALIFIER = /(^|\s)-?[a-z][a-z-]*:/i;
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const BRANCH = /^[^\s"':]+$/;
+
+const searchTermsOf = (input: FindInput) => {
+	if (input.text !== undefined && QUALIFIER.test(input.text)) throw new ReadRefused("text is plain words; use the author, state, head, base or commit inputs instead of qualifiers");
+	if (input.author !== undefined && input.author !== "me" && !LOGIN.test(input.author)) throw new ReadRefused(`author ${JSON.stringify(input.author)} is not a GitHub login. Pass a login, or "me" for the person gh is signed in as.`);
+	for (const [name, value] of [["head", input.head], ["base", input.base]] as const) {
+		if (value !== undefined && !BRANCH.test(value)) throw new ReadRefused(`${name} ${JSON.stringify(value)} is not a branch name: a branch name has no spaces, quotes or colons.`);
+	}
+	return [
+		input.author === undefined ? "" : `author:${input.author === "me" ? "@me" : input.author}`,
+		input.head === undefined ? "" : `head:"${input.head}"`,
+		input.base === undefined ? "" : `base:"${input.base}"`,
+		input.text ?? "",
+	];
+};
 
 type Check = { name: string; state: CheckState; conclusion: string | null; url: string | null; commit: string; kind: "GitHub Actions job" | "external status"; jobId: number | null };
 
@@ -352,18 +369,14 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		const limit = Math.min(Math.max(Math.floor(input.limit ?? 30), 1), LIST_SIZE);
 		const state = input.state ?? (input.commit === undefined ? "open" : "all");
 		if (!isFindState(state)) throw new ReadRefused(`state ${JSON.stringify(state)} is not one of: ${FIND_STATES.join(", ")}.`);
+		const asked = searchTermsOf(input);
 		if (input.commit !== undefined) return findByCommit(repo, input.commit, state, limit);
-		const terms = [
-			`repo:${repo.full}`, "is:pr", STATE_QUALIFIER[state],
-			input.author === undefined ? "" : `author:${input.author === "me" ? "@me" : input.author}`,
-			input.head === undefined ? "" : `head:${quoted(input.head)}`,
-			input.base === undefined ? "" : `base:${quoted(input.base)}`,
-			input.text ?? "",
-		].filter((term) => term !== "");
+		const terms = [`repo:${repo.full}`, "is:pr", STATE_QUALIFIER[state], ...asked].filter((term) => term !== "");
 		const query = `query PrFind($q: String!, $first: Int!, $after: String) { search(query: $q, type: ISSUE, first: $first, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ...Row } } }\n${ROW}`;
 		const search = field(await json(graphqlArgv(query, { q: terms.join(" "), after: input.after }, { first: limit }), `the pull requests in ${repo.full}`), "data", "search");
-		const items = list(field(search, "nodes")).filter(isRecord).map(rowOf);
-		const total = Math.max(count(field(search, "issueCount")), items.length);
+		const nodes = list(field(search, "nodes")).filter(isRecord);
+		const items = nodes.filter((node) => text(field(node, "repository", "nameWithOwner")) === repo.full).map(rowOf);
+		const total = Math.max(count(field(search, "issueCount")) - (nodes.length - items.length), items.length);
 		const cursor = text(field(search, "pageInfo", "endCursor"));
 		const more = field(search, "pageInfo", "hasNextPage") === true && cursor !== null;
 		return {

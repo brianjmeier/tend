@@ -32,7 +32,7 @@ const world = (answer: (argv: readonly string[]) => Answer) => {
 const HEAD = "a".repeat(40);
 const OLD = "b".repeat(40);
 const prNode = (number: number, extra: Record<string, unknown> = {}) => ({
-	number, title: `PR ${number}`, state: "OPEN", isDraft: false, baseRefName: "main", headRefName: `topic-${number}`, headRefOid: HEAD, updatedAt: "2026-10-23T10:00:00Z", reviewDecision: "REVIEW_REQUIRED",
+	number, repository: { nameWithOwner: "acme/widgets" }, title: `PR ${number}`, state: "OPEN", isDraft: false, baseRefName: "main", headRefName: `topic-${number}`, headRefOid: HEAD, updatedAt: "2026-10-23T10:00:00Z", reviewDecision: "REVIEW_REQUIRED",
 	reviewThreads: { totalCount: 1, nodes: [{ isResolved: false }] },
 	commits: { nodes: [{ commit: { oid: HEAD, statusCheckRollup: { contexts: { nodes: [{ __typename: "CheckRun", name: "test", status: "COMPLETED", conclusion: "SUCCESS" }] } } } }] },
 	...extra,
@@ -52,7 +52,43 @@ test("find asks GitHub's search for me, the state and the text", async () => {
 	const { reads, calls } = world(() => ok({ data: { search: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }));
 	const found = await reads.find({ author: "me", state: "closed", head: "fix/x", text: "flaky" });
 	expect(found).toMatchObject({ shown: 0, total: 0, next: null });
-	expect(variable(calls[0]!.argv, "q")).toBe("repo:acme/widgets is:pr is:closed is:unmerged author:@me head:fix/x flaky");
+	expect(variable(calls[0]!.argv, "q")).toBe(`repo:acme/widgets is:pr is:closed is:unmerged author:@me head:"fix/x" flaky`);
+});
+
+const emptySearch = () => ok({ data: { search: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } });
+
+test("find refuses text holding a search qualifier, before asking GitHub", async () => {
+	const { reads, calls } = world(emptySearch);
+	for (const text of ["repo:other/x fix", "fix org:other", "-is:draft fix", "fix\tuser:someone"]) {
+		expect(await refusal(reads.find({ text }))).toBe("text is plain words; use the author, state, head, base or commit inputs instead of qualifiers");
+	}
+	expect(calls).toHaveLength(0);
+});
+
+test("find refuses an author, head or base that is not a login or branch name, naming the input", async () => {
+	const { reads, calls } = world(emptySearch);
+	expect(await refusal(reads.find({ author: "a b" }))).toContain("author");
+	expect(await refusal(reads.find({ author: "x repo:y" }))).toContain("author");
+	expect(await refusal(reads.find({ head: "x:y" }))).toContain("head");
+	expect(await refusal(reads.find({ base: "main repo:other/x" }))).toContain("base");
+	expect(await refusal(reads.find({ base: 'a"b' }))).toContain("base");
+	expect(calls).toHaveLength(0);
+});
+
+test("find drops a row from another repository and counts only its own", async () => {
+	const { reads } = world(() => ok({ data: { search: { issueCount: 3, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [prNode(1), prNode(2, { repository: { nameWithOwner: "other/x" } }), prNode(3)] } } }));
+	const found = await reads.find({});
+	expect(found.items.map((row) => row.number)).toEqual([1, 3]);
+	expect(found).toMatchObject({ shown: 2, total: 2, next: null });
+});
+
+test("find still takes me, a limit, plain words and a branch with a slash", async () => {
+	const { reads, calls } = world(emptySearch);
+	await reads.find({ author: "me", limit: 3, text: "flaky login test", base: "release/1.2" });
+	expect(variable(calls[0]!.argv, "q")).toBe('repo:acme/widgets is:pr is:open author:@me base:"release/1.2" flaky login test');
+	expect(variable(calls[0]!.argv, "first")).toBe("3");
+	await reads.find({ author: "some-login" });
+	expect(variable(calls[1]!.argv, "q")).toBe("repo:acme/widgets is:pr is:open author:some-login");
 });
 
 test("a merged pull request reads MERGED and a closed unmerged one reads CLOSED", async () => {

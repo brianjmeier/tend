@@ -157,6 +157,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-56 — A Claude Code steer that missed its turn's last read waits for the next turn instead of going again](upkeep/issues/56-claude-code-steer-outlives-turn.md) | bug | done |
 | [UPK-57 — PRs offers every session complete PR reads: find, view, diff and check logs (slice 1 of the pr-tools replacement)](upkeep/issues/57-prs-reads-for-every-session.md) | bug | done |
 | [UPK-58 — Moving a PR to Workers posts what needs more work; handing it back posts what changed and updates the description](upkeep/issues/58-prs-says-why-it-went-to-workers-and-what-came-back.md) | bug | done |
+| [UPK-59 — actions.prs.find can no longer be steered to other repositories through search qualifiers](upkeep/issues/59-prs-find-stays-in-its-repository.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
