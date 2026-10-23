@@ -431,6 +431,7 @@ describe("the reviewer's own calls", () => {
 		expect(await judgeAsReviewer(callOf({ subject: "git status" }))).toEqual({ allow: false, reason: "The Safety reviewer answers checks and runs nothing else." });
 		expect(await judgeAsReviewer(callOf({ door: "pi", ...programCallOf("pi", "mcp__tend__actions_safety_verdict", { check: "c", allow: true, reason: "r" }) }))).toMatchObject({ allow: true });
 		expect(await judgeAsReviewer(callOf({ door: "pi", kind: "other", tool: "codemode", subject: "codemode {}" }))).toMatchObject({ allow: true });
+		expect(await judgeAsReviewer(callOf({ door: "pi", kind: "other", tool: "tool_code", subject: "tool_code {}" }))).toMatchObject({ allow: true });
 		expect(await judgeAsReviewer(callOf({ door: "pi", kind: "shell", tool: "bash", subject: "git status" }))).toEqual({ allow: false, reason: "The Safety reviewer answers checks and runs nothing else." });
 		expect(await judgeAsReviewer(callOf({ kind: "mcp", tool: "mcp__tendrils__run", subject: "mcp__tendrils__run {}" }))).toMatchObject({ allow: false });
 	});

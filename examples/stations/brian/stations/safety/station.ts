@@ -22,7 +22,8 @@ const RESTART_WAIT_MOST_MS = 240_000;
 const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
 const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
-const PI_CODE_MODE_TOOL = "codemode";
+/** Pi names its code-mode tool `codemode` in older builds and `tool_code` in newer ones. */
+const PI_CODE_MODE_TOOLS: readonly string[] = ["codemode", "tool_code"];
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
 export type SafetySettings = { rulesPath: string; policyPath: string; pushLimitsPath: string; home: string };
@@ -136,7 +137,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const reviewerOwn = (call: GatedCall): CallVerdict => {
 		if (call.door === "tend" && call.tool === VERDICT) return { allow: true, reason: "The reviewer answers a check." };
 		if (call.kind === "mcp" && call.tool.startsWith("mcp__tend__")) return { allow: true, reason: REVIEWER_REACHES_TEND };
-		if (call.door === "pi" && call.tool === PI_CODE_MODE_TOOL) return { allow: true, reason: REVIEWER_REACHES_TEND };
+		if (call.door === "pi" && PI_CODE_MODE_TOOLS.includes(call.tool)) return { allow: true, reason: REVIEWER_REACHES_TEND };
 		return { allow: false, reason: "The Safety reviewer answers checks and runs nothing else." };
 	};
 
