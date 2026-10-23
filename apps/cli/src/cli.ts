@@ -59,6 +59,7 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend health                              the daemon's build and status
   tend tools [name]                        the catalogue, or one entry's input schema
   tend call <name> [--input <json>] [k=v…] any procedure — a verb, a read, actions.<ctx>.<name>
+  tend call <name> '<json>'                the same, the lone JSON object as its input
   tend board                               one board snapshot
   tend comments [<board>] [--session <id>] [--station <id>] [--state open|resolved|all]
                                            the person's sent comments on a board (open by default)
@@ -71,6 +72,7 @@ export const USAGE = `tend — Tend's daemon from a shell
                                            mail to a session; the key makes a retry the same send
   tend prompt <session> --delivery queue|steer <message…>
   tend action <station> <name> [--input <json>] [k=v…]
+  tend action <station> <name> '<json>'
   tend draw <station> --input <json>
   tend gateway                             the phone gateway: address, code, paired phones
   tend mcp                                 this session's catalogue as an MCP server on stdio
@@ -235,9 +237,42 @@ const updateLineOf = (answer: unknown): string => {
   return line
 }
 
-const need = (parsed: Parsed, count: number, usage: string): string[] => {
-  if (parsed.positional.length < count + 1) throw new UsageError(usage)
-  return parsed.positional.slice(1)
+const extra = (parsed: Parsed, usage: string, argument: string): UsageError => {
+  const command = `tend ${parsed.positional[0]}`
+  const takes = usage.slice(command.length + 1)
+  const hint = usage.includes("[--input <json>]") ? " Pass input with --input '<json>' or k=v." : ""
+  return new UsageError(
+    `${command} takes ${takes.length === 0 ? "no arguments" : takes}; '${argument}' is extra.${hint}`,
+  )
+}
+
+const need = (parsed: Parsed, usage: string, least: number, most = least): string[] => {
+  const given = parsed.positional.slice(1)
+  if (given.length < least) throw new UsageError(usage)
+  if (given.length > most) throw extra(parsed, usage, given[most]!)
+  return given
+}
+
+const jsonObjectOf = (raw: string): Record<string, unknown> | undefined => {
+  let value: unknown
+  try {
+    value = JSON.parse(raw) as unknown
+  } catch {
+    return undefined
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+  return value as Record<string, unknown>
+}
+
+const needWithInput = (
+  parsed: Parsed,
+  usage: string,
+  count: number,
+): { readonly given: string[]; readonly input: Record<string, unknown> } => {
+  const given = parsed.positional.slice(1)
+  const lone = given.length === count + 1 && !parsed.flags.has("input") ? jsonObjectOf(given[count]!) : undefined
+  if (lone !== undefined) return { given: given.slice(0, count), input: { ...lone, ...parsed.pairs } }
+  return { given: need(parsed, usage, count), input: inputFrom(parsed) }
 }
 
 export const runTendCli = async (
@@ -433,12 +468,13 @@ export const runTendCli = async (
     const reached = await health()
     switch (command) {
       case "health": {
+        need(parsed, "tend health", 0)
         print(reached)
         return EXIT_OK
       }
       case "tools": {
+        const [name] = need(parsed, "tend tools [name]", 0, 1)
         const entries = await api.catalogue()
-        const name = parsed.positional[1]
         if (name === undefined) {
           if (io.tty === true) {
             const width = Math.max(...entries.map((entry) => entry.name.length))
@@ -461,16 +497,17 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "call": {
-        const [name] = need(parsed, 1, "tend call <name> [--input <json>] [k=v…]")
-        print(await invoke(name!, inputFrom(parsed)))
+        const { given: [name], input } = needWithInput(parsed, "tend call <name> [--input <json>] [k=v…]", 1)
+        print(await invoke(name!, input))
         return EXIT_OK
       }
       case "board": {
+        need(parsed, "tend board", 0)
         print(await firstSnapshot())
         return EXIT_OK
       }
       case "comments": {
-        const board = parsed.positional[1]
+        const [board] = need(parsed, "tend comments [<board>]", 0, 1)
         const state = parsed.flags.get("state")
         print(
           await invoke("board.comments.list", {
@@ -482,24 +519,25 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "reply": {
-        const [board, comment, ...words] = need(parsed, 3, "tend reply <board> <comment> <body…>")
+        const [board, comment, ...words] = need(parsed, "tend reply <board> <comment> <body…>", 3, Infinity)
         print(await invoke("board.comments.reply", { ...boardAddress(), board, comment, body: words.join(" ") }) ?? {})
         return EXIT_OK
       }
       case "resolve": {
-        const [board, comment] = need(parsed, 2, "tend resolve <board> <comment>")
+        const [board, comment] = need(parsed, "tend resolve <board> <comment>", 2)
         print(await invoke("board.comments.resolve", { ...boardAddress(), board, comment }) ?? {})
         return EXIT_OK
       }
       case "sessions": {
+        need(parsed, "tend sessions", 0)
         print(flattenSessions(await firstSnapshot(), parsed.flags.get("station")))
         return EXIT_OK
       }
       case "spawn": {
         const [stationId, displayName] = need(
           parsed,
-          2,
           "tend spawn <station> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]",
+          2,
         )
         const model = parsed.flags.get("model")
         const slash = model?.indexOf("/") ?? -1
@@ -533,7 +571,7 @@ export const runTendCli = async (
       }
       case "send": {
         const usage = "tend send <session> --delivery queue|steer --when now|running [--request-id <key>] <body…>"
-        const [id, ...words] = need(parsed, 2, usage)
+        const [id, ...words] = need(parsed, usage, 2, Infinity)
         const delivery = parsed.flags.get("delivery")
         if (delivery !== "queue" && delivery !== "steer") throw new UsageError(`${usage} — delivery is required: queue or steer.`)
         const when = parsed.flags.get("when")
@@ -543,7 +581,7 @@ export const runTendCli = async (
       }
       case "prompt": {
         const usage = "tend prompt <session> --delivery queue|steer <message…>"
-        const [id, ...words] = need(parsed, 2, usage)
+        const [id, ...words] = need(parsed, usage, 2, Infinity)
         const delivery = parsed.flags.get("delivery")
         if (delivery !== "queue" && delivery !== "steer") throw new UsageError(`${usage} — delivery is required: queue or steer.`)
         const message = words.join(" ")
@@ -551,23 +589,27 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "action": {
-        const [stationId, name] = need(parsed, 2, "tend action <station> <name> [--input <json>] [k=v…]")
-        print(await invoke(`actions.${stationId}.${name}`, inputFrom(parsed)))
+        const {
+          given: [stationId, name],
+          input,
+        } = needWithInput(parsed, "tend action <station> <name> [--input <json>] [k=v…]", 2)
+        print(await invoke(`actions.${stationId}.${name}`, input))
         return EXIT_OK
       }
       case "update": {
-        const [what] = need(parsed, 1, "tend update status")
+        const [what] = need(parsed, "tend update status", 1)
         if (what !== "status") throw new UsageError("tend update status")
         io.stdout(`${updateLineOf(await api.read("updates.status", {}, STATUS_READ_MS))}\n`)
         return EXIT_OK
       }
       case "gateway": {
+        need(parsed, "tend gateway", 0)
 
         print(await api.read("gateway.status", {}, STATUS_READ_MS))
         return EXIT_OK
       }
       case "draw": {
-        const [stationId] = need(parsed, 1, "tend draw <station> --input <json>")
+        const [stationId] = need(parsed, "tend draw <station> --input <json>", 1)
         const view = parsed.flags.get("input")
         if (view === undefined) throw new UsageError("tend draw needs --input <json>.")
         print(await invoke("draw", { stationId, view: JSON.parse(view) as unknown }))

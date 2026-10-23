@@ -462,6 +462,53 @@ describe("the commands", () => {
   })
 })
 
+describe("stray arguments (R-119)", () => {
+  test("a lone JSON object after call or action is the input; k=v still is", async () => {
+    const it = world({ x: {}, "actions.s.n": {} })
+    expect(await runTendCli(["call", "x", '{"a":1}'], it.io)).toBe(EXIT_OK)
+    expect(await runTendCli(["call", "x", "a=1"], it.io)).toBe(EXIT_OK)
+    expect(await runTendCli(["action", "s", "n", '{"a":1}'], it.io)).toBe(EXIT_OK)
+    expect(it.rpcCalls().map(({ path, body }) => ({ path, body }))).toEqual([
+      { path: "/v1/rpc/x", body: { a: 1, invocationId: "inv-1" } },
+      { path: "/v1/rpc/x", body: { a: 1, invocationId: "inv-2" } },
+      { path: "/v1/rpc/actions.s.n", body: { a: 1, invocationId: "inv-3" } },
+    ])
+  })
+
+  test("JSON beside --input is refused, naming the extra argument", async () => {
+    const it = world({ x: {} })
+    expect(await runTendCli(["call", "x", '{"a":1}', "--input", '{"b":2}'], it.io)).toBe(EXIT_USAGE)
+    expect(it.stderr()).toStartWith(
+      `tend: tend call takes <name> [--input <json>] [k=v…]; '{"a":1}' is extra. Pass input with --input '<json>' or k=v.\n`,
+    )
+    expect(it.rpcCalls()).toEqual([])
+  })
+
+  test("a bare word or non-object JSON after call is refused with the --input and k=v hint", async () => {
+    for (const stray of ["foo", "[1]", "3"]) {
+      const it = world({ x: {} })
+      expect(await runTendCli(["call", "x", stray], it.io)).toBe(EXIT_USAGE)
+      expect(it.stderr()).toContain(`'${stray}' is extra. Pass input with --input '<json>' or k=v.`)
+      expect(it.rpcCalls()).toEqual([])
+    }
+    const action = world({ "actions.s.n": {} })
+    expect(await runTendCli(["action", "s", "n", "foo", "bar"], action.io)).toBe(EXIT_USAGE)
+    expect(action.stderr()).toContain("'foo' is extra.")
+  })
+
+  test("a command with fixed positionals given one too many is refused", async () => {
+    const board = world()
+    expect(await runTendCli(["board", "plan"], board.io)).toBe(EXIT_USAGE)
+    expect(board.stderr()).toStartWith("tend: tend board takes no arguments; 'plan' is extra.\n")
+    const resolve = world({ "board.comments.resolve": null })
+    expect(await runTendCli(["resolve", "plan", "bc-1", "now"], resolve.io)).toBe(EXIT_USAGE)
+    expect(resolve.stderr()).toStartWith("tend: tend resolve takes <board> <comment>; 'now' is extra.\n")
+    expect(resolve.rpcCalls()).toEqual([])
+    expect(await runTendCli(["tools", "a", "b"], world().io)).toBe(EXIT_USAGE)
+    expect(await runTendCli(["update", "status", "now"], world().io)).toBe(EXIT_USAGE)
+  })
+})
+
 describe("patience (ledger 189)", () => {
   test("a call the daemon is still working on past the deadline says so — never 'no daemon'", async () => {
     const err: string[] = []
