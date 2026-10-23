@@ -740,11 +740,13 @@ export const buildProcedures = (options: {
       requireUser(execution)
       return user.allowOnce(input as PermissionAllowOnceInput)
     },
-    "updates.install": async (input) => {
+    "updates.install": async (input, execution) => {
+      if (execution?.caller?.kind === "device") speakably("Updates are the desktop's alone.")
       if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
       return options.updateLine.install(input as UpdateRequestInput)
     },
-    "updates.switch": async (input) => {
+    "updates.switch": async (input, execution) => {
+      if (execution?.caller?.kind === "device") speakably("Updates are the desktop's alone.")
       if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
       return options.updateLine.switch(input as UpdateRequestInput)
     },

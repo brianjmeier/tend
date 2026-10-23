@@ -382,6 +382,9 @@ describe("the user's session procedures", () => {
     })
     expect(asked).toEqual([{ verb: "install", token: "update-7" }])
     await expect(procedures["updates.install"]({ build: "0.0.1-alpha.138+aaaaaaaaaaaa" })).rejects.toThrow("The ready build is 0.0.1-alpha.139+3e6c060fd3e0, not 0.0.1-alpha.138+aaaaaaaaaaaa.")
+    const phone = { caller: { kind: "device", id: "phone-1", label: "phone" } as never }
+    await expect(procedures["updates.install"]({}, phone)).rejects.toThrow("Updates are the desktop's alone.")
+    await expect(procedures["updates.switch"]({}, phone)).rejects.toThrow("Updates are the desktop's alone.")
     expect(asked).toHaveLength(1)
     await procedures["updates.install"]({ build: "0.0.1-alpha.139+3e6c060fd3e0" })
     expect(asked).toHaveLength(2)
