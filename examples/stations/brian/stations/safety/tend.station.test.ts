@@ -6,8 +6,8 @@ import { CHECK_PATIENCE_MS, local, type ActionProps, type ConversationTranscript
 import { zellij } from "tend/terminals";
 
 import { programCallOf } from "../../../../../packages/tend/src/program-calls";
-import { REVIEWER_REF, type HeldChecks } from "./reviewer";
-import { createSafetyStation, REVIEW_GIVE_UP_MS, SAFETY_STATION } from "./station";
+import { REVIEWER_REF, reviewsRef, type HeldChecks } from "./reviewer";
+import { createSafetyStation, RESTART_WAIT_MS, REVIEW_GIVE_UP_MS, SAFETY_STATION } from "./station";
 
 const HOME = "/Users/brian";
 const RULES = "/Users/brian/.pi/agent/permissions.json";
@@ -371,6 +371,24 @@ describe("a lead's call", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		advance(REVIEW_GIVE_UP_MS);
 		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1800 seconds.");
+	});
+
+	test("a reviewer whose turn failed is noticed by the station's pass: its check is refused at once, it is archived, and the next start waits", async () => {
+		const { judge, station, tend, ctx, spawned, advance } = world({ [RULES]: PI_FILE });
+		const archived: string[] = [];
+		const watched = { ...(tend as { sessions: object }), sessions: { ...(tend as { sessions: object }).sessions, archive: async (id: string) => { archived.push(id); } } } as never;
+		const pending = Promise.resolve(station.checker!.check(watched, { call: leadCall, transcript: async () => ({ items: [] }) as never }, ctx));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const failed: StationProps = { ...ctx, sessions: [{ id: "reviewer-1", callsign: "safe-owl", identityRevision: 0, asks: [], machine: "local", displayName: "Safety reviewer", alive: true, refs: [REVIEWER_REF, reviewsRef("worker-1")], conversation: { program: "pi", status: "failed", revision: 3, epoch: 0, pendingRequests: 0, asks: { open: 0, waiting: 0 } } }] };
+		await station.loop!.run(watched, failed);
+		await expect(pending).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error.");
+		expect(archived).toEqual(["reviewer-1"]);
+		await expect(Promise.resolve(station.checker!.check(watched, { call: leadCall, transcript: async () => ({ items: [] }) as never }, failed))).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error.");
+		expect(spawned).toHaveLength(1);
+		advance(RESTART_WAIT_MS);
+		void judge(leadCall);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(2);
 	});
 });
 

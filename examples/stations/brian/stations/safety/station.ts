@@ -17,6 +17,8 @@ const VERDICT = `actions.${SAFETY_STATION}.verdict`;
 const MAX_REVIEWS = 50;
 const PROMPT_GRACE_MS = 30_000;
 export const REVIEW_GIVE_UP_MS = 1_800_000;
+export const RESTART_WAIT_MS = 15_000;
+const RESTART_WAIT_MOST_MS = 240_000;
 const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
 const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
@@ -72,6 +74,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		maxReviews: MAX_REVIEWS,
 		deadlineMs: REVIEW_GIVE_UP_MS,
 		promptGraceMs: PROMPT_GRACE_MS,
+		restartWaitMs: RESTART_WAIT_MS,
+		restartWaitMostMs: RESTART_WAIT_MOST_MS,
 		onFresh: (caller) => { cursors.delete(caller); },
 		report: (line) => console.warn(`[${SAFETY_STATION}] ${line}`),
 	});
@@ -192,6 +196,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 			run: async (tend, ctx) => {
 				await refuseUnread({ tend, ctx }, PUSH_LIMIT_KINDS, "Safety");
 				await servePushLimits(tend, ctx.requests);
+				await reviewer.reconcile(tend.sessions, ctx.sessions);
 				await draw(tend);
 			},
 		},

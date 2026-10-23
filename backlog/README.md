@@ -144,6 +144,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-43 — An agent that takes over from a spent program is told the limit isn't its own and to carry on now](upkeep/issues/43-takeover-agent-told-limit-is-not-its-own.md) | bug | done |
 | [UPK-44 — Findings Workers could not take are handed over once, and the PR keeps the refusal as trouble for Brian](upkeep/issues/44-refused-findings-handed-once.md) | bug | done |
 | [UPK-45 — One Safety reviewer per gated session, started with the session, so no session's checks wait behind another's](upkeep/issues/45-one-safety-reviewer-per-session.md) | bug | done |
+| [UPK-46 — A Safety reviewer whose model errors tells the agent "checker unavailable" right away and is replaced, instead of holding checks for 30 minutes](upkeep/issues/46-failed-safety-reviewer-reported-and-replaced.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

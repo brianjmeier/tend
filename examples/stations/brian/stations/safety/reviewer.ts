@@ -1,4 +1,4 @@
-import type { CallVerdict, GatedCall, SessionRef, Tend } from "tend";
+import type { CallVerdict, GatedCall, SessionRef, Tend, TurnEnd } from "tend";
 import type { KitTimers } from "tend/kit";
 
 import { checkPrompt, READY_FOR_CHECKS } from "./brief";
@@ -8,7 +8,7 @@ const REVIEWS_KIND = "safety-reviews";
 export const reviewsRef = (caller: string): SessionRef => ({ kind: REVIEWS_KIND, id: caller });
 
 export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "archive" | "revive">;
-type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[] };
+type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; turnEnd?: TurnEnd } };
 export type HeldCheck = {
 	resolve: (verdict: CallVerdict) => void;
 	reject: (error: Error) => void;
@@ -29,28 +29,44 @@ export type ReviewerOptions = {
 	maxReviews: number;
 	deadlineMs: number;
 	promptGraceMs: number;
+	restartWaitMs: number;
+	restartWaitMostMs: number;
 	onFresh: (caller: string) => void;
 	report: (line: string) => void;
 };
 
 type Assigned = { id: string; reviews: number; briefed: boolean };
+type Restart = { failures: number; at: number; why: string };
 
 const isReviewerRef = (ref: SessionRef): boolean => ref.kind === REVIEWER_REF.kind && ref.id === REVIEWER_REF.id;
 const callerOf = (session: Standing): string | null => (session.refs ?? []).find((ref) => ref.kind === REVIEWS_KIND)?.id ?? null;
 const isReviewerOnBoard = (session: Standing): boolean => (session.refs ?? []).some(isReviewerRef);
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const cannotRun = (why: string): Error => new Error(`The Safety reviewer could not run: ${why}`);
+
+const failureOf = (session: Standing): string | null => {
+	const glance = session.conversation;
+	if (glance === undefined) return null;
+	if (glance.status === "failed") return "its last turn ended in an error.";
+	const end = glance.turnEnd;
+	if (end?.kind === "exited" && end.code !== null && end.code !== 0) return `its program exited with code ${String(end.code)}.`;
+	return null;
+};
 
 export const createReviewer = (options: ReviewerOptions) => {
 	const assigned = new Map<string, Assigned>();
 	const starting = new Map<string, Promise<Assigned>>();
 	const pending = options.held;
+	const retired = new Set<string>();
+	const heard = new Set<string>();
+	const restarts = new Map<string, Restart>();
 
 	const heldFor = (caller: string | null): number => [...pending.values()].filter((check) => (check.caller ?? null) === caller).length;
 
 	const standingFor = (caller: string, onBoard: readonly Standing[]): (Assigned & { resting: boolean }) | null => {
 		const known = assigned.get(caller);
 		if (known !== undefined) return { ...known, resting: onBoard.find((session) => session.id === known.id)?.alive === false };
-		const found = onBoard.find((session) => isReviewerOnBoard(session) && callerOf(session) === caller);
+		const found = onBoard.find((session) => isReviewerOnBoard(session) && !retired.has(session.id) && callerOf(session) === caller);
 		return found === undefined ? null : { id: found.id, reviews: 0, briefed: false, resting: !found.alive };
 	};
 
@@ -59,6 +75,44 @@ export const createReviewer = (options: ReviewerOptions) => {
 		if (known !== undefined) return { caller: known[0] };
 		const found = onBoard.find((session) => session.id === sessionId && isReviewerOnBoard(session));
 		return found === undefined ? null : { caller: callerOf(found) };
+	};
+
+	const waitingToRestart = (caller: string): Restart | null => {
+		const restart = restarts.get(caller);
+		return restart !== undefined && options.clock.now() < restart.at ? restart : null;
+	};
+
+	const retire = async (sessions: ReviewerSessions, caller: string, id: string, why: string): Promise<void> => {
+		retired.add(id);
+		const current = assigned.get(caller)?.id ?? id;
+		if (current === id) assigned.delete(caller);
+		for (const [checkId, check] of [...pending]) {
+			const owns = check.reviewer === id || ((check.reviewer ?? null) === null && (check.caller ?? null) === caller && current === id);
+			if (!owns) continue;
+			pending.delete(checkId);
+			check.cancel();
+			check.reject(cannotRun(why));
+		}
+		if (heard.has(id)) restarts.delete(caller);
+		else {
+			const failures = (restarts.get(caller)?.failures ?? 0) + 1;
+			restarts.set(caller, { failures, at: options.clock.now() + Math.min(options.restartWaitMs * 2 ** (failures - 1), options.restartWaitMostMs), why });
+		}
+		options.report(`The Safety reviewer ${id} for ${caller} could not run: ${why}`);
+		try {
+			await sessions.archive(id);
+		} catch (error) {
+			options.report(`The Safety reviewer ${id} could not be archived: ${messageOf(error)}`);
+		}
+	};
+
+	const reconcile = async (sessions: ReviewerSessions, onBoard: readonly Standing[]): Promise<void> => {
+		for (const session of onBoard) {
+			if (!isReviewerOnBoard(session) || retired.has(session.id)) continue;
+			const why = failureOf(session);
+			const caller = reviewsFor(session.id, onBoard)?.caller ?? null;
+			if (why !== null && caller !== null) await retire(sessions, caller, session.id, why);
+		}
 	};
 
 	const start = (sessions: ReviewerSessions, caller: string, prompt: string, reviews: number, retired: string | null): Promise<Assigned> => {
@@ -91,7 +145,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 
 	const archiveIdle = async (sessions: ReviewerSessions, onBoard: readonly Standing[], listed: ReadonlySet<string>): Promise<void> => {
 		const owners = new Map<string, string | null>([...assigned].map(([caller, reviewer]) => [reviewer.id, caller]));
-		for (const session of onBoard) if (isReviewerOnBoard(session) && !owners.has(session.id)) owners.set(session.id, callerOf(session));
+		for (const session of onBoard) if (isReviewerOnBoard(session) && !retired.has(session.id) && !owners.has(session.id)) owners.set(session.id, callerOf(session));
 		for (const [id, caller] of owners) {
 			if ((caller !== null && listed.has(caller)) || (caller !== null && starting.has(caller)) || heldFor(caller) > 0) continue;
 			try {
@@ -105,8 +159,10 @@ export const createReviewer = (options: ReviewerOptions) => {
 
 	return {
 		isReviewer: (sessionId: string): boolean => [...assigned.values()].some((reviewer) => reviewer.id === sessionId),
+		reconcile,
 		gated: async (sessions: ReviewerSessions, onBoard: readonly Standing[], callers: readonly string[]): Promise<void> => {
-			const missing = callers.filter((caller) => !starting.has(caller) && standingFor(caller, onBoard) === null);
+			await reconcile(sessions, onBoard);
+			const missing = callers.filter((caller) => !starting.has(caller) && waitingToRestart(caller) === null && standingFor(caller, onBoard) === null);
 			const started = await Promise.allSettled(missing.map((caller) => start(sessions, caller, `${options.preamble()}\n\n${READY_FOR_CHECKS}`, 0, null)));
 			started.forEach((outcome, index) => {
 				if (outcome.status === "rejected") options.report(`The Safety reviewer for ${missing[index]!} could not be started: ${messageOf(outcome.reason)}`);
@@ -114,6 +170,9 @@ export const createReviewer = (options: ReviewerOptions) => {
 			await archiveIdle(sessions, onBoard, new Set(callers));
 		},
 		review: async (sessions: ReviewerSessions, onBoard: readonly Standing[], call: GatedCall, delta: string): Promise<CallVerdict> => {
+			await reconcile(sessions, onBoard);
+			const restart = waitingToRestart(call.sessionId);
+			if (restart !== null) throw cannotRun(restart.why);
 			const checkId = options.newCheckId();
 			const answer = new Promise<CallVerdict>((resolve, reject) => {
 				const timer = options.clock.setTimeout(() => {
@@ -151,6 +210,8 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const owns = reviewer === null ? reviewing.caller === (waiting.caller ?? null) : reviewer === sessionId;
 			if (!owns) throw new Error(`Check ${input.check} is not yours: another session's reviewer answers it.`);
 			pending.delete(input.check);
+			heard.add(sessionId);
+			if (reviewing.caller !== null) restarts.delete(reviewing.caller);
 			waiting.cancel();
 			waiting.resolve(input.allow ? { allow: true, reason: input.reason } : { allow: false, reason: input.reason });
 		},

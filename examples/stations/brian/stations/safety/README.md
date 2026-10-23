@@ -67,6 +67,12 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      reviewer's verdict still reaches the agent after it heard its call is
      pending or backed up. Checks waiting for a verdict are held for the whole
      daemon process, so a Safety rebuild keeps them.
+   - A reviewer that cannot run (its turn failed or its program exited in
+     error) is reported at once and replaced: its held checks are refused as
+     unavailable with the reason, it is archived, and the next check starts a
+     fresh one. When fresh reviewers keep failing before their first verdict,
+     the next start waits (15 seconds, doubling, at most 4 minutes) and checks
+     meanwhile are refused at once.
    - After 50 checks it is replaced, but only while its session holds no other
      check. The new reviewer starts before the old one is archived.
    - Every other call it tries is refused, except `mcp__tend__*` and Pi's

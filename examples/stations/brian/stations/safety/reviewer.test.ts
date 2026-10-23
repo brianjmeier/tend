@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { CHECK_PATIENCE_MS, type GatedCall, type SessionRef } from "tend";
+import { CHECK_PATIENCE_MS, type GatedCall, type SessionRef, type TurnEnd } from "tend";
 
 import { createReviewer, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerSessions } from "./reviewer";
 
@@ -32,7 +32,7 @@ const manualClock = () => {
 	};
 };
 
-type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[] };
+type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; turnEnd?: TurnEnd } };
 const reviewerOn = (id: string, caller: string | null, alive = true): Standing => ({ id, alive, refs: caller === null ? [REVIEWER_REF] : [REVIEWER_REF, reviewsRef(caller)] });
 
 const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number } = {}) => {
@@ -58,10 +58,12 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	const reports: string[] = [];
 	const { clock, advance } = manualClock();
 	let checks = 0;
-	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
+	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
 	const review = (caller: string, subject?: string) => reviewer.review(sessions, board, callOf(caller, subject), "delta");
 	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
-	return { reviewer, sessions, spawned, prompts, archived, revived, fresh, reports, advance, board, review, answer };
+	const fail = (id: string, conversation: Standing["conversation"] = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = conversation; };
+	const reconcile = () => reviewer.reconcile(sessions, board);
+	return { reviewer, sessions, spawned, prompts, archived, revived, fresh, reports, advance, board, review, answer, fail, reconcile };
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -280,5 +282,121 @@ describe("a check's wait", () => {
 			},
 		}, { board });
 		expect(await review(A)).toEqual({ allow: true, reason: "quick" });
+	});
+});
+
+describe("a reviewer that cannot run", () => {
+	const UNAVAILABLE = "The Safety reviewer could not run: its last turn ended in an error.";
+
+	const answeredOnce = async (made: ReturnType<typeof world>) => {
+		const first = made.review(A);
+		await settle();
+		made.answer("reviewer-1", "chk-1");
+		await first;
+	};
+
+	test("(a) a failed reviewer's held check is refused at once with the reason, and the reviewer is archived", async () => {
+		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50 });
+		await answeredOnce(made);
+		const held = made.review(A);
+		await settle();
+		made.fail("reviewer-1");
+		await made.reconcile();
+		await expect(held).rejects.toThrow(UNAVAILABLE);
+		expect(made.archived).toEqual(["reviewer-1"]);
+		expect(made.reviewer.isReviewer("reviewer-1")).toBe(false);
+	});
+
+	test("(a) a program that exited in error is noticed by the next check, which goes to a fresh reviewer", async () => {
+		const made = world({}, { maxReviews: 50 });
+		await answeredOnce(made);
+		made.fail("reviewer-1", { status: "exited", turnEnd: { kind: "exited", code: 1 } });
+		const next = made.review(A);
+		await settle();
+		expect(made.archived).toEqual(["reviewer-1"]);
+		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
+		made.answer("reviewer-2", "chk-2");
+		expect(await next).toEqual({ allow: true, reason: "ok" });
+	});
+
+	test("(b) after a failure the caller's next check starts a new reviewer, and gated starts one too", async () => {
+		const made = world({}, { maxReviews: 50 });
+		await answeredOnce(made);
+		made.fail("reviewer-1");
+		await made.reconcile();
+		await made.reviewer.gated(made.sessions, made.board, [A]);
+		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
+		const next = made.review(A);
+		await settle();
+		expect(made.prompts.at(-1)).toMatchObject({ id: "reviewer-2" });
+		made.answer("reviewer-2", "chk-2");
+		await next;
+	});
+
+	test("(c) a fresh reviewer that fails on its first turn makes the next start wait, doubling, and checks meanwhile are refused at once", async () => {
+		const made = world();
+		const first = made.review(A);
+		await settle();
+		made.fail("reviewer-1");
+		await made.reconcile();
+		await expect(first).rejects.toThrow(UNAVAILABLE);
+		await expect(made.review(A)).rejects.toThrow(UNAVAILABLE);
+		await made.reviewer.gated(made.sessions, made.board, [A]);
+		expect(made.spawned).toHaveLength(1);
+		made.advance(100);
+		const second = made.review(A);
+		await settle();
+		expect(made.spawned).toHaveLength(2);
+		made.fail("reviewer-2");
+		await made.reconcile();
+		await expect(second).rejects.toThrow(UNAVAILABLE);
+		made.advance(100);
+		await expect(made.review(A)).rejects.toThrow(UNAVAILABLE);
+		made.advance(100);
+		await made.reviewer.gated(made.sessions, made.board, [A]);
+		expect(made.spawned).toHaveLength(3);
+	});
+
+	test("(c) the wait never grows past its cap", async () => {
+		const made = world();
+		for (const id of ["reviewer-1", "reviewer-2", "reviewer-3", "reviewer-4"]) {
+			const pending = made.review(A);
+			pending.catch(() => undefined);
+			await settle();
+			made.fail(id);
+			await made.reconcile();
+			made.advance(300);
+		}
+		const last = made.review(A);
+		last.catch(() => undefined);
+		await settle();
+		expect(made.spawned).toHaveLength(5);
+	});
+
+	test("(d) another caller's reviewer and its held check are untouched", async () => {
+		const made = world({}, { deadlineMs: 30 * 60_000 });
+		await made.reviewer.gated(made.sessions, made.board, [A, B]);
+		const fromA = made.review(A);
+		const fromB = made.review(B);
+		fromA.catch(() => undefined);
+		await settle();
+		made.fail("reviewer-1");
+		await made.reconcile();
+		await expect(fromA).rejects.toThrow(UNAVAILABLE);
+		expect(made.archived).toEqual(["reviewer-1"]);
+		expect(made.board.map((session) => session.id)).toEqual(["reviewer-2"]);
+		made.answer("reviewer-2", "chk-2");
+		expect(await fromB).toEqual({ allow: true, reason: "ok" });
+	});
+
+	test("(e) an alive but silent reviewer still ends at the deadline", async () => {
+		const made = world();
+		const pending = made.review(A);
+		await settle();
+		made.fail("reviewer-1", { status: "running" });
+		await made.reconcile();
+		expect(made.archived).toEqual([]);
+		made.advance(1_000);
+		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1 seconds.");
 	});
 });
