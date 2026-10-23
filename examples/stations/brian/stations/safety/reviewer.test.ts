@@ -35,15 +35,20 @@ const manualClock = () => {
 type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; turnEnd?: TurnEnd } };
 const reviewerOn = (id: string, caller: string | null, alive = true): Standing => ({ id, alive, refs: caller === null ? [REVIEWER_REF] : [REVIEWER_REF, reviewsRef(caller)] });
 
-const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number } = {}) => {
+type Peer = { id: string; refs: SessionRef[]; station: { id: string; name: string }; archived: boolean };
+const peerOf = (id: string, archived: boolean, station = "safety"): Peer => ({ id, refs: [REVIEWER_REF], station: { id: station, name: station }, archived });
+
+const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error } = {}) => {
 	const spawned: { id: string; refs: readonly SessionRef[]; prompt: string }[] = [];
 	const prompts: { id: string; message: string }[] = [];
+	const deleted: string[] = [];
 	const archived: string[] = [];
+	const asked: SessionRef[] = [];
 	const revived: string[] = [];
 	const fresh: string[] = [];
 	const board: Standing[] = store.board ?? [];
 	let ids = 0;
-	const sessions: ReviewerSessions = {
+	const fake = {
 		spawn: async (input) => {
 			const id = `reviewer-${String(++ids)}`;
 			spawned.push({ id, refs: input.refs ?? [], prompt: input.conversation?.prompt ?? "" });
@@ -51,10 +56,15 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 			return { id };
 		},
 		prompt: async (input) => { prompts.push({ id: input.id, message: input.message }); return { turn: "started" }; },
-		archive: async (id) => { archived.push(id); board.splice(board.findIndex((session) => session.id === id), 1); },
+		delete: async (id) => { deleted.push(id); const at = board.findIndex((session) => session.id === id); if (at >= 0) board.splice(at, 1); },
 		revive: async (id) => { revived.push(id); board.find((session) => session.id === id)!.alive = true; },
-		...overrides,
-	};
+		peers: async (ref) => {
+			asked.push(ref);
+			if (store.peers instanceof Error) throw store.peers;
+			return { sessions: (store.peers ?? []).map((peer) => ({ ...peer, callsign: peer.id, displayName: "Safety reviewer", subtitle: null, glance: null })) };
+		},
+	} satisfies ReviewerSessions;
+	const sessions: ReviewerSessions = { ...fake, archive: async (id: string) => { archived.push(id); }, ...overrides } as ReviewerSessions;
 	const reports: string[] = [];
 	const { clock, advance } = manualClock();
 	let checks = 0;
@@ -63,7 +73,7 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
 	const fail = (id: string, conversation: Standing["conversation"] = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = conversation; };
 	const reconcile = () => reviewer.reconcile(sessions, board);
-	return { reviewer, sessions, spawned, prompts, archived, revived, fresh, reports, advance, board, review, answer, fail, reconcile };
+	return { reviewer, sessions, spawned, prompts, deleted, archived, asked, revived, fresh, reports, advance, board, review, answer, fail, reconcile };
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -113,16 +123,16 @@ describe("one reviewer per gated session", () => {
 	});
 
 	test("(c) a caller no longer gated loses its reviewer once it holds no check, and not before", async () => {
-		const { reviewer, sessions, board, archived, review, answer } = world();
+		const { reviewer, sessions, board, deleted, review, answer } = world();
 		await reviewer.gated(sessions, board, [A, B]);
 		const owing = review(A);
 		await settle();
 		await reviewer.gated(sessions, board, [B]);
-		expect(archived).toEqual([]);
+		expect(deleted).toEqual([]);
 		answer("reviewer-1", "chk-1");
 		await owing;
 		await reviewer.gated(sessions, board, [B]);
-		expect(archived).toEqual(["reviewer-1"]);
+		expect(deleted).toEqual(["reviewer-1"]);
 		expect(board.map((session) => session.id)).toEqual(["reviewer-2"]);
 	});
 
@@ -166,13 +176,13 @@ describe("one reviewer per gated session", () => {
 		await pending;
 	});
 
-	test("(f) at its review limit the replacement is spawned before the old reviewer is archived, and never while a check is held", async () => {
+	test("(f) at its review limit the replacement is spawned before the old reviewer is deleted, and never while a check is held", async () => {
 		const order: string[] = [];
-		const { sessions, spawned, archived, review, answer, board } = world();
+		const { sessions, spawned, deleted, review, answer, board } = world();
 		const spawn = sessions.spawn;
-		const archive = sessions.archive;
+		const remove = sessions.delete;
 		sessions.spawn = async (input) => { const answered = await spawn(input); order.push(`spawn ${answered.id}`); return answered; };
-		sessions.archive = async (id) => { order.push(`archive ${id}`); await archive(id); };
+		sessions.delete = async (id) => { order.push(`delete ${id}`); await remove(id); };
 		for (const subject of ["a", "b"]) {
 			const pending = review(A, subject);
 			await settle();
@@ -182,9 +192,9 @@ describe("one reviewer per gated session", () => {
 		const owing = review(A, "c");
 		const together = review(A, "d");
 		await settle();
-		expect(order).toEqual(["spawn reviewer-1", "spawn reviewer-2", "archive reviewer-1"]);
+		expect(order).toEqual(["spawn reviewer-1", "spawn reviewer-2", "delete reviewer-1"]);
 		expect(spawned).toHaveLength(2);
-		expect(archived).toEqual(["reviewer-1"]);
+		expect(deleted).toEqual(["reviewer-1"]);
 		answer("reviewer-2", "chk-3");
 		answer("reviewer-2", "chk-4");
 		await Promise.all([owing, together]);
@@ -218,17 +228,17 @@ describe("one reviewer per gated session", () => {
 		expect(() => after.answer("reviewer-1", "chk-1")).toThrow("No check chk-1 is waiting for a verdict.");
 	});
 
-	test("a check the one shared reviewer held before this change is still answered by it, and it is archived once it owes nothing", async () => {
+	test("a check the one shared reviewer held before this change is still answered by it, and it is deleted once it owes nothing", async () => {
 		const held: HeldChecks = new Map();
 		let verdict: unknown = null;
 		held.set("chk-old", { resolve: (answer: unknown) => { verdict = answer; }, reject: () => {}, cancel: () => {} } as never);
-		const { reviewer, sessions, board, archived, answer } = world({}, { held, board: [reviewerOn("reviewer-old", null)] });
+		const { reviewer, sessions, board, deleted, answer } = world({}, { held, board: [reviewerOn("reviewer-old", null)] });
 		await reviewer.gated(sessions, board, []);
-		expect(archived).toEqual([]);
+		expect(deleted).toEqual([]);
 		answer("reviewer-old", "chk-old");
 		expect(verdict).toEqual({ allow: true, reason: "ok" });
 		await reviewer.gated(sessions, board, []);
-		expect(archived).toEqual(["reviewer-old"]);
+		expect(deleted).toEqual(["reviewer-old"]);
 	});
 });
 
@@ -295,7 +305,7 @@ describe("a reviewer that cannot run", () => {
 		await first;
 	};
 
-	test("(a) a failed reviewer's held check is refused at once with the reason, and the reviewer is archived", async () => {
+	test("(a) a failed reviewer's held check is refused at once with the reason, and the reviewer is deleted", async () => {
 		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50 });
 		await answeredOnce(made);
 		const held = made.review(A);
@@ -303,7 +313,7 @@ describe("a reviewer that cannot run", () => {
 		made.fail("reviewer-1");
 		await made.reconcile();
 		await expect(held).rejects.toThrow(UNAVAILABLE);
-		expect(made.archived).toEqual(["reviewer-1"]);
+		expect(made.deleted).toEqual(["reviewer-1"]);
 		expect(made.reviewer.isReviewer("reviewer-1")).toBe(false);
 	});
 
@@ -313,7 +323,7 @@ describe("a reviewer that cannot run", () => {
 		made.fail("reviewer-1", { status: "exited", turnEnd: { kind: "exited", code: 1 } });
 		const next = made.review(A);
 		await settle();
-		expect(made.archived).toEqual(["reviewer-1"]);
+		expect(made.deleted).toEqual(["reviewer-1"]);
 		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
 		made.answer("reviewer-2", "chk-2");
 		expect(await next).toEqual({ allow: true, reason: "ok" });
@@ -383,7 +393,7 @@ describe("a reviewer that cannot run", () => {
 		made.fail("reviewer-1");
 		await made.reconcile();
 		await expect(fromA).rejects.toThrow(UNAVAILABLE);
-		expect(made.archived).toEqual(["reviewer-1"]);
+		expect(made.deleted).toEqual(["reviewer-1"]);
 		expect(made.board.map((session) => session.id)).toEqual(["reviewer-2"]);
 		made.answer("reviewer-2", "chk-2");
 		expect(await fromB).toEqual({ allow: true, reason: "ok" });
@@ -395,8 +405,87 @@ describe("a reviewer that cannot run", () => {
 		await settle();
 		made.fail("reviewer-1", { status: "running" });
 		await made.reconcile();
-		expect(made.archived).toEqual([]);
+		expect(made.deleted).toEqual([]);
 		made.advance(1_000);
 		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1 seconds.");
+	});
+});
+
+describe("a retired reviewer is deleted, never archived", () => {
+	test("(a) a reviewer whose caller is no longer gated and holds no check is deleted", async () => {
+		const made = world();
+		await made.reviewer.gated(made.sessions, made.board, [A]);
+		await made.reviewer.gated(made.sessions, made.board, []);
+		expect(made.deleted).toEqual(["reviewer-1"]);
+		expect(made.archived).toEqual([]);
+	});
+
+	test("(b) at its review limit the old reviewer is deleted after the new one spawns", async () => {
+		const made = world({}, { maxReviews: 1 });
+		const order: string[] = [];
+		const { spawn, delete: remove } = made.sessions;
+		made.sessions.spawn = async (input) => { const answered = await spawn(input); order.push(`spawn ${answered.id}`); return answered; };
+		made.sessions.delete = async (id) => { order.push(`delete ${id}`); await remove(id); };
+		const first = made.review(A, "a");
+		await settle();
+		made.answer("reviewer-1", "chk-1");
+		await first;
+		const second = made.review(A, "b");
+		await settle();
+		expect(order).toEqual(["spawn reviewer-1", "spawn reviewer-2", "delete reviewer-1"]);
+		expect(made.archived).toEqual([]);
+		made.answer("reviewer-2", "chk-2");
+		await second;
+	});
+
+	test("(c) a failed reviewer is deleted", async () => {
+		const made = world();
+		await made.reviewer.gated(made.sessions, made.board, [A]);
+		made.fail("reviewer-1");
+		await made.reconcile();
+		expect(made.deleted).toEqual(["reviewer-1"]);
+		expect(made.archived).toEqual([]);
+	});
+
+	test("(d) a reviewer holding a check is not deleted until the check is answered", async () => {
+		const made = world();
+		await made.reviewer.gated(made.sessions, made.board, [A]);
+		const owing = made.review(A);
+		await settle();
+		await made.reviewer.gated(made.sessions, made.board, []);
+		expect(made.deleted).toEqual([]);
+		made.answer("reviewer-1", "chk-1");
+		await owing;
+		await made.reviewer.gated(made.sessions, made.board, []);
+		expect(made.deleted).toEqual(["reviewer-1"]);
+		expect(made.archived).toEqual([]);
+	});
+
+	test("the first pass deletes Safety reviewers already archived, once, and leaves live ones and other stations' alone", async () => {
+		const made = world({}, { board: [reviewerOn("reviewer-live", A)], peers: [peerOf("reviewer-old-1", true), peerOf("reviewer-live", false), peerOf("reviewer-elsewhere", true, "workers"), peerOf("reviewer-old-2", true)] });
+		await made.reconcile();
+		expect(made.asked).toEqual([REVIEWER_REF]);
+		expect(made.deleted).toEqual(["reviewer-old-1", "reviewer-old-2"]);
+		await made.reconcile();
+		expect(made.asked).toHaveLength(1);
+		expect(made.deleted).toEqual(["reviewer-old-1", "reviewer-old-2"]);
+		expect(made.archived).toEqual([]);
+	});
+
+	test("when Safety cannot read its archived reviewers the sweep is skipped quietly and checks still run", async () => {
+		const made = world({}, { peers: new Error("RefOutOfReach") });
+		await made.reconcile();
+		expect(made.deleted).toEqual([]);
+		expect(made.reports).toEqual([]);
+		const pending = made.review(A);
+		await settle();
+		made.answer("reviewer-1", "chk-1");
+		expect(await pending).toEqual({ allow: true, reason: "ok" });
+	});
+
+	test("an archived reviewer that cannot be deleted is reported and the rest are still deleted", async () => {
+		const made = world({ delete: async (id) => { if (id === "reviewer-old-1") throw new Error("gone"); } }, { peers: [peerOf("reviewer-old-1", true), peerOf("reviewer-old-2", true)] });
+		await made.reconcile();
+		expect(made.reports).toEqual(["The Safety reviewer reviewer-old-1 could not be deleted: gone"]);
 	});
 });

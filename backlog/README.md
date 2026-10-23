@@ -147,6 +147,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-46 — A Safety reviewer whose model errors tells the agent "checker unavailable" right away and is replaced, instead of holding checks for 30 minutes](upkeep/issues/46-failed-safety-reviewer-reported-and-replaced.md) | bug | done |
 | [UPK-47 — A lane start that finds an orphaned assignment at the head gives it up and starts once, instead of failing on it every pass](upkeep/issues/47-orphaned-assignment-never-duplicated.md) | bug | done |
 | [UPK-48 — A Pi conversation launches on any model the picker offered, because both wait for the providers' own listings](upkeep/issues/48-pi-launch-sees-the-listing-the-picker-showed.md) | bug | done |
+| [UPK-49 — Safety deletes a reviewer it no longer needs, instead of archiving it](upkeep/issues/49-safety-deletes-retired-reviewers.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

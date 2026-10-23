@@ -60,8 +60,9 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		sessions: {
 			spawn: async (input: { conversation: { prompt: string } }) => { spawned.push(input.conversation.prompt); return { id: "reviewer-1" }; },
 			prompt: async (input: { message: string }) => { prompts.push(input.message); },
-			archive: async () => {},
+			delete: async () => {},
 			revive: async () => {},
+			peers: async () => ({ sessions: [] }),
 		},
 	} as never;
 	const ctx: StationProps = { machine: "local", id: SAFETY_STATION, title: "Safety", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal };
@@ -366,23 +367,23 @@ describe("a lead's call", () => {
 
 	test("a reviewer still starting when the gate stops listening fails the check without a rejection nobody hears", async () => {
 		const { advance, station, tend, ctx } = world({ [RULES]: PI_FILE });
-		const stuck = { ...(tend as object), sessions: { spawn: () => new Promise(() => {}), prompt: async () => {}, archive: async () => {} } } as never;
+		const stuck = { ...(tend as object), sessions: { spawn: () => new Promise(() => {}), prompt: async () => {}, delete: async () => {}, peers: async () => ({ sessions: [] }) } } as never;
 		const pending = Promise.resolve(station.checker!.check(stuck, { call: leadCall, transcript: async () => ({ items: [] }) as never }, ctx));
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		advance(REVIEW_GIVE_UP_MS);
 		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1800 seconds.");
 	});
 
-	test("a reviewer whose turn failed is noticed by the station's pass: its check is refused at once, it is archived, and the next start waits", async () => {
+	test("a reviewer whose turn failed is noticed by the station's pass: its check is refused at once, it is deleted, and the next start waits", async () => {
 		const { judge, station, tend, ctx, spawned, advance } = world({ [RULES]: PI_FILE });
-		const archived: string[] = [];
-		const watched = { ...(tend as { sessions: object }), sessions: { ...(tend as { sessions: object }).sessions, archive: async (id: string) => { archived.push(id); } } } as never;
+		const deleted: string[] = [];
+		const watched = { ...(tend as { sessions: object }), sessions: { ...(tend as { sessions: object }).sessions, delete: async (id: string) => { deleted.push(id); } } } as never;
 		const pending = Promise.resolve(station.checker!.check(watched, { call: leadCall, transcript: async () => ({ items: [] }) as never }, ctx));
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		const failed: StationProps = { ...ctx, sessions: [{ id: "reviewer-1", callsign: "safe-owl", identityRevision: 0, asks: [], machine: "local", displayName: "Safety reviewer", alive: true, refs: [REVIEWER_REF, reviewsRef("worker-1")], conversation: { program: "pi", status: "failed", revision: 3, epoch: 0, pendingRequests: 0, asks: { open: 0, waiting: 0 } } }] };
 		await station.loop!.run(watched, failed);
 		await expect(pending).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error.");
-		expect(archived).toEqual(["reviewer-1"]);
+		expect(deleted).toEqual(["reviewer-1"]);
 		await expect(Promise.resolve(station.checker!.check(watched, { call: leadCall, transcript: async () => ({ items: [] }) as never }, failed))).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error.");
 		expect(spawned).toHaveLength(1);
 		advance(RESTART_WAIT_MS);

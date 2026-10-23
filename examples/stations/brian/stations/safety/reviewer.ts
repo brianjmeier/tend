@@ -7,7 +7,7 @@ export const REVIEWER_REF: SessionRef = { kind: "safety-reviewer", id: "reviewer
 const REVIEWS_KIND = "safety-reviews";
 export const reviewsRef = (caller: string): SessionRef => ({ kind: REVIEWS_KIND, id: caller });
 
-export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "archive" | "revive">;
+export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "delete" | "revive" | "peers">;
 type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; turnEnd?: TurnEnd } };
 export type HeldCheck = {
 	resolve: (verdict: CallVerdict) => void;
@@ -99,14 +99,30 @@ export const createReviewer = (options: ReviewerOptions) => {
 			restarts.set(caller, { failures, at: options.clock.now() + Math.min(options.restartWaitMs * 2 ** (failures - 1), options.restartWaitMostMs), why });
 		}
 		options.report(`The Safety reviewer ${id} for ${caller} could not run: ${why}`);
+		await deleteReporting(sessions, id);
+	};
+
+	const deleteReporting = async (sessions: ReviewerSessions, id: string): Promise<boolean> => {
 		try {
-			await sessions.archive(id);
+			await sessions.delete(id);
+			return true;
 		} catch (error) {
-			options.report(`The Safety reviewer ${id} could not be archived: ${messageOf(error)}`);
+			options.report(`The Safety reviewer ${id} could not be deleted: ${messageOf(error)}`);
+			return false;
 		}
 	};
 
+	let swept: Promise<boolean> | null = null;
+	const sweepArchived = async (sessions: ReviewerSessions): Promise<boolean> => {
+		const found = await sessions.peers(REVIEWER_REF).then((answer) => answer.sessions, () => null);
+		if (found === null) return false;
+		for (const session of found) if (session.archived && session.station.id === options.stationId) await deleteReporting(sessions, session.id);
+		return true;
+	};
+
 	const reconcile = async (sessions: ReviewerSessions, onBoard: readonly Standing[]): Promise<void> => {
+		if (swept === null) swept = sweepArchived(sessions).then((done) => { if (!done) swept = null; return done; });
+		await swept;
 		for (const session of onBoard) {
 			if (!isReviewerOnBoard(session) || retired.has(session.id)) continue;
 			const why = failureOf(session);
@@ -121,7 +137,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const fresh = { id, reviews, briefed: true };
 			assigned.set(caller, fresh);
 			options.onFresh(caller);
-			if (retired !== null) await sessions.archive(retired);
+			if (retired !== null) await sessions.delete(retired);
 			return fresh;
 		})();
 		starting.set(caller, spawning);
@@ -143,17 +159,12 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return (await start(sessions, caller, `${options.preamble()}\n\n${words}`, 1, standing?.id ?? null)).id;
 	};
 
-	const archiveIdle = async (sessions: ReviewerSessions, onBoard: readonly Standing[], listed: ReadonlySet<string>): Promise<void> => {
+	const deleteIdle = async (sessions: ReviewerSessions, onBoard: readonly Standing[], listed: ReadonlySet<string>): Promise<void> => {
 		const owners = new Map<string, string | null>([...assigned].map(([caller, reviewer]) => [reviewer.id, caller]));
 		for (const session of onBoard) if (isReviewerOnBoard(session) && !retired.has(session.id) && !owners.has(session.id)) owners.set(session.id, callerOf(session));
 		for (const [id, caller] of owners) {
 			if ((caller !== null && listed.has(caller)) || (caller !== null && starting.has(caller)) || heldFor(caller) > 0) continue;
-			try {
-				await sessions.archive(id);
-				if (caller !== null && assigned.get(caller)?.id === id) assigned.delete(caller);
-			} catch (error) {
-				options.report(`The Safety reviewer ${id} could not be archived: ${messageOf(error)}`);
-			}
+			if (await deleteReporting(sessions, id) && caller !== null && assigned.get(caller)?.id === id) assigned.delete(caller);
 		}
 	};
 
@@ -167,7 +178,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			started.forEach((outcome, index) => {
 				if (outcome.status === "rejected") options.report(`The Safety reviewer for ${missing[index]!} could not be started: ${messageOf(outcome.reason)}`);
 			});
-			await archiveIdle(sessions, onBoard, new Set(callers));
+			await deleteIdle(sessions, onBoard, new Set(callers));
 		},
 		review: async (sessions: ReviewerSessions, onBoard: readonly Standing[], call: GatedCall, delta: string): Promise<CallVerdict> => {
 			await reconcile(sessions, onBoard);

@@ -51,8 +51,9 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    - Each gated session has one. Tend tells Safety which sessions it judges
      (the checker's `gated` hook), so a session's reviewer is started with it,
      before its first call. A session's first check starts one only if none
-     stands yet. A reviewer is archived once its session is archived and it
-     holds no check.
+     stands yet. A reviewer is deleted once its session is archived and it
+     holds no check. Safety never archives a reviewer: a retired reviewer's
+     conversation has no use, so it is deleted at once.
    - Each reviewer carries the `safety-reviewer` ref and a `safety-reviews`
      ref naming its session, so a rebuilt Safety finds it again. A resting
      reviewer is revived for its next check.
@@ -69,12 +70,12 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      daemon process, so a Safety rebuild keeps them.
    - A reviewer that cannot run (its turn failed or its program exited in
      error) is reported at once and replaced: its held checks are refused as
-     unavailable with the reason, it is archived, and the next check starts a
+     unavailable with the reason, it is deleted, and the next check starts a
      fresh one. When fresh reviewers keep failing before their first verdict,
      the next start waits (15 seconds, doubling, at most 4 minutes) and checks
      meanwhile are refused at once.
    - After 50 checks it is replaced, but only while its session holds no other
-     check. The new reviewer starts before the old one is archived.
+     check. The new reviewer starts before the old one is deleted.
    - Every other call it tries is refused, except `mcp__tend__*` and Pi's
      `codemode` tool, which reach Tend, where each call is judged on its own.
 
