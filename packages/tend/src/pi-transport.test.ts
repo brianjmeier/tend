@@ -8,6 +8,7 @@ import type { ChildTransport, ConversationEvent } from "./index"
 import { secretAskPlaceholder } from "../../protocol/src/wire-vocabulary"
 import { playFakeProgram } from "./test-support/play-fake-program"
 import { LAST_REPLY_STATUS_KEY } from "../../protocol/src/provider-output-rate"
+import { MODEL_LISTING_STATUS_KEY } from "../../protocol/src/model-listing"
 import { CODE_MODE_RUNNING } from "../../protocol/src/code-mode-run"
 
 const RUNNING = { codeMode: CODE_MODE_RUNNING }
@@ -824,6 +825,17 @@ describe("decode correlates pi's responses with the command that earned them", (
     expect(accepted.events[1]).not.toHaveProperty("commandId")
     expect((accepted.events[1] as Extract<ConversationEvent, { kind: "described" }>).program.settings?.[0]).toMatchObject({ id: "model", value: "fake/fake/other", options: [{ value: "fake/fake/other", label: "other", description: "fake" }] })
     expect(accepted.events[2]).toEqual({ kind: "chips", chips: [] })
+  })
+
+  test("a model the provider's listing no longer carries is refused in words that say so", () => {
+    const [set] = transport.encode({ kind: "configure", setting: "model", value: "litellm/openai/us/retired" }, context) as { id: string }[]
+    const { events } = fold([{ type: "response", id: set!.id, command: "set_model", success: false, error: "Model not found: litellm/openai/us/retired" }])
+    expect(events.find(event => event.kind === "refused")).toEqual({ kind: "refused", commandId: "tend-cmd-1", message: "litellm no longer serves openai/us/retired; pick another" })
+  })
+
+  test("the model-listing report from Tend's extension is not a chip", () => {
+    const { events } = fold([{ type: "extension_ui_request", id: "s1", method: "setStatus", statusKey: MODEL_LISTING_STATUS_KEY, statusText: JSON.stringify({ failed: [{ provider: "litellm", error: "503", checkedAt: 5 }] }) }])
+    expect(events).toEqual([])
   })
 
   test("the description's chips are the chip set, extension status lines included — one source, whichever event carries it", () => {

@@ -252,6 +252,22 @@ test("Pi no-session RPC probes the configured launch flags without a prompt or s
   } finally { rmSync(directory, { recursive: true, force: true }) }
 })
 
+test("Pi discovery carries a provider listing that could not be fetched, with the age of the cache Pi offered instead", async () => {
+  const report = JSON.stringify({ failed: [{ provider: "litellm", error: "litellm answered 503", checkedAt: Date.UTC(2026, 9, 23, 12, 25) }, { provider: "other", error: "offline", checkedAt: null }] })
+  const script = `import { createInterface } from "node:readline";
+    console.log(JSON.stringify({ type: "extension_ui_request", id: "u1", method: "setStatus", statusKey: "tend:model-listing", statusText: ${JSON.stringify(report)} }));
+    for await (const line of createInterface({ input: process.stdin })) {
+      const f = JSON.parse(line); const model = { provider: "litellm", id: "cached" };
+      if (f.type === "get_state") console.log(JSON.stringify({ type: "response", id: f.id, command: f.type, success: true, data: {} }));
+      if (f.type === "get_available_models") console.log(JSON.stringify({ type: "response", id: f.id, command: f.type, success: true, data: { models: [model] } }));
+    }`
+  const inventory = await discoverModelInventory(pi(), process.cwd(), signal(), {
+    files: unusedFiles, spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options),
+    timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
+  })
+  expect(inventory).toEqual({ rows: [{ value: "litellm/cached", provider: "litellm", id: "cached", name: "cached" }], listingFailure: { cachedAt: "2026-10-23T12:25:00.000Z", reasons: ["litellm: litellm answered 503", "other: offline"] } })
+})
+
 test("Pi discovery reads its private authored extension files and retires them after reaping", async () => {
   const directory = mkdtempSync(join(tmpdir(), "tend-pi-extension-inventory-"))
   const source = "export default () => {}"
@@ -670,6 +686,23 @@ test("a program that cannot answer is asked again within a minute, and a later r
   await clock.advance(HOUR)
   expect(await read({ signal: signal() })).toMatchObject({ rows: [{ value: "exact", name: "Exact" }], stale: true })
   expect(answers).toEqual([])
+  await runtime.dispose()
+})
+
+test("a listing served from cache is shown at the cache's age, marked stale, and its fetch failure is logged", async () => {
+  const runtime = createDaemonRuntime()
+  const hosting = runtime.scope("hosting")
+  const clock = testClock({ startsAt: STAMP })
+  const reported: unknown[][] = []
+  const shelf = createModelCatalogShelf({ scope: hosting, onChanged: () => {}, report: (...line) => { reported.push(line) }, discovery: { clock, timers: clock.timers, discover: async () => ({
+    rows: [{ value: "litellm/cached", name: "Cached" }],
+    listingFailure: { cachedAt: "2026-10-02T11:25:00.000Z", reasons: ["litellm: litellm answered 503"] },
+  }) } })
+  const managed = prepareManagedModelCatalogs([{ ...program("pi-rpc"), label: "Pi" }], "/station", shelf)
+  managed.start(hosting.child())
+  await turns()
+  expect(await managed.programs[0]!.modelCatalog!({ signal: signal() })).toEqual({ rows: [{ value: "litellm/cached", name: "Cached" }], observationCwd: "/station", updatedAt: "2026-10-02T11:25:00.000Z", stale: true })
+  expect(reported).toEqual([["[tend] Pi could not fetch every model listing in /station, so its picker shows cached models:", "litellm: litellm answered 503"]])
   await runtime.dispose()
 })
 

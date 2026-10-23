@@ -24,6 +24,7 @@ import { LAST_REPLY_STATUS_KEY, outputRateOf, providerReplyOf } from "../../prot
 import { catalogUnavailable, isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBodyWith, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 import { countedCallsOf, type CodeModeRun } from "../../protocol/src/code-mode-run"
 import { PI_CODE_MODE } from "./agent-guidance"
+import { MODEL_LISTING_STATUS_KEY, modelListingOf, type ModelListingReport } from "../../protocol/src/model-listing"
 
 const PI_CATALOG_STATE = "tend-model-state"
 const PI_CATALOG_MODELS = "tend-model-list"
@@ -53,12 +54,24 @@ export const piModelInventory = (state: unknown, models: unknown): AgentModelInv
     ...(effort === undefined ? {} : { effort }),
   } }) }
 }
+const listingFailureOf = (report: ModelListingReport): NonNullable<AgentModelInventory["listingFailure"]> => {
+  const cached = report.failed.flatMap(({ checkedAt }) => checkedAt === null ? [] : [checkedAt])
+  return {
+    cachedAt: cached.length === 0 ? null : new Date(Math.min(...cached)).toISOString(),
+    reasons: report.failed.map(({ provider, error }) => `${provider}: ${error}`),
+  }
+}
 export const piCatalogExchange = () => {
   let state: unknown
   let models: unknown
+  let listing: ModelListingReport | null = null
   return {
     requests: [{ type: "get_state", id: PI_CATALOG_STATE }, { type: "get_available_models", id: PI_CATALOG_MODELS }],
     accept(frame: unknown): boolean {
+      if (isRecord(frame) && frame.type === "extension_ui_request" && frame.method === "setStatus" && frame.statusKey === MODEL_LISTING_STATUS_KEY) {
+        listing = modelListingOf(frame.statusText)
+        return false
+      }
       if (!isRecord(frame) || frame.type !== "response" || frame.id !== PI_CATALOG_STATE && frame.id !== PI_CATALOG_MODELS) return false
       if (frame.success !== true) throw catalogUnavailable(`Pi refused ${frame.id === PI_CATALOG_STATE ? "get_state" : "get_available_models"}`)
       if (frame.id === PI_CATALOG_STATE) state = frame.data
@@ -67,7 +80,8 @@ export const piCatalogExchange = () => {
     },
     inventory(): AgentModelInventory {
       if (state === undefined || models === undefined) throw catalogUnavailable("Pi has not answered both model requests")
-      return piModelInventory(state, models)
+      const inventory = piModelInventory(state, models)
+      return listing === null ? inventory : { ...inventory, listingFailure: listingFailureOf(listing) }
     },
   }
 }
@@ -796,6 +810,7 @@ const decodeExtensionUi = (memo: PiMemo, event: Record<string, unknown>): Fold =
       const key = stringOf(event.statusKey) ?? ""
       const text = typeof event.statusText === "string" ? plainStatusText(event.statusText) : null
       if (key === HAND_STATUS_KEY) return { events: [{ kind: "statusLine", text }], memo }
+      if (key === MODEL_LISTING_STATUS_KEY) return { events: [], memo }
       if (key === LAST_REPLY_STATUS_KEY) {
         const rate = outputRateOfStatus(event.statusText)
         if (rate === undefined) return { events: [], memo }
@@ -827,6 +842,14 @@ const queuedOf = (value: unknown, delivery: MessageDelivery): { delivery: Messag
   })
 
 const PROMPTING_COMMANDS: readonly string[] = ["prompt", "steer", "follow_up"]
+
+const UNLISTED_MODEL = /^Model not found: ([^/]+)\/(.+)$/
+
+const refusalOf = (command: string, error: string | undefined): string => {
+  if (error === undefined) return `pi refused the ${command || "command"}`
+  const unlisted = command === "set_model" ? UNLISTED_MODEL.exec(error) : null
+  return unlisted === null ? error : `${unlisted[1]} no longer serves ${unlisted[2]}; pick another`
+}
 
 const dispositionOf = (command: string, data: unknown): PromptDisposition | undefined => {
   if (!PROMPTING_COMMANDS.includes(command) || !isRecord(data)) return undefined
@@ -866,7 +889,7 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
     return { events: [...events, { kind: "withdrawn", commandId, messages }], memo: { ...next, commands: withoutKey(next.commands, commandId) } }
   }
   if (!success && !standing.refused) {
-    events.push({ kind: "refused", commandId, message: vetoed ? "An extension cancelled the fork." : stringOf(frame.error) ?? `pi refused the ${command || "command"}` })
+    events.push({ kind: "refused", commandId, message: vetoed ? "An extension cancelled the fork." : refusalOf(command, stringOf(frame.error)) })
   } else if (answered >= total && !refused) {
     const disposition = dispositionOf(command, frame.data)
     events.push(disposition === undefined ? { kind: "accepted", commandId } : { kind: "accepted", commandId, disposition })

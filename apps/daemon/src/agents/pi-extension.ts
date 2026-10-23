@@ -1,5 +1,6 @@
+import { readFile } from "node:fs/promises"
 import { request as httpRequest } from "node:http"
-import { isAbsolute } from "node:path"
+import { isAbsolute, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 /** A stdio entry of pi's MCP server configuration. */
@@ -19,11 +20,18 @@ export interface PiExtensionApi {
     readonly description?: string
     readonly handler: (args: string, context: { reload(): Promise<void> }) => void | Promise<void>
   }): void
-  on(event: "session_start" | "session_shutdown", handler: () => void | Promise<void>): void
+  on(event: "session_start", handler: (event?: unknown, context?: PiStartContext) => void | Promise<void>): void
+  on(event: "session_shutdown", handler: () => void | Promise<void>): void
   on(event: "message_start" | "message_end", handler: (event: { readonly message: unknown }, context: {
     readonly ui: { setStatus(key: string, text: string | undefined): void }
   }) => void): void
   on(event: "tool_call", handler: (event: { readonly toolName: string; readonly toolCallId: string; readonly input: unknown }, context: { readonly cwd: string }) => Promise<{ block: true; reason: string } | undefined>): void
+}
+
+/** What Pi hands a `session_start` handler that Tend reads; older Pis lack the registry. */
+export interface PiStartContext {
+  readonly modelRegistry?: { refresh(options: { force: boolean; signal: AbortSignal }): Promise<{ readonly aborted: boolean; readonly errors: ReadonlyMap<string, unknown> }> }
+  readonly ui: { setStatus(key: string, text: string | undefined): void }
 }
 
 export type PiCallBody = { readonly door: "pi"; readonly tool: string; readonly input: unknown; readonly cwd: string }
@@ -45,6 +53,7 @@ export interface CreateTendPiExtensionOptions {
   readonly judge: (body: PiCallBody) => Promise<unknown>
   readonly marks: Record<symbol, unknown>
   readonly startTimer: (ms: number, onDue: () => void) => () => void
+  readonly readFile: (path: string) => Promise<string>
 }
 
 const blocked = (words: string) => ({ block: true as const, reason: `PERMISSION_CHECKER_UNAVAILABLE\nTend could not judge this call, so it was blocked: ${words}` })
@@ -101,6 +110,48 @@ const credentialOf = (environment: Readonly<Record<string, string | undefined>>)
   return { socketPath, token }
 }
 
+export const MODEL_LISTING_STATUS_KEY = "tend:model-listing"
+export const PI_MODEL_REFRESH_MS = 10_000
+
+const cachedListingsOf = async (options: CreateTendPiExtensionOptions): Promise<Record<string, unknown>> => {
+  const agentDir = options.environment.PI_CODING_AGENT_DIR ?? join(options.environment.HOME ?? "", ".pi", "agent")
+  try {
+    const parsed: unknown = JSON.parse(await options.readFile(join(agentDir, "models-store.json")))
+    return typeof parsed === "object" && parsed !== null ? parsed as Record<string, unknown> : {}
+  } catch {
+    return {}
+  }
+}
+
+const checkedAtOf = (entry: unknown): number | null => {
+  const checkedAt = typeof entry === "object" && entry !== null ? (entry as { checkedAt?: unknown }).checkedAt : undefined
+  return typeof checkedAt === "number" && Number.isSafeInteger(checkedAt) && checkedAt > 0 ? checkedAt : null
+}
+
+const refreshModelListings = async (options: CreateTendPiExtensionOptions, context: PiStartContext | undefined): Promise<void> => {
+  const registry = context?.modelRegistry
+  if (context === undefined || registry === undefined || typeof registry.refresh !== "function") return
+  const deadline = new AbortController()
+  const stop = options.startTimer(PI_MODEL_REFRESH_MS, () => deadline.abort())
+  let failures: [string, string][]
+  let timedOut = false
+  try {
+    const result = await registry.refresh({ force: true, signal: deadline.signal })
+    timedOut = result.aborted
+    failures = [...result.errors].map(([provider, error]) => [provider, error instanceof Error ? error.message : String(error)])
+  } catch (error) {
+    timedOut = deadline.signal.aborted
+    failures = timedOut ? [] : [["pi", error instanceof Error ? error.message : String(error)]]
+  } finally {
+    stop()
+  }
+  const cached = await cachedListingsOf(options)
+  if (timedOut) failures = Object.keys(cached).map((provider) => [provider, `Pi's model refresh did not finish within ${String(PI_MODEL_REFRESH_MS / 1000)} seconds.`])
+  if (failures.length === 0) return
+  const failed = failures.map(([provider, error]) => ({ provider, error, checkedAt: checkedAtOf(cached[provider]) }))
+  context.ui.setStatus(MODEL_LISTING_STATUS_KEY, JSON.stringify({ failed }))
+}
+
 export const TEND_TOOL_NAME = "tend"
 const TEND_REQUEST_TIMEOUT_S = 120
 export const LAST_REPLY_STATUS_KEY = "tend:last-reply"
@@ -142,7 +193,8 @@ export const createTendPiExtension = (options: CreateTendPiExtensionOptions) => 
     description: "Reload Pi extensions, skills, prompts, themes, and context files",
     handler: async (_args, context) => { await context.reload() },
   })
-  pi.on("session_start", () => {
+  pi.on("session_start", async (_event, context) => {
+    await refreshModelListings(options, context)
     if (pi.registerMcpServer === undefined) {
       throw new Error("Tend requires Pi 1.0 or newer with MCP support. Upgrade Pi, then restart this session.")
     }
@@ -165,4 +217,5 @@ export default createTendPiExtension({
     const timer = setTimeout(onDue, ms)
     return () => clearTimeout(timer)
   },
+  readFile: (path) => readFile(path, "utf8"),
 })

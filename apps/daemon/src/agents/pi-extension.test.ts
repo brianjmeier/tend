@@ -3,22 +3,26 @@ import { join } from "node:path"
 import {
   createTendPiExtension,
   LAST_REPLY_STATUS_KEY,
+  MODEL_LISTING_STATUS_KEY,
   tendMcpServerFor,
   type PiExtensionApi,
 } from "./pi-extension"
+import { MODEL_LISTING_STATUS_KEY as PROTOCOL_MODEL_LISTING_STATUS_KEY } from "../../../../packages/protocol/src/model-listing"
 import { LAST_REPLY_STATUS_KEY as PROTOCOL_LAST_REPLY_STATUS_KEY } from "../../../../packages/protocol/src/provider-output-rate"
 import { CHECK_DEADLINE_MS } from "../permissions/call-gate"
 
 type MessageHandler = (event: { message: unknown }, context: { ui: { setStatus(key: string, text: string | undefined): void } }) => void
+type Refreshed = { aborted: boolean; errors: Map<string, Error> }
+type StartContext = { modelRegistry?: { refresh(options: { force: boolean; signal: AbortSignal }): Promise<Refreshed> }; ui: { setStatus(key: string, text: string | undefined): void } }
 type Handlers = {
-  session_start?: () => void | Promise<void>
+  session_start?: (event?: unknown, context?: StartContext) => void | Promise<void>
   session_shutdown?: () => void | Promise<void>
   message_start?: MessageHandler
   message_end?: MessageHandler
   tool_call?: (event: { toolName: string; toolCallId: string; input: unknown }, context: { cwd: string }) => Promise<{ block: true; reason: string } | undefined>
 }
 
-const setup = (options: { mcp?: boolean; executable?: string; gated?: boolean; judge?: (body: unknown) => Promise<unknown> } = {}) => {
+const setup = (options: { mcp?: boolean; executable?: string; gated?: boolean; judge?: (body: unknown) => Promise<unknown>; files?: Record<string, string>; agentDir?: string } = {}) => {
   const handlers: Handlers = {}
   const servers: unknown[] = []
   const commands: { name: string; handler: (args: string, context: { reload(): Promise<void> }) => void | Promise<void> }[] = []
@@ -32,7 +36,12 @@ const setup = (options: { mcp?: boolean; executable?: string; gated?: boolean; j
   const asked: unknown[] = []
   const timers: (() => void)[] = []
   createTendPiExtension({
-    environment: { TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "a".repeat(32), ...(options.gated === true ? { TEND_PERMISSION_GATE: "pi" } : {}) },
+    environment: { HOME: "/home/fixture", TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "a".repeat(32), ...(options.gated === true ? { TEND_PERMISSION_GATE: "pi" } : {}), ...(options.agentDir === undefined ? {} : { PI_CODING_AGENT_DIR: options.agentDir }) },
+    readFile: async (path) => {
+      const text = options.files?.[path]
+      if (text === undefined) throw new Error(`ENOENT ${path}`)
+      return text
+    },
     ...(options.executable === undefined ? {} : { tendExecutable: options.executable }),
     now: () => now,
     marks,
@@ -121,7 +130,7 @@ describe("Pi Tend adapter", () => {
       registerCommand: () => {},
       on: ((event: keyof Handlers, handler: never) => { state.handlers[event] = handler }) as PiExtensionApi["on"],
     }
-    createTendPiExtension({ environment: {}, now: () => 0, marks: {}, judge: async () => ({}), startTimer: () => () => {} })(badApi)
+    createTendPiExtension({ environment: {}, now: () => 0, marks: {}, judge: async () => ({}), startTimer: () => () => {}, readFile: async () => "{}" })(badApi)
     await expect(Promise.resolve().then(() => state.handlers.session_start?.())).rejects.toThrow("Start this session from Tend")
   })
 
@@ -179,5 +188,60 @@ describe("Pi Tend adapter", () => {
     state.setNow(30)
     state.handlers.message_end?.({ message: { role: "assistant", stopReason: "stop" } }, context)
     expect(statuses).toEqual([])
+  })
+})
+
+describe("Pi's model listing at startup", () => {
+  const started = (refresh: (options: { force: boolean; signal: AbortSignal }) => Promise<Refreshed>) => {
+    const statuses: { key: string; text?: string }[] = []
+    const asked: { force: boolean; signal: AbortSignal }[] = []
+    const context: StartContext = {
+      modelRegistry: { refresh: (options) => { asked.push(options); return refresh(options) } },
+      ui: { setStatus: (key, text) => statuses.push({ key, text }) },
+    }
+    return { context, statuses, asked }
+  }
+
+  test("Tend's commands wait until every provider's listing is fetched again, so a launch sees what the picker showed", async () => {
+    const state = setup()
+    const fetched = Promise.withResolvers<Refreshed>()
+    const start = started(() => fetched.promise)
+    let done = false
+    const starting = Promise.resolve(state.handlers.session_start?.({ type: "session_start" }, start.context)).then(() => { done = true })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(start.asked.map(({ force }) => force)).toEqual([true])
+    expect(done).toBe(false)
+    expect(state.servers).toEqual([])
+    fetched.resolve({ aborted: false, errors: new Map() })
+    await starting
+    expect(state.servers).toHaveLength(1)
+    expect(start.statuses).toEqual([])
+  })
+
+  test("a listing that could not be fetched is reported with the age of the cache Pi used instead", async () => {
+    const state = setup({ agentDir: "/agents/pi", files: { "/agents/pi/models-store.json": JSON.stringify({ litellm: { models: [], checkedAt: 1_700_000_000_000 } }) } })
+    const start = started(async () => ({ aborted: false, errors: new Map([["litellm", new Error("litellm answered 503")], ["other", new Error("offline")]]) }))
+    await state.handlers.session_start?.({ type: "session_start" }, start.context)
+    expect(start.statuses).toEqual([{ key: MODEL_LISTING_STATUS_KEY, text: JSON.stringify({ failed: [
+      { provider: "litellm", error: "litellm answered 503", checkedAt: 1_700_000_000_000 },
+      { provider: "other", error: "offline", checkedAt: null },
+    ] }) }])
+    expect(MODEL_LISTING_STATUS_KEY).toBe(PROTOCOL_MODEL_LISTING_STATUS_KEY)
+  })
+
+  test("a refresh that outlives its deadline is cut off and reported against every cached listing", async () => {
+    const state = setup({ files: { "/home/fixture/.pi/agent/models-store.json": JSON.stringify({ litellm: { checkedAt: 5 } }) } })
+    const start = started((options) => new Promise((resolve) => options.signal.addEventListener("abort", () => resolve({ aborted: true, errors: new Map() }))))
+    const starting = state.handlers.session_start?.({ type: "session_start" }, start.context)
+    while (state.timers.length === 0) await new Promise((resolve) => setImmediate(resolve))
+    state.timers[0]!()
+    await starting
+    expect(start.statuses.map(({ text }) => JSON.parse(text!))).toEqual([{ failed: [{ provider: "litellm", error: "Pi's model refresh did not finish within 10 seconds.", checkedAt: 5 }] }])
+  })
+
+  test("a Pi without a model registry starts as it did before", async () => {
+    const state = setup()
+    await state.handlers.session_start?.({ type: "session_start" }, { ui: { setStatus: () => {} } })
+    expect(state.servers).toHaveLength(1)
   })
 })

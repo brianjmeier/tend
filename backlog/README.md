@@ -146,6 +146,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-45 — One Safety reviewer per gated session, started with the session, so no session's checks wait behind another's](upkeep/issues/45-one-safety-reviewer-per-session.md) | bug | done |
 | [UPK-46 — A Safety reviewer whose model errors tells the agent "checker unavailable" right away and is replaced, instead of holding checks for 30 minutes](upkeep/issues/46-failed-safety-reviewer-reported-and-replaced.md) | bug | done |
 | [UPK-47 — A lane start that finds an orphaned assignment at the head gives it up and starts once, instead of failing on it every pass](upkeep/issues/47-orphaned-assignment-never-duplicated.md) | bug | done |
+| [UPK-48 — A Pi conversation launches on any model the picker offered, because both wait for the providers' own listings](upkeep/issues/48-pi-launch-sees-the-listing-the-picker-showed.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

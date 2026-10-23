@@ -1433,6 +1433,7 @@ describe("an action over the wire — §7's complete integration", () => {
       marks: {},
       judge: async () => ({}),
       startTimer: () => () => {},
+      readFile: async () => "{}",
       environment: { TEND_SOCKET: world.socketPath, TEND_SESSION_TOKEN: token },
       tendExecutable: "/fixture/tend",
     })(api)

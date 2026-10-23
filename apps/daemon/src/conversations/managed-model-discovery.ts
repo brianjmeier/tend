@@ -326,7 +326,9 @@ export const createModelCatalogShelf = (options: {
     try {
       const inventory = await discovery.discover(program, cwd, signal)
       if (entry.runner.accepting) {
-        entry.catalog = { ...inventory, observationCwd: cwd, updatedAt: new Date(discovery.clock.now()).toISOString(), stale: false }
+        const { listingFailure, ...offered } = inventory
+        entry.catalog = { ...offered, observationCwd: cwd, updatedAt: listingFailure?.cachedAt ?? new Date(discovery.clock.now()).toISOString(), stale: listingFailure !== undefined }
+        if (listingFailure !== undefined) options.report(`[tend] ${programName(program)} could not fetch every model listing in ${cwd}, so its picker shows cached models:`, listingFailure.reasons.join("; "))
         entry.failure = `${programName(program)}'s model discovery is answering`
         options.onChanged(program)
       }

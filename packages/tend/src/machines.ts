@@ -136,7 +136,10 @@ export type AgentModelCatalog = {
   readonly stale: boolean
 }
 
-export type AgentModelInventory = Pick<AgentModelCatalog, "rows" | "nativeDefault" | "aliases">
+export type AgentModelInventory = Pick<AgentModelCatalog, "rows" | "nativeDefault" | "aliases"> & {
+  /** A provider's listing could not be fetched, so some rows are the program's cache from `cachedAt`. */
+  readonly listingFailure?: { readonly cachedAt: string | null; readonly reasons: readonly string[] }
+}
 
 /** What a program is handed to build its launch, at spawn and at every
  *  revive. */
