@@ -184,3 +184,36 @@ starting, a rejection nobody awaited, and the daemon exited on it.
   a checker that fails, at any time, is journalled and told as unavailable.
   Nothing else is kept: the in-flight entry ends with its verdict.
 
+
+## Amendment 2026-10-23: one reviewer per gated session
+
+Every gated session's checks went into one Safety reviewer conversation, so
+checks from different sessions waited on each other. Past `CHECK_PATIENCE_MS`
+agents heard that the review was backed up, and their calls stayed
+`PERMISSION_PENDING` for long stretches (R-96, R-97).
+
+- **A checker hears the sessions it judges.** A checker section may declare
+  `gated(tend, sessions, ctx)` next to `check`. The daemon calls it with the
+  whole list of board sessions whose calls go to that checker: every session
+  when the `tend` door is gated, otherwise conversations whose program is a
+  gated door, leaving out the checker's own sessions. It is called once when
+  the checker starts or is rebuilt, then again whenever that list changes: a
+  session starting or being archived. Runs never overlap. A failure is logged
+  and never fails a session. `CHECKER_HOOKS` names the closures this Tend
+  calls, so a station can tell whether `gated` will be heard.
+- **One reviewer per gated session, started with the session.** Safety starts
+  a reviewer for each session `gated` lists, before that session's first
+  call. Each reviewer carries `safety-reviewer` and a `safety-reviews` ref
+  naming its session, so a rebuilt Safety finds it again on its own board.
+  A session's checks go only to its own reviewer, and starting one session's
+  reviewer never holds up another session. A resting reviewer is revived for
+  its next check. A reviewer is archived once its session is no longer listed
+  and it holds no check. A session's first check starts its reviewer only
+  when none stands yet: a race before `gated`, a reviewer that was lost, or a
+  Tend without `gated`.
+- **A verdict counts only from the reviewer that owns the check.** The held
+  check records its session and its reviewer.
+- After 50 checks a reviewer is replaced, but only when its session holds no
+  other check. The replacement starts before the old reviewer is archived.
+- The gate's patience and its "backed up" words stay as they are, for a
+  reviewer that is itself slow.

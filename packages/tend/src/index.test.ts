@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, test } from "bun:test"
 
 import {
+  CHECKER_HOOKS,
   defineStation,
   decodeTendToolInput,
   AGENT_BASE_TOOLS,
@@ -893,6 +894,15 @@ describe("defineStation", () => {
     expect(() => defineStation({ ...minimalConfig(), checker: {
       check: () => ({ allow: true, reason: "Local." }), key: 1,
     } } as never)).toThrow('checker does not know the key "key"')
+  })
+
+  test("a checker may hear the sessions it judges, and says so through CHECKER_HOOKS", () => {
+    expect(CHECKER_HOOKS).toContain("gated")
+    expect(() => defineStation({ ...minimalConfig(), checker: {
+      check: () => ({ allow: true, reason: "Local." }), gated: () => {},
+    } })).not.toThrow()
+    expect(() => defineStation({ ...minimalConfig(), checker: { check: () => ({ allow: true, reason: "Local." }), gated: 1 } } as never))
+      .toThrow("checker.gated must be a gated(tend, sessions, ctx) closure.")
   })
 
   test("an action may tell the checker, in plain words, what it asks of a caller wearing one ref", () => {

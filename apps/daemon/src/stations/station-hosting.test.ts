@@ -7671,6 +7671,67 @@ export default defineStation({
 })
 
 
+describe("a checker hears the sessions it judges", () => {
+  const fakeTerminal = `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+    alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }`
+  const checkerSource = (gated: string) => `
+import { defineStation, local, type Terminal } from "tend"
+${fakeTerminal}
+const heard: string[][] = []
+let tried = 0
+export default defineStation({ id: "safety", title: "Safety", machine: local({ terminal }),
+  checker: { check: () => ({ allow: true, reason: "fine" }), gated: ${gated} } })
+`
+  const hearing = "async (tend, sessions) => { heard.push(sessions.map((session) => session.sessionId + \"@\" + session.station)); await tend.draw({ heard }) }"
+  const openChecked = async (gated: readonly string[], logLine?: NonNullable<Parameters<typeof openWorld>[0]>["logLine"]) => {
+    const world = await openWorld(logLine === undefined ? {} : { logLine })
+    await writeStationDirectory(world.stationsRoot, "elsewhere", `
+      import { defineStation, local, type Terminal } from "tend"
+      ${fakeTerminal}
+      export default defineStation({ id: "elsewhere", title: "Elsewhere", machine: local({ terminal }) })
+    `)
+    await world.host.tick()
+    await world.writer.write((document) => ({ ...document, agents: { ...document.agents, permissions: { checker: "safety", gated: [...gated], warnAfter: 3, stopAfter: 5 } } }))
+    const spawn = async (stationId: string) => (await world.sessions.verbsFor(stationId).spawn({ displayName: "Judged", launch: { executable: "sh" } })).id
+    const drawn = () => stationsOf(world.writer).find((station) => station.id === "safety")?.draw
+    return { ...world, spawn, drawn }
+  }
+
+  test("the checker hears every gated session when it starts, again when one starts or is archived, and never its own", async () => {
+    const world = await openChecked(["tend"])
+    const first = await world.spawn("elsewhere")
+    await writeStationDirectory(world.stationsRoot, "safety", checkerSource(hearing))
+    await world.host.tick()
+    await eventually(() => { expect(world.drawn()).toEqual({ heard: [[`${first}@elsewhere`]] }) })
+    await world.spawn("safety")
+    const second = await world.spawn("elsewhere")
+    await eventually(() => { expect((world.drawn() as { heard: string[][] }).heard.at(-1)).toEqual([`${first}@elsewhere`, `${second}@elsewhere`]) })
+    await world.sessions.userVerbs().archive(first)
+    await eventually(() => { expect((world.drawn() as { heard: string[][] }).heard.at(-1)).toEqual([`${second}@elsewhere`]) })
+    expect((world.drawn() as { heard: string[][] }).heard).toEqual([[`${first}@elsewhere`], [`${first}@elsewhere`, `${second}@elsewhere`], [`${second}@elsewhere`]])
+  })
+
+  test("a session whose door the gate leaves open is never listed", async () => {
+    const world = await openChecked(["claude-code"])
+    await world.spawn("elsewhere")
+    await writeStationDirectory(world.stationsRoot, "safety", checkerSource(hearing))
+    await world.host.tick()
+    await eventually(() => { expect(world.drawn()).toEqual({ heard: [[]] }) })
+  })
+
+  test("a gated closure that throws is reported and never fails the session start", async () => {
+    const lines: Array<{ level: string; message: string }> = []
+    const world = await openChecked(["tend"], (level, message) => { lines.push({ level, message }) })
+    await writeStationDirectory(world.stationsRoot, "safety", checkerSource("async (tend) => { tried += 1; await tend.draw({ tried }); throw new Error(\"the reviewer could not start\") }"))
+    await world.host.tick()
+    await eventually(() => { expect(world.drawn()).toEqual({ tried: 1 }) })
+    const started = await world.spawn("elsewhere")
+    expect(world.writer.current().stations.flatMap((station) => station.sessions).some((session) => session.id === started)).toBe(true)
+    await eventually(() => { expect(world.drawn()).toEqual({ tried: 2 }) })
+    expect(lines).toContainEqual({ level: "error", message: '[tend] the station "safety" failed hearing gated sessions:' })
+  })
+})
+
 describe("session-owned stations", () => {
   const fakeTerminalSource = `
 const terminal: Terminal = {

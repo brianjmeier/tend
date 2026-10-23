@@ -31,6 +31,7 @@ import {
   wellFormedName,
 } from "./refusals"
 import { isSettingsSchema } from "./settings"
+import { CHECKER_HOOKS } from "./permissions"
 import { compactOnTarget } from "./handoff"
 
 const CONFIG_KEYS = Object.keys({
@@ -82,7 +83,7 @@ const SESSION_LIFECYCLE_KEYS = Object.keys({
 } satisfies Record<keyof SessionLifecycleSection<unknown, unknown>, true>)
 const SESSION_CAPABILITIES_KEYS = Object.keys({ forSession: true, mail: true } satisfies Record<keyof SessionCapabilitiesSection, true>)
 const GRANT_REVIEW_KEYS = Object.keys({ review: true } satisfies Record<keyof GrantReviewSection<unknown, unknown>, true>)
-const CHECKER_KEYS = Object.keys({ check: true } satisfies Record<keyof CheckerSection<unknown, unknown>, true>)
+const CHECKER_KEYS: readonly string[] = CHECKER_HOOKS satisfies readonly (keyof CheckerSection<unknown, unknown>)[]
 const ACTION_ACCESSES = Object.keys({
   all: true,
   station: true,
@@ -288,6 +289,7 @@ const expectCheckerSection = (section: unknown): void => {
   if (!isNonNullObject(section) || typeof section.check !== "function") {
     speakably("checker must be an object with a check(tend, request, ctx) closure.")
   }
+  if (section.gated !== undefined && typeof section.gated !== "function") speakably("checker.gated must be a gated(tend, sessions, ctx) closure.")
   refuseUnknownKeys(section, CHECKER_KEYS, "checker")
 }
 

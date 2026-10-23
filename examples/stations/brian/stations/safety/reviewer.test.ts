@@ -1,20 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
-import { CHECK_PATIENCE_MS, type GatedCall } from "tend";
+import { CHECK_PATIENCE_MS, type GatedCall, type SessionRef } from "tend";
 
-import { createReviewer, REVIEWER_REF, type HeldChecks, type ReviewerSessions } from "./reviewer";
+import { createReviewer, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerSessions } from "./reviewer";
 
-const CALL: GatedCall = {
-	sessionId: "worker-1",
-	caller: { stationId: "workers", displayName: "amber-otter", refs: [] },
+const callOf = (sessionId: string, subject = "git push origin main"): GatedCall => ({
+	sessionId,
+	caller: { stationId: "workers", displayName: sessionId, refs: [] },
 	door: "claude-code",
 	kind: "shell",
 	tool: "Bash",
-	subject: "git push origin main",
-	input: { command: "git push origin main" },
+	subject,
+	input: { command: subject },
 	cwd: "/work/tend",
 	policy: null,
-};
+});
+const A = "worker-a";
+const B = "worker-b";
 
 const manualClock = () => {
 	let now = 0;
@@ -30,144 +32,234 @@ const manualClock = () => {
 	};
 };
 
-const holdsReviewerRef = (sessionId: string): boolean => sessionId.startsWith("reviewer-");
+type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[] };
+const reviewerOn = (id: string, caller: string | null, alive = true): Standing => ({ id, alive, refs: caller === null ? [REVIEWER_REF] : [REVIEWER_REF, reviewsRef(caller)] });
 
-const world = (standing: { id: string; alive: boolean }[] = [], overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number } = {}) => {
-	const spawned: { displayName: string; unlisted?: true; refs?: unknown; conversation: { prompt?: string } }[] = [];
+const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number } = {}) => {
+	const spawned: { id: string; refs: readonly SessionRef[]; prompt: string }[] = [];
 	const prompts: { id: string; message: string }[] = [];
 	const archived: string[] = [];
+	const revived: string[] = [];
+	const fresh: string[] = [];
+	const board: Standing[] = store.board ?? [];
 	let ids = 0;
 	const sessions: ReviewerSessions = {
-		spawn: async (input) => { spawned.push(input as never); return { id: `reviewer-${String(++ids)}` }; },
+		spawn: async (input) => {
+			const id = `reviewer-${String(++ids)}`;
+			spawned.push({ id, refs: input.refs ?? [], prompt: input.conversation?.prompt ?? "" });
+			board.push({ id, alive: true, refs: input.refs ?? [] });
+			return { id };
+		},
 		prompt: async (input) => { prompts.push({ id: input.id, message: input.message }); return { turn: "started" }; },
-		archive: async (id) => { archived.push(id); },
+		archive: async (id) => { archived.push(id); board.splice(board.findIndex((session) => session.id === id), 1); },
+		revive: async (id) => { revived.push(id); board.find((session) => session.id === id)!.alive = true; },
 		...overrides,
 	};
 	const reports: string[] = [];
 	const { clock, advance } = manualClock();
 	let checks = 0;
-	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, onFresh: () => {}, report: (line) => { reports.push(line); } });
-	const onBoard = standing.map((session) => ({ ...session, refs: [REVIEWER_REF] }));
-	return { reviewer, sessions, spawned, prompts, archived, reports, advance, onBoard };
+	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
+	const review = (caller: string, subject?: string) => reviewer.review(sessions, board, callOf(caller, subject), "delta");
+	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
+	return { reviewer, sessions, spawned, prompts, archived, revived, fresh, reports, advance, board, review, answer };
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe("the reviewer conversation", () => {
-	test("the first check starts it, unlisted, with the preamble and the check as its first words", async () => {
-		const { reviewer, sessions, spawned } = world();
-		const pending = reviewer.review(sessions, [], CALL, "[user] push it");
+describe("one reviewer per gated session", () => {
+	test("(a) the gated sessions each get a reviewer before any check, and a check goes to its own caller's with no new spawn", async () => {
+		const { reviewer, sessions, spawned, prompts, board, review, answer } = world();
+		await reviewer.gated(sessions, board, [A, B]);
+		expect(spawned.map((entry) => entry.refs)).toEqual([[REVIEWER_REF, reviewsRef(A)], [REVIEWER_REF, reviewsRef(B)]]);
+		expect(spawned[0]!.prompt).toStartWith("PREAMBLE\n\n");
+		expect(spawned[0]!.prompt).not.toContain("Check chk-");
+		const pending = review(A);
 		await settle();
-		expect(spawned).toHaveLength(1);
-		expect(spawned[0]).toMatchObject({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF] });
-		expect(spawned[0]!.conversation.prompt).toStartWith("PREAMBLE\n\nCheck chk-1\n");
-		expect(reviewer.isReviewer("reviewer-1")).toBe(true);
-		reviewer.verdict("reviewer-1", { check: "chk-1", allow: false, reason: "Brian asked for a branch." }, holdsReviewerRef);
+		expect(spawned).toHaveLength(2);
+		expect(prompts).toMatchObject([{ id: "reviewer-1" }]);
+		expect(prompts[0]!.message).toStartWith("Check chk-1");
+		answer("reviewer-1", "chk-1", false, "Brian asked for a branch.");
 		expect(await pending).toEqual({ allow: false, reason: "Brian asked for a branch." });
 	});
 
-	test("later checks are queued into the same conversation; a reviewer already on the board is found again after a reload", async () => {
-		const { reviewer, sessions, spawned, prompts, onBoard } = world([{ id: "reviewer-7", alive: true }]);
-		const first = reviewer.review(sessions, onBoard, CALL, "a");
-		const second = reviewer.review(sessions, onBoard, { ...CALL, subject: "ls" }, "b");
+	test("(b) a caller whose reviewer is still starting never holds up another caller's check", async () => {
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => { release = resolve; });
+		const spawnedFor: string[] = [];
+		const { reviewer, sessions, board, review, answer } = world({
+			spawn: async (input) => {
+				const caller = input.refs!.find((ref) => ref.kind === reviewsRef("").kind)!.id;
+				spawnedFor.push(caller);
+				if (caller === A) await held;
+				const id = `reviewer-${caller}`;
+				board.push({ id, alive: true, refs: input.refs! });
+				return { id };
+			},
+		});
+		const fromA = review(A);
 		await settle();
-		expect(spawned).toHaveLength(0);
-		expect(prompts.map((prompt) => prompt.id)).toEqual(["reviewer-7", "reviewer-7"]);
-		expect(prompts[0]!.message).toStartWith("PREAMBLE\n\nCheck chk-1");
-		reviewer.verdict("reviewer-7", { check: "chk-2", allow: true, reason: "Read-only." }, holdsReviewerRef);
-		reviewer.verdict("reviewer-7", { check: "chk-1", allow: false, reason: "No." }, holdsReviewerRef);
-		expect(await second).toEqual({ allow: true, reason: "Read-only." });
-		expect(await first).toEqual({ allow: false, reason: "No." });
+		const fromB = review(B);
+		await settle();
+		expect(spawnedFor).toEqual([A, B]);
+		answer(`reviewer-${B}`, "chk-2");
+		expect(await fromB).toEqual({ allow: true, reason: "ok" });
+		release();
+		await settle();
+		answer(`reviewer-${A}`, "chk-1");
+		await fromA;
+		expect(reviewer.isReviewer(`reviewer-${A}`)).toBe(true);
 	});
 
-	test("after its review limit the old reviewer is archived and a fresh one takes the next check", async () => {
-		const { reviewer, sessions, spawned, archived } = world();
-		for (const subject of ["a", "b"]) {
-			const pending = reviewer.review(sessions, [], { ...CALL, subject }, "x");
-			await settle();
-			reviewer.verdict("reviewer-1", { check: `chk-${subject === "a" ? 1 : 2}`, allow: true, reason: "ok" }, holdsReviewerRef);
-			await pending;
-		}
-		const third = reviewer.review(sessions, [], { ...CALL, subject: "c" }, "x");
+	test("(c) a caller no longer gated loses its reviewer once it holds no check, and not before", async () => {
+		const { reviewer, sessions, board, archived, review, answer } = world();
+		await reviewer.gated(sessions, board, [A, B]);
+		const owing = review(A);
 		await settle();
+		await reviewer.gated(sessions, board, [B]);
+		expect(archived).toEqual([]);
+		answer("reviewer-1", "chk-1");
+		await owing;
+		await reviewer.gated(sessions, board, [B]);
 		expect(archived).toEqual(["reviewer-1"]);
-		expect(spawned).toHaveLength(2);
-		reviewer.verdict("reviewer-2", { check: "chk-3", allow: true, reason: "ok" }, holdsReviewerRef);
-		await third;
+		expect(board.map((session) => session.id)).toEqual(["reviewer-2"]);
 	});
 
-	test("at its limit the reviewer is replaced once for checks that arrive together, and never while it still owes a verdict", async () => {
-		const { reviewer, sessions, spawned, archived } = world();
-		for (const subject of ["a", "b"]) {
-			const pending = reviewer.review(sessions, [], { ...CALL, subject }, "x");
-			await settle();
-			reviewer.verdict("reviewer-1", { check: `chk-${subject === "a" ? 1 : 2}`, allow: true, reason: "ok" }, holdsReviewerRef);
-			await pending;
-		}
-		const owing = reviewer.review(sessions, [], { ...CALL, subject: "c" }, "x");
-		const together = reviewer.review(sessions, [], { ...CALL, subject: "d" }, "x");
+	test("(d) a check from a caller with no reviewer spawns one with the preamble and the check as its first words", async () => {
+		const { spawned, fresh, review, answer } = world();
+		const pending = review(A);
 		await settle();
-		expect(archived).toEqual(["reviewer-1"]);
-		expect(spawned).toHaveLength(2);
-		reviewer.verdict("reviewer-2", { check: "chk-3", allow: true, reason: "ok" }, holdsReviewerRef);
-		reviewer.verdict("reviewer-2", { check: "chk-4", allow: true, reason: "ok" }, holdsReviewerRef);
-		await Promise.all([owing, together]);
-	});
-
-	test("a verdict for no pending check, or from another session, is refused", async () => {
-		const { reviewer, sessions } = world();
-		const pending = reviewer.review(sessions, [], CALL, "x");
-		await settle();
-		expect(() => reviewer.verdict("worker-1", { check: "chk-1", allow: true, reason: "me" }, holdsReviewerRef)).toThrow("Only the Safety reviewer answers checks.");
-		expect(() => reviewer.verdict("reviewer-1", { check: "chk-9", allow: true, reason: "?" }, holdsReviewerRef)).toThrow("No check chk-9 is waiting for a verdict.");
-		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "ok" }, holdsReviewerRef);
+		expect(spawned).toHaveLength(1);
+		expect(spawned[0]!.refs).toEqual([REVIEWER_REF, reviewsRef(A)]);
+		expect(spawned[0]!.prompt).toStartWith("PREAMBLE\n\nCheck chk-1\n");
+		expect(fresh).toEqual([A]);
+		answer("reviewer-1", "chk-1");
 		await pending;
 	});
 
+	test("three checks from one caller go to one reviewer, spawned once", async () => {
+		const { spawned, prompts, review, answer } = world({}, { maxReviews: 50 });
+		const first = review(A, "a");
+		const second = review(A, "b");
+		await settle();
+		answer("reviewer-1", "chk-1");
+		answer("reviewer-1", "chk-2");
+		await Promise.all([first, second]);
+		const third = review(A, "c");
+		await settle();
+		expect(spawned).toHaveLength(1);
+		expect(prompts.map((prompt) => prompt.id)).toEqual(["reviewer-1", "reviewer-1"]);
+		answer("reviewer-1", "chk-3");
+		await third;
+	});
+
+	test("(e) a verdict from another caller's reviewer, from a session that is no reviewer, or for no check, is refused", async () => {
+		const { reviewer, sessions, board, review, answer } = world();
+		await reviewer.gated(sessions, board, [A, B]);
+		const pending = review(A);
+		await settle();
+		expect(() => answer("reviewer-2", "chk-1")).toThrow("Check chk-1 is not yours: another session's reviewer answers it.");
+		expect(() => answer(A, "chk-1")).toThrow("Only the Safety reviewer answers checks.");
+		expect(() => answer("reviewer-1", "chk-9")).toThrow("No check chk-9 is waiting for a verdict.");
+		answer("reviewer-1", "chk-1");
+		await pending;
+	});
+
+	test("(f) at its review limit the replacement is spawned before the old reviewer is archived, and never while a check is held", async () => {
+		const order: string[] = [];
+		const { sessions, spawned, archived, review, answer, board } = world();
+		const spawn = sessions.spawn;
+		const archive = sessions.archive;
+		sessions.spawn = async (input) => { const answered = await spawn(input); order.push(`spawn ${answered.id}`); return answered; };
+		sessions.archive = async (id) => { order.push(`archive ${id}`); await archive(id); };
+		for (const subject of ["a", "b"]) {
+			const pending = review(A, subject);
+			await settle();
+			answer("reviewer-1", `chk-${subject === "a" ? "1" : "2"}`);
+			await pending;
+		}
+		const owing = review(A, "c");
+		const together = review(A, "d");
+		await settle();
+		expect(order).toEqual(["spawn reviewer-1", "spawn reviewer-2", "archive reviewer-1"]);
+		expect(spawned).toHaveLength(2);
+		expect(archived).toEqual(["reviewer-1"]);
+		answer("reviewer-2", "chk-3");
+		answer("reviewer-2", "chk-4");
+		await Promise.all([owing, together]);
+		expect(board.map((session) => session.id)).toEqual(["reviewer-2"]);
+	});
+
+	test("(g) after a rebuild a reviewer found by its refs is reused and re-briefed, and a resting one is revived first", async () => {
+		const held: HeldChecks = new Map();
+		const { spawned, prompts, revived, review, answer } = world({}, { held, board: [reviewerOn("reviewer-7", A, false), reviewerOn("reviewer-8", B)] });
+		const pending = review(A);
+		await settle();
+		expect(spawned).toEqual([]);
+		expect(revived).toEqual(["reviewer-7"]);
+		expect(prompts).toMatchObject([{ id: "reviewer-7" }]);
+		expect(prompts[0]!.message).toStartWith("PREAMBLE\n\nCheck chk-1");
+		answer("reviewer-7", "chk-1");
+		await pending;
+	});
+
+	test("a check held before a rebuild is answered by its reviewer through the store both share", async () => {
+		const held: HeldChecks = new Map();
+		const before = world({}, { held });
+		const pending = before.review(A);
+		await settle();
+		const after = world({}, { held, board: [reviewerOn("reviewer-1", A)] });
+		expect(() => after.reviewer.verdict("reviewer-2", { check: "chk-1", allow: true, reason: "?" }, [reviewerOn("reviewer-2", B)])).toThrow("is not yours");
+		after.answer("reviewer-1", "chk-1", false, "Not this task.");
+		expect(await pending).toEqual({ allow: false, reason: "Not this task." });
+		expect(held.size).toBe(0);
+		before.advance(1_000);
+		expect(() => after.answer("reviewer-1", "chk-1")).toThrow("No check chk-1 is waiting for a verdict.");
+	});
+
+	test("a check the one shared reviewer held before this change is still answered by it, and it is archived once it owes nothing", async () => {
+		const held: HeldChecks = new Map();
+		let verdict: unknown = null;
+		held.set("chk-old", { resolve: (answer: unknown) => { verdict = answer; }, reject: () => {}, cancel: () => {} } as never);
+		const { reviewer, sessions, board, archived, answer } = world({}, { held, board: [reviewerOn("reviewer-old", null)] });
+		await reviewer.gated(sessions, board, []);
+		expect(archived).toEqual([]);
+		answer("reviewer-old", "chk-old");
+		expect(verdict).toEqual({ allow: true, reason: "ok" });
+		await reviewer.gated(sessions, board, []);
+		expect(archived).toEqual(["reviewer-old"]);
+	});
+});
+
+describe("a check's wait", () => {
 	test("a reviewer that does not answer in time fails the check, so the gate refuses it as unavailable", async () => {
-		const { reviewer, sessions, advance } = world();
-		const pending = reviewer.review(sessions, [], CALL, "x");
+		const { advance, review } = world();
+		const pending = review(A);
 		await settle();
 		advance(1_000);
 		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1 seconds.");
 	});
 
 	test("a verdict that comes after the gate's patience is delivered while the reviewer still holds the check", async () => {
-		const { reviewer, sessions, advance } = world([], {}, { deadlineMs: 30 * 60_000 });
-		const pending = reviewer.review(sessions, [], CALL, "x");
+		const { advance, review, answer } = world({}, { deadlineMs: 30 * 60_000 });
+		const pending = review(A);
 		await settle();
 		advance(CHECK_PATIENCE_MS + 1);
-		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "Read-only." }, holdsReviewerRef);
+		answer("reviewer-1", "chk-1", true, "Read-only.");
 		expect(await pending).toEqual({ allow: true, reason: "Read-only." });
 	});
 
-	test("a verdict reaches a check the reviewer before a rebuild held, through the store both share", async () => {
-		const held: HeldChecks = new Map();
-		const before = world([], {}, { held });
-		const pending = before.reviewer.review(before.sessions, [], CALL, "x");
-		await settle();
-		const after = world([], {}, { held });
-		after.reviewer.verdict("reviewer-1", { check: "chk-1", allow: false, reason: "Not this task." }, holdsReviewerRef);
-		expect(await pending).toEqual({ allow: false, reason: "Not this task." });
-		expect(held.size).toBe(0);
-		before.advance(1_000);
-		expect(() => after.reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "again" }, holdsReviewerRef)).toThrow("No check chk-1 is waiting for a verdict.");
-	});
-
 	test("a prompt that reached the reviewer and then failed still takes its verdict", async () => {
-		const { reviewer, sessions, reports } = world([{ id: "reviewer-1", alive: true }], {
-			prompt: async () => { throw new Error("the steer was not acknowledged"); },
-		});
-		const pending = reviewer.review(sessions, [{ id: "reviewer-1", alive: true, refs: [REVIEWER_REF] }], CALL, "x");
+		const { reports, review, answer } = world({ prompt: async () => { throw new Error("the steer was not acknowledged"); } }, { board: [reviewerOn("reviewer-1", A)] });
+		const pending = review(A);
 		await settle();
-		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "ok" }, holdsReviewerRef);
+		answer("reviewer-1", "chk-1");
 		expect(await pending).toEqual({ allow: true, reason: "ok" });
 		expect(reports).toEqual(["The Safety reviewer could not be asked about check chk-1: the steer was not acknowledged"]);
 	});
 
-	test("a failed prompt with no verdict fails the check after the grace", async () => {
-		const { reviewer, sessions, advance } = world([], { spawn: async () => { throw new Error("spawn refused"); } });
-		const pending = reviewer.review(sessions, [], CALL, "x");
+	test("a failed spawn with no verdict fails the check after the grace", async () => {
+		const { advance, review } = world({ spawn: async () => { throw new Error("spawn refused"); } });
+		const pending = review(A);
 		let failed: unknown = null;
 		pending.catch((error: unknown) => { failed = error; });
 		await settle();
@@ -179,13 +271,14 @@ describe("the reviewer conversation", () => {
 	});
 
 	test("a freshly spawned reviewer that answers before its spawn returns is heard", async () => {
-		const { reviewer, sessions } = world([], {
-			spawn: async () => {
-				reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "quick" }, holdsReviewerRef);
+		const board: Standing[] = [];
+		const { reviewer, review } = world({
+			spawn: async (input) => {
+				board.push({ id: "reviewer-1", alive: true, refs: input.refs! });
+				reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "quick" }, board);
 				return { id: "reviewer-1" };
 			},
-		});
-		const pending = reviewer.review(sessions, [], CALL, "x");
-		expect(await pending).toEqual({ allow: true, reason: "quick" });
+		}, { board });
+		expect(await review(A)).toEqual({ allow: true, reason: "quick" });
 	});
 });

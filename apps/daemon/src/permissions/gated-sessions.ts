@@ -1,0 +1,37 @@
+import { TEND_DOOR, type GatedSession } from "../../../../packages/tend/src/index"
+import type { SessionRecord, StateDocument } from "../state/state-document"
+import type { StationHealthSignal } from "../stations/station-health-watch"
+
+type Board = Pick<StateDocument, "stations" | "agents">
+
+const gates = (gated: readonly string[], session: SessionRecord): boolean =>
+  gated.includes(TEND_DOOR) || (session.run?.kind === "conversation" && gated.includes(session.run.program))
+
+/** The board sessions whose calls the gate sends to `checker`, in board
+ *  order, leaving out the checker's own; null when the daemon names another
+ *  checker or none. */
+export const gatedSessionsOf = (document: Board, checker: string): readonly GatedSession[] | null => {
+  const permissions = document.agents?.permissions
+  if (permissions?.checker !== checker) return null
+  return document.stations
+    .filter((station) => station.id !== checker)
+    .flatMap((station) => station.sessions
+      .filter((session) => gates(permissions.gated, session))
+      .map((session) => ({ sessionId: session.id, callsign: session.callsign, station: station.id })))
+}
+
+/** Fires when `checker`'s gated sessions change, and only then. */
+export const gatedSessionChanges = (
+  writer: { current(): Board; subscribe(listener: (document: Board) => void): () => void },
+  checker: string,
+): StationHealthSignal => ({
+  subscribe: (listener) => {
+    let key = JSON.stringify(gatedSessionsOf(writer.current(), checker))
+    return writer.subscribe((document) => {
+      const next = JSON.stringify(gatedSessionsOf(document, checker))
+      if (next === key) return
+      key = next
+      listener()
+    })
+  },
+})

@@ -42,17 +42,18 @@ export const stationHealthChanges = (sources: { served: SnapshotSource; health: 
   }
 }
 
-/** Runs a station's stationHealth closure once now and again after every
- *  health change, never two at once: a change during a run makes one more run
- *  after it. A run is skipped when health reads as the last good run heard
- *  it, so a run that moves frames without changing health cannot loop. A
- *  failure is reported; the next change runs it again. */
-export const watchStationHealth = (options: {
+/** Runs a station's closure with what `read` answers, once now and again
+ *  after every change, never two at once: a change during a run makes one
+ *  more run after it. A run is skipped when the read answers what the last
+ *  good run heard, so a run that causes a change cannot loop. A failure is
+ *  reported; the next change runs it again. */
+export const watchHeard = <T>(options: {
   scope: DaemonScope
   stationId: string
+  what: string
   changes: StationHealthSignal
-  read: () => Promise<StationHealthListing>
-  run: (health: StationHealthListing, signal: AbortSignal) => Promise<void>
+  read: () => Promise<T>
+  run: (heard: T, signal: AbortSignal) => Promise<void>
   report: (message: string, detail: unknown) => void
   timers: Timers
 }): void => {
@@ -63,19 +64,19 @@ export const watchStationHealth = (options: {
     boundMs: OWNER_STOP_BOUND_MS,
     timers: options.timers,
     overrun: "released" as const,
-    work: `The ${stationId} station health run`,
-    report: (unjoined: Error) => options.report("[tend] a station health run ignored its stop signal and was let go:", unjoined),
+    work: `The ${stationId} ${options.what} run`,
+    report: (unjoined: Error) => options.report(`[tend] a ${options.what} run ignored its stop signal and was let go:`, unjoined),
   }
   let heard: string | null = null
   const once = foreignPromise(async (signal) => {
     try {
-      const health = await options.read()
-      const key = JSON.stringify(health)
+      const read = await options.read()
+      const key = JSON.stringify(read)
       if (key === heard) return
-      await options.run(health, signal)
+      await options.run(read, signal)
       heard = key
     } catch (error) {
-      if (scope.accepting) options.report(`[tend] the station "${stationId}" failed hearing station health:`, error)
+      if (scope.accepting) options.report(`[tend] the station "${stationId}" failed hearing ${options.what}:`, error)
     }
   }, bound)
   const pass = (): void => {
@@ -92,3 +93,7 @@ export const watchStationHealth = (options: {
   scope.own(options.changes.subscribe(pass))
   pass()
 }
+
+/** Runs a station's stationHealth closure through `watchHeard`. */
+export const watchStationHealth = (options: Omit<Parameters<typeof watchHeard<StationHealthListing>>[0], "what">): void =>
+  watchHeard({ ...options, what: "station health" })

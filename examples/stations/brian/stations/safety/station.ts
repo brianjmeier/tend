@@ -25,7 +25,7 @@ const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive
 
 export type SafetySettings = { rulesPath: string; policyPath: string; pushLimitsPath: string; home: string };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
-export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks };
+export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; checkerHooks: readonly string[] };
 
 type SafetyTend = Tend<SafetyDraw, unknown>;
 
@@ -72,7 +72,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		maxReviews: MAX_REVIEWS,
 		deadlineMs: REVIEW_GIVE_UP_MS,
 		promptGraceMs: PROMPT_GRACE_MS,
-		onFresh: () => cursors.clear(),
+		onFresh: (caller) => { cursors.delete(caller); },
 		report: (line) => console.warn(`[${SAFETY_STATION}] ${line}`),
 	});
 
@@ -172,6 +172,12 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath));
 	};
 
+	const gated = async (tend: SafetyTend, sessions: readonly { sessionId: string }[], ctx: StationProps): Promise<void> => {
+		await loadPolicy();
+		await reviewer.gated(tend.sessions, ctx.sessions, sessions.map((session) => session.sessionId));
+	};
+	const hearing = { check, gated };
+
 	return defineStation<SafetyDraw, unknown>({
 		id: SAFETY_STATION,
 		title: "Safety",
@@ -180,7 +186,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		sessionCapabilities: {
 			forSession: (session) => ((session.refs ?? []).some((ref) => ref.kind === REVIEWER_REF.kind) ? [{ resources: ["@action"], operations: [VERDICT] }] : []),
 		},
-		checker: { check },
+		checker: seams.checkerHooks.includes("gated") ? hearing : { check },
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
@@ -194,7 +200,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				description: "Answer one check: allow it or refuse it, with one short sentence. Only the Safety reviewer calls this.",
 				input: verdictInput,
 				run: async (_tend, input: InferActionInput<typeof verdictInput>, ctx: ActionProps) => {
-					reviewer.verdict(agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks."), input, (sessionId) => isReviewerSession(sessionId, ctx));
+					reviewer.verdict(agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks."), input, ctx.sessions);
 					return {};
 				},
 			},

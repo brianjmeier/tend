@@ -1,3 +1,5 @@
+import * as tendSdk from "tend";
+
 import { processHeldChecks, realSafetyFiles } from "./files";
 import { realStationIo } from "./lib/station-io";
 import { createWorkflowProfile } from "./lib/workflow-profile";
@@ -9,4 +11,4 @@ const io = realStationIo(process.env);
 
 const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, io);
 
-export default createSafetyStation(profile.execution.machine(), settingsOf(process.env), { clock: io.clock, newId: io.newId, files: realSafetyFiles, held: processHeldChecks() });
+export default createSafetyStation(profile.execution.machine(), settingsOf(process.env), { clock: io.clock, newId: io.newId, files: realSafetyFiles, held: processHeldChecks(), checkerHooks: (Reflect.get(tendSdk, "CHECKER_HOOKS") as readonly string[] | undefined) ?? ["check"] });

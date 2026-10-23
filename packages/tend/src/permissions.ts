@@ -45,6 +45,17 @@ export type GatedCall = {
   readonly policy: string | null
 }
 
+/** A session whose gated calls go to the daemon's checker. */
+export type GatedSession = {
+  readonly sessionId: string
+  readonly callsign: string
+  readonly station: string
+}
+
+/** The closures a checker section declares on this Tend: a station reads it
+ *  to know whether the daemon calls `gated`. */
+export const CHECKER_HOOKS = ["check", "gated"] as const
+
 export type CallVerdict = { readonly allow: true; readonly reason: string } | { readonly allow: false; readonly reason: string }
 
 export type CheckRequest = {

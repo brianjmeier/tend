@@ -6,7 +6,7 @@ import type { AgentChoice, MessageTag, SessionRef, StationHealthListing, Station
 import type { MachineDeclaration } from "./machines"
 import type { CredentialDeclaration } from "./credentials"
 import type { HandoffStrategy } from "./handoff"
-import type { CallVerdict, CheckedCall, CheckRequest } from "./permissions"
+import type { CallVerdict, CheckedCall, CheckRequest, GatedSession } from "./permissions"
 import type { SettingsSchema } from "./settings"
 import { admitStation } from "./station-admission"
 
@@ -193,6 +193,11 @@ export type GrantReviewSection<Region, Card> = {
 
 export type CheckerSection<Region, Card> = {
   check(tend: Tend<Region, Card>, request: CheckRequest, ctx: StationProps): CallVerdict | Promise<CallVerdict>
+  /** Hears every session this checker judges, whole, once when the checker
+   *  starts and again whenever that list changes: a session starting,
+   *  moving or being archived. Runs never overlap; its failure is logged
+   *  and never fails a session. */
+  gated?(tend: Tend<Region, Card>, sessions: readonly GatedSession[], ctx: StationProps): Promise<void> | void
 }
 
 export type SessionLifecycleSection<Region, Card> = {

@@ -29,7 +29,7 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 	...over,
 });
 
-const world = (files: Record<string, string>, held: HeldChecks = new Map()) => {
+const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"]) => {
 	const disk = new Map(Object.entries(files));
 	const prompts: string[] = [];
 	const spawned: string[] = [];
@@ -49,6 +49,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map()) => {
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
 		held,
+		checkerHooks,
 	});
 	const tend = {
 		draw: async (draw: unknown) => { drawn.push(draw); },
@@ -60,6 +61,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map()) => {
 			spawn: async (input: { conversation: { prompt: string } }) => { spawned.push(input.conversation.prompt); return { id: "reviewer-1" }; },
 			prompt: async (input: { message: string }) => { prompts.push(input.message); },
 			archive: async () => {},
+			revive: async () => {},
 		},
 	} as never;
 	const ctx: StationProps = { machine: "local", id: SAFETY_STATION, title: "Safety", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal };
@@ -369,6 +371,35 @@ describe("a lead's call", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		advance(REVIEW_GIVE_UP_MS);
 		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1800 seconds.");
+	});
+});
+
+describe("a reviewer for each gated session", () => {
+	const firstCall = callOf({ sessionId: "worker-1", door: "tend", kind: "tend", tool: "actions.prs.review", subject: 'actions.prs.review {"pr":3846}', input: { pr: 3846 }, policy: "When the PRs lead calls this, it acts with Brian's own hand." });
+
+	test("a session the gate judges has its reviewer before its first call, which goes to it with no new spawn", async () => {
+		const { station, tend, ctx, spawned, prompts, judge, answer } = world({ [RULES]: PI_FILE, [POLICY]: "Deny harm, not style." });
+		await station.checker!.gated!(tend, [{ sessionId: "worker-1", callsign: "amber-otter", station: "workers" }], ctx);
+		expect(spawned).toHaveLength(1);
+		expect(spawned[0]).toContain("The policy:\n\nDeny harm, not style.");
+		expect(spawned[0]).toContain("Answer only \"Ready.\"");
+		const pending = judge(firstCall);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		expect(prompts[0]).toStartWith("Check chk-1");
+		await answer("chk-1", true, "Brian asked.");
+		expect(await pending).toEqual({ allow: true, reason: "Brian asked." });
+	});
+
+	test("on a Tend that does not call gated, Safety declares only check and starts a reviewer on the first reviewed call", async () => {
+		const { station, spawned, judge, answer } = world({ [RULES]: PI_FILE }, new Map(), ["check"]);
+		expect(Object.keys(station.checker!)).toEqual(["check"]);
+		const pending = judge(firstCall);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		expect(spawned[0]).toContain("Check chk-1");
+		await answer("chk-1", false, "Not asked.");
+		expect(await pending).toEqual({ allow: false, reason: "Not asked." });
 	});
 });
 

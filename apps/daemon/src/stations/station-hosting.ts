@@ -59,7 +59,8 @@ import {
   type StationPinRefusal,
   type StationPinView,
 } from "./station-pin"
-import { stationHealthChanges, watchStationHealth, type StationHealthSignal } from "./station-health-watch"
+import { stationHealthChanges, watchHeard, watchStationHealth, type StationHealthSignal } from "./station-health-watch"
+import { gatedSessionChanges, gatedSessionsOf } from "../permissions/gated-sessions"
 import { openStationSourceFilesystem, type StationSourceFilesystem, type RecordedSourceTree, type SourceDirectoryIdentity } from "./station-source-filesystem"
 import { decodeCapturedStationSource, type CapturedStationSource } from "./station-source-snapshot"
 import { buildStationViewModule } from "./station-view"
@@ -855,6 +856,16 @@ export const startStationHosting = (options: {
           watchStationHealth({
             scope, stationId: config.id, changes: healthChanges, read: options.readStationHealth, timers,
             run: async (health, signal) => { await heard.run(handle, health, { ...props(), signal }) },
+            report: (message, detail) => logLine("error", message, detail),
+          })
+        }
+        const checker = config.checker
+        if (checker?.gated !== undefined && !isOwned) {
+          const props = stationProps(config)
+          watchHeard({
+            scope, stationId: config.id, what: "gated sessions", changes: gatedSessionChanges(writer, config.id), timers,
+            read: async () => gatedSessionsOf(writer.current(), config.id),
+            run: async (sessions, signal) => { if (sessions !== null) await checker.gated?.(handle, sessions, { ...props(), signal }) },
             report: (message, detail) => logLine("error", message, detail),
           })
         }

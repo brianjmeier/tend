@@ -46,18 +46,29 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    presses), and whose input names a number Brian typed anywhere in the
    conversation, is allowed. A pattern never allows such a call; a deny still
    refuses it. Every other caller's call carries no policy and follows step 2.
-4. **The reviewer** — everything else goes to "Safety reviewer", an unlisted
-   conversation.
+4. **The reviewer** — everything else goes to that session's own "Safety
+   reviewer", an unlisted conversation.
+   - Each gated session has one. Tend tells Safety which sessions it judges
+     (the checker's `gated` hook), so a session's reviewer is started with it,
+     before its first call. A session's first check starts one only if none
+     stands yet. A reviewer is archived once its session is archived and it
+     holds no check.
+   - Each reviewer carries the `safety-reviewer` ref and a `safety-reviews`
+     ref naming its session, so a rebuilt Safety finds it again. A resting
+     reviewer is revived for its next check.
+   - A session's checks never wait on another session's reviewer.
    - Its agent comes from the agent policy, like a Worker's (Settings › Agents ›
      Safety), and falls back the same way.
    - It reads Pi's `agents/permission-reviewer.md` as its policy, each call
      with who makes it, the station's policy, and the conversation since its
      last check of that session.
-   - It answers through `actions.safety.verdict`. A check waits for it for up
-     to 30 minutes, so a slow reviewer's verdict still reaches the agent after
-     it heard its call is pending or backed up. Checks waiting for a verdict
-     are held for the whole daemon process, so a Safety rebuild keeps them.
-   - After 50 checks it is replaced.
+   - It answers through `actions.safety.verdict`, and only for its own
+     session's checks. A check waits for it for up to 30 minutes, so a slow
+     reviewer's verdict still reaches the agent after it heard its call is
+     pending or backed up. Checks waiting for a verdict are held for the whole
+     daemon process, so a Safety rebuild keeps them.
+   - After 50 checks it is replaced, but only while its session holds no other
+     check. The new reviewer starts before the old one is archived.
    - Every other call it tries is refused, except `mcp__tend__*` and Pi's
      `codemode` tool, which reach Tend, where each call is judged on its own.
 
