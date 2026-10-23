@@ -17,6 +17,7 @@ import type {
   CheckerSection,
   StationConfig,
   StationMailSection,
+  StationModels,
 } from "./station-config"
 import { joinMessageTags } from "./mail-tags"
 import type { StationActionListing } from "./handle"
@@ -33,6 +34,7 @@ import {
 import { isSettingsSchema } from "./settings"
 import { CHECKER_HOOKS } from "./permissions"
 import { compactOnTarget } from "./handoff"
+import { decodeAgentChoice } from "../../protocol/src/decode"
 
 const CONFIG_KEYS = Object.keys({
   id: true,
@@ -55,6 +57,7 @@ const CONFIG_KEYS = Object.keys({
   handoffs: true,
   mail: true,
   offers: true,
+  models: true,
 } satisfies Record<keyof StationConfig, true>)
 const LOOP_KEYS = Object.keys({ every: true, run: true } satisfies Record<keyof LoopSection<unknown, unknown>, true>)
 const ACTION_KEYS = Object.keys({
@@ -379,6 +382,30 @@ export const admitStation = (config: unknown): void => {
   if (config.handoffs !== undefined) expectHandoffs(config.handoffs)
   if (config.mail !== undefined) expectMailSection(config.mail)
   if (config.offers !== undefined) expectOffers(config.offers, config.actions as StationConfig["actions"])
+  if (config.models !== undefined) expectModels(config.models)
+}
+
+/** The `models` keys this SDK admits: station code feature-detects the
+ *  section by this export before declaring it. */
+export const STATION_MODELS_KEYS = ["maxInputPerMillion", "defaults"] as const satisfies readonly (keyof StationModels)[]
+
+const MAX_MODEL_DEFAULTS = 8
+
+const expectModels = (models: unknown): void => {
+  if (!isNonNullObject(models)) speakably("models must be an object: { maxInputPerMillion, defaults }.")
+  refuseUnknownKeys(models, STATION_MODELS_KEYS, "models")
+  const cap = models.maxInputPerMillion
+  if (typeof cap !== "number" || !Number.isFinite(cap) || cap < 0) {
+    speakably("models.maxInputPerMillion must be a price in USD per 1M input tokens: a finite number, zero or more.")
+  }
+  const defaults = models.defaults
+  if (!Array.isArray(defaults) || defaults.length === 0 || defaults.length > MAX_MODEL_DEFAULTS) {
+    speakably(`models.defaults must list 1 to ${MAX_MODEL_DEFAULTS} agent choices within the cap, each naming a model.`)
+  }
+  defaults.forEach((choice: unknown, index: number) => {
+    const where = `models.defaults[${index}]`
+    if (decodeAgentChoice(choice, where, speakably).model === undefined) speakably(`${where} must name a model.`)
+  })
 }
 
 const expectOffers = (offers: unknown, actions: StationConfig["actions"]): void => {

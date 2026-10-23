@@ -6,6 +6,7 @@ import type { AgentLaunchPreview } from "../../../../packages/protocol/src/agent
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import type { AgentPolicyRecord, StateDocument } from "../state/state-document"
+import { catalogRowOf, choiceRefusal, isDeclaredDefaultUsable, type StationModelGate } from "./model-limits"
 
 export type AgentLayers = {
   readonly explicit: AgentOverride
@@ -61,6 +62,7 @@ export type StationAgents = {
   readonly stationId: string
   readonly declared: string | undefined
   readonly offered: readonly string[]
+  readonly models: StationModelGate | undefined
 }
 
 export const offeredProgramsOf = <Program extends { readonly id: string }>(
@@ -75,13 +77,47 @@ export const stationAgentsOf = (
   stationId: string,
   declared: { readonly id: string } | undefined,
   catalog: readonly { readonly id: string }[],
+  models: StationModelGate | undefined,
 ): StationAgents => ({
   stationId,
   declared: declared?.id,
   offered: offeredProgramsOf(declared, catalog).map((program) => program.id),
+  models,
 })
 
+export type StationLaunch = { readonly choice: AgentChoice; readonly replaced?: string }
+
+const launchWithin = (gate: StationModelGate, choice: AgentChoice | undefined, explicit: AgentOverride): StationLaunch => {
+  const refusal = choice === undefined ? undefined : choiceRefusal(gate, choice)
+  if (choice !== undefined && refusal === undefined) return { choice }
+  if (refusal !== undefined && explicit.model !== undefined) speakably(refusal)
+  const fallback = gate.defaults.find(candidate =>
+    (explicit.program === undefined || candidate.program === explicit.program) && isDeclaredDefaultUsable(gate, candidate))
+  if (fallback === undefined) {
+    speakably(refusal ?? `${gate.title} declares no default model within its price cap for the agent "${explicit.program}".`)
+  }
+  const launched = explicit.effort === undefined ? fallback : { ...fallback, effort: explicit.effort }
+  return refusal === undefined ? { choice: launched } : { choice: launched, replaced: refusal }
+}
+
 export const resolveStationChoice = (
+  document: StateDocument,
+  station: StationAgents,
+  explicit: AgentOverride,
+): AgentChoice | undefined => resolveStationLaunch(document, station, explicit)?.choice
+
+export const resolveStationLaunch = (
+  document: StateDocument,
+  station: StationAgents,
+  explicit: AgentOverride,
+): StationLaunch | undefined => {
+  const choice = resolveUncappedChoice(document, station, explicit)
+  return station.models === undefined
+    ? choice === undefined ? undefined : { choice }
+    : launchWithin(station.models, choice, explicit)
+}
+
+const resolveUncappedChoice = (
   document: StateDocument,
   station: StationAgents,
   explicit: AgentOverride,
@@ -89,7 +125,7 @@ export const resolveStationChoice = (
   const record = document.stations.find((candidate) => candidate.id === station.stationId)
   const stationOverride = record?.defaults?.agent ?? NO_AGENT_OVERRIDE
   const preferred = document.agents?.default
-  const global = preferred !== undefined && station.offered.includes(preferred.program) ? preferred : NO_AGENT_OVERRIDE
+  const global = preferred !== undefined && station.offered.includes(preferred.program) && station.models === undefined ? preferred : NO_AGENT_OVERRIDE
   const isProgramNamed = [explicit, stationOverride, global].some((layer) => layer.program !== undefined)
   if (station.declared === undefined && !isProgramNamed) return undefined
   return resolveAgentChoice({
@@ -124,7 +160,7 @@ export const resolveLaunchPreview = (
   const nativeHere = native !== undefined && observedHere(native.scope, catalog ?? {}, launchScope) ? native : undefined
   const nativeModel = nativeHere?.model
   const model = choice.model === undefined ? program.launchWear?.model ?? nativeModel?.value : modelValueOf(choice.model)
-  const row = catalog?.rows.find(candidate => candidate.value === model || candidate.resolves === model || candidate.value === undefined && `${candidate.provider}/${candidate.id}` === model)
+  const row = model === undefined ? undefined : catalogRowOf(catalog, model)
   const opaque = model !== undefined && program.opaqueModelAliases?.includes(model) === true
   const alias = catalog?.aliases
   const aliasHere = alias !== undefined && observedHere(alias.scope, catalog ?? {}, launchScope) ? alias.rows.find(candidate => candidate.value === model) : undefined

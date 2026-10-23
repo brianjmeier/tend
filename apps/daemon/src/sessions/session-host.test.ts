@@ -6741,3 +6741,141 @@ test("a session declared by a station that does not hold it is refused with the 
   await expect(host.ensureAgentCapabilities(session.id, "planner")).rejects.toThrow(
     `The session "${session.id}" is registered in station "workers", not "planner".`)
 })
+
+describe("a station's model price cap", () => {
+  const FABLE = { provider: "litellm", modelId: "anthropic/us/claude-fable-5" }
+  const LUNA = { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" }
+  const MYSTERY = { provider: "litellm", modelId: "mystery" }
+  const CATALOG = {
+    rows: [
+      { value: "litellm/anthropic/us/claude-fable-5", name: "Claude Fable 5", cost: { input: 10, output: 50 } },
+      { value: "litellm/openai/us/gpt-5.6-luna", name: "GPT 5.6 Luna", cost: { input: 0.2, output: 0.8 } },
+      { value: "litellm/mystery", name: "Mystery" },
+    ],
+    updatedAt: "2026-10-23T12:00:00.000Z",
+    stale: false,
+  }
+  const FABLE_REFUSAL = "Claude Fable 5 costs $10.00 per 1M input tokens; Safety allows at most $0.50."
+
+  const cappedWorld = async () => {
+    const { writer, host } = await openWorld()
+    const pi: AgentProgram = { id: "pi", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport(), modelCatalog: async () => CATALOG }
+    const claude: AgentProgram = { id: "claude-code", effort: { kind: "none" }, command: () => ({ executable: "claude", args: [] as string[] }), transport: piTransport() }
+    const generation = {}
+    const gate = { title: "Safety", maxInputPerMillion: 0.5, defaults: [{ program: "pi", model: LUNA }], catalogOf: () => CATALOG }
+    const spawns: unknown[] = []
+    const configured: unknown[] = []
+    const switched: unknown[] = []
+    host.wireHosting(hostingPort({
+      declaredFacts: () => ({ machine: "local", terminal: "fake", agent: "pi" }),
+      agentProgram: () => pi,
+      agentPrograms: () => [pi, claude],
+      catalogGeneration: () => generation,
+      modelGate: (stationId) => (stationId === "planner" ? gate : undefined),
+    }))
+    host.wireConversations({
+      spawnInto: async (stationId: string, input: { program: { id: string }; model?: unknown }) => {
+        spawns.push({ stationId, model: input.model })
+        return { id: `conv-${spawns.length}` }
+      },
+      configure: async (id: string, change: unknown) => { configured.push({ id, change }) },
+      switchProgram: async (id: string, program: { id: string }, options: { targetModel?: { value: string } }) => {
+        switched.push({ id, program: program.id, targetModel: options.targetModel?.value })
+      },
+    } as never)
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => {
+        const session = conversationSessionFor(station.id)
+        return station.id === "planner" || station.id === "workers" ? { ...station, agent: "pi", sessions: [session] } : station
+      }),
+    }))
+    return { writer, host, spawns, configured, switched }
+  }
+
+  const conversationSessionFor = (stationId: string, program = "pi") => ({
+    id: `sess-${stationId}`, callsign: `called-${stationId}`, identityRevision: 0, displayName: "Chat", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+    token: `tok-${stationId}`, launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [],
+    run: {
+      kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program,
+      sessionFile: `/state/${stationId}.jsonl`, summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+    },
+  })
+
+  test("stations.configureDefaults refuses a model over the cap and accepts one within it", async () => {
+    const { writer, host } = await cappedWorld()
+    const user = host.userVerbs()
+    await expect(user.configureStationDefaults("planner", { model: FABLE })).rejects.toThrow(FABLE_REFUSAL)
+    await expect(user.configureStationDefaults("planner", { agent: { program: "pi", model: FABLE } })).rejects.toThrow(FABLE_REFUSAL)
+    expect(writer.current().stations.find((station) => station.id === "planner")).not.toHaveProperty("defaults")
+    await user.configureStationDefaults("planner", { model: LUNA })
+    expect(writer.current().stations.find((station) => station.id === "planner")?.defaults).toEqual({ agent: { program: "pi", model: LUNA } })
+    await user.configureStationDefaults("workers", { model: FABLE })
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a model whose catalog row reports no price is refused", async () => {
+    const { writer, host } = await cappedWorld()
+    await expect(host.userVerbs().configureStationDefaults("planner", { model: MYSTERY }))
+      .rejects.toThrow("Mystery reports no price per 1M input tokens; Safety allows only priced models up to $0.50.")
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("sessions.configure model and sessions.spawn with a model over the cap are refused in the capped station and allowed elsewhere", async () => {
+    const { writer, host, spawns, configured } = await cappedWorld()
+    const user = host.userVerbs()
+    await expect(user.configure({ id: "sess-planner", setting: "model", value: "litellm/anthropic/us/claude-fable-5" })).rejects.toThrow(FABLE_REFUSAL)
+    await expect(user.spawnInto("planner", { displayName: "Chat", conversation: { keepAlive: false, model: FABLE } })).rejects.toThrow(FABLE_REFUSAL)
+    expect(spawns).toEqual([])
+    expect(configured).toEqual([])
+    await user.configure({ id: "sess-workers", setting: "model", value: "litellm/anthropic/us/claude-fable-5" })
+    await user.spawnInto("workers", { displayName: "Chat", conversation: { keepAlive: false, model: FABLE } })
+    await user.spawnInto("planner", { displayName: "Chat", conversation: { keepAlive: false } })
+    expect(spawns).toEqual([{ stationId: "workers", model: FABLE }, { stationId: "planner", model: LUNA }])
+    expect(configured).toEqual([{ id: "sess-workers", change: { setting: "model", value: "litellm/anthropic/us/claude-fable-5" } }])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a program switch in a capped station names an in-cap model: an over-cap target is refused, and one naming none takes the declared default for that program or is refused", async () => {
+    const { writer, host, switched } = await cappedWorld()
+    const user = host.userVerbs()
+    const runningOn = (program: string, stationIds: readonly string[]) => writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => stationIds.includes(station.id) ? { ...station, sessions: [conversationSessionFor(station.id, program)] } : station),
+    }))
+    await runningOn("claude-code", ["planner", "workers"])
+    await expect(user.configure({ id: "sess-planner", setting: "program", value: "pi", targetModel: { value: "litellm/anthropic/us/claude-fable-5" } })).rejects.toThrow(FABLE_REFUSAL)
+    await user.configure({ id: "sess-planner", setting: "program", value: "pi" })
+    await runningOn("pi", ["planner"])
+    await expect(user.configure({ id: "sess-planner", setting: "program", value: "claude-code" }))
+      .rejects.toThrow("Safety runs only a named model priced at most $0.50 per 1M input tokens; this choice names none.")
+    await user.configure({ id: "sess-workers", setting: "program", value: "pi" })
+    expect(switched).toEqual([
+      { id: "sess-planner", program: "pi", targetModel: "litellm/openai/us/gpt-5.6-luna" },
+      { id: "sess-workers", program: "pi", targetModel: undefined },
+    ])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a stored over-cap default launches the declared in-cap model", async () => {
+    const { writer, host, spawns } = await cappedWorld()
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => station.id === "planner" ? { ...station, defaults: { agent: { program: "pi", model: FABLE } } } : station),
+    }))
+    await host.userVerbs().spawnInto("planner", { displayName: "Chat", conversation: { keepAlive: false } })
+    expect(spawns).toEqual([{ stationId: "planner", model: LUNA }])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("the station's catalog rows carry each refused model's reason", async () => {
+    const { writer, host } = await cappedWorld()
+    const answer = await host.verbsFor("planner").models({ stationId: "planner", program: "pi" })
+    expect((answer.models as { models: unknown[] }).models).toEqual([
+      expect.objectContaining({ value: "litellm/anthropic/us/claude-fable-5", refusal: FABLE_REFUSAL }),
+      expect.not.objectContaining({ refusal: expect.anything() }),
+      expect.objectContaining({ value: "litellm/mystery", refusal: "Mystery reports no price per 1M input tokens; Safety allows only priced models up to $0.50." }),
+    ])
+    await runtime.dispose(); await writer.close()
+  })
+})

@@ -1,4 +1,5 @@
 
+import { choiceRefusal, type StationModelGate } from "./model-limits"
 import { answerGatedAsk, type ProgramJudgment } from "../permissions/gated-asks"
 import type { GatedAsk, ProgramCall } from "../../../../packages/tend/src/program-calls"
 import { keptTurn } from "../state/session-files"
@@ -991,9 +992,15 @@ export type ConversationPolicy = {
     exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string | null }[]
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
+  modelGate(stationId: string): StationModelGate | undefined
   strategies(): readonly HandoffStrategy[]
   signedOut(notice: SignedOutNotice): Promise<void>
 }
+const isRungOffered = (policy: ConversationPolicy, stationId: string, rung: AgentChoice): boolean => {
+  const gate = policy.modelGate(stationId)
+  return policy.programOf(stationId, rung.program) !== undefined && (gate === undefined || choiceRefusal(gate, rung) === undefined)
+}
+
 export type ReviveOptions = ProgramAtHand & SessionReviveOptions & { by: StartedBy }
 export type RelaunchOptions = {
   guard?: (record: SessionRecord, ownerStationId: string) => void
@@ -4495,7 +4502,7 @@ export const createConversationHost = (options: {
       probes?.wake()
     }
     const ladder = [...(preferred === undefined ? [] : [preferred]), ...fallbackLadderOf(writer.current().agents)]
-    const offered = ladder.filter(rung => agentPolicy.programOf(found.stationId, rung.program) !== undefined)
+    const offered = ladder.filter(rung => isRungOffered(agentPolicy, found.stationId, rung))
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
     const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
     const isSignedOut = current.program === "claude-code" && limit.window === SIGNED_OUT_WINDOW
@@ -4559,7 +4566,7 @@ export const createConversationHost = (options: {
     }
     const spent = policy.accounts.exhaustedAt(new Date(now())).find(entry => isSameAccount(entry, resolved))
     if (spent === undefined) return unmoved
-    const offered = fallbackLadderOf(writer.current().agents).filter(rung => policy.programOf(stationId, rung.program) !== undefined)
+    const offered = fallbackLadderOf(writer.current().agents).filter(rung => isRungOffered(policy, stationId, rung))
     const target = nextFallback(offered, resolved, ledgerOf(policy.accounts))
     if (target === undefined) return unmoved
     const program = policy.programOf(stationId, target.program)!
@@ -4667,7 +4674,7 @@ export const createConversationHost = (options: {
   const RETURN_RETRY_LONGEST_MS = 30 * 60_000
 
   const candidatesOf = (agentPolicy: ConversationPolicy, stationId: string, current: AgentChoice): readonly AgentChoice[] => {
-    const offered = fallbackLadderOf(writer.current().agents).filter(rung => agentPolicy.programOf(stationId, rung.program) !== undefined)
+    const offered = fallbackLadderOf(writer.current().agents).filter(rung => isRungOffered(agentPolicy, stationId, rung))
     return offered.some(rung => isSameAccount(rung, current)) ? offered : [current, ...offered]
   }
 

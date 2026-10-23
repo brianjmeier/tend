@@ -209,6 +209,8 @@ test("the live Pi catalog keeps two identically named LiteLLM routes and their i
   const palette = paletteOf({ settings: [{ id: "model", kind: "choice", label: "Model", options: choices.map(choice => ({ value: choice.value, label: choice.name })) }], commands: [], chips: [], detail: { models: { models } } })
   expect(palette.models).toEqual(choices)
   expect(modelsFromInfo({ models: { models: [{ provider: "litellm", id: "bad", cost: { input: -1, output: 2 } }] } })[0]?.cost).toBeUndefined()
+  expect(modelsFromInfo({ models: { models: [{ value: "litellm/pricey", name: "Pricey", refusal: "Pricey costs $10.00 per 1M input tokens; Safety allows at most $0.50." }] } })[0]?.refusal)
+    .toBe("Pricey costs $10.00 per 1M input tokens; Safety allows at most $0.50.")
 })
 
 test("a qualified target catalog keeps exact choice values and optional route facts", () => {

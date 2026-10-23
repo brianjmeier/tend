@@ -29,7 +29,7 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 	...over,
 });
 
-const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"]) => {
+const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults"]) => {
 	const disk = new Map(Object.entries(files));
 	const prompts: string[] = [];
 	const spawned: string[] = [];
@@ -50,6 +50,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
 		held,
 		checkerHooks,
+		stationModelsKeys,
 	});
 	const tend = {
 		draw: async (draw: unknown) => { drawn.push(draw); },
@@ -408,6 +409,23 @@ describe("a reviewer for each gated session", () => {
 		expect(prompts[0]).toStartWith("Check chk-1");
 		await answer("chk-1", true, "Brian asked.");
 		expect(await pending).toEqual({ allow: true, reason: "Brian asked." });
+	});
+
+	test("Safety caps its model at $0.50 per 1M input tokens and declares in-cap defaults: Luna, then DeepSeek Flash, on Pi", () => {
+		const { station } = world({ [RULES]: PI_FILE });
+		expect(station.models).toEqual({
+			maxInputPerMillion: 0.5,
+			defaults: [
+				{ program: "pi", model: { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" } },
+				{ program: "pi", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } },
+			],
+		});
+	});
+
+	test("on a Tend that admits no models section, Safety declares none and still loads", () => {
+		const { station } = world({ [RULES]: PI_FILE }, new Map(), ["check", "gated"], []);
+		expect(station).not.toHaveProperty("models");
+		expect(station.id).toBe(SAFETY_STATION);
 	});
 
 	test("on a Tend that does not call gated, Safety declares only check and starts a reviewer on the first reviewed call", async () => {

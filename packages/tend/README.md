@@ -16,3 +16,22 @@ need edits for the next, and the reload gate names the field that changed. The
 current surface is defined in [`src/index.ts`](src/index.ts) and its descriptor
 [`catalogue`](src/catalogue.ts). The [architecture](../../docs/architecture.md#the-authoring-surface)
 explains how the daemon hosts it.
+
+## A station's model price ceiling
+
+`models: { maxInputPerMillion, defaults }` caps what a station's sessions may
+run. `maxInputPerMillion` is USD per 1M input tokens, the unit of a catalog
+row's `cost.input`; a model above it, or one whose row reports no price, is
+refused wherever a model is picked for the station — its default, a
+session's model, a spawn, a fallback rung — and the picker shows it disabled
+with the reason. `defaults` lists the in-cap agent choices, each naming a
+model, that a launch falls to when the stored choice is refused; a capped
+station never falls through to the Tend-wide default. Station code that must
+load on an older Tend feature-detects the section with `STATION_MODELS_KEYS`.
+
+```ts
+models: {
+  maxInputPerMillion: 0.5,
+  defaults: [{ program: "pi", model: { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" } }],
+},
+```

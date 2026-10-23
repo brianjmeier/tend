@@ -62,7 +62,12 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      it cannot be revived, a fresh one starts with them.
    - A session's checks never wait on another session's reviewer.
    - Its agent comes from the agent policy, like a Worker's (Settings › Agents ›
-     Safety), and falls back the same way.
+     Safety), and falls back the same way, within Safety's price ceiling:
+     `models.maxInputPerMillion` is $0.50 per 1M input tokens. Tend refuses a
+     model above it or with no price, and the picker shows such models
+     disabled. With nothing in the ceiling chosen, the reviewer runs on Pi with
+     `litellm/openai/us/gpt-5.6-luna`, then
+     `litellm/fireworks/global/deepseek-v4-1-flash`.
    - It reads Pi's `agents/permission-reviewer.md` as its policy, each call
      with who makes it, the station's policy, and the conversation since its
      last check of that session.

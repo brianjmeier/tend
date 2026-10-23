@@ -164,7 +164,7 @@ test("Settings reports the station's and machine default's actual policy choice 
     machine: "dev-brian", accounts,
     writer: { current: () => document, write: async update => { document = update(document); return document } },
     stations: {
-      stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["codex", "claude-code"] }),
+      stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["codex", "claude-code"], models: undefined }),
       stationPrograms: async () => ({ currentProgram: "claude-code", programs: programs.map(program => ({ id: program.id, label: program.label ?? program.id, state: "installed" as const, available: true })) }),
       programForPreview: ({ program }) => programs.find(candidate => candidate.id === program),
       models: async ({ program }) => ({ status: "ok" as const, sourceProgram: program, commands: { commands: [] }, thinkingLevels: { levels: [] }, stats: null,
@@ -201,7 +201,7 @@ test("two machines preview their own configured program variants, not a shared s
       writer: { current: () => document, write: async () => document },
       accounts: { list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
       stations: {
-        stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["claude-code"] }),
+        stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["claude-code"], models: undefined }),
         stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),
         programForPreview: () => configured,
         models: async () => ({ status: "ok", sourceProgram: "claude-code", commands: { commands: [] }, models: { models: [{ value: "opus", label: "Opus 5.5" }, { value: "sonnet", label: "Sonnet 5.5" }] }, thinkingLevels: { levels: [] }, stats: null }),
@@ -225,7 +225,7 @@ test("a machine with different station variants does not pretend its global defa
     machine: "devbox", writer: { current: () => document, write: async () => document },
     accounts: { list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
     stations: {
-      stationAgents: ({ stationId }) => ({ stationId, declared: "claude-code", offered: ["claude-code"] }),
+      stationAgents: ({ stationId }) => ({ stationId, declared: "claude-code", offered: ["claude-code"], models: undefined }),
       stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),
       programForPreview: ({ stationId }) => programs[stationId as keyof typeof programs],
       models: async () => ({ status: "ok", sourceProgram: "claude-code", commands: { commands: [] }, models: { models: [{ value: "opus", label: "Opus 5.5" }, { value: "sonnet", label: "Sonnet 5.5" }] }, thinkingLevels: { levels: [] }, stats: null }),
@@ -238,9 +238,9 @@ test("a machine with different station variants does not pretend its global defa
 
 describe("stationAgentsOf", () => {
   test("the station's declared agent is offered beside its machine's catalog, even where the catalog lacks it", () => {
-    expect(stationAgentsOf("dir:gone", { id: "repair" }, [{ id: "pi" }])).toEqual({ stationId: "dir:gone", declared: "repair", offered: ["pi", "repair"] })
-    expect(stationAgentsOf("workers", { id: "pi" }, [{ id: "pi" }, { id: "codex" }])).toEqual({ stationId: "workers", declared: "pi", offered: ["pi", "codex"] })
-    expect(stationAgentsOf("shells", undefined, [])).toEqual({ stationId: "shells", declared: undefined, offered: [] })
+    expect(stationAgentsOf("dir:gone", { id: "repair" }, [{ id: "pi" }], undefined)).toEqual({ stationId: "dir:gone", declared: "repair", offered: ["pi", "repair"], models: undefined })
+    expect(stationAgentsOf("workers", { id: "pi" }, [{ id: "pi" }, { id: "codex" }], undefined)).toEqual({ stationId: "workers", declared: "pi", offered: ["pi", "codex"], models: undefined })
+    expect(stationAgentsOf("shells", undefined, [], undefined)).toEqual({ stationId: "shells", declared: undefined, offered: [], models: undefined })
   })
 })
 

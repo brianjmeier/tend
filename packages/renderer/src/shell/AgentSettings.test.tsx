@@ -606,3 +606,23 @@ test("idle conversations: the Release row reads the minutes the policy names, an
   fireEvent.click(view.getByRole("menuitem", { name: "never" }))
   await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", release: null }))
 })
+
+test("a capped station's override picker keeps its over-cap rows disabled, while the daemon-wide default picker lists them freely", async () => {
+  const refusal = "Opus 5.5 costs $15.00 per 1M input tokens; Workers allows at most $0.50."
+  const capped = { ...HERE, stations: [{ ...HERE.stations[0]!, programs: HERE.stations[0]!.programs.map(program => program.id === "claude-code"
+    ? { ...program, catalog: { status: "ok", models: { models: [{ value: "claude-opus-5-5", label: "Opus 5.5", refusal }, { value: "claude-sonnet-5", label: "Sonnet 5" }] } } }
+    : program) }] }
+  const { client, calls } = daemon({ hosts: [capped], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  fireEvent.click(within(await view.findByRole("group", { name: "Default" })).getByRole("button", { name: "Default model: Opus 5.5" }))
+  expect(within(view.getByRole("menu", { name: "Default model" })).getByRole("menuitemradio", { name: /Opus 5.5/ }).getAttribute("aria-disabled")).toBeNull()
+
+  fireEvent.click(view.getByRole("button", { name: "Change Workers's agent" }))
+  const override = view.getByRole("group", { name: "Workers override" })
+  fireEvent.click(within(override).getByRole("button", { name: /^Workers override model/ }))
+  const opus = within(view.getByRole("menu", { name: "Workers override model" })).getByRole("menuitemradio", { name: /Opus 5.5/ })
+  expect(opus.getAttribute("aria-disabled")).toBe("true")
+  expect(opus.textContent).toContain(refusal)
+  fireEvent.click(opus)
+  expect(calls.filter(([verb]) => verb === "configureStationDefaults")).toEqual([])
+})

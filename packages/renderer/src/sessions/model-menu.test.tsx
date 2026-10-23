@@ -65,3 +65,27 @@ test("a starred legacy default is visible when the menu opens", () => {
   expect(view.getByRole("button", { name: /Legacy models/ }).getAttribute("aria-expanded")).toBe("true")
   expect(view.getByRole("button", { name: /Opus Old.*is the station's default/ })).toBeDefined()
 })
+
+test("a capped station's picker shows over-cap and unpriced rows disabled with their reason, and choosing one sends nothing", () => {
+  const chosen: string[] = []
+  const defaults: (string | null)[] = []
+  const rows: ModelChoice[] = [
+    { value: "litellm/openai/us/gpt-5.6-luna", provider: "litellm", id: "openai/us/gpt-5.6-luna", name: "GPT 5.6 Luna", cost: { input: 0.2, output: 0.8 } },
+    { value: "litellm/anthropic/us/claude-fable-5", provider: "litellm", id: "anthropic/us/claude-fable-5", name: "Claude Fable 5", cost: { input: 10, output: 50 }, refusal: "Claude Fable 5 costs $10.00 per 1M input tokens; Safety allows at most $0.50." },
+    { value: "litellm/mystery", provider: "litellm", id: "mystery", name: "Mystery", refusal: "Mystery reports no price per 1M input tokens; Safety allows only priced models up to $0.50." },
+  ]
+  const view = render(<ModelMenu rows={rows} current={null} defaultKey={null} onChoose={choice => chosen.push(choice.value)} onDefault={choice => defaults.push(choice?.value ?? null)} />)
+  const fable = view.getByRole("menuitemradio", { name: /Claude Fable 5/ })
+  const mystery = view.getByRole("menuitemradio", { name: /Mystery/ })
+  expect(fable.getAttribute("aria-disabled")).toBe("true")
+  expect(fable.textContent).toContain("Claude Fable 5 costs $10.00 per 1M input tokens; Safety allows at most $0.50.")
+  expect(mystery.getAttribute("aria-disabled")).toBe("true")
+  expect(mystery.textContent).toContain("Mystery reports no price per 1M input tokens")
+  fireEvent.click(fable)
+  fireEvent.click(mystery)
+  for (const star of view.getAllByRole("button", { name: /Make (Claude Fable 5|Mystery)/ })) fireEvent.click(star)
+  expect(chosen).toEqual([])
+  expect(defaults).toEqual([])
+  fireEvent.click(view.getByRole("menuitemradio", { name: /GPT 5.6 Luna/ }))
+  expect(chosen).toEqual(["litellm/openai/us/gpt-5.6-luna"])
+})

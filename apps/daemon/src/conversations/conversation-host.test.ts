@@ -5071,7 +5071,7 @@ describe("configured agent launch storage", () => {
     }
     const policy: ConversationPolicy = {
       accounts: { ...accounts, markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [] },
-      programOf: () => undefined,
+      programOf: () => undefined, modelGate: () => undefined,
       strategies: () => [],
       signedOut: async () => {},
     }
@@ -5118,7 +5118,7 @@ describe("configured agent launch storage", () => {
     }
     const policy: ConversationPolicy = {
       accounts: { overlayOf: () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [] },
-      programOf: (_stationId, programId) => programId === program.id ? program : undefined,
+      programOf: (_stationId, programId) => programId === program.id ? program : undefined, modelGate: () => undefined,
       strategies: () => [],
       signedOut: async () => {},
     }
@@ -9675,7 +9675,7 @@ describe("a usage limit", () => {
         exhaustedAt: () => marks,
         overlayOf: (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
       },
-      programOf: (_stationId, programId) => programs.find(program => program.id === programId),
+      programOf: (_stationId, programId) => programs.find(program => program.id === programId), modelGate: () => undefined,
       strategies: () => strategies,
       signedOut: async (notice) => { notices.push(notice) },
     }
@@ -9712,6 +9712,24 @@ describe("a usage limit", () => {
       const lines = entries.map(entry => ({ who: entry.who, text: entry.parts.map(part => part.text ?? "").join("") }))
       return lines.length >= count ? lines : undefined
     }, `${String(count)} lines on ${program}`)
+
+  test("a rung whose model is over the station's price cap is skipped for the next one within it", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const { policy } = policyOf([source, plainAgent("fake-b"), plainAgent("fake-c")])
+    const rows = [{ value: "fake-1", name: "Pricey", cost: { input: 10, output: 50 } }, { value: "fake-2", name: "Cheap", cost: { input: 0.1, output: 0.3 } }]
+    const capped: ConversationPolicy = { ...policy, modelGate: () => ({ title: "Safety", maxInputPerMillion: 0.5, defaults: [], catalogOf: () => ({ rows }) }) }
+    const { host, writer } = await world({ policy: capped, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+    await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b", model: { modelId: "fake-1" } }, { program: "fake-c", model: { modelId: "fake-2" } }])
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Limited", program: source }, "first attempt")
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+    let refusal = ""
+    await until(() => {
+      host.steer(id, "held during the move").catch((error: Error) => { if (error.message.includes("moving to another agent")) refusal = error.message })
+      return refusal === "" ? undefined : refusal
+    }, "a steer refused during the move")
+    await sessionLinesOf(writer, id, "fake-c", 5)
+    expect(runOf(writer, id)).toMatchObject({ program: "fake-c", configured: { model: { modelId: "fake-2" } } })
+  })
 
   test("a spent limit marks the ledger, moves to the next rung, and hands over with compactOnTarget: history and acknowledgement, compaction, then the failed prompt again", async () => {
     const source = limitedAgent("fake-a", SPENT)
@@ -10617,7 +10635,7 @@ describe("a usage limit", () => {
         clock: realClock,
       })
       const notices: SignedOutNotice[] = []
-      const policy: ConversationPolicy = { accounts, programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, strategies: () => [], signedOut: async (notice) => { notices.push(notice) } }
+      const policy: ConversationPolicy = { accounts, programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, strategies: () => [], signedOut: async (notice) => { notices.push(notice) } }
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
       accounts.onSignedIn((program, account) => { host.accountSignedIn(program, account) })
       await governedBy(writer, [{ program: "claude-code" }, { program: "fake-gone" }])
@@ -10678,7 +10696,7 @@ describe("a usage limit", () => {
       let sessions: ReturnType<typeof createSessionHost> | undefined
       const policy: ConversationPolicy = {
         accounts,
-        programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined,
+        programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined,
         strategies: () => [],
         signedOut: (notice) => sessions!.signedOut(notice),
       }

@@ -75,25 +75,28 @@ export function ModelMenu({
     const provider = modelProviderLabel(choice, programLabel)
     const cost = modelCostLabel(choice)
     const details = modelDetails(choice)
+    const refused = choice.refusal !== undefined
+    const inert = disabled || refused
     return (
       <div key={key} className="group flex items-center gap-1">
-        <button type="button" role="menuitemradio" aria-checked={chosen} aria-disabled={disabled || undefined}
+        <button type="button" role="menuitemradio" aria-checked={chosen} aria-disabled={inert || undefined}
           aria-label={`${shortModel(choice.name)}, ${provider}, ${choice.value}`}
           title={details === null ? choice.value : `${choice.value} · ${details}`}
           {...(details === null ? {} : { "aria-description": details })}
-          className={cx("flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] py-1 text-left text-ui text-ink hover:bg-hover phone:min-h-11", disabled && "cursor-not-allowed opacity-60", FOCUS_RING)}
-          onClick={() => { if (!disabled) onChoose(choice) }}>
+          className={cx("flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] py-1 text-left text-ui text-ink hover:bg-hover phone:min-h-11", inert && "cursor-not-allowed opacity-60", FOCUS_RING)}
+          onClick={() => { if (!inert) onChoose(choice) }}>
           <span className="w-3 text-accent">{chosen ? <Icon name="check" size={12} /> : null}</span>
           <span className="min-w-0 flex-1">
             <span className="block break-words">{shortModel(choice.name)}</span>
             <span className="block break-all font-mono text-fact text-faint">{provider}</span>
             {cost === null ? null : <span className="block font-mono text-fact text-faint">{cost}</span>}
+            {choice.refusal === undefined ? null : <span className="block text-meta text-muted">{choice.refusal}</span>}
           </span>
         </button>
-        {onDefault === undefined ? null : <button type="button" aria-pressed={isDefault} aria-disabled={disabled || undefined}
+        {onDefault === undefined ? null : <button type="button" aria-pressed={isDefault} aria-disabled={(inert && !isDefault) || undefined}
           aria-label={isDefault ? `${choice.name} (${provider}) is the station's default` : `Make ${choice.name} (${provider}) the station's default`}
           className={cx("size-6 flex-none cursor-pointer rounded-chip border-0 bg-transparent text-[13px] hover:bg-hover phone:size-11", isDefault ? "text-accent" : "text-faint", FOCUS_RING)}
-          onClick={() => { if (!disabled) onDefault(isDefault ? null : choice) }}>
+          onClick={() => { if (disabled) return; if (isDefault) onDefault(null); else if (!refused) onDefault(choice) }}>
           {isDefault ? "★" : "☆"}
         </button>}
       </div>

@@ -9,7 +9,8 @@ import { narrateCondition } from "../stations/condition-narration"
 import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
 import type { PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
-import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
+import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
+import { choiceRefusal, markRefusedModels, switchModelWithin, type StationModelGate } from "../conversations/model-limits"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { boardsKeepingAsks, createAsksWidget } from "./asks-widget"
@@ -117,6 +118,7 @@ import type { ActionPolicy, SessionMailPolicy } from "../../../../packages/tend/
 import { validSkills } from "../../../../packages/tend/src/skills"
 import { catalogUnavailable } from "../../../../packages/tend/src/transport-helpers"
 import { decodeTendToolInput, modelValueOf, type AgentModel, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
+import { modelOfValue } from "../../../../packages/tend/src/agent-model"
 import {
   summarizeConversation,
   baseStatusOf,
@@ -426,6 +428,7 @@ export type HostingPort = {
   ): { machine: string; terminal: string; agent?: string } | undefined
   agentProgram(stationId: string): AgentProgram | undefined
   agentPrograms(stationId: string): readonly AgentProgram[]
+  modelGate?(stationId: string): StationModelGate | undefined
   resolvesAs?(stationId: string): string
   catalogGeneration?(stationId: string): object | undefined
   catalogReadScope?(stationId: string, generation: object): DaemonScope | undefined
@@ -1654,10 +1657,32 @@ export const createSessionHost = (options: {
       hostingPort?.resolvesAs?.(input.stationId) ?? input.stationId,
       hostingPort?.agentProgram(input.stationId),
       hostingPort?.agentPrograms?.(input.stationId) ?? [],
+      hostingPort?.modelGate?.(input.stationId),
     )
 
-  const stationChoiceOf = (stationId: string, explicit: AgentOverride): AgentChoice =>
-    resolveStationChoice(writer.current(), stationAgents({ stationId }), explicit) ?? speakably(noAgentProgram(stationId))
+  const replacedLaunchesReported = new Set<string>()
+  const stationChoiceOf = (stationId: string, explicit: AgentOverride): AgentChoice => {
+    const launch = resolveStationLaunch(writer.current(), stationAgents({ stationId }), explicit) ?? speakably(noAgentProgram(stationId))
+    const replaced = launch.replaced
+    if (replaced !== undefined && !replacedLaunchesReported.has(`${stationId}\0${replaced}`)) {
+      replacedLaunchesReported.add(`${stationId}\0${replaced}`)
+      report(`[tend] "${stationId}" launches its declared default instead of its stored choice:`, replaced)
+    }
+    return launch.choice
+  }
+
+  const refuseOverCap = (stationId: string, choice: AgentChoice): void => {
+    const gate = hostingPort?.modelGate?.(stationId)
+    const refusal = gate === undefined ? undefined : choiceRefusal(gate, choice)
+    if (refusal !== undefined) speakably(refusal)
+  }
+
+  const withRefusedModels = (stationId: string, answer: ConversationAgentInfoAnswer): ConversationAgentInfoAnswer => {
+    const gate = hostingPort?.modelGate?.(stationId)
+    const models = answer.models
+    if (gate === undefined || !isRecord(models) || !Array.isArray(models.models)) return answer
+    return { ...answer, models: { ...models, models: markRefusedModels(gate, models.models.filter(isRecord)) } }
+  }
 
   const programNamed = (stationId: string, programId: string): AgentProgram | undefined => {
     const catalog = hostingPort?.agentPrograms?.(stationId)
@@ -1978,13 +2003,17 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       if (program === undefined) {
         speakably(`The station does not offer a program "${programId}".`)
       }
+      const gate = hostingPort?.modelGate?.(found.stationId)
+      const within = gate === undefined ? input.targetModel?.value : switchModelWithin(gate, programId, input.targetModel?.value)
+      if (typeof within === "object") speakably(within.refusal)
+      const targetModel = within === undefined ? undefined : { value: within }
       if (input.targetModel !== undefined && found.run.program === programId) {
         const standing = found.run.configured?.model
         if (standing !== undefined && modelValueOf(standing) === input.targetModel.value) return
         speakably("The conversation already runs that program; configure its model directly.")
       }
       await conversationsOr().switchProgram(input.id, program, {
-        ...(input.targetModel === undefined ? {} : { targetModel: input.targetModel }),
+        ...(targetModel === undefined ? {} : { targetModel }),
         guard: (_record, ownerStationId) => {
           lease?.assertLive()
           requireOwnership(
@@ -2000,6 +2029,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         })(),
       })
       return
+    }
+    if (input.setting === RESERVED_SETTINGS.model && typeof input.value === "string") {
+      refuseOverCap(found.stationId, { program: found.run.program, model: modelOfValue(input.value) })
     }
     if (input.setting === "continue") {
       await advanceInputRevision(input.id, withinStationId, "a station configures only its own sessions")
@@ -2105,6 +2137,14 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   }
 
   const conversationAgentInfo = async (
+    input: { id: string; program?: string },
+    withinStationId?: string,
+  ): Promise<ConversationAgentInfoAnswer> => {
+    const answer = await unmarkedAgentInfo(input, withinStationId)
+    return withRefusedModels(requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions").stationId, answer)
+  }
+
+  const unmarkedAgentInfo = async (
     input: { id: string; program?: string },
     withinStationId?: string,
   ): Promise<ConversationAgentInfoAnswer> => {
@@ -2272,7 +2312,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       (generation !== undefined && hostingPort?.catalogReadScope !== undefined && hostingPort.catalogReadScope(stationId, generation) === undefined)) {
       speakably("The model catalog changed while reading; retry shortly.")
     }
-    return answer
+    return withRefusedModels(stationId, answer)
   }
 
   const conversationPrograms = async (
@@ -3571,6 +3611,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         speakably(`The station "${stationId}" is not on the board.`)
       }
       const agent = overrideOf(station)
+      const program = agent?.program ?? station.agent
+      if (agent !== undefined && program !== undefined && (agent.program !== undefined || agent.model !== undefined)) {
+        refuseOverCap(stationId, { ...agent, program })
+      }
       const { defaults: _dropped, ...rest } = station
       const next: StationRecord = agent === undefined ? rest : { ...rest, defaults: { agent } }
       return {

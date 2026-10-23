@@ -84,7 +84,21 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  by its title, on every station wearing a failure, and runs it with
    *  `{ stationId, machine }`. Tend gives the press no meaning. */
   offers?: StationOffers
+  /** A price ceiling on every model this station's sessions run. */
+  models?: StationModels
 }
+
+/** `maxInputPerMillion` is USD per 1M input tokens, the unit of a catalog
+ *  row's `cost.input`. A model above it, or whose catalog row reports no
+ *  price, is refused on every path that picks a model for this station.
+ *  `defaults` are the in-cap choices, in order, a launch falls to when the
+ *  effective choice is refused. */
+export type StationModels = {
+  readonly maxInputPerMillion: number
+  readonly defaults: readonly AgentChoice[]
+}
+
+export { STATION_MODELS_KEYS } from "./station-admission"
 
 export type StationOffers = { readonly stationFailure: string }
 

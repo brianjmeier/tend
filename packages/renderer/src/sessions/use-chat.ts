@@ -18,6 +18,7 @@ export type ModelChoice = ModelRoute & {
   readonly reasoning?: boolean
   readonly images?: boolean
   readonly legacy?: boolean
+  readonly refusal?: string
 }
 
 export type ModelCatalogAge = { readonly updatedAt: string; readonly stale: boolean }
@@ -165,6 +166,7 @@ export const modelsFromInfo = (answer: unknown): readonly ModelChoice[] => {
       ...(typeof model.reasoning === "boolean" ? { reasoning: model.reasoning } : {}),
       ...(typeof model.image === "boolean" ? { images: model.image } : Array.isArray(model.input) ? { images: model.input.includes("image") } : {}),
       ...(typeof model.legacy === "boolean" ? { legacy: model.legacy } : {}),
+      ...(typeof model.refusal === "string" && model.refusal !== "" ? { refusal: model.refusal } : {}),
     }]
   })
 }

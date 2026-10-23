@@ -127,6 +127,7 @@ import {
   type SessionRemovalReason,
 } from "../../../../packages/tend/src/index"
 import { agentProgramsFor } from "../../../../packages/tend/src/agents"
+import type { StationModelGate } from "../conversations/model-limits"
 import { createModelCatalogShelf, prepareManagedModelCatalogs, type ModelDiscovery } from "../conversations/managed-model-discovery"
 import type {
   AdapterRegistryUpdate,
@@ -535,6 +536,7 @@ export type StationHost = {
   ): { machine: string; terminal: string; agent?: string } | undefined
   agentProgram(stationId: string): AgentProgram | undefined
   agentPrograms(stationId: string): readonly AgentProgram[]
+  modelGate(stationId: string): StationModelGate | undefined
   resolvesAs(stationId: string): string
   handoffStrategies(): readonly HandoffStrategy[]
   catalogGeneration(stationId: string): object | undefined
@@ -991,12 +993,32 @@ export const startStationHosting = (options: {
     return activation?.ownerStationId === undefined ? activation : activationOf(activation.ownerStationId)
   }
 
+  const modelGateOf = (config: StationConfig<unknown, unknown>): StationModelGate | undefined => {
+    const models = config.models
+    if (models === undefined) return undefined
+    const programs = agentProgramsFor(config.machine)
+    return {
+      title: config.title,
+      maxInputPerMillion: models.maxInputPerMillion,
+      defaults: models.defaults,
+      catalogOf: (programId) => {
+        const program = programs.find(candidate => candidate.id === programId)
+        return program === undefined ? undefined : modelCatalogShelf.catalogOf(program)
+      },
+    }
+  }
+
+  const modelGate = (stationId: string): StationModelGate | undefined => {
+    const config = runsOn(stationId)?.config
+    return config === undefined ? undefined : modelGateOf(config)
+  }
+
   const agentFieldsOf = (stationId: string, spawning: StationConfig<unknown, unknown> | undefined, document: StateDocument): Pick<StationRecord, "agent" | "agentLabel" | "agentIcon" | "launchPreview"> => {
     const agent = spawning?.machine.agent
     const declared = agent === undefined ? {} : declaredAgentOf(agent)
     if (spawning === undefined) return declared
     const programs = agentProgramsFor(spawning.machine)
-    const station = stationAgentsOf(stationId, agent, programs)
+    const station = stationAgentsOf(stationId, agent, programs, modelGateOf(spawning))
     try {
       const choice = resolveStationChoice(document, station, NO_AGENT_OVERRIDE)
       const selected = programs.find(program => program.id === choice?.program)
@@ -1318,7 +1340,7 @@ export const startStationHosting = (options: {
     const spawning = runsOn(stationId)?.config
     if (spawning !== undefined) {
       const programs = agentProgramsFor(spawning.machine)
-      const station = stationAgentsOf(resolvesAs(stationId), spawning.machine.agent, programs)
+      const station = stationAgentsOf(resolvesAs(stationId), spawning.machine.agent, programs, modelGateOf(spawning))
       try {
         const choice = resolveStationChoice(writer.current(), station, start === undefined ? NO_AGENT_OVERRIDE : start)
         if (choice !== undefined) {
@@ -4310,6 +4332,7 @@ export const startStationHosting = (options: {
     },
     agentProgram,
     agentPrograms,
+    modelGate,
     resolvesAs,
     handoffStrategies,
     sessionCapabilityGeneration,

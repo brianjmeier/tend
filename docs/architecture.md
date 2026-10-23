@@ -354,6 +354,21 @@ rules' probes watches holds that account until the probe's tiny turn is
 answered. A conversation no rung can take waits, its glance saying
 `waitingForAgent`, and the first agent in ladder order to come back takes it
 with the prompt the limit refused.
+A station may declare a model price ceiling, `models: { maxInputPerMillion,
+defaults }`, in USD per 1M input tokens (the catalog's `cost.input` unit).
+`conversations/model-limits.ts` owns the rule: a model above the ceiling, or
+one whose catalog row reports no price, is refused for that station's
+sessions. Every path that picks a model enforces it — `stations.configureDefaults`,
+`sessions.configure` (model, and a program switch's target model; a switch
+naming none takes the declared default for that program or is refused),
+`sessions.spawn`, the station's own launches through `resolveStationChoice`,
+and the fallback ladder, which skips a refused rung. A capped station never
+inherits the Tend-wide default; when its effective choice is refused, the
+launch takes the first of its declared `defaults` that is in the ceiling (or
+whose program's catalog is not yet learned) and the daemon log names the
+refused choice once. `stations.models` and a session's agent info mark each
+refused row with its `refusal` sentence, and the model picker shows those rows
+disabled with that sentence.
 
 ### The wire
 

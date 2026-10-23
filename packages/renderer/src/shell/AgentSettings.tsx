@@ -53,13 +53,24 @@ const completeRules = (draft: Partial<FallbackRules>): FallbackRules | undefined
     ? undefined
     : { onWarning: draft.onWarning, compactFromPercent: draft.compactFromPercent, returnOnReset: draft.returnOnReset, probes: draft.probes ?? [] }
 
+const unrefusedCatalogOf = (catalog: unknown): unknown => {
+  const models = (catalog as { readonly models?: { readonly models?: unknown } } | null)?.models
+  if (models === undefined || !Array.isArray(models.models)) return catalog
+  const rows = models.models.map((row: unknown) => {
+    if (typeof row !== "object" || row === null || !("refusal" in row)) return row
+    const { refusal: _stationOnly, ...unrefused } = row
+    return unrefused
+  })
+  return { ...(catalog as object), models: { ...models, models: rows } }
+}
+
 const programsOf = (stations: readonly AgentStationRow[]): readonly AgentStationProgram[] => {
   const seen = new Map<string, AgentStationProgram>()
   for (const station of stations) {
     for (const program of station.programs) {
       const held = seen.get(program.id)
       const isBetterRow = held === undefined || (!held.available && program.available)
-      if (isBetterRow) seen.set(program.id, program)
+      if (isBetterRow) seen.set(program.id, { ...program, catalog: unrefusedCatalogOf(program.catalog) })
     }
   }
   return [...seen.values()]

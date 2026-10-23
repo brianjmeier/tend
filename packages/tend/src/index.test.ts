@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, test } from "bun:test"
 
 import {
   CHECKER_HOOKS,
+  STATION_MODELS_KEYS,
   defineStation,
   decodeTendToolInput,
   AGENT_BASE_TOOLS,
@@ -1202,6 +1203,16 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
     expect(() => defineStation({ ...minimalConfig(), actions: { fix }, offers: { stationFailure: "mend" } })).toThrow(refusal)
     expect(() => defineStation({ ...minimalConfig(), actions: { fix: { ...fix, access: "all" } }, offers: { stationFailure: "fix" } })).toThrow(refusal)
     expect(() => defineStation({ ...minimalConfig(), actions: { fix }, offers: { stationFailure: "fix", also: "x" } } as never)).toThrow(/offers/)
+  })
+
+  test("a station may cap its model price per 1M input tokens and name the in-cap choices a launch falls to", () => {
+    const luna = { program: "pi", model: { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" } }
+    expect(STATION_MODELS_KEYS).toEqual(["maxInputPerMillion", "defaults"])
+    expect(defineStation({ ...minimalConfig(), models: { maxInputPerMillion: 0.5, defaults: [luna] } }).models).toEqual({ maxInputPerMillion: 0.5, defaults: [luna] })
+    expect(() => defineStation({ ...minimalConfig(), models: { maxInputPerMillion: -1, defaults: [luna] } })).toThrow(/maxInputPerMillion must be a price/)
+    expect(() => defineStation({ ...minimalConfig(), models: { maxInputPerMillion: 0.5, defaults: [] } })).toThrow(/models.defaults must list 1 to 8/)
+    expect(() => defineStation({ ...minimalConfig(), models: { maxInputPerMillion: 0.5, defaults: [{ program: "pi" }] } })).toThrow("models.defaults[0] must name a model.")
+    expect(() => defineStation({ ...minimalConfig(), models: { maxInputPerMillion: 0.5, defaults: [luna], ceiling: 1 } } as never)).toThrow(/models/)
   })
 
   test("an action may say it acts outside Tend or deletes something; core only lists it", () => {

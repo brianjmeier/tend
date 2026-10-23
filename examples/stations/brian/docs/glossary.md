@@ -71,6 +71,10 @@ still different questions asked at different moments.
 
 ## Words for work in flight
 
+- **Price ceiling** — a station's `models.maxInputPerMillion`: the most a
+  model may cost per 1M input tokens to run in that station's sessions. A model
+  with no price is over every ceiling. Not the account's usage budget, which
+  a fallback rung moves around; the ceiling refuses the model itself.
 - **Lane** — the drawn region a review appears in. Never the record. The record
   is an `ActiveReview`; "lane" is where you see it.
 - **Launching** — a review whose intent is written down but whose Worker has not

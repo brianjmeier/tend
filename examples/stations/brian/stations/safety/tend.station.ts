@@ -11,4 +11,4 @@ const io = realStationIo(process.env);
 
 const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, io);
 
-export default createSafetyStation(profile.execution.machine(), settingsOf(process.env), { clock: io.clock, newId: io.newId, files: realSafetyFiles, held: processHeldChecks(), checkerHooks: (Reflect.get(tendSdk, "CHECKER_HOOKS") as readonly string[] | undefined) ?? ["check"] });
+export default createSafetyStation(profile.execution.machine(), settingsOf(process.env), { clock: io.clock, newId: io.newId, files: realSafetyFiles, held: processHeldChecks(), checkerHooks: (Reflect.get(tendSdk, "CHECKER_HOOKS") as readonly string[] | undefined) ?? ["check"], stationModelsKeys: (Reflect.get(tendSdk, "STATION_MODELS_KEYS") as readonly string[] | undefined) ?? [] });

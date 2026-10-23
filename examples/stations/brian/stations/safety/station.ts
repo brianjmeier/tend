@@ -28,7 +28,15 @@ const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive
 
 export type SafetySettings = { rulesPath: string; policyPath: string; pushLimitsPath: string; home: string };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
-export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; checkerHooks: readonly string[] };
+export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; checkerHooks: readonly string[]; stationModelsKeys: readonly string[] };
+
+export const SAFETY_MODELS = {
+	maxInputPerMillion: 0.5,
+	defaults: [
+		{ program: "pi", model: { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" } },
+		{ program: "pi", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } },
+	],
+} as const;
 
 type SafetyTend = Tend<SafetyDraw, unknown>;
 
@@ -192,6 +200,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 			forSession: (session) => ((session.refs ?? []).some((ref) => ref.kind === REVIEWER_REF.kind) ? [{ resources: ["@action"], operations: [VERDICT] }] : []),
 		},
 		checker: seams.checkerHooks.includes("gated") ? hearing : { check },
+		...(seams.stationModelsKeys.includes("maxInputPerMillion") && seams.stationModelsKeys.includes("defaults") ? { models: SAFETY_MODELS } : {}),
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {

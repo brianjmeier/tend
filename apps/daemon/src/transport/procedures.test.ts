@@ -2281,8 +2281,8 @@ describe("Settings › Agents procedures", () => {
   const workerStations: AgentStationsPort = {
     programForPreview: () => undefined,
     stationAgents: ({ stationId }) => stationId === "workers"
-      ? { stationId, declared: "pi", offered: ["pi", "codex"] }
-      : { stationId, declared: undefined, offered: [] },
+      ? { stationId, declared: "pi", offered: ["pi", "codex"], models: undefined }
+      : { stationId, declared: undefined, offered: [], models: undefined },
     stationPrograms: async ({ stationId }) => {
       if (stationId !== "workers") throw new Error(`The station "${stationId}" runs no agent.`)
       return {
