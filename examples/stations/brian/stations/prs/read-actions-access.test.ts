@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 
+import { PR_SESSION_ACTIONS } from "./lib/worker-capabilities"
 import station from "./tend.station"
+import { WRITE_ACTIONS } from "./writes"
 
 test("every pull request read is offered to every session", () => {
   for (const name of ["find", "view", "diff", "checkLogs"]) {
@@ -10,4 +12,9 @@ test("every pull request read is offered to every session", () => {
     expect(Object.keys(action.input ?? {})).not.toContain("cwd")
   }
   expect(station.actions!.logs!.title).toBe("Read a Worker's log")
+})
+
+test("Workers are granted exactly the reads and writes PRs offers every session", () => {
+  expect<string[]>([...PR_SESSION_ACTIONS].sort()).toEqual(["find", "view", "diff", "checkLogs", ...WRITE_ACTIONS].sort())
+  for (const name of PR_SESSION_ACTIONS) expect(station.actions![name]!.access).toBe("all")
 })

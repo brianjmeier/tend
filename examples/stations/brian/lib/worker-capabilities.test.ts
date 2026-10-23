@@ -119,3 +119,14 @@ test("a session-origin Worker PRs briefs files its PR report and draws its PR bo
 	expect(actions).toContain("actions.prs.report");
 	expect(actions).toContain("actions.prs.boardFlowchart");
 });
+
+test("every Worker, of any station, may read and write pull requests through the PRs station's session verbs", () => {
+	for (const owner of ["workers", "prs", "backlog", "upkeep"]) {
+		const actions = actionsOf(owner);
+		for (const verb of ["find", "view", "diff", "checkLogs", "edit", "reply", "comment", "requestReview"]) expect(actions).toContain(`actions.prs.${verb}`);
+		expect(actions).not.toContain("actions.prs.close");
+		expect(actions).not.toContain("actions.prs.review");
+	}
+	const named = workerCapabilityProfile(entry("workers"), "workers", "workers", { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" })[0]!.operations;
+	expect(named).toContain("actions.my-prs.find");
+});

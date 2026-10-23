@@ -163,6 +163,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-62 — A station can cap its model price, and Safety's $0.50 per 1M input cap is enforced in the model picker and again in the daemon](upkeep/issues/62-station-model-price-ceiling.md) | bug | done |
 | [UPK-63 — A Safety reviewer that cannot reach its verdict tool is replaced at once, not left to time out every check after 30 minutes](upkeep/issues/63-safety-replaces-a-reviewer-that-cannot-reach-its-verdict-tool.md) | bug | done |
 | [UPK-64 — actions.prs.resolve only touches the named PR's own review threads](upkeep/issues/64-prs-resolve-stays-on-its-pr.md) | bug | done |
+| [UPK-65 — Every Worker is granted the PRs station's session reads and writes, so actions.prs.* reaches its catalogue](upkeep/issues/65-workers-granted-prs-session-verbs.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
