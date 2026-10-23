@@ -1,0 +1,32 @@
+# Saved code
+
+Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1), written 2026-10-23 from
+`backlog/tendy-path/saved-code-brief.md`.
+
+A session saves a small piece of code once and runs it again with new
+arguments: a renderer, a gather, a check. The code calls Tend through the
+session's own tools. It is disposable: it goes when the session is archived,
+it is never station source, and no other session runs it until the person
+locks it into a kit with a press.
+
+The recommendation on the page: Tend keeps the record (a session resource next
+to boards), and the session's own code mode runs it, so every call it makes
+meets the same permission gate as the session's own calls. Monitors stay the
+one thing Tend runs for a session while it rests.
+
+## Tickets
+
+| ID | Ticket | Depends on |
+|---|---|---|
+| SC-01 | [Pi sessions are told that codemode keeps code as well as cursors](issues/01-pi-guidance-names-saved-code.md) | — |
+| SC-02 | [Saved code is a session resource Tend keeps, next to the session's boards](issues/02-saved-code-is-a-session-resource.md) | SC-Q1 |
+| SC-03 | [Both code modes run saved code by name, through the session's own permission gate](issues/03-code-modes-run-saved-code.md) | SC-02 |
+| SC-04 | [Brian sees what a session saved, who saved it and when](issues/04-saved-code-is-visible.md) | SC-02 |
+| SC-05 | [Locking a session's saved code copies its exact bytes into a kit, on the person's press](issues/05-lock-saved-code-into-a-kit.md) | SC-02, TP-03 |
+| SC-06 | [A locked render is a board component filled from station state, with no model per refresh](issues/06-locked-render-is-a-board-component.md) | SC-05, TP-07, TP-11 |
+| SC-07 | [A locked check is a monitor the scarf gives each of its sprouts](issues/07-locked-check-is-a-scarf-monitor.md) | SC-05, TP-06, SC-08 |
+| SC-08 | [A monitor's commands meet the same permission gate as its Worker's own](issues/08-monitor-commands-meet-the-gate.md) | SC-Q5 |
+| SC-09 | [tool_code's saved snippets are not a second mechanism for the same job](issues/09-one-saved-code-mechanism.md) | SC-03 (setup repo) |
+
+Build order: SC-01 today; SC-02, SC-03 and SC-04 together; SC-08 whenever
+Brian rules on SC-Q5; SC-05 after TP-03; SC-06 and SC-07 last.

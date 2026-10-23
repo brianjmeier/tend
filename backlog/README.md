@@ -42,6 +42,22 @@ Brian prioritized the [UI and information architecture audit](ui-audit-2026-10-0
 | [MR-01 — An agent mails only a session it shares a ref with](mail-reach/issues/01-send-reach-by-shared-ref.md) | task | needs-triage |
 | [CA-01 — Claude Code: account fallbacks and sign-in again when auth expires](claude-accounts/issues/01-account-fallbacks-and-relogin.md) | task | ready-for-agent |
 
+## Saved code — a session keeps code it reuses
+
+A session saves a renderer, a gather or a check once and runs it again with new arguments through its own tools; it goes when the session is archived, and the person's press locks it into a kit. Brief: [tendy-path/saved-code-brief.md](tendy-path/saved-code-brief.md). [Spec, options and debate](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1) · [folder README](saved-code/README.md).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [SC-01 — Pi sessions are told that codemode keeps code as well as cursors](saved-code/issues/01-pi-guidance-names-saved-code.md) | task | needs-triage |
+| [SC-02 — Saved code is a session resource Tend keeps, next to the session's boards](saved-code/issues/02-saved-code-is-a-session-resource.md) | task | needs-triage |
+| [SC-03 — Both code modes run saved code by name, through the session's own permission gate](saved-code/issues/03-code-modes-run-saved-code.md) | task | needs-triage |
+| [SC-04 — Brian sees what a session saved, who saved it and when](saved-code/issues/04-saved-code-is-visible.md) | task | needs-triage |
+| [SC-05 — Locking a session's saved code copies its exact bytes into a kit, on the person's press](saved-code/issues/05-lock-saved-code-into-a-kit.md) | task | needs-triage |
+| [SC-06 — A locked render is a board component filled from station state, with no model per refresh](saved-code/issues/06-locked-render-is-a-board-component.md) | task | needs-triage |
+| [SC-07 — A locked check is a monitor the scarf gives each of its sprouts](saved-code/issues/07-locked-check-is-a-scarf-monitor.md) | task | needs-triage |
+| [SC-08 — A monitor's commands meet the same permission gate as its Worker's own](saved-code/issues/08-monitor-commands-meet-the-gate.md) | bug | needs-triage |
+| [SC-09 — tool_code's saved snippets are not a second mechanism for the same job](saved-code/issues/09-one-saved-code-mechanism.md) | task | needs-triage |
+
 ## Tendy — eleven scoped projects
 
 [Project map and completion gates](tendy-companion/projects.md) ·

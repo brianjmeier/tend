@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saved Code</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #fbfaf6; --fg: #1f2320; --muted: #5f655f; --rule: #ddddd2; --panel: #f2f1e9;
+  --accent: #5b4a8a; --ok: #3f7a4a; --meh: #8a6a1e; --bad: #a5432f;
+  --display: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", sans-serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #171917; --fg: #e8e7df; --muted: #a2a69e; --rule: #33362f; --panel: #1f221e;
+  --accent: #b1a2e6; --ok: #7fbf8a; --meh: #d3b05a; --bad: #e08070; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #171917; --fg: #e8e7df; --muted: #a2a69e; --rule: #33362f; --panel: #1f221e;
+  --accent: #b1a2e6; --ok: #7fbf8a; --meh: #d3b05a; --bad: #e08070; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding: 0 16px 4rem; overflow-wrap: anywhere; }
+main, .wide { max-width: 68ch; margin: 0 auto; }
+.wide { max-width: 104ch; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(2.1rem, 6vw, 3.3rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.55rem; margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.12rem; margin-top: 1.5rem; }
+p { margin: 0.8rem 0; }
+header { padding-block: 3rem 0.5rem; }
+.eyebrow { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lede { font-size: 1.18rem; color: var(--muted); }
+code { font-family: var(--mono); font-size: 0.86em; background: var(--panel); padding: 0.05em 0.3em; border-radius: 3px; }
+pre { font-family: var(--mono); font-size: 0.82rem; background: var(--panel); padding: 0.8rem 1rem; border-radius: 6px; overflow-x: auto; line-height: 1.45; }
+a { color: var(--accent); }
+ul, ol { padding-left: 1.3rem; } li { margin: 0.3rem 0; }
+.quote { border-left: 2px solid var(--accent); padding-left: 1rem; color: var(--muted); font-style: italic; }
+.note { background: var(--panel); border-radius: 8px; padding: 0.9rem 1.1rem; margin: 1.2rem 0; }
+.lean { font-size: 0.92rem; color: var(--muted); }
+.option { border: 1px solid var(--rule); border-radius: 8px; padding: 1.1rem 1.3rem; margin: 1.3rem 0; }
+.option.mine { border-color: var(--accent); }
+.option .tag { font-family: var(--mono); font-size: 0.78rem; color: var(--accent); }
+.option h3 { margin-top: 0.2rem; }
+.option .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.6rem; }
+@media (max-width: 720px) { .option .grid { grid-template-columns: 1fr; } }
+dl { margin: 0.4rem 0 0; } dt { font-weight: 500; margin-top: 0.7rem; } dd { margin: 0.1rem 0 0; color: var(--muted); }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.5rem 0.55rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+.grid-table td:first-child { min-width: 13rem; }
+.grid-table td { min-width: 8.5rem; }
+.ok { color: var(--ok); } .meh { color: var(--meh); } .bad { color: var(--bad); }
+.word { font-family: var(--mono); font-size: 0.78rem; font-weight: 500; display: block; }
+.side { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+@media (max-width: 640px) { .side { grid-template-columns: 1fr; } }
+.side > div { border-top: 2px solid var(--rule); padding-top: 0.4rem; min-width: 0; }
+.q { border: 1px solid var(--rule); border-radius: 8px; padding: 0.9rem 1.1rem; margin: 0.9rem 0; }
+.q .id { font-family: var(--mono); color: var(--accent); font-size: 0.8rem; }
+.q p { margin: 0.35rem 0; }
+.ladder { display: grid; gap: 0.5rem; margin: 1rem 0; }
+.step { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.8rem; border-top: 1px solid var(--rule); padding-top: 0.5rem; }
+@media (max-width: 520px) { .step { grid-template-columns: 1fr; gap: 0.1rem; } }
+.step b { font-family: var(--mono); font-size: 0.82rem; font-weight: 500; color: var(--accent); }
+footer { margin-top: 3rem; color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="eyebrow">Tend · spec · 2026-10-23</div>
+  <h1>Saved code</h1>
+  <p class="lede">A session writes a small piece of code once and runs it again with new arguments. The code calls Tend through the session's own tools. It goes when the session goes, until the person locks it. Locking is how Tendy's proposals become scarf parts.</p>
+</header>
+
+<h2>The idea</h2>
+<p class="quote">Allow workers to save code that calls Tend for them to reuse. This should be disposable code, so not the same as editing the station. … the foundation for letting Tendy propose things (scarves, components, etc.) that you can later lock.</p>
+<p>The 22 October status board already did it by accident. It stored a 2,393-byte renderer with Pi codemode's <code>store</code>, and each refresh ran <code>eval('(' + load(key) + ')')(data)</code> and then one <code>board_patch</code>. A refresh fell from about 12 KB to 7 KB. The trick only works in Pi. Tend cannot see the code, and it is lost when the session changes program, which five Workers did that evening at 19:44.</p>
+<p>So the question is not whether to have saved code. It is <strong>who owns the record</strong> and <strong>who runs it</strong>. Those two choices decide permissions, visibility, whether it survives a program switch, and whether a lock press can promote it without a rewrite.</p>
+
+<h3>One ladder, whatever the option</h3>
+<div class="ladder">
+  <div class="step"><b>saved</b><div>The session's own code, for its own reuse. Disposable: gone on archive. Nobody else runs it.</div></div>
+  <div class="step"><b>proposed</b><div>A sprout or Tendy offers it as a part of a scarf. An ask holds the exact bytes (sha256).</div></div>
+  <div class="step"><b>locked</b><div>The person's press copies those bytes into the scarf's kit folder. Now sibling sprouts may use it, and a locked render may be mounted as a board component (Q7).</div></div>
+  <div class="step"><b>station code</b><div>A second press, through <code>stationSource</code> → <code>replaceStation</code> → <code>landReplacement</code>, which already checks that the draft is the bytes the person saw.</div></div>
+</div>
+<p>No lock may change the bytes. Each record therefore declares its contract on the day it is saved, and that contract is exactly what the locked form takes:</p>
+<ul>
+  <li><code>program</code>: the body of <code>async (tools, args)</code>, the code-mode shape. It locks into a kit program that sprouts run.</li>
+  <li><code>render</code>: a pure <code>(data) =&gt; html</code> with no tools. It locks into a board component filled from station state.</li>
+  <li><code>check</code>: a monitor body. It locks into a monitor the scarf gives each sprout.</li>
+</ul>
+
+<h2>What is true today</h2>
+<p class="lean">Checked in this worktree at <code>8d7cecfda</code>, in Pi 1.0.0 on the laptop, and on dev-brian, read-only.</p>
+<ul>
+  <li><strong>Pi codemode's store is a transcript entry.</strong> Successful scripts append <code>codemode-store</code> entries to the session, so each branch sees its own values. Limits are 256 KiB a value and 1 MiB total. Nested calls go through the tool pipeline, "so validation, <code>tool_call</code>/<code>tool_result</code> hooks, and permission checks apply exactly as for direct calls" (Pi <code>dist/extensions/codemode/tool.js:8-10</code>, <code>docs/codemode.md</code>). The status board's session holds two such entries, with key <code>di-board-renderer-v1</code>.</li>
+  <li><strong>Tend's gate sees those nested calls.</strong> The Tend Pi extension judges every <code>tool_call</code> through <code>permissions.judge</code> (<code>apps/daemon/src/agents/pi-extension.ts:151-152</code>).</li>
+  <li><strong>Tend already tells Pi about store/load, but only for cursors</strong>: "In Pi, store/load keeps scratch IDs and cursors" (<code>packages/tend/src/agent-guidance.ts:93</code>).</li>
+  <li><strong>The Claude Code mod has no store and refuses <code>eval</code></strong>. Every nested call goes through <code>$.tool.call</code>; the program is interpreted in sval (claude-codemode <code>README.md</code>, "Permissions and containment").</li>
+  <li><strong>Why <code>tool_code</code> could not reach Tend</strong>: Tend's MCP server is registered with <code>exposure: "codemode"</code> (<code>pi-extension.ts:107-113</code>), so its tools are deferred. <code>tool_code</code> scopes each run to <code>pi.getActiveTools()</code> (<code>~/.pi/agent/extensions/mcp-code-mode.ts:803-814</code>, the same on dev-brian). Its saved snippets are machine-wide files under <code>~/.pi/tool-code/saved</code> (<code>:39</code>), and it blocks <code>eval</code> (<code>:503</code>).</li>
+  <li><strong>Monitors are the daemon's runner for agent code.</strong> The source is transpiled and built with <code>new Function</code> (<code>examples/stations/brian/lib/monitor-runtime.ts:50-70</code>). The <code>api</code> is <code>run</code>, <code>fetch</code>, <code>previous</code>, <code>signal</code>, <code>log</code> and <code>now</code> (<code>:20-27</code>), with no Tend calls inside the check. A monitor reaches Tend only through <code>then: act</code>, by <code>tend.actions.invoke</code> as the Worker (<code>stations/workers/station.ts:319</code>).</li>
+  <li><strong><code>actions.invoke</code> runs station actions only.</strong> It refuses anything that is not <code>actions.&lt;station&gt;.&lt;action&gt;</code> (<code>apps/daemon/src/stations/station-hosting.ts:1216-1219</code>). So daemon-run code cannot call <code>board.patch</code> as the session. A station can draw on a session's board with its own handle and <code>drawnBy</code> (<code>workers/workflows/workflow-board.ts:137</code>).</li>
+  <li><strong>A monitor's commands skip the permission judge.</strong> <code>api.run</code> goes through the managed command runner (<code>monitor-runner.ts:157-174</code>), which has no judge. The herald found that <code>gh</code> as direct argv was refused but <code>sh -c "timeout 25 gh pr list …"</code> ran (<code>herald-notes.md</code>, "Runner gotcha"). The monitor doc says this was chosen: "a monitor adds no reach the Worker lacked, only a clock."</li>
+  <li><strong>Boards have no code shape.</strong> The kinds are rect, ellipse, diamond, text, arrow, line, path, file, html and mermaid (<code>packages/boards/src/board-geometry.ts:472-483</code>). Pages are scriptless. The live-board contract's WIP <code>view</code> shape admits "no subject/config bag, arbitrary URL/code" (<code>live-board-elements/spec.md</code>, "One generic element").</li>
+  <li><strong>The board owns no authority.</strong> In that contract the board document owns identity and placement, "not external facts, business state or action authority".</li>
+  <li><strong>There is no reload tool for agents.</strong> <code>stations.load</code> and <code>stations.history</code> are in the catalogue (<code>packages/tend/src/catalogue.ts:1157,1176</code>) but not offered to Workers (<code>status-board-log.md</code> 18:56). Brian's "reload station tool" matches nothing that exists. I read it as describing the primitive he wants.</li>
+</ul>
+</main>
+
+<div class="wide">
+<h2>Five options</h2>
+<p>A to D are the brief's. E is mine: it splits the two choices, so that Tend owns the record and the session runs it.</p>
+
+<section class="option">
+  <div class="tag">A</div>
+  <h3>Snippets as board shapes</h3>
+  <p>A code shape on the session's own board holds a name, an args schema and the source. A press or a tool runs it, and the board shows the last result and who drew it.</p>
+  <div class="grid">
+  <dl>
+    <dt>Owner</dt><dd>The board document, plus a new runner somewhere in core.</dd>
+    <dt>Interface a Worker learns</dt><dd><code>board_patch add {kind: "code", name, args, source}</code>, and a <code>board.run {shape, args}</code>.</dd>
+    <dt>Disposable</dt><dd>It goes with the session's board. A board linked from elsewhere stays readable.</dd>
+    <dt>Runs</dt><dd>In the daemon, because a press from the canvas has no agent sandbox to run in. So it is a second <code>new Function</code> runner next to monitors.</dd>
+    <dt>Args and results</dt><dd>Args come from the press or the tool; the result is drawn beside the shape.</dd>
+  </dl>
+  <dl>
+    <dt>Provenance and listing</dt><dd>The best of all five: it is on the canvas, with <code>drawnBy</code>.</dd>
+    <dt>Promotion</dt><dd>Lock the shape, and it becomes a locked component; a later press lands it as station code.</dd>
+    <dt>Toward Tendy</dt><dd>Tendy draws proposals straight onto its scratch area and the person locks them there. That is the most direct picture of Q7.</dd>
+    <dt>Breaks</dt><dd>The live-board contract (the board owns no code and no authority), the scriptless page rule, and the permission rule, because daemon-run code skips the session's gate. It also cannot call <code>board.patch</code> as the session.</dd>
+  </dl>
+  </div>
+</section>
+
+<section class="option">
+  <div class="tag">B</div>
+  <h3>A snippet store in the Workers station, shaped like monitors</h3>
+  <p>The Workers station gets <code>saveCode</code>, <code>runCode</code>, <code>listCode</code> and <code>removeCode</code>. The same compile, the same <code>api</code> and the same store discipline as monitors, but run on demand with args.</p>
+  <div class="grid">
+  <dl>
+    <dt>Owner</dt><dd>The Workers station: <code>lib/worker-monitors.ts</code>'s store and <code>lib/monitor-runtime.ts</code>'s compiler.</dd>
+    <dt>Interface</dt><dd><code>actions.workers.saveCode {name, source, timeoutSeconds}</code>, then <code>runCode {name, args}</code>, which answers <code>{result, log}</code>.</dd>
+    <dt>Disposable</dt><dd>Deleted with the slot, as monitors are on archive, kill or delete.</dd>
+    <dt>Runs</dt><dd>In the daemon, as the station.</dd>
+    <dt>Args and results</dt><dd>JSON in and JSON out, bounded like monitor <code>data</code>. A Tend call goes through <code>tend.actions.invoke</code> (station actions only), and board drawing goes through the station's own handle.</dd>
+  </dl>
+  <dl>
+    <dt>Provenance and listing</dt><dd>A chip on the row, like <code>monitorsChip</code>.</dd>
+    <dt>Promotion</dt><dd>A check promotes naturally into a monitor. A render or program has no locked form outside Workers.</dd>
+    <dt>Toward Tendy</dt><dd>It only helps Workers-held sessions. A PRs or Backlog sprout gets nothing.</dd>
+    <dt>Breaks</dt><dd>The permission rule, as monitors already do (<code>sh -c</code>). A <code>runCode</code> also takes as long as its timeout inside the agent's tool call, and the code is a second copy of what code mode does better in-process.</dd>
+  </dl>
+  </div>
+</section>
+
+<section class="option">
+  <div class="tag">C</div>
+  <h3>Make codemode's store/load official</h3>
+  <p>Document the trick, type it, and give it a listing, a TTL and provenance. Let snippets name Tend tools, which they already can.</p>
+  <div class="grid">
+  <dl>
+    <dt>Owner</dt><dd>Pi: <code>codemode-store</code> entries in the session's transcript.</dd>
+    <dt>Interface</dt><dd><code>store(key, src)</code>, then <code>eval('(' + load(key) + ')')(tools, args)</code>.</dd>
+    <dt>Disposable</dt><dd>It goes with the session, and even with the branch. Nothing to build.</dd>
+    <dt>Runs</dt><dd>In the agent's QuickJS sandbox. Every nested call is a real, gated tool call.</dd>
+    <dt>Args and results</dt><dd>Ordinary JavaScript values; only what the script returns reaches the model.</dd>
+  </dl>
+  <dl>
+    <dt>Provenance and listing</dt><dd>None that Tend or Brian can see. A listing would have to come from Pi.</dd>
+    <dt>Promotion</dt><dd>None: Tend cannot see the code, so Tendy cannot offer to lock it.</dd>
+    <dt>Toward Tendy</dt><dd>It stays a private habit of Pi sessions.</dd>
+    <dt>Breaks</dt><dd>Claude Code (no store, no <code>eval</code>), and any program switch. A TTL inside Pi is a Pi change Tend cannot drive.</dd>
+  </dl>
+  </div>
+</section>
+
+<section class="option">
+  <div class="tag">D</div>
+  <h3>Files in the kit folder</h3>
+  <p><code>kit/snippets/&lt;name&gt;.ts</code>, loaded by name. Shared by the sprouts of one scarf. To promote one, move it into the scarf folder.</p>
+  <div class="grid">
+  <dl>
+    <dt>Owner</dt><dd>The filesystem, and whoever wrote the kit.</dd>
+    <dt>Interface</dt><dd><code>write</code> a file, then <code>read</code> it and <code>eval</code> it in code mode, or point a runner at it.</dd>
+    <dt>Disposable</dt><dd>Only by a sweep. Files outlive sessions, and the kit is read by every sibling sprout, so unlocked code lands on other sessions' paths.</dd>
+    <dt>Runs</dt><dd>In Pi codemode via read plus <code>eval</code>. Not in the Claude Code mod, which refuses <code>eval</code>.</dd>
+    <dt>Args and results</dt><dd>As in C.</dd>
+  </dl>
+  <dl>
+    <dt>Provenance and listing</dt><dd>The Files region shows it today. Who wrote it is a git question.</dd>
+    <dt>Promotion</dt><dd>A move, with no press and no digest check: nothing records that the person agreed.</dd>
+    <dt>Toward Tendy</dt><dd>Right for <em>locked</em> parts: a scarf is a kit folder (TP-03). Wrong for <em>saved</em> ones.</dd>
+    <dt>Breaks</dt><dd>The disposable rule, and the 8 KB read cut (TP-07) that already shipped half a page.</dd>
+  </dl>
+  </div>
+</section>
+
+<section class="option mine">
+  <div class="tag">E · mine</div>
+  <h3>Tend keeps the record, the session's code mode runs it</h3>
+  <p>The record is a session resource in core, next to the session's boards: <code>code.save</code>, <code>code.list</code>, <code>code.get</code> and <code>code.remove</code>. The daemon only stores it and never compiles it. The session runs it in its own code mode, so every call it makes meets the same gate as its own.</p>
+  <div class="grid">
+  <dl>
+    <dt>Owner</dt><dd>A daemon session-code store, which owns names, revisions, digests and lifetime. Execution stays with each program's code mode.</dd>
+    <dt>Interface</dt><dd><code>code.save {name, kind, source, args?}</code>. Pi runs it with <code>(0, eval)('(' + (await tools.mcp__tend__code_get({name})).structuredContent.source + ')')(tools, args)</code>, and the Claude Code mod with a <code>saved(name, args)</code> built-in that interprets the same text in sval.</dd>
+    <dt>Disposable</dt><dd>It goes on archive or delete, and no other session can read it. It is never station source.</dd>
+    <dt>Runs</dt><dd>In the agent's process, only when the agent runs it. Nothing runs while the session rests: that stays the monitor's job.</dd>
+    <dt>Args and results</dt><dd>Plain values inside the script; only what it returns reaches the model.</dd>
+  </dl>
+  <dl>
+    <dt>Provenance and listing</dt><dd><code>savedBy</code> (session and callsign), <code>savedAt</code>, revision and sha. A chip on the session card and a read-only page (SC-04).</dd>
+    <dt>Promotion</dt><dd><code>code.propose {name, kit}</code> opens a confirm ask with the sha. The press copies the exact bytes into the kit, and SC-05 checks the digest the way <code>landReplacement</code> does.</dd>
+    <dt>Toward Tendy</dt><dd>Tendy sees a sprout's records, offers the useful ones as scarf parts, and the person locks them. A locked render is a component (SC-06), a locked check a scarf monitor (SC-07), and a locked program kit code that sprouts run (SC-03).</dd>
+    <dt>Costs</dt><dd>One new core resource with four verbs, one mod built-in in the setup repo, and two guidance paragraphs. It needs <code>eval</code> in Pi's QuickJS, which works today.</dd>
+  </dl>
+  </div>
+</section>
+
+<h2>Debate</h2>
+<p class="lean">Argued by me from each side. I did not run separate agents for it. Where a side's claim was a fact, I checked it above.</p>
+
+<h3>Daemon runs it (A, B) against the agent runs it (C, D, E)</h3>
+<div class="side">
+  <div><strong>For the daemon.</strong> Code the daemon runs works without a model turn. A board press could re-render the status board with nobody awake, which is the cheapest refresh there is. Monitors already prove the runner. The "daemon authority" ruling holds: the Worker could type the same command into its shell.</div>
+  <div><strong>For the agent.</strong> The Worker could type it, but that typing is judged, and the daemon's run is not. <code>sh -c</code> already gets around a refusal today. A daemon runner cannot call <code>board.patch</code> as the session, so it would need a new authority path. The refresh with nobody awake is real, but it is the <em>locked</em> render's job (SC-06), and by then the person has pressed.</div>
+</div>
+<p><strong>Where it lands:</strong> before lock, the agent runs it. After lock, trusted code runs it. The daemon gets no second runner for unlocked agent code. The one it has (monitors) should meet the gate (SC-08).</p>
+
+<h3>Tend owns the record (A, B, E) against the program owns it (C) or the filesystem owns it (D)</h3>
+<div class="side">
+  <div><strong>For C.</strong> It exists, it is proven, it costs nothing, and it is disposable by construction. A Tend store duplicates Pi's. Brian's rule is to reuse the platform before writing anything.</div>
+  <div><strong>For Tend.</strong> Pi's store is invisible to everything that has to act on it: Brian's eyes, Tendy's proposals, the lock press and the other program. The 22 Oct switch to Claude Code is the failure, already seen. The deletion test: delete C's guidance and nothing is lost but a trick. Delete E's store and listing, proposing and locking have to be rebuilt in each program.</div>
+</div>
+<p><strong>Where it lands:</strong> C as today's stopgap (SC-01), E as the owner. D is right for locked parts only.</p>
+
+<h3>On the board (A) against beside it (E)</h3>
+<div class="side">
+  <div><strong>For A.</strong> Brian asked "maybe the board?". The board is where he and an agent explain things to each other, and a code shape is where he would see it.</div>
+  <div><strong>For E.</strong> The board's contract is geometry and annotations. Source and authority belong to the station (three owners). E still puts it in view: the card chip, a page on request, and, once locked, a render <em>is</em> a board component. What reaches the board is the locked thing, which is what the contract wants.</div>
+</div>
+
+<h3>Core or a station</h3>
+<div class="side">
+  <div><strong>For a Workers action (B's home).</strong> Smaller, and it follows the monitors precedent. Core stays free of anything that is not needed.</div>
+  <div><strong>For core.</strong> Saved code is not a workflow concept. It is a session resource like a board, needed on every station and in both programs. Under Tendy, sprouts wear scarves that are not Workers.</div>
+</div>
+<p><strong>Where it lands:</strong> I lean core, but this is SC-Q1 for Brian.</p>
+</div>
+
+<div class="wide">
+<h2>How each option handles each problem</h2>
+<div class="scroll">
+<table class="grid-table">
+<thead><tr><th>Problem</th><th>A board</th><th>B Workers store</th><th>C Pi store</th><th>D kit files</th><th>E record + code mode</th></tr></thead>
+<tbody>
+<tr><td>The status board re-sent its renderer every refresh (12 KB → 7 KB)</td>
+<td class="ok"><span class="word">yes</span></td>
+<td class="ok"><span class="word">yes</span></td>
+<td class="ok"><span class="word">yes</span>proven on 22 Oct</td>
+<td class="meh"><span class="word">partly</span>an 8 KB read cut on the way in</td>
+<td class="ok"><span class="word">yes</span></td></tr>
+<tr><td><code>tool_code</code> cannot reach Tend's tools</td>
+<td class="ok"><span class="word">sidesteps it</span></td>
+<td class="ok"><span class="word">sidesteps it</span></td>
+<td class="ok"><span class="word">sidesteps it</span></td>
+<td class="ok"><span class="word">sidesteps it</span></td>
+<td class="ok"><span class="word">sidesteps it</span>and SC-09 retires the second route</td></tr>
+<tr><td>A program switch (Pi → Claude Code, 19:44) loses the code</td>
+<td class="ok"><span class="word">survives</span></td>
+<td class="ok"><span class="word">survives</span></td>
+<td class="bad"><span class="word">lost</span></td>
+<td class="meh"><span class="word">file survives</span>but the Claude Code mod cannot run it</td>
+<td class="ok"><span class="word">survives</span>needs the mod built-in</td></tr>
+<tr><td>A snippet routes around a denial</td>
+<td class="bad"><span class="word">it can</span>daemon-run</td>
+<td class="bad"><span class="word">it can</span>as monitors do today</td>
+<td class="ok"><span class="word">it cannot</span></td>
+<td class="ok"><span class="word">it cannot</span>when code mode runs it</td>
+<td class="ok"><span class="word">it cannot</span></td></tr>
+<tr><td>Brian sees what was saved and who saved it</td>
+<td class="ok"><span class="word">on the canvas</span></td>
+<td class="ok"><span class="word">row chip</span></td>
+<td class="bad"><span class="word">no</span></td>
+<td class="meh"><span class="word">Files region</span>no "who"</td>
+<td class="ok"><span class="word">card chip and page</span></td></tr>
+<tr><td>Disposable: goes with the session, never on another session's path until locked</td>
+<td class="meh"><span class="word">partly</span>linked boards stay readable</td>
+<td class="ok"><span class="word">yes</span></td>
+<td class="ok"><span class="word">yes</span></td>
+<td class="bad"><span class="word">no</span>siblings read the kit</td>
+<td class="ok"><span class="word">yes</span></td></tr>
+<tr><td>Tendy proposes, the person locks with one press, no rewrite</td>
+<td class="meh"><span class="word">the picture is right</span>the contract forbids code on the board</td>
+<td class="meh"><span class="word">checks only</span>Workers only</td>
+<td class="bad"><span class="word">no</span>Tend cannot see it</td>
+<td class="meh"><span class="word">a move, no press</span></td>
+<td class="ok"><span class="word">yes</span>kinds fix the contract at save</td></tr>
+<tr><td>Code runs while the session rests</td>
+<td class="ok"><span class="word">yes</span></td>
+<td class="ok"><span class="word">yes</span></td>
+<td class="bad"><span class="word">no</span></td>
+<td class="bad"><span class="word">no</span></td>
+<td class="meh"><span class="word">left to monitors</span>by design; locked renders later</td></tr>
+<tr><td>Change a check without losing its state (herald, 15 adds)</td>
+<td class="meh"><span class="word">not its problem</span></td>
+<td class="meh"><span class="word">shares TP-06</span></td>
+<td class="meh"><span class="word">not its problem</span></td>
+<td class="meh"><span class="word">not its problem</span></td>
+<td class="meh"><span class="word">TP-06, then SC-07</span></td></tr>
+<tr><td>Works for sessions on any station</td>
+<td class="ok"><span class="word">yes</span></td>
+<td class="bad"><span class="word">Workers only</span></td>
+<td class="meh"><span class="word">Pi only</span></td>
+<td class="meh"><span class="word">Pi only</span></td>
+<td class="ok"><span class="word">yes</span></td></tr>
+<tr><td>Build now</td>
+<td class="bad"><span class="word">large</span>new shape, runner, renderer</td>
+<td class="meh"><span class="word">medium</span></td>
+<td class="ok"><span class="word">one paragraph</span></td>
+<td class="ok"><span class="word">small</span></td>
+<td class="meh"><span class="word">medium</span>four verbs, one built-in</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<main>
+<h2>Recommendation</h2>
+<p class="lean">Mine, from the evidence above.</p>
+<ol>
+  <li><strong>Today, SC-01.</strong> Tell Pi sessions that codemode keeps code as well as cursors, and that it is lost on a program switch. One paragraph, and the next status board does not have to find it by accident.</li>
+  <li><strong>Build E: SC-02, SC-03 and SC-04 together.</strong> Tend keeps the record, the session's code mode runs it, and Brian sees it on the card. Each record declares <code>program</code>, <code>render</code> or <code>check</code> when it is saved, so a lock never rewrites it.</li>
+  <li><strong>Close the monitor gap, SC-08,</strong> if Brian agrees (SC-Q5). Without it, "saved code must not route around a denial" holds for E but not for the runner Tend already has.</li>
+  <li><strong>Then the ladder: SC-05, SC-06, SC-07.</strong> Lock into a kit on a press (after TP-03). A locked render becomes a board component (after TP-07 and TP-11), and a locked check becomes a scarf monitor (after TP-06).</li>
+  <li><strong>Do not build A or B.</strong> A's picture comes true at the locked step, without code on the board. B's useful half is monitors, which already exist.</li>
+</ol>
+<div class="note">
+<p><strong>What this gives the 22 Oct status board.</strong> Its renderer would be <code>code.save {name: "status-board", kind: "render"}</code>, visible on its card. Brian would lock it into the Workers status kit with one press. From then on, the board is that same function fed by station state (TP-11), and no model is woken every 15 minutes.</p>
+</div>
+
+<h2>Questions for Brian</h2>
+<div class="q"><span class="id">SC-Q1</span><p>Where does the record live: in core, next to session boards (on every station and in both programs), or as a Workers action next to monitors (smaller, Workers only)?</p><p class="lean">My lean: core. Under Tendy, most sprouts will not be on Workers.</p></div>
+<div class="q"><span class="id">SC-Q2</span><p>Does disposable mean "goes on archive", or also a TTL for a session that rests for days?</p><p class="lean">My lean: archive only. A TTL is a default nobody chose, and you have ruled against those.</p></div>
+<div class="q"><span class="id">SC-Q3</span><p>Is saved code shown only as a card chip and a page on request, or does Tend also draw a page on the session's board, the way it draws <code>tend-asks</code>?</p><p class="lean">My lean: chip and page. The board gets the locked render, not the source.</p></div>
+<div class="q"><span class="id">SC-Q4</span><p>Who may propose a lock: the sprout that saved it, Tendy, or both?</p><p class="lean">My lean: both propose; only you lock (Q7).</p></div>
+<div class="q"><span class="id">SC-Q5</span><p>Monitors run <code>api.run</code> outside the permission gate. That was ruled on purpose ("no reach the Worker lacked"), but <code>sh -c</code> gets around a <code>gh</code> refusal today. Should every monitor command be judged as the Worker's call, with verdicts cached by argv and cwd?</p><p class="lean">My lean: yes, before any scarf monitor is locked (SC-07).</p></div>
+<div class="q"><span class="id">SC-Q6</span><p>Three kinds (<code>program</code>, <code>render</code>, <code>check</code>), fixed at save, or a free-form snippet whose contract is decided at lock?</p><p class="lean">My lean: fixed. A contract decided at lock means a rewrite at lock.</p></div>
+<div class="q"><span class="id">SC-Q7</span><p>May sprouts of the same scarf share unlocked code, for example seven planners sharing one gather?</p><p class="lean">My lean: no. Lock is cheap, and sharing before lock puts unagreed code on other sessions' paths.</p></div>
+<div class="q"><span class="id">SC-Q8</span><p>"Saved code can take arguments and call station actions — that's what the reload station tool is for." No reload tool exists for agents. Did you mean this primitive, or a specific tool that went missing?</p><p class="lean">I treated it as this primitive.</p></div>
+
+<h2>Tickets</h2>
+<p>Filed at <code>backlog/saved-code/issues/</code> in Why / What / How / Ref shape, with a README.</p>
+<div class="scroll"><table>
+<thead><tr><th>ID</th><th>Ticket</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>SC-01</td><td>Pi sessions are told that codemode keeps code as well as cursors</td><td>—</td></tr>
+<tr><td>SC-02</td><td>Saved code is a session resource Tend keeps, next to the session's boards</td><td>SC-Q1</td></tr>
+<tr><td>SC-03</td><td>Both code modes run saved code by name, through the session's own permission gate</td><td>SC-02</td></tr>
+<tr><td>SC-04</td><td>Brian sees what a session saved, who saved it and when</td><td>SC-02</td></tr>
+<tr><td>SC-05</td><td>Locking a session's saved code copies its exact bytes into a kit, on the person's press</td><td>SC-02, TP-03</td></tr>
+<tr><td>SC-06</td><td>A locked render is a board component filled from station state, with no model per refresh</td><td>SC-05, TP-07, TP-11</td></tr>
+<tr><td>SC-07</td><td>A locked check is a monitor the scarf gives each of its sprouts</td><td>SC-05, TP-06, SC-08</td></tr>
+<tr><td>SC-08</td><td>A monitor's commands meet the same permission gate as its Worker's own</td><td>SC-Q5</td></tr>
+<tr><td>SC-09</td><td>tool_code's saved snippets are not a second mechanism for the same job</td><td>SC-03, setup repo</td></tr>
+</tbody>
+</table></div>
+
+<h2>Checked and argued</h2>
+<div class="side">
+  <div><strong>Checked in code or logs</strong>
+  <ul>
+    <li>Pi store semantics, limits and gated nested calls</li>
+    <li>The Tend gate on Pi <code>tool_call</code></li>
+    <li>The Claude Code mod refuses <code>eval</code> and has no store</li>
+    <li><code>tool_code</code> scoping to active tools, and its machine-wide saved directory</li>
+    <li>The monitor compile and <code>api</code>, with no Tend calls inside a check</li>
+    <li><code>actions.invoke</code> runs station actions only</li>
+    <li>The board shape kinds; no code kind</li>
+    <li>The replacement path's digest check on landing</li>
+    <li>The status board's <code>codemode-store</code> entries, on dev-brian</li>
+  </ul></div>
+  <div><strong>Argued, not checked</strong>
+  <ul>
+    <li>That <code>(0, eval)</code> of a fetched source works the same in QuickJS as the stored one did (very likely: same sandbox)</li>
+    <li>That an sval <code>saved()</code> built-in adds no reach (it interprets text, as every program does)</li>
+    <li>Whether on-behalf <code>actions.invoke</code> calls also reach the Tend door's judge (<code>session-host.ts:1305</code>); I saw the grant admission, not the judge</li>
+    <li>That a pure render can mount as a component without new authority (it depends on the live-board <code>view</code> shape, which is WIP)</li>
+    <li>The cost of judging monitor commands every tick (SC-08's cache is a guess)</li>
+  </ul></div>
+</div>
+
+<footer>Written 2026-10-23 from <code>backlog/tendy-path/saved-code-brief.md</code>. Code checked at <code>8d7cecfda</code>; Pi 1.0.0; dev-brian handoff folder <code>document-identity</code>, read-only. Leave comments on this page; each question has an id.</footer>
+</main>
+</body>
+</html>
