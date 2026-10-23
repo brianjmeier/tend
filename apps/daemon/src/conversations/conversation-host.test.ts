@@ -10775,15 +10775,17 @@ describe("a usage limit", () => {
     test("a sign-in process that never offers an address does not hold back the worker that moved on", async () => {
       const source = limitedAgent("claude-code", SIGNED_OUT)
       const { policy, notices } = policyOf([source, plainAgent("fake-b")])
+      const movedOn = Promise.withResolvers<void>()
       const gate = Promise.withResolvers<void>()
-      const slow: ConversationPolicy = { ...policy, signedOut: async (notice) => { notices.push(notice); await gate.promise } }
+      const slow: ConversationPolicy = { ...policy, signedOut: async (notice) => { await movedOn.promise; notices.push(notice); await gate.promise } }
       const { host, writer } = await world({ policy: slow, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
       await governedBy(writer, [{ program: "claude-code" }, { program: "fake-b" }])
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Signed out", program: source }, "first attempt")
       await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
       const lines = await sessionLinesOf(writer, id, "fake-b", 5)
       expect(lines.filter(line => line.who === "user").map(line => line.text)).toContain(CUE)
-      expect(notices).toHaveLength(1)
+      movedOn.resolve()
+      expect(await until(() => notices.length === 1 ? notices : undefined, "the sign-in notice")).toHaveLength(1)
       await host.prompt(id, { delivery: "queue", recall: null, message: "a second prompt" }, PERSON)
       const later = await until(() => {
         const run = runOf(writer, id)
