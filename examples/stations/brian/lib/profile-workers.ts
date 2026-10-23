@@ -145,7 +145,9 @@ export const createProfileWorkers = (
 			peerRosters,
 			monitors: monitors.list,
 			warn: (line) => console.warn(`[${namespace}] ${line}`),
-			createSlot: profile.execution.newId,			ownerStationId: profile.state.stationId(namespace),
+			createSlot: profile.execution.newId,
+			runnerFor,
+			ownerStationId: profile.state.stationId(namespace),
 			workersStationId: profile.state.stationId("workers"),
 			actionStationIds: {
 				backlog: profile.state.stationId("backlog"),

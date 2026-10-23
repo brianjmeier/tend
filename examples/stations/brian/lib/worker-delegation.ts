@@ -2,6 +2,8 @@
 import type { ConversationNamer } from "./conversation-naming";
 import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
 import { messageOf, quietly } from "./errors";
+import { createFinishedPrArchive } from "./finished-pr-archive";
+import type { ManagedCommandRunner } from "./managed-command";
 import type { PendingPrograms } from "./pending-programs";
 import { applyPendingPrograms, heldWorkersOf, idleWorkersOf, stationLeadOf, switchProgramInput, switchPrograms, type SwitchProgramInput, type Telling } from "./switch-program";
 import { createLaneNaming } from "./lane-naming";
@@ -51,6 +53,7 @@ export const createWorkerDelegation = ({
 	cleanup,
 	workspacesFor,
 	createSlot,
+	runnerFor,
 	now,
 	depthLimit,
 	thinkingLevel,
@@ -76,6 +79,7 @@ export const createWorkerDelegation = ({
 	workersStationId?: string;
 	actionStationIds?: WorkerActionStationIds;
 	createSlot: () => string;
+	runnerFor(tend: WorkerTend): ManagedCommandRunner;
 	now: () => string;
 	namerFor?(tend: WorkerTend): ConversationNamer;
 	depthLimit?: number;
@@ -207,10 +211,20 @@ export const createWorkerDelegation = ({
 			)
 			.finally(() => { naming = null; });
 	};
+	const archiveFinished = createFinishedPrArchive({ catalog: policy.catalog, now });
+	let archiving: Promise<void> | null = null;
+	const archiveFinishedBeside = (tend: WorkerTend, ctx: WorkerStation) => {
+		if (archiving !== null) return;
+		archiving = roster.entries()
+			.then((entries) => archiveFinished(tend, runnerFor(tend), ctx.sessions, entries))
+			.catch((error: unknown) => { warn(`Archiving Workers whose PR finished failed: ${messageOf(error)}`); })
+			.finally(() => { archiving = null; });
+	};
 	const reconcile = async (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {
 		const projection = await settle(tend, ctx);
 		if (projection.summary.leaving > 0) retirement.startDraining(tend, ctx);
 		nameBeside(tend, ctx);
+		archiveFinishedBeside(tend, ctx);
 		return projection;
 	};
 

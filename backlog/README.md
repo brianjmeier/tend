@@ -149,6 +149,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-48 — A Pi conversation launches on any model the picker offered, because both wait for the providers' own listings](upkeep/issues/48-pi-launch-sees-the-listing-the-picker-showed.md) | bug | done |
 | [UPK-49 — Safety deletes a reviewer it no longer needs, instead of archiving it](upkeep/issues/49-safety-deletes-retired-reviewers.md) | bug | done |
 | [UPK-50 — A reviewer the daemon stopped (restart, rest, memory stop) is revived or replaced at once, not reported as "could not run"](upkeep/issues/50-daemon-stopped-reviewer-is-revived.md) | bug | done |
+| [UPK-51 — Workers archives an exited worker once its PR is merged or closed, so its clone is reclaimed](upkeep/issues/51-workers-archives-finished-pr-workers.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -43,7 +43,7 @@ const fixture = (repositories: string[]) => {
 		spawn: async (input: unknown) => { spawned.push(input); return { id: `sess-${spawned.length}` }; },
 		draw: async () => undefined,
 	} } as unknown as WorkerTend;
-	const controller = () => createWorkerDelegation({ pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
+	const controller = () => createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesFor: workspacesFor as never,
