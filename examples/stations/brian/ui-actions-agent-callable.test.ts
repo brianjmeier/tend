@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { stationActionFacts, type ActionSection, type StationConfig } from "tend"
 import type { LeadWatchConfig } from "./lib/lead"
+import { WRITE_ACTIONS } from "./stations/prs/writes"
 
 const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "safety", "upkeep"] as const
 
@@ -175,6 +176,7 @@ const LEADS = {
 		switchProgram: "the Workers lead moves every station's Workers in one call and reaches this one through its own grant",
 		find: "a pull request read every session holds, not a press", view: "a pull request read every session holds, not a press",
 		diff: "a pull request read every session holds, not a press", checkLogs: "a pull request read every session holds, not a press",
+		...Object.fromEntries(WRITE_ACTIONS.map((name) => [name, "a pull request write every session holds, not a press"])),
 	} as Reasons },
 	workers: { ref: "workers-lead", exempt: {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",
