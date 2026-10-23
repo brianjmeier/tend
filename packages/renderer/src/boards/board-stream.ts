@@ -20,7 +20,7 @@ import {
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
 import { decodeAskCounts } from "../../../protocol/src/session-ask"
-import { decoderWith, decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
+import { decoderWith, decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeMovedFor, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -180,6 +180,9 @@ const decodeConversation = (
   }
   if (Object.hasOwn(record, "waitingForMemory")) {
     summary.waitingForMemory = decodeMemoryHold(record.waitingForMemory, `${where}.waitingForMemory`, refuse)
+  }
+  if (Object.hasOwn(record, "movedFor")) {
+    summary.movedFor = decodeMovedFor(record.movedFor, `${where}.movedFor`, refuse)
   }
   if (Object.hasOwn(record, "turnEnd")) {
     summary.turnEnd = decodeTurnEnd(record.turnEnd, `${where}.turnEnd`, refuse)

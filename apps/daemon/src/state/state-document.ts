@@ -22,6 +22,7 @@ import {
   isProgramIcon,
   isProgramLabel,
   isRecord,
+  movedLineOf,
   PROGRAM_LABEL_MAX,
   type ConversationAsk,
   type ConversationInterruption,
@@ -416,6 +417,15 @@ export const programLabelOf = (
   programLabelLine(run.program) ??
   UNNAMED_PROGRAM_LABEL
 
+/** A conversation's summary as every view reads it: a move a usage limit
+ *  made is said in its glance line until the conversation goes home. */
+export const glanceSummaryOf = (run: ConversationRunRecord): ConversationSummary => {
+  const from = run.fallbackFrom
+  if (from === undefined) return run.summary
+  const movedFor = { from: programLabelOf({ program: from.choice.program }), until: from.resetsAt }
+  return { ...run.summary, movedFor, statusLine: movedLineOf(movedFor, programLabelOf(run)) }
+}
+
 export const programFaceOf = (
   program: Pick<AgentProgram, "label" | "icon">,
 ): Pick<ConversationRunRecord, "programLabel" | "programIcon"> => {
@@ -500,7 +510,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
             program: session.run.program,
             programLabel: programLabelOf(session.run),
             ...(session.run.programIcon === undefined ? {} : { programIcon: session.run.programIcon }),
-            ...session.run.summary,
+            ...glanceSummaryOf(session.run),
             asks: askCountsOf(session.asks),
             ...(session.run.interruptedTurn === undefined ? {} : { interruptedTurn: { ...session.run.interruptedTurn } }),
             ...(session.run.rest.kind === "released" && !session.alive ? { released: true as const } : {}),

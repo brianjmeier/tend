@@ -219,6 +219,9 @@ const flattenSessions = (snapshot: WireSnapshot, stationId?: string) =>
               ...(session.conversation.model === undefined
                 ? {}
                 : { model: session.conversation.model }),
+              ...(session.conversation.movedFor === undefined
+                ? {}
+                : { movedFor: session.conversation.movedFor, statusLine: session.conversation.statusLine }),
               ...(session.conversation.boards === undefined
                 ? {}
                 : { boards: session.conversation.boards }),

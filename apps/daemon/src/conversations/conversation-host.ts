@@ -148,6 +148,8 @@ import {
   namesAnotherModel,
   offersModel,
   resetReasonOf,
+  movedNoteOf,
+  returnWordsOf,
   prefixRowsOf,
   stripHandoffEnvelope,
   unreadOnCardText,
@@ -262,6 +264,11 @@ const HANDOFF_UNDER_WAY = "The conversation is moving to another agent after a u
 
 const graverLimit = (held: UsageLimit | undefined, heard: UsageLimit): UsageLimit =>
   held?.exhausted === true && !heard.exhausted ? held : heard
+
+const PENDING_BEFORE_RESET_MS = 60 * 60_000
+
+const hasLeftWorkPending = (lastActiveAt: string | undefined, from: ConversationFallbackFrom): boolean =>
+  lastActiveAt !== undefined && Date.parse(lastActiveAt) >= Date.parse(from.resetsAt) - PENDING_BEFORE_RESET_MS
 
 const lastReplyOf = (rows: readonly ConversationRow[]): string => {
   const reply = rows.filter(row => row.item.role === "agent").at(-1)
@@ -1108,6 +1115,7 @@ type Running = {
   heardLimit?: UsageLimit
   isTurnRefused?: boolean
   heldForAgent?: HeldForAgent
+  movedNote?: { readonly at: number; readonly row: ConversationRow }
   lastPrompt?: HandoffPrompt
   diagnosticReportedAt?: number
 }
@@ -1654,6 +1662,13 @@ export const createConversationHost = (options: {
 
   const systemNoteRow = (text: string): ConversationRow => ({ item: { role: "note", parts: [{ kind: "note", text, note: "system" }] } })
 
+  const withMovedNote = (entry: Running, rows: ConversationRow[]): ConversationRow[] => {
+    const moved = entry.movedNote
+    if (moved === undefined || rows.includes(moved.row)) return rows
+    const at = Math.min(moved.at, rows.length)
+    return [...rows.slice(0, at), moved.row, ...rows.slice(at)]
+  }
+
   const withSystemNote = (state: ConversationState, text: string): ConversationState => {
     const said = state.items.some(row =>
       row.item.role === "note" && row.item.parts.some(part => part.kind === "note" && part.text === text))
@@ -1840,7 +1855,7 @@ export const createConversationHost = (options: {
       return "incomplete"
     }
     const rows = read.unread === undefined ? read.rows : [systemNoteRow(unreadOnCardText(read.unread)), ...read.rows]
-    entry.state = withItems(entry.state, withSaidRows(readingOf(entry), canonicalRows(entry.prefix, rows, envelopeOf(entry)), entry.prefix.length))
+    entry.state = withItems(entry.state, withMovedNote(entry, withSaidRows(readingOf(entry), canonicalRows(entry.prefix, rows, envelopeOf(entry)), entry.prefix.length)))
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     await writeSummary(entry, AS_RECORDED)
     return "replaced"
@@ -2480,6 +2495,7 @@ export const createConversationHost = (options: {
       entry.state = isTurnCut ? { ...withRest(entry.state), turnEnd: turnEndOf(entry.stop, { kind: "ended" }) } : withRest(entry.state)
       broadcast(id, { type: "snapshot", state: entry.state })
       await writeSummary(entry, cause === "idle" ? RELEASED : NOT_RESTING)
+      if (cause === "idle") armReleasedReturn(id)
     } finally {
       letGo(id, dropped, { kind: "put-to-rest", why: "it was put to rest" })
     }
@@ -4417,6 +4433,7 @@ export const createConversationHost = (options: {
       readFile: (name) => readStrategyFile(sourceDir, name),
       note: (text) => { noteOn(id, text) },
     }
+    const hadBackgroundWork = entry.state.backgroundTasks > 0
     governing.add(id)
     try {
       const historyFile = await writeStrategyFile(sourceDir, CARRIED_FILE, handoffHistoryText(prefixRowsOf(entry.state.items)))
@@ -4430,6 +4447,7 @@ export const createConversationHost = (options: {
         rules: move.rules,
       }, handoffOperations)
       if (outcome === "moved") await stand()
+      if (hasStood && move.fallbackFrom !== undefined && !move.isReturning) noteMoved(id, targetProgram, move.fallbackFrom, hadBackgroundWork)
     } catch (error) {
       noteOn(id, `${move.reason}; the move to ${target.program} did not finish: ${messageOf(error)}`)
     } finally {
@@ -4437,6 +4455,16 @@ export const createConversationHost = (options: {
       resumeHeld(id)
     }
     return hasStood
+  }
+
+  const noteMoved = (id: string, program: AgentProgram, from: ConversationFallbackFrom, hadBackgroundWork: boolean): void => {
+    const live = running.get(id)
+    if (live === undefined) return
+    const model = summarizeConversation(live.state, live.kept).model
+    const row = systemNoteRow(movedNoteOf({ from: programLabelOf({ program: from.choice.program }), until: from.resetsAt }, program.label ?? program.id, model, hadBackgroundWork))
+    live.movedNote = { at: live.state.items.length, row }
+    live.state = withItems(live.state, [...live.state.items, row])
+    broadcast(id, { type: "snapshot", state: live.state })
   }
 
   const governLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit, isTurnRefused: boolean): Promise<void> => {
@@ -4742,6 +4770,47 @@ export const createConversationHost = (options: {
       report(operations, () => returnWhenDue(policy, entry, true),
         `[tend] the conversation "${entry.sessionId}" could not go back to the agent it came from:`)
     }))))
+  }
+
+  const releasedReturns = new Set<string>()
+
+  const armReleasedReturn = (id: string): void => {
+    const from = conversationRunOf(id)?.fallbackFrom
+    const fallback = fallbackOf()
+    if (policy === undefined || from === undefined || fallback === undefined || !fallback.rules.returnOnReset || !operations.accepting) return
+    const armed = `${id}\u0000${warnedPrefixOf(from.choice)}${from.resetsAt}`
+    if (releasedReturns.has(armed)) return
+    releasedReturns.add(armed)
+    const delay = Math.min(LONGEST_WAIT_MS, Math.max(0, returnDueAt(from, ledgerOf(policy.accounts)) - now()))
+    operations.runFork(foreignCallback<void>((settle) => {
+      const timer = timers.setTimeout(() => { settle.succeed(undefined) }, delay)
+      return () => { timers.clearTimeout(timer) }
+    }).pipe(Effect.andThen(Effect.sync(() => {
+      releasedReturns.delete(armed)
+      report(operations, () => reviveReleasedHome(policy, id, from),
+        `[tend] the released conversation "${id}" could not go back to the agent it came from:`)
+    }))))
+  }
+
+  const reviveReleasedHome = async (agentPolicy: ConversationPolicy, id: string, armed: ConversationFallbackFrom): Promise<void> => {
+    const found = writer.current().stations
+      .flatMap(station => station.sessions.map(session => ({ session, stationId: station.id })))
+      .find(each => each.session.id === id)
+    const run = found?.session.run
+    if (found === undefined || found.session.alive || running.has(id) || run?.kind !== "conversation" || run.rest.kind !== "released") return
+    const from = run.fallbackFrom
+    if (from === undefined || from.resetsAt !== armed.resetsAt || !isSameAccount(from.choice, armed.choice)) return
+    if (now() < returnDueAt(from, ledgerOf(agentPolicy.accounts))) {
+      armReleasedReturn(id)
+      return
+    }
+    const home = agentPolicy.programOf(found.stationId, from.choice.program)
+    if (home === undefined || !hasLeftWorkPending(found.session.lastActiveAt, from)) return
+    const atHand = agentPolicy.programOf(found.stationId, run.program)
+    await admittedStart(revive)(id, { by: "automatic", then: "words", ...(atHand === undefined ? {} : { program: atHand }) })
+    const landed = conversationRunOf(id)
+    if (!running.has(id) || landed?.program !== from.choice.program || landed.fallbackFrom !== undefined) return
+    await speakInto(id, returnWordsOf(home.label ?? home.id), "queue", "now", BY_TEND)
   }
 
   const probeProgramOf = (agentPolicy: ConversationPolicy, probe: FallbackProbe): AgentProgram =>
@@ -5162,6 +5231,10 @@ export const createConversationHost = (options: {
       return changed ? next : undefined
     })
     const document = writer.current()
+    document.stations
+      .flatMap(station => station.sessions)
+      .filter(session => session.machine === machineId && !session.alive && session.run?.kind === "conversation" && session.run.rest.kind === "released" && session.run.fallbackFrom !== undefined)
+      .forEach(session => { armReleasedReturn(session.id) })
     await reconcileLaunchFiles(conversationsDirectory, new Set([
       ...gates.keys(),
       ...document.stations.flatMap(station => station.sessions.map(session => session.id)),

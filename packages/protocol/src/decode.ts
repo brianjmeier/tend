@@ -14,6 +14,7 @@ import {
   SESSION_REF_TARGET_KEYS,
   type AgentWait,
   type MemoryHold,
+  type MovedFor,
   type TurnEnd,
   TURN_STOPPERS,
   type ConversationAsk,
@@ -181,6 +182,14 @@ export const decodeTurnEnd = (value: unknown, where: string, refuse: Refuse): Tu
   expectExactKeys(record, ["kind", "code"], where, refuse)
   if (record.code !== null && !Number.isSafeInteger(record.code)) refuse(`${where}.code must be an integer or null`)
   return { kind: "exited", code: record.code as number | null }
+}
+
+export const decodeMovedFor = (value: unknown, where: string, refuse: Refuse): MovedFor => {
+  const moved = expectExactRecord(value, ["from", "until"], where, refuse)
+  const from = expectNonEmptyString(moved.from, `${where}.from`, refuse)
+  const until = expectNonEmptyString(moved.until, `${where}.until`, refuse)
+  if (Number.isNaN(Date.parse(until))) refuse(`${where}.until must be a time`)
+  return { from, until }
 }
 
 export const decodeMemoryHold = (value: unknown, where: string, refuse: Refuse): MemoryHold => {

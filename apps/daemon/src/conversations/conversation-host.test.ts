@@ -50,10 +50,11 @@ import {
 import { contextPercentOf, summarizeConversation, textOfItem, type ConversationRow, type ConversationState } from "./conversation-state"
 import { captureTranscriptAccess, intendedTranscriptRoots } from "./transcript-access"
 import { readHandoffRows, writeHandoffFiles } from "./handoff-file"
-import { HANDOFF_HISTORY_FILE, HANDOFF_OPEN, handoffNonce } from "./conversation-handoff"
+import { HANDOFF_HISTORY_FILE, HANDOFF_OPEN, handoffNonce, returnWordsOf } from "./conversation-handoff"
 import { openAgentAccounts, type ExhaustionEntry } from "./agent-accounts"
 import { bindAccounts } from "../bootstrap/account-bindings"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
+import { peersOf } from "../sessions/session-peers"
 import { ReplayRefusal } from "./fanout"
 import { decodeProgramFace } from "../../../../packages/protocol/src/decode"
 import { decodeConversationItem } from "../../../../packages/protocol/src/conversation-wire"
@@ -10125,14 +10126,14 @@ describe("a usage limit", () => {
     const HOUR = 60 * 60 * 1000
     const RESET_AT = Date.parse(RESETS)
 
-    const movedBeforeReset = async (source: AgentProgram = limitedAgent("fake-a", SPENT)) => {
+    const movedBeforeReset = async (source: AgentProgram = limitedAgent("fake-a", SPENT), lead = HOUR) => {
       const clock = manualTimers({ startsAt: 0 })
       const target = plainAgent("fake-b")
       const programs = [source, target]
       const { policy, marks } = policyOf(programs)
       const childExits: Promise<number>[] = []
       const reports: [string, unknown][] = []
-      const { host, writer, runtime } = await world({ policy, ...turnedBy(clock, RESET_AT - HOUR),
+      const { host, writer, runtime } = await world({ policy, ...turnedBy(clock, RESET_AT - lead),
         report: (message, detail) => { reports.push([message, detail]) },
         spawnProcess: input => {
           const child = Bun.spawn([input.executable, ...input.args], {
@@ -10147,10 +10148,10 @@ describe("a usage limit", () => {
       await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
       await sessionLinesOf(writer, id, "fake-b", 5)
       await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move")
-      await clock.whenPending(pending => pending.includes(HOUR))
+      await clock.whenPending(pending => pending.includes(lead))
       const passReset = async () => {
         await Promise.all(childExits.slice(0, -1))
-        await clock.advance(HOUR + 1_000)
+        await clock.advance(lead + 1_000)
       }
       return { host, writer, runtime, id, target, marks, passReset, clock, reports, childExits, programs }
     }
@@ -10293,6 +10294,78 @@ describe("a usage limit", () => {
       await host.revive(id, { by: "person", then: "continue", program: target })
       expect(runOf(writer, id).program).toBe("fake-b")
       expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a moved conversation says so wherever peers look until it goes home: its summary, the sessions list and sessions.peers carry movedFor, and the glance says where it is and when it goes back", async () => {
+      const { host, writer, id, passReset } = await movedBeforeReset()
+      const ref = { kind: "ticket", id: "R-92" }
+      await writer.write((document: StateDocument) => ({
+        ...document,
+        stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === id ? { ...session, refs: [ref] } : session) })),
+      }))
+      const glances = () => {
+        const listed = projectSnapshot(writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
+        const peers = peersOf(writer.current(), ref, { kind: "station", stationId: "workers", own: [recordOf(writer, id)!] }).sessions.find(peer => peer.id === id)!.glance!
+        return { listed, peers }
+      }
+      const moved = { from: "fake-a", until: RESETS }
+      const line = "on fake-b until 13:10, then back to fake-a"
+      const { listed, peers } = glances()
+      expect(listed.movedFor).toEqual(moved)
+      expect(listed.statusLine).toBe(line)
+      expect(peers.movedFor).toEqual(moved)
+      expect(peers.statusLine).toBe(line)
+      await passReset()
+      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
+      const home = glances()
+      expect(home.listed.movedFor).toBeUndefined()
+      expect(home.peers.movedFor).toBeUndefined()
+      expect(home.peers.statusLine).toBeUndefined()
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a moved conversation's last row is the move note: where it went, until when, and that it carries on", async () => {
+      const { host, id } = await movedBeforeReset()
+      const note = "Moved to fake-b (Fake 1) until 13:10 UTC; carrying on."
+      await until(() => notesSaying(host, id, note).length > 0 ? true : undefined, "the move note")
+      expect(notesOf([host.transcript(id)!.items.at(-1)!])).toEqual([note])
+      await host.rest(id, "person")
+    }, 20_000)
+
+    const IDLE_MINUTES = 10
+
+    const releasedOnFallback = async (lead: number) => {
+      const moved = await movedBeforeReset(limitedAgent("fake-a", SPENT), lead)
+      const { writer, clock, id } = moved
+      await writer.write(document => ({ ...document, agents: { ...document.agents, release: { afterIdleMinutes: IDLE_MINUTES } } }))
+      await clock.whenPending(pending => pending.includes(IDLE_MINUTES * 60_000))
+      await clock.advance(IDLE_MINUTES * 60_000)
+      await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release on the fallback")
+      expect(runOf(writer, id).rest.kind).toBe("released")
+      expect(runOf(writer, id).program).toBe("fake-b")
+      return moved
+    }
+
+    test("a conversation released on the fallback within the hour before the reset is revived at the reset, goes home, and is told once to resume", async () => {
+      const { host, writer, id, passReset } = await releasedOnFallback(HOUR)
+      await passReset()
+      await until(() => recordOf(writer, id)?.alive === true && runOf(writer, id).program === "fake-a" ? true : undefined, "the revival at home")
+      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      const lines = await sessionLinesOf(writer, id, "fake-a", 2)
+      expect(lines.filter(line => line.who === "user" && line.text.endsWith(returnWordsOf("fake-a")))).toHaveLength(1)
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a conversation last at work more than an hour before the reset left nothing pending: it stays released until its next revive", async () => {
+      const { host, writer, id, passReset, target } = await releasedOnFallback(3 * HOUR)
+      await passReset()
+      await new Promise(resolve => setTimeout(resolve, 200))
+      expect(recordOf(writer, id)?.alive).toBe(false)
+      expect(runOf(writer, id).program).toBe("fake-b")
+      await host.revive(id, { by: "person", then: "words", program: target })
+      expect(runOf(writer, id).program).toBe("fake-a")
+      expect(said(host, id)).not.toContain(returnWordsOf("fake-a"))
       await host.rest(id, "person")
     }, 20_000)
 

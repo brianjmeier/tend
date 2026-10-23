@@ -267,10 +267,26 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "ask",
   "waitingForAgent",
   "waitingForMemory",
+  "movedFor",
   "turnEnd",
 ] as const)
 
 export type AgentWait = { readonly until: string | null }
+
+/** A conversation a usage limit moved off its program: the program it left,
+ *  and when that program's limit resets and the conversation goes back. */
+export type MovedFor = { readonly from: string; readonly until: string }
+
+const utcClockOf = (at: string): string => {
+  const time = new Date(at)
+  return `${String(time.getUTCHours()).padStart(2, "0")}:${String(time.getUTCMinutes()).padStart(2, "0")}`
+}
+
+export const movedUntilOf = (moved: MovedFor): string => utcClockOf(moved.until)
+
+/** How a moved conversation reads at a glance, `on` naming the program it runs on now. */
+export const movedLineOf = (moved: MovedFor, on: string): string =>
+  `on ${on} until ${movedUntilOf(moved)}, then back to ${moved.from}`
 
 /** Who stopped a turn while it ran: the person, or Tend on anyone else's
  *  behalf (a station, a watchdog, a checker, an idle rest). */

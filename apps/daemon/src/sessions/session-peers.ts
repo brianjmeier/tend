@@ -4,7 +4,7 @@ import { RefOutOfReach } from "../../../../packages/tend/src/ref-reach"
 import { SessionNotFound } from "../../../../packages/tend/src/turn-running"
 import { stationTitlesOf } from "../conversations/conversation-state"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
-import { cloneRefs, type SessionRecord, type StateDocument } from "../state/state-document"
+import { cloneRefs, glanceSummaryOf, type SessionRecord, type StateDocument } from "../state/state-document"
 import { findLive } from "./session-boards"
 
 type PeerAsker =
@@ -63,7 +63,7 @@ export const peersOf = (document: StateDocument, ref: SessionPeerRef, asker: Pee
         refs: cloneRefs(session.refs ?? []),
         station: { id: stationId, name: titles.station(stationId) },
         archived,
-        glance: session.run?.kind === "conversation" ? { program: session.run.program, ...session.run.summary, asks: askCountsOf(session.asks) } : null,
+        glance: session.run?.kind === "conversation" ? { program: session.run.program, ...glanceSummaryOf(session.run), asks: askCountsOf(session.asks) } : null,
       })),
   }
 }

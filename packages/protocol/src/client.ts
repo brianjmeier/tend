@@ -47,7 +47,7 @@ import type {
 import type { ConversationProgressEvent } from "./conversation-wire"
 import type { SessionFileReading, SessionFileStamp, SessionFolderListing } from "./session-files"
 import type { SessionRevealed } from "./session-reveal"
-import type { AgentWait, MemoryHold, TurnEnd, ConversationAsk, ConversationInterruption, ConversationStatus, FrameKind, MachineFrameKind, WireSessionRef } from "./wire-vocabulary"
+import type { AgentWait, MemoryHold, MovedFor, TurnEnd, ConversationAsk, ConversationInterruption, ConversationStatus, FrameKind, MachineFrameKind, WireSessionRef } from "./wire-vocabulary"
 
 
 export interface TendSettings {
@@ -93,6 +93,7 @@ export interface TendBoardConversation {
   readonly ask?: ConversationAsk
   readonly waitingForAgent?: AgentWait
   readonly waitingForMemory?: MemoryHold
+  readonly movedFor?: MovedFor
   readonly turnEnd?: TurnEnd
   readonly boards?: Readonly<Record<string, BoardRecord>>
   readonly boardViewers?: Readonly<Record<string, readonly TendBoardViewer[]>>

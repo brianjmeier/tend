@@ -94,6 +94,7 @@ import {
   cloneRefs,
   declaredAgentFieldsOf,
   declaredAgentOf,
+  glanceSummaryOf,
   type StationActionFacts,
   type StationRecord,
   type StateDocument,
@@ -714,7 +715,7 @@ export const startStationHosting = (options: {
           ? {
               conversation: {
                 program: session.run.program,
-                ...session.run.summary,
+                ...glanceSummaryOf(session.run),
                 asks: askCountsOf(session.asks),
               },
             }

@@ -1,5 +1,6 @@
 
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
+import { movedUntilOf, type MovedFor } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { ConversationItem, ConversationPart, ConversationSwitch, ProgramFace, ProgramSetting, UsageLimit } from "../../../../packages/tend/src/index"
 import {
   TRANSCRIPT_MAX_BYTES,
@@ -418,6 +419,15 @@ export const backReasonOf = (program: string): string => `${program} is free aga
 
 export const resetReasonOf = (program: string, window: string): string =>
   window === SIGNED_OUT_WINDOW ? `${program} is signed in again` : `${program}'s ${window} limit has reset`
+
+const BACKGROUND_ENDED = "Background work started before the move ended with it; start it again if you need it."
+
+export const movedNoteOf = (moved: MovedFor, program: string, model: string | undefined, hadBackgroundWork: boolean): string => {
+  const said = `Moved to ${program}${model === undefined ? "" : ` (${model})`} until ${movedUntilOf(moved)} UTC; carrying on.`
+  return hadBackgroundWork ? `${said} ${BACKGROUND_ENDED}` : said
+}
+
+export const returnWordsOf = (program: string): string => `${program} is back; you are on it again. Resume what you were doing.`
 
 type ModelOption = { readonly value: string; readonly resolves?: string }
 const isModel = (option: ModelOption, value: string): boolean => option.value === value || option.resolves === value
