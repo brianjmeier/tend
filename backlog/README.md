@@ -141,6 +141,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-40 — A slow Safety review arrives late instead of reading as "checker down", and quoted greps are allowed by rule](upkeep/issues/40-slow-safety-review-arrives-late.md) | bug | done |
 | [UPK-41 — A fresh database's seed gets the time it needs, runs outside the asking call, and every Pantry answer reaches its Worker](upkeep/issues/41-database-seed-runs-outside-the-call.md) | bug | done |
 | [UPK-42 — A session moved off a spent program says so wherever peers look, and a released one goes home at the reset](upkeep/issues/42-moved-session-says-so-and-goes-home.md) | bug | done |
+| [UPK-43 — An agent that takes over from a spent program is told the limit isn't its own and to carry on now](upkeep/issues/43-takeover-agent-told-limit-is-not-its-own.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

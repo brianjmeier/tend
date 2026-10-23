@@ -11,6 +11,7 @@ import { createWorkersStation } from "./station"
 import { createWorkersProfile, createWorkflowExecution } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { guidedMachine } from "./worker-program"
+import { USAGE_LIMIT_LINE } from "./lib/usage-limit-guidance"
 import { projectPeerGuidance } from "./lib/projects/peer-guidance"
 import { R16_DRIVES_WORK } from "../../testing/r16-fence"
 
@@ -96,6 +97,13 @@ test("every offered program teaches Claude Code delegation through a supervised 
     expect(guidance).toContain("Do not launch Claude Code through a shell")
     expect(guidance).toContain("claudeCode command action is unavailable")
     expect(guidance).toContain("inspect, logs, wait, cancel, and retry")
+  }
+})
+
+test("every offered program learns, once, that Tend moves it on a usage limit and back at the reset, so it never stops to wait", () => {
+  for (const program of agentProgramsFor(machineOn())) {
+    const guidance = program.skills?.["worker-collaboration"] ?? ""
+    expect(guidance.split(USAGE_LIMIT_LINE)).toHaveLength(2)
   }
 })
 

@@ -1,3 +1,5 @@
+import { USAGE_LIMIT_LINE } from "./lib/usage-limit-guidance";
+
 export const collaborationGuidance = `---
 name: worker-collaboration
 description: Use when delegating or supervising Workers, reporting to a supervisor, or splitting work into visible stages.
@@ -25,6 +27,8 @@ delegate; use it to inspect details and logs. A roster or lifecycle state does
 not prove success: check the result status. Wait for bounded status updates,
 cancel a running child when work must stop, and retry only after it has
 stopped. Do not retry an unavailable action in a loop.
+
+${USAGE_LIMIT_LINE}
 
 If a Worker delegated you, your last message is your report: when you rest,
 Tend delivers it to whoever delegated you, with the failure if one stopped

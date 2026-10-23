@@ -26,7 +26,7 @@ import { OwnerFileCommitUncertainError, syncOwnerDirectory, writeOwnerFile } fro
 import { isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationRunRecord, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
 import { MAIL_DELIVERY_HEADER, mailDeliveryText, spokenTurnKey } from "../../../../packages/protocol/src/conversation-pages"
-import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, HANDOFF_FROM_SOURCE, HANDOFF_REQUEST, compactOnTarget, SIGNED_OUT_WINDOW, type AgentChoice, type FallbackRules, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
+import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_FROM_SOURCE, HANDOFF_REQUEST, compactOnTarget, SIGNED_OUT_WINDOW, type AgentChoice, type FallbackRules, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
 import { claudeCode, claudeProjectSlug, claudeSessionFileOf, codex, opencode, pi, piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgent, fakeAgentTransport, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
 import type { Report } from "../runtime/report"
@@ -9601,6 +9601,8 @@ describe("a usage limit", () => {
   const SPENT: UsageLimit = { window: "seven_day", resetsAt: RESETS, exhausted: true, detail: "rejected" }
   const WARNED: UsageLimit = { window: "seven_day", resetsAt: RESETS, utilization: 0.92, exhausted: false, detail: "allowed_warning" }
   const CUE = "spend it all"
+  const TAKEOVER_END = "Acknowledge in one line, then continue."
+  const RETURN_END = "ended with it."
 
   const plainAgent = (id: string, args: string[] = []): AgentProgram => ({ ...fakeAgent({ executable: process.execPath, args }), id })
 
@@ -9695,7 +9697,8 @@ describe("a usage limit", () => {
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "note", "user", "agent"])
     expect(lines[0]!.text.startsWith(HANDOFF_OPEN)).toBe(true)
     expect(lines[0]!.text).toContain("first attempt")
-    expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
+    expect(lines[0]!.text).toContain(`taking over this conversation from ${source.label ?? source.id}, which hit its seven-day usage limit until ${RESETS.slice(0, 10)} ${RESETS.slice(11, 16)} UTC. That limit is not yours`)
+    expect(lines[0]!.text.endsWith(TAKEOVER_END)).toBe(true)
     expect(lines[2]!.text).toBe("compacted")
     expect(lines[3]!.text).toBe(CUE)
     expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
@@ -9869,7 +9872,7 @@ describe("a usage limit", () => {
     expect(marks[0]).toMatchObject({ program: "fake-a", account: "work" })
     expect(runOf(writer, id).configured?.account).toBeUndefined()
     const lines = await sessionLinesOf(writer, id, "fake-a", 4)
-    expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
+    expect(lines[0]!.text.endsWith(TAKEOVER_END)).toBe(true)
     await host.rest(id, "person")
   }, 20_000)
 
@@ -9893,7 +9896,7 @@ describe("a usage limit", () => {
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Missing strategy", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const lines = await sessionLinesOf(writer, id, "fake-b", 5)
-    expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
+    expect(lines[0]!.text.endsWith(TAKEOVER_END)).toBe(true)
     expect(notesOf(host.transcript(id)?.items).some(note => note.includes('"gone-strategy"') && note.includes("compactOnTarget"))).toBe(true)
     await host.rest(id, "person")
   }, 20_000)
@@ -10110,7 +10113,7 @@ describe("a usage limit", () => {
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const [handed] = await sessionLinesOf(writer, id, "fake-b", 1)
     expect(handed!.who).toBe("user")
-    expect(handed!.text).toBe(`${HANDOFF_FROM_SOURCE}\n\nYou said: ${HANDOFF_REQUEST}`)
+    expect(handed!.text).toEndWith(`which nearly reached its seven-day usage limit until ${RESETS.slice(0, 10)} ${RESETS.slice(11, 16)} UTC. ${HANDOFF_FROM_SOURCE}\n\nYou said: ${HANDOFF_REQUEST}`)
     expect(handed!.text).not.toContain("first attempt")
     expect(said(host, id)).toContain(`You said: ${CUE}`)
     expect(marks).toEqual([])
@@ -10166,7 +10169,8 @@ describe("a usage limit", () => {
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
       const lines = await sessionLinesOf(writer, id, "fake-a", 2)
       expect(lines[0]!.text.startsWith(HANDOFF_OPEN)).toBe(true)
-      expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
+      expect(lines[0]!.text).toContain("You are fake-a again; its limit reset.")
+      expect(lines[0]!.text.endsWith(RETURN_END)).toBe(true)
       expect(runOf(writer, id).fallbackFrom).toBeUndefined()
       await until(() => notesSaying(host, id, "seven_day limit has reset; switched to fake-a.").length > 0 ? true : undefined, "the note saying why")
       await settledAfterMove(host, writer, id, "home again")
@@ -10217,7 +10221,7 @@ describe("a usage limit", () => {
     }, 20_000)
 
     test("an agent that is still spent when the conversation goes back keeps it on the fallback, and is not tried again until its next reset", async () => {
-      const source = limitedAgent("fake-a", SPENT, true, 40, [CUE, HANDOFF_ACKNOWLEDGEMENT])
+      const source = limitedAgent("fake-a", SPENT, true, 40, [CUE, RETURN_END])
       const { host, writer, id, passReset } = await movedBeforeReset(source)
       await passReset()
       await until(() => notesSaying(host, id, "seven_day limit has reset").length > 0 ? true : undefined, "the try")

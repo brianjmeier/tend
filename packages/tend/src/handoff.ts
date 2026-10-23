@@ -54,9 +54,14 @@ export type FallbackRules = {
   readonly probes: readonly FallbackProbe[]
 }
 
+/** The source and target as their agents are named to each other:
+ *  `Claude Code · Opus 5.5`. */
+export type HandoffLabels = { readonly source: string; readonly target: string }
+
 export type HandoffInput = {
   readonly source: HandoffSource
   readonly target: AgentChoice
+  readonly labels: HandoffLabels
   readonly carried: CarriedConversation
   /** The prompt whose turn the limit refused; absent on a warning and on a
    *  limit that refused no turn. */
@@ -97,7 +102,36 @@ export type HandoffStrategy = {
   handOff(input: HandoffInput, operations: HandoffOperations): Promise<HandoffOutcome>
 }
 
-export const HANDOFF_ACKNOWLEDGEMENT = "Acknowledge with one word."
+const UNNAMED_WINDOW = "usage"
+
+const resetWordsOf = (resetsAt: string | undefined): string => {
+  if (resetsAt === undefined) return "it resets"
+  const at = new Date(resetsAt).toISOString()
+  return `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`
+}
+
+const limitWordsOf = (limit: UsageLimit): string =>
+  limit.window === UNNAMED_WINDOW ? "usage limit" : `${limit.window.replaceAll("_", "-")} usage limit`
+
+/** Who the target is, whom it takes over from, why, and until when. */
+export const takeoverLineOf = (input: HandoffInput): string => {
+  const reached = input.source.isExhausted ? "hit" : "nearly reached"
+  return `You are now ${input.labels.target} taking over this conversation from ${input.labels.source}, ` +
+    `which ${reached} its ${limitWordsOf(input.limit)} until ${resetWordsOf(input.limit.resetsAt)}.`
+}
+
+/** What the target of a limit move is told first, after the carried
+ *  conversation: the limit is the source's, so it carries on now. */
+export const takeoverMessageOf = (input: HandoffInput): string =>
+  `${takeoverLineOf(input)} That limit is not yours: you have usage, so carry on with the work now; don't wait for the reset. ` +
+  "Background tasks or subagents the previous agent started ended with its process; start again any you still need. " +
+  `Tend moves you back to ${input.labels.source} when its limit resets. Acknowledge in one line, then continue.`
+
+/** What the agent a limit moved off is told when it takes the conversation
+ *  back at the reset; the target is that agent, the source the fallback. */
+export const returnMessageOf = (input: HandoffInput): string =>
+  `You are ${input.labels.target} again; its limit reset. Carry on where the conversation left off; ` +
+  `background work started on ${input.labels.source} ended with it.`
 
 /** What the warned agent is asked for: its own handoff, as its whole reply. */
 export const HANDOFF_REQUEST =
@@ -107,6 +141,11 @@ export const HANDOFF_REQUEST =
 
 /** How the next agent is told where it starts. */
 export const HANDOFF_FROM_SOURCE = "You are continuing a conversation another agent started. Its handoff:"
+
+/** The warning path's first prompt to the target: who, why and until,
+ *  then the source's handoff. */
+export const handoffFromSourceOf = (input: HandoffInput, handoff: string): string =>
+  `${takeoverLineOf(input)} ${HANDOFF_FROM_SOURCE}\n\n${handoff}`
 
 /** The fallback as the agent policy writes it: the ladder's rungs, in order,
  *  and the rules they are walked by. A policy without one has no fallback,
@@ -128,8 +167,8 @@ const fillOf = (contextPercent: number | undefined): string =>
 /** On a warning, by the rules: stays, or asks the source — it still has
  *  usage — for its handoff and starts the target from that alone. On
  *  exhaustion, on the way back to an agent whose limit has reset, and when
- *  the warned source writes no handoff: the carried conversation and a
- *  one-word acknowledgement on the target, a compaction there when the
+ *  the warned source writes no handoff: the carried conversation and the
+ *  takeover (or, going back, the return) message on the target, a compaction there when the
  *  conversation is worth compacting, then the failed prompt again. A skipped
  *  compaction, and one the target refuses, is noted, never a reason to stop. */
 export const compactOnTarget: HandoffStrategy = Object.freeze({
@@ -140,12 +179,12 @@ export const compactOnTarget: HandoffStrategy = Object.freeze({
     if (isWarning) {
       const handoff = (await operations.promptSource({ message: HANDOFF_REQUEST })).trim()
       if (handoff !== "") {
-        await operations.handOverInstead({ message: `${HANDOFF_FROM_SOURCE}\n\n${handoff}` })
+        await operations.handOverInstead({ message: handoffFromSourceOf(input, handoff) })
         return "moved"
       }
       operations.note("The agent wrote no handoff, so the whole conversation is handed over.")
     }
-    await operations.handOverToTarget({ message: HANDOFF_ACKNOWLEDGEMENT })
+    await operations.handOverToTarget({ message: input.isReturning === true ? returnMessageOf(input) : takeoverMessageOf(input) })
     const percent = input.carried.contextPercent
     const floor = input.rules.compactFromPercent
     if (isWorthCompacting(percent, floor)) {

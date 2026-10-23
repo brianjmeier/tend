@@ -48,6 +48,7 @@ import {
   type UploadedFile,
   type UsageLimit,
   TurnNotRunning,
+  modelNameOf,
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
@@ -4440,6 +4441,7 @@ export const createConversationHost = (options: {
       const outcome = await strategy.handOff({
         source: { ...current, isExhausted: limit.exhausted },
         target,
+        labels: { source: agentLabelOf(label, current), target: agentLabelOf(targetProgram.label ?? targetProgram.id, target) },
         carried: { rows: entry.state.items.length, historyFile, ...contextFillOf(entry.state) },
         ...(move.failedPrompt === undefined ? {} : { failedPrompt: move.failedPrompt }),
         limit,
@@ -4456,6 +4458,9 @@ export const createConversationHost = (options: {
     }
     return hasStood
   }
+
+  const agentLabelOf = (program: string, choice: AgentChoice): string =>
+    choice.model === undefined ? program : `${program} · ${modelNameOf(choice.model.modelId)}`
 
   const noteMoved = (id: string, program: AgentProgram, from: ConversationFallbackFrom, hadBackgroundWork: boolean): void => {
     const live = running.get(id)

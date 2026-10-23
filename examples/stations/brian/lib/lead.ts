@@ -3,6 +3,7 @@ import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRo
 import { findOrCreateSession } from "./find-or-create-session";
 import { amongLeads } from "./among-leads";
 import { BOARD_HELPERS } from "./board-helpers";
+import { USAGE_LIMIT_LINE } from "./usage-limit-guidance";
 import { isAmongLeads, LEADS_KIND, leadRefOf, STATION_TROUBLE_TAG } from "./lead-ref";
 import { createLeadTalkBack } from "./lead-talk-back";
 import { createLeadWatches, factLinesOf, WATCH_ACTIONS, type LeadWatchConfig } from "./lead-watch";
@@ -286,5 +287,7 @@ export const leadSkillOf = (parts: SkillParts): string => [
 	"After each press, say in one line what you did and what it waits on next.",
 	"",
 	"Never use gh, git push or a shell to change anything outside your clone: every act goes through the presses above.",
+	"",
+	USAGE_LIMIT_LINE,
 	"",
 ].join("\n");

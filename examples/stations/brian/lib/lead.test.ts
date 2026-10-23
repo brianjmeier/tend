@@ -7,6 +7,7 @@ import { agentCaller } from "tend/testing";
 import { BOARD_HELPERS } from "./board-helpers";
 import { createLead, handOn, leadPolicyOf, namesSubject, readSession, speakable, wordsOf } from "./lead";
 import { NO_MONITORS } from "../testing/monitors";
+import { USAGE_LIMIT_LINE } from "./usage-limit-guidance";
 
 const said = (role: "user" | "agent", text: string) => ({ item: { role, parts: [{ kind: "text" as const, text }] } });
 const mail = (text: string) => said("user", `[tend mail]\nfrom station prs · message 3\n\n${text}`);
@@ -61,6 +62,10 @@ describe("a lead is one conversation its station owns", () => {
 		expect(spawned).toEqual([{ displayName: "Desk lead", refs: [{ kind: "desk-lead", id: "lead" }, { kind: "leads", id: "lead" }], conversation: { keepAlive: false, cwd: "/clones/lead", skills: { "desk-lead": SKILL } } }]);
 		expect(await lead.open(tend, [{ id: "lead-1", refs: lead.refs() }], clone)).toEqual({ sessionId: "lead-1" });
 		expect(spawned).toHaveLength(1);
+	});
+
+	test("a lead's skill says once that Tend moves it on a usage limit and back at the reset", () => {
+		expect(createLead(DESK).skill.split(USAGE_LIMIT_LINE)).toHaveLength(2);
 	});
 
 	test("a lead given a caveman voice carries it beside its own skill", async () => {

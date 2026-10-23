@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test"
 
 import {
   compactOnTarget,
-  HANDOFF_ACKNOWLEDGEMENT,
   HANDOFF_FROM_SOURCE,
   HANDOFF_REQUEST,
+  handoffFromSourceOf,
   isWorthCompacting,
+  returnMessageOf,
+  takeoverMessageOf,
   type HandoffInput,
   type HandoffOperations,
   type HandoffStrategy,
@@ -30,6 +32,7 @@ const recorded = () => {
 const inputOf = (isExhausted: boolean, extra: Partial<HandoffInput> = {}): HandoffInput => ({
   source: { program: "claude-code", model: { provider: "anthropic", modelId: "claude-opus-5-5" }, isExhausted },
   target: { program: "codex", effort: "high" },
+  labels: { source: "Claude Code · Opus 5.5", target: "Codex · GPT-5.5" },
   carried: { rows: 42, historyFile: "/state/tend-history.md", contextPercent: 40 },
   limit: { window: "five_hour", resetsAt: "2026-09-30T14:10:00Z", exhausted: isExhausted, detail: "Claude Code's five-hour limit" },
   rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] },
@@ -49,7 +52,7 @@ describe("compactOnTarget", () => {
     expect(await compactOnTarget.handOff(inputOf(false, { rules }), operations)).toBe("moved")
     expect(calls).toEqual([
       ["promptSource", HANDOFF_REQUEST],
-      ["handOverInstead", `${HANDOFF_FROM_SOURCE}\n\nsource reply`],
+      ["handOverInstead", handoffFromSourceOf(inputOf(false, { rules }), "source reply")],
     ])
   })
 
@@ -69,12 +72,42 @@ describe("compactOnTarget", () => {
     expect(String(calls[1]![1])).toContain("under the 50% floor")
   })
 
+  test("an exhaustion move's first prompt tells the target who it is, whom it takes over from, why, until when, and to carry on now", async () => {
+    const { calls, operations } = recorded()
+    await compactOnTarget.handOff(inputOf(true), operations)
+    const [name, message] = calls[0] as [string, string]
+    expect(name).toBe("handOverToTarget")
+    expect(message).toStartWith("You are now Codex · GPT-5.5 taking over this conversation from Claude Code · Opus 5.5, which hit its five-hour usage limit until 2026-09-30 14:10 UTC.")
+    expect(message).toContain("not yours")
+    expect(message).toContain("carry on")
+    expect(message).toContain("Background tasks or subagents the previous agent started ended with its process")
+    expect(message).toContain("Tend moves you back to Claude Code · Opus 5.5 when its limit resets")
+  })
+
+  test("a limit with no known reset says it holds until it resets", () => {
+    const limit = { window: "usage", exhausted: true, detail: "Pi's usage limit is reached." }
+    expect(takeoverMessageOf(inputOf(true, { limit }))).toContain("which hit its usage limit until it resets.")
+  })
+
+  test("going home at the reset tells the agent it is itself again and that the fallback's background work ended", async () => {
+    const { calls, operations } = recorded()
+    const input = inputOf(false, { isReturning: true, labels: { source: "Pi · Opus 5.5", target: "Claude Code · Opus 5.5" } })
+    await compactOnTarget.handOff(input, operations)
+    expect(calls[0]).toEqual(["handOverToTarget", returnMessageOf(input)])
+    expect(returnMessageOf(input)).toBe("You are Claude Code · Opus 5.5 again; its limit reset. Carry on where the conversation left off; background work started on Pi · Opus 5.5 ended with it.")
+  })
+
+  test("a warning handoff starts with who the target is, whom it takes over from, and until when", () => {
+    const message = handoffFromSourceOf(inputOf(false), "the goal")
+    expect(message).toBe(`You are now Codex · GPT-5.5 taking over this conversation from Claude Code · Opus 5.5, which nearly reached its five-hour usage limit until 2026-09-30 14:10 UTC. ${HANDOFF_FROM_SOURCE}\n\nthe goal`)
+  })
+
   test("on exhaustion the target acknowledges the carried conversation, compacts, then takes the failed prompt again", async () => {
     const { calls, operations } = recorded()
     const failedPrompt = { message: "Fix the flaky test", attachments: [] }
     expect(await compactOnTarget.handOff(inputOf(true, { failedPrompt }), operations)).toBe("moved")
     expect(calls).toEqual([
-      ["handOverToTarget", HANDOFF_ACKNOWLEDGEMENT],
+      ["handOverToTarget", takeoverMessageOf(inputOf(true))],
       ["compactTarget"],
       ["promptTarget", failedPrompt],
     ])
@@ -83,7 +116,7 @@ describe("compactOnTarget", () => {
   test("with no failed prompt the target is left ready and waiting", async () => {
     const { calls, operations } = recorded()
     expect(await compactOnTarget.handOff(inputOf(true), operations)).toBe("moved")
-    expect(calls).toEqual([["handOverToTarget", HANDOFF_ACKNOWLEDGEMENT], ["compactTarget"]])
+    expect(calls).toEqual([["handOverToTarget", takeoverMessageOf(inputOf(true))], ["compactTarget"]])
   })
 
   test("a target that refuses to compact still takes the failed prompt, and the lane says why compaction was skipped", async () => {
@@ -92,7 +125,7 @@ describe("compactOnTarget", () => {
     const failedPrompt = { message: "Fix the flaky test" }
     expect(await compactOnTarget.handOff(inputOf(true, { failedPrompt }), refusing)).toBe("moved")
     expect(calls).toEqual([
-      ["handOverToTarget", HANDOFF_ACKNOWLEDGEMENT],
+      ["handOverToTarget", takeoverMessageOf(inputOf(true))],
       ["compactTarget"],
       ["note", "The target did not compact, so compaction was skipped: Nothing to compact (session too small)"],
       ["promptTarget", failedPrompt],
@@ -113,7 +146,7 @@ describe("compactOnTarget", () => {
   test("going back to an agent whose limit has reset hands the conversation over and compacts it there, with no prompt to re-send", async () => {
     const { calls, operations } = recorded()
     expect(await compactOnTarget.handOff(inputOf(false, { isReturning: true }), operations)).toBe("moved")
-    expect(calls).toEqual([["handOverToTarget", HANDOFF_ACKNOWLEDGEMENT], ["compactTarget"]])
+    expect(calls).toEqual([["handOverToTarget", returnMessageOf(inputOf(false, { isReturning: true }))], ["compactTarget"]])
   })
 
   test("is one frozen shared instance named by its id", () => {
