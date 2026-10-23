@@ -215,3 +215,18 @@ test("every write is offered to every session and its description names every in
 	}
 	expect(station.actions!.merge!.description).toContain("only when the person asked");
 });
+
+test("resolve refuses a thread that is not on this pull request and resolves the ones that are", async () => {
+	const { writes, calls } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : undefined));
+	const answer = await writes.resolve({ pr: 7, threads: ["PRRT_elsewhere", "PRRT_two"] });
+	expect(answer.results).toEqual([{ threadId: "PRRT_elsewhere", ok: false, why: expect.stringContaining("no review thread PRRT_elsewhere") }, { threadId: "PRRT_two", ok: true }]);
+	expect(writesTo(calls).filter((argv) => named(argv, "ResolveThread")).map((argv) => argv.find((arg) => arg.startsWith("thread=")))).toEqual(["thread=PRRT_two"]);
+});
+
+test("numbers that reach GitHub's path or a typed field must be whole and positive", async () => {
+	const { writes, calls } = world(() => undefined, { author: "alice" });
+	expect(await refusal(writes.dismiss({ pr: 7, reviewId: "1/../../x" as unknown as number, message: "m" }))).toContain("reviewId");
+	expect(await refusal(writes.comment({ pr: "7/merge" as unknown as number, body: "hi" }))).toContain("pr");
+	expect(await refusal(writes.reviewPr({ pr: 7, verdict: "comment", comments: [{ path: "a", line: "@/etc/passwd" as unknown as number, body: "b" }] }))).toContain("line");
+	expect(writesTo(calls)).toEqual([]);
+});

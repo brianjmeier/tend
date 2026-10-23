@@ -56,3 +56,9 @@ but offered none of it to sessions.
 ## Comments
 
 - Fix commit: see `feat(prs): every session writes to pull requests through the PRs station` on tend main.
+- Hardening after the security review: `resolve` resolves only threads on the
+  named PR (a thread node id from another repository was resolvable), and pr,
+  reviewId, commentId and line must be whole positive numbers before they
+  reach a GitHub path or a typed `-F` field. `dismiss` stays open to every
+  session as the spec asks: GitHub only lets maintainers dismiss, and the call
+  passes Safety.

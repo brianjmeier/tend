@@ -69,6 +69,10 @@ const oneOf = <T extends string>(values: readonly T[], value: string, name: stri
 
 const blank = (value: string | undefined): boolean => value === undefined || value.trim() === "";
 
+const whole = (value: number | undefined, name: string): void => {
+	if (value !== undefined && !(Number.isSafeInteger(value) && value > 0)) throw new Refused(`${name} must be a whole number above 0; ${JSON.stringify(value)} is not.`);
+};
+
 export const prWrites = ({ runner, repository, managed }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[] }) => {
 	const reading = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
 	const writing = githubCalls({ runner, repository, managed, source: SOURCE, kind: "write" });
@@ -146,6 +150,7 @@ export const prWrites = ({ runner, repository, managed }: { runner: ManagedComma
 		if (input.replies.length === 0) throw new Refused("reply needs at least one item in replies.");
 		const facts = await factsOf(repo, input.pr);
 		if (facts.pending.length > 0) throw new Refused(pendingSentence(input.pr));
+		for (const item of input.replies) whole(item.commentId, "commentId");
 		const { threads, comments } = await threadsOf(repo, input.pr);
 		const results = [];
 		for (const item of input.replies) {
@@ -182,8 +187,13 @@ export const prWrites = ({ runner, repository, managed }: { runner: ManagedComma
 		const repo = repositoryOf(input.repo);
 		if (input.threads.length === 0) throw new Refused("resolve needs at least one threadId in threads.");
 		const resolved = input.resolved ?? true;
+		const { threads } = await threadsOf(repo, input.pr);
 		const results = [];
 		for (const thread of input.threads) {
+			if (!threads.has(thread)) {
+				results.push({ threadId: thread, ok: false, why: `#${input.pr} has no review thread ${thread}. actions.prs.view({ pr: ${input.pr}, include: ["threads"] }) lists its threadIds.` });
+				continue;
+			}
 			try {
 				await setResolved(repo, input.pr, thread, resolved);
 				results.push({ threadId: thread, ok: true });
@@ -221,6 +231,7 @@ export const prWrites = ({ runner, repository, managed }: { runner: ManagedComma
 		const verdict = oneOf(VERDICTS, input.verdict, "verdict");
 		refuseSelfVerdict(facts, input.pr, verdict);
 		const comments = input.comments ?? [];
+		for (const comment of comments) whole(comment.line, "line");
 		if (verdict !== "approve" && blank(input.body) && comments.length === 0) throw new Refused(`A ${verdict} review needs a body or line comments saying what to change.`);
 		await writing.call([
 			"gh", "api", "-X", "POST", `repos/${repo.full}/pulls/${input.pr}/reviews`, "-f", `event=${EVENT[verdict]}`,
@@ -275,6 +286,7 @@ export const prWrites = ({ runner, repository, managed }: { runner: ManagedComma
 	};
 
 	const dismiss = async (input: DismissInput) => {
+		whole(input.reviewId, "reviewId");
 		if (blank(input.message)) throw new Refused("dismiss needs a message saying why the review is dismissed; GitHub shows it on the pull request.");
 		const repo = repositoryOf(input.repo);
 		await writing.call(["gh", "api", "-X", "PUT", `repos/${repo.full}/pulls/${input.pr}/reviews/${input.reviewId}/dismissals`, "-f", `message=${input.message}`, "-f", "event=DISMISS"], `review ${input.reviewId} on ${about(repo, input.pr)}`);
@@ -293,7 +305,10 @@ export const prWrites = ({ runner, repository, managed }: { runner: ManagedComma
 		throw new Refused(`GitHub has no supported way to upload an image except its web page, so nothing was attached to #${input.pr}. Instead, commit ${input.files.join(", ")} to the branch ${facts.head} and push it, then put ${links.join(" ")} in the body you pass to ${next}.`);
 	};
 
-	const { guarded } = writing;
+	const guarded = <I extends Target, O>(act: (input: I) => Promise<O>) => writing.guarded(async (input: I): Promise<O> => {
+		whole(input.pr, "pr");
+		return act(input);
+	});
 	return {
 		edit: guarded(edit), reply: guarded(reply), resolve: guarded(resolve), reviewPr: guarded(reviewPr), comment: guarded(comment), merge: guarded(merge),
 		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: guarded(requestReview), dismiss: guarded(dismiss), attach: guarded(attach),
