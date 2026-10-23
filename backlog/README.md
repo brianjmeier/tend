@@ -60,6 +60,24 @@ Both $400 LiteLLM keys ran out on 2026-10-21. Turns woken by mail between agents
 | [SPEND-10 — Brian's go travels down the delegation, and Safety reads it there](agent-spend/issues/10-go-is-a-scoped-grant.md) | task | needs-triage |
 | [SPEND-11 — A station's bulletins reach a session once per pass, not one turn each](agent-spend/issues/11-bulletins-once-per-pass.md) | task | needs-triage |
 
+## Tendy path — 2026-10-22 run without an orchestrator
+
+sandy-bear organized Document Identity, Part II and RLS as lanes with a handoff folder and two narrow watchers, then stopped watching. The herald cost $0.86, the status board $0.73, the organizer $22. The status board's log is the spec. [Evidence and build plan](https://claude.ai/artifact/7hEnngQsEPRGB1uY6MMXGc).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [TP-01 — A question exists only if it is recorded, and an unrecorded one is flagged](tendy-path/issues/01-ask-exists-only-if-recorded.md) | task | needs-triage |
+| [TP-02 — The roster says when a session last turned, last got mail and last pushed, and what it waits on](tendy-path/issues/02-roster-activity-signal.md) | task | needs-triage |
+| [TP-03 — Starting a session takes its kit folder and who it answers to as fields the station enforces](tendy-path/issues/03-delegate-takes-kit-and-reports-to.md) | task | needs-triage |
+| [TP-04 — A brief is a file the organizer edits, and the session learns of the change at its next wake](tendy-path/issues/04-brief-is-live.md) | task | needs-triage |
+| [TP-05 — A session told to watch other sessions can read them](tendy-path/issues/05-watcher-read-grant.md) | task | needs-triage |
+| [TP-06 — A monitor's check can be replaced without losing its state, and a check can fire on change](tendy-path/issues/06-monitor-replace-and-wake-on-change.md) | task | needs-triage |
+| [TP-07 — A board write answers with what it wrote, one shape can be read back, and nothing is cut at 8 KB silently](tendy-path/issues/07-board-writes-confirm.md) | bug | needs-triage |
+| [TP-08 — Archiving a session checks for unpushed work, and a stop asks where the session stopped](tendy-path/issues/08-archive-and-stop-carry-the-work.md) | task | needs-triage |
+| [TP-09 — A session has one transcript path whatever program runs it](tendy-path/issues/09-one-transcript-per-session.md) | bug | needs-triage |
+| [TP-10 — Asking a reviewer is a PRs station flow: a ready predicate plus words rules, no session between](tendy-path/issues/10-reviewer-asks-are-a-prs-flow.md) | task | needs-triage |
+| [TP-11 — The Workers status board is a kit view filled from station state](tendy-path/issues/11-status-board-as-a-kit-view.md) | task | needs-triage |
+
 ## Saved code — a session keeps code it reuses
 
 A session saves a renderer, a gather or a check once and runs it again with new arguments through its own tools; it goes when the session is archived, and the person's press locks it into a kit. Brief: [tendy-path/saved-code-brief.md](tendy-path/saved-code-brief.md). [Spec, options and debate](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1) · [folder README](saved-code/README.md).
