@@ -21,8 +21,48 @@ keep_machine_lessons() {
 	grep -vxF -f "$1" "$2" >> "$1" || true
 }
 
+home_real="$(cd "$HOME" && pwd -P)"
+left_alone=""
+
+shown() {
+	case "$1" in "$home_real"/*) echo "~/${1#"$home_real"/}" ;; "$HOME"/*) echo "~/${1#"$HOME"/}" ;; *) echo "$1" ;; esac
+}
+
+checkout_of() {
+	dir="$1"
+	while [ ! -d "$dir" ]; do dir="$(dirname "$dir")"; done
+	dir="$(cd "$dir" && pwd -P)" || return 1
+	[ "$(git -C "$dir" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] && git -C "$dir" rev-parse --show-toplevel
+}
+
+leave_alone() {
+	rest="${2#"$HOME"/}"
+	case "$rest" in "$2") top="$2" ;; *) top="$HOME/${rest%%/*}" ;; esac
+	echo "$(shown "$2") is inside the git checkout $(shown "$1"); Tend leaves it alone. Point $(shown "$top") at a plain folder to use the carried setup." >&2
+	failed=1
+}
+
+for root in "$HOME/.pi" "$HOME/.claude"; do
+	if [ -L "$root" ] && repo="$(checkout_of "$root/")"; then
+		leave_alone "$repo" "$root"
+		left_alone="$left_alone $root"
+	fi
+done
+
+under_left_alone() {
+	for root in $left_alone; do
+		case "$1" in "$root"/*) return 0 ;; esac
+	done
+	return 1
+}
+
 link() {
+	under_left_alone "$2" && return
 	[ "$1" -ef "$2" ] && [ ! -L "$2" ] && return
+	if repo="$(checkout_of "$(dirname "$2")")"; then
+		leave_alone "$repo" "$2"
+		return
+	fi
 	if [ -e "$2" ] && [ ! -L "$2" ]; then
 		move_aside "$2" || { failed=1; return; }
 	fi
@@ -45,7 +85,7 @@ done
 
 [ -f "$slot/claude-code/CLAUDE.md" ] && link "$slot/claude-code/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
 for kind in skills agents; do
-	unlink_gone "$HOME/.claude/$kind"
+	under_left_alone "$HOME/.claude/$kind" || unlink_gone "$HOME/.claude/$kind"
 	for entry in "$slot/claude-code/.claude/$kind"/*; do
 		{ [ -f "$entry" ] || [ -e "$entry/SKILL.md" ]; } && link "$entry" "$HOME/.claude/$kind/$(basename "$entry")"
 	done
