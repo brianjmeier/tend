@@ -7,16 +7,16 @@ type Board = Pick<StateDocument, "stations" | "agents">
 const gates = (gated: readonly string[], session: SessionRecord): boolean =>
   gated.includes(TEND_DOOR) || (session.run?.kind === "conversation" && gated.includes(session.run.program))
 
-/** The board sessions whose calls the gate sends to `checker`, in board
- *  order, leaving out the checker's own; null when the daemon names another
- *  checker or none. */
+/** The live board sessions whose calls the gate sends to `checker`, in board
+ *  order, leaving out the checker's own and any that ended or rest; null when
+ *  the daemon names another checker or none. */
 export const gatedSessionsOf = (document: Board, checker: string): readonly GatedSession[] | null => {
   const permissions = document.agents?.permissions
   if (permissions?.checker !== checker) return null
   return document.stations
     .filter((station) => station.id !== checker)
     .flatMap((station) => station.sessions
-      .filter((session) => gates(permissions.gated, session))
+      .filter((session) => session.alive && gates(permissions.gated, session))
       .map((session) => ({ sessionId: session.id, callsign: session.callsign, station: station.id })))
 }
 

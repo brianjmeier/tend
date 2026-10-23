@@ -5,7 +5,7 @@ import { gatedSessionChanges, gatedSessionsOf } from "./gated-sessions"
 
 type Board = Pick<StateDocument, "stations" | "agents">
 
-const session = (id: string, program: string | null) => ({ id, callsign: `${id}-owl`, ...(program === null ? {} : { run: { kind: "conversation", program } }) })
+const session = (id: string, program: string | null, alive = true) => ({ id, callsign: `${id}-owl`, alive, ...(program === null ? {} : { run: { kind: "conversation", program } }) })
 const board = (gated: readonly string[], stations: Record<string, ReturnType<typeof session>[]>, checker = "safety"): Board => ({
   agents: { permissions: { checker, gated: [...gated], warnAfter: 3, stopAfter: 5 } },
   stations: Object.entries(stations).map(([id, sessions]) => ({ id, sessions })),
@@ -21,6 +21,18 @@ describe("the sessions a checker judges", () => {
     const document = board(["tend"], { workers: [session("a", "pi"), session("c", null)] })
     expect(gatedSessionsOf(document, "safety")?.map((entry) => entry.sessionId)).toEqual(["a", "c"])
     expect(gatedSessionsOf(document, "elsewhere")).toBeNull()
+  })
+
+  test("a session that has ended or rests is not listed, and coming back lists it again", () => {
+    let current = board(["pi"], { workers: [session("a", "pi"), session("b", "pi", false)] })
+    expect(gatedSessionsOf(current, "safety")?.map((entry) => entry.sessionId)).toEqual(["a"])
+    const listeners = new Set<(document: Board) => void>()
+    let heard = 0
+    gatedSessionChanges({ current: () => current, subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } }, "safety").subscribe(() => { heard += 1 })
+    current = board(["pi"], { workers: [session("a", "pi"), session("b", "pi", true)] })
+    for (const listener of listeners) listener(current)
+    expect(heard).toBe(1)
+    expect(gatedSessionsOf(current, "safety")?.map((entry) => entry.sessionId)).toEqual(["a", "b"])
   })
 
   test("the change signal fires only when the list changes", () => {
