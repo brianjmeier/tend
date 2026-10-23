@@ -1,7 +1,7 @@
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
-import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
+import { emptyLedger, generationOf, reopen, type Assignment, type Ledger, type Location } from "../rules-engine"
 import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
@@ -31,6 +31,12 @@ export type Pressed = { status: "pending" | "relayed" | "started" } | { status: 
 export class NotOwed extends Error {
   constructor(label: string, lane: string) {
     super(`${label} needs no ${lane} now: nothing is owed`)
+  }
+}
+
+export class LaneBusy extends Error {
+  constructor(label: string, lane: string, assignmentId: string) {
+    super(`${label}'s ${lane} assignment ${assignmentId} is still held by its worker`)
   }
 }
 
@@ -106,6 +112,12 @@ const standingAssignment = (engine: Ledger, id: string | undefined): Assignment 
   const assignment = id === undefined ? undefined : currentAssignment(engine, id)
   return assignment?.status === "assigned" ? assignment : undefined
 }
+
+const standingAt = (engine: Ledger, at: Location): Assignment | undefined =>
+  engine.assignments.find((entry) => entry.route === at.route && entry.scope === at.scope && entry.generation === generationOf(engine, at.route) && entry.status === "assigned")
+
+const isHeldLive = <D, L extends string, C extends string>(memory: Memory<D, L, C>, assignmentId: string): boolean =>
+  sessionsOf(memory).some(([lane, session]) => session.offBoard !== true && [memory.bindings[lane], memory.heldBindings[lane]].some((bound) => bound?.assignmentId === assignmentId && bound.sessionId === session.id))
 
 const ownsAssignment = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, id: string): boolean =>
   memory.reserved[lane] === id || memory.bindings[lane]?.assignmentId === id || memory.heldBindings[lane]?.assignmentId === id
@@ -811,7 +823,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         const location = spec.accounting.assignment(viewOf(lane, subject), laneName, current.engine, "work")
         if (location === null) throw new NotOwed(source.label(key), laneName)
         if ("kind" in location) return { next: current, result: { subject, execution: { kind: "identity" } as Execution } }
-        const begun = captureAssignment(current.engine, location)
+        const orphan = standingAt(current.engine, location)
+        if (orphan !== undefined && isHeldLive(memory, orphan.id)) throw new LaneBusy(source.label(key), laneName, orphan.id)
+        const engine = orphan === undefined ? current.engine : abandonAssignment(current.engine, orphan, "given-up")
+        const owed = orphan === undefined ? location : spec.accounting.assignment(viewOf(lane, subject), laneName, engine, "work")
+        if (owed === null || "kind" in owed) throw new Error(`${source.label(key)}'s ${laneName} lane owes nothing once assignment ${orphan?.id} is given up`)
+        const begun = captureAssignment(engine, owed)
         const nextMemory = { ...memory, reserved: { ...memory.reserved, [laneName]: begun.assignment.id } }
         const next = withSubjectMemory({ ...current, engine: begun.engine }, key, nextMemory)
         return { next, result: { subject: withMemory(subject, nextMemory), execution: { kind: "assignment", assignment: begun.assignment } as Execution } }
@@ -948,6 +965,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       throw new Error(memoryOf(source.keyOf(subject)).actionError ?? `${lane.name} did not start`)
     }
     catch (error) {
+      if (error instanceof LaneBusy) return false
       if (!(error instanceof NotOwed) && !(error instanceof UncertainEffect)) throw error
       io.warn(error.message)
       return false

@@ -183,6 +183,12 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   memory never recorded is dropped once the report has left the mailbox, and
   its `ack` trouble ends with it.
 
+  **A standing assignment is never duplicated.** A start that finds an
+  assignment already standing at its route, scope and generation leaves the
+  lane alone while a session on the board is bound to it. With nothing live
+  holding it, the orphan is given up and one assignment begins for all that
+  is owed, so the start never fails on it.
+
   **Nothing is left stuck.** A lane whose worker failed until it gave up is
   `worker` trouble at that stamp (each later failure there renews it, and it
   ends once the lane is no longer given up); one the station failed itself

@@ -145,6 +145,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-44 — Findings Workers could not take are handed over once, and the PR keeps the refusal as trouble for Brian](upkeep/issues/44-refused-findings-handed-once.md) | bug | done |
 | [UPK-45 — One Safety reviewer per gated session, started with the session, so no session's checks wait behind another's](upkeep/issues/45-one-safety-reviewer-per-session.md) | bug | done |
 | [UPK-46 — A Safety reviewer whose model errors tells the agent "checker unavailable" right away and is replaced, instead of holding checks for 30 minutes](upkeep/issues/46-failed-safety-reviewer-reported-and-replaced.md) | bug | done |
+| [UPK-47 — A lane start that finds an orphaned assignment at the head gives it up and starts once, instead of failing on it every pass](upkeep/issues/47-orphaned-assignment-never-duplicated.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

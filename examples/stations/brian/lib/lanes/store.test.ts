@@ -1369,6 +1369,45 @@ describe("lane runtime commits and assignments", () => {
     expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: assignment.id })
   })
 
+  const orphaned = async (keepsSession: boolean) => {
+    const setup = fixture()
+    const { assignment } = await start(setup)
+    const saved = JSON.parse(setup.file()!) as { memories: Record<string, Record<string, unknown>> }
+    const forgotten = keepsSession ? { reserved: {} } : { reserved: {}, bindings: {}, heldBindings: {}, sessions: {} }
+    setup.seedFile(JSON.stringify({ ...saved, memories: { one: { ...saved.memories.one, ...forgotten } } }))
+    if (!keepsSession) setup.setRoster([])
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    const store = setup.create()
+    await store.load()
+    await store.refresh()
+    return { setup, store, orphan: assignment }
+  }
+
+  test("an assignment that stands at the head with nothing holding it is given up and one worker starts for everything owed, not refused as already standing", async () => {
+    const { setup, store, orphan } = await orphaned(false)
+    await store.tick()
+    expect(troublesOf(store)).toBe("")
+    expect(setup.starts()).toBe(2)
+    const assignments = store.read().engine.assignments
+    expect(assignments.find(({ id }) => id === orphan.id)).toMatchObject({ status: "abandoned", abandonedFor: "given-up" })
+    const fresh = assignments.find(({ status }) => status === "assigned")!
+    expect(fresh.ids).toEqual(["A", "B"])
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: fresh.id, phase: "running" })
+    for (let pass = 0; pass < 3; pass += 1) await store.tick()
+    expect(setup.starts()).toBe(2)
+    expect(store.read().engine.assignments.filter(({ status }) => status === "assigned").map(({ id }) => id)).toEqual([fresh.id])
+    expect(troublesOf(store)).toBe("")
+  })
+
+  test("an assignment that stands at the head with its live worker bound keeps the lane busy: nothing starts and no trouble is kept", async () => {
+    const { setup, store, orphan } = await orphaned(true)
+    await store.tick()
+    await store.tick()
+    expect(setup.starts()).toBe(1)
+    expect(store.read().engine.assignments.map(({ id, status }) => [id, status])).toEqual([[orphan.id, "assigned"]])
+    expect(troublesOf(store)).toBe("")
+  })
+
   test("a delayed abandoned report cannot settle the new worker on the same session", async () => {
     const setup = fixture()
     const store = setup.create()
