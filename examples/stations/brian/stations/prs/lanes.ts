@@ -360,9 +360,15 @@ export const cleanupLane: Lane = {
   rebrief: null,
   rules: [isMerged, hasSession],
   work: async (pr, io) => {
-    for (const session of Object.values(pr.memory.sessions).filter((session) => session.offBoard !== true)) await io.workers.retire(session)
+    for (const session of Object.values(pr.memory.sessions)) await retireUnlessGone(io, session)
     return { kind: "retired", session: null }
   },
+}
+
+const isGoneOrElsewhere = (error: unknown) => error instanceof Error && /does not exist|belongs to "/.test(error.message)
+const retireUnlessGone = async (io: Io, session: Session) => {
+  try { await io.workers.retire(session) }
+  catch (error) { if (!isGoneOrElsewhere(error)) throw error }
 }
 
 export const nudgeLane: Lane = {

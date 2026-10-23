@@ -3005,6 +3005,29 @@ describe("after a merge", () => {
 		await tend.tick();
 		expect(retired(tend)).toEqual(["sess-a", "sess-1"]);
 	});
+
+	test("a merged PR's worker that dropped off the roster is still retired with its clone, and one the daemon no longer has counts as done", async () => {
+		const tend = await standing({ prs: [
+			mine(3129, { isMerged: true, remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } }),
+			mine(3130, { isMerged: true, remembered: { session: { id: "sess-b", state: "resting", role: "fix" } } }),
+		] });
+		tend.rosterDrops("sess-a");
+		tend.daemonLoses("sess-b");
+		await tend.tick();
+		expect(retired(tend)).toEqual(["sess-a"]);
+		expect(tend.isArchived("sess-a")).toBe(true);
+		expect((await tend.remembered(3129)).session).toBeNull();
+		expect((await tend.remembered(3130)).session).toBeNull();
+		expect(tend.seen()).toEqual([]);
+	});
+
+	test("a closed PR's worker that dropped off the roster is retired with its clone", async () => {
+		const tend = await standing({ prs: [mine(3129, { isClosed: true, remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } })] });
+		tend.rosterDrops("sess-a");
+		await tend.tick();
+		expect(retired(tend)).toEqual(["sess-a"]);
+		expect((await tend.remembered(3129)).session).toBeNull();
+	});
 });
 
 describe("a PR keeps one conversation per side for as long as it is open", () => {

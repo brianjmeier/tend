@@ -2,6 +2,7 @@ import { createCloneDisposal } from "./clone-disposal";
 import { omit } from "./decode";
 import { messageOf } from "./errors";
 import type { ManagedCommandHost } from "./managed-command";
+import { answeredGone, type SessionAwait } from "./session-gone";
 import { renameSession, subtitled, type Renaming } from "./session-identity";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import type { CleanupIntent, RosterEntry, WorkerLaunchRef } from "./roster-entry";
@@ -45,6 +46,7 @@ interface LifecycleTend extends ManagedCommandHost {
 	sessions: {
 		archive(id: string): Promise<void>;
 		delete(id: string): Promise<void>;
+		await?: SessionAwait;
 		identity: Renaming["identity"];
 		rename: Renaming["rename"];
 	};
@@ -264,11 +266,21 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		})).catch(finished);
 	};
 
+	const archiveVanished = async (tend: Handle, entries: readonly RosterEntry[]): Promise<void> => {
+		const sessionAwait = tend.sessions.await;
+		if (sessionAwait === undefined) return;
+		for (const entry of entries) {
+			if (entry.departed !== true || entry.archived === true || entry.sessionId === undefined || !hasUnretainedClone(entry)) continue;
+			if (await answeredGone(sessionAwait, entry.sessionId)) await roster.patch(entry.slot, (current) => (current.departed === true && current.sessionId === entry.sessionId ? { ...current, archived: true } : current));
+		}
+	};
+
 	const reconcileCleanup = async (
 		tend: Handle,
 		sessions: readonly LifecycleSession[],
 		entries: readonly RosterEntry[],
 	): Promise<void> => {
+		await archiveVanished(tend, entries);
 		await startDisposing(tend, sessions);
 		for (const session of sessions.filter((each) => each.subtitle?.startsWith(`${CLONE_KEPT} · `) === true)) {
 			const entry = entries.find((candidate) => candidate.sessionId === session.id && candidate.archived !== true);

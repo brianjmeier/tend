@@ -28,7 +28,7 @@ const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({
 	...over,
 });
 
-const standing = async (entries: RosterEntry[], refuses: (slot: string, discard: boolean) => Error | null = () => null, releaseRefuses = false) => {
+const standing = async (entries: RosterEntry[], refuses: (slot: string, discard: boolean) => Error | null = () => null, releaseRefuses = false, elsewhere: readonly string[] = []) => {
 	const fixture = stationIoFixture();
 	const root = mkdtempSync(join(tmpdir(), "tend-lifecycle-"));
 	garbage.push(root);
@@ -80,6 +80,7 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 		sessions: {
 			archive: async () => {},
 			delete: async () => {},
+			await: async ({ session }: { session: { id: string; until: "resting" | "gone" } }) => (elsewhere.includes(session.id) ? { kind: "timeout" as const } : { kind: "session" as const, state: "gone" as const }),
 			identity: async (id: string) => ({ identityRevision: 0, displayName: id, subtitle: null, refs: [] }),
 			rename: async (id: string, identity: { displayName: string; subtitle?: string | null }) => { renamed.push({ id, subtitle: identity.subtitle }); },
 		},
@@ -161,6 +162,27 @@ describe("what a Worker started in its clone", () => {
 		const { lifecycle, order, tend } = await standing([entry("joined", { sessionId: "sess-joined", workspace: { mode: "shared", cwd: "/shared/tend" } })]);
 		await lifecycle.remove(tend, { reason: "archive", session: here("sess-joined") }, { sessions: [here("sess-joined")] });
 		expect(order).toEqual([]);
+	});
+});
+
+describe("a Worker whose session left the station without an archive", () => {
+	test("has its clone reclaimed once the daemon has its session nowhere, kept if it holds local work", async () => {
+		const clean = await standing([entry("lost", { sessionId: "sess-lost", departed: true })]);
+		await clean.cleanedUp();
+		expect(clean.removed).toEqual(["lost"]);
+		expect((await clean.roster.entries())[0]!.archived).toBe(true);
+
+		const dirty = await standing([entry("lost", { sessionId: "sess-lost", departed: true })], (slot, discard) => (discard ? null : dirtyFor(slot)));
+		await dirty.cleanedUp();
+		expect(dirty.removed).toEqual([]);
+		expect((await dirty.roster.entries())[0]).toMatchObject({ archived: true, cloneRetention: expect.anything() });
+	});
+
+	test("keeps its clone untouched when its session moved to another station", async () => {
+		const { order, roster, cleanedUp } = await standing([entry("moved", { sessionId: "sess-moved", departed: true })], () => null, false, ["sess-moved"]);
+		await cleanedUp();
+		expect(order).toEqual([]);
+		expect((await roster.entries())[0]!.archived).toBeUndefined();
 	});
 });
 

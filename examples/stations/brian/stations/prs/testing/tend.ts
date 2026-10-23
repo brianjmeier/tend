@@ -298,6 +298,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const lost = new Set<string>()
   const shelved = new Set<string>()
   const arrived = new Set<string>()
+  const unlisted = new Set<string>()
   const ledger: LedgerRecord[] = []
   const warnings: string[] = []
   const said = new Map<number, { id: string; body: string; at: string }[]>()
@@ -565,7 +566,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (/^<!--\s*[a-z0-9_-]+:(claim|close|held|findings-left)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${++commentSequence}`, body, at: iso(nowMs) }])
       },
     },
-    roster: async () => [...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id)),
+    roster: async () => [...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id) && !unlisted.has(session.id)),
     workers: {
       findOrCreate: async (remembered, { goal, branch, refs = [], model, thinkingLevel, checkout }) => {
         const create = async () => {
@@ -622,8 +623,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         happened.push({ kind: "compacted", session: session.id })
       },
       retire: async (session) => {
-        if (!isOnBoard(session.id)) throw new Error(`The session "${session.id}" is not on the board.`)
+        if (!isOnBoard(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
         happened.push({ kind: "retired", session: session.id })
+        unlisted.delete(session.id)
         roster.delete(session.id)
         shelved.add(session.id)
       },
@@ -809,6 +811,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     fileRefusesIn: (writesBefore: number, reason: string) => { fileRefusal = { writesBefore, reason } },
     daemonLoses: (session: string) => { lost.add(session) },
     daemonArchives: (session: string) => { shelved.add(session) },
+    rosterDrops: (session: string) => { unlisted.add(session) },
     isArchived: (session: string) => shelved.has(session),
     daemonRefusesRestoreOnce: (reason: string) => { archiveRefusal = reason },
     daemonRefusesMoveOnce: (reason: string) => { moveRefusal = reason },
