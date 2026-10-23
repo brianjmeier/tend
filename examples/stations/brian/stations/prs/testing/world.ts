@@ -168,6 +168,7 @@ export type Happened =
 	| { kind: "movedToWorkers"; session: string }
 	| { kind: "posted"; pr: number; head: string; event: string; body: string }
 	| { kind: "commented"; pr: number; body: string }
+	| { kind: "bodySet"; pr: number; body: string }
 	| { kind: "reviewRequested"; pr: number; reviewers: string[] }
 	| { kind: "setDraft"; pr: number; draft: boolean }
 	| { kind: "autoMerge"; pr: number; on: boolean }

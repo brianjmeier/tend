@@ -24,7 +24,7 @@ import {
 } from "./action-inputs";
 import { type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
 import { folderActions } from "./folder-actions";
-import { babysittingOf } from "./lib/babysit";
+import { babysittingOf, NO_HANDBACK, type HandbackWords } from "./lib/babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
 import { deterministicSlot, isManagedRepository, repositoryOfCheckout, type ManagedRepository } from "./lib/managed-workspaces";
 import { currentBranch, trackingRef } from "./lib/git-branch";
@@ -200,6 +200,15 @@ const babysitterOf = (caller: Caller, named: string | undefined): string => {
 	return named;
 };
 
+const handbackWordsOf = (caller: Caller, input: { summary?: string; body?: string }): HandbackWords => {
+	const spoken = (words: string | undefined) => (words === undefined || words.trim() === "" ? null : words.trim());
+	const words = { summary: spoken(input.summary), body: spoken(input.body) };
+	if (caller.kind !== "agent") return words;
+	if (words.summary === null) throw new Error("`summary` is required: say in a few sentences what changed since the PR went to Workers, for its reviewers.");
+	if (words.body === null) throw new Error("`body` is required: give the full updated PR description, checked against the final diff.");
+	return words;
+};
+
 const wearPr = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number, prs: { owner: string; repo: string; station: string }) => {
 	const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
 	if (session === undefined) throw new Error("The session is not on this board.");
@@ -237,8 +246,8 @@ export const createWorkersStation = (
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const login = profile.identity.login;
 	const prsTarget = { owner: prsSettings.owner, repo: prsSettings.repo, station: prsId };
-	const handToPrs = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number) => {
-		const accepted = await babysitting.request(tend, ctx, pr, sessionId);
+	const handToPrs = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number, words: HandbackWords) => {
+		const accepted = await babysitting.request(tend, ctx, pr, sessionId, words);
 		await quietly(wearPr(tend, ctx, sessionId, pr, prsTarget));
 		return accepted;
 	};
@@ -249,7 +258,7 @@ export const createWorkersStation = (
 			return null;
 		});
 		if (pr === null) return;
-		await handToPrs(tend, ctx, sessionId, pr).catch((error) => {
+		await handToPrs(tend, ctx, sessionId, pr, NO_HANDBACK).catch((error) => {
 			console.error(`[${id}] could not hand #${pr} to PRs: ${messageOf(error)}`);
 		});
 	};
@@ -837,13 +846,20 @@ export const createWorkersStation = (
 				},
 			},
 			"to-prs": {
-				description: "Send this Worker and its PR to Pull Requests.",
+				description: "Send this Worker and its PR to Pull Requests. An agent gives `summary` and `body`; a person may leave them out. PRs posts `summary` on the PR and sets its description to `body` when it takes the PR.",
 				delegable: true,
-				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {
+				input: {
+					pr: { type: "number" as const, description: "Your authored PR number." },
+					sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." },
+					summary: { type: "string" as const, optional: true, description: "What changed since the PR went to Workers, in a few sentences for its reviewers. PRs posts it on the PR as \"Back for review: <summary>\". Required for an agent." },
+					body: { type: "string" as const, optional: true, description: "The full updated PR description, checked against the final diff. PRs sets the PR's description to it. Required for an agent." },
+				},
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string; summary?: string; body?: string }, ctx: ActionProps) => {
 					if (login === undefined) throw new Error(LOGIN_NOT_CONFIGURED);
-					const babysitter = babysitterOf(handOf(ctx.caller, ctx.sessions), input.sessionId);
-					return handToPrs(tend, ctx, babysitter, input.pr);
+					const hand = handOf(ctx.caller, ctx.sessions);
+					const words = handbackWordsOf(hand, input);
+					const babysitter = babysitterOf(hand, input.sessionId);
+					return handToPrs(tend, ctx, babysitter, input.pr, words);
 				},
 			},
 			resolveRevision: {

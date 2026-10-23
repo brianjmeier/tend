@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createPrBabysitting, reasonsBySession, registerBabysitter, type Advance, type Babysitter, type Handoff } from "./babysit";
+import { createPrBabysitting, NO_HANDBACK, reasonsBySession, registerBabysitter, type Advance, type Babysitter, type Handoff, type HandbackWords } from "./babysit";
 import type { HandedClone } from "./clone-transfer";
 import { repositoriesOf } from "./managed-repositories";
 import { createWorkerRoster } from "./worker-roster";
@@ -39,6 +39,7 @@ const world = () => {
 		run(createPrBabysitting("prs"), pass(stationId));
 	const spoken: string[] = [];
 	const watched: Handoff[] = [];
+	const watchedUnder: string[] = [];
 	let watchFails = false;
 	let compactRefusal: string | null = null;
 	const verbs = (stationId: string): Omit<Advance, "pass" | "sessions" | "stationId" | "destination"> => ({
@@ -48,8 +49,9 @@ const world = () => {
 		},
 		move: async (id) => { spoken.push(`${stationId} moves ${id}`); },
 		revive: async (id) => { spoken.push(`${stationId} revives ${id}`); },
-		watch: async (item) => {
+		watch: async (item, requestId) => {
 			if (watchFails) throw new Error("the roster would not take it");
+			watchedUnder.push(requestId);
 			spoken.push(`${stationId} watches #${item.pr} from ${item.sessionId}`);
 			watched.push(item);
 		},
@@ -63,11 +65,12 @@ const world = () => {
 		during,
 		spoken,
 		watched,
+		watchedUnder,
 		failWatch: (fails: boolean) => { watchFails = fails; },
 		refuseCompact: (refusal: string | null) => { compactRefusal = refusal; },
 		withdraw: (stationId: "workers" | "prs", sessionId: string) => during(stationId, (babysitting, pass) => babysitting.withdraw(pass, sessionId)),
-		ask: (source: "workers" | "prs", pr: number, sessionId: string, prepare = async () => babysitter(sessionId)) =>
-			during(source, (babysitting, pass) => babysitting.request({ pass, pr, sessionId, source, prepare })),
+		ask: (source: "workers" | "prs", pr: number, sessionId: string, prepare = async () => babysitter(sessionId), words: HandbackWords = NO_HANDBACK) =>
+			during(source, (babysitting, pass) => babysitting.request({ pass, pr, sessionId, source, words, prepare })),
 		workersTick: (sessions: Session[], legacy?: LegacyQueue) => during("workers", (babysitting, pass) => babysitting.advance({ ...verbs("workers"), pass, sessions, stationId: "workers", destination: "prs", ...(legacy === undefined ? {} : { legacy }) })),
 		prsTick: (sessions: Session[], legacy?: LegacyQueue) => during("prs", (babysitting, pass) => babysitting.advance({ ...verbs("prs"), pass, sessions, stationId: "prs", destination: "prs", ...(legacy === undefined ? {} : { legacy }) })),
 	};
@@ -112,6 +115,16 @@ describe("a Worker hands its session to PRs", () => {
 		expect(w.standing()).toEqual([["babysitting", 42, "settled"]]);
 		await w.prsTick([]);
 		expect(w.standing()).toEqual([]);
+	});
+
+	test("a Worker's summary and body ride the handoff, and PRs watches it under the handoff's own request", async () => {
+		const w = world();
+		await w.ask("workers", 42, "s-fix", undefined, { summary: "Split the loop.", body: "## What" });
+		const [request] = w.inbox().pending("babysit");
+		await w.workersTick([idle("s-fix")]);
+		await w.prsTick([idle("s-fix")]);
+		expect(w.watched[0]).toMatchObject({ pr: 42, summary: "Split the loop.", body: "## What" });
+		expect(w.watchedUnder).toEqual([request!.id]);
 	});
 
 	test("a worker born in PRs is compacted and watched in place, without a move", async () => {

@@ -65,6 +65,11 @@ describe("the fix brief", () => {
 	test("a migration clash is the fixer's own work, not a reason to go to Workers", () => {
 		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).toContain("Re-dating a migration that clashes with the base, or regenerating its checksum, is fix work: do it here.");
 	});
+	test("going to Workers, the fixer writes its reason for the PR's reviewers: PRs posts it on the PR", () => {
+		const brief = fixBrief(pull({ number: 3260, author: ME }), DEV);
+		expect(brief).toContain("`{pr: 3260, reason}`, `reason` one or two specific sentences saying what needs further work.");
+		expect(brief).toContain("PRs posts the reason on the PR as \"Moved to draft for further work: <reason>\", so write it for the PR's reviewers.");
+	});
 });
 
 describe("the review brief", () => {

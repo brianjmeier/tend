@@ -4,7 +4,7 @@ import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
-import { draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { AGENT, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
@@ -208,7 +208,46 @@ const readGuided = (text: string | null): Map<number, GuidedRun> => {
   }
   return runs
 }
-export type Sender = { kind: "person" } | { kind: "fixer"; sessionId: string; reason: string }
+export type Sender = { kind: "person"; reason: string | null } | { kind: "fixer"; sessionId: string; reason: string }
+/** What a Worker handing its PR back said: posted and set on the PR when PRs adopts it. */
+export type Handback = { id: string; summary: string | null; body: string | null }
+type Owing = { text: string; failures: number }
+type OwedHandback = { pr: number; sessionId: string; summary: Owing | null; body: Owing | null }
+type HandbackWrite = "summary" | "body"
+const HANDBACK_WRITES: readonly HandbackWrite[] = ["summary", "body"]
+const WRITE_TRIES = 2
+const handbackPath = (statePath: string) => `${statePath}.handbacks.json`
+const handbackText = (handbacks: Map<string, OwedHandback>) => JSON.stringify({ version: 1, handbacks: Object.fromEntries(handbacks) })
+const isOwing = (value: unknown): boolean => value === null || (isRecord(value) && typeof value.text === "string" && typeof value.failures === "number")
+const readHandbacks = (text: string | null): Map<string, OwedHandback> => {
+  if (text === null) return new Map()
+  const value = JSON.parse(text) as { version?: number; handbacks?: Record<string, OwedHandback> }
+  if (value.version !== 1 || !isRecord(value.handbacks)) throw new Error("Invalid PR handbacks file.")
+  const handbacks = new Map<string, OwedHandback>()
+  for (const [id, owed] of Object.entries(value.handbacks)) {
+    if (!isRecord(owed) || !Number.isSafeInteger(owed.pr) || typeof owed.sessionId !== "string" || !isOwing(owed.summary) || !isOwing(owed.body)) throw new Error("Invalid PR handbacks file.")
+    handbacks.set(id, owed)
+  }
+  return handbacks
+}
+
+const MOVED = "Moved to draft for further work"
+const FINDINGS_SHOWN = 8
+const FINDING_CHARS = 300
+const noteMarker = (kind: "to-workers" | "revision" | "handback", id: string) => `<!-- ${AGENT}:${kind} id=${id} -->`
+const movedComment = (id: string, reason: string | null) => [noteMarker("to-workers", id), reason === null ? `${MOVED}.` : `${MOVED}: ${reason}`].join("\n")
+const clipped = (finding: string) => (finding.length > FINDING_CHARS ? `${finding.slice(0, FINDING_CHARS - 1)}…` : finding)
+const findingsComment = (id: string, findings: readonly string[]) => {
+  if (findings.length === 0) return [noteMarker("revision", id), `${MOVED}: the self-review asked for changes.`].join("\n")
+  const shown = findings.slice(0, FINDINGS_SHOWN).map((finding) => `- ${clipped(finding)}`)
+  const left = findings.length - shown.length
+  return [noteMarker("revision", id), `${MOVED}: the self-review found:`, ...shown, ...(left > 0 ? [`…and ${left} more in the self-review.`] : [])].join("\n")
+}
+const backComment = (id: string, summary: string) => [noteMarker("handback", id), `Back for review: ${summary}`].join("\n")
+const HANDBACK_WORDS: Readonly<Record<HandbackWrite, { what: string; next: (n: number) => string }>> = {
+  summary: { what: "post your summary", next: (n) => `Post it yourself: \`gh pr comment ${n} --body-file <file>\`, the file starting "Back for review: ".` },
+  body: { what: "set the PR description", next: (n) => `Set it yourself: write the description to a file and run \`gh pr edit ${n} --body-file <file>\`.` },
+}
 const departurePath = (statePath: string) => `${statePath}.to-workers.json`
 const departureText = (departures: Map<number, Departure>) => JSON.stringify({ version: 1, departures: Object.fromEntries(departures) })
 const readDepartures = (text: string | null): Map<number, Departure> => {
@@ -311,6 +350,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let guidedRuns = new Map<number, GuidedRun>()
   let departures = new Map<number, Departure>()
   let filings = new Map<number, readonly Filing[]>()
+  let handbacks = new Map<string, OwedHandback>()
   let approvalTail: Promise<unknown> = Promise.resolve()
   const { prs, budget: _, ...laneInitial } = initial
 
@@ -389,6 +429,51 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await Promise.all([...filings].flatMap(([n, each]) => each.filter((filing) => filing.state === "pending" && !answerOf.has(filingRequestIdOf(n, filing))).map((filing) => openFiling(n, filing))))
     await Promise.all(standing.filter((each) => isFilingRequest(each.id) && each.outcome.state !== "pending").map((request) => quietly(io.tickets.forget(request.id))))
   }
+  const changeHandbacks = (edit: (handbacks: Map<string, OwedHandback>) => void): Promise<void> => {
+    const task = approvalTail.then(async () => {
+      const next = new Map(handbacks)
+      edit(next)
+      await io.file.write(handbackPath(io.settings.statePath), handbackText(next))
+      handbacks = next
+    })
+    approvalTail = task.catch(() => {})
+    return task
+  }
+  const owe = (id: string, write: HandbackWrite, owing: Owing | null) => changeHandbacks((next) => {
+    const owed = next.get(id)
+    if (owed === undefined) return
+    const after = { ...owed, [write]: owing }
+    if (after.summary === null && after.body === null) next.delete(id)
+    else next.set(id, after)
+  })
+  const postOnce = async (n: number, marker: string, body: string) => {
+    if (!(await io.github.hasComment(n, marker))) await io.github.comment(n, body)
+  }
+  const setBody = async (n: number, body: string) => {
+    const edit = io.github.body
+    if (edit === undefined) throw new Error("Setting a PR's description is unavailable in this station's GitHub connection.")
+    if ((await edit.read(n)) !== body) await edit.set(n, body)
+  }
+  const writeHandback = (write: HandbackWrite, n: number, id: string, text: string) => (write === "summary" ? postOnce(n, noteMarker("handback", id), backComment(id, text)) : setBody(n, text))
+  const settleHandbacks = async () => {
+    for (const id of [...handbacks.keys()]) for (const write of HANDBACK_WRITES) {
+      const owed = handbacks.get(id)
+      const owing = owed?.[write] ?? null
+      if (owed === undefined || owing === null) continue
+      try { await writeHandback(write, owed.pr, id, owing.text) }
+      catch (error) {
+        const failures = owing.failures + 1
+        if (failures < WRITE_TRIES) { await owe(id, write, { ...owing, failures }); continue }
+        const { what, next } = HANDBACK_WORDS[write]
+        const words = `Pull Requests could not ${what} on #${owed.pr}: ${messageOf(error)}.`
+        await core.write(owed.pr, { ...core.memoryOf(owed.pr), actionError: words })
+        const fixer = core.memoryOf(owed.pr).sessions.fix
+        if (fixer?.id === owed.sessionId) await quietly(io.workers.send(fixer, `${words} ${next(owed.pr)}`, ["brief"], `handback-${id}-${write}`))
+      }
+      await owe(id, write, null)
+    }
+  }
+
   const changeApproval = (edit: (approvals: Map<number, PushApproval>) => void): Promise<void> => {
     const task = approvalTail.then(async () => {
       const next = new Map(pushApprovals)
@@ -405,13 +490,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const own = [{ kind: PR_REF_KIND, id: `#${pr.gh.number}`, url: pr.gh.url }]
     return ticket === null ? own : wornOnTicket(own, ticket, filing.index, outer.backlogStation)
   }
-  const handToWorkers = async (pr: PullRequest, brief: string, requestId: string): Promise<void> => {
+  const handToWorkers = async (pr: PullRequest, { brief, findings }: HandedFindings, requestId: string): Promise<void> => {
     const { fix: author } = pr.memory.sessions
     const moving = author?.adopted === true ? author : null
+    await postOnce(pr.gh.number, noteMarker("revision", requestId), findingsComment(requestId, findings))
     await outer.revisions.open(requestId, { pr: pr.gh.number, head: pr.gh.head, branch: pr.gh.headRef, brief, movingSession: moving?.id ?? null })
     if (moving !== null) await changeDepartures((next) => { next.set(pr.gh.number, { sessionId: moving.id, by: "station", reason: null }) })
   }
-  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, handBack: handToWorkers, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
+  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, handBack: handToWorkers, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), body: outer.github.body && { ...outer.github.body, set: acting(outer.github.body.set) }, close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
   let spent: Budget | null = null
   const account = (page: { rateLimit?: Page["rateLimit"] }) => {
@@ -752,6 +838,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
     await io.sessions.stamp(sessions, filing.index, (session) => laneTicketOf(session.id))
     await settleDepartures()
+    await settleHandbacks()
     await settleRevisions()
     await readyAnswered()
     await syncFilings()
@@ -1108,7 +1195,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       try { await actions.setDraft(n, true) }
       catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not convert #${n} to draft: ${messageOf(error)}.` }) }
     }
-    const departure: Departure = { sessionId: fixer.id, by: sender.kind, reason: sender.kind === "fixer" ? sender.reason.trim() : null }
+    const reason = sender.reason === null || sender.reason.trim() === "" ? null : sender.reason.trim()
+    try { await postOnce(n, noteMarker("to-workers", `${fixer.id}@${pr.gh.head}`), movedComment(`${fixer.id}@${pr.gh.head}`, reason)) }
+    catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not say on #${n} why it went to Workers: ${messageOf(error)}.` }) }
+    const departure: Departure = { sessionId: fixer.id, by: sender.kind, reason }
     await changeDepartures((next) => { next.set(n, departure) })
     if (!fixer.running) {
       try {
@@ -1136,7 +1226,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     core.quicken()
   }
 
-  const adopt = async (n: number, session: Session) => {
+  const adopt = async (n: number, session: Session, handback: Handback | null) => {
+    if (handback !== null && (handback.summary !== null || handback.body !== null) && !handbacks.has(handback.id)) {
+      const owing = (text: string | null): Owing | null => (text === null ? null : { text, failures: 0 })
+      await changeHandbacks((next) => { next.set(handback.id, { pr: n, sessionId: session.id, summary: owing(handback.summary), body: owing(handback.body) }) })
+    }
     const departure = departures.get(n)
     if (departure?.left === true && departure.by !== "station") await core.actions.reopen(n, policyRouteOf(n, "self-review"))
     await core.actions.adopt(n, "fix", { ...session, adopted: true })
@@ -1310,6 +1404,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     preparedPushes = readPreparedPushes(await io.file.read(preparedPushPath(io.settings.statePath)))
     guidedRuns = readGuided(await io.file.read(guidedPath(io.settings.statePath)))
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
+    handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
     await core.load()
     lastReadText = (await io.file.read(lastReadPath(io.settings.statePath))) ?? ""

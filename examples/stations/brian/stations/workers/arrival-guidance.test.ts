@@ -10,8 +10,9 @@ describe("what a fixer moved in from Pull Requests hears", () => {
 		expect(brief).toContain("You are a frontline Worker now");
 		expect(brief).toContain("Pull Requests had you on: Fix PR #7 — red CI on the retry loop");
 		expect(brief).toContain("do not call `actions.prs.report` again");
-		expect(brief).toContain("`actions.workers.done`");
-		expect(brief).toContain("When the work is done, call");
+		expect(brief).toContain("When the work is done, hand the PR back with `actions.workers.to-prs` `{pr, summary, body}`");
+		expect(brief).toContain("`summary` tells the PR's reviewers in a few sentences what changed since it went to Workers");
+		expect(brief).toContain("`body` is the full updated PR description, checked against the final diff");
 		expect(brief).toContain("Only when a question the person must answer blocks the work");
 		expect(brief).not.toContain("end your turn and wait for the person");
 	});

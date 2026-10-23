@@ -51,6 +51,8 @@ export type Io = LaneIo<Report> & {
     /** Has GitHub rebase the PR's branch onto its base. */
     updateBranch: (number: number) => Promise<Rebased>
     setDraft?: (number: number, draft: boolean) => Promise<void>
+    /** The PR's description, read and replaced. */
+    body?: { read: (number: number) => Promise<string>; set: (number: number, body: string) => Promise<void> }
     close?: (number: number) => Promise<void>
     comment: (number: number, body: string) => Promise<void>
     /** Whether a comment of the PR's carries `marker`, read from GitHub now. */
@@ -78,7 +80,8 @@ export type Rebased = { kind: "rebased" } | { kind: "conflict" }
 /** What the store hands its lanes: the station's Io, and the refs a PR's
  *  lane sessions wear — the PR's, and its ticket's and the ticket's project
  *  from Backlog's index as the store last read it. */
-export type LaneWorld = Io & { refsOf: (pr: PullRequest) => Ref[]; handBack: (pr: PullRequest, brief: string, requestId: string) => Promise<void> }
+export type HandedFindings = { brief: string; findings: readonly string[] }
+export type LaneWorld = Io & { refsOf: (pr: PullRequest) => Ref[]; handBack: (pr: PullRequest, handed: HandedFindings, requestId: string) => Promise<void> }
 
 export type Lane = LaneOf<PullRequest, Review, LaneWorld, SwitchName, LaneName, HeldFor>
 
@@ -251,10 +254,10 @@ export const fixLane: Lane = {
   work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution),
 }
 
-export const handFindingsBack = async (pr: PullRequest, handBack: (pr: PullRequest, brief: string, requestId: string) => Promise<void>, requestId: string): Promise<void> => {
+export const handFindingsBack = async (pr: PullRequest, handBack: LaneWorld["handBack"], requestId: string): Promise<void> => {
   const findings = findingsAtHeadOf(pr)
   if (findings === null) throw new Error(`PR #${pr.gh.number} has no self-review findings at its head`)
-  await handBack(pr, reviseBrief(pr, findings), requestId)
+  await handBack(pr, { brief: reviseBrief(pr, findings), findings: findings.findings }, requestId)
 }
 
 export const reviseLane: Lane = {

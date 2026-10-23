@@ -6,7 +6,7 @@ import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as St
 import { reportInput, type OptionInput } from "../report"
 import { reportAction, type ReportCalled, type ReportTend } from "../report-action"
 import { begin, complete, emptyLedger } from "../lib/rules-engine"
-import { GitHubRateLimited, makeStore, type Sender, type Store } from "../store"
+import { GitHubRateLimited, makeStore, type Handback, type Sender, type Store } from "../store"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
 import { NO_ITEMS } from "../lib/item-shapes"
 import { pageOf } from "../page"
@@ -273,6 +273,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let daemonRefusal: string | null = null
   const startRefusals = new Map<number, string>()
   let commentRefusal: string | null = null
+  let bodyRefusal: string | null = null
+  const bodies = new Map<number, string>()
   let headRefusal: string | null = null
   const postRefusalsAfterEffect: string[] = []
   let postHold: Promise<string | null> | null = null
@@ -295,6 +297,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let acknowledgeRefusal: string | null = null
   const acknowledgedReports: string[] = []
   let fileRefusal: { writesBefore: number; reason: string } | null = null
+  let fileRefusalAt: { suffix: string; reason: string } | null = null
   const lost = new Set<string>()
   const shelved = new Set<string>()
   const arrived = new Set<string>()
@@ -434,6 +437,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     file: {
       read: async (path) => files.get(path) ?? null,
       write: async (path, text) => {
+        if (fileRefusalAt !== null && path.endsWith(fileRefusalAt.suffix)) {
+          const reason = fileRefusalAt.reason
+          fileRefusalAt = null
+          throw new Error(reason)
+        }
         if (path === statePath && fileRefusal !== null) {
           if (fileRefusal.writesBefore === 0) {
             const reason = fileRefusal.reason
@@ -559,11 +567,19 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         happened.push({ kind: "reviewRequested", pr: number, reviewers: [...reviewers] })
         pulls.set(number, { ...pull(number), requestedReviewers: [...(pull(number).requestedReviewers ?? []), ...reviewers] })
       },
+      body: {
+        read: async (number) => bodies.get(number) ?? "",
+        set: async (number, body) => {
+          if (bodyRefusal !== null) throw new Error(bodyRefusal)
+          happened.push({ kind: "bodySet", pr: number, body })
+          bodies.set(number, body)
+        },
+      },
       hasComment: async (number, marker) => (said.get(number) ?? []).some((comment) => comment.body.includes(marker)),
       comment: async (number, body) => {
         if (commentRefusal !== null) throw new Error(commentRefusal)
         happened.push({ kind: "commented", pr: number, body })
-        if (/^<!--\s*[a-z0-9_-]+:(claim|close|held|findings-left)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${++commentSequence}`, body, at: iso(nowMs) }])
+        if (/^<!--\s*[a-z0-9_-]+:(claim|close|held|findings-left|to-workers|revision|handback)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${++commentSequence}`, body, at: iso(nowMs) }])
       },
     },
     roster: async () => [...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id) && !unlisted.has(session.id)),
@@ -785,6 +801,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     daemonRefusesStartsOn: (pr: number, reason: string | null) => { if (reason === null) startRefusals.delete(pr); else startRefusals.set(pr, reason) },
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
+    githubRefusesBody: (reason: string | null) => { bodyRefusal = reason },
     githubForgetsNotices: (number: number) => { said.delete(number) },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
     githubHoldsNextPost: () => {
@@ -809,6 +826,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     leaseReady: (requestId: string) => { readyLeases.add(requestId) },
     gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },
     fileRefusesIn: (writesBefore: number, reason: string) => { fileRefusal = { writesBefore, reason } },
+    fileRefusesOnceAt: (suffix: string, reason: string) => { fileRefusalAt = { suffix, reason } },
     daemonLoses: (session: string) => { lost.add(session) },
     daemonArchives: (session: string) => { shelved.add(session) },
     rosterDrops: (session: string) => { unlisted.add(session) },
@@ -822,10 +840,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     workersRefuse: (refusal: string) => {
       for (const [id, request] of revisionRequests) if (request.state === "pending") revisionRequests.set(id, { id, revision: request.revision, state: "refused", refusal })
     },
-    adopt: (number: number, session = `author-${number}`) => {
+    adopt: (number: number, session = `author-${number}`, handback: Handback | null = null) => {
       const handed: Session = { id: session, running: true, heldBy: null, checkout: `/clones/hand-${number}`, startedAt: nowMs, lastActiveAt: nowMs }
       if (arrived.delete(session)) roster.set(session, handed)
-      return store.actions.adopt(number, handed)
+      return store.actions.adopt(number, handed, handback)
     },
     worker: (session: string, state: WorkerState, error?: Session["error"]) => {
       const live = roster.get(session)
@@ -865,7 +883,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       followups: (pr: number) => store.actions.followups(pr),
       refile: (pr: number) => store.actions.refile(pr),
       stop: (pr: number) => store.actions.stop(pr),
-      toWorkers: (pr: number, sender: Sender = { kind: "person" }) => store.actions.toWorkers(pr, sender),
+      toWorkers: (pr: number, sender: Sender = { kind: "person", reason: null }) => store.actions.toWorkers(pr, sender),
       post: (pr: number) => store.actions.post(pr),
       discard: (pr: number) => store.actions.discard(pr),
       talk: (pr: number, words: string, caller: Presser = "user") => store.actions.send(pr, words, speakerOf(caller)),

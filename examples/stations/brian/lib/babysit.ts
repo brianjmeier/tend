@@ -15,7 +15,10 @@ import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./work
 import type { Settings } from "./prs-settings";
 
 export type Babysitter = { sessionId: string; slot: string; checkout: string; clones: HandedClone[] };
-export type Handoff = Babysitter & { pr: number; source: string };
+/** What a Worker handing its PR back says: PRs posts `summary` and sets the PR's description to `body` when it adopts the session. */
+export type HandbackWords = { summary: string | null; body: string | null };
+export const NO_HANDBACK: HandbackWords = { summary: null, body: null };
+export type Handoff = Babysitter & HandbackWords & { pr: number; source: string };
 type Session = { id: string; alive: boolean; conversation?: { status: string } };
 type Sessions = readonly Session[];
 
@@ -35,11 +38,17 @@ const clonesIn = (item: Record<string, unknown>): HandedClone[] => {
 	return item.clones;
 };
 
+const wordsIn = (value: unknown): string | null => {
+	if (value === undefined || value === null) return null;
+	if (typeof value !== "string") throw new Error("Invalid PR babysitting handoff.");
+	return value;
+};
+
 const decodeHandoff = (raw: unknown): Handoff => {
 	if (typeof raw !== "object" || raw === null) throw new Error("Invalid PR babysitting handoff.");
 	const item = raw as Record<string, unknown>;
 	if (!isPr(item.pr) || !["sessionId", "slot", "checkout", "source"].every((key) => isWord(item[key]))) throw new Error("Invalid PR babysitting handoff.");
-	return { sessionId: item.sessionId as string, slot: item.slot as string, checkout: item.checkout as string, clones: clonesIn(item), pr: item.pr as number, source: item.source as string };
+	return { sessionId: item.sessionId as string, slot: item.slot as string, checkout: item.checkout as string, clones: clonesIn(item), pr: item.pr as number, source: item.source as string, summary: wordsIn(item.summary), body: wordsIn(item.body) };
 };
 const withHandoff = (request: StationRequest): Held<Handoff> => ({ ...request, input: decodeHandoff(request.input) }) as Held<Handoff>;
 const handoffsOf = (requests: readonly StationRequest[]): Held<Handoff>[] =>
@@ -83,7 +92,7 @@ export type Advance = {
 	pass: RequestPass;
 	stationId: string; destination: string; sessions: Sessions;
 	move(sessionId: string): Promise<void>; compact(sessionId: string): Promise<void>; revive(sessionId: string): Promise<void>;
-	watch(item: Handoff): Promise<void>;
+	watch(item: Handoff, requestId: string): Promise<void>;
 	legacy?: LegacyQueue;
 };
 
@@ -112,7 +121,7 @@ export const createPrBabysitting = (to: string) => {
 	const move: Act = (item, { input }) => input.move(item.input.sessionId);
 	const refuseLeft: Act = async (item, { input }) => { await settleOnce(input.pass.tend.requests, item.id, { refusal: LEFT }); };
 	const adopt: Act = async (item, { input, holding }) => {
-		await input.watch(item.input);
+		await input.watch(item.input, item.id);
 		const standing = holding.some((request) => request.kind === BABYSITTING && request.input.pr === item.input.pr && request.input.sessionId === item.input.sessionId);
 		if (!standing) await input.pass.tend.requests.open({ to, kind: BABYSITTING, input: item.input });
 		await settleOnce(input.pass.tend.requests, item.id, { result: { sessionId: item.input.sessionId } });
@@ -181,7 +190,7 @@ export const createPrBabysitting = (to: string) => {
 	};
 
 	return {
-		request: async (input: { pass: RequestPass; pr: number; sessionId: string; source: string; prepare(): Promise<Babysitter> }) => {
+		request: async (input: { pass: RequestPass; pr: number; sessionId: string; source: string; words: HandbackWords; prepare(): Promise<Babysitter> }) => {
 			if (!isPr(input.pr)) throw new Error("Supply a positive PR number.");
 			const held = heldBy(await holdingNow(input.pass), input.pr, input.sessionId);
 			if (held !== null) return answerOf(held);
@@ -189,7 +198,7 @@ export const createPrBabysitting = (to: string) => {
 			if (worker.sessionId !== input.sessionId) throw new Error("The babysitter must be the calling session.");
 			const since = heldBy(await holdingNow(input.pass), input.pr, input.sessionId);
 			if (since !== null) return answerOf(since);
-			const handoff: Handoff = { ...worker, pr: input.pr, source: input.source };
+			const handoff: Handoff = { ...worker, ...input.words, pr: input.pr, source: input.source };
 			const { id } = await input.pass.tend.requests.open({ to, kind: BABYSIT, input: handoff });
 			const after = await holdingNow(input.pass);
 			if (after.some((request) => request.id === id)) return answerOf({ kind: BABYSIT, input: handoff });
@@ -248,7 +257,7 @@ export const createPrBabysitting = (to: string) => {
 type Station = { sessions: readonly { id: string }[] };
 export type Stations = { me: string; prs: string };
 
-export const registerBabysitter = (roster: WorkerRoster, item: Handoff, stationId: string) =>
+export const registerBabysitter = (roster: WorkerRoster, item: Omit<Handoff, keyof HandbackWords>, stationId: string) =>
 	roster.mutate((entries) => {
 		const existing = entries.find((entry) => entry.sessionId === item.sessionId);
 		if (existing !== undefined) return { entries, result: undefined };
@@ -289,10 +298,10 @@ export const babysittingOf = (settings: Settings, stations: Stations, catalog: M
 	const handoff = createPrBabysitting(stations.prs);
 	let lastReported = new Map<number, string>();
 	return {
-		request: (tend: ManagedCommandHost & RequestPass["tend"], ctx: Station & RequestPass["ctx"], prNumber: number, babysitter: string) => {
+		request: (tend: ManagedCommandHost & RequestPass["tend"], ctx: Station & RequestPass["ctx"], prNumber: number, babysitter: string, words: HandbackWords) => {
 			if (!ctx.sessions.some((session) => session.id === babysitter)) throw new Error("The babysitting session must belong to this station.");
 			return handoff.request({
-				pass: { tend, ctx }, pr: prNumber, sessionId: babysitter, source: stations.me,
+				pass: { tend, ctx }, pr: prNumber, sessionId: babysitter, source: stations.me, words,
 				prepare: async () => {
 					const runner = commands(tend, stations.me === stations.prs ? {} : { githubRequests: { to: stations.prs } });
 					const parsed = JSON.parse(await runChecked(runner, ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };

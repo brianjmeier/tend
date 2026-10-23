@@ -2289,6 +2289,34 @@ describe("self review runs to completion on its own", () => {
 		expect(draftsFlipped(tend)).toEqual([]);
 	});
 
+	test("handing the findings to Workers posts one comment on the PR listing them, keyed on the revision request", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard", "the retry has no ceiling"], why: "two findings" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		await tend.tick();
+		const notes = commented(tend).filter((event) => event.body.includes("Moved to draft for further work"));
+		expect(notes).toHaveLength(1);
+		const [requestId] = handedRevisions(tend).map((event) => (event as { id: string }).id);
+		expect(notes[0]!.body).toContain(`<!-- tend:revision id=${requestId} -->`);
+		expect(notes[0]!.body).toContain("Moved to draft for further work: the self-review found:\n- the parser needs its guard\n- the retry has no ceiling");
+	});
+
+	test("a long list of findings is trimmed on the PR, with a count of those left out", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		const findings = Array.from({ length: 12 }, (_, index) => `finding ${index + 1}`);
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings, why: "many findings" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		const [note] = commented(tend).filter((event) => event.body.includes("Moved to draft for further work"));
+		expect(note!.body).toContain("- finding 8\n…and 4 more in the self-review.");
+		expect(note!.body).not.toContain("finding 9");
+	});
+
 	test("with no Worker on the PR, the findings are handed to Workers to resolve; no fixer starts and the reviewer never fixes", async () => {
 		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
 		await tend.tick();
@@ -2567,7 +2595,7 @@ describe("self review runs to completion on its own", () => {
 		expect(row(tend, 9)).toMatchObject({ plate: "muted" });
 	});
 
-	test("a self-review's findings never wait on the desk for a person: no needs-you while its fixer works, no Post, nothing on GitHub", async () => {
+	test("a self-review's findings never wait on the desk for a person: no needs-you while its fixer works, no Post, and on GitHub only the note that it went for further work", async () => {
 		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
 		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, why: "two findings need the author" });
@@ -2576,7 +2604,7 @@ describe("self review runs to completion on its own", () => {
 		expect(row(tend, 9).plate).not.toBe("needsYou");
 		await expect(tend.press.post(9)).rejects.toThrow();
 		expect(posted(tend)).toEqual([]);
-		expect(commented(tend)).toEqual([]);
+		expect(commented(tend).map((event) => event.body.split("\n").slice(1))).toEqual([["Moved to draft for further work: the self-review asked for changes."]]);
 	});
 
 	test("a landed self-review goes back to its author on its own and stays on the desk to read — nothing on GitHub", async () => {

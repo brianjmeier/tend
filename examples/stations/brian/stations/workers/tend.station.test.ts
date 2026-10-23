@@ -1139,7 +1139,7 @@ test("a delegate request Workers admitted but never answered — the process dro
 
 test("a Worker that hands its PR to babysitting wears the PR from then on: `#212` with its page and PRs' desk, beside what it already wore; the verb tells it PRs marks the draft ready once its self-review approves, never itself (WC-05)", async () => {
   const f = await fixture()
-  expect(f.station.actions?.["to-prs"]?.description).toBe("Send this Worker and its PR to Pull Requests.")
+  expect(f.station.actions?.["to-prs"]?.description).toStartWith("Send this Worker and its PR to Pull Requests.")
   expect(f.station.actions?.done?.description).toContain("opened as a draft; PRs marks it ready once its self-review approves, never you")
   await f.kit.sessions.rename(f.isolated.id, { expectedIdentityRevision: f.kit.get(f.isolated.id).identityRevision, displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }] })
   await expect(f.invoke("to-prs", { pr: 212 }, agentCaller(f.isolated.id))).rejects.toThrow()
@@ -1997,8 +1997,36 @@ test("a Worker on a project that hands its PR to babysitting wears the PR after 
   const f = await fixture({ ...base, identity: { login: "brian" }, execution: { ...base.execution, commands: () => runner } })
   Object.assign(f.tend, { requests: requestTestKit({ stations: ["workers", "prs"] }).handle("workers") })
   await f.kit.sessions.rename(f.isolated.id, { expectedIdentityRevision: f.kit.get(f.isolated.id).identityRevision, displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }, NAMER] })
-  expect(await f.invoke("to-prs", { pr: 212 }, agentCaller(f.isolated.id))).toMatchObject({ pr: 212, status: "accepted" })
+  expect(await f.invoke("to-prs", { pr: 212, summary: "Split the loop.", body: "## What\n\nThe loop." }, agentCaller(f.isolated.id))).toMatchObject({ pr: 212, status: "accepted" })
   expect(f.kit.get(f.isolated.id).refs).toEqual([{ kind: "ticket", id: "THE-1" }, NAMER, { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "prs", desk: "212" } }])
+})
+
+test("a Worker handing its PR back must say what changed and give the full description: a missing or blank one is refused by name and nothing moves; both ride the handoff to PRs", async () => {
+  environment = { ...environment, PRS_REPOSITORY: "acme/repo" }
+  const base = work()
+  const runner: ManagedCommandRunner = { run: async (argv) => ({ exitCode: 0, stderr: "", stdout: argv[0] === "gh" ? JSON.stringify({ number: 212, headRefName: "brian/the-1", author: { login: "brian" }, state: "OPEN" }) : "brian/the-1\n" }) }
+  const f = await fixture({ ...base, identity: { login: "brian" }, execution: { ...base.execution, commands: () => runner } })
+  const requests = requestTestKit({ stations: ["workers", "prs"] })
+  Object.assign(f.tend, { requests: requests.handle("workers") })
+  const handoffs = () => requests.props("prs").requests.filter((request) => request.kind === "babysit")
+  await expect(f.invoke("to-prs", { pr: 212, body: "## What" }, agentCaller(f.isolated.id))).rejects.toThrow("`summary` is required")
+  await expect(f.invoke("to-prs", { pr: 212, summary: "Split the loop.", body: "  " }, agentCaller(f.isolated.id))).rejects.toThrow("`body` is required")
+  expect(handoffs()).toEqual([])
+  expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([])
+  expect(f.station.actions?.["to-prs"]?.description).toContain("PRs posts `summary` on the PR and sets its description to `body` when it takes the PR")
+  await f.invoke("to-prs", { pr: 212, summary: "Split the loop.", body: "## What\n\nThe loop." }, agentCaller(f.isolated.id))
+  expect(handoffs().map((request) => request.input)).toEqual([expect.objectContaining({ pr: 212, sessionId: f.isolated.id, summary: "Split the loop.", body: "## What\n\nThe loop." })])
+})
+
+test("a person hands a Worker's PR over without a summary or body: the handoff carries neither", async () => {
+  environment = { ...environment, PRS_REPOSITORY: "acme/repo" }
+  const base = work()
+  const runner: ManagedCommandRunner = { run: async (argv) => ({ exitCode: 0, stderr: "", stdout: argv[0] === "gh" ? JSON.stringify({ number: 212, headRefName: "brian/the-1", author: { login: "brian" }, state: "OPEN" }) : "brian/the-1\n" }) }
+  const f = await fixture({ ...base, identity: { login: "brian" }, execution: { ...base.execution, commands: () => runner } })
+  const requests = requestTestKit({ stations: ["workers", "prs"] })
+  Object.assign(f.tend, { requests: requests.handle("workers") })
+  await f.invoke("to-prs", { pr: 212, sessionId: f.isolated.id })
+  expect(requests.props("prs").requests.filter((request) => request.kind === "babysit").map((request) => request.input)).toEqual([expect.objectContaining({ pr: 212, summary: null, body: null })])
 })
 
 test("a Worker that says done gives its database back without being asked", async () => {

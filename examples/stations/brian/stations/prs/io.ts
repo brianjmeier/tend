@@ -162,6 +162,10 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");
 				await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);
 			},
+			body: {
+				read: async (number) => (await gh(current(), ["api", `repos/${repository}/pulls/${number}`, "--jq", ".body"])).replace(/\n$/, ""),
+				set: async (number, body) => { await gh(current(), ["api", "-X", "PATCH", `repos/${repository}/pulls/${number}`, "-f", `body=${body}`]); },
+			},
 			setDraft: async (number, draft) => { await gh(current(), ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
 			autoMerge: async (number, on) => { await gh(current(), ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
 			updateBranch: async (number) => {

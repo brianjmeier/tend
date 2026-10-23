@@ -112,6 +112,34 @@ test("a pass's GitHub calls carry the pass's own signal, and an action's carry i
 	}
 });
 
+test("the PR's description is read and set through GitHub's API, the body passed as a raw field", async () => {
+	const heard: string[][] = [];
+	const githubRunnerOf = githubRunnersOf({
+		gate: createRateLimitGate({ now: () => 0, random: () => 0 }),
+		now: () => 0,
+		warn: () => {},
+		sleep: async () => {},
+		runnerFor: () => ({ run: async (argv) => { heard.push([...argv]); return { exitCode: 0, stdout: "old body\n", stderr: "" }; } }),
+	});
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "/state/prs.json" };
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-body-"));
+	try {
+		const { within, current } = activationScopeOf<Activation>("PRs");
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
+		await within(activation, async () => {
+			expect(await io.github.body!.read(7)).toBe("old body");
+			await io.github.body!.set(7, "@not-a-file\n\nnew body");
+		});
+		expect(heard.map((argv) => argv.slice(1).filter((part) => !part.startsWith("--hostname")))).toEqual([
+			["api", "repos/acme/repo/pulls/7", "--jq", ".body"],
+			["api", "-X", "PATCH", "repos/acme/repo/pulls/7", "-f", "body=@not-a-file\n\nnew body"],
+		]);
+	} finally {
+		await rmdir(dir);
+	}
+});
+
 test("a merged PR's worker is retired as any finished session is: archived, its conversation and clone kept there", async () => {
 	const asked: string[] = [];
 	const tend = { sessions: { archive: async (id: string) => { asked.push(`archive ${id}`); } } } as unknown as PrsTend;

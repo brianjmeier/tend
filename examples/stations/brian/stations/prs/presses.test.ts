@@ -919,7 +919,7 @@ describe("Send to Workers moves the PR's fixer to Workers", () => {
 	test("a move whose own record could not be written is never sent twice: the next pass closes it from the board", async () => {
 		const tend = await standing({ prs: [resting("archived")] });
 		await tend.tick();
-		tend.fileRefusesIn(1, "the state file could not be written");
+		tend.fileRefusesIn(2, "the state file could not be written");
 		await expect(tend.press.toWorkers(3462)).rejects.toThrow("the state file could not be written");
 		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
 		await tend.tick();
@@ -952,7 +952,7 @@ describe("Send to Workers moves the PR's fixer to Workers", () => {
 		await tend.tick();
 		expect(departure(tend)).toMatchObject({ sessionId: "sess-fix", left: true });
 		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
-		await tend.store().actions.adopt(3462, { id: "sess-fix", running: false, heldBy: null, checkout: "/clones/fix-3462", startedAt: 0, lastActiveAt: 0 });
+		await tend.store().actions.adopt(3462, { id: "sess-fix", running: false, heldBy: null, checkout: "/clones/fix-3462", startedAt: 0, lastActiveAt: 0 }, null);
 		await tend.tick();
 		expect(departure(tend)).toBeNull();
 		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
@@ -1035,5 +1035,79 @@ describe("Review on a PR nobody asked Brian to review", () => {
 		await tend.press.review(3462);
 		await tend.tick();
 		await expect(tend.press.review(3462)).rejects.toThrow("already has a worker running");
+	});
+});
+
+describe("the PR says on GitHub why it went to Workers and what came back", () => {
+	const resting = (over: Partial<WorldPull> = {}) => mine({ ci: "failing", remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state: "resting", role: "fix" } }, ...over });
+	const commented = (tend: Tend) => tend.happened.filter((event) => event.kind === "commented").map((event) => (event as { body: string }).body);
+	const bodiesSet = (tend: Tend) => tend.happened.filter((event) => event.kind === "bodySet");
+	const handback = { id: "babysit-1", summary: "Split the retry loop into its own module and covered the timeout path.", body: "## What\n\nThe retry loop now lives in retry.ts." };
+	const toldTo = (tend: Tend, session: string) => spoken(tend).filter((event) => event.session === session);
+
+	test("a fixer's to-workers posts one comment with its reason, and a retried call posts none", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await tend.press.fix(3462);
+		await tend.tick();
+		const reason = "the retry loop needs a design call, not a fix";
+		await tend.press.toWorkers(3462, { kind: "fixer", sessionId: "sess-1", reason });
+		await tend.press.toWorkers(3462, { kind: "fixer", sessionId: "sess-1", reason });
+		expect(commented(tend).filter((body) => body.includes("Moved to draft for further work"))).toHaveLength(1);
+		expect(commented(tend).find((body) => body.includes("Moved to draft"))).toContain(`Moved to draft for further work: ${reason}`);
+	});
+
+	test("a person's press without a reason posts the plain line, and one with a reason carries it", async () => {
+		const tend = await standing({ prs: [resting(), resting({ number: 3463, remembered: { session: { id: "sess-fix-2", checkout: "/clones/fix-3463", state: "resting", role: "fix" } } })] });
+		await tend.tick();
+		await tend.press.toWorkers(3462);
+		await tend.press.toWorkers(3463, { kind: "person", reason: "it needs the new schema first" });
+		const notes = tend.happened.filter((event) => event.kind === "commented" && event.body.includes("Moved to draft")) as { pr: number; body: string }[];
+		expect(notes.map((note) => [note.pr, note.body.split("\n").at(-1)])).toEqual([[3462, "Moved to draft for further work."], [3463, "Moved to draft for further work: it needs the new schema first"]]);
+	});
+
+	test("on adoption PRs posts the summary and sets the body once, then never again", async () => {
+		const tend = await standing({ prs: [mine({ isDraft: true })] });
+		await tend.tick();
+		await tend.adopt(3462, "author-3462", handback);
+		await tend.tick();
+		await tend.tick();
+		await tend.adopt(3462, "author-3462", handback);
+		await tend.tick();
+		expect(commented(tend).filter((body) => body.includes("Back for review"))).toEqual([expect.stringContaining(`Back for review: ${handback.summary}`)]);
+		expect(bodiesSet(tend)).toEqual([{ kind: "bodySet", pr: 3462, body: handback.body }]);
+	});
+
+	test("a restart in the middle of the writes neither repeats nor drops them", async () => {
+		const tend = await standing({ prs: [mine({ isDraft: true })] });
+		await tend.tick();
+		await tend.adopt(3462, "author-3462", handback);
+		tend.fileRefusesOnceAt(".handbacks.json", "the station was replaced mid-write");
+		await expect(tend.tick()).rejects.toThrow("the station was replaced mid-write");
+		expect(commented(tend).filter((body) => body.includes("Back for review"))).toHaveLength(1);
+		expect(bodiesSet(tend)).toEqual([]);
+		await tend.reboot();
+		await tend.tick();
+		await tend.tick();
+		expect(commented(tend).filter((body) => body.includes("Back for review"))).toHaveLength(1);
+		expect(bodiesSet(tend)).toEqual([{ kind: "bodySet", pr: 3462, body: handback.body }]);
+	});
+
+	test("a body edit GitHub refuses is retried on the next pass, then shown on the desk and mailed to the session once", async () => {
+		const tend = await standing({ prs: [resting()] });
+		await tend.tick();
+		await tend.press.toWorkers(3462);
+		tend.githubRefusesBody("HTTP 502 from GitHub");
+		await tend.adopt(3462, "sess-fix", handback);
+		await tend.tick();
+		expect(row(tend, 3462).refusal).toBeNull();
+		expect(toldTo(tend, "sess-fix")).toEqual([]);
+		await tend.tick();
+		expect(row(tend, 3462).refusal).toContain("HTTP 502 from GitHub");
+		await tend.tick();
+		const told = toldTo(tend, "sess-fix");
+		expect(told).toHaveLength(1);
+		expect(told[0]!.words).toContain("HTTP 502 from GitHub");
+		expect(told[0]!.words).toContain("gh pr edit 3462 --body-file");
+		expect(commented(tend).filter((body) => body.includes("Back for review"))).toHaveLength(1);
 	});
 });

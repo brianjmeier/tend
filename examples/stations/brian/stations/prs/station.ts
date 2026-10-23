@@ -16,7 +16,7 @@ import { PRS_FILE, publishPrs, type PublishedPrs } from "./lib/published-prs";
 import { databaseWritesOf, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
-import { BABYSIT_KINDS, babysittingOf, registerBabysitter } from "./lib/babysit";
+import { BABYSIT_KINDS, babysittingOf, NO_HANDBACK, registerBabysitter } from "./lib/babysit";
 import { legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { refuseUnread } from "./lib/request-pass";
 import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
@@ -167,7 +167,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;
-	const toWorkersInput = { ...prInput, reason: { type: "string", optional: true, description: "Required when the fixer sends itself: why the work is better directed from Workers." } } as const;
+	const toWorkersInput = { ...prInput, reason: { type: "string", optional: true, description: "What needs further work, posted on the PR for its reviewers. Required when the fixer sends itself; a person may leave it out." } } as const;
 	const chooseInput = { ...prInput, option: { type: "number", description: "Which of the question's options, counted from 0." } } as const;
 	const textInput = { ...prInput, text: { type: "string", description: "What you typed." } } as const;
 	const switchInput = { on: { type: "boolean", description: "true switches it on, false off." } } as const;
@@ -292,10 +292,10 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					move: (sessionId) => tend.sessions.move(sessionId, stationId),
 					compact: (sessionId) => tend.sessions.configure({ id: sessionId, setting: "compact", value: null }),
 					revive: (sessionId) => tend.sessions.revive(sessionId, { then: "continue" }),
-					watch: async (item) => {
+					watch: async (item, requestId) => {
 						await registerBabysitter(roster, item, stationId);
 						const at = now();
-						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, heldBy: null, checkout: item.checkout, startedAt: at, lastActiveAt: at });
+						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, heldBy: null, checkout: item.checkout, startedAt: at, lastActiveAt: at }, { id: requestId, summary: item.summary, body: item.body });
 					},
 					legacy: legacyQueue(stationId, legacyRequestsRoot(environment)),
 				}));
@@ -368,11 +368,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.stop(input.pr)),
 			},
 			"to-workers": {
-				description: "Send this pull request's fixer to Workers: the same conversation, its checkout and its boards move there, and it finishes the work there as a frontline Worker. The PR is converted to draft so Pull Requests starts no other fixer on it; once the work is done the Worker files done and Workers hands the PR back, unless a question only the person can answer blocks it, and the self-review that follows marks it ready. A fixer may send itself, with `reason` (required): it moves once its turn ends, so end the turn after this call. A person's press stops a fixer mid-turn and moves it once it rests.",
+				description: "Send this pull request's fixer to Workers: the same conversation, its checkout and its boards move there, and it finishes the work there as a frontline Worker. The PR is converted to draft so Pull Requests starts no other fixer on it; once the work is done the Worker files done and Workers hands the PR back, unless a question only the person can answer blocks it, and the self-review that follows marks it ready. PRs posts on the PR \"Moved to draft for further work: <reason>\", or \"Moved to draft for further work.\" when a person gives no reason. A fixer may send itself, with `reason` (required): it moves once its turn ends, so end the turn after this call. A person's press stops a fixer mid-turn and moves it once it rests.",
 				input: toWorkersInput, access: "all",
 				run: (tend, input: InferActionInput<typeof toWorkersInput>, ctx: ActionProps) => handed(asCalled, (standing, pressed: InferActionInput<typeof toWorkersInput>, hand) => {
 					const caller = callerOf(ctx.caller);
-					const sender: Sender = hand.kind === "user" || caller.kind !== "agent" ? { kind: "person" } : { kind: "fixer", sessionId: caller.sessionId, reason: pressed.reason ?? "" };
+					const sender: Sender = hand.kind === "user" || caller.kind !== "agent" ? { kind: "person", reason: pressed.reason ?? null } : { kind: "fixer", sessionId: caller.sessionId, reason: pressed.reason ?? "" };
 					return standing.actions.toWorkers(pressed.pr, sender);
 				})(tend, input, ctx),
 			},
@@ -521,7 +521,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => {
 					const caller = callerOf(ctx.caller);
 					if (caller.kind !== "agent") throw new Error("Babysit requires the calling Worker session.");
-					return babysitting.request(tend as PrsTend, ctx, input.pr, caller.sessionId);
+					return babysitting.request(tend as PrsTend, ctx, input.pr, caller.sessionId, NO_HANDBACK);
 				},
 			},
 			...boardActions,
