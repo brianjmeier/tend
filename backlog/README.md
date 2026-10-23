@@ -169,6 +169,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-68 — One shared cheap-model seam, used first to triage standalone PR comments before a full fixer starts](upkeep/issues/68-cheap-model-triages-standalone-pr-comments.md) | bug | done |
 | [UPK-69 — A ready update installs and switches from the daemon: `updates.install`, `updates.switch`, `tend update install\|switch`](upkeep/issues/69-install-and-switch-a-ready-update-from-the-daemon.md) | bug | done |
 | [UPK-70 — The sign-in notice test waits for the notice instead of asserting it before the host delivers it](upkeep/issues/70-sign-in-notice-test-waits-for-the-notice.md) | bug | done |
+| [UPK-71 — A worker the Safety checker could not judge waits out a wall; the PR is not given up at its head](upkeep/issues/71-checker-outage-is-a-wall-not-a-give-up.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

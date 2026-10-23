@@ -129,6 +129,20 @@ export function resultFromTranscript(
 		return { ...base, status: "failed", summary: "program exited before reporting" };
 	return base;
 }
+export const CHECKER_UNAVAILABLE = "PERMISSION_CHECKER_UNAVAILABLE";
+const isCheckerUnavailablePart = (part: unknown): boolean => {
+	const record = recordOf(part);
+	return record.kind === "tool" && record.state === "failed" && typeof record.output === "string" && record.output.startsWith(CHECKER_UNAVAILABLE);
+};
+export const hasMetCheckerOutage = (snapshot: WorkerTranscript): boolean => {
+	const items: readonly unknown[] = Array.isArray(snapshot.items) ? snapshot.items : [];
+	for (let i = items.length - 1; i >= 0; i--) {
+		const item = itemOf(items[i]);
+		if (item.role === "user") return false;
+		if (Array.isArray(item.parts) && item.parts.some(isCheckerUnavailablePart)) return true;
+	}
+	return false;
+};
 const FINAL_MESSAGE_MAX = 8_000;
 export const textOf = (parts: unknown): string =>
 	Array.isArray(parts)

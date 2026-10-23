@@ -138,7 +138,13 @@ export const backlogIo = (world: IoWorld): Io => {
         await writeFile(path, text)
       },
     },
-    conditions: { isMet: (waitsOn) => (waitsOn.kind === "pr-merged" ? hasMerged(waitsOn.pr) : isLeaseAnswered(current().tend.requests, waitsOn.requestId)) },
+    conditions: {
+      isMet: async (waitsOn) => {
+        if (waitsOn.kind === "pr-merged") return hasMerged(waitsOn.pr)
+        if (waitsOn.kind === "checker-back") return now() >= waitsOn.at
+        return isLeaseAnswered(current().tend.requests, waitsOn.requestId)
+      },
+    },
     filter: () => ({ clauses: filters.selected().clauses }),
     asks: () => openAsksOf(asks),
     sessionAsks: () => new Map(current().ctx.sessions.map((session) => [session.id, session.asks] as const)),

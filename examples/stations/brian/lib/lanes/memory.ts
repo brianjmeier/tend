@@ -374,6 +374,7 @@ const failureIn = (value: unknown): Failure => {
 const waitsOnIn = (value: unknown): WaitsOn => {
   if (isRecord(value) && value.kind === "pr-merged" && typeof value.pr === "number") return { kind: "pr-merged", pr: value.pr }
   if (isRecord(value) && value.kind === "lease-ready" && typeof value.requestId === "string") return { kind: "lease-ready", requestId: value.requestId }
+  if (isRecord(value) && value.kind === "checker-back" && typeof value.at === "number") return { kind: "checker-back", at: value.at }
   throw new Error("Invalid lane parking")
 }
 

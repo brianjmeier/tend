@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { ConversationTranscriptRow, ProgramDescription } from "tend";
 import { piTransport } from "tend/agents";
 
-import { BUDGET_EXHAUSTED, diagnosticText, finalMessageOf, modelsFromInfo, resultFromTranscript, type WorkerTranscript } from "./worker-diagnostics";
+import { BUDGET_EXHAUSTED, diagnosticText, finalMessageOf, hasMetCheckerOutage, modelsFromInfo, resultFromTranscript, type WorkerTranscript } from "./worker-diagnostics";
 
 test("Worker discovery keeps exact Claude/Codex aliases and Pi routes with public cost only", () => {
 	const models = modelsFromInfo({ models: { models: [
@@ -141,5 +141,20 @@ describe("the model and effort the worker was wearing", () => {
 			expect(resultFromTranscript(snapshot, "now", true).status).toBe("succeeded");
 		}
 		expect(resultFromTranscript({ items: [], status: "exited", exit: null, turnEnd: { kind: "ended" } }, "now").status).toBe("unknown");
+	});
+});
+
+describe("a worker whose calls the Safety checker could not judge", () => {
+	const refused = (text: string) => ({ role: "toolResult", toolCallId: "c1", toolName: "bash", content: [{ type: "text", text }], isError: true });
+	const UNAVAILABLE = "PERMISSION_CHECKER_UNAVAILABLE\nCall: Bash one\nDiagnostics: The Safety reviewer could not be asked: no price";
+
+	test("met the outage when its latest turn holds the checker's own unavailable answer", () => {
+		expect(hasMetCheckerOutage(projected([asked("fix it"), said("trying"), refused(UNAVAILABLE), said("The Safety checker is still down")]))).toBe(true);
+	});
+
+	test("an answer from an earlier turn, a refusal, or the worker's own words about the checker are not the outage", () => {
+		expect(hasMetCheckerOutage(projected([asked("fix it"), refused(UNAVAILABLE), asked("go on"), said("I failed")]))).toBe(false);
+		expect(hasMetCheckerOutage(projected([asked("fix it"), refused("PERMISSION_DENIED\nCall: Bash one\nReason: no"), said("refused")]))).toBe(false);
+		expect(hasMetCheckerOutage(projected([asked("fix it"), said("PERMISSION_CHECKER_UNAVAILABLE, the checker is down")]))).toBe(false);
 	});
 });

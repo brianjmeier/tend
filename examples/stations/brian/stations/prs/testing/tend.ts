@@ -265,6 +265,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const roster = new Map<string, Session>()
   const happened: Happened[] = []
   const leadMails: { body: string; requestId: string }[] = []
+  const checkerOutages = new Set<string>()
   const mailbox = new Map<string, { id: string; report: Report }[]>()
   let reportSequence = 0
   const files = new Map<string, string>()
@@ -712,6 +713,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       }
     },
     transcriptOf: async (session) => `assistant: transcript of ${session.id}`,
+    metCheckerOutage: async (session) => checkerOutages.has(session.id),
     ledger: { append: async (record) => {
       if (ledgerRefusal !== null) throw new Error(ledgerRefusal)
       ledger.push(record)
@@ -829,6 +831,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     duringUndraft: (change: () => void) => { duringUndraft = change },
     ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
     leaseReady: (requestId: string) => { readyLeases.add(requestId) },
+    checkerUnavailableFor: (session: string) => { checkerOutages.add(session) },
     gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },
     fileRefusesIn: (writesBefore: number, reason: string) => { fileRefusal = { writesBefore, reason } },
     fileRefusesOnceAt: (suffix: string, reason: string) => { fileRefusalAt = { suffix, reason } },

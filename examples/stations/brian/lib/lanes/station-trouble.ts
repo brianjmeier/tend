@@ -49,6 +49,14 @@ const stuckMailOf = <L extends string>(station: StationOfTrouble, stuck: StuckSu
   ].join("\n")
 }
 
+/** Tells the lead a lane waits out a wall it cannot get past, rather than giving up. */
+export const wallToLead = (stuck: StuckSubject, lane: string, wall: string, why: string, at: number, io: LeadMailIo): Promise<void> =>
+  io.lead.mail([
+    `Station trouble on ${stuck.label} (${stuck.title}, ${lane} lane): ${wall}.`,
+    `What failed: ${why}`,
+    "It does not count against the work; a press starts it sooner.",
+  ].join("\n"), `${STATION_TROUBLE_TAG}-${stuck.key}-wall-${lane}-${at}`)
+
 export const stuckToLead = <S extends { memory: { sessions: Partial<Record<L, Session>> } }, L extends string>(station: StationOfTrouble, stuckOf: (subject: S) => StuckSubject) =>
   async (subject: S | null, trouble: Trouble<L>, io: LeadMailIo): Promise<void> => {
     if (subject === null) return io.lead.mail(hungPassMailOf(station, trouble), `${STATION_TROUBLE_TAG}-pass-${trouble.since}`)

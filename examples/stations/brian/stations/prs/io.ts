@@ -7,6 +7,7 @@ import { basename, dirname, join } from "node:path";
 import type { StationProps, StationRequest, StationRequestOutcome, Tend } from "tend";
 import type { TicketRequest, TicketRequestOutcome } from "./filings";
 
+import { hasMetCheckerOutage } from "./lib/worker-diagnostics";
 import { appendLedger, ledgerPath } from "./lib/ledger";
 import { REVISE, REVISE_UNMOVED, revisionRequestOf } from "./lib/revise-requests";
 import { FILE_AND_SPEC, fileAndSpecOf, readBacklogItems } from "./lib/published-items";
@@ -222,6 +223,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				return words === "" ? [] : [`${row.item.role}: ${words}`];
 			}).join("\n\n");
 		},
+		metCheckerOutage: async (session) => hasMetCheckerOutage(await current().tend.sessions.transcript({ id: session.id })),
 		roster: async () => {
 			const { tend, ctx } = current();
 			const projection = await delegation.reconcile(tend, ctx);

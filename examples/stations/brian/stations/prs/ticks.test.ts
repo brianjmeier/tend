@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
+import { clockOf } from "./lib/text";
 import { CLOSER_REVIEW } from "./briefs";
 import { idOf } from "./testing/ledger"
 import { AN_AGENT, firstBriefing, FLAKY_TICKETS, tendOf, THE_LEAD, type Tend } from "./testing/tend";
@@ -410,6 +411,33 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · tests hang · with the PRs lead" });
+	});
+
+	test("a fixer that fails because the Safety checker is down waits out the wall: no failure counts, the lead hears when it retries, and once the wall passes the fix starts again at the same head", async () => {
+		const tend = await standing({ prs: [red(3580, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3580);
+		await tend.tick();
+		const head = headOf(3580);
+		for (let round = 1; round <= 4; round += 1) {
+			tend.checkerUnavailableFor("sess-1");
+			await tend.reports.fix("sess-1", { pr: 3580, verdict: "blocked", summary: "The Safety checker is still down" });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			const retriesAt = clockOf(tend.now() + 60 * 60_000);
+			await tend.tick();
+			expect(tend.store().read().memories.get(3580)?.failures.fix).toBeUndefined();
+			expect(row(tend, 3580)).toMatchObject({ headline: `waiting for the Safety checker; it retries at ${retriesAt}`, press: "Fix" });
+			expect(tend.leadMails().at(-1)!.body.split("\n")[0]).toBe(`Station trouble on #3580 (PR 3580, fix lane): waiting for the Safety checker; it retries at ${retriesAt}.`);
+			expect(spoken(tend)).toHaveLength(round - 1);
+			tend.wait(61);
+			await tend.tick();
+			await tend.tick();
+			expect(spoken(tend)).toHaveLength(round);
+			expect(spoken(tend).at(-1)!.words.startsWith("What changed: the Safety checker's wall has passed.")).toBe(true);
+		}
+		expect(tend.leadMails()).toHaveLength(4);
+		expect(tend.store().read().subjects.find((pr) => pr.gh.number === 3580)?.gh.head).toBe(head);
+		expect(tend.store().read().memories.get(3580)?.failures.fix).toBeUndefined();
 	});
 
 	test("a fixer blocked on its database parks: ticks at the same head send no brief until the request resolves, then one that opens with what changed", async () => {

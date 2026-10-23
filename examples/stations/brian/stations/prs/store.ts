@@ -10,9 +10,9 @@ import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { CannotRetry, makeLaneStore, NotOwed, Resting, seededRefusal, type Acting, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
-import { mergeWatch } from "./lib/lanes/parking"
+import { mergeWatch, waitingWordOf, type WaitsOn } from "./lib/lanes/parking"
 import { isUnresolvedEffect, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
-import { stationFailed, stuckToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
+import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
@@ -24,6 +24,7 @@ import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
+const CHECKER_WALL_MS = 60 * 60_000
 
 const PUSH_DID_NOT_FINISH = "the push did not finish"
 const pushWordOf = (outcome: Outcome): string | null => {
@@ -716,6 +717,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return settleFiled(pr, report, { ...filed, session: { ...guiding.fixer, running: false } }, io)
   }
 
+  const settleChecked = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
+    if (report.kind !== "failed" || filed.execution.kind !== "assignment" || !(await io.metCheckerOutage(filed.session).catch(() => false))) return settleGuided(pr, report, filed, io)
+    if (guidedRuns.get(pr.gh.number)?.cheapId === filed.session.id) await changeGuided((runs) => { runs.delete(pr.gh.number) })
+    const at = io.now() + CHECKER_WALL_MS
+    const waitsOn: WaitsOn = { kind: "checker-back", at }
+    await quietly(wallToLead(stuckPr(pr), filed.lane, waitingWordOf(waitsOn), report.reason, at, io))
+    return { kind: "parked", session: { ...filed.session, running: false }, stamp: pr.gh.head, assignmentId: filed.execution.assignment.id, waitsOn, reason: report.reason }
+  }
+
   const merges = mergeWatch()
   const openNumbers = (): number[] => core.read().subjects.filter((pr) => !pr.gh.isMerged).map((pr) => pr.gh.number)
   const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, LaneWorld, HeldFor>({
@@ -749,7 +759,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         return { kind: "retain", phase: "running" }
       },
     },
-    settle: (pr, report, filed, io) => settleGuided(pr, report, filed, io),
+    settle: (pr, report, filed, io) => settleChecked(pr, report, filed, io),
     verify: (pr, uncertain) => verifyUncertain(pr, uncertain),
     onStuck: stuckToLead(STATION, stuckPr),
     onGiveUp: async (pr, lane, outcome, io) => {
@@ -762,7 +772,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (lane === "review" && category !== "station" && failure !== undefined && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, failure)))
     },
     conditions: {
-      isMet: async (waitsOn) => (waitsOn.kind === "pr-merged" ? merges.hasLeft(openNumbers(), waitsOn.pr) : outer.isLeaseReady(waitsOn.requestId)),
+      isMet: async (waitsOn) => {
+        if (waitsOn.kind === "pr-merged") return merges.hasLeft(openNumbers(), waitsOn.pr)
+        if (waitsOn.kind === "checker-back") return outer.now() >= waitsOn.at
+        return outer.isLeaseReady(waitsOn.requestId)
+      },
     },
     handoff: wokenOnItsSide,
     keepsConversations: true,

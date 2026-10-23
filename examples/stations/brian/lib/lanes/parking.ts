@@ -1,13 +1,23 @@
 
-export type WaitsOn = { kind: "pr-merged"; pr: number } | { kind: "lease-ready"; requestId: string }
+import { clockOf } from "../text"
+
+export type WaitsOn = { kind: "pr-merged"; pr: number } | { kind: "lease-ready"; requestId: string } | { kind: "checker-back"; at: number }
 
 /** A lane's assignment held, not failed, until what it waits on changes. */
 export type Parked<L extends string = string> = { lane: L; assignmentId: string; waitsOn: WaitsOn; stamp: string; reason: string; met: boolean; pressed: boolean }
 
 export type Conditions = { isMet: (waitsOn: WaitsOn) => Promise<boolean> }
 
-export const waitingWordOf = (waitsOn: WaitsOn): string => (waitsOn.kind === "pr-merged" ? `waiting on #${waitsOn.pr} to merge` : "waiting for its database")
-const metWordOf = (waitsOn: WaitsOn): string => (waitsOn.kind === "pr-merged" ? `#${waitsOn.pr} is merged or closed` : "its database is ready")
+export const waitingWordOf = (waitsOn: WaitsOn): string => {
+  if (waitsOn.kind === "pr-merged") return `waiting on #${waitsOn.pr} to merge`
+  if (waitsOn.kind === "checker-back") return `waiting for the Safety checker; it retries at ${clockOf(waitsOn.at)}`
+  return "waiting for its database"
+}
+const metWordOf = (waitsOn: WaitsOn): string => {
+  if (waitsOn.kind === "pr-merged") return `#${waitsOn.pr} is merged or closed`
+  if (waitsOn.kind === "checker-back") return "the Safety checker's wall has passed"
+  return "its database is ready"
+}
 
 export const isParkedAt = <L extends string>(parked: Parked<L> | null, stamp: string): parked is Parked<L> => parked !== null && !parked.met && parked.stamp === stamp
 

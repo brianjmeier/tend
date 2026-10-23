@@ -72,6 +72,8 @@ export type Io = LaneIo<Report> & {
   fileReport: (session: Session, report: Report) => Promise<void>
   /** The words of a session's recent turns, oldest first. */
   transcriptOf: (session: Session) => Promise<string>
+  /** Whether the session's latest turn met the Safety checker's own answer that it could not judge a call. */
+  metCheckerOutage: (session: Session) => Promise<boolean>
   /** Sends a session of this station's to Workers and answers whether it went: one already there goes as it is, one in the archive is restored first, and one the daemon no longer has anywhere answers `gone`, so the PR lets it go rather than holding it. */
   toWorkers: (session: Session) => Promise<HandoffSent>
 }
