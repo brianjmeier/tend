@@ -704,11 +704,9 @@ describe("the Pull requests page", () => {
 		const ready = () => view.container.querySelector('[data-pr="4102"]') as HTMLElement;
 		draftPressOf(view, 4102);
 		expect(draftTagOf(view, 4102)?.textContent).toBe("draft");
-		answer();
-		await waitFor(() => {
-			expect(draftTagOf(view, 4102)).toBeNull();
-			expect(within(ready()).getByRole("alert").textContent).toContain("GitHub said the PR is already queued");
-		});
+		await act(async () => { answer(); await held; });
+		expect(draftTagOf(view, 4102)).toBeNull();
+		expect(within(ready()).getByRole("alert").textContent).toContain("GitHub said the PR is already queued");
 	});
 });
 
