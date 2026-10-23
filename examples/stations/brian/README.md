@@ -19,6 +19,18 @@ Station entries and views own the workflow; the shared libraries show how they
 compose it. The existing relative `lib` links resolve entirely
 inside this snapshot. No link points to ai-sharing or an installed configuration.
 
+## The cheap model
+
+`lib/cheap-model.ts` is the one seam for short one-shot questions to a cheap
+model: `ask({ job, system, prompt, timeoutMs })` answers `{ text }` or
+`{ trouble }`. It is built once with the command runner, a model per job
+(`naming` from `namingModel`, `commentTriage` from `commentTriageModel`, the
+default cheap model otherwise) and the station's model catalog. Before every
+call it refuses a model the catalog prices above $0.50 per 1M input tokens, or
+prices not at all; a job may lower that cap, never raise it. Naming Workers and
+triaging standalone PR comments ask through it. Safety still picks and runs its
+own reviewer model; it can adopt this seam later and keep its own model choice.
+
 ## The carried setup
 
 Pantry carries the setup to the devbox: its `settings.json` names

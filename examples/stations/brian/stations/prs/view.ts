@@ -59,6 +59,7 @@ export type Row = {
   parent: number | null
   stackedOn: number | null
   alsoAsked: string[]
+  commentsNeedingNoWork: string[]
   plate: Plate; plateLabel: string; isWorking: boolean; isLanded: boolean; state: LifeState; laterGroup: LaterGroup | null
   headline: string
   headlineTone: Tone
@@ -552,6 +553,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     parent: pr.parent?.gh.number ?? null,
     stackedOn: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
+    commentsNeedingNoWork: gh.standaloneReviewCommentsAtHead.flatMap((comment) => comment.triage.needsWork ? [] : [`comment from @${comment.by} needs no work: ${comment.triage.why}`]),
     ...placed(plate, state), laterGroup, press,
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],

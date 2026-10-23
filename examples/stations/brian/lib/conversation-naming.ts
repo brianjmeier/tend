@@ -1,6 +1,4 @@
-import type { ManagedCommandRunner } from "./managed-command";
-import { isRecord } from "./decode";
-import { messageOf } from "./errors";
+import type { CheapModel } from "./cheap-model";
 import { clip, plainTextOf } from "./text";
 
 
@@ -206,56 +204,14 @@ const replyOf = (stdout: string): ModelReply | undefined => {
 	return action === undefined ? undefined : { action, clear: false };
 };
 
-const PI_ONE_SHOT_SCRIPT = `set -u
-model=$1
-system=$2
-prompt=$3
-pi_bin=$(command -v pi || true)
-[ -n "$pi_bin" ] || pi_bin="$HOME/.npm-global/bin/pi"
-if [ ! -x "$pi_bin" ]; then
-  printf '%s\\n' "pi is not installed where the namer can see it." >&2
-  exit 127
-fi
-exec "$pi_bin" -p --no-session --no-prompt-templates --no-extensions --no-skills --no-context-files --no-tools --model "$model" --system-prompt "$system" "$prompt"
-`;
-
 const NO_NAME = "The namer's pi call answered without a name.";
 
-const PROVIDER_ANSWER = /\b([1-5]\d\d): (\{.*\})$/;
-
-const PROVIDER_KIND: Readonly<Record<string, string>> = { budget_exceeded: "budget exceeded" };
-
-const providerAnswerOf = (status: string, body: Record<string, unknown>): string => {
-	const detail = isRecord(body.error) ? body.error : body;
-	const type = typeof detail.type === "string" ? detail.type : "";
-	const kind = PROVIDER_KIND[type] ?? (status === "429" ? "rate limited" : undefined);
-	const message = typeof detail.message === "string" ? `: ${collapse(detail.message)}` : "";
-	return `the model provider answered ${status}${kind === undefined ? "" : ` (${kind})`}${message}`;
-};
-
-const bodyOf = (json: string): unknown => {
-	try {
-		return JSON.parse(json);
-	} catch {
-		return undefined;
-	}
-};
-
-const troubleOf = (stderr: string): string => {
-	const plain = collapse(plainTextOf(stderr));
-	const answer = plain.match(PROVIDER_ANSWER);
-	const body = answer === null ? undefined : bodyOf(answer[2]!);
-	return clip(answer !== null && isRecord(body) ? providerAnswerOf(answer[1]!, body) : plain, 300);
-};
-
 export const createPiNamer = ({
-	runner,
-	model,
+	cheap,
 	tickets,
 	timeoutMs = 45_000,
 }: {
-	runner: ManagedCommandRunner;
-	model: string;
+	cheap: CheapModel;
 	tickets: TicketFinder;
 	timeoutMs?: number;
 }): ConversationNamer => ({
@@ -269,12 +225,9 @@ export const createPiNamer = ({
 			const fallback = await createExcerptNamer({ tickets }).name(input);
 			return fallback === undefined ? undefined : { ...fallback, settled: false, trouble };
 		};
-		const result = await runner
-			.run(["/bin/sh", "-c", PI_ONE_SHOT_SCRIPT, "tend-namer", model, NAMING_SYSTEM_PROMPT, prompt], { timeoutMs })
-			.catch((error: unknown) => ({ failed: messageOf(error) }));
-		if ("failed" in result) return provisional(`The namer's pi call failed: ${clip(collapse(result.failed), 300)}`);
-		if (result.exitCode !== 0) return provisional(`The namer's pi call exited ${result.exitCode}: ${troubleOf(result.stderr)}`);
-		const reply = replyOf(result.stdout);
+		const answer = await cheap.ask({ job: "naming", system: NAMING_SYSTEM_PROMPT, prompt, timeoutMs });
+		if ("trouble" in answer) return provisional(`The namer's ${answer.trouble}`);
+		const reply = replyOf(answer.text);
 		if (reply === undefined) return provisional(NO_NAME);
 		const ticket = known ?? (reply.ticket === undefined ? undefined : tickets.inText(reply.ticket));
 		const title = titleOf(ticket, reply.action);

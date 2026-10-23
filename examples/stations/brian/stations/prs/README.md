@@ -163,7 +163,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     or change request at this head (a thread reply is owed as its thread, as
     are a bot's inline P1/P2 findings), a comment after the head from a person
     or the review bot with words beyond an HTML-comment marker (bots' summaries
-    and other agents' `claim` markers owe nothing), GitHub refusing to rebase it
+    and other agents' `claim` markers owe nothing; before such a comment owes a
+    fix, the cheap model's `commentTriage` job reads it once — see
+    `comment-triage.ts` — and a comment it says asks for no work owes nothing
+    and shows on the desk as "comment from @x needs no work: <why>", while
+    any trouble or unreadable answer owes the fix as before), GitHub refusing to rebase it
     after a real queue failure, a thread awaiting the author — review feedback
     owes nothing once the PR is ready to land (approved, green, no conflict) — a
     change request made at an older head owes nothing: the author pushed past it,

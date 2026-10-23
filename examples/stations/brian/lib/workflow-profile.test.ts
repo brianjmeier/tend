@@ -2,6 +2,7 @@ import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test";
 
 import type { ManagedCommandRunner } from "./managed-command";
+import { pricedAt } from "../testing/cheap-model";
 import { createWorkflowProfile } from "./workflow-profile";
 
 const conversation = [{ role: "user", parts: [{ kind: "text", text: "Plan the data import preview." }] }];
@@ -15,7 +16,8 @@ test.each(["", " \t\n "])("a blank naming model (%j) names from the conversation
 			throw new Error("A blank naming model must not start pi.");
 		},
 	};
-	const namer = createWorkflowProfile({ ...settings, namingModel }, stationIoFixture().io).models.naming(runner);
+	const profile = createWorkflowProfile({ ...settings, namingModel }, stationIoFixture().io);
+	const namer = profile.models.naming(profile.models.cheap(runner, pricedAt([])));
 
 	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Plan the data import preview", settled: true, trouble: null });
 	expect(commands).toBe(0);
@@ -31,7 +33,8 @@ test("an explicit naming model uses pi through the configured command runner", a
 		},
 	};
 	const model = "litellm/fireworks/global/deepseek-v4-1-flash";
-	const namer = createWorkflowProfile({ ...settings, namingModel: model }, stationIoFixture().io).models.naming(runner);
+	const profile = createWorkflowProfile({ ...settings, namingModel: model }, stationIoFixture().io);
+	const namer = profile.models.naming(profile.models.cheap(runner, pricedAt([model])));
 
 	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Preview the data import", settled: true, trouble: null });
 	expect(commands).toHaveLength(1);
@@ -41,7 +44,9 @@ test("an explicit naming model uses pi through the configured command runner", a
 
 test("a naming model that answers with a bare title instead of JSON still names, and leaves the name open for a later hour", async () => {
 	const runner: ManagedCommandRunner = { run: async () => ({ exitCode: 0, stdout: "Title: Data Import Preview.\n", stderr: "" }) };
-	const namer = createWorkflowProfile({ ...settings, namingModel: "litellm/fireworks/global/deepseek-v4-1-flash" }, stationIoFixture().io).models.naming(runner);
+	const model = "litellm/fireworks/global/deepseek-v4-1-flash";
+	const profile = createWorkflowProfile({ ...settings, namingModel: model }, stationIoFixture().io);
+	const namer = profile.models.naming(profile.models.cheap(runner, pricedAt([model])));
 
 	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Data Import Preview", settled: false, trouble: null });
 });

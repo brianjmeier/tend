@@ -5,6 +5,7 @@ import { filePendingPrograms } from "./pending-programs";
 import { defineStation, type StationConfig, type StationProps, type Tend } from "tend";
 
 import { type ManagedCommandRunner } from "./managed-command";
+import { stationPrices } from "./cheap-model";
 import {
 	createManagedWorkspaces,
 	type ManagedRepositories,
@@ -162,7 +163,7 @@ export const createProfileWorkers = (
 			workspacesAt: createWorkspaces,
 			now: () => new Date(options.now()).toISOString(),
 			settleHandovers: async (held) => settleHandovers(roster, cloneNamespace, await peersOf(), held),
-			namerFor: (tend) => profile.models.naming(runnerFor(tend)),
+			namerFor: (tend) => profile.models.naming(profile.models.cheap(runnerFor(tend), stationPrices(tend, profile.state.stationId(namespace)))),
 			policy: admissionPolicyOf(profile, options.machine),
 			voice: profile.caveman,
 		}),

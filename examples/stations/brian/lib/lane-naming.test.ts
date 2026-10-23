@@ -1,3 +1,4 @@
+import { pricedAt } from "../testing/cheap-model";
 import { stationIoFixture } from "../testing/station-io";
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -75,10 +76,11 @@ const world = async ({
 			return { exitCode: 0, stdout: `${JSON.stringify(reply)}\n`, stderr: "" };
 		},
 	};
-	const namer = createWorkflowProfile(
+	const profile = createWorkflowProfile(
 		{ machine: "local", repositories: [], gcloudAuth: false, tunnels: false, namingModel: MODEL, ticketTeams: teams },
 		fixture.io,
-	).models.naming(runner);
+	);
+	const namer = profile.models.naming(profile.models.cheap(runner, pricedAt([MODEL])));
 
 	const renamed: string[] = [];
 	const tend = {

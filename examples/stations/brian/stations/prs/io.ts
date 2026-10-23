@@ -17,6 +17,7 @@ import { BY_TICKET_REF, stampFailuresTraced, stampTickets } from "./lib/projects
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { messageOf } from "./lib/errors";
+import type { CheapModel } from "./lib/cheap-model";
 import { pushPrepared } from "./push";
 import { squashBranch } from "./squash";
 import { runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
@@ -85,6 +86,7 @@ export type PrsWorld = {
 	readonly backlogStationId: string;
 	readonly squashCheckout: () => Promise<string>;
 	readonly localRunnerOf: (tend: PrsTend) => ManagedCommandRunner;
+	readonly cheapOf: (tend: PrsTend) => CheapModel;
 	readonly newId: () => string;
 	readonly leadMail: (activation: Activation, body: string, requestId: string) => Promise<void>;
 };
@@ -105,6 +107,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	return {
 		settings,
 		now: world.now,
+		cheap: { ask: (input) => world.cheapOf(current().tend).ask(input) },
 		backlog: () => readBacklogItems(world.environment),
 		tickets: {
 			fileAndSpec: async (id, request) => { await current().tend.requests.open({ to: world.backlogStationId, kind: FILE_AND_SPEC, input: fileAndSpecOf(request), id }); },

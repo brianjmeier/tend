@@ -54,7 +54,7 @@ const FIX_ROWS = [
   fixRow("ci", (f) => f.pr.gh.isCiFailing ? [f.pr.gh] : [], (gh) => ({ id: `ci:${gh.head}`, reason: "failing CI" })),
   feedbackRow("changes", (f) => f.pr.gh.changeRequestsAtHead, (review) => ({ id: `change:${review.id}`, reason: "changes requested" })),
   feedbackRow("commented-reviews", (f) => f.pr.gh.commentedReviewsAtHead, (review) => ({ id: `comment-review:${review.id}`, reason: "review comments to address" })),
-  feedbackRow("standalone-comments", (f) => f.pr.gh.standaloneReviewCommentsAtHead, (comment) => ({ id: `comment:${comment.id}`, reason: "standalone PR comment may be a review" })),
+  feedbackRow("standalone-comments", (f) => f.pr.gh.standaloneReviewCommentsAtHead.filter((comment) => comment.triage.needsWork), (comment) => ({ id: `comment:${comment.id}`, reason: comment.triage.why === null ? "standalone PR comment may be a review" : `comment from @${comment.by} needs work: ${comment.triage.why}` })),
   feedbackRow("threads", (f) => threadsAwaitingAuthor(f.pr.gh, f.me), (thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" })),
   fixRow("rebase-refused", (f) => isRebaseRefused(f.pr) ? [f.pr.gh] : [], (gh) => ({ id: `rebase-refused:${gh.head}`, reason: "GitHub could not rebase it" })),
   fixRow("asked", (f) => isAskedToFix(f.pr) ? [f.pr.memory] : [], () => ({ id: minted("manual-fix:"), reason: "you asked for a fix" })),

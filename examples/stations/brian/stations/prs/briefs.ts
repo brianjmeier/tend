@@ -132,6 +132,9 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     pr.gh.isCiFailing && `- CI is failing; make it green.`,
     pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
     pr.gh.commentedReviewsAtHead.length > 0 && `- ${commentedBy(pr.gh).map((login) => `@${login}`).join(", ")} reviewed without approving or requesting changes; treat their comments as requested changes and address them.`,
+    ...pr.gh.standaloneReviewCommentsAtHead.filter((comment) => comment.triage.needsWork).map((comment) => comment.triage.why === null
+      ? `- @${comment.by} left a PR comment that may ask for work; read it and address what it asks.`
+      : `- @${comment.by} commented on the PR: ${comment.triage.why.replace(/[.\s]+$/, "")}. Address it.`),
     threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,
     standalone.length > 0 && `- ${standalone.length} standalone PR comment since this head (by ${[...new Set(standalone.map((comment) => `@${comment.by}`))].join(", ")}): read it; if it asks for no change, reply if useful and file \`nothing\`, leaving the head untouched.`,
     `- Reply in every review thread you address; do not resolve human threads (resolve bot threads you fully addressed).`,

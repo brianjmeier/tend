@@ -1,3 +1,4 @@
+import { UNTRIAGED } from "../comment-triage"
 
 import { isReviewFeedbackComment, owesCommentedReview, rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
@@ -52,7 +53,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
   const standaloneReviewCommentsAtHead = (pull.comments ?? [])
     .filter((comment) => loginOf(comment.by ?? "reviewer-alpha", dev) !== dev && loginOf(comment.by ?? "reviewer-alpha", dev) !== author && comment.at > committedAt)
     .filter((comment) => isReviewFeedbackComment(world.reviewBot ?? "coderabbitai")({ author: { __typename: comment.isBot === true ? "Bot" : "User", login: loginOf(comment.by ?? "reviewer-alpha", dev) }, body: comment.words ?? "Please check this before merging." }))
-    .map((comment) => ({ id: comment.id, by: loginOf(comment.by ?? "reviewer-alpha", dev) }))
+    .map((comment) => ({ id: comment.id, by: loginOf(comment.by ?? "reviewer-alpha", dev), triage: UNTRIAGED }))
   return {
     number: pull.number,
     title: pull.title ?? `PR ${pull.number}`,

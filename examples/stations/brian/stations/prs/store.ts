@@ -2,7 +2,7 @@
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
-import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
+import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
 import { AGENT, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
@@ -20,6 +20,7 @@ import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
 import { openSelfReviewOf } from "./obligations"
+import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
@@ -57,7 +58,7 @@ export const budgetFloorMs = (budget: Budget | null, now: number): number => {
 const owedKey = (gh: GitHubFacts) => JSON.stringify([
   gh.hasConflicts, gh.baseHead, gh.isCiFailing, gh.isCiGreen,
   gh.changeRequestsAtHead.map((review) => review.id),
-  gh.standaloneReviewCommentsAtHead.map((comment) => comment.id),
+  gh.standaloneReviewCommentsAtHead.map((comment) => [comment.id, comment.triage.needsWork]),
   gh.commentedReviewsAtHead.map((review) => review.id),
   gh.approvals.map((approval) => approval.id),
   gh.threads.map((thread) => [thread.id, thread.lastId, thread.isResolved, thread.lastBy]),
@@ -166,12 +167,25 @@ const readLastRead = (text: string | null, warn: (line: string) => void): GitHub
     if (value.version !== 1 || !Array.isArray(value.facts)) throw new Error("it is not the current shape")
     const kept = value.facts.filter(isFact)
     if (kept.length !== value.facts.length) warn(`[prs] dropped ${value.facts.length - kept.length} unreadable PRs from the last-read file.`)
-    return kept
+    return kept.map((fact) => withTriage(fact, (comment) => comment.triage))
   } catch (error) {
     warn(`[prs] ignored the last-read file: ${messageOf(error)}`)
     return []
   }
 }
+const triagePath = (statePath: string) => `${statePath}.comment-triage.json`
+const triageText = (verdicts: ReadonlyMap<string, CommentTriage>) => JSON.stringify({ version: 1, verdicts: Object.fromEntries(verdicts) })
+const isTriage = (value: unknown): value is CommentTriage => isRecord(value) && (value.needsWork === true ? typeof value.why === "string" || value.why === null : value.needsWork === false && typeof value.why === "string")
+const readTriage = (text: string | null): Map<string, CommentTriage> => {
+  if (text === null) return new Map()
+  const value = JSON.parse(text) as { version?: unknown; verdicts?: unknown }
+  if (value.version !== 1 || !isRecord(value.verdicts)) throw new Error("Invalid PR comment triage file.")
+  return new Map(Object.entries(value.verdicts).filter((entry): entry is [string, CommentTriage] => isTriage(entry[1])))
+}
+const withTriage = (fact: GitHubFacts, triageOf: (comment: GitHubFacts["standaloneReviewCommentsAtHead"][number]) => unknown): GitHubFacts => ({ ...fact, standaloneReviewCommentsAtHead: fact.standaloneReviewCommentsAtHead.map((comment) => {
+  const triage = triageOf(comment)
+  return { ...comment, triage: isTriage(triage) ? triage : UNTRIAGED }
+}) })
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
 type PushApproval = { via: "held-fix" | "answer"; heldHead: string; baseRef: string; sessionId: string; assignmentId: string | null }
 type PreparedPush = { held: string; local: string; sessionId: string }
@@ -345,6 +359,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let filing: PrFiling = NO_FILING
   let stackWatches = new Map<number, StackWatch>()
   let lastReadText = ""
+  let verdicts = new Map<string, CommentTriage>()
+  const triaged = async (nodes: readonly PullNode[], who: Who): Promise<(id: string) => CommentTriage> => {
+    const comments = nodes.filter((node) => node.author.login === who.me).flatMap((node) => standaloneCommentsOf(node, who).map((comment) => ({ ...comment, title: node.title, head: node.headRefOid })))
+    const answered = await Promise.all(comments.map(async (comment) => [comment.id, verdicts.get(comment.id) ?? await triageComment(io.cheap, comment, (line) => console.warn(`[prs] #${comment.id}: ${line}`))] as const))
+    const next = new Map(answered)
+    if (triageText(next) !== triageText(verdicts)) await io.file.write(triagePath(io.settings.statePath), triageText(next))
+    verdicts = next
+    return (id) => verdicts.get(id) ?? UNTRIAGED
+  }
   let pushApprovals = new Map<number, PushApproval>()
   let preparedPushes = new Map<number, PreparedPush>()
   let guidedRuns = new Map<number, GuidedRun>()
@@ -563,7 +586,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     } while (after !== null)
     const complete: PullNode[] = []
     for (const node of nodes) complete.push(await completeNested(node))
-    const facts = complete.map((node) => factsOf(node, who))
+    const triageOf = await triaged(complete, who)
+    const facts = complete.map((node) => withTriage(factsOf(node, who), (comment) => triageOf(comment.id)))
     const parentMerged = async (watch: StackWatch): Promise<boolean> => {
       const page = (await io.github.graphql(PARENT_QUERY, { owner: io.settings.owner, name: io.settings.repo, number: watch.parent })) as ParentPage
       account(page)
@@ -1414,6 +1438,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
+    verdicts = readTriage(await io.file.read(triagePath(io.settings.statePath)))
     await core.load()
     lastReadText = (await io.file.read(lastReadPath(io.settings.statePath))) ?? ""
     await core.seed(readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line)))

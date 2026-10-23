@@ -5,6 +5,8 @@ export type WorkflowSettings = {
 	login?: string;
 	repositories: readonly string[];
 	namingModel?: string;
+	/** The cheap model that decides whether a standalone PR comment asks for work; unset, the default cheap model. */
+	commentTriageModel?: string;
 	/** The cheap model a PR fixer's guided option runs on; unset leaves guided options refused. */
 	guidedModel?: string;
 	guidedThinkingLevel?: string;

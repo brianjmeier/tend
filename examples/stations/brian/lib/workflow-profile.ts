@@ -3,6 +3,7 @@ import { agentProgramsFor, pi, SHIPPED_AGENT_CATALOG, withSkills } from "tend/ag
 
 import { cavemanOf, type Caveman } from "./caveman";
 
+import { createCheapModel, type CheapJob, type CheapModel, type ModelPrices } from "./cheap-model";
 import { createExcerptNamer, createPiNamer, ticketFinder, type ConversationNamer } from "./conversation-naming";
 import type { ManagedCommandRunner } from "./managed-command";
 import { repositoriesOf, type ManagedRepositories, type ManagedRepository } from "./managed-repositories";
@@ -31,7 +32,8 @@ export type WorkflowProfile = Readonly<{
 	providers: { gcloudAuth: boolean; tunnels: boolean; pantry: boolean };
 	models: {
 		resolve(requested?: string): string | undefined;
-		naming(runner?: ManagedCommandRunner): ConversationNamer;
+		cheap(runner: ManagedCommandRunner, prices: ModelPrices): CheapModel;
+		naming(cheap?: CheapModel): ConversationNamer;
 		guided: { model: string; thinkingLevel: string | null } | null;
 	};
 	repositories: {
@@ -73,6 +75,13 @@ export const createWorkflowProfile = (settings: WorkflowSettings, io: StationIo)
 export const createWorkersProfile = (settings: WorkflowSettings, io: StationIo): WorkflowProfile =>
 	profileOf(settings, settings.gcloudAuth ? { "worker-gcloud-auth.ts": GCLOUD_AUTH_EXTENSION_SOURCE } : {}, io);
 
+const configured = (model: string | undefined): string | undefined => model === undefined || model.trim().length === 0 ? undefined : model;
+
+const cheapModelsOf = (settings: WorkflowSettings): Partial<Record<CheapJob, string>> => ({
+	naming: configured(settings.namingModel),
+	commentTriage: configured(settings.commentTriageModel),
+});
+
 const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<string, string>>, io: StationIo): WorkflowProfile => {
 	const catalog = repositoriesOf(settings.repositories);
 	const allowed = Object.freeze(Object.keys(catalog));
@@ -99,11 +108,12 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 		models: {
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			guided: settings.guidedModel === undefined || settings.guidedModel.trim() === "" ? null : { model: settings.guidedModel, thinkingLevel: settings.guidedThinkingLevel ?? null },
-			naming: (runner) => {
+			cheap: (runner, prices) => createCheapModel({ runner, prices, models: cheapModelsOf(settings) }),
+			naming: (cheap) => {
 				const tickets = ticketFinder(settings.ticketTeams ?? []);
-				if (settings.namingModel === undefined || settings.namingModel.trim().length === 0) return createExcerptNamer({ tickets });
-				if (runner === undefined) throw new Error("The workflow namer needs its command runner.");
-				return createPiNamer({ runner, model: settings.namingModel, tickets });
+				if (configured(settings.namingModel) === undefined) return createExcerptNamer({ tickets });
+				if (cheap === undefined) throw new Error("The workflow namer needs its cheap model.");
+				return createPiNamer({ cheap, tickets });
 			},
 		},
 		repositories: {

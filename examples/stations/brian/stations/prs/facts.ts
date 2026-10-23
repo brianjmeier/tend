@@ -1,4 +1,6 @@
 
+import { UNTRIAGED, type CommentTriage } from "./comment-triage"
+
 export type Head = string
 
 export type Severity = "P1" | "P2" | "P3" | null
@@ -6,7 +8,7 @@ export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISM
 export type Thread = { id: string; lastId: string; isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
 export type ReviewAsk = { id: string; createdAt: number; kind: "comment" | "requested" }
 export type ChangeRequest = { id: string; by: string }
-export type StandaloneReviewComment = { id: string; by: string }
+export type StandaloneReviewComment = { id: string; by: string; triage: CommentTriage }
 export type CommentedReview = { id: string; by: string }
 /** An outside reviewer's standing approval, with what it said. */
 export type Approval = { id: string; by: string; body: string }
@@ -186,6 +188,13 @@ type ReviewRequestEvent = { id: string; createdAt: string; actor: { login: strin
 type RollupState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"
 type QueueEvent = { __typename: "AddedToMergeQueueEvent" } | { __typename: "RemovedFromMergeQueueEvent"; id: string; createdAt: string; reason: string | null }
 
+/** The standalone comments at the PR's head that may ask its author for work, with what they say. */
+export const standaloneCommentsOf = (node: PullNode, who: Who) => {
+  const commit = node.commits.nodes[0]?.commit
+  const committedAt = commit === undefined ? who.now : Date.parse(commit.committedDate)
+  return node.comments.nodes.filter(isStandaloneReviewCommentAtHead(node.author.login, who, committedAt)).map((comment) => ({ id: comment.id, by: comment.author.login, body: comment.body }))
+}
+
 export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   if (node.comments.pageInfo.hasPreviousPage) throw new Error(`PR #${node.number} has an incomplete comments identity window`)
   if (node.reviewRequestEvents.pageInfo.hasPreviousPage || node.reviewRequests.pageInfo.hasNextPage) throw new Error(`PR #${node.number} has an incomplete review request identity window`)
@@ -219,7 +228,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     ...node.comments.nodes.filter(isRelevantRereviewComment(node.author.login, who.me)).map((comment) => ({ id: comment.id, createdAt: Date.parse(comment.createdAt), kind: "comment" as const })),
     ...node.reviewRequestEvents.nodes.filter((event) => event.actor?.login === node.author.login && event.requestedReviewer?.login === who.me).map((event) => ({ id: event.id, createdAt: Date.parse(event.createdAt), kind: "requested" as const })),
   ]
-  const standaloneReviewCommentsAtHead = node.comments.nodes.filter(isStandaloneReviewCommentAtHead(node.author.login, who, committedAt)).map((comment) => ({ id: comment.id, by: comment.author.login }))
+  const standaloneReviewCommentsAtHead = standaloneCommentsOf(node, who).map((comment) => ({ id: comment.id, by: comment.by, triage: UNTRIAGED }))
   if (reviewAsks.some((ask) => !ask.id || !Number.isFinite(ask.createdAt))) throw new Error(`PR #${node.number} has a missing review ask identity`)
   if (standaloneReviewCommentsAtHead.some((comment) => !comment.id || !comment.by)) throw new Error(`PR #${node.number} has a missing standalone comment identity`)
   if (submittedAt != null && !Number.isFinite(Date.parse(submittedAt))) throw new Error(`PR #${node.number} has an invalid review submission time`)

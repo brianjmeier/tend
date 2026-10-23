@@ -40,6 +40,7 @@ describe("a store reading a budgeted GitHub", () => {
       sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
       now: () => nowMs,
+      cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
       file: { read: async () => null, write: async () => {} },
       github: { hasComment: async () => false, graphql: async () => { reads += 1; return answers() }, head: async () => ({ head: "a".repeat(40), isDraft: false, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {} },
       roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",

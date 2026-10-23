@@ -28,6 +28,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	parent: null,
 	stackedOn: null,
 	alsoAsked: [],
+	commentsNeedingNoWork: [],
 	...placed("needsYou", "needs"),
 	laterGroup: null,
 	headline: "asked you",

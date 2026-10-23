@@ -1,3 +1,4 @@
+import type { CheapModel } from "./lib/cheap-model"
 
 import type { Prepared } from "./push"
 import type { Squashed, SquashTarget } from "./squash"
@@ -26,6 +27,8 @@ export type { Settings }
 
 export type Io = LaneIo<Report> & {
   settings: Settings
+  /** Asks the cheap model whether a standalone comment needs work before a fixer starts for it. */
+  cheap: CheapModel
   /** What Backlog last published: its ticket → project index and its builders' PRs. */
   backlog: () => Promise<Items>
   /** Hands a PR and what its self-review found to Workers, which resolves who works it. */

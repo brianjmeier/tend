@@ -9,6 +9,7 @@ import { begin, complete, emptyLedger } from "../lib/rules-engine"
 import { GitHubRateLimited, makeStore, type Handback, type Sender, type Store } from "../store"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
 import { NO_ITEMS } from "../lib/item-shapes"
+import type { CheapModel } from "../lib/cheap-model"
 import { pageOf } from "../page"
 import { SELF_REVIEW_APPROVED } from "../policy"
 import type { LedgerRecord } from "../lib/ledger"
@@ -57,7 +58,10 @@ export type ReviewConnectionFixture = {
 
 export type TendFixtureOptions = {
   readonly reviewConnections?: ReadonlyMap<number, ReviewConnectionFixture>
+  readonly cheap?: CheapModel
 }
+
+const NO_CHEAP_MODEL: CheapModel = { ask: async () => ({ trouble: "no cheap model in this test" }) }
 
 export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: number): PullNode => {
   const dev = world.me ?? DEV
@@ -411,6 +415,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const io: Io = {
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
+    cheap: options.cheap ?? NO_CHEAP_MODEL,
     backlog: async () => world.backlog ?? NO_ITEMS,
     tickets: {
       fileAndSpec: async (id, input) => {
@@ -920,6 +925,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       unadmitted: (session: string, report: Report) => { hold(session, report) },
     },
     seen: (): Seen[] => seenRows(store.rows()),
+    rows: () => store.rows(),
     cells: () => {
       const rows = store.rows()
       return cellsOfPage(pageOf(rows, store.projectsOf(rows)))
