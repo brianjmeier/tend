@@ -598,5 +598,6 @@ describe("opencode() declares the program", () => {
     expect(expectConversationTransport(definition, "opencode")).toBe(definition)
     expect(() => expectConversationTransport({ ...definition, transcript: { file: () => "/f", select: () => ({ items: [] }) } }, "mixed")).toThrow(/none when it is "events"/)
     expect(() => expectConversationTransport({ ...definition, liveHistory: "transcript" }, "fileless")).toThrow(/ChildTransport interface/)
+    expect(() => expectConversationTransport({ ...definition, steersOutliveTurn: "yes" }, "worded")).toThrow(/boolean steersOutliveTurn/)
   })
 })

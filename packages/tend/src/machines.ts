@@ -590,6 +590,10 @@ export interface ChildTransport {
    *  resting `"events"` session reads empty until revived, when the program
    *  replays its own history. */
   readonly liveHistory?: "history" | "transcript" | "events"
+  /** Whether a steer the program has not read when its turn settles stays
+   *  queued in the program and opens its next turn (Claude Code), so it
+   *  is still on its way rather than lost. Absent means it is lost. */
+  readonly steersOutliveTurn?: boolean
   readonly transcript?: {
     file(stateDir: string, resume?: unknown, roots?: readonly string[]): string
     select(
@@ -643,14 +647,15 @@ export const expectConversationTransport = (value: unknown, where: string): Conv
   const liveHistoryOk = transport?.liveHistory === undefined || transport.liveHistory === "history" ||
     (transport.liveHistory === "transcript" && transport.transcript !== undefined) ||
     (transport.liveHistory === "events" && transport.transcript === undefined)
+  const steersOk = transport?.steersOutliveTurn === undefined || typeof transport.steersOutliveTurn === "boolean"
   const limits = transport?.promptLimits
   const limitsOk = typeof limits === "object" && limits !== null &&
     Number.isSafeInteger(limits.attachments) && limits.attachments > 0 && Number.isSafeInteger(limits.images) && limits.images >= 0
   if (typeof transport !== "object" || transport === null || transport.kind !== "child" || transport.framing !== "ndjson" ||
-    !deliveriesOk || !limitsOk || !probeOk || !transcriptOk || !liveHistoryOk || typeof transport.encode !== "function" || typeof transport.decode !== "function") {
+    !deliveriesOk || !limitsOk || !probeOk || !transcriptOk || !liveHistoryOk || !steersOk || typeof transport.encode !== "function" || typeof transport.decode !== "function") {
     speakably(`${where} needs a transport implementing the ChildTransport interface — kind "child", framing "ndjson", ` +
       `deliveries drawn from ${MESSAGE_DELIVERIES.join(", ")}, promptLimits of whole attachments and images, a probe of at least one describe/history read, encode, decode, ` +
-      "a transcript when liveHistory is \"transcript\", and none when it is \"events\".")
+      "a transcript when liveHistory is \"transcript\", none when it is \"events\", and a boolean steersOutliveTurn if any.")
   }
   return transport
 }

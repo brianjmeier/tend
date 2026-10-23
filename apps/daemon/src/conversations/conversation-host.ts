@@ -3219,6 +3219,7 @@ export const createConversationHost = (options: {
     !hadOpenAsk && (held.get(entry.sessionId)?.length ?? 0) === 0 && (steered.get(entry.sessionId)?.length ?? 0) === 0
 
   const consumedAtSettle = (entry: Running): void => {
+    if (entry.transport.steersOutliveTurn === true && !entry.reasoning.wasTurnStopped) return
     const standing = steered.get(entry.sessionId) ?? []
     steered.delete(entry.sessionId)
     const isRead = entry.transport.liveHistory === "events" && !entry.reasoning.wasTurnStopped

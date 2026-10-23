@@ -6924,6 +6924,40 @@ describe("the third program through the same host: Claude Code", () => {
       return JSON.stringify(items).includes("You said: within it") && notes().length === 0 && items.some(row => row.cursor !== undefined) ? true : undefined
     }, "the re-read that succeeds")
   })
+
+  describe("a steer the turn's last read missed opens Claude Code's next turn", () => {
+    const steering = claudeCode({ executable: FAKE_CLAUDE, args: ["--steers-open-next-turn"] })
+    const steerIntoAsk = async (host: ConversationHost, mail: string) => {
+      const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Claude steered", program: steering, prompt: { message: "ask me", voice: PERSON } })
+      const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the ask holding the turn open")
+      const handed = await host.deliverMail(id, mail, "steer", "now")
+      const outcome = handed.spoken.then(() => "spoken", () => "dropped")
+      return { id, ask, outcome }
+    }
+
+    test("is spoken once the program reads it, never dropped at the first settle", async () => {
+      const { host, writer } = await world()
+      const { id, ask, outcome } = await steerIntoAsk(host, "mail read in the next turn")
+      await host.respond(id, ask.requestId, { kind: "choice", value: "allow" })
+      await settledOnRecord(host, writer, id, "You said: mail read in the next turn")
+      expect(await outcome).toBe("spoken")
+      expect(userTexts(host, id).filter(text => text === "mail read in the next turn")).toHaveLength(1)
+    })
+
+    test("is dropped, so the mail goes again, when the program exits before reading it", async () => {
+      const spawned: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
+      const { host } = await world({
+        spawnProcess: input => {
+          const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+          spawned.push(child)
+          return child
+        },
+      })
+      const { outcome } = await steerIntoAsk(host, "mail the program never reads")
+      spawned[0]!.kill()
+      expect(await outcome).toBe("dropped")
+    })
+  })
 })
 
 describe("Claude live transcript custody", () => {

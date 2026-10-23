@@ -10,6 +10,7 @@ const readFlag = (name: string): string | undefined => {
   return index === -1 ? undefined : argv[index + 1]
 }
 const oldClaude = argv.includes("--old")
+const steersOpenNextTurn = argv.includes("--steers-open-next-turn")
 const guidance = readFlag("--append-system-prompt-file")
 if (guidance === undefined || !existsSync(guidance)) {
   process.stderr.write("fake-claude: --append-system-prompt-file must name a readable file\n")
@@ -120,6 +121,7 @@ const say = (text: string, index = 0): void => {
 }
 
 const folded: string[] = []
+const queued: string[] = []
 
 const fold = (): void => {
   for (const steer of folded.splice(0)) {
@@ -131,6 +133,7 @@ const fold = (): void => {
 
 const settle = (text: string): void => {
   say(text)
+  if (steersOpenNextTurn) queued.unshift(...folded.splice(0))
   fold()
   emit({ type: "system", subtype: "post_turn_summary", status_category: "completed", status_detail: text.slice(0, 40), needs_action: "", uuid: uuid(), session_id: sessionId })
   result({})
@@ -253,7 +256,6 @@ const playTurn = (message: string): void => {
   settle(`You said: ${message}`)
 }
 
-const queued: string[] = []
 
 const interrupt = (): void => {
   if (!streaming) return

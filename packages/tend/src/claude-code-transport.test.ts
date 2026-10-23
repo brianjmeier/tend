@@ -988,10 +988,11 @@ describe("the resting transcript is the program's own session file, walked to it
 describe("claudeCode() is a whole program with its transport", () => {
   const home = Object.freeze({ HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" })
 
-  test("declares the transport: a steer mid-turn, a describe probe, the transcript read for a standing child too", () => {
+  test("declares the transport: a steer mid-turn that outlives its turn, a describe probe, the transcript read for a standing child too", () => {
     const program = claudeCode()
     expect(program.id).toBe("claude-code")
     expect(program.transport.deliveries).toEqual(["steer"])
+    expect(program.transport.steersOutliveTurn).toBe(true)
     expect(program.transport.probe).toEqual([{ kind: "describe" }])
     expect(program.transport.liveHistory).toBe("transcript")
     expect(program.transport.transcript!.file("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" })).toBe("/s/claude/projects/-w/88888888-8888-4888-8888-888888888888.jsonl")

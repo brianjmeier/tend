@@ -1267,6 +1267,7 @@ const claudeCodeTransportWith = (memo0: ClaudeMemo): ChildTransport => Object.fr
   probe: [{ kind: "describe" as const }] as const,
   memo0,
   liveHistory: "transcript" as const,
+  steersOutliveTurn: true,
   transcript: {
     file: claudeSessionFileOf,
     select,
