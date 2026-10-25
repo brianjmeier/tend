@@ -41,6 +41,7 @@ const said = (title: string, evidence: readonly string[] = []): ReportInput => (
   title, tried: "Brian pressed Push on my question.", happened: "Tend refused it.", expected: "His Push approves the held commit.", evidence,
 })
 const ADR_REFUSAL = "#3820 is an ADR: its Push is your own, from its desk."
+const quoting = (title: string): ReportInput => ({ ...said(title), happened: `Tend answered: ${ADR_REFUSAL}` })
 
 test("an agent's report carries the facts the daemon attaches: its session, station version, program, model, build, machine and latest calls", async () => {
   const { open, refused } = await world()
@@ -62,9 +63,9 @@ test("reports of the same refusal fold into one, keeping every session that met 
   await refused("fixer", ADR_REFUSAL)
   await refused("other", ADR_REFUSAL)
   const reports = await open()
-  await reports.fileByAgent("fixer", said("Push refused on an ADR"))
+  await reports.fileByAgent("fixer", quoting("Push refused on an ADR"))
   later(60_000)
-  expect(await reports.fileByAgent("other", said("ADR push refused though the person pressed it"))).toEqual({ machine: "local", number: 1, title: "Push refused on an ADR", joined: 1 })
+  expect(await reports.fileByAgent("other", quoting("ADR push refused though the person pressed it"))).toEqual({ machine: "local", number: 1, title: "Push refused on an ADR", joined: 1 })
   const listed = await reports.list()
   expect(listed).toHaveLength(1)
   expect(listed[0]!.filings.map((filing) => filing.by === "agent" ? filing.session.callsign : filing.by)).toEqual(["lucky-otter", "brave-heron"])
@@ -102,10 +103,10 @@ test("reports survive a restart, in private files, and numbering continues", asy
   const { root, open, refused } = await world()
   await refused("fixer", ADR_REFUSAL)
   const first = await open()
-  await first.fileByAgent("fixer", said("kept"))
+  await first.fileByAgent("fixer", quoting("kept"))
   const again = await open()
   expect((await again.list()).map((report) => report.title)).toEqual(["kept"])
-  expect(await again.fileByAgent("fixer", said("folds after restart"))).toMatchObject({ number: 1, joined: 1 })
+  expect(await again.fileByAgent("fixer", quoting("folds after restart"))).toMatchObject({ number: 1, joined: 1 })
   expect(await again.fileByAgent("quiet", said("new"))).toMatchObject({ number: 2 })
   expect((await lstat(join(root, "reports"))).mode & 0o777).toBe(0o700)
   expect((await lstat(join(root, "reports", "00000001.json"))).mode & 0o777).toBe(0o600)
@@ -131,7 +132,7 @@ test("a report counts every filing but keeps the first twenty-five in full, and 
   const reports = await open()
   for (let index = 0; index < 30; index++) {
     await refused("fixer", ADR_REFUSAL)
-    await reports.fileByAgent("fixer", said(`push refused ${index}`))
+    await reports.fileByAgent("fixer", quoting(`push refused ${index}`))
   }
   const [report] = await reports.list()
   expect([report!.count, report!.filings.length]).toEqual([30, 25])
@@ -161,13 +162,25 @@ test("an old refusal that is not the last call and that the report never mention
   expect(await reports.fileByAgent("fixer", said("The header line counts requests twice"))).toMatchObject({ number: 2, joined: 0 })
 })
 
-test("a report whose last call is the refusal folds with an earlier report of it", async () => {
+test("a last call that failed folds a report only when the report quotes its answer", async () => {
   const { open, refused } = await world()
   const reports = await open()
   await refused("fixer", ADR_REFUSAL)
-  await reports.fileByAgent("fixer", said("Push refused on an ADR"))
+  await reports.fileByAgent("fixer", quoting("Push refused on an ADR"))
   await refused("other", ADR_REFUSAL)
-  expect(await reports.fileByAgent("other", said("Pressed Push did nothing"))).toMatchObject({ number: 1, joined: 1 })
+  expect(await reports.fileByAgent("other", said("The Safety checker refuses every call"))).toMatchObject({ number: 2, joined: 0 })
+  expect(await reports.fileByAgent("other", said("Wall-passed retries resend every hour"))).toMatchObject({ number: 3, joined: 0 })
+  expect(await reports.fileByAgent("other", { ...said("Pressed Push did nothing"), evidence: [`answer: ${ADR_REFUSAL}`] })).toMatchObject({ number: 1, joined: 1 })
+})
+
+test("a report with no failed call folds by its evidence even after an unrelated failed last call elsewhere", async () => {
+  const { open, refused } = await world()
+  const reports = await open()
+  const lines = ["supabase start exited 1"]
+  await reports.fileByAgent("quiet", said("Pantry cannot start a database", lines))
+  await refused("fixer", ADR_REFUSAL)
+  expect(await reports.fileByAgent("quiet", said("Pantry again", lines))).toMatchObject({ number: 1, joined: 1 })
+  expect(await reports.fileByAgent("fixer", said("Pantry from the fixer", lines))).toMatchObject({ number: 1, joined: 2 })
 })
 
 test("a report that quotes the refusal's answer folds even when the refusal is not its last call", async () => {
@@ -179,7 +192,7 @@ test("a report that quotes the refusal's answer folds even when the refusal is n
     await journal.finish(call.id, "refused", answer)
   }
   await refuse("fixer")
-  await reports.fileByAgent("fixer", said("Push refused on an ADR"))
+  await reports.fileByAgent("fixer", quoting("Push refused on an ADR"))
   await refuse("other")
   const call = await journal.admit({ grantId: "g", sessionId: "other", operation: "board.read", resource: "b-1", input: { board: "b-1" }, at: "2026-10-09T11:59:30.000Z" })
   await journal.finish(call.id, "succeeded", null)

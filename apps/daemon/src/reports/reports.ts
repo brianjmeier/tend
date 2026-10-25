@@ -51,8 +51,7 @@ const quotes = (input: ReportInput, call: ReportCall): boolean => {
 }
 
 const foldOf = (calls: readonly ReportCall[], input: ReportInput): string | null => {
-  const final = calls.at(-1)
-  const about = final !== undefined && failed(final) ? final : calls.filter((call) => failed(call) && quotes(input, call)).at(-1)
+  const about = calls.filter((call) => failed(call) && quotes(input, call)).at(-1)
   if (about !== undefined) return `call:${about.operation}\n${about.answer}`
   if (input.evidence.length > 0) return `evidence:${input.evidence.join("\n")}`
   return null
