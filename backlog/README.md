@@ -174,6 +174,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-73 — A failed last call folds a report only when the report quotes its answer](upkeep/issues/73-a-failed-last-call-folds-only-reports-that-quote-it.md) | bug | done |
 | [UPK-74 — Auto merge Tend dropped by drafting or retargeting a PR comes back once the PR is ready](upkeep/issues/74-auto-merge-tend-dropped-comes-back.md) | bug | done |
 | [UPK-75 — Safety honours Brian's word given in another session by asking that session's own reviewer](upkeep/issues/75-safety-asks-the-reviewer-where-brian-spoke.md) | bug | done |
+| [UPK-76 — A Safety outage mails the PRs lead once, and the lane wakes when the checker answers](upkeep/issues/76-safety-outage-mails-once-and-wakes-when-the-checker-answers.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

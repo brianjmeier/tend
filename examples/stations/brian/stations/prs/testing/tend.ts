@@ -266,6 +266,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const happened: Happened[] = []
   const leadMails: { body: string; requestId: string }[] = []
   const checkerOutages = new Set<string>()
+  let isCheckerAnswering = true
   const mailbox = new Map<string, { id: string; report: Report }[]>()
   let reportSequence = 0
   const files = new Map<string, string>()
@@ -435,6 +436,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     backlogStation: "backlog",
     isLeaseReady: async (requestId) => readyLeases.has(requestId),
+    isCheckerAnswering: async () => isCheckerAnswering,
     lead: { mail: async (body, requestId) => { if (!leadMails.some((mail) => mail.requestId === requestId)) leadMails.push({ body, requestId }) } },
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
@@ -831,7 +833,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     duringUndraft: (change: () => void) => { duringUndraft = change },
     ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
     leaseReady: (requestId: string) => { readyLeases.add(requestId) },
-    checkerUnavailableFor: (session: string) => { checkerOutages.add(session) },
+    checkerUnavailableFor: (session: string) => { checkerOutages.add(session); isCheckerAnswering = false },
+    checkerBack: () => { checkerOutages.clear(); isCheckerAnswering = true },
     gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },
     fileRefusesIn: (writesBefore: number, reason: string) => { fileRefusal = { writesBefore, reason } },
     fileRefusesOnceAt: (suffix: string, reason: string) => { fileRefusalAt = { suffix, reason } },

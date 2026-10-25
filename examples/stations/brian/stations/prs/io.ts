@@ -25,7 +25,7 @@ import { runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "
 import { workerCard, type WorkerCard, type WorkerDelegation, type WorkerSummary, type WorkerTend } from "./lib/worker-delegation";
 import { heldByChildren } from "./lib/worker-projection";
 import { databaseRestoreChips, type DatabaseWritesReader } from "./lib/database-writes";
-import { isLeaseAnswered } from "./lib/lanes/parking";
+import { isCheckerAnswered, isLeaseAnswered } from "./lib/lanes/parking";
 import type { Io, Settings } from "./lanes";
 import type { Report } from "./memory";
 import { GitHubRateLimited } from "./store";
@@ -131,6 +131,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		},
 		backlogStation: world.backlogStationId,
 		isLeaseReady: (requestId) => isLeaseAnswered(current().tend.requests, requestId),
+		isCheckerAnswering: () => isCheckerAnswered(current().tend.permissions),
 		lead: { mail: (body, requestId) => world.leadMail(current(), body, requestId) },
 		sessions: {
 			list: async () => current().ctx.sessions,

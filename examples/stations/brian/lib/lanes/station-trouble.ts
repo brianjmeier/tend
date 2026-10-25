@@ -49,13 +49,14 @@ const stuckMailOf = <L extends string>(station: StationOfTrouble, stuck: StuckSu
   ].join("\n")
 }
 
-/** Tells the lead a lane waits out a wall it cannot get past, rather than giving up. */
-export const wallToLead = (stuck: StuckSubject, lane: string, wall: string, why: string, at: number, io: LeadMailIo): Promise<void> =>
+/** Tells the lead a lane waits out a wall it cannot get past, rather than giving up: once per assignment, so a retry that meets the same wall stays quiet.
+ *  shortcut: a second, separate outage on the same assignment is not mailed again; key it on the outage if that bites. */
+export const wallToLead = (stuck: StuckSubject, lane: string, wall: string, why: string, assignmentId: string, io: LeadMailIo): Promise<void> =>
   io.lead.mail([
     `Station trouble on ${stuck.label} (${stuck.title}, ${lane} lane): ${wall}.`,
     `What failed: ${why}`,
     "It does not count against the work; a press starts it sooner.",
-  ].join("\n"), `${STATION_TROUBLE_TAG}-${stuck.key}-wall-${lane}-${at}`)
+  ].join("\n"), `${STATION_TROUBLE_TAG}-${stuck.key}-wall-${lane}-${assignmentId}`)
 
 export const stuckToLead = <S extends { memory: { sessions: Partial<Record<L, Session>> } }, L extends string>(station: StationOfTrouble, stuckOf: (subject: S) => StuckSubject) =>
   async (subject: S | null, trouble: Trouble<L>, io: LeadMailIo): Promise<void> => {

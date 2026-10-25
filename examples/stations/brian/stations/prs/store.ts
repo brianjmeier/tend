@@ -757,7 +757,7 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
     if (guidedRuns.get(pr.gh.number)?.cheapId === filed.session.id) await changeGuided((runs) => { runs.delete(pr.gh.number) })
     const at = io.now() + CHECKER_WALL_MS
     const waitsOn: WaitsOn = { kind: "checker-back", at }
-    await quietly(wallToLead(stuckPr(pr), filed.lane, waitingWordOf(waitsOn), report.reason, at, io))
+    await quietly(wallToLead(stuckPr(pr), filed.lane, waitingWordOf(waitsOn), report.reason, filed.execution.assignment.id, io))
     return { kind: "parked", session: { ...filed.session, running: false }, stamp: pr.gh.head, assignmentId: filed.execution.assignment.id, waitsOn, reason: report.reason }
   }
 
@@ -809,7 +809,7 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
     conditions: {
       isMet: async (waitsOn) => {
         if (waitsOn.kind === "pr-merged") return merges.hasLeft(openNumbers(), waitsOn.pr)
-        if (waitsOn.kind === "checker-back") return outer.now() >= waitsOn.at
+        if (waitsOn.kind === "checker-back") return outer.now() >= waitsOn.at || (await outer.isCheckerAnswering().catch(() => false))
         return outer.isLeaseReady(waitsOn.requestId)
       },
     },

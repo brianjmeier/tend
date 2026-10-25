@@ -413,31 +413,85 @@ describe("a pressed Fix", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · tests hang · with the PRs lead" });
 	});
 
-	test("a fixer that fails because the Safety checker is down waits out the wall: no failure counts, the lead hears when it retries, and once the wall passes the fix starts again at the same head", async () => {
+	const parkedOnOutage = async (tend: Tend, pr: number) => {
+		tend.checkerUnavailableFor("sess-1");
+		await tend.reports.fix("sess-1", { pr, verdict: "blocked", summary: "The Safety checker is still down" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+	};
+
+	test("a fixer that keeps failing on a Safety outage across three walls waits without counting failures, and the lead hears once that it waits for Safety", async () => {
 		const tend = await standing({ prs: [red(3580, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3580);
 		await tend.tick();
 		const head = headOf(3580);
-		for (let round = 1; round <= 4; round += 1) {
-			tend.checkerUnavailableFor("sess-1");
-			await tend.reports.fix("sess-1", { pr: 3580, verdict: "blocked", summary: "The Safety checker is still down" });
-			tend.worker("sess-1", "resting");
-			await tend.tick();
-			const retriesAt = clockOf(tend.now() + 60 * 60_000);
-			await tend.tick();
+		for (let round = 1; round <= 3; round += 1) {
+			await parkedOnOutage(tend, 3580);
 			expect(tend.store().read().memories.get(3580)?.failures.fix).toBeUndefined();
-			expect(row(tend, 3580)).toMatchObject({ headline: `waiting for the Safety checker; it retries at ${retriesAt}`, press: "Fix" });
-			expect(tend.leadMails().at(-1)!.body.split("\n")[0]).toBe(`Station trouble on #3580 (PR 3580, fix lane): waiting for the Safety checker; it retries at ${retriesAt}.`);
+			expect(row(tend, 3580)).toMatchObject({ headline: "waiting for the Safety checker; it retries when it answers", press: "Fix" });
 			expect(spoken(tend)).toHaveLength(round - 1);
 			tend.wait(61);
 			await tend.tick();
 			await tend.tick();
 			expect(spoken(tend)).toHaveLength(round);
-			expect(spoken(tend).at(-1)!.words.startsWith("What changed: the Safety checker's wall has passed.")).toBe(true);
+			expect(spoken(tend).at(-1)!.words.startsWith("What changed: the Safety checker may be answering again.")).toBe(true);
 		}
-		expect(tend.leadMails()).toHaveLength(4);
+		expect(tend.leadMails().map((mail) => mail.body.split("\n")[0])).toEqual(["Station trouble on #3580 (PR 3580, fix lane): waiting for the Safety checker; it retries when it answers."]);
 		expect(tend.store().read().subjects.find((pr) => pr.gh.number === 3580)?.gh.head).toBe(head);
-		expect(tend.store().read().memories.get(3580)?.failures.fix).toBeUndefined();
+	});
+
+	test("a fixer parked on a Safety outage starts again as soon as the checker answers, without waiting for the wall", async () => {
+		const tend = await standing({ prs: [red(3580, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3580);
+		await tend.tick();
+		await parkedOnOutage(tend, 3580);
+		tend.wait(5);
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(0);
+		tend.checkerBack();
+		await tend.tick();
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(1);
+		expect(spoken(tend)[0]!.words.startsWith("What changed: the Safety checker may be answering again.")).toBe(true);
+	});
+
+	test("when the wall passes with the checker still down, the probe's failure parks the fix again with no new mail", async () => {
+		const tend = await standing({ prs: [red(3580, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3580);
+		await tend.tick();
+		await parkedOnOutage(tend, 3580);
+		expect(tend.leadMails()).toHaveLength(1);
+		tend.wait(61);
+		await tend.tick();
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(1);
+		await parkedOnOutage(tend, 3580);
+		expect(tend.leadMails()).toHaveLength(1);
+		expect(row(tend, 3580)).toMatchObject({ headline: "waiting for the Safety checker; it retries when it answers" });
+	});
+
+	test("once the checker is back, an ordinary failure still counts and gives up to the lead as before", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		await parkedOnOutage(tend, 3260);
+		tend.checkerBack();
+		await tend.tick();
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(1);
+		for (let wakes = 2; wakes <= 4; wakes += 1) {
+			await tend.reports.fix("sess-1", { pr: 3260, verdict: "blocked", summary: "tests hang" });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			expect(spoken(tend)).toHaveLength(wakes);
+		}
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "blocked", summary: "tests hang" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(4);
+		expect(row(tend, 3260)).toMatchObject({ headline: "station trouble · failed 4 times at this head · tests hang · with the PRs lead" });
 	});
 
 	test("a fixer blocked on its database parks: ticks at the same head send no brief until the request resolves, then one that opens with what changed", async () => {

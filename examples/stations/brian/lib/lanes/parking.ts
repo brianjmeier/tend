@@ -1,5 +1,4 @@
 
-import { clockOf } from "../text"
 
 export type WaitsOn = { kind: "pr-merged"; pr: number } | { kind: "lease-ready"; requestId: string } | { kind: "checker-back"; at: number }
 
@@ -10,12 +9,12 @@ export type Conditions = { isMet: (waitsOn: WaitsOn) => Promise<boolean> }
 
 export const waitingWordOf = (waitsOn: WaitsOn): string => {
   if (waitsOn.kind === "pr-merged") return `waiting on #${waitsOn.pr} to merge`
-  if (waitsOn.kind === "checker-back") return `waiting for the Safety checker; it retries at ${clockOf(waitsOn.at)}`
+  if (waitsOn.kind === "checker-back") return "waiting for the Safety checker; it retries when it answers"
   return "waiting for its database"
 }
 const metWordOf = (waitsOn: WaitsOn): string => {
   if (waitsOn.kind === "pr-merged") return `#${waitsOn.pr} is merged or closed`
-  if (waitsOn.kind === "checker-back") return "the Safety checker's wall has passed"
+  if (waitsOn.kind === "checker-back") return "the Safety checker may be answering again"
   return "its database is ready"
 }
 
@@ -40,6 +39,14 @@ type RequestsReader = { list: (query: { id: string }) => Promise<{ requests: rea
 export const isLeaseAnswered = async (requests: RequestsReader, requestId: string): Promise<boolean> => {
   const [request] = (await requests.list({ id: requestId })).requests
   return request !== undefined && request.outcome.state !== "pending"
+}
+
+type ChecksReader = { checks: (query: { limit: number }) => Promise<{ checks: readonly { verdict: string; by: string }[] }> }
+
+/** The checker is answering once its newest own verdict judged a call instead of saying it could not. */
+export const isCheckerAnswered = async (permissions: ChecksReader): Promise<boolean> => {
+  const newest = (await permissions.checks({ limit: 50 })).checks.find((check) => check.by === "checker")
+  return newest !== undefined && newest.verdict !== "unavailable"
 }
 
 /** Pull requests that left the open list after it was seen open.
