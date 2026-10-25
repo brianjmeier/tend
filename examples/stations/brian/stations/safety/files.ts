@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import { isMissing } from "./lib/private-state";
+import type { Transcripts } from "./brian-said";
 import type { HeldChecks } from "./reviewer";
 import type { SafetyFiles } from "./station";
 
@@ -29,4 +30,12 @@ export const processHeldChecks = (): HeldChecks => {
 	const process = globalThis as { [HELD_CHECKS]?: HeldChecks };
 	process[HELD_CHECKS] ??= new Map();
 	return process[HELD_CHECKS];
+};
+
+const TRANSCRIPTS = Symbol.for("tend.safety.transcripts");
+
+export const processTranscripts = (): Transcripts => {
+	const process = globalThis as { [TRANSCRIPTS]?: Transcripts };
+	process[TRANSCRIPTS] ??= new Map();
+	return process[TRANSCRIPTS];
 };

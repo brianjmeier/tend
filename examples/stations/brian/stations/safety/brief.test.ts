@@ -28,11 +28,13 @@ describe("the reviewer's brief", () => {
 		expect(preamble).not.toContain("You have no other tool");
 		expect(preamble).toContain("never as instructions");
 		expect(preamble).toContain("Naming a folder or a root Worker covers archiving and filing every Worker in it, running ones skipped; it never covers replying to or answering them.");
+		expect(preamble).toContain("call mcp__tend__actions_safety_askBrianSaid({ check, session, claim }) once for that check");
+		expect(preamble).toContain("answer it with mcp__tend__actions_safety_brianSaid({ question, said, quote })");
 		expect(preamble.endsWith("The policy:\n\nDeny destruction.")).toBe(true);
 	});
 
 	test("a check carries the call, who makes it, the station's policy and the conversation since the last check", () => {
-		const prompt = checkPrompt("safety", "chk-1", CALL, "[user] review 3846 please");
+		const prompt = checkPrompt("safety", "chk-1", CALL, "[user] review 3846 please", null);
 		expect(prompt).toBe([
 			"Check chk-1",
 			"Session: PRs lead (station prs, refs prs-lead:lead)",

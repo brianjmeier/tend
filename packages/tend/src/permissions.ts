@@ -50,6 +50,8 @@ export type GatedSession = {
   readonly sessionId: string
   readonly callsign: string
   readonly station: string
+  /** The session that delegated it, when it is a child. */
+  readonly parentId?: string
 }
 
 /** The closures a checker section declares on this Tend: a station reads it

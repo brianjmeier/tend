@@ -94,6 +94,18 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      verdict is heard again.
    - After 50 checks it is replaced, but only while its session holds no other
      check. The new reviewer starts before the old one is deleted.
+   - **Brian's word in another session.** When a check rests on what Brian
+     decided in another session — one the call or its conversation names by
+     id or callsign, or, for a delegated child, its parent (the check names
+     it as "Delegated by") — the reviewer calls `actions.safety.askBrianSaid`
+     (`{ check, session, claim }`), once per check. Safety hands that
+     session's own reviewer Brian's typed messages there (mail, station
+     prompts and agent text left out); it answers with
+     `actions.safety.brianSaid` (`{ question, said, quote }`) and reveals
+     nothing else. Safety counts `said` only when the quote is Brian's own
+     words there. An allow then carries the quote and its session; without
+     them, or with no answer within 2 minutes, the check is refused with
+     "Ask Brian in this session." Only reviewers hold either action.
    - Every other call it tries is refused, except `mcp__tend__*` and Pi's
      `codemode` tool, which reach Tend, where each call is judged on its own.
 

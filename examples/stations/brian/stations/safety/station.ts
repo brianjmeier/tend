@@ -1,8 +1,9 @@
 import { join } from "node:path";
 
-import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
+import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type GatedSession, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
+import { createBrianSaid, type Transcripts } from "./brian-said";
 import { deltaOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
@@ -14,12 +15,17 @@ import { drawOf, type SafetyDraw } from "./view";
 
 export const SAFETY_STATION = "safety";
 const VERDICT = `actions.${SAFETY_STATION}.verdict`;
+const ASK = `actions.${SAFETY_STATION}.askBrianSaid`;
+const ANSWER = `actions.${SAFETY_STATION}.brianSaid`;
+const REVIEWER_ACTIONS: readonly string[] = [VERDICT, ASK, ANSWER];
 const MAX_REVIEWS = 50;
 const PROMPT_GRACE_MS = 30_000;
 export const REVIEW_GIVE_UP_MS = 1_800_000;
 export const RESTART_WAIT_MS = 15_000;
 const RESTART_WAIT_MOST_MS = 240_000;
 const SETTLE_MS = 20_000;
+export const BRIAN_SAID_WAIT_MS = 120_000;
+const BRIAN_SAID_MAX_PAGES = 20;
 const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
 const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
@@ -29,7 +35,7 @@ const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive
 
 export type SafetySettings = { rulesPath: string; policyPath: string; pushLimitsPath: string; home: string };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
-export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; checkerHooks: readonly string[]; stationModelsKeys: readonly string[] };
+export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; stationModelsKeys: readonly string[] };
 
 export const SAFETY_MODELS = {
 	maxInputPerMillion: 0.5,
@@ -54,6 +60,16 @@ const verdictInput = {
 	check: { type: "string", description: "The id the check named." },
 	allow: { type: "boolean", description: "true lets the call run; false refuses it." },
 	reason: { type: "string", description: "One short sentence the person and the agent read." },
+} as const;
+const askInput = {
+	check: { type: "string", description: "The check that rests on Brian's word elsewhere." },
+	session: { type: "string", description: "The session where Brian spoke: its id or callsign, as the check names it, or the session that delegated this one." },
+	claim: { type: "string", description: "What Brian is said to have decided there, in a sentence." },
+} as const;
+const answerInput = {
+	question: { type: "string", description: "The id the question named." },
+	said: { type: "boolean", description: "true only when Brian's own messages listed in the question say the claim." },
+	quote: { type: "string", optional: true, description: "Brian's exact words that say it, copied from the question. Nothing else from the conversation." },
 } as const;
 
 const personOnly = (ctx: ActionProps): void => {
@@ -90,6 +106,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		onFresh: (caller) => { cursors.delete(caller); },
 		report: (line) => console.warn(`[${SAFETY_STATION}] ${line}`),
 	});
+	const brianSaid = createBrianSaid({ stationId: SAFETY_STATION, clock: seams.clock, newId: seams.newId, waitMs: BRIAN_SAID_WAIT_MS, maxPages: BRIAN_SAID_MAX_PAGES, transcripts: seams.transcripts, reviewer });
 
 	const rulesFile = async (): Promise<RulesFile> => {
 		const text = await seams.files.read(settings.rulesPath);
@@ -145,7 +162,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		reviewer.isReviewer(sessionId) || ctx.sessions.some((session) => session.id === sessionId && (session.refs ?? []).some((ref) => ref.kind === REVIEWER_REF.kind));
 
 	const reviewerOwn = (call: GatedCall): CallVerdict => {
-		if (call.door === "tend" && call.tool === VERDICT) return { allow: true, reason: "The reviewer answers a check." };
+		if (call.door === "tend" && REVIEWER_ACTIONS.includes(call.tool)) return { allow: true, reason: "The reviewer answers a check." };
 		if (call.kind === "mcp" && call.tool.startsWith("mcp__tend__")) return { allow: true, reason: REVIEWER_REACHES_TEND };
 		if (call.door === "pi" && PI_CODE_MODE_TOOLS.includes(call.tool)) return { allow: true, reason: REVIEWER_REACHES_TEND };
 		return { allow: false, reason: "The Safety reviewer answers checks and runs nothing else." };
@@ -156,6 +173,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		const { call } = request;
 		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
+		brianSaid.remember(call.sessionId, request.transcript);
 		if (call.kind === "other" && Object.hasOwn(NATIVE_ASKS, call.tool)) return { allow: false, reason: NATIVE_ASKS[call.tool]! };
 		const project = await projectRules(call);
 		const pushBranches = await pushBranchesOf(tend, call, ctx, project.pushAllowBranches);
@@ -171,7 +189,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		}
 		await loadPolicy();
 		const delta = deltaOf(page.items, cursors.get(call.sessionId) ?? null);
-		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text);
+		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text, brianSaid.parentLabel(call.sessionId));
 		cursors.set(call.sessionId, delta.last);
 		return answer;
 	};
@@ -187,8 +205,9 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath));
 	};
 
-	const gated = async (tend: SafetyTend, sessions: readonly { sessionId: string }[], ctx: StationProps): Promise<void> => {
+	const gated = async (tend: SafetyTend, sessions: readonly GatedSession[], ctx: StationProps): Promise<void> => {
 		await loadPolicy();
+		brianSaid.gated(sessions);
 		await reviewer.gated(tend, ctx.sessions, sessions.map((session) => session.sessionId));
 	};
 	const hearing = { check, gated };
@@ -199,7 +218,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		icon: "hand",
 		machine,
 		sessionCapabilities: {
-			forSession: (session) => ((session.refs ?? []).some((ref) => ref.kind === REVIEWER_REF.kind) ? [{ resources: ["@action"], operations: [VERDICT] }] : []),
+			forSession: (session) => ((session.refs ?? []).some((ref) => ref.kind === REVIEWER_REF.kind) ? [{ resources: ["@action"], operations: [...REVIEWER_ACTIONS] }] : []),
 		},
 		checker: seams.checkerHooks.includes("gated") ? hearing : { check },
 		...(seams.stationModelsKeys.includes("maxInputPerMillion") && seams.stationModelsKeys.includes("defaults") ? { models: SAFETY_MODELS } : {}),
@@ -217,7 +236,22 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				description: "Answer one check: allow it or refuse it, with one short sentence. Only the Safety reviewer calls this.",
 				input: verdictInput,
 				run: async (_tend, input: InferActionInput<typeof verdictInput>, ctx: ActionProps) => {
-					reviewer.verdict(agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks."), input, ctx.sessions);
+					reviewer.verdict(agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks."), brianSaid.verdictOf(input), ctx.sessions);
+					brianSaid.settled(input.check);
+					return {};
+				},
+			},
+			askBrianSaid: {
+				description: "Ask the Safety reviewer of the session where Brian is said to have decided something whether he said it there. Only a Safety reviewer calls this, once per check.",
+				input: askInput,
+				run: async (tend, input: InferActionInput<typeof askInput>, ctx: ActionProps) =>
+					brianSaid.ask(tend, ctx.sessions, agentSessionOf(ctx.caller, "Only a Safety reviewer asks another session's reviewer."), input),
+			},
+			brianSaid: {
+				description: "Answer a question about your own session: did Brian himself say the claim, and his exact words. Only that session's Safety reviewer calls this.",
+				input: answerInput,
+				run: async (_tend, input: InferActionInput<typeof answerInput>, ctx: ActionProps) => {
+					brianSaid.answer(agentSessionOf(ctx.caller, "Only a Safety reviewer answers a question."), input, ctx.sessions);
 					return {};
 				},
 			},

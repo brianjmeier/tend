@@ -49,6 +49,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
 		held,
+		transcripts: new Map(),
 		checkerHooks,
 		stationModelsKeys,
 	});

@@ -284,6 +284,17 @@ export const createReviewer = (options: ReviewerOptions) => {
 		}
 	};
 
+	const owned = (sessionId: string, checkId: string, onBoard: readonly Standing[], refusal: string): { reviewing: { caller: string | null }; waiting: HeldCheck } => {
+		const reviewing = reviewsFor(sessionId, onBoard);
+		if (reviewing === null) throw new Error(refusal);
+		const waiting = pending.get(checkId);
+		if (waiting === undefined) throw new Error(`No check ${checkId} is waiting for a verdict.`);
+		const reviewer = waiting.reviewer ?? null;
+		const owns = reviewer === null ? reviewing.caller === (waiting.caller ?? null) : reviewer === sessionId;
+		if (!owns) throw new Error(`Check ${checkId} is not yours: another session's reviewer answers it.`);
+		return { reviewing, waiting };
+	};
+
 	return {
 		isReviewer: (sessionId: string): boolean => [...assigned.values()].some((reviewer) => reviewer.id === sessionId),
 		reconcile,
@@ -301,13 +312,13 @@ export const createReviewer = (options: ReviewerOptions) => {
 			});
 			await deleteIdle(sessions, onBoard, new Set(callers));
 		},
-		review: async (tend: ReviewerTend, onBoard: readonly Standing[], call: GatedCall, delta: string): Promise<CallVerdict> => {
+		review: async (tend: ReviewerTend, onBoard: readonly Standing[], call: GatedCall, delta: string, parent: string | null): Promise<CallVerdict> => {
 			const { sessions } = tend;
 			await reconcile(tend, onBoard);
 			const restart = waitingToRestart(call.sessionId);
 			if (restart !== null) throw cannotRun(restart.why);
 			const checkId = options.newCheckId();
-			const words = checkPrompt(options.stationId, checkId, call, delta);
+			const words = checkPrompt(options.stationId, checkId, call, delta, parent);
 			const answer = new Promise<CallVerdict>((resolve, reject) => {
 				const timer = options.clock.setTimeout(() => {
 					pending.delete(checkId);
@@ -335,14 +346,14 @@ export const createReviewer = (options: ReviewerOptions) => {
 			);
 			return answer;
 		},
+		reviewing: (sessionId: string, onBoard: readonly Standing[]): string | null => reviewsFor(sessionId, onBoard)?.caller ?? null,
+		owned,
+		ask: async (tend: ReviewerTend, onBoard: readonly Standing[], caller: string, words: string): Promise<string> => {
+			await reconcile(tend, onBoard);
+			return conversationFor(tend.sessions, onBoard, caller, words);
+		},
 		verdict: (sessionId: string, input: VerdictInput, onBoard: readonly Standing[]): void => {
-			const reviewing = reviewsFor(sessionId, onBoard);
-			if (reviewing === null) throw new Error("Only the Safety reviewer answers checks.");
-			const waiting = pending.get(input.check);
-			if (waiting === undefined) throw new Error(`No check ${input.check} is waiting for a verdict.`);
-			const reviewer = waiting.reviewer ?? null;
-			const owns = reviewer === null ? reviewing.caller === (waiting.caller ?? null) : reviewer === sessionId;
-			if (!owns) throw new Error(`Check ${input.check} is not yours: another session's reviewer answers it.`);
+			const { reviewing, waiting } = owned(sessionId, input.check, onBoard, "Only the Safety reviewer answers checks.");
 			pending.delete(input.check);
 			heard.add(sessionId);
 			replaced.delete(sessionId);

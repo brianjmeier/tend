@@ -17,7 +17,7 @@ export const gatedSessionsOf = (document: Board, checker: string): readonly Gate
     .filter((station) => station.id !== checker)
     .flatMap((station) => station.sessions
       .filter((session) => session.alive && gates(permissions.gated, session))
-      .map((session) => ({ sessionId: session.id, callsign: session.callsign, station: station.id })))
+      .map((session) => ({ sessionId: session.id, callsign: session.callsign, station: station.id, ...(session.parentId === undefined ? {} : { parentId: session.parentId }) })))
 }
 
 /** Fires when `checker`'s gated sessions change, and only then. */

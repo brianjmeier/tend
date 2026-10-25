@@ -72,7 +72,7 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	const { clock, advance } = manualClock();
 	let checks = 0;
 	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
-	const review = (caller: string, subject?: string) => reviewer.review(tend, board, callOf(caller, subject), "delta");
+	const review = (caller: string, subject?: string) => reviewer.review(tend, board, callOf(caller, subject), "delta", null);
 	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
 	const fail = (id: string, conversation: Glance = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = { revision: 0, ...conversation }; };
 	let turns = 0;
