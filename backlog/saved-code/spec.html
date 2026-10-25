@@ -214,7 +214,7 @@ footer { margin-top: 3rem; color: var(--muted); font-size: 0.85rem; }
     <dt>Args and results</dt><dd>Plain values inside the script; only what it returns reaches the model.</dd>
   </dl>
   <dl>
-    <dt>Provenance and listing</dt><dd><code>savedBy</code> (session and callsign), <code>savedAt</code>, revision and sha. A chip on the session card and a read-only page (SC-04).</dd>
+    <dt>Provenance and listing</dt><dd><code>savedBy</code> (session and callsign), <code>savedAt</code>, revision and sha. A chip on the session card and a read-only page that also shows the session's monitors with status, runs, failures and last results (SC-04, extended on Brian's 25 Oct note).</dd>
     <dt>Promotion</dt><dd><code>code.propose {name, kit}</code> opens a confirm ask with the sha. The press copies the exact bytes into the kit, and SC-05 checks the digest the way <code>landReplacement</code> does.</dd>
     <dt>Toward Tendy</dt><dd>Tendy sees a sprout's records, offers the useful ones as scarf parts, and the person locks them. A locked render is a component (SC-06), a locked check a scarf monitor (SC-07), and a locked program kit code that sprouts run (SC-03).</dd>
     <dt>Costs</dt><dd>One new core resource with four verbs, one mod built-in in the setup repo, and two guidance paragraphs. It needs <code>eval</code> in Pi's QuickJS, which works today.</dd>
@@ -362,7 +362,7 @@ footer { margin-top: 3rem; color: var(--muted); font-size: 0.85rem; }
 <tr><td>SC-01</td><td>Pi sessions are told that codemode keeps code as well as cursors</td><td>—</td></tr>
 <tr><td>SC-02</td><td>Saved code is a session resource Tend keeps, next to the session's boards</td><td>SC-Q1</td></tr>
 <tr><td>SC-03</td><td>Both code modes run saved code by name, through the session's own permission gate</td><td>SC-02</td></tr>
-<tr><td>SC-04</td><td>Brian sees what a session saved, who saved it and when</td><td>SC-02</td></tr>
+<tr><td>SC-04</td><td>Brian sees what a session saved and what its monitors are doing</td><td>SC-02</td></tr>
 <tr><td>SC-05</td><td>Locking a session's saved code copies its exact bytes into a kit, on the person's press</td><td>SC-02, TP-03</td></tr>
 <tr><td>SC-06</td><td>A locked render is a board component filled from station state, with no model per refresh</td><td>SC-05, TP-07, TP-11</td></tr>
 <tr><td>SC-07</td><td>A locked check is a monitor the scarf gives each of its sprouts</td><td>SC-05, TP-06, SC-08</td></tr>

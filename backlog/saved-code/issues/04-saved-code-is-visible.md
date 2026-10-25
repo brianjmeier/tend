@@ -4,18 +4,18 @@ Type: task
 Created: 2026-10-23
 Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1)
 
-# Brian sees what a session saved, who saved it and when
+# Brian sees what a session saved and what its monitors are doing
 
-**Why**: The status board's renderer was invisible: it lived in a transcript entry. The only way to see the herald's monitors from outside was reading `monitors.json` on disk.
+**Why**: The status board's renderer was invisible: it lived in a transcript entry. The only way to see the herald's monitors from outside was reading `monitors.json` on disk, which holds `enabled`, `runs`, `consecutiveFailures` and the last alert summary for every monitor on the station while the card shows one chip ("ran 2m", "1 of 3 alert") with a hover title. Brian (25 Oct): "we should use this to also make visualizing the monitors status and activity better".
 
-**What**: The session card carries a chip when the session has saved code (`2 saved`, names in the title). Opening it shows a page per record: name, kind, revision, saved at, sha and the source. It is a read of SC-02's store. Nothing is drawn on the session's board unless the session asks.
+**What**: One chip on the session card folds both: `2 saved · 1 of 3 alert`. Opening it shows one page with two lists. Saved code: name, kind, revision, saved at, sha, source. Monitors: name, what it watches (description), enabled, status, last summary, last alert at, runs, consecutive failures, next run, `when` and `then`, and the last few results as a strip so a flapping check reads as flapping. It is a read of SC-02's store and of the monitor record; nothing is drawn on the session's board unless the session asks. A scarf's page lists every sprout's monitors the same way once TP-05's read grant exists.
 
-**How**: The same route as the monitors chip: a node-free fact list in the draw, folded into one chip. The page reuses the file viewer.
+**How**: Extend `MonitorFact` (status, summary, at, runs, ran today) with consecutive failures, last alert at, next run, when, then and a short result history, all from the monitor record the runner already keeps; fold the saved-code facts into the same chip. The page reuses the file viewer for source and a plain list for monitors; no new board shape.
 
 **Ref**: `examples/stations/brian/stations/workers/monitors/monitor-facts.ts`, `docs/worker-monitors.md` "UI" (`monitorsChip`)
 
-**Now**: One chip and a read-only page.
+**Now**: One chip and a read-only page that finally shows monitors as more than a word.
 
-**Toward Tendy**: The tile Tendy shows when it offers to lock something.
+**Toward Tendy**: The tile Tendy shows when it offers to lock something, and the "watching" line on a sprout's card and Signals region on the desk.
 
 ## Comments

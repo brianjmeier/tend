@@ -21,7 +21,7 @@ one thing Tend runs for a session while it rests.
 | SC-01 | [Pi sessions are told that codemode keeps code as well as cursors](issues/01-pi-guidance-names-saved-code.md) | — |
 | SC-02 | [Saved code is a session resource Tend keeps, next to the session's boards](issues/02-saved-code-is-a-session-resource.md) | SC-Q1 |
 | SC-03 | [Both code modes run saved code by name, through the session's own permission gate](issues/03-code-modes-run-saved-code.md) | SC-02 |
-| SC-04 | [Brian sees what a session saved, who saved it and when](issues/04-saved-code-is-visible.md) | SC-02 |
+| SC-04 | [Brian sees what a session saved and what its monitors are doing](issues/04-saved-code-is-visible.md) | SC-02 |
 | SC-05 | [Locking a session's saved code copies its exact bytes into a kit, on the person's press](issues/05-lock-saved-code-into-a-kit.md) | SC-02, TP-03 |
 | SC-06 | [A locked render is a board component filled from station state, with no model per refresh](issues/06-locked-render-is-a-board-component.md) | SC-05, TP-07, TP-11 |
 | SC-07 | [A locked check is a monitor the scarf gives each of its sprouts](issues/07-locked-check-is-a-scarf-monitor.md) | SC-05, TP-06, SC-08 |
