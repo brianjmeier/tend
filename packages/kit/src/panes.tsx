@@ -1,5 +1,5 @@
 
-import { Fragment, useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { createContext, Fragment, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -72,6 +72,8 @@ export function NavArrows({ nav, box = 24, size = 14, keys = PANE_KEYS }: { read
   )
 }
 
+const StripScrolling = createContext(false)
+
 export function PaneTab({
   label,
   subtitle,
@@ -107,6 +109,8 @@ export function PaneTab({
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
   readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
 }) {
+  const scrolling = useContext(StripScrolling)
+  const tooltip = subtitle === undefined ? label : `${label}\n${subtitle}`
   return (
     <div
       role="tab"
@@ -117,7 +121,7 @@ export function PaneTab({
       data-tab-id={tabId}
       data-workspace-tab-id={tabId}
       data-preview={preview === true ? "" : undefined}
-      title={subtitle === undefined ? label : `${label}\n${subtitle}`}
+      title={scrolling ? undefined : tooltip}
       className={cx(
         "group -mb-px flex max-w-[260px] cursor-pointer select-none items-center gap-[7px] whitespace-nowrap rounded-t-tab border px-[10px] text-ui font-medium",
         subtitle === undefined ? "h-8" : "h-12",
@@ -194,6 +198,7 @@ export function PaneTabs({
   readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
   readonly className?: string
 }) {
+  const [scrolling, setScrolling] = useState(false)
   return (
     <div
       role="tablist"
@@ -221,8 +226,10 @@ export function PaneTabs({
         data-pane-tabs=""
         data-tauri-drag-region=""
         className="-mb-px flex h-[33px] has-[[data-tab-subtitle]]:h-[49px] min-w-0 flex-1 items-end gap-[2px] overflow-x-auto overflow-y-hidden pb-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onScroll={() => setScrolling(true)}
+        onPointerMove={() => setScrolling(false)}
       >
-        {children}
+        <StripScrolling.Provider value={scrolling}>{children}</StripScrolling.Provider>
         <IconButton name="plus" label="New tab" size={13} box={26} className="mb-[3px]" onClick={onAdd} />
       </div>
       <div className="mb-[3px] ml-[2px] flex flex-none gap-px">

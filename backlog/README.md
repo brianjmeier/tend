@@ -170,6 +170,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-69 — A ready update installs and switches from the daemon: `updates.install`, `updates.switch`, `tend update install\|switch`](upkeep/issues/69-install-and-switch-a-ready-update-from-the-daemon.md) | bug | done |
 | [UPK-70 — The sign-in notice test waits for the notice instead of asserting it before the host delivers it](upkeep/issues/70-sign-in-notice-test-waits-for-the-notice.md) | bug | done |
 | [UPK-71 — A worker the Safety checker could not judge waits out a wall; the PR is not given up at its head](upkeep/issues/71-checker-outage-is-a-wall-not-a-give-up.md) | bug | done |
+| [UPK-72 — The tab strip stays where you scroll it, and its tooltip hides while it scrolls](upkeep/issues/72-tab-strip-keeps-its-scroll-and-drops-a-stale-tooltip.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

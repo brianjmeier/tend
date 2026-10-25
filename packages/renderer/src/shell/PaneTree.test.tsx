@@ -80,3 +80,58 @@ describe("the split divider", () => {
     expect(evened).toEqual([[]])
   })
 })
+
+describe("the tab strip", () => {
+  const scrollIntoView = HTMLElement.prototype.scrollIntoView
+  afterEach(() => {
+    HTMLElement.prototype.scrollIntoView = scrollIntoView
+  })
+  const scrolledInto = (): string[] => {
+    const calls: string[] = []
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      calls.push(this.getAttribute("data-tab-id") ?? "")
+    }
+    return calls
+  }
+  const splitWith = (leftActive: string): WorkspaceTree => ({
+    kind: "split",
+    direction: "row",
+    children: [
+      { node: { kind: "tile", tabs: ["a", "b"], active: leftActive }, ratio: 1 },
+      { node: { kind: "tile", tabs: ["right"], active: "right" }, ratio: 1 },
+    ],
+  })
+  const tree = (leftActive: string, handlers: PaneTreeHandlers) => (
+    <PaneTree tree={splitWith(leftActive)} focusedPath={null} menuPath={null} handlers={handlers} />
+  )
+
+  test("re-rendering a split pane with the same active tab leaves the strip where the user scrolled it", () => {
+    const calls = scrolledInto()
+    const view = render(tree("a", handlersWith({})))
+    expect(calls.sort()).toEqual(["a", "right"])
+    calls.length = 0
+    view.rerender(tree("a", handlersWith({})))
+    view.rerender(tree("a", handlersWith({})))
+    expect(calls).toEqual([])
+  })
+
+  test("changing the active tab scrolls the new tab into view once", () => {
+    const calls = scrolledInto()
+    const view = render(tree("a", handlersWith({})))
+    calls.length = 0
+    view.rerender(tree("b", handlersWith({})))
+    expect(calls).toEqual(["b"])
+  })
+
+  test("scrolling the strip hides the tooltip of the tab under the pointer until the pointer moves again", () => {
+    const view = render(tree("a", handlersWith({})))
+    const tab = view.getAllByRole("tab").find((element) => element.getAttribute("data-tab-id") === "b")!
+    const strip = tab.closest("[data-pane-tabs]") as HTMLElement
+    fireEvent.pointerMove(tab)
+    expect(tab.getAttribute("title")).toBe("b")
+    fireEvent.scroll(strip)
+    expect(tab.hasAttribute("title")).toBe(false)
+    fireEvent.pointerMove(tab)
+    expect(tab.getAttribute("title")).toBe("b")
+  })
+})

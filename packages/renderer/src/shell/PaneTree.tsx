@@ -69,9 +69,10 @@ function Pane({
 }) {
   const active = tile.tabs.includes(tile.active) ? tile.active : tile.tabs[0]!
   const nav = h.navOf(path)
+  const pathKey = path.join(".")
   useEffect(() => {
     document.getElementById(tabElementId(path, active))?.scrollIntoView?.({ inline: "nearest", block: "nearest" })
-  }, [path, active])
+  }, [pathKey, active])
   return (
     <section
       data-pane-path={path.join(".")}
