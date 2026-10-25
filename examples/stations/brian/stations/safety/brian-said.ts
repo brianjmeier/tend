@@ -1,10 +1,11 @@
-import type { CheckRequest, ConversationTranscriptRow, GatedSession } from "tend";
+import type { CheckRequest, ConversationTranscriptRow } from "tend";
 import type { KitTimers } from "tend/kit";
 
 import { personWordsOf, questionPrompt } from "./brief";
 import { namesSubject } from "./lib/lead";
 import type { Reviewer, ReviewerTend, VerdictInput } from "./reviewer";
 
+export type GatedSession = { readonly sessionId: string; readonly callsign: string; readonly station: string };
 export type TranscriptReader = CheckRequest["transcript"];
 export type Transcripts = Map<string, TranscriptReader>;
 
@@ -20,8 +21,10 @@ type Outcome = { said: true; quote: string; session: string } | { said: false; s
 export type BrianSaidOptions = { stationId: string; clock: KitTimers; newId: () => string; waitMs: number; maxPages: number; transcripts: Transcripts; reviewer: Reviewer };
 
 const ASK_BRIAN = "Ask Brian in this session.";
+const MIN_QUOTE_WORDS = 2;
 
 const normalized = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
+const wordCount = (text: string): number => normalized(text).split(" ").filter((word) => word !== "").length;
 const parentOf = (session: GatedSession): string | null => {
 	const parent = (session as { parentId?: unknown }).parentId;
 	return typeof parent === "string" ? parent : null;
@@ -45,6 +48,12 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 		return [...options.transcripts.keys()].find((id) => id.toLowerCase() === wanted) ?? null;
 	};
 	const namesOf = (id: string): string[] => [id, ...(known.get(id)?.callsign ? [known.get(id)!.callsign!] : [])];
+
+	const namedIn = async (caller: string, words: string, about: string): Promise<boolean> => {
+		const own = options.transcripts.get(caller);
+		const context = [words, ...(own === undefined ? [] : (await own({})).items.map(rowText))];
+		return context.some((text) => namesSubject(text, namesOf(about)));
+	};
 
 	const readAll = async (read: TranscriptReader): Promise<ConversationTranscriptRow[]> => {
 		let page = await read({});
@@ -82,11 +91,12 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 			if (asked.has(input.check)) throw new Error(`One question per check: ${input.check} has asked already.`);
 			const about = resolve(input.session);
 			if (about === null || about === caller) throw new Error(`${input.session} is not another session Safety judges.`);
-			const isParent = known.get(caller)?.parentId === about;
-			const own = options.transcripts.get(caller);
-			const context = [waiting.words, ...(own === undefined ? [] : (await own({})).items.map(rowText))];
-			if (!isParent && !context.some((text) => namesSubject(text, namesOf(about)))) throw new Error(`Check ${input.check} names neither ${input.session} nor a session that delegated it.`);
 			asked.add(input.check);
+			const isNamed = known.get(caller)?.parentId === about || await namedIn(caller, waiting.words, about).catch(() => false);
+			if (!isNamed) {
+				asked.delete(input.check);
+				throw new Error(`Check ${input.check} names neither ${input.session} nor a session that delegated it.`);
+			}
 			const read = options.transcripts.get(about);
 			if (read === undefined) return settle(input.check, refused(about, `Safety has not read ${labelOf(about)}'s conversation yet.`));
 			const words = personWordsOf(await readAll(read));
@@ -101,7 +111,7 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 			const answer = await answered;
 			if (answer === null) return settle(input.check, refused(about, `The Safety reviewer of ${labelOf(about)} did not answer in time.`));
 			const quote = (answer.quote ?? "").trim();
-			const isBrians = quote !== "" && words.some((word) => normalized(word).includes(normalized(quote)));
+			const isBrians = words.some((word) => normalized(word) === normalized(quote) || (wordCount(quote) >= MIN_QUOTE_WORDS && normalized(word).includes(normalized(quote))));
 			if (!answer.said) return settle(input.check, refused(about, `Asked the Safety reviewer of ${labelOf(about)}: Brian did not say so there.`));
 			if (!isBrians) return settle(input.check, refused(about, `The Safety reviewer of ${labelOf(about)} quoted words that are not Brian's own there.`));
 			const session = labelOf(about);

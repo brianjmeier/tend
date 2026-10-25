@@ -1,9 +1,9 @@
 import { join } from "node:path";
 
-import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type GatedSession, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
+import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type StationRequest, type Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
-import { createBrianSaid, type Transcripts } from "./brian-said";
+import { createBrianSaid, type GatedSession, type Transcripts } from "./brian-said";
 import { deltaOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";

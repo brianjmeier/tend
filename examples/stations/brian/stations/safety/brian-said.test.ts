@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { agentCaller } from "tend/testing";
 
-import { local, type ActionProps, type ConversationTranscriptRow, type GatedCall, type GatedSession, type StationProps } from "tend";
+import { local, type ActionProps, type ConversationTranscriptRow, type GatedCall, type StationProps } from "tend";
 
 import { zellij } from "tend/terminals";
 
+import type { GatedSession } from "./brian-said";
 import { BRIAN_SAID_WAIT_MS, createSafetyStation, SAFETY_STATION } from "./station";
 
 const RULES = "/Users/brian/.pi/agent/permissions.json";
@@ -129,6 +130,17 @@ describe("Brian's word given in another session", () => {
 		expect(verdict.reason).toContain("sandy-bear (sess-d6f9f3d6-248a)");
 	});
 
+	test("a one-word scrap of a longer message is not a quote of Brian's", async () => {
+		const made = world();
+		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
+		await organizerSpoke(made, [said("user", "do not enable auto merge on them yet")]);
+		await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		const asked = made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: BRIAN });
+		await made.settle();
+		await made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "brianSaid", { question: made.questionTo(made.reviewerOf(ORGANIZER.sessionId)), said: true, quote: "enable" });
+		expect(await asked).toMatchObject({ said: false });
+	});
+
 	test("only a reviewer asks, only about its own check, once, and only about a session the check names", async () => {
 		const made = world();
 		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD), gatedAs({ sessionId: "sess-other", callsign: "odd-fox", station: "workers" })]);
@@ -138,8 +150,8 @@ describe("Brian's word given in another session", () => {
 		await expect(made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: BRIAN })).rejects.toThrow("not yours");
 		await expect(made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "odd-fox", claim: BRIAN })).rejects.toThrow("names neither");
 		void made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: BRIAN });
-		await made.settle();
 		await expect(made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: "do both" })).rejects.toThrow("One question per check");
+		await made.settle();
 		await expect(made.asAgent(LEAD.sessionId, "brianSaid", { question: made.questionTo(made.reviewerOf(ORGANIZER.sessionId)), said: true, quote: BRIAN })).rejects.toThrow("Only the Safety reviewer of");
 	});
 
