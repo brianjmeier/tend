@@ -205,6 +205,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   if (node.reviewRequestEvents.pageInfo.hasPreviousPage || node.reviewRequests.pageInfo.hasNextPage) throw new Error(`PR #${node.number} has an incomplete review request identity window`)
   if (node.latestReviews.pageInfo.hasNextPage) throw new Error(`PR #${node.number} has an incomplete review identity window`)
   if (node.reviewHistory.pageInfo.hasPreviousPage) throw new Error(`PR #${node.number} has an incomplete review history window`)
+  if (node.labels.pageInfo.hasNextPage) throw new Error(`PR #${node.number} has an incomplete label window`)
   if (node.reviewThreads.pageInfo.hasNextPage) throw new Error(`PR #${node.number} has an incomplete thread identity window`)
   if (node.reviewThreads.nodes.some((thread) => thread.id === "" || (!thread.isResolved && !thread.latest.nodes[0]?.id))) throw new Error(`PR #${node.number} has a missing thread identity`)
   const commit = node.commits.nodes[0]?.commit
@@ -243,7 +244,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     openedAt: Date.parse(node.createdAt),
     openedAgeMs: who.now - Date.parse(node.createdAt),
     isDraft: node.isDraft, isMerged: false, isCrossRepository: node.isCrossRepository,
-    isAdr: node.labels.pageInfo.hasNextPage || node.labels.nodes.some((label) => label.name === "adr"),
+    isAdr: node.labels.nodes.some((label) => label.name === "adr"),
     promoteFrom: null, promoteOccurrence: null,
     hasConflicts: node.mergeable === "CONFLICTING",
     isCiFailing: rollup === "FAILURE" || rollup === "ERROR",

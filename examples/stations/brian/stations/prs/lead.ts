@@ -43,6 +43,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	rules: [
 		STATION_LEAD_ON_PROJECTS,
 		"Brian names a PR by its number, or by @callsign of one of its workers. On an ADR PR, Push and words to its worker stay his own: send him to its desk.",
+		"A press is done only when its answer says so. Tell Brian a refused press was refused, with its reason and what he must do instead: on an ADR PR, push from that PR's desk. Never report work as started from the press alone.",
 		`Mail tagged \`${STATION_TROUBLE_TAG}\` is the station handing you a PR it could not move by itself: a worker that gave up, or a step that kept failing. Its row reads station trouble and stays off Needs you. Read the PR and the transcript the mail names, find why, and tell Brian in a few lines what went wrong and the press you would make; the press waits for his word, as any other does. When the cause is a bug in the station, say where.`,
 		"When Brian tells you to nudge Slack about a PR, use your program's own Slack plugin or MCP tool directly. Do not invent a Tend Slack action, do not post automatically, and say which PR and channel/thread you nudged.",
 	],
@@ -74,7 +75,7 @@ export const prFactsOf = (standing: { fixer: { running: boolean } | undefined; g
 export const prSubject = (pr: { number: number; isAdr: boolean; callsigns: readonly string[] }): Subject => ({
 	label: `#${pr.number}`,
 	names: [String(pr.number), ...pr.callsigns],
-	reserved: pr.isAdr ? `#${pr.number} is an ADR: words to its worker and its Push are Brian's own, from its desk.` : null,
+	reserved: pr.isAdr ? `#${pr.number} has the adr label, so its worker's words and its Push are Brian's own, from its desk.` : null,
 });
 
 export const overviewOf = (rows: readonly Row[], memoryOf: (pr: number) => Memory | undefined) =>

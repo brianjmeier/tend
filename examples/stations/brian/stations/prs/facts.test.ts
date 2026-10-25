@@ -1,20 +1,25 @@
 import { expect, test } from "bun:test";
 
-import { fixBrief } from "./briefs";
 import { factsOf, PULLS_QUERY } from "./facts";
 import { headOf } from "./testing/world";
 import { EMPTY_MEMORY } from "./memory";
 import { fingerprintOf } from "./store";
 import { nodeOf } from "./testing/tend";
 
-test("an incomplete label page cannot make an ADR eligible for an ordinary auto-push", () => {
-	const world = { prs: [{ number: 1 }] };
+const labelled = (names: readonly string[], hasNextPage: boolean) => {
 	const now = Date.parse("2026-09-25T12:00:00Z");
-	const node = nodeOf(world.prs[0]!, world, now, now - 60 * 60_000);
-	const labels = { nodes: Array.from({ length: 20 }, (_, index) => ({ name: `other-${index}` })), pageInfo: { hasNextPage: true } };
-	const facts = factsOf({ ...node, labels }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") });
-	expect(facts.isAdr).toBe(true);
-	expect(fixBrief({ gh: facts, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null }, "brian")).toContain("commit locally, do not push or undraft");
+	const node = nodeOf({ number: 1 }, { prs: [{ number: 1 }] }, now, now - 60 * 60_000);
+	return () => factsOf({ ...node, labels: { nodes: names.map((name) => ({ name })), pageInfo: { hasNextPage } } }, { me: "brian", reviewBot: "bot", now });
+};
+const otherLabels = Array.from({ length: 27 }, (_, index) => `other-${index}`);
+
+test("only the adr label makes a PR an ADR PR, however many label pages it has", () => {
+	expect(labelled(otherLabels, false)().isAdr).toBe(false);
+	expect(labelled([...otherLabels.slice(0, 24), "adr", ...otherLabels.slice(24)], false)().isAdr).toBe(true);
+});
+
+test("an incomplete label page fails closed instead of guessing whether the PR is an ADR", () => {
+	expect(labelled(otherLabels.slice(0, 20), true)).toThrow("PR #1 has an incomplete label window");
 	expect(PULLS_QUERY).toContain("labels(first: 20) { pageInfo { hasNextPage endCursor }");
 });
 

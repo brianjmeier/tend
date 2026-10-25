@@ -54,7 +54,18 @@ describe("the PRs lead", () => {
 	test("on an ADR PR the lead stays an agent: Push and words there are Brian's own", () => {
 		const hand = brian("push 7", { number: 7, isAdr: true });
 		expect(hand.kind).toBe("agent");
-		expect(() => speakable(hand, "ship it")).toThrow("ADR");
+		expect(() => speakable(hand, "ship it")).toThrow("adr label");
+	});
+
+	test("an ADR refusal names the adr label as its reason", () => {
+		expect(brian("push 4062", { number: 4062, isAdr: true }).reserved).toBe("#4062 has the adr label, so its worker's words and its Push are Brian's own, from its desk.");
+	});
+
+	test("its skill reports a refused press as refused, with Brian's next step, never as work started", () => {
+		const skill = prsLead("prs", WATCH, NO_MONITORS).skill;
+		expect(skill).toContain("A press is done only when its answer says so.");
+		expect(skill).toContain("Tell Brian a refused press was refused, with its reason and what he must do instead: on an ADR PR, push from that PR's desk.");
+		expect(skill).toContain("Never report work as started from the press alone.");
 	});
 });
 

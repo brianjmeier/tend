@@ -50,6 +50,16 @@ test("all labels are read before a large unlabeled PR chooses the ordinary fix b
   expect(started.goal).toContain("CI is failing; make it green.")
 })
 
+test("an adr label on a later label page makes the fix brief an ADR's", async () => {
+  const labels = [...Array.from({ length: 24 }, (_, index) => `other-${index}`), "adr"]
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: 40, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", labels, reviewBot: "reviewedHead" }] })
+  await tend.tick()
+  const started = tend.happened.find((event) => event.kind === "started")
+  expect(started?.kind).toBe("started")
+  if (started?.kind !== "started") return
+  expect(started.goal).toContain("This PR is labeled ADR")
+})
+
 test("missing, stalled and cyclic nested cursors fail closed instead of silently dropping old identities", async () => {
   const reason = { missing: "incomplete comments cursor", stalled: "stalled comments cursor", cyclic: "cyclic nested cursor" }
   for (const how of ["missing", "stalled", "cyclic"] as const) {
