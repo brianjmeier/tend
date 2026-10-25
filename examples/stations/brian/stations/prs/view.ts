@@ -4,6 +4,7 @@ import type { IconName, LifeState } from "tend/kit"
 
 import { commentedBy, isReadyToLand, isStacked, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
 import { fixLane, followupsLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./lanes"
+import { droppedWords } from "./auto-merge-drops"
 import { PURPOSE, refusedFilingsOf, type Refused } from "./filings"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
@@ -137,6 +138,12 @@ export const gatesOf = (gh: GitHubFacts, me: string): Gate[] =>
     const picked = pick(table, gh, me)
     return { id, tone: picked.tone, facts: [picked.says(gh, me)] }
   })
+
+const withDroppedAutoMerge = (gates: Gate[], pr: PullRequest): Gate[] => {
+  const dropped = pr.droppedAutoMerge
+  if (dropped === null || pr.gh.isAutoMergeOn) return gates
+  return gates.map((gate) => (gate.id === "land" ? { id: gate.id, tone: "bad", facts: [droppedWords(dropped)] } : gate))
+}
 
 type Next = { tone: Tone; gate: GateId; holds: OnFacts; says: (pr: PullRequest, me: string) => string }
 const rebaseTarget = (pr: PullRequest) => (pr.parent === null ? pr.gh.baseRef : `#${pr.parent.gh.number}`)
@@ -542,7 +549,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const { plate, press, state, said } = presentationOf(facts, situation.value)
   const laterGroup = plate === "later" ? pick(LATER, pr, me).group : null
   const mine = isAuthor(pr, me)
-  const gates = gatesOf(gh, me)
+  const gates = withDroppedAutoMerge(gatesOf(gh, me), pr)
   const [nearest, ...later] = nextsOf(pr, me)
   const row: Undecided = {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,

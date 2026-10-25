@@ -99,6 +99,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     myLastVerdict: pull.myVerdictAt === undefined ? null : { head: pull.myVerdictAt, state: myVerdictStateOf(pull) },
     isApproved: pull.isApproved ?? false,
     isAutoMergeOn: pull.isAutoMergeOn ?? false,
+    autoMergeMethod: pull.isAutoMergeOn ? pull.autoMergeMethod ?? "squash" : null,
     isQueued: pull.isQueued ?? false,
     dequeued: pull.dequeuedReason === undefined ? null : { id: pull.dequeuedEventId ?? `${pull.number}-removed-${head}-${pull.dequeuedReason}`, reason: pull.dequeuedReason, at: DEQUEUED_AT },
     queue: queueOf(pull),
@@ -168,7 +169,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
 
 export const pullsOf = (world: World): PullRequest[] => {
   const memories = new Map(world.prs.map((pull) => [pull.number, memoryOf(pull, world)]))
-  return withParents(world.prs.map((pull) => factsOf(pull, world)), memories, 0, new Map())
+  return withParents(world.prs.map((pull) => factsOf(pull, world)), memories, 0, new Map(), new Map())
 }
 
 export const indexOfWorld = (world: World) => projectIndexOf(world.backlog ?? NO_ITEMS)

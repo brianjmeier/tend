@@ -557,8 +557,8 @@ describe("the presses that touch no worker", () => {
 		tend.github(3462, { isAutoMergeOn: true });
 		await tend.press.autoMerge(3462, false);
 		expect(tend.happened.filter((event) => event.kind === "autoMerge")).toEqual([
-			{ kind: "autoMerge", pr: 3462, on: true },
-			{ kind: "autoMerge", pr: 3462, on: false },
+			{ kind: "autoMerge", pr: 3462, on: true, method: null },
+			{ kind: "autoMerge", pr: 3462, on: false, method: null },
 		]);
 	});
 

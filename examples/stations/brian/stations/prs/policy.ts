@@ -106,6 +106,7 @@ const REBASE_OWED = obligations<OwedFacts>([
 ], [], () => [])
 const REQUEUE_OWED = obligations<OwedFacts>([
   { name: "judged", when: () => true, owed: (f) => owedOnce(f, "requeue", judgedOf(f).filter(isRequeueDue(f)).map((judged) => ({ id: `requeue:${judged.event}`, reason: "back in the merge queue" }))) },
+  { name: "dropped", when: () => true, owed: (f) => (f.pr.droppedAutoMerge === null ? [] : owedOnce(f, "requeue", [{ id: `auto-merge:${f.pr.droppedAutoMerge.at}:${f.pr.gh.head}`, reason: "auto merge Tend dropped goes back on" }])) },
 ], [], () => [])
 
 const OWED: Readonly<Record<LaneName, (f: OwedFacts) => Owed>> = {

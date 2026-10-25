@@ -1,5 +1,6 @@
 import { isAbsolute, normalize } from "node:path";
 
+import type { DroppedBy } from "./auto-merge-drops";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import { count, field, githubCalls, graphqlArgv, list, Refused, text, type Repository } from "./github-calls";
 
@@ -44,7 +45,7 @@ const THREADS = `query PrThreads($owner: String!, $name: String!, $number: Int!,
 const RESOLVE = "mutation ResolveThread($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
 const UNRESOLVE = "mutation UnresolveThread($thread: ID!) { unresolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
 
-type Facts = { viewer: string; author: string; head: string; pending: number[]; now: Now };
+type Facts = { viewer: string; author: string; head: string; pending: number[]; autoMergeMethod: MergeMethod | null; now: Now };
 type Now = { state: string; draft: boolean; title: string; base: string; autoMerge: string | null; reviewDecision: string; url: string };
 
 const nowOf = (pr: unknown): Now => ({
@@ -76,7 +77,10 @@ const whole = (value: number | undefined, name: string): void => {
 	if (value !== undefined && !(Number.isSafeInteger(value) && value > 0)) throw new Refused(`${name} must be a whole number above 0; ${JSON.stringify(value)} is not.`);
 };
 
-export const prWrites = ({ runner, repository, managed }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[] }) => {
+/** Called before an edit GitHub answers by turning auto merge off, while it is still on. */
+export type DroppingAutoMerge = (repo: string, pr: number, by: DroppedBy, method: MergeMethod) => Promise<void>;
+
+export const prWrites = ({ runner, repository, managed, droppingAutoMerge }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge }) => {
 	const reading = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
 	const writing = githubCalls({ runner, repository, managed, source: SOURCE, kind: "write" });
 	const { repositoryOf } = writing;
@@ -92,6 +96,7 @@ export const prWrites = ({ runner, repository, managed }: { runner: ManagedComma
 			author: text(field(read, "author", "login")) ?? "",
 			head: text(field(read, "headRefName")) ?? "",
 			pending: list(field(read, "reviews", "nodes")).filter((review) => text(field(review, "author", "login")) === viewer).map((review) => count(field(review, "databaseId"))),
+			autoMergeMethod: MERGE_METHODS.find((method) => method === text(field(read, "autoMergeRequest", "mergeMethod"))?.toLowerCase()) ?? null,
 			now: nowOf(read),
 		};
 	};
@@ -108,6 +113,9 @@ export const prWrites = ({ runner, repository, managed }: { runner: ManagedComma
 		if (fields.length === 0 && input.draft === undefined) throw new Refused("edit needs at least one of title, body, base or draft; it was given none.");
 		const facts = await factsOf(repo, input.pr);
 		ownOnly(facts, input.pr, "edit");
+		const drops: DroppedBy[] = [...(input.draft === true && !facts.now.draft ? ["draft" as const] : []), ...(input.base !== undefined && input.base !== facts.now.base ? ["base" as const] : [])];
+		const [by] = drops;
+		if (by !== undefined && facts.autoMergeMethod !== null) await droppingAutoMerge(repo.full, input.pr, by, facts.autoMergeMethod);
 		if (fields.length > 0) await writing.call(["gh", "api", "-X", "PATCH", `repos/${repo.full}/pulls/${input.pr}`, ...fields.flatMap((name) => ["-f", `${name}=${input[name]}`])], about(repo, input.pr));
 		if (input.draft !== undefined) await writing.call(["gh", "pr", "ready", String(input.pr), "--repo", repo.full, ...(input.draft ? ["--undo"] : [])], about(repo, input.pr));
 		const changed = [...fields, ...(input.draft === undefined ? [] : ["draft"])];

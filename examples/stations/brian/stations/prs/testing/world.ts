@@ -42,6 +42,7 @@ export type Pull = {
 	isQueued?: boolean;
 	queuePosition?: number;
 	isAutoMergeOn?: boolean;
+	autoMergeMethod?: "squash" | "merge" | "rebase";
 	wasDequeued?: boolean;
 	waitingHours?: number;
 	myReviewAt?: string;
@@ -171,7 +172,7 @@ export type Happened =
 	| { kind: "bodySet"; pr: number; body: string }
 	| { kind: "reviewRequested"; pr: number; reviewers: string[] }
 	| { kind: "setDraft"; pr: number; draft: boolean }
-	| { kind: "autoMerge"; pr: number; on: boolean }
+	| { kind: "autoMerge"; pr: number; on: boolean; method: "squash" | "merge" | "rebase" | null }
 	| { kind: "ticketFiled"; id: string; input: FileAndSpec }
 	| { kind: "revisionUnmoved"; id: string }
 	| { kind: "revisionHanded"; id: string; pr: number; head: string; branch: string; brief: string }

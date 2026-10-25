@@ -3350,7 +3350,7 @@ describe("a PR of mine the merge queue ejected", () => {
 		tend.backlogAnswers(filed!.id, { state: "settled" });
 		await tend.tick();
 		await tend.tick();
-		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true }]);
+		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true, method: null }]);
 		expect(tend.ticketRequests()).toEqual([]);
 		expect(rebases(tend)).toEqual([]);
 		expect(pushes(tend)).toEqual([]);
@@ -3384,7 +3384,7 @@ describe("a PR of mine the merge queue ejected", () => {
 		tend.backlogAnswers(again!.id, { state: "settled" });
 		await tend.tick();
 		await tend.tick();
-		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true }]);
+		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true, method: null }]);
 		expect(tend.ticketRequests()).toEqual([]);
 	});
 
@@ -3414,7 +3414,7 @@ describe("a PR of mine the merge queue ejected", () => {
 		expect(row(tend, 3813).gates?.review).toBe("ok");
 		tend.github(3813, { ci: "green" });
 		await tend.tick();
-		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true }]);
+		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true, method: null }]);
 		await tend.tick();
 		expect(merges(tend)).toHaveLength(1);
 		expect(rebases(tend)).toHaveLength(1);

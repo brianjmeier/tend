@@ -2,9 +2,10 @@
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
-import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
+import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type MergeMethod, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
 import { AGENT, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
@@ -92,8 +93,8 @@ const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
   return matches.length === 1 ? matches[0] : undefined
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>): PullRequest[] => {
-  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [] }))
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>): PullRequest[] => {
+  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null }))
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
   const settled = new Set<number>()
@@ -168,7 +169,7 @@ const readLastRead = (text: string | null, warn: (line: string) => void): GitHub
     if (value.version !== 1 || !Array.isArray(value.facts)) throw new Error("it is not the current shape")
     const kept = value.facts.filter(isFact)
     if (kept.length !== value.facts.length) warn(`[prs] dropped ${value.facts.length - kept.length} unreadable PRs from the last-read file.`)
-    return kept.map((fact) => withTriage(fact, (comment) => comment.triage))
+    return kept.map((fact) => withTriage({ ...fact, autoMergeMethod: fact.autoMergeMethod ?? null }, (comment) => comment.triage))
   } catch (error) {
     warn(`[prs] ignored the last-read file: ${messageOf(error)}`)
     return []
@@ -354,7 +355,12 @@ const stuckPr = (pr: PullRequest): StuckSubject => ({
   extra: pr.memory.refusal === null ? [] : [`Its last report was refused: it ${pr.memory.refusal.why}.`],
 })
 
-export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
+export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
+  const setDraftOf = (setDraft: NonNullable<Io["github"]["setDraft"]>) => async (n: number, draft: boolean) => {
+    if (draft) await droppingWith(n, "draft")
+    await setDraft(n, draft)
+  }
+  const outer: Io = { ...given, github: { ...given.github, setDraft: given.github.setDraft && setDraftOf(given.github.setDraft) } }
   let wallUntil = 0
   let budget: Budget | null = initial.budget ?? null
   let filing: PrFiling = NO_FILING
@@ -374,6 +380,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let guidedRuns = new Map<number, GuidedRun>()
   let departures = new Map<number, Departure>()
   let filings = new Map<number, readonly Filing[]>()
+  let dropped = new Map<number, DroppedAutoMerge>()
   let handbacks = new Map<string, OwedHandback>()
   let approvalTail: Promise<unknown> = Promise.resolve()
   const { prs, budget: _, ...laneInitial } = initial
@@ -419,6 +426,34 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     })
     approvalTail = task.catch(() => {})
     return task
+  }
+  const changeDropped = (edit: (next: Map<number, DroppedAutoMerge>) => void): Promise<void> => {
+    const task = approvalTail.then(async () => {
+      const next = new Map(dropped)
+      edit(next)
+      await io.file.write(droppedPath(io.settings.statePath), droppedText(next))
+      dropped = next
+      for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, droppedAutoMerge: dropped.get(pr.gh.number) ?? null }))
+    })
+    approvalTail = task.catch(() => {})
+    return task
+  }
+  const droppingAutoMerge = async (n: number, by: DroppedBy, method: MergeMethod) => {
+    if (!dropped.has(n)) await changeDropped((next) => { next.set(n, { method, by, at: io.now(), refusal: null }) })
+    core.amend(n, (pr) => ({ ...pr, gh: { ...pr.gh, isAutoMergeOn: false, autoMergeMethod: null } }))
+  }
+  const droppingWith = async (n: number, by: DroppedBy) => {
+    const gh = core.subjectOf(n)?.gh
+    if (gh?.isAutoMergeOn === true && gh.autoMergeMethod !== null) await droppingAutoMerge(n, by, gh.autoMergeMethod)
+  }
+  const autoMergeRestored = (n: number) => dropped.has(n) ? changeDropped((next) => { next.delete(n) }) : Promise.resolve()
+  const autoMergeRefused = (n: number, refusal: string) => changeDropped((next) => {
+    const standing = next.get(n)
+    if (standing !== undefined) next.set(n, { ...standing, refusal })
+  })
+  const letGoRestored = async () => {
+    const armed = openPrs().filter((pr) => pr.droppedAutoMerge !== null && pr.gh.isAutoMergeOn).map((pr) => pr.gh.number)
+    if (armed.length > 0) await changeDropped((next) => { for (const n of armed) next.delete(n) })
   }
   const openFiling = (n: number, filing: Filing) => quietly(io.tickets.fileAndSpec(filingRequestIdOf(n, filing), filing.request))
   /** Changes one PR's filings in the write queue, then asks Backlog for every filing the change made pending. */
@@ -521,7 +556,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await outer.revisions.open(requestId, { pr: pr.gh.number, head: pr.gh.head, branch: pr.gh.headRef, brief, movingSession: moving?.id ?? null })
     if (moving !== null) await changeDepartures((next) => { next.set(pr.gh.number, { sessionId: moving.id, by: "station", reason: null }) })
   }
-  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, handBack: handToWorkers, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), body: outer.github.body && { ...outer.github.body, set: acting(outer.github.body.set) }, close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
+  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, handBack: handToWorkers, droppedAutoMerge: { restored: autoMergeRestored, refused: autoMergeRefused }, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), body: outer.github.body && { ...outer.github.body, set: acting(outer.github.body.set) }, close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
   let spent: Budget | null = null
   const account = (page: { rateLimit?: Page["rateLimit"] }) => {
@@ -643,10 +678,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readAllPages,
-    build: (facts, memories) => withParents(facts, memories, wallUntil, filings),
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
-    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [] }),
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null }),
     fingerprint: fingerprintOf,
     progressOf,
     label: (number) => `#${number}`,
@@ -888,6 +923,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await settleRevisions()
     await readyAnswered()
     await syncFilings()
+    await letGoRestored()
     freshRead = null
     try { await core.tick() }
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
@@ -1402,7 +1438,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     post,
     setDraft,
     autoMerge: async (n: number, on: boolean) => {
-      await io.github.autoMerge(n, on)
+      await io.github.autoMerge(n, on, on ? dropped.get(n)?.method ?? null : null)
+      if (on) await autoMergeRestored(n)
       core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isAutoMergeOn: on } }))
       core.quicken()
     },
@@ -1452,12 +1489,13 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
+    dropped = readDropped(await io.file.read(droppedPath(io.settings.statePath)))
     verdicts = readTriage(await io.file.read(triagePath(io.settings.statePath)))
     await core.load()
     lastReadText = (await io.file.read(lastReadPath(io.settings.statePath))) ?? ""
     await core.seed(readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line)))
   }
-  return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
+  return { read, rows, explain, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

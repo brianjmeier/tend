@@ -201,7 +201,9 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		managed: Object.entries(profile.repositories.catalog).filter(([, entry]) => GITHUB_ORIGIN.test(entry.origin)).map(([name]) => githubNameOf(name, profile.repositories.catalog)),
 	};
 	const reads = prReads(github);
-	const writes = prWrites(github);
+	const writes = prWrites({ ...github, droppingAutoMerge: async (repo, pr, by, method) => {
+		if (repo === repository) await (await storeOf()).droppingAutoMerge(pr, by, method);
+	} });
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;
 	const findInput = {
 		...repoInput,

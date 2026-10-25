@@ -171,7 +171,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				set: async (number, body) => { await gh(current(), ["api", "-X", "PATCH", `repos/${repository}/pulls/${number}`, "-f", `body=${body}`]); },
 			},
 			setDraft: async (number, draft) => { await gh(current(), ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
-			autoMerge: async (number, on) => { await gh(current(), ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
+			autoMerge: async (number, on, method) => { await gh(current(), ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto", ...(on && method !== null ? [`--${method}`] : [])]); },
 			updateBranch: async (number) => {
 				try { await gh(current(), ["pr", "update-branch", String(number), "--repo", repository, "--rebase"]); }
 				catch (error) {

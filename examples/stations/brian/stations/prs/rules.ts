@@ -1,5 +1,5 @@
 
-import { CLAIM_TTL_MS } from "./facts"
+import { CLAIM_TTL_MS, isStacked } from "./facts"
 import { isAskedToFix, isRebaseRefused, owesFix, owesRevision } from "./obligations"
 import { memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { givenUpAt, hasGivenUp as hasGivenUpAt, isMutedAt, type Failure } from "./lib/lanes/memory"
@@ -84,6 +84,7 @@ export const isApprovedByOthers   = rule("isApprovedByOthers",   "no outside app
 export const isEjected            = rule("isEjected",            "not ejected from the merge queue", (pr) => pr.gh.dequeued !== null)
 export const isNotOnItsWay        = rule("isNotOnItsWay",        "in the merge queue or set to merge", (pr) => !pr.gh.isQueued && !pr.gh.isAutoMergeOn)
 export const isCiGreenToQueue     = wait("isCiGreenToQueue",     "CI not green",          (pr) => pr.gh.isCiGreen)
+export const isOnMain             = wait("isOnMain",             "stacked on another PR", (pr) => !isStacked(pr.gh))
 export const isParentNotOwingFix  = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !owesFix(pr.parent, me))
 
 const NUDGE_AFTER_MS = 30 * 60_000

@@ -172,6 +172,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-71 — A worker the Safety checker could not judge waits out a wall; the PR is not given up at its head](upkeep/issues/71-checker-outage-is-a-wall-not-a-give-up.md) | bug | done |
 | [UPK-72 — The tab strip stays where you scroll it, and its tooltip hides while it scrolls](upkeep/issues/72-tab-strip-keeps-its-scroll-and-drops-a-stale-tooltip.md) | bug | done |
 | [UPK-73 — A failed last call folds a report only when the report quotes its answer](upkeep/issues/73-a-failed-last-call-folds-only-reports-that-quote-it.md) | bug | done |
+| [UPK-74 — Auto merge Tend dropped by drafting or retargeting a PR comes back once the PR is ready](upkeep/issues/74-auto-merge-tend-dropped-comes-back.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -100,7 +100,7 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
     isCrossRepository: pull.isCrossRepository ?? false,
     mergeable: pull.hasConflicts ? "CONFLICTING" : "MERGEABLE",
     reviewDecision: (pull.changesRequestedBy ?? []).length > 0 || (pull.changeRequestsAtHead ?? []).length > 0 || (pull.changesRequestedAtOlderHeadBy ?? []).length > 0 || pull.reviewBot === "changesRequested" ? "CHANGES_REQUESTED" : pull.isApproved ? "APPROVED" : pull.isApprovalShort ? "REVIEW_REQUIRED" : null,
-    autoMergeRequest: pull.isAutoMergeOn ? { enabledAt: iso(now) } : null,
+    autoMergeRequest: pull.isAutoMergeOn ? { enabledAt: iso(now), mergeMethod: (pull.autoMergeMethod ?? "squash").toUpperCase() } : null,
     mergeQueueEntry: pull.isQueued ? { position: pull.queuePosition ?? 1 } : null,
     queueEvents: { nodes: pull.dequeuedReason === undefined ? [] : [{ __typename: "RemovedFromMergeQueueEvent", id: pull.dequeuedEventId ?? `${pull.number}-removed-${head}-${pull.dequeuedReason}`, createdAt: iso(committedAt + MINUTE_MS), reason: pull.dequeuedReason }] },
     reviewRequestEvents: { pageInfo: { hasPreviousPage: false }, nodes: (pull.reviewRequestEvents ?? []).map((event) => ({ id: event.id, createdAt: iso(event.at), actor: { login: loginOf(event.by ?? pull.author ?? "reviewer-alpha", dev) }, requestedReviewer: { login: loginOf(event.reviewer ?? "me", dev) } })) },
@@ -520,7 +520,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         }
         return { head: pull(number).head ?? headOf(number), isDraft: pull(number).isDraft ?? false, baseRef: pull(number).base ?? "main" }
       },
-      autoMerge: async (number, on) => {
+      autoMerge: async (number, on, method) => {
         if (autoMergeRefusal !== null) {
           const reason = autoMergeRefusal
           autoMergeRefusal = null
@@ -531,8 +531,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           autoMergeOffRefusal = null
           throw new Error(reason)
         }
-        happened.push({ kind: "autoMerge", pr: number, on })
-        pulls.set(number, { ...pull(number), isAutoMergeOn: on })
+        happened.push({ kind: "autoMerge", pr: number, on, method })
+        pulls.set(number, { ...pull(number), isAutoMergeOn: on, ...(method === null ? {} : { autoMergeMethod: method }) })
       },
       updateBranch: async (number) => {
         if (pull(number).hasConflicts === true || pull(number).conflictsOnRebase === true) return { kind: "conflict" as const }
@@ -557,7 +557,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         }
         if (!draft && undraftRefusal !== null) throw new Error(undraftRefusal)
         happened.push({ kind: "setDraft", pr: number, draft })
-        pulls.set(number, { ...pull(number), isDraft: draft })
+        pulls.set(number, { ...pull(number), isDraft: draft, ...(draft ? { isAutoMergeOn: false } : {}) })
         if (!draft && duringUndraft !== null) {
           const change = duringUndraft
           duringUndraft = null

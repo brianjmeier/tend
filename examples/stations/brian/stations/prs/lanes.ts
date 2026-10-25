@@ -4,7 +4,7 @@ import type { Prepared } from "./push"
 import type { Squashed, SquashTarget } from "./squash"
 import { lines, fixBrief, followupsBrief, rereviewBrief, reviewBrief, reviseBrief, selfReviewBrief, verdictBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
-import type { Approval, Head } from "./facts"
+import type { Approval, Head, MergeMethod } from "./facts"
 import type { Items } from "./lib/published-items"
 import type { SessionRef } from "tend"
 import type { Revision, RevisionRequest } from "./lib/revise-requests"
@@ -12,7 +12,7 @@ import type { Settings } from "./lib/prs-settings"
 import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
 import type { Assignment } from "./lib/rules-engine"
 import type { Failure, Ref } from "./lib/lanes/memory"
-import { quietly } from "./lib/errors"
+import { messageOf, quietly } from "./lib/errors"
 import type { ProjectIndex, TicketKey } from "./lib/projects"
 import { withProjectPeers } from "./lib/projects/peer-guidance"
 import { APPROVAL, approvalIdOf, approverOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf as eventOfEjection, FLAKY, findingsAtHeadOf, openSelfReviewOf, REAL, refusedRebaseAt, roundAtOf } from "./obligations"
@@ -21,7 +21,7 @@ import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
-import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
+import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
 
@@ -50,7 +50,8 @@ export type Io = LaneIo<Report> & {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>
     post: (number: number, review: Review, at: Head, verdict: Verdict) => Promise<unknown>
-    autoMerge: (number: number, on: boolean) => Promise<void>
+    /** Turns auto merge on or off; a method arms it with that merge method, null with GitHub's default. */
+    autoMerge: (number: number, on: boolean, method: MergeMethod | null) => Promise<void>
     /** Has GitHub rebase the PR's branch onto its base. */
     updateBranch: (number: number) => Promise<Rebased>
     setDraft?: (number: number, draft: boolean) => Promise<void>
@@ -86,7 +87,11 @@ export type Rebased = { kind: "rebased" } | { kind: "conflict" }
  *  lane sessions wear — the PR's, and its ticket's and the ticket's project
  *  from Backlog's index as the store last read it. */
 export type HandedFindings = { brief: string; findings: readonly string[] }
-export type LaneWorld = Io & { refsOf: (pr: PullRequest) => Ref[]; handBack: (pr: PullRequest, handed: HandedFindings, requestId: string) => Promise<void> }
+export type LaneWorld = Io & {
+  refsOf: (pr: PullRequest) => Ref[]
+  handBack: (pr: PullRequest, handed: HandedFindings, requestId: string) => Promise<void>
+  droppedAutoMerge: { restored: (number: number) => Promise<void>; refused: (number: number, refusal: string) => Promise<void> }
+}
 
 export type Lane = LaneOf<PullRequest, Review, LaneWorld, SwitchName, LaneName, HeldFor>
 
@@ -335,9 +340,16 @@ export const requeueLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
-  rules: [isCaughtUp, isMine, isNotMerged, isNotDraft, isNotOnItsWay, isCiGreenToQueue],
+  rules: [isCaughtUp, isMine, isNotMerged, isNotDraft, isNotOnItsWay, isOnMain, isCiGreenToQueue],
   work: async (pr, io) => {
-    await io.github.autoMerge(pr.gh.number, true)
+    const dropped = pr.droppedAutoMerge
+    try { await io.github.autoMerge(pr.gh.number, true, dropped?.method ?? null) }
+    catch (error) {
+      if (dropped === null) throw error
+      await io.droppedAutoMerge.refused(pr.gh.number, messageOf(error))
+      return { kind: "acted", stamp: pr.gh.head }
+    }
+    await io.droppedAutoMerge.restored(pr.gh.number)
     return { kind: "acted", stamp: pr.gh.head }
   },
 }

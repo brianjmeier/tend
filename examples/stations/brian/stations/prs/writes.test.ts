@@ -16,8 +16,9 @@ const named = (argv: readonly string[], name: string) => argv[2] === "graphql" &
 const restPath = (argv: readonly string[]) => (argv[1] === "api" && argv[2] !== "graphql" ? argv.find((arg) => arg.startsWith("repos/")) ?? "" : "");
 const methodOf = (argv: readonly string[]) => (argv.includes("-X") ? argv[argv.indexOf("-X") + 1]! : "GET");
 
-const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[] } = {}) => {
+const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string } = {}) => {
 	const calls: (readonly string[])[] = [];
+	const dropped: { repo: string; pr: number; by: string; method: string; callsBefore: number }[] = [];
 	const at = 1_000_000;
 	const service = createGitHubCommandService({ record: () => {}, now: () => at, requestId: () => `r${calls.length}`, pid: 1 });
 	const prFacts = {
@@ -25,7 +26,7 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 			viewer: { login: "me" },
 			repository: { pullRequest: {
 				id: "PR_node", number: 7, title: "Widgets", state: "OPEN", isDraft: false, url: "https://github.com/acme/widgets/pull/7",
-				baseRefName: "main", headRefName: "me/widgets", author: { login: facts.author ?? "me" }, autoMergeRequest: null, reviewDecision: null,
+				baseRefName: "main", headRefName: "me/widgets", author: { login: facts.author ?? "me" }, autoMergeRequest: facts.autoMerge === undefined ? null : { enabledAt: "2026-10-16T00:00:00Z", mergeMethod: facts.autoMerge }, reviewDecision: null,
 				reviews: { nodes: (facts.pending ?? []).map((id) => ({ databaseId: id, author: { login: "me" } })) },
 			} },
 		},
@@ -40,7 +41,8 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	};
 	const runner = budgetedRunner(cautiousGitHubRunner(fake, service), { gate: createRateLimitGate({ now: () => at, random: () => 0 }), now: () => at, warn: () => {}, sleep: async () => {} });
 	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
-	return { calls, writes: prWrites(shape), reads: prReads(shape) };
+	const droppingAutoMerge = async (repo: string, pr: number, by: string, method: string) => { dropped.push({ repo, pr, by, method, callsBefore: writesTo(calls).length }); };
+	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge }), reads: prReads(shape) };
 };
 
 const refusal = async (promise: Promise<unknown>): Promise<string> => {
@@ -79,6 +81,24 @@ test("edit of the body answers the changed field and the pull request's state", 
 	expect(restPath(patch)).toBe("repos/acme/widgets/pulls/7");
 	expect(patch).toContain("body=Fixes the gears.");
 	expect(patch.some((arg) => arg.startsWith("title="))).toBe(false);
+});
+
+test("drafting or retargeting a PR with auto merge on records it first, with its merge method", async () => {
+	for (const [edit, by] of [[{ draft: true }, "draft"], [{ base: "me/parent" }, "base"]] as const) {
+		const { writes, calls, dropped } = world(() => undefined, { autoMerge: "REBASE" });
+		await writes.edit({ pr: 7, ...edit });
+		expect(dropped).toEqual([{ repo: "acme/widgets", pr: 7, by, method: "rebase", callsBefore: 0 }]);
+		expect(writesTo(calls)).toHaveLength(1);
+	}
+});
+
+test("an edit GitHub keeps auto merge through, or one on a PR without it, records nothing", async () => {
+	const armed = world(() => undefined, { autoMerge: "SQUASH" });
+	await armed.writes.edit({ pr: 7, title: "Gears", base: "main", draft: false });
+	expect(armed.dropped).toEqual([]);
+	const bare = world(() => undefined);
+	await bare.writes.edit({ pr: 7, draft: true, base: "me/parent" });
+	expect(bare.dropped).toEqual([]);
 });
 
 test("a reply to a comment id reaches that comment's thread", async () => {

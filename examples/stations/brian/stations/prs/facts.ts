@@ -3,6 +3,10 @@ import { UNTRIAGED, type CommentTriage } from "./comment-triage"
 
 export type Head = string
 
+export const MERGE_METHODS = ["squash", "merge", "rebase"] as const
+export type MergeMethod = (typeof MERGE_METHODS)[number]
+const mergeMethodOf = (method: string): MergeMethod | null => MERGE_METHODS.find((each) => each === method.toLowerCase()) ?? null
+
 export type Severity = "P1" | "P2" | "P3" | null
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
 export type Thread = { id: string; lastId: string; isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
@@ -46,6 +50,7 @@ export type GitHubFacts = {
   myLastVerdict: MyVerdict | null
   isApproved: boolean
   isAutoMergeOn: boolean
+  autoMergeMethod: MergeMethod | null
   isQueued: boolean
   dequeued: Dequeued | null
   queue: Queue
@@ -83,7 +88,7 @@ export const PULLS_QUERY = `
         pageInfo { hasNextPage endCursor }
         nodes {
           number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid baseRef { target { oid } } isDraft isCrossRepository mergeable reviewDecision
-          autoMergeRequest { enabledAt }
+          autoMergeRequest { enabledAt mergeMethod }
           mergeQueueEntry { position }
           queueEvents: timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
             nodes { __typename ... on RemovedFromMergeQueueEvent { id createdAt reason } }
@@ -160,7 +165,7 @@ export type PullNode = {
   baseRef: { target: { oid: string } } | null
   isDraft: boolean; isCrossRepository: boolean; mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
   reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
-  autoMergeRequest: { enabledAt: string } | null
+  autoMergeRequest: { enabledAt: string; mergeMethod: string } | null
   mergeQueueEntry: { position: number } | null
   queueEvents: { nodes: QueueEvent[] }
   reviewRequestEvents: { pageInfo: BackwardPage; nodes: ReviewRequestEvent[] }
@@ -263,6 +268,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     myLastVerdict: myVerdictOf(node.myVerdicts.nodes[0]),
     isApproved: node.reviewDecision === "APPROVED",
     isAutoMergeOn: node.autoMergeRequest !== null,
+    autoMergeMethod: node.autoMergeRequest === null ? null : mergeMethodOf(node.autoMergeRequest.mergeMethod),
     isQueued: queue.kind === "queued",
     dequeued: queue.kind === "removed" ? { id: queue.id, reason: queue.reason, at: queue.at } : null,
     queue,
@@ -377,7 +383,7 @@ const queueOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, commit
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

@@ -229,7 +229,17 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
       lane's `rebase-refused:<head>`, Fixing on or off.
     - **requeue**: flaky once Backlog accepted the filing; real once the rebase moved the head and CI is
       green there → auto merge on (`io.github.autoMerge`), which puts it back
-      in the queue.
+      in the queue. It also owes auto merge Tend dropped: GitHub turns auto
+      merge off when a PR is converted to draft or its base changes, so
+      before the station drafts a PR (any `setDraft` to draft) or
+      `actions.prs.edit` drafts or retargets one while auto merge is on, the
+      PR's merge method is kept in `prs.json.dropped-auto-merge.json`. Once
+      the PR is ready, on main and green, the lane turns auto merge back on
+      with that method and lets the record go; a PR that never had auto merge
+      is never armed this way. Until then the row's land gate reads `auto
+      merge was on before Tend drafted it; it is off now` (or `retargeted`),
+      adding GitHub's refusal when it refused; nothing is posted on GitHub.
+      Auto merge seen on again, by hand or by a press, lets the record go.
   - **A PR of mine an outside reviewer approved** (`approval:<review>:<login>`:
     each repository owner's, member's or collaborator's standing approval, at
     any head; a bot's, an outsider's, the author's or one the reviewer later
