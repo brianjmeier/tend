@@ -216,7 +216,7 @@ export const openAgentAccounts = async (options: {
 }): Promise<AgentAccounts> => {
   const registryPath = join(options.stateDirectory, "accounts-v1.json")
   const accountsDirectory = join(options.stateDirectory, "accounts")
-  const environment = options.launchEnvironment.variables()
+  const environment = options.launchEnvironment.variables
   const timers = options.timers
   const now = (): Date => new Date(options.clock.now())
   const report = reporterOf(options.report)
@@ -277,7 +277,7 @@ export const openAgentAccounts = async (options: {
 
   const createShadowHome = async (kind: ProgramAccounts, home: string): Promise<void> => {
     if (kind.sharedWithPrimary.length === 0) return
-    const primary = kind.primaryHome(environment)
+    const primary = kind.primaryHome(environment())
     for (const entry of kind.sharedWithPrimary) await symlink(join(primary, entry), join(home, entry))
   }
 
@@ -364,7 +364,7 @@ export const openAgentAccounts = async (options: {
   const startSignIn = (kind: ProgramAccounts, name: string, executable: string): { run: SignInRun; offered: Promise<Offer> } => {
     const work = options.scope.child()
     const child = options.spawn([executable, ...kind.signIn.slice(1)], {
-      env: name === OWN_ACCOUNT ? { ...environment } : { ...environment, [kind.homeVariable]: homeOf(kind, name) },
+      env: name === OWN_ACCOUNT ? { ...environment() } : { ...environment(), [kind.homeVariable]: homeOf(kind, name) },
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
@@ -457,7 +457,7 @@ export const openAgentAccounts = async (options: {
     if (name === OWN_ACCOUNT && kind.program !== "claude-code") speakably(`Sign in to your own home with ${command} itself; Tend signs in only the accounts it added.`)
     if (name !== OWN_ACCOUNT) expectRecord(kind, name)
     if (!options.scope.accepting) speakably(CLOSED_MESSAGE)
-    const executable = Bun.which(command, { PATH: environment.PATH ?? "" }) ??
+    const executable = Bun.which(command, { PATH: environment().PATH ?? "" }) ??
       speakably(`${kind.label} is not installed on this machine.`)
     await stopPending(kind, name, "A newer sign-in replaced this one.")
     const { run, offered } = startSignIn(kind, name, executable)

@@ -25,7 +25,7 @@ import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startStationHosting } from "../stations/station-hosting"
 import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/station-view-surface"
 import { createProgramPreflight } from "../stations/program-preflight"
-import { shellLaunchPath } from "./shell-launch-path"
+import { shellLaunchEnvironment } from "./shell-launch-path"
 import { createStationLoadService } from "../stations/station-load"
 import { answerStationHistory, createStationChangeLog } from "../stations/station-change-log"
 import { openSourcePublicationAuthority, openSourcePublicationOrigin, createSourcePublicationRelay } from "../machines/remote-source-publication-relay"
@@ -92,7 +92,6 @@ import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { CARRY_RUN_DEADLINE_MS, carryStepRunner, nodeCarryFilesystem, startRemoteHostingController } from "../machines/remote-hosting"
-import { launchEnvironmentOf } from "../runtime/launch-environment"
 import { createAttachmentPty } from "../sessions/terminal-attachments"
 import {
   createRemoteStationCoordinator,
@@ -338,10 +337,10 @@ const boot = bootDaemonWithRollback({
   start: async () => {
     runtime.checkpoint()
     const stamp = createBootStamps({ clock: realClock, log: daemonLog })
-    const launchPathAnswer = shellLaunchPath({
+    const launchEnvironmentAnswer = shellLaunchEnvironment({
       scope: runtime.scope("services"),
       shell: process.env.SHELL || userInfo().shell || undefined,
-      inherited: process.env.PATH,
+      variables: process.env,
       spawn: (argv) => Bun.spawn(argv, { env: process.env, stdin: "ignore", stdout: "pipe", stderr: "ignore", detached: true }),
       groupSignals: hostProcessGroupSignals,
       timers: realTimers,
@@ -416,7 +415,7 @@ const boot = bootDaemonWithRollback({
       sessionOf: (sessionId) => reportSessionOf(writer.current(), sessionId, stationVersionOf),
       stationVersionOf,
     })
-    const launchEnvironment = launchEnvironmentOf({ ...process.env, PATH: await launchPathAnswer })
+    const launchEnvironment = await launchEnvironmentAnswer
     stamp("launch PATH read")
     const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     stamp("grants and agent accounts opened")
