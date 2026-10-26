@@ -28,7 +28,6 @@ import {
   chmod,
   cp,
   mkdir,
-  mkdtemp,
   readFile,
   readdir,
   rename,
@@ -39,7 +38,6 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { realpathSync, watch } from "node:fs"
-import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import {
@@ -7774,7 +7772,7 @@ export default defineStation({
     await world.host.tick()
     const { id: session } = await world.sessions.verbsFor("teacher").spawn({ displayName: "Worker", launch: { executable: "sh" } })
     const nodeTree = async (id: string, terminalId: string) => {
-      const directory = await mkdtemp(join(tmpdir(), "tend-owned-"))
+      const directory = await temporary.create("tend-owned-")
       await writeFile(join(directory, "tend.station.ts"), `
 import { defineStation, local, type Terminal } from "tend"
 const terminal: Terminal = {

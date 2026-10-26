@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test"
 import { writeFileSync } from "node:fs"
-import { chmod, link, lstat, mkdtemp, rm, unlink, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { chmod, link, lstat, rm, unlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { claimDaemonLock } from "./daemon-lock"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 test("the early daemon lock excludes a live peer and reclaims a dead owner", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-daemon-lock-"))
+  const root = await temporary.create("tend-daemon-lock-")
   const lockPath = join(root, "tend.sock.lock")
   const live = { version: 1 as const, pid: 41, uid: process.getuid?.() ?? 0 }
   const replacement = {
@@ -40,7 +42,7 @@ test("the early daemon lock excludes a live peer and reclaims a dead owner", asy
 })
 
 test("the early daemon lock refuses malformed custody instead of replacing it", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-daemon-lock-malformed-"))
+  const root = await temporary.create("tend-daemon-lock-malformed-")
   const lockPath = join(root, "tend.sock.lock")
   try {
     await writeFile(lockPath, "not a Tend lock", { mode: 0o600 })
@@ -59,7 +61,7 @@ test("the early daemon lock refuses malformed custody instead of replacing it", 
 
 
 const socketFixture = async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-lock-socket-"))
+  const root = await temporary.create("tend-lock-socket-")
   const path = join(root, "tend.sock")
   const birthPath = join(root, "birth.sock")
   const server = Bun.serve({ unix: birthPath, fetch: () => new Response("live") })
@@ -162,7 +164,7 @@ test("stale socket retirement refuses if its new exclusive lock was replaced", a
 })
 
 test("a dead-owner check cannot reclaim a lock rewritten in the same inode by a live successor", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-lock-rewrite-"))
+  const root = await temporary.create("tend-lock-rewrite-")
   const path = join(root, "tend.sock.lock")
   const uid = process.getuid!()
   await writeFile(path, JSON.stringify({ version: 1, pid: 41, uid }), { mode: 0o600 })

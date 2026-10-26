@@ -1,8 +1,7 @@
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
@@ -12,6 +11,9 @@ import type { PromptVoice } from "../conversations/conversation-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { STATION_CLOSURE, type StationMailRun } from "./session-mail"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -78,7 +80,7 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
 }
 
 const world = async (resting: Resting = "awake") => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-prompt-"))
+  const directory = await temporary.create("tend-prompt-")
   cleanup.push(() => rm(directory, { recursive: true, force: true }))
   const delivered: Delivered[] = []
   const revived: Revived[] = []

@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { spawnSync } from "node:child_process"
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import {
@@ -13,6 +12,9 @@ import {
   RESTORE_PREVIOUS_ACTIVE_GENERATION,
   WRITE_ACTIVE_MANIFEST_TEMP,
 } from "./provision-activation-filesystem"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const linuxTest = process.platform === "linux" ? test : test.skip
 const digest = (value: string): string => createHash("sha256").update(value).digest("hex")
@@ -28,7 +30,7 @@ const requireSuccess = (script: string, ...args: string[]) => {
 }
 
 const fixture = async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-offline-active-"))
+  const root = await temporary.create("tend-offline-active-")
   await chmod(root, 0o700)
   const uid = String(process.getuid?.() ?? 0)
   const active = join(root, "active")

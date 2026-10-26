@@ -2,8 +2,7 @@ import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
 import { STATION_CLOSURE } from "./session-mail"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter } from "../state/state-writer"
@@ -11,6 +10,9 @@ import type { ConversationAnswer } from "../../../../packages/tend/src/index"
 import { createSessionHost, type ConversationCustody } from "./session-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let sentKeys = 0
 const nextKey = (): string => `send-${++sentKeys}`
@@ -21,7 +23,7 @@ afterEach(async () => {
 })
 
 const world = async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-respond-"))
+  const directory = await temporary.create("tend-respond-")
   const runtime = createDaemonRuntime()
   cleanup.push(async () => {
     await runtime.dispose()

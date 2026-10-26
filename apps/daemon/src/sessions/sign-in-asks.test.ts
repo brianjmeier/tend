@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { speakably } from "../../../../packages/protocol/src/errors"
@@ -15,6 +14,9 @@ import { testIds } from "../test-support/ids"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { createSessionHost } from "./session-host"
 import type { SignInAccounts } from "./sign-in-asks"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: DaemonRuntime
 const directories: string[] = []
@@ -109,7 +111,7 @@ const fakeAccounts = () => {
 }
 
 const world = async (ids: readonly string[] = ["s1"], machineId = "local") => {
-  const root = await mkdtemp(join(tmpdir(), "tend-sign-in-asks-"))
+  const root = await temporary.create("tend-sign-in-asks-")
   directories.push(root)
   const clock = testClock({ startsAt: Date.parse("2026-10-21T14:02:00.000Z") })
   const writer = await openStateWriter({ now: clock.now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })

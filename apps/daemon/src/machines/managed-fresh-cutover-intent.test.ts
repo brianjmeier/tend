@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto"
 import { expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { chmod, mkdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createRemoteUserServicePlan } from "./remote-user-service"
@@ -12,6 +11,9 @@ import {
   managedFreshIntentPresenceCommand,
   managedFreshIntentReadCommand,
 } from "./managed-fresh-cutover-intent"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const service = createRemoteUserServicePlan({
   remoteUid: "1000", remoteHome: "/home/brian", machineId: "brian@dev.internal",
@@ -51,7 +53,7 @@ test("a standing marker names its generation only when it is this account's and 
 })
 
 test.skipIf(process.platform !== "linux")("the real marker command reads a standing marker's exact text and refuses one that is not private", async () => {
-  const home = await mkdtemp(join(tmpdir(), "tend-fresh-intent-"))
+  const home = await temporary.create("tend-fresh-intent-")
   try {
     const uid = String(process.getuid?.() ?? 0)
     const plan = createRemoteUserServicePlan({ remoteUid: uid, remoteHome: home, machineId: "brian@dev.internal" })

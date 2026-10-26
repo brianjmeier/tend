@@ -3,14 +3,12 @@ import {
   chmod,
   link,
   mkdir,
-  mkdtemp,
   readdir,
   rename,
   rm,
   stat,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -42,6 +40,9 @@ import {
   retireByHand,
   startHolder,
 } from "./test-support/provision-fence"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 
 type CutoverFixture = Readonly<{
@@ -53,7 +54,7 @@ type CutoverFixture = Readonly<{
 }>
 
 const cutoverFixture = async (): Promise<CutoverFixture> => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-cutover-runner-"))
+  const directory = await temporary.create("tend-cutover-runner-")
   const legacy = legacyFence(join(directory, "legacy"), "1".repeat(32))
   const persistentRoot = join(directory, "persistent")
   const persistent = {

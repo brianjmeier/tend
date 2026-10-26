@@ -6,8 +6,7 @@ afterRuntime(() => runtime.dispose())
 import { expect, test, setDefaultTimeout } from "bun:test"
 
 setDefaultTimeout(30_000)
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { access, mkdir, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 
 import { fingerprintStationDirectories } from "./station-discovery"
@@ -18,6 +17,9 @@ import { openStateWriter } from "../state/state-writer"
 import { NO_MODEL_DISCOVERY } from "../test-support/test-daemon"
 import { testIds } from "../test-support/ids"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const createContext = async (root: string, name: string, label: string) => {
   const directory = join(root, name)
@@ -35,7 +37,7 @@ export default defineStation({ id: ${JSON.stringify(name)}, title: ${JSON.string
 }
 
 test("one worker preserves stable input order across a discovery pass", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-discovery-worker-order-"))
+  const root = await temporary.create("tend-discovery-worker-order-")
   try {
     const alpha = await createContext(root, "alpha", "Alpha")
     const beta = await createContext(root, "beta", "Beta")
@@ -58,7 +60,7 @@ test("one worker preserves stable input order across a discovery pass", async ()
 })
 
 test("repeated fingerprints keep the caller's resident memory bounded", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-discovery-worker-memory-"))
+  const root = await temporary.create("tend-discovery-worker-memory-")
   try {
     const directory = await createContext(root, "bounded", "Bounded")
     const harness = join(import.meta.dir, "../test-support/station-discovery-memory-harness.ts")
@@ -82,7 +84,7 @@ test("repeated fingerprints keep the caller's resident memory bounded", async ()
 }, 90_000)
 
 test("a worker says its refusal on stderr as well as in the response", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-discovery-worker-stderr-"))
+  const root = await temporary.create("tend-discovery-worker-stderr-")
   try {
     const directory = join(root, "broken")
     await mkdir(directory)
@@ -113,7 +115,7 @@ test("a worker says its refusal on stderr as well as in the response", async () 
 })
 
 test("a worker over its time budget is killed and speaks, not parked on", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-discovery-worker-budget-"))
+  const root = await temporary.create("tend-discovery-worker-budget-")
   try {
     await createContext(root, "slow", "Slow")
     const error = await fingerprintStationDirectories([root], { runtime,
@@ -131,7 +133,7 @@ test("a worker over its time budget is killed and speaks, not parked on", async 
 
 
 test("runtime disposal kills the actual discovery child and removes its scratch directory", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-discovery-runtime-"))
+  const root = await temporary.create("tend-discovery-runtime-")
   let spawned!: () => void
   const started = new Promise<void>((resolve) => { spawned = resolve })
   let child!: Bun.Subprocess
@@ -162,7 +164,7 @@ test("runtime disposal kills the actual discovery child and removes its scratch 
 })
 
 test("stopping hosting while discovery runs joins its child without a reconciliation or cleanup failure", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-discovery-host-stop-"))
+  const root = await temporary.create("tend-discovery-host-stop-")
   const stationsRoot = join(root, "stations")
   const stateDirectory = join(root, "state")
   const spawned = Promise.withResolvers<void>()
@@ -210,7 +212,7 @@ test("stopping hosting while discovery runs joins its child without a reconcilia
 })
 
 test("an unexpected worker interruption during stop remains a shutdown failure", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-discovery-unknown-stop-"))
+  const root = await temporary.create("tend-discovery-unknown-stop-")
   const stationsRoot = join(root, "stations")
   const stateDirectory = join(root, "state")
   const clock = testClock({ startsAt: 0 })

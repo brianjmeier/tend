@@ -22,7 +22,6 @@ import * as fsPromises from "node:fs/promises"
 import {
   cp,
   mkdir,
-  mkdtemp,
   readFile,
   readdir,
   rename,
@@ -30,7 +29,6 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 
 import type { StationHost } from "../stations/station-hosting"
@@ -41,6 +39,9 @@ import { carriedTreeDigest, sha256Hex } from "../stations/carried-tree"
 import { launchEnvironmentOf } from "../runtime/launch-environment"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const running: Array<{ host: StationHost; writer: StateWriter; root: string }> = []
 
@@ -83,7 +84,7 @@ const interposedFilesystem = () => {
 }
 
 const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>, maximumFiles?: number, maximumBytes?: number, decode?: HostedDecoder, clock = testClock({ startsAt: 0 })) => {
-  const root = await mkdtemp(join(tmpdir(), "tend-remote-host-rpc-"))
+  const root = await temporary.create("tend-remote-host-rpc-")
   const stateDirectory = join(root, "state")
   const stationsRoot = join(stateDirectory, "hosted-stations")
   await mkdir(stationsRoot, { mode: 0o700, recursive: true })
@@ -164,7 +165,7 @@ const failNextDirectorySync = () => {
 }
 
 test("a carry step runs on the launch environment, its authored environment laid over it", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-carry-launch-"))
+  const directory = await temporary.create("tend-carry-launch-")
   try {
     const run = carryStepRunner(launchEnvironmentOf({ PATH: "/launch/bin:/usr/bin:/bin", LAUNCH_ONLY: "kept", AUTHORED: "launch" }))
     const result = await run({
@@ -1224,7 +1225,7 @@ describe("remote host.sync + host.activate", () => {
 
   test("a symlink-substituted hosted root is refused without touching its victim", async () => {
     expectedRecoveryFailures = 1
-    const root = await mkdtemp(join(tmpdir(), "tend-remote-host-hostile-"))
+    const root = await temporary.create("tend-remote-host-hostile-")
     const stateDirectory = join(root, "state")
     const victim = join(root, "victim")
     const stationsRoot = join(stateDirectory, "hosted-stations")

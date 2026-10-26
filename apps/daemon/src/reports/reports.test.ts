@@ -1,10 +1,12 @@
 import { afterEach, expect, test } from "bun:test"
-import { lstat, mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { lstat, rm } from "node:fs/promises"
 import { join } from "node:path"
 import type { ReportInput, ReportSession } from "../../../../packages/tend/src/index"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { openReports, reportSessionOf } from "./reports"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const directories: string[] = []
 afterEach(async () => { await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }))) })
@@ -16,7 +18,7 @@ const SESSIONS: Record<string, ReportSession> = {
 }
 
 const world = async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-reports-"))
+  const root = await temporary.create("tend-reports-")
   directories.push(root)
   let n = 0
   const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path: join(root, "grant-calls.json"), id: () => `call-${++n}` })

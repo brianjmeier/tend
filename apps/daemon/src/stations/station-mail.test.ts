@@ -2,8 +2,7 @@ import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { afterEach as afterRuntime, beforeEach as beforeRuntime, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -11,6 +10,9 @@ import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter } from "../state/state-writer"
 import { startTestHosting } from "../test-support/test-daemon"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
@@ -55,7 +57,7 @@ export default defineStation({
 `
 
 const bootDaemon = async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-station-mail-"))
+  const root = await temporary.create("tend-station-mail-")
   await mkdir(join(root, "stations", "courier"), { recursive: true })
   await writeFile(join(root, "stations", "courier", "tend.station.ts"), COURIER)
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })

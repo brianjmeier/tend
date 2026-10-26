@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test"
 import { renameSync } from "node:fs"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { readStableRegularFile } from "./stable-regular-file"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 test("stable regular-file custody rejects a standing path replaced after open", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-stable-file-"))
+  const root = await temporary.create("tend-stable-file-")
   const path = join(root, "manifest")
   const replacement = join(root, "replacement")
   await Promise.all([

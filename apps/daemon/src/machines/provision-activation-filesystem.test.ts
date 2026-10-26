@@ -6,7 +6,6 @@ import {
   link,
   lstat,
   mkdir,
-  mkdtemp,
   readFile,
   readdir,
   readlink,
@@ -35,6 +34,9 @@ import {
   WRITE_ACTIVE_MANIFEST_TEMP,
 } from "./provision-activation-filesystem"
 import { expectedUid, outcome } from "./test-support/provision-fence"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 
 type Generation = Readonly<{
@@ -251,7 +253,7 @@ const writeGeneration = async (
 test.skipIf(!hasShellFixture)(
   "official private phone-probe publication preserves the exact active runtime and daemon identity",
   async () => {
-    const home = await mkdtemp(join(tmpdir(), "tend-active-phone-publish-"))
+    const home = await temporary.create("tend-active-phone-publish-")
     const service = createRemoteUserServicePlan({ remoteUid: expectedUid, remoteHome: home, machineId: "brian@dev.internal" })
     const source = new TextEncoder().encode("export const probe = true;\n")
     try {
@@ -305,7 +307,7 @@ type RollbackRoot = Readonly<{
 }>
 
 const rollbackRoot = async (label: string): Promise<RollbackRoot> => {
-  const root = await mkdtemp(join(tmpdir(), `tend-active-${label}-`))
+  const root = await temporary.create(`tend-active-${label}-`)
   await chmod(root, 0o700)
   return {
     root,
@@ -700,7 +702,7 @@ test.skipIf(!hasShellFixture)(
   "active-generation identity is read-only and reports only verified exact bytes",
   async () => {
     for (const variant of ["valid", "probe", "digest", "extra", "symlink"] as const) {
-      const root = await mkdtemp(join(tmpdir(), `tend-active-read-${variant}-`))
+      const root = await temporary.create(`tend-active-read-${variant}-`)
       const active = join(root, "active")
       try {
         await chmod(root, 0o700)
@@ -770,7 +772,7 @@ test.skipIf(!hasShellFixture)(
 test.skipIf(!hasShellFixture)(
   "a partial failing active-generation inventory never emits an identity",
   async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-active-read-find-"))
+    const root = await temporary.create("tend-active-read-find-")
     const fakeBin = join(root, "bin")
     const active = join(root, "active")
     const shadowFind = join(fakeBin, "find")

@@ -1,9 +1,11 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { stationChangeFiles, stationChangeLimits, createStationChangeLog, decodeShippedStationHistory, shippableStationHistory } from "./station-change-log"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose(); for (const root of roots.splice(0)) await rm(root, { recursive: true }) })
@@ -11,7 +13,7 @@ afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.
 const manifest = (...files: [path: string, sha: string][]) => ({ version: 1 as const, files: files.map(([path, sha]) => ({ path, byteLength: 1, sha256: sha.repeat(64) })) })
 const reading = (digest: string, ...files: [string, string][]) => ({ sourceDigest: digest.repeat(64), manifest: manifest(...files) })
 const open = async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-change-log-")); roots.push(root)
+  const root = await temporary.create("tend-change-log-"); roots.push(root)
   const runtime = createDaemonRuntime(); runtimes.push(runtime)
   let tick = 0
   const log = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory: root, clock: { now: () => Date.UTC(2026, 8, 18, 12, 0, tick++) } })

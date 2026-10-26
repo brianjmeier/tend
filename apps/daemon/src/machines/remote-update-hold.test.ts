@@ -1,14 +1,16 @@
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
-import { tmpdir } from "node:os"
 import { openRemoteForcedUpdateHold, openRemoteUpdateHold, runtimeHoldFetch, type HoldFetch } from "./remote-update-hold"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const lease = "00000000-0000-4000-8000-000000000000"
 
 test("a remote hold remains socket-owned through commit and releases on close", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-remote-update-"))
+  const directory = await temporary.create("tend-remote-update-")
   const socket = join(directory, "daemon.sock")
   let committed = false
   let released = false
@@ -52,7 +54,7 @@ test("a remote hold remains socket-owned through commit and releases on close", 
 })
 
 test("a remote without the update route is refused before replacement", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-remote-update-"))
+  const directory = await temporary.create("tend-remote-update-")
   const socket = join(directory, "daemon.sock")
   const server = Bun.serve({ unix: socket, fetch: () => new Response(null, { status: 404 }) })
   try {
@@ -64,7 +66,7 @@ test("a remote without the update route is refused before replacement", async ()
 })
 
 test("a forced remote hold uses its separate socket route and has no commit operation", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-remote-force-update-"))
+  const directory = await temporary.create("tend-remote-force-update-")
   const socket = join(directory, "daemon.sock")
   const requests: string[] = []
   let released = false
@@ -97,7 +99,7 @@ test("a forced remote hold uses its separate socket route and has no commit oper
 })
 
 test("a hold and its commit run with the runtime's fetch clock off, and a commit the remote never answers is refused at its own deadline", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-remote-update-"))
+  const directory = await temporary.create("tend-remote-update-")
   const socket = join(directory, "daemon.sock")
   const clock = testClock({ startsAt: 0 })
   const server = Bun.serve({

@@ -7,8 +7,8 @@ let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { hostname as machineHostname, tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
+import { hostname as machineHostname } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -36,6 +36,9 @@ import { StationBuilding } from "../stations/station-building"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { realTimers, type Timers } from "../../../../packages/protocol/src/timers"
 import { NO_ATTACHMENTS } from "../test-support/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const localSource: SnapshotSource = {
   current: () => ({
@@ -627,7 +630,7 @@ const expectLostResponseReplay = async (options: {
   readonly invocationId: string
   readonly retainAnswer?: true
 }): Promise<void> => {
-  const root = await mkdtemp(join(tmpdir(), "tend-remote-routing-replay-"))
+  const root = await temporary.create("tend-remote-routing-replay-")
   const machineId = "brian@dev.internal"
   const hostingSocket = join(root, "hosting.sock")
   const readingSocket = join(root, "reading.sock")
@@ -1029,7 +1032,7 @@ test("remote verbs and actions cross the tunnel with the retained invocation id"
 })
 
 test("a forwarded remote action keeps the originating agent identity and callsign", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-remote-action-caller-"))
+  const root = await temporary.create("tend-remote-action-caller-")
   const machineId = "brian@dev.internal"
   const hostingSocket = join(root, "hosting.sock")
   const readingSocket = join(root, "reading.sock")
@@ -1166,7 +1169,7 @@ test("a forwarded remote action keeps the originating agent identity and callsig
 })
 
 test("a stamped call forwarded to a station the machine is still building stays retryable on both daemons and lands once the station is live", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-remote-building-"))
+  const root = await temporary.create("tend-remote-building-")
   const machineId = "brian@dev.internal"
   const hostingSocket = join(root, "hosting.sock")
   const readingSocket = join(root, "reading.sock")
@@ -1706,7 +1709,7 @@ test("a local station reload stays local through the installation view", async (
 })
 
 test("a retained remote reload replays its exact remote activation after a lost committed response", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-remote-reload-"))
+  const root = await temporary.create("tend-remote-reload-")
   const socketPath = join(root, "reader.sock")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "reader") })
   let activations = 0
@@ -3117,7 +3120,7 @@ test("an account verb goes to the machine it names, and stays here for the local
 })
 
 test("a peer's read, action, stream and upload cross the channel with no relay", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-remote-routing-topology-"))
+  const root = await temporary.create("tend-remote-routing-topology-")
   const readingSocket = join(root, "reading.sock")
   const readingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
     stateDirectory: join(root, "reading"),

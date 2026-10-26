@@ -1,14 +1,16 @@
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test } from "bun:test"
 
 import { encodeMachineGrantAuthority, loadMachineGrantAuthority, machineGrantAuthorityPath } from "./machine-grant-authority"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const authority = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), capabilityDigest: "f".repeat(64) }
 
 test("machine authority holds only a home capability digest, bound to its installation and actual machine", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-machine-authority-"))
+  const directory = await temporary.create("tend-machine-authority-")
   try {
     const encoded = encodeMachineGrantAuthority(authority)
     expect(encoded).toContain(authority.capabilityDigest)

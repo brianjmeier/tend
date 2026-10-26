@@ -1,16 +1,18 @@
 import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
-import { lstat, readdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { lstat, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { openSessionGrantStore } from "./grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "./grant-journal"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const directories: string[] = []
 const setup = async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-grants-"))
+  const directory = await temporary.create("tend-grants-")
   directories.push(directory)
   return join(directory, "grants.json")
 }

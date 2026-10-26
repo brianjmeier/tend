@@ -1,7 +1,6 @@
 import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
-import { chmod, mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { chmod, mkdir, readdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { launchSkillsOf } from "./conversation-skills"
 import type { AgentProgram, ConversationTransport } from "../../../../packages/tend/src/index"
@@ -13,6 +12,9 @@ import {
   type ProgramAvailabilityInput,
   type ProgramStatusRun,
 } from "./program-availability"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const roots: string[] = []
 afterEach(async () => {
@@ -20,7 +22,7 @@ afterEach(async () => {
 })
 
 const scratch = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), "tend-availability-"))
+  const root = await temporary.create("tend-availability-")
   roots.push(root)
   return root
 }

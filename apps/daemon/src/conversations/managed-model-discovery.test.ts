@@ -1,8 +1,7 @@
 import { testIds } from "../test-support/ids"
 import { hostProcessGroupSignals } from "./process-groups"
 import { expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { pi, opencode } from "../../../../packages/tend/src/agents"
 import type { AgentProgram } from "../../../../packages/tend/src/index"
@@ -16,6 +15,9 @@ import { createModelCatalogShelf, discoverModelInventory, opencodeModelRows, pre
 import { discoveryFileLeases, type ProgramFileLeases } from "./launch-files"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { launchEnvironmentOf } from "../runtime/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const unusedFiles: ProgramFileLeases = { lease: async () => { throw new Error("This program declared no source files.") } }
 
@@ -48,7 +50,7 @@ test("Claude inventory keeps exact selectable values and display names, names Cl
 })
 
 test("Claude discovery sends one initialize control frame, closes stdin and reaps before publishing", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-claude-fake-"))
+  const directory = temporary.createSync("tend-claude-fake-")
   const captured = join(directory, "stdin.json")
   const script = `import { writeFileSync } from "node:fs";
     let text = ""; process.stdin.setEncoding("utf8");
@@ -244,7 +246,7 @@ test("Pi listing one model twice still has a catalog: the row Pi itself runs for
 })
 
 test("Pi no-session RPC probes the configured launch flags without a prompt or saved session", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-pi-inventory-"))
+  const directory = temporary.createSync("tend-pi-inventory-")
   const captured = join(directory, "commands.json")
   const script = `import { createInterface } from "node:readline"; import { writeFileSync } from "node:fs";
     const commands = []; for await (const line of createInterface({ input: process.stdin })) {
@@ -284,7 +286,7 @@ test("Pi discovery carries a provider listing that could not be fetched, with th
 })
 
 test("Pi discovery reads its private authored extension files and retires them after reaping", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-pi-extension-inventory-"))
+  const directory = temporary.createSync("tend-pi-extension-inventory-")
   const source = "export default () => {}"
   const configured = pi({ extensions: { "tools.ts": source } })
   let extensionPath = ""

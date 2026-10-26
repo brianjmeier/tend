@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
   chmodSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   statSync,
@@ -9,7 +8,6 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { TEND_BOARD_COMMENTS_HEADER, TEND_BOARD_DELTA_HEADER, TEND_PAGES_SKILL, TEND_SKILL } from "../../../../packages/tend/src/agent-guidance"
@@ -19,11 +17,14 @@ import {
   INTERNAL_PROGRAM_ADAPTER_SOURCES,
   materializeProgramAdapters,
 } from "./source"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 describe("the internal program-adapter source seam", () => {
   test("prepared guidance suppresses only the shim default and removes its private marker", async () => {
-    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-guidance-shim-"))
-    const downstream = mkdtempSync(join(tmpdir(), "tend-guidance-pi-"))
+    const stateDirectory = temporary.createSync("tend-guidance-shim-")
+    const downstream = temporary.createSync("tend-guidance-pi-")
     const adapters = await materializeProgramAdapters({ stateDirectory })
     writeFileSync(join(downstream, "pi"), '#!/bin/sh\nprintf "marker=<%s>\\n" "${TEND_PI_GUIDANCE_SUPPLIED-unset}"\nprintf "arg=<%s>\\n" "$@"\n')
     chmodSync(join(downstream, "pi"), 0o700)
@@ -36,7 +37,7 @@ describe("the internal program-adapter source seam", () => {
   })
 
   test("materializes the exact Pi extension and a private executable shim in Tend's state root", async () => {
-    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const stateDirectory = temporary.createSync("tend-program-adapters-")
 
     const materialized = await materializeProgramAdapters({ stateDirectory })
 
@@ -51,7 +52,7 @@ describe("the internal program-adapter source seam", () => {
   })
 
   test("a daemon that knows how to re-enter itself leaves a private `tend` launcher beside `pi`", async () => {
-    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const stateDirectory = temporary.createSync("tend-program-adapters-")
 
     const materialized = await materializeProgramAdapters({
       stateDirectory,
@@ -64,13 +65,13 @@ describe("the internal program-adapter source seam", () => {
       `#!/bin/sh\nexec '/opt/tend/bun-runtime' '/opt/tend/it'\\''s the bundle.mjs' --cli "$@"\n`,
     )
     const bare = await materializeProgramAdapters({
-      stateDirectory: mkdtempSync(join(tmpdir(), "tend-program-adapters-")),
+      stateDirectory: temporary.createSync("tend-program-adapters-"),
     })
     expect(readdirSync(bare.binDirectory)).toEqual(["pi"])
   })
 
   test("an unchanged restart reuses the exact materialized adapter files", async () => {
-    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const stateDirectory = temporary.createSync("tend-program-adapters-")
     const first = await materializeProgramAdapters({ stateDirectory })
     const extensionIdentity = statSync(first.piExtensionPath)
     const shimIdentity = statSync(join(first.binDirectory, "pi"))
@@ -85,8 +86,8 @@ describe("the internal program-adapter source seam", () => {
   })
 
   test("refuses a linked adapter directory before writing through it", async () => {
-    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
-    const outsideDirectory = mkdtempSync(join(tmpdir(), "outside-program-adapters-"))
+    const stateDirectory = temporary.createSync("tend-program-adapters-")
+    const outsideDirectory = temporary.createSync("outside-program-adapters-")
     symlinkSync(
       outsideDirectory,
       join(stateDirectory, "program-adapters-v1"),
@@ -100,10 +101,10 @@ describe("the internal program-adapter source seam", () => {
   })
 
   test("refuses a linked adapter file without changing its target", async () => {
-    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const stateDirectory = temporary.createSync("tend-program-adapters-")
     const materialized = await materializeProgramAdapters({ stateDirectory })
     const outsideFile = join(
-      mkdtempSync(join(tmpdir(), "outside-program-adapter-")),
+      temporary.createSync("outside-program-adapter-"),
       "keep.txt",
     )
     writeFileSync(outsideFile, "outside stays\n")
@@ -117,8 +118,8 @@ describe("the internal program-adapter source seam", () => {
   })
 
   test("the Pi shim restores PATH, adds one explicit extension, and preserves process I/O and exit", async () => {
-    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
-    const downstreamDirectory = mkdtempSync(join(tmpdir(), "downstream-pi-"))
+    const stateDirectory = temporary.createSync("tend-program-adapters-")
+    const downstreamDirectory = temporary.createSync("downstream-pi-")
     const materialized = await materializeProgramAdapters({ stateDirectory })
     const downstreamPi = join(downstreamDirectory, "pi")
     writeFileSync(
@@ -173,8 +174,8 @@ exit 23
   })
 
   test("the Pi shim becomes the downstream process for signal delivery", async () => {
-    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
-    const downstreamDirectory = mkdtempSync(join(tmpdir(), "downstream-pi-"))
+    const stateDirectory = temporary.createSync("tend-program-adapters-")
+    const downstreamDirectory = temporary.createSync("downstream-pi-")
     const materialized = await materializeProgramAdapters({ stateDirectory })
     const pidFile = join(downstreamDirectory, "pid")
     const downstreamPi = join(downstreamDirectory, "pi")
@@ -228,7 +229,7 @@ while :; do /bin/sleep 1; done
       new Bun.Transpiler({ loader: "ts" }).transformSync(source),
     ).not.toThrow()
 
-    const directory = mkdtempSync(join(tmpdir(), "tend-pi-source-"))
+    const directory = temporary.createSync("tend-pi-source-")
     const copied = join(directory, "pi-extension.ts")
     writeFileSync(copied, source)
     const loaded = (await import(`${copied}?load=${crypto.randomUUID()}`)) as {
@@ -240,7 +241,7 @@ while :; do /bin/sleep 1; done
   })
 
   test("survives compilation and is referenced by the daemon entry", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "tend-pi-compiled-"))
+    const directory = temporary.createSync("tend-pi-compiled-")
     const entry = join(directory, "read-adapter.ts")
     const executable = join(directory, "read-adapter")
     const accessor = new URL("./source.ts", import.meta.url).pathname
@@ -283,7 +284,7 @@ while :; do /bin/sleep 1; done
 
 describe("the Tend skill", () => {
   test("is written beside the extension, named by the shim, and names the board's contract", async () => {
-    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const stateDirectory = temporary.createSync("tend-program-adapters-")
     const materialized = await materializeProgramAdapters({ stateDirectory })
     expect(materialized.tendSkillDirectory).toBe(
       join(stateDirectory, "program-adapters-v1", "skills", "tend"),

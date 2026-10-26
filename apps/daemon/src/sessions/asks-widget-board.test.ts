@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -13,6 +12,9 @@ import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { createSessionHost } from "./session-host"
 import { ASKS_WIDGET_CHANGED, asksWidgetHtmlOf, createAsksWidget } from "./asks-widget"
 import { ASKS_WIDGET_SHAPE } from "../../../../packages/protocol/src/session-ask"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: DaemonRuntime
 const directories: string[] = []
@@ -31,7 +33,7 @@ const boardsHeld = (session: SessionRecord): BoardsRecord => (session.run as unk
 const question = { question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }] }
 
 const world = async (boards: BoardsRecord | undefined) => {
-  const root = await mkdtemp(join(tmpdir(), "tend-asks-widget-"))
+  const root = await temporary.create("tend-asks-widget-")
   directories.push(root)
   const session: SessionRecord = {
     id: "s1",

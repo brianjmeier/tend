@@ -2,8 +2,7 @@ import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { keptTurn } from "../state/session-files"
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter } from "../state/state-writer"
@@ -13,12 +12,15 @@ import { createSessionHost, type ConversationCustody } from "./session-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { sentTurnKey } from "../../../../packages/protocol/src/conversation-pages"
 import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 
 const world = async (warnings: string[] = []) => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-paged-read-"))
+  const directory = await temporary.create("tend-paged-read-")
   const runtime = createDaemonRuntime()
   cleanup.push(async () => { await runtime.dispose(); await rm(directory, { recursive: true, force: true }) })
   const log = { info: () => {}, warn: (message: string) => { warnings.push(message) }, error: () => {} }

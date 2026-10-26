@@ -35,16 +35,17 @@ test("a reclaimed generation gets a fresh ordinal and its delayed provision cann
   await world.peer.accept(second, { machineId: "dev", stationId: "author", fingerprint: generation(1) })
 })
 
-test("bounded authority crosses 300 generations while retaining an exact live provision", async () => {
-  const world = await setup(3)
+test("bounded authority crosses four times its grant limit in generations while retaining an exact live provision", async () => {
+  const limit = 3, generations = 4 * limit
+  const world = await setup(limit)
   let live = await world.mac.issue("dev", "author", generation(0)); await world.peer.accept(live, { machineId: "dev", stationId: "author", fingerprint: generation(0) })
-  for (let index = 1; index <= 300; index++) {
+  for (let index = 1; index <= generations; index++) {
     const next = await world.mac.issue("dev", "author", generation(index)); await world.peer.accept(next, { machineId: "dev", stationId: "author", fingerprint: generation(index) })
     await retire(world.mac, world.peer, "dev", [next.grant.grantId]); live = next
     expect(world.mac.inspect().issued).toBe(1); expect(world.peer.inspect().received).toBe(1)
     expect(world.mac.inspect().bytes).toBeLessThan(1024 * 1024)
   }
-  expect(world.peer.received("author", generation(300))).toEqual(live)
+  expect(world.peer.received("author", generation(generations))).toEqual(live)
 }, 30_000)
 
 test("a lost proof reply replays exactly and local capacity is released only after durable commit", async () => {

@@ -1,7 +1,5 @@
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -20,6 +18,9 @@ import { createBoardComments, PERSON_ONLY_COMMENT_MESSAGE, type BoardComments } 
 import { commentBatchMessage } from "../../../../packages/protocol/src/board-comment-letters"
 import { createSessionBoards, type SessionBoards } from "./session-boards"
 import { MAIL_MAX_MESSAGES } from "./session-mail"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 
 let runtime: ReturnType<typeof createDaemonRuntime>
@@ -92,7 +93,7 @@ const clientChosenId = (input: unknown, mintId: () => string): unknown => {
 
 const openWorld = async (directory?: string): Promise<World> => {
   const fresh = directory === undefined
-  const home = directory ?? (await mkdtemp(join(tmpdir(), "tend-board-comments-")))
+  const home = directory ?? (await temporary.create("tend-board-comments-"))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: home })
   let minute = 0
   let minted = 0

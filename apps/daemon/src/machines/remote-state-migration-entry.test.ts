@@ -13,7 +13,6 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -22,11 +21,14 @@ import {
 } from "./remote-state-migration-entry"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { openStateWriter } from "../state/state-writer"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const runSidecar = async (
   argv: readonly string[],
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-entry-bundle-"))
+  const directory = await temporary.create("tend-entry-bundle-")
   const bundle = join(directory, "daemon.mjs")
   try {
     const build = spawnSync(process.execPath, [
@@ -51,7 +53,7 @@ const runSidecar = async (
 
 const createWorld = async () => {
   const legacy = await mkdtemp("/tmp/tend-migration-entry-")
-  const remoteHome = await mkdtemp(join(tmpdir(), "tend-entry-home-"))
+  const remoteHome = await temporary.create("tend-entry-home-")
   const remoteUid = String((await stat(remoteHome)).uid)
   const service = createRemoteUserServicePlan({
     remoteUid,

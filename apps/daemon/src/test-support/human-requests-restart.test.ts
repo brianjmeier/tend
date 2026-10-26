@@ -1,15 +1,17 @@
 import { expect, test } from "bun:test"
-import { appendFile, copyFile, mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { appendFile, copyFile, mkdir, readFile, realpath, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import type { StateDocument } from "../state/state-document"
 import { readJoinedStateDocument } from "../state/state-document-store"
 import { sameBuild } from "../../../../packages/protocol/src/build-version"
+import { temporaryDirectories } from "./temporary-directories"
+
+const temporary = temporaryDirectories()
 
 test("a pending request survives reload and separate daemon processes, then recovers its accepted answer", async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "tend-hr-restart-")))
+  const root = await realpath(await temporary.create("tend-hr-restart-"))
   const directory = join(root, "stations", "human-requests")
   const source = join(directory, "tend.station.ts")
   const socketPath = join(root, "tend.sock")

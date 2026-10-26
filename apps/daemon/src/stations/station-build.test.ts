@@ -11,8 +11,7 @@ afterRuntime(async () => {
   }
 })
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { SettingsRefusal } from "../../../../packages/tend/src/settings"
 
@@ -22,10 +21,13 @@ import {
   stationOwningFailure,
   stationStackOf,
 } from "./station-build"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const temporaryRoots: string[] = []
 const temporaryDirectory = async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-build-"))
+  const root = await temporary.create("tend-build-")
   temporaryRoots.push(root)
   return root
 }

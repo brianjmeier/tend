@@ -1,8 +1,7 @@
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Clock, Duration, Effect, Fiber } from "effect"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
 
 import { CHILD_STOP_BOUNDS, clockOf, drainedExit, ProgramRefusal, spawnChild, type ChildSpawn, type NdjsonChild } from "./child"
@@ -13,6 +12,9 @@ import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { driven, manualTimers } from "./test-support/manual-timers"
 import { collector } from "./test-support/waits"
 import { alive } from "./test-support/detached-group"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const fixture = new URL("./test-support/ndjson-lifecycle-child.ts", import.meta.url).pathname
 
@@ -22,7 +24,7 @@ beforeEach(() => { runtime = createDaemonRuntime(); defaultClock = testClock({ s
 
 const directories: string[] = []
 const fixtureDirectory = (prefix: string) => {
-  const directory = mkdtempSync(join(tmpdir(), prefix))
+  const directory = temporary.createSync(prefix)
   directories.push(directory)
   return directory
 }

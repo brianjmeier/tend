@@ -2,21 +2,22 @@ import { expect, test } from "bun:test"
 import {
   chmod,
   mkdir,
-  mkdtemp,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { captureRemoteArtifactGeneration } from "./artifact-generation-capture"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const manifest = (runtime: string, daemon: string): string =>
   `runtime ${runtime}\ndaemon ${daemon}\n`
 
 test("a private active manifest is captured as its one canonical generation", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-artifact-generation-"))
+  const root = await temporary.create("tend-artifact-generation-")
   const active = join(root, "active")
   const path = join(active, "manifest")
   await mkdir(active, { mode: 0o700 })
@@ -35,7 +36,7 @@ test("a private active manifest is captured as its one canonical generation", as
 })
 
 test("active manifest capture fails closed on malformed or unsafe custody", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-artifact-generation-"))
+  const root = await temporary.create("tend-artifact-generation-")
   const valid = join(root, "valid")
   const path = join(root, "manifest")
   await writeFile(valid, manifest("a".repeat(64), "b".repeat(64)), {

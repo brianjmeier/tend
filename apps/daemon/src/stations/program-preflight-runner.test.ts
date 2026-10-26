@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, realpath, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { beforeEach } from "bun:test"
@@ -14,6 +13,9 @@ import {
   type VersionProbeProcess,
   type VersionProbeSpawn,
 } from "./program-preflight-runner"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const encoder = new TextEncoder()
 
@@ -107,7 +109,7 @@ describe("the daemon's cancellable version-probe runner", () => {
   })
 
   test("the program keeps its captured environment and working directory", async () => {
-    const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-probe-cwd-")))
+    const directory = await realpath(await temporary.create("tend-probe-cwd-"))
     try {
       const runner = createVersionProbeRunner({ timers: clock,
         environment: { HOME: "/home/person", PATH: "/usr/bin" }, cwd: directory,
@@ -151,7 +153,7 @@ describe("the daemon's cancellable version-probe runner", () => {
   })
 
   test("a probe that ignores TERM is killed and reaped", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "tend-probe-term-"))
+    const directory = await temporary.create("tend-probe-term-")
     const ready = join(directory, "ready")
     const children: Bun.Subprocess[] = []
     const acknowledged = Promise.withResolvers<void>()

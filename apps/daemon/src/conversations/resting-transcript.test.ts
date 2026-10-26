@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import { getEventListeners } from "node:events"
 import { appendFileSync, chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { truncate } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Readable } from "node:stream"
 
@@ -19,19 +18,14 @@ import {
 } from "./conversation-host"
 import { captureTranscriptAccess } from "./transcript-access"
 import { until } from "./test-support/waits"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const readRestingTranscript = async (...args: Parameters<typeof readRestingTail>) => (await readRestingTail(...args)).rows
 
-const directories: string[] = []
-const store = (): string => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-resting-transcript-"))
-  directories.push(directory)
-  return directory
-}
-
-afterEach(() => {
-  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
-})
+const stores = temporary.createSync("tend-resting-transcript-")
+const store = (): string => mkdtempSync(join(stores, "store-"))
 
 const item = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
 const row = (text: string, cursor: string): SelectRow => ({ item: item(text), cursor })

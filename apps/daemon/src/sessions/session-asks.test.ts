@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -15,6 +14,9 @@ import { asksWidgetHtmlOf } from "./asks-widget"
 import type { SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import type { TendBoardSession } from "../../../../packages/protocol/src/client"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: DaemonRuntime
 const directories: string[] = []
@@ -27,7 +29,7 @@ afterEach(async () => {
 const TOKEN = "a".repeat(32)
 
 const world = async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-session-asks-"))
+  const root = await temporary.create("tend-session-asks-")
   directories.push(root)
   const sessionOf = (id: string, callsign: string, displayName: string): SessionRecord => ({
     id,

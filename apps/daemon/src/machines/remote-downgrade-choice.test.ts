@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test"
 import { lstat, mkdir, rm, writeFile } from "node:fs/promises"
-import { mkdtemp } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { downgradeChoiceFor } from "./remote-downgrade-choice"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 test("the choice lives beside the machine's state and reads as the named build", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-downgrade-"))
+  const stateDirectory = await temporary.create("tend-downgrade-")
   try {
     const choice = downgradeChoiceFor(stateDirectory, "brian@dev.internal")
     expect(choice.path).toBe(

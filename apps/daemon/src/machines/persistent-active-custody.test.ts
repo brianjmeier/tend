@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { createHash, randomUUID } from "node:crypto"
 import { appendFileSync, readFileSync, rmSync } from "node:fs"
-import { mkdir, mkdtemp, readFile, readdir, chmod, lstat, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, readFile, readdir, chmod, lstat, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -21,6 +21,9 @@ import { deriveArtifactGeneration } from "./artifact-generation"
 import { createRemoteDaemonPlan } from "./remote-daemon-plan"
 import { expectedUid } from "./test-support/provision-fence"
 import { CLEAN_ACTIVE_PREVIOUS } from "./provision-activation-filesystem"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const shellImage = process.env.TEND_LINUX_SHELL_IMAGE
 const hasShellFixture = process.platform === "linux" || shellImage !== undefined
@@ -98,7 +101,7 @@ const wire = (withPrevious: boolean, startIntent = false): string =>
 
 describe("persistent active custody", () => {
   test.skipIf(!hasShellFixture)("real custody and start receipts retain the official auxiliary without granting it runtime identity", async () => {
-    const home = await mkdtemp(join(tmpdir(), "tend-custody-phone-"))
+    const home = await temporary.create("tend-custody-phone-")
     const plan = createRemoteDaemonPlan({ remoteUid: expectedUid, remoteHome: home, machineId: "brian@dev.internal" })
     const predecessorPath = join(plan.root, "active.previous-0123456789abcdef")
     const writeGeneration = async (directory: string, label: string) => {
@@ -168,7 +171,7 @@ describe("persistent active custody", () => {
     const suffix = "0123456789abcdef"
     const created: string[] = []
     const makeRoot = async (): Promise<string> => {
-      const directory = await mkdtemp(join(tmpdir(), "tend-previous-build-"))
+      const directory = await temporary.create("tend-previous-build-")
       await chmod(directory, 0o700)
       created.push(directory)
       return directory
@@ -243,7 +246,7 @@ describe("persistent active custody", () => {
     const orphan = "b".repeat(16)
     const created: string[] = []
     const makeRoot = async (): Promise<string> => {
-      const directory = await mkdtemp(join(tmpdir(), "tend-previous-orphans-"))
+      const directory = await temporary.create("tend-previous-orphans-")
       await chmod(directory, 0o700)
       created.push(directory)
       return directory

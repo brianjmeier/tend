@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { daemonLogPathFor } from "../runtime/daemon-log"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const stationSource = (id: string) => `
 import { defineStation, local } from "tend"
@@ -72,7 +74,7 @@ const snapshot = async (request: ReturnType<typeof launch>["request"]): Promise<
 }
 
 test("an isolated daemon serves healthy work and actionable station failures, then recovers in place", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-station-isolation-"))
+  const root = await temporary.create("tend-station-isolation-")
   const stations = join(root, "stations")
   for (const name of ["healthy", "invalid", "transfer"]) await mkdir(join(stations, name), { recursive: true })
   await writeFile(join(stations, "outside.ts"), "export const value = 1")
@@ -138,7 +140,7 @@ export default defineStation({ id: "leaky", title: "Leaky", machine: local({ ter
 `
 
 test("a station whose timer rejects with nobody listening is reported and restarted alone; the daemon and the other stations keep serving", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-station-leak-"))
+  const root = await temporary.create("tend-station-leak-")
   const stations = join(root, "stations")
   for (const name of ["healthy", "leaky"]) await mkdir(join(stations, name), { recursive: true })
   await writeFile(join(stations, "healthy", "tend.station.ts"), stationSource("healthy"))
@@ -181,7 +183,7 @@ test("a station whose timer rejects with nobody listening is reported and restar
 }, 60_000)
 
 test("a station restarted once that fails again stays stopped with its failure until the person restarts it; no pin is needed", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-station-stop-"))
+  const root = await temporary.create("tend-station-stop-")
   const stations = join(root, "stations")
   for (const name of ["healthy", "leaky"]) await mkdir(join(stations, name), { recursive: true })
   await writeFile(join(stations, "healthy", "tend.station.ts"), stationSource("healthy"))
@@ -227,7 +229,7 @@ test("a station restarted once that fails again stays stopped with its failure u
 }, 60_000)
 
 test("a local daemon answers health and logs ready while a station build waits, then publishes it live", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-station-serving-first-"))
+  const root = await temporary.create("tend-station-serving-first-")
   const release = join(root, "release")
   await mkdir(join(root, "stations", "gated"), { recursive: true })
   await writeFile(join(root, "stations", "gated", "tend.station.ts"), `
@@ -268,7 +270,7 @@ export default defineStation({ id: "gated", title: "Gated", machine: local({ ter
 }, 30_000)
 
 test("an unsafe state-document.json is set aside and the daemon still serves health and an empty board", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-station-global-failure-"))
+  const root = await temporary.create("tend-station-global-failure-")
   await mkdir(join(root, "stations"), { mode: 0o700 })
   await mkdir(join(root, "state"), { mode: 0o700 })
   await writeFile(join(root, "state", "state-document.json"), "{invalid", { mode: 0o600 })
@@ -287,7 +289,7 @@ for (const [file, content] of [
   ["source-publication-authority.json", "{}"],
 ] as const) {
   test(`unsafe ${file} still refuses startup before health or board is served`, async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-station-global-failure-"))
+    const root = await temporary.create("tend-station-global-failure-")
     await mkdir(join(root, "stations"), { mode: 0o700 })
     await mkdir(join(root, "state"), { mode: 0o700 })
     await writeFile(join(root, "state", file), content, { mode: 0o600 })

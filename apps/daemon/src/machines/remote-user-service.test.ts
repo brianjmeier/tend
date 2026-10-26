@@ -6,7 +6,6 @@ import {
   link,
   lstat,
   mkdir,
-  mkdtemp,
   readFile,
   readdir,
   rm,
@@ -14,7 +13,6 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE } from "./provision-gate-seal"
@@ -34,6 +32,9 @@ import {
   remoteUserServiceInstallCommand,
 } from "./remote-user-service"
 import { emptyStateDocument } from "../state/state-document"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const NEW_UNIT = { replacing: "nothing", reloadManager: false } as const
 
@@ -47,7 +48,7 @@ const run = async (
   stdin: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
-  const inputDirectory = await mkdtemp(join(tmpdir(), "tend-service-stdin-"))
+  const inputDirectory = await temporary.create("tend-service-stdin-")
   const inputPath = join(inputDirectory, "unit")
   try {
     await writeFile(inputPath, stdin)
@@ -237,7 +238,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
   )(
     "systemd accepts the rendered lock-first reconstruction unit",
     async () => {
-      const root = await mkdtemp(join(tmpdir(), "tend-systemd-unit-"))
+      const root = await temporary.create("tend-systemd-unit-")
       const unitDirectory = join(root, "units")
       const generatorDirectory = join(root, "generators")
       const homeDirectory = join(root, "home")
@@ -606,7 +607,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
   )
 
   test("unit prerequisite proves real bytes and private filesystem custody", async () => {
-    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-proof-"))
+    const remoteHome = await temporary.create("tend-service-proof-")
     const remoteUid = String((await stat(remoteHome)).uid)
     const plan = createRemoteUserServicePlan({
       remoteUid,
@@ -1011,7 +1012,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
   })
 
   test("admission accepts only an exact marker, required private state file, and single-link receipt", async () => {
-    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-receipt-"))
+    const remoteHome = await temporary.create("tend-service-receipt-")
     const uid = String((await stat(remoteHome)).uid)
     const plan = createRemoteUserServicePlan({
       remoteUid: uid,
@@ -1146,21 +1147,13 @@ state /home/brian/.local/share/dev.michiadas.tend/state
   })
 
   test("installation publishes exact private bytes once and leaves foreign paths inert", async () => {
-    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-home-"))
-    const foreignHome = await mkdtemp(join(tmpdir(), "tend-service-foreign-"))
-    const linkedHome = await mkdtemp(join(tmpdir(), "tend-service-linked-"))
-    const occupiedHome = await mkdtemp(
-      join(tmpdir(), "tend-service-occupied-"),
-    )
-    const wrongModeHome = await mkdtemp(
-      join(tmpdir(), "tend-service-mode-"),
-    )
-    const hardLinkedHome = await mkdtemp(
-      join(tmpdir(), "tend-service-hardlink-"),
-    )
-    const linkedParentHome = await mkdtemp(
-      join(tmpdir(), "tend-service-parent-"),
-    )
+    const remoteHome = await temporary.create("tend-service-home-")
+    const foreignHome = await temporary.create("tend-service-foreign-")
+    const linkedHome = await temporary.create("tend-service-linked-")
+    const occupiedHome = await temporary.create("tend-service-occupied-")
+    const wrongModeHome = await temporary.create("tend-service-mode-")
+    const hardLinkedHome = await temporary.create("tend-service-hardlink-")
+    const linkedParentHome = await temporary.create("tend-service-parent-")
     const target = join(linkedHome, "foreign-target")
     const uid = String((await stat(remoteHome)).uid)
 
@@ -1325,7 +1318,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
   })
 
   test("installation atomically replaces one explicitly named predecessor unit", async () => {
-    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-upgrade-"))
+    const remoteHome = await temporary.create("tend-service-upgrade-")
     const uid = String((await stat(remoteHome)).uid)
     const plan = createRemoteUserServicePlan({
       remoteUid: uid,
@@ -1397,7 +1390,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
   })
 
   test("the same installation moves a unit up the ladder and back down", async () => {
-    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-ladder-"))
+    const remoteHome = await temporary.create("tend-service-ladder-")
     const account = {
       remoteUid: String((await stat(remoteHome)).uid),
       remoteHome,
@@ -1458,7 +1451,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
   })
 
   test("installation cannot report success when staged unit bytes cannot be made durable", async () => {
-    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-sync-"))
+    const remoteHome = await temporary.create("tend-service-sync-")
     const uid = String((await stat(remoteHome)).uid)
     const plan = createRemoteUserServicePlan({
       remoteUid: uid,
@@ -1494,7 +1487,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
   })
 
   test("published or standing exact units still require a durable directory entry", async () => {
-    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-dir-sync-"))
+    const remoteHome = await temporary.create("tend-service-dir-sync-")
     const uid = String((await stat(remoteHome)).uid)
     const plan = createRemoteUserServicePlan({
       remoteUid: uid,
@@ -1542,7 +1535,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
   })
 
   test("an interrupted install cannot report success or publish authority", async () => {
-    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-signal-"))
+    const remoteHome = await temporary.create("tend-service-signal-")
     const uid = String((await stat(remoteHome)).uid)
     const plan = createRemoteUserServicePlan({
       remoteUid: uid,

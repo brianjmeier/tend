@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { syncOwnerDirectory } from "../state/owner-file"
 import { prepareLaunchFiles, prepareReviveFiles, verifyLaunchFiles } from "./launch-files"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 test("source preparation requires its parent directory durability barrier and cleans a refusal", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-launch-barrier-"))
+  const root = await temporary.create("tend-launch-barrier-")
   let parentReached = false
   const barrier = async (path: string) => {
     expect(path).toBe(root)
@@ -22,7 +24,7 @@ test("source preparation requires its parent directory durability barrier and cl
 })
 
 test("revive rejects changed source bytes even when UTF-8 decoding produces the original text", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-launch-byte-identity-"))
+  const root = await temporary.create("tend-launch-byte-identity-")
   const source = "original \uFFFD source"
   try {
     const prepared = await prepareLaunchFiles(root, "sess-byte-identity", { "guide.md": source }, syncOwnerDirectory)
@@ -40,7 +42,7 @@ test("revive rejects changed source bytes even when UTF-8 decoding produces the 
 })
 
 test("revive keeps recorded file hashes and writes only the declared names it lacks", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-launch-revive-"))
+  const root = await temporary.create("tend-launch-revive-")
   try {
     const recorded = (await prepareLaunchFiles(root, "sess-revive", { "a.ts": "first" }, syncOwnerDirectory)).manifest
     const merged = await prepareReviveFiles(root, "sess-revive", recorded, { "a.ts": "edited", "b.ts": "second" }, syncOwnerDirectory)

@@ -10,8 +10,7 @@ beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { afterEach, describe, expect, test } from "bun:test"
 import { webcrypto } from "node:crypto"
-import { mkdtemp, readFile, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { startDaemonServer, type DaemonServer, type Procedure } from "../transport/daemon-server"
@@ -40,6 +39,9 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const running: Array<{
   server: DaemonServer
@@ -66,7 +68,7 @@ const world = async (
     machineLines?: () => Promise<readonly { machineId: string; routeId: string; fingerprint: string; line: string }[]>
   } = {},
 ) => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-gateway-arm-"))
+  const directory = await temporary.create("tend-gateway-arm-")
   const socketPath = join(directory, "tend.sock")
   const clock = testClock({ startsAt: 0 })
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
@@ -710,7 +712,7 @@ describe("the gateway arm", () => {
     const clock = testClock({ startsAt: 0 })
     let siblingClosed = false
     retiringRuntime.scope("services").child(() => { siblingClosed = true })
-    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-refused-"))
+    const directory = await temporary.create("tend-gateway-refused-")
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
     const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope: retiringRuntime.scope("services"),
@@ -758,7 +760,7 @@ describe("the gateway arm", () => {
       await sibling.promise
       siblingClosed = true
     })
-    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-failed-"))
+    const directory = await temporary.create("tend-gateway-failed-")
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
     const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope: retiringRuntime.scope("services"),
@@ -802,7 +804,7 @@ describe("the gateway arm", () => {
 
   test("every arm listener answers no plaintext, loopback included", async () => {
     const CANARY = "tend-canary-7f3a9c"
-    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-plain-"))
+    const directory = await temporary.create("tend-gateway-plain-")
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
     const bindings: Array<{ hostname: string; fetch: (request: Request) => Promise<Response>; pipe: unknown }> = []
     const listener: ArmListen = (binding) => {

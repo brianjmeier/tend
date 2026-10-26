@@ -1,9 +1,11 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createSessionFiles, nodeSessionFilesIo } from "./session-files"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const directories: string[] = []
 
@@ -12,7 +14,7 @@ afterEach(async () => {
 })
 
 const world = async () => {
-  const outside = await mkdtemp(join(tmpdir(), "tend-session-files-"))
+  const outside = await temporary.create("tend-session-files-")
   directories.push(outside)
   const folder = join(outside, "work")
   await mkdir(join(folder, "src", "deep"), { recursive: true })

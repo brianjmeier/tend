@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { Chunk, Clock, Duration, Effect, Exit, Fiber, Option, TestClock, TestContext } from "effect"
-import { mkdtempSync, rmSync } from "node:fs"
+import { rmSync } from "node:fs"
 import { readdir, readFile, stat, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -15,6 +14,9 @@ import {
 } from "./process-groups"
 
 import { alive, spawnDetachedGroup } from "./test-support/detached-group"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const budget = { termGraceMs: 2_000, killGraceMs: 3_000 }
 const clockBudget = { termGraceMs: 200, killGraceMs: 300 }
@@ -40,7 +42,7 @@ const fakeGroup = (diesOn: "SIGTERM" | "SIGKILL" | "never") => {
 }
 
 const directories: string[] = []
-const scratch = () => { const directory = mkdtempSync(join(tmpdir(), "tend-process-groups-")); directories.push(directory); return directory }
+const scratch = () => { const directory = temporary.createSync("tend-process-groups-"); directories.push(directory); return directory }
 const groups: { end(): void }[] = []
 const detachedGroup = async () => { const group = await spawnDetachedGroup(); groups.push(group); return group }
 afterEach(() => {

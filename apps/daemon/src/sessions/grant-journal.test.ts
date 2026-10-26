@@ -1,17 +1,19 @@
 import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { lstat, mkdir, readdir, rm, writeFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { canonicalJson } from "../../../../packages/tend/src/canonical-json"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal, type GrantJournal } from "./grant-journal"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const directories: string[] = []
 const setup = async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-grant-journal-"))
+  const directory = await temporary.create("tend-grant-journal-")
   directories.push(directory)
   return join(directory, "journal.json")
 }

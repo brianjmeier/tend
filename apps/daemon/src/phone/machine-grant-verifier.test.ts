@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { createMachineGrantOwner } from "../machines/machine-device-grants"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -11,6 +10,9 @@ import { mintSealKey } from "./seal"
 import { sessionProofMessage } from "../../../../packages/protocol/src/phone-gateway-wire"
 import type { MachineGrantProjection } from "../machines/machine-device-grants"
 import { writeOwnerFile } from "../state/owner-file"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 test("a surviving machine device touch cannot restore a revoked key from legacy gateway state", async () => {
   const clock = testClock({ startsAt: Date.UTC(2026, 9, 15) })
@@ -75,7 +77,7 @@ test("a phone revoked at the machine with HOME off loses its session at once and
   const jwk = { kty: "EC" as const, crv: "P-256" as const, x: exported.x!, y: exported.y! }
   const machineId = "brian@dev.internal", installationId = "b".repeat(26), route = "a".repeat(26), homeToken = "c".repeat(64)
   let saved: GatewayDocument = { enabled: true, port: 0, seal: await mintSealKey(crypto.subtle), devices: [] }
-  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-revoke-"))
+  const stateDirectory = await temporary.create("tend-machine-revoke-")
   const runtime = createDaemonRuntime()
   const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on",
     scope: runtime.scope("services"), timers: clock.timers, now: clock.now,

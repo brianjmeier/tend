@@ -1,8 +1,7 @@
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises"
+import { mkdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { tmpdir } from "node:os"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { createStationSourceManifest, type CapturedStationSource } from "./station-source-snapshot"
 import { digestEncodedStationTransferFiles } from "./station-transfer"
@@ -16,6 +15,9 @@ import { MachineUnavailable } from "../machines/machine-failures"
 import { openStationSourceFilesystem, type StationSourceFilesystem } from "./station-source-filesystem"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
 import { fingerprintTestDirectories, prepareTestSource, startTestHosting, type TestHostingOptions } from "../test-support/test-daemon"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: DaemonRuntime
 const roots: string[] = []
@@ -42,7 +44,7 @@ const materialize = async (directory: string, source: CapturedStationSource) => 
   }
 }
 const world = async () => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), "tend-generation-"))
+  const root = await realpath(await temporary.create("tend-generation-"))
   roots.push(root)
   await mkdir(join(root, "state"), { mode: 0o700 })
   return {

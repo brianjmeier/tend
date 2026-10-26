@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { createMachineGrantOwner, machineGrantDigest, machineGrantProjectionOf, type MachineGrantProjection } from "./machine-device-grants"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const machineId = "brian@dev.internal"
 const installationId = "a".repeat(26)
@@ -23,7 +25,7 @@ let runtime: ReturnType<typeof createDaemonRuntime>
 let directory: string
 beforeEach(async () => {
   runtime = createDaemonRuntime()
-  directory = await mkdtemp(join(tmpdir(), "tend-machine-grants-"))
+  directory = await temporary.create("tend-machine-grants-")
 })
 afterEach(async () => {
   await runtime.dispose()

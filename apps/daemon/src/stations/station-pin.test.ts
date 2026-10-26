@@ -1,14 +1,16 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { tmpdir } from "node:os"
 import { readStationPin, writeStationPin } from "./station-pin"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const roots: string[] = []
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true }) })
 const fixture = async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-pin-outcome-")); roots.push(stateDirectory)
+  const stateDirectory = await temporary.create("tend-pin-outcome-"); roots.push(stateDirectory)
   const directoryName = "destination"
   const directory = join(stateDirectory, "station-pins", directoryName)
   return { stateDirectory, directoryName, directory }

@@ -1,10 +1,12 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
 
 import { alive } from "./detached-group"
 import { until } from "./waits"
+import { temporaryDirectories } from "../../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 
 const detachedGroup = new URL("./detached-group.ts", import.meta.url).pathname
@@ -43,7 +45,7 @@ test("a detached group's leader and loop end when the run that spawned them is k
 })
 
 test("the ndjson child's background loop ends when the run that spawned the child is killed", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-fixture-leaks-"))
+  const directory = temporary.createSync("tend-fixture-leaks-")
   directories.push(directory)
   const started = await standInRun(`
     const child = Bun.spawn([process.execPath, ${JSON.stringify(ndjsonChild)}, "--control-directory", ${JSON.stringify(directory)}, "--background-loop", "--ignore-term"],
@@ -55,7 +57,7 @@ test("the ndjson child's background loop ends when the run that spawned the chil
 })
 
 test("a pi child that ignores SIGTERM ends when the run that spawned it is killed", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-fixture-leaks-"))
+  const directory = temporary.createSync("tend-fixture-leaks-")
   directories.push(directory)
   const started = await standInRun(`
     const child = Bun.spawn([process.execPath, ${JSON.stringify(piChild)}, "--control-directory", ${JSON.stringify(directory)}, "--ignore-term"],

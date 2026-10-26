@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { bootTestHosting, serveTestDaemon } from "./test-daemon"
-import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { copyFile, mkdir, readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { sameBuild } from "../../../../packages/protocol/src/build-version"
+import { temporaryDirectories } from "./temporary-directories"
+
+const temporary = temporaryDirectories()
 
 type DrawnRequest = { id: string; requesterId: string; question: string; response?: string }
 const requestsOn = (board: TendBoardSnapshot): DrawnRequest[] => {
@@ -22,7 +24,7 @@ afterEach(async () => {
 })
 
 async function openProof() {
-  const root = await mkdtemp(join(tmpdir(), "tend-hr-proof-"))
+  const root = await temporary.create("tend-hr-proof-")
   const runtime = createDaemonRuntime()
   const priorStore = process.env.TEND_HR_FIXTURE_STORE
   const store = join(root, "requests.json")

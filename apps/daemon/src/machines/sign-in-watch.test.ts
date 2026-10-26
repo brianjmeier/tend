@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, realpath, rename, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { fileSystemDirectoryWatch, fileSystemFingerprint, googleCloudConfigDirectory, SIGN_IN_CHECK_INTERVAL_MS, watchSignIn, type DirectoryWatch } from "./sign-in-watch"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const fakeWatch = () => {
   const watched: string[] = []
@@ -213,7 +215,7 @@ test("a sign-in file that cannot be read is reported once and the checks stop", 
 })
 
 test("the file-system fingerprint changes when a file is rewritten and is null while it is missing", async () => {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-fingerprint-")))
+  const directory = await realpath(await temporary.create("tend-sign-in-fingerprint-"))
   try {
     const path = join(directory, "credentials.db")
     expect(fileSystemFingerprint(path)).toBeNull()
@@ -306,7 +308,7 @@ const probeUntil = async (heard: () => boolean, probe: (write: number) => Promis
 }
 
 test("on the file system, a configuration folder made after the watch began is heard by the next change beside it, even when its own arrival is dropped", async () => {
-  const parent = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-parent-")))
+  const parent = await realpath(await temporary.create("tend-sign-in-parent-"))
   const directory = join(parent, "gcloud")
   let signedIn = false
   const lines: unknown[][] = []
@@ -322,7 +324,7 @@ test("on the file system, a configuration folder made after the watch began is h
 }, FILE_EVENT_PATIENCE_MS)
 
 test("the file-system watch names the entry gcloud rewrote", async () => {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-watch-")))
+  const directory = await realpath(await temporary.create("tend-sign-in-watch-"))
   const names: (string | null)[] = []
   const stop = fileSystemDirectoryWatch(directory, name => names.push(name), error => { throw error })
   try {
@@ -335,7 +337,7 @@ test("the file-system watch names the entry gcloud rewrote", async () => {
 }, FILE_EVENT_PATIENCE_MS)
 
 test("the file-system watch hears credentials that arrive by an atomic rename", async () => {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-rename-")))
+  const directory = await realpath(await temporary.create("tend-sign-in-rename-"))
   const names: (string | null)[] = []
   const stop = fileSystemDirectoryWatch(directory, name => names.push(name), error => { throw error })
   try {
@@ -351,7 +353,7 @@ test("the file-system watch hears credentials that arrive by an atomic rename", 
 }, FILE_EVENT_PATIENCE_MS)
 
 test("on the file system, credentials rewritten while every watch event is dropped are heard by the next check", async () => {
-  const directory = await realpath(await mkdtemp(join(tmpdir(), "tend-sign-in-dropped-")))
+  const directory = await realpath(await temporary.create("tend-sign-in-dropped-"))
   const clock = testClock({ startsAt: 0 })
   let signIns = 0
   const stop = watchSignIn({ timers: clock.timers, fingerprint: fileSystemFingerprint, directory, watch: () => () => {}, onSignIn: () => { signIns += 1 }, report: () => {} })

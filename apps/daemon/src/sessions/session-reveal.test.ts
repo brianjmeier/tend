@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -11,6 +10,9 @@ import { testIds } from "../test-support/ids"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "./session-files"
 import { createSessionHost } from "./session-host"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: DaemonRuntime
 const directories: string[] = []
@@ -21,7 +23,7 @@ afterEach(async () => {
 })
 
 const world = async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-session-reveal-"))
+  const root = await temporary.create("tend-session-reveal-")
   directories.push(root)
   const folder = join(root, "work")
   await mkdir(join(folder, "src"), { recursive: true })

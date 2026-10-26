@@ -183,6 +183,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-82 — A devbox hiccup no longer costs local sessions their tools, and a builder that stops mid-build is woken](upkeep/issues/82-devbox-hiccup-keeps-local-tools-and-wakes-builders.md) | bug | done |
 | [UPK-83 — Prune tests that add little, debating every chunk before it goes](upkeep/issues/83-prune-low-value-tests.md) | bug | done |
 | [UPK-84 — The test gate runs each shard's files in parallel, and a flaky file costs one rerun, not the whole gate](upkeep/issues/84-test-gate-parallel-and-rerun.md) | bug | done |
+| [UPK-85 — Tests clean up their temp dirs, and two contended test files get fast](upkeep/issues/85-tests-clean-temp-dirs-and-contended-files.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

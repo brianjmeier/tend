@@ -1,20 +1,22 @@
 import { realClock } from "../runtime/timers"
 import { sequentialIds } from "./test-support/sequential-ids"
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import type { GatewayDocument } from "../phone/phone-gateway"
 import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
 import { createSshMachineGateway } from "./remote-stations"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const directories: string[] = []
 afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))) })
 
 test("an older enrolled endpoint without a managed grant token still appears pending on revoke", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-grant-report-"))
+  const stateDirectory = await temporary.create("tend-grant-report-")
   directories.push(stateDirectory)
   const installationId = "a".repeat(26)
   const endpoints = await openMachineEndpointLedger({ stateDirectory, installationId })

@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { machinePhoneCatalog } from "./machine-phone-catalog"
 import { openMachineEndpointLedger, type MachineEndpointIntent } from "./machine-endpoint-ledger"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const installationId = "a".repeat(26)
 const awaiting = (machineId: string): MachineEndpointIntent => ({
@@ -67,7 +69,7 @@ test("a pending activation is omitted even with a saved pin or a currently reada
 })
 
 test("a re-enrolled machine's catalog line names only its new route", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-catalog-"))
+  const stateDirectory = await temporary.create("tend-machine-catalog-")
   const machineId = "brian@devbox"
   const routeA = "b".repeat(26)
   const routeB = "c".repeat(26)

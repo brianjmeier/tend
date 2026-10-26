@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { buildStationViewModule } from "./station-view"
 import { DAEMON_SDK_SPECIFIERS } from "../../../../packages/protocol/src/station-view-surface"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const temporaryRoots: string[] = []
 afterEach(() => {
@@ -12,7 +14,7 @@ afterEach(() => {
 })
 
 const viewFixture = () => {
-  const root = mkdtempSync(join(tmpdir(), "tend-station-view-"))
+  const root = temporary.createSync("tend-station-view-")
   temporaryRoots.push(root)
   const directory = join(root, "stations", "demo")
   mkdirSync(directory, { recursive: true })

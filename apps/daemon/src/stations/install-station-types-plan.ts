@@ -16,6 +16,16 @@ export const SERVED_MODULE_ENTRIES: Readonly<Record<string, string>> =
     "tend/testing": "packages/tend/src/testing.ts",
   })
 
+export type ServedSurface = {
+  readonly root: string
+  readonly entries: Readonly<Record<string, string>>
+}
+
+export const SERVED_SURFACE: ServedSurface = Object.freeze({
+  root: repositoryRoot,
+  entries: SERVED_MODULE_ENTRIES,
+})
+
 export const VENDORED_TYPE_PACKAGES: ReadonlyArray<{
   readonly name: string
   readonly directory: string

@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtemp, mkdir, open, rm, symlink, unlink, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, open, rm, symlink, unlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 
 import {
@@ -8,6 +7,9 @@ import {
   type TransferFilesystem,
 } from "./station-discovery"
 import { digestStationTransferBytes } from "./station-transfer"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 test("the transfer digest canonically binds logical paths and exact bytes", () => {
   const entry = {
@@ -33,7 +35,7 @@ test("the transfer digest canonically binds logical paths and exact bytes", () =
 })
 
 test("a bare package reached through an external node_modules link keeps nested and hoisted versions", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-external-package-transfer-"))
+  const root = await temporary.create("tend-external-package-transfer-")
   const workspace = join(root, "workspace")
   const station = join(workspace, "stations", "workers")
   const installRoot = join(root, "installed", "node_modules")
@@ -83,7 +85,7 @@ test("a bare package reached through an external node_modules link keeps nested 
 })
 
 test("a view-only browser export is projected through its ancestor node_modules link", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-view-package-transfer-"))
+  const root = await temporary.create("tend-view-package-transfer-")
   const workspace = join(root, "workspace")
   const station = join(workspace, "stations", "workers")
   const installRoot = join(root, "installed", "node_modules")
@@ -149,7 +151,7 @@ test("a view-only browser export is projected through its ancestor node_modules 
 })
 
 test("an ancestor node_modules link that retargets during collection is refused", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-retargeted-package-transfer-"))
+  const root = await temporary.create("tend-retargeted-package-transfer-")
   const workspace = join(root, "workspace")
   const station = join(workspace, "stations", "workers")
   const installRoot = join(root, "installed", "node_modules")

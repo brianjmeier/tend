@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
-import { lstat, mkdtemp, readdir, rm, unlink } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { lstat, readdir, rm, unlink } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter } from "../state/state-writer"
@@ -8,9 +7,12 @@ import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { startDaemonServer, type DaemonServer, type UpdateHolds } from "./daemon-server"
 import { preparePrivateUnixSocketPublication } from "./private-unix-listener"
 import { NO_ATTACHMENTS } from "../test-support/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const fixture = async (updates?: UpdateHolds) => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-private-listener-"))
+  const directory = await temporary.create("tend-private-listener-")
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ stateDirectory: directory, scope: runtime.scope("writer"), now: () => 0 })
   const socketPath = join(directory, "tend.sock")
@@ -87,7 +89,7 @@ test("normal daemon shutdown preserves a canonical socket replaced by a successo
 
 
 test("private socket shutdown joins an in-flight publication before exact owned cleanup", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-socket-publish-drain-"))
+  const directory = await temporary.create("tend-socket-publish-drain-")
   const runtime = createDaemonRuntime()
   const scope = runtime.scope("services")
   const socketPath = join(directory, "tend.sock")
@@ -105,7 +107,7 @@ test("private socket shutdown joins an in-flight publication before exact owned 
 })
 
 test("shutdown reentered from native listener acquisition joins that late listener and removes its private birth", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-listener-late-drain-"))
+  const directory = await temporary.create("tend-listener-late-drain-")
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ stateDirectory: directory, scope: runtime.scope("writer"), now: () => 0 })
   const scope = runtime.scope("services")

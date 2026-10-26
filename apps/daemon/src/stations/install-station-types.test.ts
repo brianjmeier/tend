@@ -1,23 +1,5 @@
-import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
-import { rmSync as removeTemporaryDirectory } from "node:fs"
-
-const createdTemporaryDirectories: string[] = []
-const mkdtempSync = (prefix: string): string => {
-  const directory = createTemporaryDirectory(prefix)
-  createdTemporaryDirectories.push(directory)
-  return directory
-}
-
-
 import { beforeAll, describe, expect, test } from "bun:test"
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync as createTemporaryDirectory,
-  readFileSync,
-  writeFileSync,
-} from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import ts from "typescript"
@@ -28,10 +10,36 @@ import {
   installStationTypes,
   installStationTypesIfPossible,
 } from "./install-station-types"
+import type { ServedSurface } from "./install-station-types-plan"
+import { STATION_VIEW_MODULES } from "../../../../packages/protocol/src/station-view-surface"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { temporaryDirectories } from "../test-support/temporary-directories"
 
-const configDirectory = mkdtempSync(join(tmpdir(), "tend-station-types-"))
+const temporary = temporaryDirectories()
+const configDirectory = temporary.createSync("tend-station-types-")
+const olderInstallArtifact = join(configDirectory, "types", "from-an-older-build.d.ts")
 const stationDirectory = join(configDirectory, "stations", "sample")
+const servedContract = join(import.meta.dir, "../../../../examples/test-support/served-contract")
+
+const surface: ServedSurface = {
+  root: temporary.createSync("tend-served-surface-"),
+  entries: {
+    tend: "tend/index.ts",
+    "tend/terminals": "tend/terminals.ts",
+    "tend/agents": "tend/agents.ts",
+    "tend/settings": "tend/settings-values.ts",
+    "tend/kit": "kit/index.ts",
+    "tend/testing": "tend/testing.ts",
+  },
+}
+const surfaceSources: Readonly<Record<string, string>> = {
+  tend: `export type Station = { readonly id: string; readonly title: string }\nexport const defineStation = <S extends Station>(station: S): S => station\n`,
+  "tend/terminals": `export const tmux = { id: "tmux" } as const\n`,
+  "tend/agents": `export const pi = { program: "pi" } as const\n`,
+  "tend/settings": `const values: Readonly<Record<string, unknown>> = {}\nexport default values\n`,
+  "tend/kit": `export const Row = (props: { readonly name: string }): null => {\n  void props\n  return null\n}\n`,
+  "tend/testing": `export const fixedClock = (): number => 0\n`,
+}
 
 let previousProgram: ts.Program | undefined
 const diagnose = (): string[] => {
@@ -69,109 +77,49 @@ const diagnose = (): string[] => {
 
 let bestEffortInstallSentence = ""
 beforeAll(() => {
-  bestEffortInstallSentence = installStationTypesIfPossible(configDirectory)
+  for (const [name, entry] of Object.entries(surface.entries)) {
+    mkdirSync(join(surface.root, entry, ".."), { recursive: true })
+    writeFileSync(join(surface.root, entry), surfaceSources[name]!)
+  }
+  mkdirSync(join(configDirectory, "types"))
+  writeFileSync(olderInstallArtifact, "export declare const stale: true")
+  writeFileSync(join(configDirectory, "types", ".installed-by"), "an-older-build")
+  bestEffortInstallSentence = installStationTypesIfPossible(configDirectory, surface)
   mkdirSync(stationDirectory, { recursive: true })
   writeFileSync(
     join(stationDirectory, "tend.station.ts"),
     [
-      `import { defineStation, local, type ManagedWork, type Terminal } from "tend"`,
+      `import { defineStation } from "tend"`,
       `import { tmux } from "tend/terminals"`,
       `import values from "tend/settings"`,
       `import { readFile } from "node:fs/promises"`,
-      `import { homedir } from "node:os"`,
       ``,
-      `type Region = { headline: string }`,
-      `type Card = { title?: string; chips?: string[] }`,
-      ``,
-      `const home = homedir()`,
-      `const homeFile = readFile(process.env.HOME ?? home, "utf8")`,
-      `void homeFile`,
       `const settings: Readonly<Record<string, unknown>> = values`,
       `void settings`,
-      ``,
-      `const terminal: Terminal = {`,
-      `  id: "owned-operation",`,
-      `  spawn: () => ({`,
-      `    result: Promise.resolve("terminal-session"),`,
-      `    retire: async () => {},`,
-      `  }),`,
-      `  alive: async () => true,`,
-      `  kill: async () => {},`,
-      `  attach: () => ({ argv: ["owned-operation"] }),`,
-      `}`,
-      `const retiredContract: Terminal = {`,
-      `  ...terminal,`,
-      `  // @ts-expect-error Terminal.spawn returns an owned retirable operation.`,
-      `  spawn: async () => "terminal-session",`,
-      `}`,
-      `void retiredContract`,
-      `void tmux`,
-      `const managed: ManagedWork<number> = {`,
-      `  result: Promise.resolve(1),`,
-      `  teardown: () => {},`,
-      `}`,
-      ``,
-      `export default defineStation<Region, Card>({`,
-      `  id: "sample",`,
-      `  title: "Sample",`,
-      `  machine: local({ terminal }),`,
-      `  loop: {`,
-      `    every: "30s",`,
-      `    async run(tend, ctx) {`,
-      `      await tend.manage(() => managed)`,
-      `      const loaded = await tend.stations.load({ requestId: "load-sample", source: { machine: "local", directory: "/tmp/authored" }, destinationName: "sample", operation: { kind: "create" } })`,
-      `      const loadedId: string = loaded.stationId`,
-      `      void loadedId`,
-      `      // @ts-expect-error Managed work must register synchronously.`,
-      `      void tend.manage(async () => managed)`,
-      `      await tend.draw({ headline: \`\${ctx.sessions.length} sessions\` })`,
-      `      for (const session of ctx.sessions) {`,
-      `        await tend.sessions.draw(session.id, { title: session.displayName })`,
-      `      }`,
-      `    },`,
-      `  },`,
-      `})`,
+      `void readFile(process.env.HOME ?? "/", "utf8")`,
+      `// @ts-expect-error A station needs a title.`,
+      `void defineStation({ id: "untitled" })`,
+      `export default defineStation({ id: "sample", title: \`Sample on \${tmux.id}\` })`,
     ].join("\n"),
   )
   writeFileSync(
     join(stationDirectory, "tend.view.tsx"),
     [
-      `import { Row, DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps, type ConversationToolBodyProps, type DeskProps, type RegionProps } from "tend/kit"`,
-      `function Footer(props: ConversationFooterProps) {`,
-      `  const modelValue: string | null = props.modelValue`,
-      `  const effort: string | null = props.effort`,
-      `  const chips: readonly { readonly id?: string; readonly label: string; readonly value: string }[] = props.chips`,
-      `  const statusLine: string | null = props.statusLine`,
-      `  void modelValue; void effort; void chips; void statusLine`,
-      `  return <DefaultConversationFooter {...props} />`,
-      `}`,
-      `function ToolBody({ tool, fallback, Diff }: ConversationToolBodyProps) {`,
-      `  const raw: unknown = tool.call?.arguments; void raw`,
-      `  return <>{fallback}<Diff file="sample.ts" lines={[{ text: "+sample", tone: "added", anchor: "1" }]} /></>`,
-      `}`,
-      `export const conversation = { Footer, ToolBody, Activity: null } satisfies ConversationPresentation`,
-      `export function Desk({ Conversation }: DeskProps) { return <Conversation sessionId="sample" presentation={{ InitialLoading: null }} /> }`,
+      `import { Row } from "tend/kit"`,
+      `import { ${STATION_VIEW_MODULES["lucide-react"][0]} as Icon } from "lucide-react"`,
+      `import { useState } from "react"`,
       ``,
-      `type Region = { headline: string }`,
-      ``,
-      `export default function View(props: RegionProps<Region>) {`,
-      `  return (`,
-      `    <div>`,
-      `      <h3>{props.draw?.headline ?? "quiet"}</h3>`,
-      `      <Row name="one" state="settled" word="settled" age="" />`,
-      `      <button onClick={() => void props.dispatch("plan", { url: "x" })}>`,
-      `        Plan`,
-      `      </button>`,
-      `    </div>`,
-      `  )`,
+      `export default function View() {`,
+      `  const [name] = useState("one")`,
+      `  return <div><Icon size={12} /><Row name={name} /></div>`,
       `}`,
     ].join("\n"),
   )
-}, 15000)
+})
 
 describe("install-station-types", () => {
   test("the adapter is captured through an owned shared-ui copy, while escaping relatives refuse", async () => {
-    const root = mkdtempSync(join(tmpdir(), "tend-tool-adapter-capture-"))
+    const root = temporary.createSync("tend-tool-adapter-capture-")
     const station = join(root, "stations", "demo")
     mkdirSync(station, { recursive: true })
     mkdirSync(join(root, "ui"))
@@ -195,13 +143,13 @@ describe("install-station-types", () => {
   })
 
   test("the authored conversation export builds through the served view pipeline", async () => {
-    const source = await buildStationViewModule(join(stationDirectory, "tend.view.tsx"))
+    const source = await buildStationViewModule(join(servedContract, "tend.view.tsx"))
     expect(source).toContain("conversation")
     expect(source).toContain("DefaultConversationFooter")
     expect(source).not.toMatch(/from ["']tend\/kit["']/)
   })
 
-  test("a station with station settings and view written to the served surfaces typecheck clean", () => {
+  test("a station and view written to the served surfaces typecheck clean against the installed types", () => {
     expect(diagnose()).toEqual([])
   })
 
@@ -226,8 +174,8 @@ describe("install-station-types", () => {
     )
   })
 
-  test("reinstalling regenerates its own artifacts and stays whole", () => {
-    installStationTypes(configDirectory)
+  test("reinstalling over an older build regenerates its own artifacts and stays whole", () => {
+    expect(existsSync(olderInstallArtifact)).toBe(false)
 
     const problems = diagnose()
 
@@ -238,11 +186,11 @@ describe("install-station-types", () => {
     expect(problems.some((message) => message.includes("SecretButton"))).toBe(
       true,
     )
-  }, 30_000)
+  })
 
   test("a config directory that does not exist is refused speakably", () => {
     expect(() =>
-      installStationTypes(join(configDirectory, "not-here")),
+      installStationTypes(join(configDirectory, "not-here"), surface),
     ).toThrow("does not exist — install-station-types writes into a directory")
   })
 
@@ -255,7 +203,7 @@ describe("install-station-types", () => {
     const marker = join(configDirectory, "types", "survives-current")
     writeFileSync(marker, "present")
 
-    expect(installStationTypesIfPossible(configDirectory)).toContain(
+    expect(installStationTypesIfPossible(configDirectory, surface)).toContain(
       "Station types are already current at",
     )
     expect(readFileSync(marker, "utf8")).toBe("present")
@@ -264,12 +212,8 @@ describe("install-station-types", () => {
   test("best-effort installation returns a sentence for a missing config directory", () => {
     const missingDirectory = join(configDirectory, "best-effort-not-here")
 
-    expect(installStationTypesIfPossible(missingDirectory)).toContain(
+    expect(installStationTypesIfPossible(missingDirectory, surface)).toContain(
       "Station types were not installed:",
     )
   })
-})
-
-removeTemporaryDirectoriesAfterAll(() => {
-  for (const directory of createdTemporaryDirectories.splice(0)) removeTemporaryDirectory(directory, { recursive: true, force: true })
 })

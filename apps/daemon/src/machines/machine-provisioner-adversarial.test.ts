@@ -26,7 +26,6 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { SshConnection, SshCommandResult } from "./machine-ssh"
@@ -42,6 +41,9 @@ import {
 
 
 import { MachineUnavailable } from "./machine-failures"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 const answer = (exitCode: number, stdout = ""): SshCommandResult => ({
   exitCode,
   stdout,
@@ -1042,7 +1044,7 @@ describe("remote provision transaction invariants", () => {
       | "near-match"
       | "cleanup-transport-failure"
     const run = async (state: ProcessState) => {
-      const directory = await mkdtemp(join(tmpdir(), "tend-start-retire-"))
+      const directory = await temporary.create("tend-start-retire-")
       const procRoot = join(directory, "proc")
       const pidDirectory = join(procRoot, "4242")
       const signals = join(directory, "signals")
@@ -1335,7 +1337,7 @@ ${signalBehavior}
       return call!
     }
 
-    const directory = await mkdtemp(join(tmpdir(), "tend-retire-exact-"))
+    const directory = await temporary.create("tend-retire-exact-")
     const active = join(directory, "active")
     const runtime = join(active, "runtime")
     const bundle = join(active, "daemon.mjs")
@@ -1761,7 +1763,7 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
     expect(command[9]).toBe("/proc")
     expect(command[10]).toBe("/tmp/tend-daemon-1000/provision.gate")
     if (process.platform !== "linux") return
-    const directory = await mkdtemp(join(tmpdir(), "tend-holder-inspect-"))
+    const directory = await temporary.create("tend-holder-inspect-")
     const procRoot = join(directory, "proc")
     const procPid = join(procRoot, "4242")
     const lock = join(directory, "provision.lock")
@@ -2150,7 +2152,7 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
     expect(ownedToken).toBeUndefined()
     if (process.platform !== "linux" || Bun.which("flock") === null) return
 
-    const directory = await mkdtemp(join(tmpdir(), "tend-lock-holder-"))
+    const directory = await temporary.create("tend-lock-holder-")
     const fakeBin = join(directory, "bin")
     const lockRoot = join(directory, "state")
     const lockPath = join(lockRoot, "provision.lock")
@@ -2283,7 +2285,7 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
       expectExactTransactionGate(recoveryScript)
       expect(recoveryScript).toContain(canonicalTransactionPidAssertion)
 
-      const root = await mkdtemp(join(tmpdir(), "tend-stale-reproof-"))
+      const root = await temporary.create("tend-stale-reproof-")
       const gate = join(root, "provision.gate")
       const lock = join(root, "provision.lock")
       const ready = join(root, "shared-ready")
@@ -2356,7 +2358,7 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
         await rm(root, { recursive: true, force: true })
       }
 
-      const liveRoot = await mkdtemp(join(tmpdir(), "tend-live-closing-"))
+      const liveRoot = await temporary.create("tend-live-closing-")
       const liveGate = join(liveRoot, "provision.gate")
       const liveLock = join(liveRoot, "provision.lock")
       const liveCandidate = join(liveRoot, `provision.owner-${validToken}`)
@@ -2466,7 +2468,7 @@ exec ${realFlock} "$@"
         await rm(liveRoot, { recursive: true, force: true })
       }
 
-      const deadRoot = await mkdtemp(join(tmpdir(), "tend-dead-closing-"))
+      const deadRoot = await temporary.create("tend-dead-closing-")
       const deadGate = join(deadRoot, "provision.gate")
       const deadLock = join(deadRoot, "provision.lock")
       const deadToken = "fedcba9876543210fedcba9876543210"
@@ -2502,9 +2504,7 @@ exec ${realFlock} "$@"
 
       for (const pid of ["0", "00"]) {
         for (const withClosing of [false, true]) {
-          const invalidRoot = await mkdtemp(
-            join(tmpdir(), "tend-invalid-owner-pid-"),
-          )
+          const invalidRoot = await temporary.create("tend-invalid-owner-pid-")
           const invalidGate = join(invalidRoot, "provision.gate")
           const invalidLock = join(invalidRoot, "provision.lock")
           const invalidToken = "abcdef0123456789abcdef0123456789"
@@ -2913,7 +2913,7 @@ exec ${realFlock} "$@"
         | "kill-success"
         | "survive",
     ) => {
-      const directory = await mkdtemp(join(tmpdir(), "tend-lock-stop-"))
+      const directory = await temporary.create("tend-lock-stop-")
       const root = join(directory, "state")
       const lock = join(root, "provision.lock")
       const gate = join(root, "provision.gate")
@@ -3874,7 +3874,7 @@ done
       expect(startScript).toBeDefined()
       if (startScript === undefined) return
 
-      const directory = await mkdtemp(join(tmpdir(), "tend-daemon-gate-fd-"))
+      const directory = await temporary.create("tend-daemon-gate-fd-")
       const innerGate = join(directory, "persistent.gate")
       const outerGate = join(directory, "legacy.gate")
       const observed = join(directory, "observed")
@@ -3941,7 +3941,7 @@ ${startScript}`,
         return
       }
 
-      const root = await mkdtemp(join(tmpdir(), "tend-start-gate-fork-"))
+      const root = await temporary.create("tend-start-gate-fork-")
       const lock = join(root, "provision.lock")
       const gate = join(root, "provision.gate")
       const admitted = join(root, "admitted")
@@ -4115,7 +4115,7 @@ ${startScript}`,
     expect(prepare).toBeDefined()
     if (prepare === undefined || process.platform !== "linux") return
 
-    const directory = await mkdtemp(join(tmpdir(), "tend-provision-gate-"))
+    const directory = await temporary.create("tend-provision-gate-")
     const gate = join(directory, "provision.gate")
     const uid = String(process.getuid?.() ?? 0)
     try {
@@ -4203,7 +4203,7 @@ ${startScript}`,
       expect(transactionScript).toBeDefined()
       if (holderScript === undefined || transactionScript === undefined) return
 
-      const root = await mkdtemp(join(tmpdir(), "tend-gate-drain-"))
+      const root = await temporary.create("tend-gate-drain-")
       const lock = join(root, "provision.lock")
       const gate = join(root, "provision.gate")
       const entered = join(root, "entered")
@@ -4310,7 +4310,7 @@ ${startScript}`,
       expect(transactionScript).toBeDefined()
       if (holderScript === undefined || transactionScript === undefined) return
 
-      const root = await mkdtemp(join(tmpdir(), "tend-gate-term-drain-"))
+      const root = await temporary.create("tend-gate-term-drain-")
       const lock = join(root, "provision.lock")
       const gate = join(root, "provision.gate")
       const entered = join(root, "entered")
@@ -4391,7 +4391,7 @@ ${startScript}`,
   const runArtifactGc = async (unreferenced: 2 | 3) => {
     const script = await gcScript()
     const uid = String(process.getuid?.() ?? 0)
-    const root = await mkdtemp(join(tmpdir(), "tend-live-artifact-gc-"))
+    const root = await temporary.create("tend-live-artifact-gc-")
     const artifacts = join(root, "artifacts")
     const active = join(root, "active")
     const createGeneration = async (
@@ -4573,7 +4573,7 @@ ${startScript}`,
     expect(promote?.[2]).toContain(
       '[ "$(cat "$stage/manifest")" = "runtime $runtime\ndaemon $bundle" ]',
     )
-    const manifestStage = await mkdtemp(join(tmpdir(), "tend-manifest-writer-"))
+    const manifestStage = await temporary.create("tend-manifest-writer-")
     try {
       const printfCommand = manifestWrite?.[2].match(
         /printf 'runtime %s\ndaemon %s\n' "\$3" "\$4" > "\$stage\/manifest[.]incoming"/,

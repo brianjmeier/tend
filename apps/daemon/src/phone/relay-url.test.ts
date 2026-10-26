@@ -1,12 +1,14 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { DEFAULT_RELAY_URL, relayOriginOf, relayUrlForStateDirectory } from "./relay-url"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const directories: string[] = []
 const world = async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-relay-choice-"))
+  const directory = await temporary.create("tend-relay-choice-")
   directories.push(directory)
   return directory
 }

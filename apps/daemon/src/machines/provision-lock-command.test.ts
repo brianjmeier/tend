@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import {
@@ -9,6 +8,9 @@ import {
   START_DETACHED_PROVISION_COMMAND,
   wrapProvisionLockCommands,
 } from "./provision-lock-command"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const holder = "holder-script"
 const runner = "runner-script"
@@ -46,7 +48,7 @@ test("one provision fence preserves the existing admitted command shape", () => 
 })
 
 test("nested admission retains both gate descriptors through payload exit", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-nested-fd-"))
+  const directory = await temporary.create("tend-nested-fd-")
   const legacyGate = join(directory, "legacy.gate")
   const persistentGate = join(directory, "persistent.gate")
   await Promise.all([
@@ -94,7 +96,7 @@ exec "$@"
 test.skipIf(Bun.which("flock") === null)(
   "nested admission holds legacy before persistent and retains both through payload exit",
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), "tend-nested-lock-"))
+    const directory = await temporary.create("tend-nested-lock-")
     const legacyGate = join(directory, "legacy.gate")
     const persistentGate = join(directory, "persistent.gate")
     const persistentBlocked = join(directory, "persistent-blocked")
@@ -189,7 +191,7 @@ exec "$@"
 )
 
 test("a detached provision child inherits neither reserved gate descriptor", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-detached-fd-"))
+  const directory = await temporary.create("tend-detached-fd-")
   const innerGate = join(directory, "inner.gate")
   const outerGate = join(directory, "outer.gate")
   const observed = join(directory, "observed")

@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createMachineEndpointLedgerOwner, type MachineEndpointIntent } from "./machine-endpoint-ledger"
@@ -10,12 +9,15 @@ import { describeLinuxArtifact } from "./artifact-generation"
 import { createHomeMachineGrantSync } from "./home-machine-grant-sync"
 import { machineGrantDigest, type MachineGrantProjection } from "./machine-device-grants"
 import { reconcileManagedMachinePhone } from "./remote-stations"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const machineId = "brian@dev.internal", installationId = "a".repeat(26), fingerprint = "e".repeat(32)
 const fingerprintOf = (intent: MachineEndpointIntent | undefined): string | undefined =>
   intent?.route.kind === "recorded" ? intent.route.fingerprint : undefined
 const fixture = async (phoneState: "existing" | "inert" = "existing") => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-phone-controller-"))
+  const stateDirectory = await temporary.create("tend-phone-controller-")
   const runtime = createDaemonRuntime(), scope = runtime.scope("services")
   const endpointLedgers = createMachineEndpointLedgerOwner({ stateDirectory })
   const ledger = await endpointLedgers.forInstallation(installationId)

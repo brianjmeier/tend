@@ -1,8 +1,7 @@
 import { testIds } from "../test-support/ids"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import type { ChildTransport, ConversationEvent } from "../../../../packages/tend/src/index"
@@ -13,6 +12,9 @@ import { ReplayRefusal } from "./fanout"
 import { MEMO_WEIGH_EVERY_FRAMES, ProgramRefusal, spawnTransport, type TransportClient } from "./transport-client"
 import { manualTimers } from "./test-support/manual-timers"
 import { collector } from "./test-support/waits"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let defaultClock: TestClock
 let runtime: DaemonRuntime
@@ -27,7 +29,7 @@ afterEach(async () => {
 })
 
 const launchOf = (...args: string[]) => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-transport-"))
+  const directory = temporary.createSync("tend-transport-")
   directories.push(directory)
   const program = fakeAgent({ executable: process.execPath, args })
   const script = join(directory, "prepared-fake-agent.mjs")
@@ -347,7 +349,7 @@ describe("the transport driver against the fake agent", () => {
 
   const FAKE_CODEX = new URL("../../../../tests/acceptance/agents/fake-codex", import.meta.url).pathname
   const codexSpawn = (...args: string[]) => {
-    const home = mkdtempSync(join(tmpdir(), "tend-codex-home-"))
+    const home = temporary.createSync("tend-codex-home-")
     directories.push(home)
     return { executable: FAKE_CODEX, args: ["app-server", ...args], cwd: home, env: { ...process.env as Record<string, string>, CODEX_HOME: home } }
   }
@@ -470,7 +472,7 @@ describe("the transport driver's replay budget", () => {
   })
 
   const scriptLaunch = (source: string) => {
-    const directory = mkdtempSync(join(tmpdir(), "tend-transport-script-"))
+    const directory = temporary.createSync("tend-transport-script-")
     directories.push(directory)
     const script = join(directory, "agent.mjs")
     writeFileSync(script, source)

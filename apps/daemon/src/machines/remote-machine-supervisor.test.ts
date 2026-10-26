@@ -6,8 +6,7 @@ beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { expect, test } from "bun:test"
-import { mkdtemp, rmdir, unlink } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rmdir, unlink } from "node:fs/promises"
 import { join } from "node:path"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
@@ -21,6 +20,9 @@ import { createRemoteMachineSupervisor } from "./remote-machine-supervisor"
 import { createSnapshotMerger, type SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
 import { ForwardNotListening, MachineUnavailable } from "./machine-failures"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const machineId = "brian@dev.internal"
 const unavailable = (): Error =>
@@ -926,7 +928,7 @@ test("stop aborts an actual Unix socket fetch and releases its server stream", a
     while (!condition()) await Bun.sleep(5)
     expect(condition()).toBe(true)
   }
-  const directory = await mkdtemp(join(tmpdir(), "tend-supervisor-"))
+  const directory = await temporary.create("tend-supervisor-")
   const socketPath = join(directory, "daemon.sock")
   let opened = false
   let cancelled = false

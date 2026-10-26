@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, readFile, readlink, rm, stat, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { chmod, mkdir, readFile, readlink, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -16,6 +15,9 @@ import { driven, manualTimers, type ManualTimers } from "./test-support/manual-t
 import type { Clock } from "../runtime/timers"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { testIds } from "../test-support/ids"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const CLAUDE_URL = "https://claude.ai/oauth/authorize?code=true&state=abc"
 const CODEX_URL = "https://auth.openai.com/codex/device"
@@ -51,7 +53,7 @@ let trigger: string
 
 beforeEach(async () => {
   runtime = createDaemonRuntime()
-  root = await mkdtemp(join(tmpdir(), "tend-accounts-"))
+  root = await temporary.create("tend-accounts-")
   stateDirectory = join(root, "state")
   fakeBin = join(root, "bin")
   primaryCodexHome = join(root, "home", ".codex")

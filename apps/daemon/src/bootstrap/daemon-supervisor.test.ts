@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -11,6 +10,9 @@ import {
   supervisorHasExited,
   watchSupervisingProcess,
 } from "./daemon-supervisor"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -128,7 +130,7 @@ test("the watch drains on EPERM and on a reused pid whose parent link is broken"
 })
 
 test("the parent pid is the kernel's, not a startup cache: a daemon whose parent died sees it change", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-supervisor-ppid-"))
+  const root = await temporary.create("tend-supervisor-ppid-")
   try {
     const script = join(root, "probe.ts")
     const firstRead = join(root, "first-read")

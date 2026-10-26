@@ -4,20 +4,21 @@ import {
   link,
   lstat,
   mkdir,
-  mkdtemp,
   readFile,
   rm,
   stat,
   symlink,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { BOOTSTRAP_PERSISTENT_PROVISION_GATE } from "./persistent-provision-bootstrap"
 import { wrapProvisionLockCommands } from "./provision-lock-command"
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
 import { runTransactionCommand } from "./provision-lock-runner"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 type BootstrapInput = Readonly<{
   home: string
@@ -117,7 +118,7 @@ const outcome = (result: ReturnType<typeof Bun.spawnSync>) => ({
 test.skipIf(process.platform !== "linux")(
   "real legacy admission creates one durable persistent gate and keeps L held",
   async () => {
-    const fixture = await mkdtemp(join(tmpdir(), "tend-p-bootstrap-"))
+    const fixture = await temporary.create("tend-p-bootstrap-")
     const home = join(fixture, "home")
     const legacyRoot = join(fixture, "legacy")
     const legacyLock = join(legacyRoot, "provision.lock")
@@ -172,7 +173,7 @@ test.skipIf(process.platform !== "linux")(
 test.skipIf(process.platform !== "linux")(
   "concurrent production-admitted bootstraps converge on the same gate",
   async () => {
-    const fixture = await mkdtemp(join(tmpdir(), "tend-p-bootstrap-race-"))
+    const fixture = await temporary.create("tend-p-bootstrap-race-")
     const home = join(fixture, "home")
     const legacyRoot = join(fixture, "legacy")
     const legacyLock = join(legacyRoot, "provision.lock")
@@ -233,7 +234,7 @@ test.skipIf(process.platform !== "linux")(
 test.skipIf(process.platform !== "linux")(
   "unadmitted and conflicting bootstrap states remain inert",
   async () => {
-    const fixture = await mkdtemp(join(tmpdir(), "tend-p-bootstrap-conflict-"))
+    const fixture = await temporary.create("tend-p-bootstrap-conflict-")
     const uid = String(process.getuid?.() ?? 0)
     const makeFixture = async (label: string): Promise<BootstrapInput> => {
       const home = join(fixture, label, "home")
@@ -316,7 +317,7 @@ test.skipIf(process.platform !== "linux")(
 test.skipIf(process.platform !== "linux")(
   "visible persistent ownership residue prevents gate creation without repair",
   async () => {
-    const fixture = await mkdtemp(join(tmpdir(), "tend-p-bootstrap-residue-"))
+    const fixture = await temporary.create("tend-p-bootstrap-residue-")
     const uid = String(process.getuid?.() ?? 0)
 
     try {
@@ -366,7 +367,7 @@ test.skipIf(process.platform !== "linux")(
 test.skipIf(process.platform !== "linux")(
   "an ambiguous persistent ownership scan cannot create the gate",
   async () => {
-    const fixture = await mkdtemp(join(tmpdir(), "tend-p-bootstrap-scan-"))
+    const fixture = await temporary.create("tend-p-bootstrap-scan-")
     const home = join(fixture, "home")
     const legacyRoot = join(fixture, "legacy")
     const legacyLock = join(legacyRoot, "provision.lock")
@@ -418,7 +419,7 @@ test.skipIf(process.platform !== "linux")(
 test.skipIf(process.platform !== "linux")(
   "an existing persistent gate is adopted only when its inode is exact",
   async () => {
-    const fixture = await mkdtemp(join(tmpdir(), "tend-p-bootstrap-gate-"))
+    const fixture = await temporary.create("tend-p-bootstrap-gate-")
     const uid = String(process.getuid?.() ?? 0)
     const holders: LegacyHolder[] = []
 

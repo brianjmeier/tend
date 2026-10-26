@@ -4,8 +4,7 @@ const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { createHash } from "node:crypto"
-import { appendFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { appendFile, cp, lstat, mkdir, readFile, readdir, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { writeOwnerFile } from "../state/owner-file"
@@ -28,6 +27,9 @@ import { writeStationSourceBundle } from "../../../../tooling/build/station-sour
 import { bootTestHosting, createTestStationLoads, startTestHosting } from "../test-support/test-daemon"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 test("authenticated remote capture uses the canonical journal and replays after both source and service disappear", async () => {
   const setup = await world(), runtime = createDaemonRuntime(); runtimes.push(runtime)
@@ -120,7 +122,7 @@ const controller = (id = "loaded", version = "loaded", agentGrants = false) => `
 const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})};
 export default defineStation({id:${JSON.stringify(id)},title:"Loaded",machine:local({terminal}),${agentGrants ? `sessionCapabilities:{forSession(){return [{resources:["@action"],operations:["actions.${id}.version"]}]}},` : ""}actions:{version:{description:"Version",input:{},async run(){return ${JSON.stringify(version)}}}}})`
 const world = async () => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), "tend-public-load-")); roots.push(root)
+  const root = await realpath(await temporary.create("tend-public-load-")); roots.push(root)
   const stateDirectory = join(root, "state"), stationsRoot = join(root, "stations"), source = join(root, "authoring")
   for (const path of [stateDirectory, stationsRoot, source]) await mkdir(path, { mode: 0o700 })
   await writeFile(join(source, "tend.station.ts"), controller())

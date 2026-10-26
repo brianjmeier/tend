@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createHomeMachineGrantSync } from "./home-machine-grant-sync"
 import { createMachineGrantOwner, machineGrantDigest, machineGrantProjectionOf, type MachineGrantProjection } from "./machine-device-grants"
 import { writeOwnerFile } from "../state/owner-file"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const projection = (revision: number): MachineGrantProjection => ({
   version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), revision, grants: [],
@@ -151,7 +153,7 @@ const homeWithPeers = async (peerIds: readonly string[]) => {
   const directories: string[] = []
   let home = { grantRevision: 1, devices: [homeDevice("device-a"), homeDevice("device-b")] }
   const peers = await Promise.all(peerIds.map(async (machineId, index) => {
-    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-grant-peer-"))
+    const stateDirectory = await temporary.create("tend-grant-peer-")
     directories.push(stateDirectory)
     const token = String(index + 1).repeat(64)
     let online = true

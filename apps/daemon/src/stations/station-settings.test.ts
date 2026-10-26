@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import {
@@ -15,6 +14,9 @@ import {
   type StationConfig,
   type Terminal,
 } from "../../../../packages/tend/src/index"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const terminal: Terminal = {
   id: "fake",
@@ -39,7 +41,7 @@ const refusalOf = (work: () => unknown): unknown => {
 const withDirectory = async (
   run: (directory: string) => Promise<void>,
 ): Promise<void> => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-settings-"))
+  const directory = await temporary.create("tend-settings-")
   try {
     await run(directory)
   } finally {

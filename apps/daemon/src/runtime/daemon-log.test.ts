@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import { closeSync, openSync, writeSync } from "node:fs"
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createDaemonLog, daemonLog, daemonLogPathFor, formatDaemonLogLine } from "./daemon-log"
@@ -10,6 +9,9 @@ import {
   DAEMON_LOG_GENERATIONS,
   DAEMON_LOG_ROTATE_BYTES,
 } from "../../../../packages/protocol/src/daemon-log"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const roots: string[] = []
 const fds: number[] = []
@@ -24,7 +26,7 @@ afterEach(async () => {
 })
 
 const temporaryRoot = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), "tend-daemon-log-"))
+  const root = await temporary.create("tend-daemon-log-")
   roots.push(root)
   return root
 }

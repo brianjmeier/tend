@@ -1,7 +1,6 @@
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { afterEach, describe, expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join, relative } from "node:path"
 
 import { createProgramPreflight, missingTerminalProgram, resolveExecutable, SHIPPED_PROGRAMS, shippedTerminalProgram } from "./program-preflight"
@@ -10,6 +9,9 @@ import { local, type AgentProgram, type Terminal } from "../../../../packages/te
 import { MINIMUM_ZELLIJ_VERSION, tmux, zellij } from "../../../../packages/tend/src/terminals"
 import { pi, piTransport } from "../../../../packages/tend/src/agents"
 import { launchEnvironmentOf } from "../runtime/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const cleanups: string[] = []
 afterEach(async () => {
@@ -19,7 +21,7 @@ afterEach(async () => {
 const CHECKS_AGAIN = "Tend checks again when a changed station reloads or the daemon restarts."
 
 const fakePath = async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-preflight-path-"))
+  const directory = await temporary.create("tend-preflight-path-")
   cleanups.push(directory)
   return {
     directory,
@@ -175,7 +177,7 @@ describe("the first-run check on a station's declared programs", () => {
     const path = await fakePath()
     await path.install("mymux")
     await path.install("pi")
-    const bin = await mkdtemp(join(tmpdir(), "tend-preflight-bin-"))
+    const bin = await temporary.create("tend-preflight-bin-")
     cleanups.push(bin)
     const launchPath = createProgramAdapterPathPolicy(bin)
     const declared = local({ terminal: authoredTerminal("mymux"), agent: pi() })

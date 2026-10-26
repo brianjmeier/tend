@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test"
-import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { appendFile, mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises"
 import { join, relative } from "node:path"
 import { collectStationTransferSnapshotInProcess } from "../stations/station-discovery"
+import { temporaryDirectories } from "./temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const SECRET = "1//0gSECRET-refresh-token-8d3f2a"
 const ROTATED = `${SECRET}-rotated-rotated`
@@ -56,7 +58,7 @@ const filesUnder = async (directory: string): Promise<string[]> => {
 }
 
 test("a credential's value never leaves its store: log, board, ledgers, answers, snapshot and tools stay clean", async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "tend-credential-redaction-")))
+  const root = await realpath(await temporary.create("tend-credential-redaction-"))
   const directory = join(root, "stations", "day")
   const socketPath = join(root, "tend.sock")
   const credentialsDirectory = join(root, "state", "credentials")

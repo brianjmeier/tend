@@ -4,14 +4,12 @@ import type { Stats } from "node:fs"
 import {
   link,
   mkdir,
-  mkdtemp,
   readFile,
   rm,
   stat,
   symlink,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { describeLinuxArtifact } from "./artifact-generation"
@@ -25,6 +23,9 @@ import {
   createRemoteDaemonPlan,
   type RemoteDaemonPlan,
 } from "./remote-daemon-plan"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 type Fixture = Readonly<{
   source: RemoteDaemonPlan
@@ -54,8 +55,8 @@ const run = (argv: readonly string[], stdin?: string) => {
 }
 
 const openFixture = async (): Promise<Fixture> => {
-  const sourceRoot = await mkdtemp(join(tmpdir(), "tend-maint-src-"))
-  const targetHome = await mkdtemp(join(tmpdir(), "tend-maint-home-"))
+  const sourceRoot = await temporary.create("tend-maint-src-")
+  const targetHome = await temporary.create("tend-maint-home-")
   const uid = String(process.getuid?.() ?? 0)
   const machineId = "brian@dev.internal"
   const source = createRemoteDaemonPlan({

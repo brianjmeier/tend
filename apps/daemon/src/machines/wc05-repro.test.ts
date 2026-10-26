@@ -2,8 +2,7 @@ import { carryHostingWithoutSteps } from "../test-support/carry-hosting"
 import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
 import { bootTestHosting } from "../test-support/test-daemon"
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createStationSourceManifest } from "../stations/station-source-snapshot"
@@ -13,6 +12,9 @@ import { startRemoteHostingController } from "./remote-hosting"
 import { createSourcePublicationRelay, openSourcePublicationAuthority, openSourcePublicationOrigin } from "./remote-source-publication-relay"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { messageOf } from "../../../../packages/protocol/src/errors"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const peer = "brian@dev.internal"
 const ownerGeneration = "1955758345671806542"
@@ -32,7 +34,7 @@ const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
 
 const hostedWorld = async () => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), "tend-wc07-"))
+  const root = await realpath(await temporary.create("tend-wc07-"))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const mac = join(root, "mac"), devbox = join(root, "devbox"), stateDirectory = join(root, "state"), stationsRoot = join(stateDirectory, "hosted-stations")
   await mkdir(mac, { mode: 0o700 }); await mkdir(devbox, { mode: 0o700 }); await mkdir(stationsRoot, { mode: 0o700, recursive: true })

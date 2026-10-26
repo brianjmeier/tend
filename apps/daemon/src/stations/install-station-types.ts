@@ -12,8 +12,8 @@ import ts from "typescript"
 
 import { STATION_VIEW_MODULES } from "../../../../packages/protocol/src/station-view-surface"
 import {
-  SERVED_MODULE_ENTRIES,
   VENDORED_TYPE_PACKAGES,
+  type ServedSurface,
   stationTypesInstallSkipReason,
   installedByPath,
   installedStationTypesSentence,
@@ -34,7 +34,10 @@ const write = (path: string, content: string): void => {
   writeFileSync(path, content)
 }
 
-export const installStationTypes = (configDirectory: string): void => {
+export const installStationTypes = (
+  configDirectory: string,
+  surface: ServedSurface,
+): void => {
   if (!existsSync(configDirectory)) {
     throw new Error(
       `The config directory ${configDirectory} does not exist — install-station-types writes into a directory you already have.`,
@@ -43,27 +46,33 @@ export const installStationTypes = (configDirectory: string): void => {
   const typesDirectory = join(configDirectory, "types")
   rmSync(typesDirectory, { recursive: true, force: true })
 
-  emitServedModuleDeclarations(join(typesDirectory, "modules"))
+  const emitted = emitServedModuleDeclarations(
+    join(typesDirectory, "modules"),
+    surface,
+  )
   vendorTypePackages(join(typesDirectory, "vendor"))
   writeLucideFacade(join(typesDirectory, "modules", "lucide-react.d.ts"))
   cpSync(
-    join(repositoryRoot, SERVED_MODULE_ENTRIES["tend/testing"]!),
-    join(typesDirectory, "modules", SERVED_MODULE_ENTRIES["tend/testing"]!),
+    join(surface.root, surface.entries["tend/testing"]!),
+    join(typesDirectory, "modules", surface.entries["tend/testing"]!),
   )
+  const tsconfig = editorTsconfig(surface.entries)
   write(
     join(configDirectory, "tsconfig.json"),
-    `${JSON.stringify(editorTsconfig(), null, 2)}\n`,
+    `${JSON.stringify(tsconfig, null, 2)}\n`,
   )
+  refuseBrokenContract(configDirectory, tsconfig.compilerOptions, emitted)
   writeFileSync(installedByPath(configDirectory), TEND_BUILD_ID)
 }
 
 export const installStationTypesIfPossible = (
   configDirectory: string,
+  surface: ServedSurface,
 ): string => {
   try {
     const skip = stationTypesInstallSkipReason(configDirectory)
     if (skip !== null) return skip
-    installStationTypes(configDirectory)
+    installStationTypes(configDirectory, surface)
     return installedStationTypesSentence(configDirectory)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -88,7 +97,10 @@ const writeLucideFacade = (path: string): void => {
   )
 }
 
-const emitServedModuleDeclarations = (outDir: string): void => {
+const emitServedModuleDeclarations = (
+  outDir: string,
+  surface: ServedSurface,
+): string[] => {
   const options: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
@@ -98,22 +110,57 @@ const emitServedModuleDeclarations = (outDir: string): void => {
     skipLibCheck: true,
     declaration: true,
     emitDeclarationOnly: true,
-    rootDir: repositoryRoot,
+    noCheck: true,
+    rootDir: surface.root,
     outDir,
   }
   const program = ts.createProgram(
-    Object.values(SERVED_MODULE_ENTRIES).map((entry) =>
-      join(repositoryRoot, entry),
-    ),
+    Object.values(surface.entries).map((entry) => join(surface.root, entry)),
     options,
   )
-  const emitted = program.emit(undefined, (fileName, text) =>
-    write(fileName, text),
-  )
-  const problems = [
-    ...ts.getPreEmitDiagnostics(program),
+  const written: string[] = []
+  const emitted = program.emit(undefined, (fileName, text) => {
+    write(fileName, text)
+    written.push(fileName)
+  })
+  refuseProblems([
+    ...program.getOptionsDiagnostics(),
+    ...program.getGlobalDiagnostics(),
+    ...program
+      .getSourceFiles()
+      .filter((file) => !file.isDeclarationFile)
+      .flatMap((file) => program.getSyntacticDiagnostics(file)),
     ...emitted.diagnostics,
-  ].filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
+  ])
+  return written
+}
+
+const refuseBrokenContract = (
+  configDirectory: string,
+  compilerOptions: ReturnType<typeof editorTsconfig>["compilerOptions"],
+  declarations: readonly string[],
+): void => {
+  const { options, errors } = ts.convertCompilerOptionsFromJson(
+    compilerOptions,
+    configDirectory,
+  )
+  refuseProblems(errors)
+  const program = ts.createProgram(declarations, {
+    ...options,
+    skipLibCheck: false,
+  })
+  refuseProblems([
+    ...program.getGlobalDiagnostics(),
+    ...declarations.flatMap((declaration) =>
+      program.getSemanticDiagnostics(program.getSourceFile(declaration)),
+    ),
+  ])
+}
+
+const refuseProblems = (diagnostics: readonly ts.Diagnostic[]): void => {
+  const problems = diagnostics.filter(
+    (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
+  )
   if (problems.length > 0) {
     const first = ts.flattenDiagnosticMessageText(
       problems[0]!.messageText,
@@ -142,7 +189,7 @@ const vendorTypePackages = (vendorDirectory: string): void => {
   }
 }
 
-const editorTsconfig = () => ({
+const editorTsconfig = (entries: ServedSurface["entries"]) => ({
   compilerOptions: {
     target: "ES2022",
     module: "ESNext",
@@ -156,20 +203,20 @@ const editorTsconfig = () => ({
     lib: ["ES2022", "DOM", "DOM.Iterable"],
     baseUrl: ".",
     paths: {
-      tend: [declarationPathFor(SERVED_MODULE_ENTRIES.tend!)],
+      tend: [declarationPathFor(entries.tend!)],
       "tend/terminals": [
-        declarationPathFor(SERVED_MODULE_ENTRIES["tend/terminals"]!),
+        declarationPathFor(entries["tend/terminals"]!),
       ],
       "tend/agents": [
-        declarationPathFor(SERVED_MODULE_ENTRIES["tend/agents"]!),
+        declarationPathFor(entries["tend/agents"]!),
       ],
       "tend/settings": [
-        declarationPathFor(SERVED_MODULE_ENTRIES["tend/settings"]!),
+        declarationPathFor(entries["tend/settings"]!),
       ],
       "tend/testing": [
-        `./types/modules/${SERVED_MODULE_ENTRIES["tend/testing"]!}`,
+        `./types/modules/${entries["tend/testing"]!}`,
       ],
-      "tend/kit": [declarationPathFor(SERVED_MODULE_ENTRIES["tend/kit"]!)],
+      "tend/kit": [declarationPathFor(entries["tend/kit"]!)],
       react: ["./types/vendor/react/index.d.ts"],
       "react/jsx-runtime": ["./types/vendor/react/jsx-runtime.d.ts"],
       "react/jsx-dev-runtime": ["./types/vendor/react/jsx-dev-runtime.d.ts"],

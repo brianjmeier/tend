@@ -3,10 +3,12 @@ import { expect, test } from "bun:test"
 import { createAttachmentPty, createTerminalAttachments } from "./terminal-attachments"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { launchEnvironmentOf } from "../runtime/launch-environment"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
-import { tmpdir } from "node:os"
 import { testIds } from "../test-support/ids"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const TEST_LAUNCH_ENVIRONMENT = launchEnvironmentOf({ PATH: "/usr/bin:/bin" })
 const realPty = createAttachmentPty({ sleep: testClock({ startsAt: 0 }).wait, randomId: testIds(0), launchEnvironment: TEST_LAUNCH_ENVIRONMENT })
@@ -166,7 +168,7 @@ test("the shipped runtime carries real PTY input, output and resize; older Bun r
 
 test("a real child ignoring TERM is killed with its session leader after five seconds, and stop waits for the leader to be reaped", async () => {
   if (typeof Bun.Terminal !== "function") return
-  const directory = await mkdtemp(join(tmpdir(), "tend-attachment-term-"))
+  const directory = await temporary.create("tend-attachment-term-")
   const marker = join(directory, "term-observed")
   const ready = Promise.withResolvers<number>()
   let output = ""

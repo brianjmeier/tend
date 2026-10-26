@@ -26,7 +26,6 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -65,6 +64,9 @@ import {
   unitRungNamed,
   type UnitRungName,
 } from "./remote-user-service"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 const result = (
   exitCode: number,
   stdout = "",
@@ -122,7 +124,7 @@ const health = (
   })}\n200\n`
 
 test("the glibc loader producer runs under the C locale", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-loader-locale-"))
+  const directory = await temporary.create("tend-loader-locale-")
   const loader = join(directory, "loader")
   const observedLocale = join(directory, "locale")
   await writeFile(
@@ -1134,7 +1136,7 @@ const localStateCommands = (directory: string) => (argv: readonly string[]): Ssh
 const STATE_DOCUMENT = "state-document.json"
 
 const remoteStateDirectory = async (files: Record<string, string>): Promise<string> => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-remote-state-"))
+  const directory = await temporary.create("tend-remote-state-")
   await chmod(directory, 0o700)
   for (const [name, contents] of Object.entries(files)) {
     await writeFile(join(directory, name), contents, { mode: 0o600 })

@@ -43,7 +43,6 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -63,6 +62,9 @@ import { createRemoteDaemonProvisioner } from "./machine-provisioner"
 import { MachineUnavailable } from "./machine-failures"
 import { describeLinuxArtifact } from "./artifact-generation"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const privateRuntimeDirectory = async (): Promise<string> => {
   const directory = await mkdtemp("/tmp/tend-ssh-fixture-")
@@ -349,7 +351,7 @@ test("the production runner holds custody input until explicit release", async (
 
 test("signaling a custodied child does not silently release its input", async () => {
   const production = createBunSshProcessRunner()
-  const directory = await mkdtemp(join(tmpdir(), "tend-stdin-signal-"))
+  const directory = await temporary.create("tend-stdin-signal-")
   const ready = join(directory, "ready")
   const held = production.spawn(
     [
@@ -431,7 +433,7 @@ test("the production runner rejects after a bounded post-KILL wait when exit nev
 })
 
 test("the production runner reports actual spawned-process exit after SIGKILL", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-ssh-process-"))
+  const directory = await temporary.create("tend-ssh-process-")
   const readyPath = join(directory, "ready")
   const production = createBunSshProcessRunner()
   const child = production.spawn([
@@ -2584,7 +2586,7 @@ describe("one supervised SSH master per machine", () => {
   })
 
   test("a symlink-substituted ControlPath directory is refused before ssh starts", async () => {
-    const parent = await mkdtemp(join(tmpdir(), "tend-ssh-hostile-"))
+    const parent = await temporary.create("tend-ssh-hostile-")
     const target = join(parent, "outside")
     const runtimeDirectory = join(parent, "runtime")
     await mkdir(target, { mode: 0o700 })
@@ -2679,7 +2681,7 @@ describe("one supervised SSH master per machine", () => {
   })
 
   test("remote attach uses the user's existing login environment without changing it", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "tend-attach-env-"))
+    const directory = await temporary.create("tend-attach-env-")
     const home = join(directory, "home")
     const bin = join(home, ".local", "bin")
     const configDirectory = join(home, ".config", "zellij")

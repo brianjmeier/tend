@@ -1,17 +1,19 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, rmSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 
 import { piTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgentTransport } from "../../../../packages/tend/src/testing"
 import { readRestingTail } from "./conversation-host"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const readRestingTranscript = async (...args: Parameters<typeof readRestingTail>) => (await readRestingTail(...args)).rows
 
 const scratches: string[] = []
 const scratch = (prefix: string): string => {
-  const directory = mkdtempSync(join(tmpdir(), prefix))
+  const directory = temporary.createSync(prefix)
   scratches.push(directory)
   return directory
 }

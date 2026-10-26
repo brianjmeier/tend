@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { realpathSync } from "node:fs"
 
@@ -12,10 +11,13 @@ import {
   verifyGrantedAnchor,
   verifyGrantedFile,
 } from "./transcript-access"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const directories: string[] = []
 const store = (): string => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-transcript-access-"))
+  const directory = temporary.createSync("tend-transcript-access-")
   directories.push(directory)
   return directory
 }

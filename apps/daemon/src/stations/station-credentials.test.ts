@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, readdir, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import {
@@ -12,6 +11,9 @@ import {
   type CredentialBackend,
   type StationCredentialDeclarations,
 } from "./station-credentials"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const SECRET = "ya29.refresh-token-that-must-never-leak"
 
@@ -47,7 +49,7 @@ const handleFor = (
 
 describe("the file store", () => {
   test("a credential lives in its own 0600 file under a 0700 credentials directory", async () => {
-    const state = await mkdtemp(join(tmpdir(), "tend-credentials-"))
+    const state = await temporary.create("tend-credentials-")
     const directory = credentialsDirectoryOf(state)
     const files = openCredentialFiles(directory)
 
@@ -63,7 +65,7 @@ describe("the file store", () => {
   })
 
   test("a write replaces the value whole", async () => {
-    const files = openCredentialFiles(credentialsDirectoryOf(await mkdtemp(join(tmpdir(), "tend-credentials-"))))
+    const files = openCredentialFiles(credentialsDirectoryOf(await temporary.create("tend-credentials-")))
     await files.write("TOKEN", "first")
     await files.write("TOKEN", "second")
 
@@ -71,7 +73,7 @@ describe("the file store", () => {
   })
 
   test("a name that is not a store key never reaches the filesystem", async () => {
-    const state = await mkdtemp(join(tmpdir(), "tend-credentials-"))
+    const state = await temporary.create("tend-credentials-")
     await writeFile(join(state, "outside"), "not a credential")
     const files = openCredentialFiles(credentialsDirectoryOf(state))
 

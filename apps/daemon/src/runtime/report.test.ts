@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createDaemonLog, daemonLog } from "./daemon-log"
 import { report, reportFailure, reporterOf, reportOnChange, reportOnChangeOrEvery } from "./report"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const roots: string[] = []
 afterEach(async () => {
@@ -12,7 +14,7 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
 })
 const logToFile = async () => {
-  const root = await mkdtemp(join(tmpdir(), "tend-report-")); roots.push(root)
+  const root = await temporary.create("tend-report-"); roots.push(root)
   const path = join(root, "daemon.log")
   daemonLog.bind(createDaemonLog({ path, stderrFd: null, now: () => new Date("2026-09-23T00:00:00.000Z") }))
   return () => readFile(path, "utf8")

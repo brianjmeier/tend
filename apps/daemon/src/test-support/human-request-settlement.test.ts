@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { bootTestHosting, serveTestDaemon, type TestHostingWorld } from "./test-daemon"
-import { appendFile, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, rmdir, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { appendFile, copyFile, mkdir, readFile, readdir, realpath, rm, rmdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
@@ -9,6 +8,9 @@ import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { HOUR, testClock } from "../../../../packages/protocol/src/test-clock"
 import { sameBuild } from "../../../../packages/protocol/src/build-version"
+import { temporaryDirectories } from "./temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const pendingOn = (board: TendBoardSnapshot): unknown[] => {
   const draw = board.stations.find((station) => station.id === "human-request-settlement")?.draw as
@@ -23,7 +25,7 @@ afterEach(async () => {
 })
 
 async function openProof(withDestination = false) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "tend-hr-settlement-")))
+  const root = await realpath(await temporary.create("tend-hr-settlement-"))
   let runtime = createDaemonRuntime()
   const priorBarrier = process.env.TEND_HR_SETTLEMENT_COMMIT_BARRIER
   const barrier = join(root, "commit-barrier")

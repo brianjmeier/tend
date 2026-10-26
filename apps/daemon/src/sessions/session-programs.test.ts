@@ -1,8 +1,7 @@
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter } from "../state/state-writer"
@@ -19,6 +18,9 @@ import {
   type ConversationCustody,
   type HostingPort,
 } from "./session-host"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -60,7 +62,7 @@ const hostingPort = (overrides: Partial<HostingPort> = {}): HostingPort => ({
 })
 
 const world = async (options: { resting?: boolean; empty?: boolean; timers?: Timers; report?: Report; expectUnjoined?: boolean } = {}) => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-programs-"))
+  const directory = await temporary.create("tend-programs-")
   const runtime = createDaemonRuntime()
   cleanup.push(async () => {
     try { await runtime.dispose() }

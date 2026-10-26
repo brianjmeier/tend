@@ -1,16 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { HANDOFF_HISTORY_FILE, HANDOFF_PREFIX_FILE } from "./conversation-handoff"
 import { readHandoffRows, writeHandoffFiles } from "./handoff-file"
 import type { ConversationPrefixRow } from "../state/state-document"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const directories: string[] = []
 const stateDir = () => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-handoff-file-"))
+  const directory = temporary.createSync("tend-handoff-file-")
   directories.push(directory)
   return directory
 }

@@ -1,6 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, mkdir, realpath, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, realpath, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createPublicationRequest } from "./remote-source-publication-protocol"
@@ -13,6 +12,9 @@ import { writeFile } from "node:fs/promises"
 import { StationLoadPendingError, StationLoadRefusedError } from "../stations/station-load"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { MachineUnavailable } from "./machine-failures"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = [], refusals: string[] = []
 const report = (message: string, error: unknown) => { refusals.push(`${message} ${messageOf(error)}`) }
@@ -30,7 +32,7 @@ const input = { requestId: "offline", source: { machine: peer, directory: "/new-
 const registerPublicationOwner: NonNullable<DaemonChannelClient["registerPublicationOwner"]> = async value =>
   ({ version: 1, ownerId: value.ownerId, machineId: value.machineId })
 const world = async () => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), "tend-publication-authority-")); roots.push(root)
+  const root = await realpath(await temporary.create("tend-publication-authority-")); roots.push(root)
   const mac = join(root, "mac"), devbox = join(root, "devbox")
   await mkdir(mac, { mode: 0o700 }); await mkdir(devbox, { mode: 0o700 })
   const open = async (stateDirectory: string, machineId: string) => {

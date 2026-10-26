@@ -2,8 +2,7 @@ import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { afterEach as afterRuntime, beforeEach as beforeRuntime, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -30,6 +29,9 @@ import {
 import { CARRY_CONFLICT_INPUT_MESSAGE } from "../../../../packages/tend/src/request-rules"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { Clock } from "../runtime/timers"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
@@ -72,7 +74,7 @@ const steppingClock = () => {
 type World = { writer: StateWriter; requests: StationRequests; close(): Promise<void> }
 
 const openWorld = async (clock: Pick<Clock, "now"> = steppingClock()): Promise<World> => {
-  const directory = await mkdtemp(join(tmpdir(), "tend-requests-"))
+  const directory = await temporary.create("tend-requests-")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
@@ -424,7 +426,7 @@ describe("stations coming and going", () => {
   })
 
   test("a daemon that stopped between a departure and its sweep finishes the sweep as it starts", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "tend-requests-boot-"))
+    const directory = await temporary.create("tend-requests-boot-")
     const first = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await first.write((document) => ({ ...document, stations: [bareStation("backlog")] }))
     const scope = runtime.scope("services")
@@ -676,7 +678,7 @@ const bootDaemon = async (root: string) => {
 
 describe("a request between two hosted stations", () => {
   test("survives a daemon restart between the open and the settle", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-requests-restart-"))
+    const root = await temporary.create("tend-requests-restart-")
     await writeStation(join(root, "stations"), "asker", ASKER)
     await writeStation(join(root, "stations"), "answerer", ANSWERER)
 

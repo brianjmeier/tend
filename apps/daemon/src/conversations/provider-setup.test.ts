@@ -5,8 +5,7 @@ const TEST_IDS = testIds(0)
 
 import { afterEach, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
 import { claudeCode, codex, opencode, pi } from "../../../../packages/tend/src/agents"
@@ -18,6 +17,9 @@ import type { StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { PERSON, createConversationHost, type ConversationHost } from "./conversation-host"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const agent = (name: string): string => new URL(`../../../../tests/acceptance/agents/${name}`, import.meta.url).pathname
 
@@ -31,7 +33,7 @@ afterEach(async () => {
 })
 
 const world = async (): Promise<{ host: ConversationHost; directory: string }> => {
-  const directory = mkdtempSync(join(tmpdir(), "tend-provider-setup-"))
+  const directory = temporary.createSync("tend-provider-setup-")
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(directory, "state") })
   await writer.write((document: StateDocument) => ({

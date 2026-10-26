@@ -4,7 +4,6 @@ import {
   link,
   lstat,
   mkdir,
-  mkdtemp,
   readFile,
   readlink,
   readdir,
@@ -24,6 +23,9 @@ import {
   remoteStateMigrationMarkerV1,
   remoteStateMigrationReceiptV1,
 } from "./remote-state-migration-contract"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 const snapshot = async (paths: readonly string[]) =>
   Promise.all(
@@ -64,7 +66,7 @@ test("the authority probe has one exact result vocabulary", () => {
 test.skipIf(process.platform !== "linux")(
   "the read-only authority probe distinguishes fresh, legacy, and persistent state",
   async () => {
-    const fixture = await mkdtemp(join(tmpdir(), "tend-authority-probe-"))
+    const fixture = await temporary.create("tend-authority-probe-")
     const remoteUid = String(process.getuid?.() ?? 0)
     const legacyStateDirectory = `${fixture}-legacy`
     const persistentStateDirectory = join(
@@ -132,7 +134,7 @@ test.skipIf(process.platform !== "linux")(
 test.skipIf(process.platform !== "linux")(
   "the exact marker remains authoritative while its outer receipt is repaired",
   async () => {
-    const fixture = await mkdtemp(join(tmpdir(), "tend-authority-receipt-"))
+    const fixture = await temporary.create("tend-authority-receipt-")
     const remoteUid = String(process.getuid?.() ?? 0)
     const legacyStateDirectory = `${fixture}-legacy`
     const persistentStateDirectory = join(
@@ -191,7 +193,7 @@ test.skipIf(process.platform !== "linux")(
 test.skipIf(process.platform !== "linux")(
   "authority conflicts are inert",
   async () => {
-    const fixture = await mkdtemp(join(tmpdir(), "tend-authority-conflict-"))
+    const fixture = await temporary.create("tend-authority-conflict-")
     const remoteUid = String(process.getuid?.() ?? 0)
     const extraRoots: string[] = []
     const makeInput = async (label: string) => {

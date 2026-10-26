@@ -1,15 +1,17 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createHomeGrantCapabilities } from "./home-grant-capabilities"
 import { machineGrantDigest, type MachineGrantProjection } from "./machine-device-grants"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
 
 let runtime: ReturnType<typeof createDaemonRuntime>
 let directory: string
-beforeEach(async () => { runtime = createDaemonRuntime(); directory = await mkdtemp(join(tmpdir(), "tend-home-grant-")) })
+beforeEach(async () => { runtime = createDaemonRuntime(); directory = await temporary.create("tend-home-grant-") })
 afterEach(async () => { await runtime.dispose(); await rm(directory, { recursive: true, force: true }) })
 
 test("the home mints one private per-machine capability, persists it before answering, and reuses it after restart", async () => {
