@@ -195,6 +195,8 @@ describe("the page the bridge places", () => {
     const root = document.documentElement
     for (const [name, value] of Object.entries(palette)) root.style.setProperty(`--color-board-${name}`, value)
     root.style.setProperty("--color-surface", "#29292d")
+    const appearance = root.dataset.appearance
+    root.dataset.appearance = "light"
     try {
       const { page } = await mount(PAGE)
       const handed = page.doc.documentElement.style
@@ -204,6 +206,8 @@ describe("the page the bridge places", () => {
     } finally {
       for (const name of Object.keys(palette)) root.style.removeProperty(`--color-board-${name}`)
       root.style.removeProperty("--color-surface")
+      if (appearance === undefined) delete root.dataset.appearance
+      else root.dataset.appearance = appearance
     }
   })
 })

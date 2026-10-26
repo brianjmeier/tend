@@ -29,6 +29,19 @@ export const shards: Record<ShardName, { roots: readonly string[]; cwd?: string 
   examples: { roots: ["examples/"], cwd: "examples" },
 }
 
+export type Isolation = { mode: "isolate" | "shared"; why: string }
+
+export const isolation: Record<TargetName, Isolation> = {
+  core: { mode: "isolate", why: "sharing a worker's globals, the Pi lease tests in core time out at 15s; isolated, core passes in 132s against 116s shared" },
+  stations: { mode: "isolate", why: "station hosts load daemon code the way core does, and core does not survive sharing" },
+  machines: { mode: "shared", why: "pure machine logic; 14s shared against 52s isolated at 4 workers" },
+  ui: { mode: "shared", why: "reloading React and the renderer for every file costs 1.7x the CPU; 17s shared against 27s isolated at 4 workers" },
+  examples: { mode: "isolate", why: "isolated is faster here: 72s against 85s shared at 4 workers" },
+  gate: { mode: "isolate", why: "real sockets, browsers and packaged daemons; nothing may carry between them" },
+}
+
+const isolationFlag = (name: TargetName): string => isolation[name].mode === "shared" ? "--no-isolate" : "--isolate"
+
 export const gateFiles: readonly string[] = [
   "tooling/verification/packaged-daemon.behavior.test.ts",
   "tooling/verification/runtime-resources.behavior.test.ts",
@@ -229,18 +242,20 @@ export const silenceSentence = (lastFile: string | undefined): string =>
   (lastFile === undefined ? "Bun had not named a file yet" : `the file Bun named last, ${lastFile}, is hung outside its tests`) +
   ", so this shard is stopped and fails"
 
-type Attempt = { exitCode: number; silent: boolean; output: string[] }
+type Attempt = { exitCode: number; silent: boolean; output: string[]; seconds: number }
 
 const attempt = async (options: RunOptions, name: TargetName, command: readonly string[], cwd: string): Promise<Attempt> => {
+  const started = options.now()
   const temporary = await options.scratch.create(name)
   try {
-    return await attemptIn(options, name, command, cwd, temporary)
+    const ended = await attemptIn(options, name, command, cwd, temporary)
+    return { ...ended, seconds: (options.now() - started) / 1000 }
   } finally {
     await options.scratch.remove(temporary)
   }
 }
 
-const attemptIn = async (options: RunOptions, name: TargetName, command: readonly string[], cwd: string, temporary: string): Promise<Attempt> => {
+const attemptIn = async (options: RunOptions, name: TargetName, command: readonly string[], cwd: string, temporary: string): Promise<Omit<Attempt, "seconds">> => {
   const child = options.spawn({ command, cwd, temporary })
   const output: string[] = []
   const silence = Promise.withResolvers<void>()
@@ -272,17 +287,16 @@ const attemptIn = async (options: RunOptions, name: TargetName, command: readonl
 type FirstRun = { result: ShardResult; rerun: (() => Promise<ShardResult>) | undefined }
 
 const runShard = async (options: RunOptions, name: TargetName, files: readonly string[], cwd: string, workers: number): Promise<FirstRun> => {
-  const started = options.now()
   const timings = timingsPaths(options.timings.directory, name)
-  const base = [process.execPath, "test", ...(name === "gate" ? [] : [`--timeout=${SHARD_DEFAULT_TEST_TIMEOUT_MS}`]), `--parallel=${workers}`]
+  const base = [process.execPath, "test", ...(name === "gate" ? [] : [`--timeout=${SHARD_DEFAULT_TEST_TIMEOUT_MS}`]), `--parallel=${workers}`, isolationFlag(name)]
   const first = await attempt(options, name, [...base, `--timings=${timings.run}`, `--timings=${timings.kept}`, "--update-timings", ...files], cwd)
   const settleTimings = (passed: boolean): Promise<void> =>
     passed ? options.timings.promote(timings.run, timings.kept) : options.timings.discard(timings.run)
   const summary = parseSummary(first.output.join("\n"))
   const failures = failuresIn(first.output)
-  const finish = (exitCode: number, remaining: Failure[], flaky: Failure[]): ShardResult =>
-    ({ name, exitCode, seconds: (options.now() - started) / 1000, summary, silent: first.silent, failures: remaining, flaky })
-  const result = finish(first.exitCode, failures, [])
+  const finish = (exitCode: number, seconds: number, remaining: Failure[], flaky: Failure[]): ShardResult =>
+    ({ name, exitCode, seconds, summary, silent: first.silent, failures: remaining, flaky })
+  const result = finish(first.exitCode, first.seconds, failures, [])
   if (first.exitCode === 0 || first.silent || !everyFailureNamed(summary, failures, first.output)) {
     await settleTimings(first.exitCode === 0)
     return { result, rerun: undefined }
@@ -292,8 +306,9 @@ const runShard = async (options: RunOptions, name: TargetName, files: readonly s
     options.stderr(`[${name}] rerunning ${failed.length} failed ${failed.length === 1 ? "file" : "files"} once: ${failed.join(" ")}`)
     const second = await attempt(options, name, [...base, `--timings=${timings.kept}`, ...failed], cwd)
     await settleTimings(second.exitCode === 0)
-    if (second.exitCode === 0) return finish(0, [], failures)
-    return finish(second.exitCode, second.silent ? failures : failuresIn(second.output), [])
+    const seconds = first.seconds + second.seconds
+    if (second.exitCode === 0) return finish(0, seconds, [], failures)
+    return finish(second.exitCode, seconds, second.silent ? failures : failuresIn(second.output), [])
   }
   return { result, rerun }
 }

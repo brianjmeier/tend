@@ -15,6 +15,7 @@ import {
   expectedMs,
   failuresIn,
   idleCores,
+  isolation,
   mergeSummaries,
   passesPath,
   MINIMUM_BUN_VERSION,
@@ -49,7 +50,7 @@ const memoryTimings = (kept: Record<string, Record<string, number>> = {}) => {
   return { store, moves }
 }
 
-const RUN_FLAGS = /^--(parallel|timings|update-timings)/
+const RUN_FLAGS = /^--(parallel|timings|update-timings|isolate|no-isolate)/
 const withoutRunFlags = (command: readonly string[]): string[] => command.filter((argument) => !RUN_FLAGS.test(argument))
 
 const memoryScratch = () => {
@@ -590,7 +591,7 @@ test("an untested receipt runs nothing and says so", async () => {
   await expect(recordReceipt({ ...run.options, plan: { kind: "tested", shards: [], gate: false, selectedBy: "hand" } })).rejects.toThrow("a receipt for nothing is --untested")
 })
 
-test("each shard runs its files in parallel workers, sized by its files' kept timings so the shards running together use about the cores other work leaves idle and never less than half of them, and keeps its timings under .cache", async () => {
+test("each shard runs its files in parallel workers, sized by its files' kept timings so the shards running together use about the cores other work leaves idle and never less than half of them, isolated or not as its shard says, and keeps its timings under .cache", async () => {
   expect(workersFor([318, 244, 30, 20, 8], 16)).toEqual([8, 6, 2, 2, 2])
   expect(workersFor([14], 16)).toEqual([16])
   expect(workersFor([1, 1, 1, 1, 1], 4)).toEqual([2, 2, 2, 2, 2])
@@ -619,13 +620,58 @@ test("each shard runs its files in parallel workers, sized by its files' kept ti
   })
   expect(exitCode).toBe(0)
   expect(spawned.map(({ command }) => command.slice(2))).toEqual([
-    ["--timeout=30000", "--parallel=2", "--timings=/repo/.cache/test-timings/core.run.json", "--timings=/repo/.cache/test-timings/core.json", "--update-timings", "./apps/daemon/a.test.ts", "./apps/daemon/b.test.ts", "./tooling/t.test.ts"],
-    ["--timeout=30000", "--parallel=6", "--timings=/repo/.cache/test-timings/examples.run.json", "--timings=/repo/.cache/test-timings/examples.json", "--update-timings", "./stations/c.test.ts"],
+    ["--timeout=30000", "--parallel=2", "--isolate", "--timings=/repo/.cache/test-timings/core.run.json", "--timings=/repo/.cache/test-timings/core.json", "--update-timings", "./apps/daemon/a.test.ts", "./apps/daemon/b.test.ts", "./tooling/t.test.ts"],
+    ["--timeout=30000", "--parallel=6", "--isolate", "--timings=/repo/.cache/test-timings/examples.run.json", "--timings=/repo/.cache/test-timings/examples.json", "--update-timings", "./stations/c.test.ts"],
   ])
   expect(timings.moves.sort()).toEqual([
     "keep /repo/.cache/test-timings/core.run.json -> /repo/.cache/test-timings/core.json",
     "keep /repo/.cache/test-timings/examples.run.json -> /repo/.cache/test-timings/examples.json",
   ])
+})
+
+test("one table says which targets share a worker's globals across files and why; a shared shard runs with --no-isolate and every other target with --isolate", async () => {
+  expect(Object.keys(isolation).sort()).toEqual([...SHARD_TARGETS, "gate"].sort())
+  expect(Object.entries(isolation).filter(([, choice]) => choice.mode === "shared").map(([name]) => name).sort()).toEqual(["machines", "ui"])
+  for (const choice of Object.values(isolation)) expect(choice.why.length).toBeGreaterThan(0)
+  const spawned: { command: readonly string[]; cwd: string }[] = []
+  await runShards({
+    root: "/repo",
+    targets: ["machines", "ui", "examples", "gate"],
+    files: { machines: ["apps/daemon/src/machines/m.test.ts"], ui: ["packages/kit/k.test.ts"], examples: ["examples/stations/c.test.ts"], gate: ["tests/acceptance/a.gate.ts"] },
+    spawn: (options) => { spawned.push(options); return scripted({ stderr: [" 1 pass\nRan 1 test across 1 file. [1.00ms]\n"], exitCode: 0, ticks: [] }, { at: 0 }) },
+    now: () => 0,
+    timers: testClock({ startsAt: 0 }).timers,
+    ...shardRuntime(),
+    stdout: () => {},
+    stderr: () => {},
+  })
+  expect(spawned.map(({ command }) => command.filter((argument) => argument.endsWith("isolate")))).toEqual([["--no-isolate"], ["--no-isolate"], ["--isolate"], ["--isolate"]])
+})
+
+test("a shard's wall time is its own run and rerun, not the wait for another shard's first run to end", async () => {
+  const clock = { at: 0 }
+  const coreCleanedUp = Promise.withResolvers<void>()
+  const processes: (() => ShardProcess)[] = [
+    () => scripted({ stderr: failingCore, exitCode: 1, ticks: [10_000] }, clock),
+    () => ({
+      ...scripted({ stderr: [" 1 pass\nRan 1 test across 1 file. [1.00ms]\n"], exitCode: 0, ticks: [] }, clock),
+      exited: coreCleanedUp.promise.then(() => { clock.at = 100_000; return 0 }),
+    }),
+    () => scripted({ stderr: ["\napps/daemon/b.test.ts:\n 2 pass\nRan 2 tests across 1 file. [0.50s]\n"], exitCode: 0, ticks: [5_000] }, clock),
+  ]
+  const { results } = await runShards({
+    root: "/repo",
+    targets: ["core", "ui"],
+    files: { core: ["apps/daemon/a.test.ts", "apps/daemon/b.test.ts"], ui: ["packages/kit/k.test.ts"] },
+    spawn: () => processes.shift()!(),
+    now: () => clock.at,
+    timers: testClock({ startsAt: 0 }).timers,
+    ...shardRuntime(),
+    scratch: { create: async (name) => `/tmp/tend-tests-${name}`, remove: async (path) => { if (path.endsWith("core")) coreCleanedUp.resolve() } },
+    stdout: () => {},
+    stderr: () => {},
+  })
+  expect(results.map((result) => [result.name, result.seconds])).toEqual([["core", 15], ["ui", 100]])
 })
 
 const failingCore = [
@@ -686,8 +732,8 @@ test("a failed file is rerun once on its own, and a pass on the rerun lets the s
   })
   expect(exitCode).toBe(0)
   expect(run.spawned.map((command) => command.slice(2))).toEqual([
-    ["--timeout=30000", "--parallel=4", "--timings=/repo/.cache/test-timings/core.run.json", "--timings=/repo/.cache/test-timings/core.json", "--update-timings", "./apps/daemon/a.test.ts", "./apps/daemon/b.test.ts"],
-    ["--timeout=30000", "--parallel=4", "--timings=/repo/.cache/test-timings/core.json", "./apps/daemon/b.test.ts"],
+    ["--timeout=30000", "--parallel=4", "--isolate", "--timings=/repo/.cache/test-timings/core.run.json", "--timings=/repo/.cache/test-timings/core.json", "--update-timings", "./apps/daemon/a.test.ts", "./apps/daemon/b.test.ts"],
+    ["--timeout=30000", "--parallel=4", "--isolate", "--timings=/repo/.cache/test-timings/core.json", "./apps/daemon/b.test.ts"],
   ])
   expect(timings.moves).toEqual(["keep /repo/.cache/test-timings/core.run.json -> /repo/.cache/test-timings/core.json"])
   expect(err).toContain("[core] rerunning 1 failed file once: ./apps/daemon/b.test.ts")
