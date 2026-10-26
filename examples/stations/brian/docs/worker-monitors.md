@@ -30,10 +30,21 @@ unjudged command is asked again on the next run, so an Allow once in Safety
 reaches the monitor's next run; the pause bounds the asks. A verdict that
 arrives after the run timed out or the station stopped never starts the
 command. The checks show in Safety as run by Workers; they never count
-toward the Worker's own turn and the Worker gets no mail about them. The
-code runs through `new Function` on transpiled source on purpose; the other
-boundaries are the timeout, the output bounds, and the managed command
-runner.
+toward the Worker's own turn and the Worker gets no mail about them.
+
+A monitor reaches only `api`. The code runs through `new Function` in the
+Workers station process, in strict mode, with `Bun`, `process`,
+`globalThis`, `global`, `self`, `Function`, `eval`, `fetch`, `WebSocket`,
+`Worker` and `require` bound to `undefined`, so `this` and those names give
+it nothing. A source that names any of them outside a string or comment, or
+names `constructor` anywhere, is refused at add time with the name in the
+reason; a stored source that names one fails its run the same way. This is a
+closed scope, not an isolate: a property reached by a computed name still
+leads back to the station's realm, so the station trusts its Workers to the
+same degree it trusts their shell. `api.fetch` is the only web call a
+monitor makes, and it is not judged yet: no checker sees it, unlike the
+Worker's own web calls. The other boundaries are the timeout, the output
+bounds, and the managed command runner.
 
 ## The contract
 
@@ -45,14 +56,15 @@ returns `{ status: "ok" | "alert", summary: string, data?: unknown }`. `api`:
   `createManagedCommandRunner` (so `gh` takes the serialized GitHub boundary);
   the default cwd is the Worker's isolated clone or shared checkout, none for
   a foreign one; a command's timeout is capped to the monitor's.
-- `fetch` — global fetch bound to the monitor's signal.
+- `fetch` — the station's fetch bound to the monitor's signal; not judged.
 - `previous` — `{ status, summary, data, at }` of the last run, for change
   detection.
 - `signal` — an AbortSignal that fires at the timeout.
 - `log(line)` — ≤ 20 lines of ≤ 200 characters, kept on the last run.
 
 No `import`, `require` or `import(` (refused textually at add time); a
-static `import` in a function body is a parse error anyway.
+static `import` in a function body is a parse error anyway. No daemon global
+either (see above).
 
 ## Limits
 

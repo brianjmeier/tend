@@ -36,6 +36,14 @@ export const MONITOR_LOG_LINE_MAX = 200;
 
 const NO_MODULES = "A monitor cannot import or require modules; use api.run and api.fetch.";
 const MODULE_USE = /\b(?:import|require)\s*\(|\bimport\s*\./;
+const SHADOWED = ["Bun", "process", "globalThis", "global", "self", "Function", "eval", "fetch", "WebSocket", "Worker", "require"] as const;
+const GLOBAL_USE = new RegExp(`(?<![.\\w$])(${SHADOWED.join("|")})(?![\\w$])|\\b(constructor)\\b`);
+const QUOTED_OR_COMMENT = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g;
+
+const globalNamedIn = (source: string): string | undefined => {
+	const found = GLOBAL_USE.exec(source.replace(QUOTED_OR_COMMENT, " "));
+	return found === null ? undefined : (found[1] ?? found[2]);
+};
 
 export const monitorSummary = (value: string): string => clip(oneLine(value), MONITOR_SUMMARY_MAX);
 
@@ -52,6 +60,8 @@ export const compileMonitor = (source: string): MonitorChecker => {
 		throw new Error(`The monitor source is over ${MONITOR_SOURCE_MAX_BYTES / 1_024} KiB.`);
 	}
 	if (MODULE_USE.test(source)) throw new Error(NO_MODULES);
+	const named = globalNamedIn(source);
+	if (named !== undefined) throw new Error(`A monitor cannot use ${named}; it reaches only api (api.run, api.fetch, api.log).`);
 	const wrapped = `async function check(api) {\n${source}\n}\nreturn check;`;
 	let javascript: string;
 	try {
@@ -61,7 +71,7 @@ export const compileMonitor = (source: string): MonitorChecker => {
 	}
 	let checker: unknown;
 	try {
-		checker = new Function(javascript)() as unknown;
+		checker = new Function(...SHADOWED, `return (function () {\n"use strict";\n${javascript}\n})();`)() as unknown;
 	} catch (error) {
 		throw new Error(`The monitor does not build: ${clip(oneLine(messageOf(error)), 400)}`);
 	}

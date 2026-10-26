@@ -345,6 +345,30 @@ test("a refused or unjudged command is asked again on the next run, so an allow-
 	expect(await w.only()).toMatchObject({ paused: { reason: "git status could not be judged: The checker is down." } });
 });
 
+test("a check that names a daemon global is refused at add, naming it, and never runs", async () => {
+	const w = world();
+	await expect(addCommand(w, "spawns", 'Bun.spawn(["touch", "/tmp/x"]); return { status: "ok", summary: "spawned" };')).rejects.toThrow("A monitor cannot use Bun");
+	await expect(addCommand(w, "fetches", 'await fetch("https://status.test/"); return { status: "ok", summary: "read" };')).rejects.toThrow("A monitor cannot use fetch");
+	await expect(addCommand(w, "builds", 'const make = api.log.constructor; return make("return 1")();')).rejects.toThrow("A monitor cannot use constructor");
+	expect(await w.store.list()).toEqual([]);
+	expect(w.judged).toEqual([]);
+});
+
+test("a stored check that reads process.env fails without reading it", async () => {
+	const w = world();
+	await addCommand(w, "open-prs", COMMAND_SOURCE);
+	await w.store.patchCheck("monitor-1", (current) => ({ ...current, source: 'return { status: "ok", summary: String(process.env.HOME) };', updatedAt: "2026-10-09T13:00:00.000Z" }));
+	await w.monitorRunner.tick(w.tend, running);
+	expect((await w.only()).last).toMatchObject({ status: "error", summary: "A monitor cannot use process; it reaches only api (api.run, api.fetch, api.log)." });
+});
+
+test("a check sees no global through this, while a well-formed check still runs its judged command", async () => {
+	const w = world();
+	expect(await addCommand(w, "scope", 'return { status: "ok", summary: typeof this };')).toMatchObject({ first: { status: "ok", summary: "undefined" } });
+	expect(await addCommand(w, "open-prs", COMMAND_SOURCE)).toMatchObject({ first: { status: "ok", summary: "3 open" } });
+	expect(w.ran.map((command) => command.argv.join(" "))).toEqual(["gh pr list"]);
+});
+
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 test("a command whose verdict comes after its monitor timed out never starts", async () => {
