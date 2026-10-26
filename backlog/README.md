@@ -194,6 +194,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-93 — Upkeep frees a builder's clone when its report is finished, and sweeps the clones it left behind](upkeep/issues/93-upkeep-frees-finished-builders-clones.md) | bug | done |
 | [UPK-94 — Backlog: a usage limit is not a failure, a given-up lane rests its worker, and a late report waits on the ticket](upkeep/issues/94-backlog-usage-limits-are-not-give-ups.md) | bug | done |
 | [UPK-95 — Pantry stops an exited Worker's database after a grace, starts it on revive, and releases leases Workers no longer names](upkeep/issues/95-pantry-pauses-exited-holders-releases-unknown-ones.md) | bug | done |
+| [UPK-96 — sync-setup runs the station tests through the install gate's shard runner, not plain `bun test`](upkeep/issues/96-sync-setup-runs-station-tests-through-the-shard-runner.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

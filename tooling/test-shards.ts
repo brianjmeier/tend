@@ -181,6 +181,8 @@ export type RunOptions = {
   stderr: (line: string) => void
 }
 
+export type ShardRuntime = Omit<RunOptions, "targets" | "files">
+
 export const MINIMUM_WORKERS = 2
 export const UNMEASURED_FILE_MS = 1_000
 
@@ -485,6 +487,18 @@ const scratchDirectories: ScratchDirectories = {
   remove: (path) => rm(path, { recursive: true, force: true }),
 }
 
+export const machineRuntime = (root: string): ShardRuntime => ({
+  root,
+  spawn: bunSpawn(process.env),
+  now: () => performance.now(),
+  timers: realTimers,
+  cores: idleCores(availableParallelism(), loadavg()[0]!),
+  timings: fileTimings(root),
+  scratch: scratchDirectories,
+  stdout: (line) => console.log(line),
+  stderr: (line) => console.error(line),
+})
+
 const receiptCommand = async (root: string, args: readonly string[]): Promise<number> => {
   const [digest, ...rest] = args
   const untested = rest.includes("--untested")
@@ -505,20 +519,12 @@ const receiptCommand = async (root: string, args: readonly string[]): Promise<nu
     ? { kind: "untested" }
     : { kind: "tested", shards: SHARD_TARGETS.filter((name) => named.includes(name)), gate: named.includes("gate"), selectedBy: selectedByChanges ? "changes" : "hand" }
   const { exitCode, results } = await recordReceipt({
-    root,
+    ...machineRuntime(root),
     digest,
     plan,
     files: assignment.targets,
-    spawn: bunSpawn(process.env),
-    now: () => performance.now(),
-    timers: realTimers,
-    cores: idleCores(availableParallelism(), loadavg()[0]!),
-    timings: fileTimings(root),
-    scratch: scratchDirectories,
     clock: () => new Date(),
     write: writeAtomically,
-    stdout: (line) => console.log(line),
-    stderr: (line) => console.error(line),
   })
   if (results.length > 0) console.log(`\n${formatResults(results)}`)
   console.log(exitCode === 0 ? `Gate receipt ${receiptPath(root, digest)}` : "No gate receipt: the run failed")
@@ -556,19 +562,7 @@ if (import.meta.main) {
     console.error(refusal)
     process.exit(2)
   }
-  const { results, exitCode, empty } = await runShards({
-    root,
-    targets,
-    files: assignment.targets,
-    spawn: bunSpawn(process.env),
-    now: () => performance.now(),
-    timers: realTimers,
-    cores: idleCores(availableParallelism(), loadavg()[0]!),
-    timings: fileTimings(root),
-    scratch: scratchDirectories,
-    stdout: (line) => console.log(line),
-    stderr: (line) => console.error(line),
-  })
+  const { results, exitCode, empty } = await runShards({ ...machineRuntime(root), targets, files: assignment.targets })
   if (empty.length > 0) {
     for (const name of empty) console.error(`${name}: no test files; a target with nothing to run is refused, not passed`)
     process.exit(exitCode)

@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test";
 
+import { testClock } from "../../../../packages/protocol/src/test-clock";
+import type { ShardRuntime } from "../../../../tooling/test-shards";
 import { syncSetup, type SyncExec, type SyncFs } from "./sync-setup";
 
-const SOURCE = "/tend/examples/stations/brian";
+const TEND = "/tend";
+const SOURCE = `${TEND}/examples/stations/brian`;
+const STATION_TESTS = ["examples/stations/brian/stations/upkeep/landing.test.ts", "examples/stations/brian/stations/prs/squash.test.ts"];
 const TREE = "/setup/tend";
 const STATIONS = `${TREE}/contexts`;
 const text = new TextEncoder();
@@ -35,6 +39,35 @@ const passingExec = () => {
 	return { exec, runs };
 };
 
+type Scripted = { output: string; exitCode: number };
+const passed: Scripted = { output: "\n 2 pass\n 0 fail\nRan 2 tests across 2 files. [1.00s]\n", exitCode: 0 };
+const landingFails: Scripted = {
+	output: "\nstations/brian/stations/upkeep/landing.test.ts:\n(fail) a Worker lands [5215.93ms]\n 1 pass\n 1 fail\nRan 2 tests across 2 files. [6.00s]\n",
+	exitCode: 1,
+};
+
+const stationTests = (...attempts: Scripted[]) => {
+	const commands: { command: readonly string[]; cwd: string }[] = [];
+	const clock = testClock({ startsAt: 0 });
+	const stream = (text: string) => new Response(text).body!;
+	const runtime: ShardRuntime = {
+		root: TEND,
+		spawn: ({ command, cwd }) => {
+			const { output, exitCode } = attempts[commands.length] ?? passed;
+			commands.push({ command, cwd });
+			return { stdout: stream(output), stderr: stream(""), exited: Promise.resolve(exitCode), kill: () => {} };
+		},
+		now: () => clock.now(),
+		timers: clock.timers,
+		cores: 8,
+		timings: { directory: `${TEND}/.cache/test-timings`, read: async () => ({}), promote: async () => {}, discard: async () => {} },
+		scratch: { create: async (name) => `/tmp/tend-tests-${name}`, remove: async () => {} },
+		stdout: () => {},
+		stderr: () => {},
+	};
+	return { tests: { runtime, files: STATION_TESTS }, commands };
+};
+
 const world = () => memoryFs({
 	[`${SOURCE}/lib/ledger.ts`]: "export const ledger = 2;\n",
 	[`${SOURCE}/lib/caveman.ts`]: "export const caveman = true;\n",
@@ -64,7 +97,8 @@ const world = () => memoryFs({
 test("--check lists every drifted file and exits non-zero; the setup's own settings, types and node_modules are never drift", async () => {
 	const { fs } = world();
 	const { exec, runs } = passingExec();
-	const checked = await syncSetup({ fs, exec, source: SOURCE, stations: STATIONS, check: true });
+	const { tests, commands } = stationTests();
+	const checked = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: true });
 	expect(checked.exitCode).toBe(1);
 	expect(checked.lines).toEqual([
 		"drifted: contexts/upkeep/example-settings.ts (missing)",
@@ -75,12 +109,14 @@ test("--check lists every drifted file and exits non-zero; the setup's own setti
 		"5 files drift from tend main; run sync-setup without --check to bring them in step.",
 	]);
 	expect(runs).toEqual([]);
+	expect(commands).toEqual([]);
 });
 
 test("a write brings every station and lib copy in step, deletes what tend main no longer has, and leaves the setup's own files alone", async () => {
 	const { fs, body } = world();
 	const { exec, runs } = passingExec();
-	const written = await syncSetup({ fs, exec, source: SOURCE, stations: STATIONS, check: false });
+	const { tests } = stationTests();
+	const written = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: false });
 	expect(written.exitCode).toBe(0);
 	expect(body(`${STATIONS}/workers/lib/ledger.ts`)).toBe("export const ledger = 2;\n");
 	expect(body(`${STATIONS}/upkeep/station.ts`)).toBe("upkeep v2\n");
@@ -90,8 +126,8 @@ test("a write brings every station and lib copy in step, deletes what tend main 
 	expect(body(`${STATIONS}/workers/settings.json`)).toBe("{ \"machine\": \"dev-brian\" }\n");
 	expect(body(`${STATIONS}/workers/types/tend.d.ts`)).toBe("setup types\n");
 	expect(body(`${STATIONS}/workers/node_modules/x/index.js`)).toBe("installed\n");
-	expect(runs.map((run) => run.argv[0])).toEqual(["tsc", "bun"]);
-	expect((await syncSetup({ fs, exec, source: SOURCE, stations: STATIONS, check: true })).exitCode).toBe(0);
+	expect(runs.map((run) => run.argv[0])).toEqual(["tsc"]);
+	expect((await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: true })).exitCode).toBe(0);
 });
 
 test("the type check runs the synced stations against the setup's installed-daemon types, and a station that fails them is refused by name and nothing is written", async () => {
@@ -102,7 +138,9 @@ test("the type check runs the synced stations against the setup's installed-daem
 		if (argv[0] !== "tsc") return { exitCode: 0, output: "" };
 		return { exitCode: 2, output: "../../private/var/folders/T/stage/contexts/upkeep/station.ts(1,10): error TS2305: Module '\"tend\"' has no exported member 'landing'.\n" };
 	};
-	const refused = await syncSetup({ fs, exec, source: SOURCE, stations: STATIONS, check: false });
+	const { tests, commands } = stationTests();
+	const refused = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: false });
+	expect(commands).toEqual([]);
 	expect(refused.exitCode).toBe(1);
 	expect(refused.lines[0]).toBe(`Refused: upkeep does not type-check against the installed daemon's types in ${TREE}/types. It needs the next install, or must feature-detect what it newly calls and fall back to today's behaviour. Nothing was written.`);
 	const [typecheck] = runs;
@@ -114,12 +152,42 @@ test("the type check runs the synced stations against the setup's installed-daem
 	expect(runs.map((run) => run.argv[0])).toEqual(["tsc"]);
 });
 
-test("stations whose tests fail in tend main are refused and nothing is written", async () => {
+test("the stations' tests run as the gate's examples shard: 30s per test, parallel workers, the gate's isolation, kept timings, from examples/", async () => {
+	const { fs } = world();
+	const { exec } = passingExec();
+	const { tests, commands } = stationTests();
+	const written = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: false });
+	expect(written.exitCode).toBe(0);
+	expect(commands).toHaveLength(1);
+	const [run] = commands;
+	expect(run!.cwd).toBe(`${TEND}/examples`);
+	expect(run!.command).toEqual(expect.arrayContaining([
+		"test", "--timeout=30000", "--parallel=8", "--isolate", `--timings=${TEND}/.cache/test-timings/examples.json`, "--update-timings",
+		"./stations/brian/stations/upkeep/landing.test.ts", "./stations/brian/stations/prs/squash.test.ts",
+	]));
+	expect(written.lines).toContain("The stations' tests passed in 0.0s.");
+});
+
+test("a station test that fails and then passes its one rerun lets the sync through, and is named as flaky", async () => {
 	const { fs, body } = world();
-	const exec: SyncExec = async (argv) => argv[0] === "bun" ? { exitCode: 1, output: "(fail) a Worker lands\n 1 fail\n" } : { exitCode: 0, output: "" };
-	const refused = await syncSetup({ fs, exec, source: SOURCE, stations: STATIONS, check: false });
+	const { exec } = passingExec();
+	const { tests, commands } = stationTests(landingFails, passed);
+	const written = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: false });
+	expect(written.exitCode).toBe(0);
+	expect(commands.map(({ command }) => command.at(-1))).toEqual(["./stations/brian/stations/prs/squash.test.ts", "./stations/brian/stations/upkeep/landing.test.ts"]);
+	expect(written.lines).toContain("[examples] flaky, failed and then passed on its one rerun: stations/brian/stations/upkeep/landing.test.ts > a Worker lands");
+	expect(body(`${STATIONS}/upkeep/station.ts`)).toBe("upkeep v2\n");
+});
+
+test("a station test that fails its rerun too refuses the sync by file and test, and nothing is written", async () => {
+	const { fs, body } = world();
+	const { exec } = passingExec();
+	const { tests, commands } = stationTests(landingFails, landingFails);
+	const refused = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: false });
+	expect(commands).toHaveLength(2);
 	expect(refused.exitCode).toBe(1);
-	expect(refused.lines[0]).toBe(`Refused: the stations' tests fail in ${SOURCE}. Nothing was written.`);
-	expect(refused.lines).toContain("(fail) a Worker lands");
+	expect(refused.lines[0]).toBe(`Refused: the stations' tests fail in ${SOURCE}, and a test that fails its one rerun refuses the sync. Nothing was written.`);
+	expect(refused.lines).toContain("[examples] failed: stations/brian/stations/upkeep/landing.test.ts > a Worker lands");
+	expect(refused.lines).toContain("The stations' tests failed in 0.0s.");
 	expect(body(`${STATIONS}/upkeep/station.ts`)).toBe("upkeep v1\n");
 });

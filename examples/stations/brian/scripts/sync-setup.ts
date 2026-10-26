@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 
+import { assign, discoverTestFiles, formatResults, machineRuntime, runShards, type ShardRuntime } from "../../../../tooling/test-shards";
+
 export type SyncFs = {
 	filesUnder(root: string): Promise<readonly string[]>;
 	directoriesIn(root: string): Promise<readonly string[]>;
@@ -14,6 +16,8 @@ export type SyncFs = {
 export type SyncExec = (argv: readonly string[], cwd: string) => Promise<{ exitCode: number; output: string }>;
 
 export type SyncResult = { exitCode: number; lines: readonly string[] };
+
+export type StationTests = { runtime: ShardRuntime; files: readonly string[] };
 
 type Change = { path: string; bytes: Uint8Array | null; why: "missing" | "differs from tend main" | "not in tend main" };
 
@@ -94,7 +98,15 @@ const typecheck = async (fs: SyncFs, exec: SyncExec, stations: string, changes: 
 	}
 };
 
-export const syncSetup = async ({ fs, exec, source, stations, check }: { fs: SyncFs; exec: SyncExec; source: string; stations: string; check: boolean }): Promise<SyncResult> => {
+const runStationTests = async ({ runtime, files }: StationTests): Promise<{ passed: boolean; lines: string[] }> => {
+	const outcome = await runShards({ ...runtime, targets: ["examples"], files: { examples: files } });
+	if (outcome.empty.length > 0) return { passed: false, lines: ["The examples shard found no station tests to run."] };
+	const seconds = Math.max(0, ...outcome.results.map((result) => result.seconds));
+	const passed = outcome.exitCode === 0;
+	return { passed, lines: [...formatResults(outcome.results).split("\n"), `The stations' tests ${passed ? "passed" : "failed"} in ${seconds.toFixed(1)}s.`] };
+};
+
+export const syncSetup = async ({ fs, exec, tests, source, stations, check }: { fs: SyncFs; exec: SyncExec; tests: StationTests; source: string; stations: string; check: boolean }): Promise<SyncResult> => {
 	const tree = dirname(stations);
 	const changes = await planOf(fs, source, stations);
 	if (changes.length === 0) return { exitCode: 0, lines: ["The setup's stations match tend main."] };
@@ -109,14 +121,17 @@ export const syncSetup = async ({ fs, exec, source, stations, check }: { fs: Syn
 	}
 	const refusedTypes = await typecheck(fs, exec, stations, changes);
 	if (refusedTypes !== null) return refusedTypes;
-	const tested = await exec(["bun", "test"], source);
-	if (tested.exitCode !== 0) return { exitCode: 1, lines: [`Refused: the stations' tests fail in ${source}. Nothing was written.`, ...tested.output.trimEnd().split("\n")] };
+	const tested = await runStationTests(tests);
+	if (!tested.passed) {
+		return { exitCode: 1, lines: [`Refused: the stations' tests fail in ${source}, and a test that fails its one rerun refuses the sync. Nothing was written.`, ...tested.lines] };
+	}
 	await apply(fs, changes, (path) => path);
 	return {
 		exitCode: 0,
 		lines: [
 			...changes.map((change) => `${change.bytes === null ? "deleted" : "wrote"} ${relative(tree, change.path)}`),
 			`${changes.length} files brought in step with tend main.`,
+			...tested.lines,
 		],
 	};
 };
@@ -140,9 +155,7 @@ const nodeFs: SyncFs = {
 };
 
 const execIn = (tendRepo: string, environment: Readonly<Record<string, string | undefined>>): SyncExec => async (argv, cwd) => {
-	const program = argv[0] === "tsc" ? join(tendRepo, "node_modules", ".bin", "tsc") : process.execPath;
-	const { CLAUDECODE: _claudeCode, ...env } = environment;
-	const child = Bun.spawn([program, ...argv.slice(1)], { cwd, env, stdout: "pipe", stderr: "pipe" });
+	const child = Bun.spawn([join(tendRepo, "node_modules", ".bin", argv[0]!), ...argv.slice(1)], { cwd, env: environment, stdout: "pipe", stderr: "pipe" });
 	const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
 	return { exitCode, output: `${stdout}${stderr}` };
 };
@@ -155,7 +168,10 @@ if (import.meta.main) {
 		process.exit(2);
 	}
 	const source = resolve(import.meta.dir, "..");
-	const result = await syncSetup({ fs: nodeFs, exec: execIn(resolve(source, "../../.."), process.env), source, stations: resolve(stations), check: args.includes("--check") });
+	const tend = resolve(source, "../../..");
+	const files = assign(await discoverTestFiles(tend)).targets.examples.filter((file) => file.startsWith(`${relative(tend, source)}/`));
+	const tests = { runtime: machineRuntime(tend), files };
+	const result = await syncSetup({ fs: nodeFs, exec: execIn(tend, process.env), tests, source, stations: resolve(stations), check: args.includes("--check") });
 	for (const line of result.lines) console.log(line);
 	process.exit(result.exitCode);
 }
