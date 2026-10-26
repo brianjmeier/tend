@@ -1,4 +1,4 @@
-import { local, OWN_ACCOUNT, skillNameOf, type ActionProps, type InferActionInput, type LogGroup, type LogGroupListing, type ReportListing, type StationHealthListing, type StationProps, type Tend } from "tend"
+import { local, OWN_ACCOUNT, skillNameOf, type ActionProps, type ActionSection, type InferActionInput, type LogGroup, type LogGroupListing, type ReportListing, type StationHealthListing, type StationProps, type Tend } from "tend"
 import { agentProgramsFor, withSkills } from "tend/agents"
 import { zellij } from "tend/terminals"
 
@@ -7,7 +7,7 @@ import {
   landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, reporterQuestionWords, WATCHER_BRIEF, yourReportWords,
 } from "./brief"
 import { afterHealth, cannotFix, failingStationsOf, failureOf, FIXES_FILE, fixNamed, landable, landedFix, letGo, openFixOf, opened, stationOn, withFixer, type Fix, type Moved } from "./fixes"
-import { createCloneSweep, type CloneSweepIo, type KeptClone } from "./clones"
+import { CLONE_SWEEP_EVERY_MS, createCloneSweep, type CloneSweepIo, type KeptClone } from "./clones"
 import { changeOf, landFixFrom, type LandingIo } from "./landing"
 import { titled } from "./lib/action-titles"
 import { agentSessionOf } from "./lib/caller"
@@ -16,7 +16,8 @@ import { findOrCreateSession, isOnBoard } from "./lib/find-or-create-session"
 import type { ManagedCommandHost, ManagedCommandRunner } from "./lib/managed-command"
 import type { ManagedRepository } from "./lib/managed-workspaces"
 import { inSeries } from "./lib/in-series"
-import { continueSession } from "./lib/lane-session"
+import { activationScopeOf, continueSession } from "./lib/lane-session"
+import { PassStopped, passSteps } from "./lib/pass-step"
 import { renamedTo, renameSession } from "./lib/session-identity"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
@@ -110,6 +111,16 @@ const landFixInput = { summary: { type: "string", description: "One line saying 
 const cannotFixInput = { reason: { type: "string", description: "Why you cannot fix it, in one or two sentences Brian can act on." } } as const
 const letGoInput = { fix: { type: "string", description: "The fix's id as the page names it, like F-3." } } as const
 
+const PASS_SLOW_MS = 60 * 1000
+const SLOWEST_NAMED = 3
+
+type Took = { step: string; ms: number }
+
+const secondsOf = (ms: number): string => `${(ms / 1000).toFixed(1)}s`
+
+const slowPassLine = (total: number, took: readonly Took[]): string =>
+  `[upkeep] a pass took ${secondsOf(total)}; slowest: ${[...took].sort((a, b) => b.ms - a.ms).slice(0, SLOWEST_NAMED).map((one) => `${one.step} ${secondsOf(one.ms)}`).join(", ")}`
+
 const mentions = (group: LogGroup, stationId: string): boolean =>
   [group.message, ...group.detail].some((line) => line.split(/[^\w-]+/).includes(stationId))
 
@@ -129,7 +140,19 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   let kept: readonly KeptClone[] = []
   const cloneSweep = createCloneSweep()
   const oneLandingAtATime = inSeries()
-  const inTurn = inSeries()
+  const { within, current: stopOf } = activationScopeOf<AbortSignal>("Upkeep")
+  const series = inSeries()
+  const inTurn = <R>(run: () => Promise<R>): Promise<R> => {
+    const stop = stopOf()
+    return series(async () => {
+      stop.throwIfAborted()
+      return run()
+    })
+  }
+  const commandsOf = (tend: UpkeepTend): ManagedCommandRunner => {
+    const runner = seams.commands(tend)
+    return { run: (argv, options) => runner.run(argv, { ...options, signal: stopOf() }) }
+  }
   const upkeepFile = storedAt(settings.statePath, STATE_FILE, inTurn)
   const fixesFile = storedAt(settings.fixesPath, FIXES_FILE, inTurn)
   const draw = async (tend: Tend<UpkeepDraw, WorkerCard>) => {
@@ -148,6 +171,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     const ladder = offeredLadder(standing, offered)
     const failures: string[] = []
     for (const pick of ladder.length === 0 ? standing.agents.uplifters : ladder) {
+      stopOf().throwIfAborted()
       try {
         const worker = await delegation.delegate(tend, ctx, {
           role: "frontline",
@@ -325,6 +349,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     for (const queued of toBuild(await upkeepFile.read(), now(), settings.buildersAtOnce)) {
       try { await startBuilder(tend, ctx, queued) }
       catch (error) {
+        stopOf().throwIfAborted()
         console.error(`[upkeep] ${queued.id}: no builder could start:`, error)
         await upkeepFile.update((standing) => ({ next: buildRefused(standing, queued.id, now(), messageOf(error)), value: null }))
       }
@@ -444,7 +469,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   }
 
   const io = (tend: UpkeepTend): LandingIo => {
-    const runner = seams.commands(tend)
+    const runner = commandsOf(tend)
     return { run: (argv, options) => runner.run(argv, options), load: (input) => tend.stations.load(input), now, newId: profile.execution.newId }
   }
 
@@ -490,13 +515,13 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const installCheck = async (tend: UpkeepTend): Promise<void> => {
     const waiting = (await upkeepFile.read()).cases.flatMap((held) => held.phase === "installing" && held.outcome.kind === "landed" ? [{ id: held.id, commit: held.outcome.commit }] : [])
     if (waiting.length === 0) return
-    const runner = seams.commands(tend)
+    const runner = commandsOf(tend)
     const release: ReleaseIo = { run: (argv) => runner.run(argv, { cwd: settings.tendCheckout, timeoutMs: 60_000, source: "upkeep.install-check" }), log: (line) => console.error(`[upkeep] ${line}`) }
     for (const id of await carryingRelease(release, () => tend.updates.status(), releases, waiting)) await installedNow(tend, id)
   }
 
   const sweepIo = (tend: UpkeepTend, ctx: StationProps): CloneSweepIo => {
-    const runner = seams.commands(tend)
+    const runner = commandsOf(tend)
     return {
       clones: clones(tend),
       root: clonesRoot,
@@ -508,40 +533,71 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         return measured.exitCode === 0 && Number.isFinite(kibibytes) ? kibibytes * 1024 : null
       },
       archive: async (session) => {
+        stopOf().throwIfAborted()
         try { await tend.sessions.archive(session) }
         catch (error) { console.error(`[upkeep] could not archive the finished builder ${session}:`, error) }
       },
-      settle: (archived) => delegation.reclaimClones(tend, { ...ctx, sessions: ctx.sessions.filter((session) => !archived.includes(session.id)) }),
+      settle: async (archived) => {
+        stopOf().throwIfAborted()
+        await delegation.reclaimClones(tend, { ...ctx, sessions: ctx.sessions.filter((session) => !archived.includes(session.id)) })
+      },
     }
   }
 
+  let sweptAt: number | null = null
   const sweepClones = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+    const at = now()
+    if (sweptAt !== null && at - sweptAt < CLONE_SWEEP_EVERY_MS) return
+    sweptAt = at
     const io = sweepIo(tend, ctx)
     const { freed, bytes } = await cloneSweep.run(io, await upkeepFile.read(), ctx.sessions, (id) => isRunning(ctx, id))
     if (freed > 0) await upkeepFile.update((standing) => ({ next: swept(standing, now(), freed, bytes), value: null }))
     kept = await cloneSweep.keptOf(io, await upkeepFile.read())
   }
 
-  const pass = async (tend: UpkeepTend, ctx: StationProps) => {
+  const pass = (tend: UpkeepTend, ctx: StationProps): Promise<void> => within(ctx.signal, async () => {
+    const wait = passSteps(ctx.signal)
+    const steps: readonly [string, () => Promise<void>][] = [
+      ["reading the offered models", () => takeOffers(tend)],
+      ["reading reports", () => takeReports(tend)],
+      ["resting retired uplifters", () => retire(tend)],
+      ["handing reports to the keeper", () => handToKeeper(tend, ctx)],
+      ["hearing reporters", () => hearReporters(tend, ctx)],
+      ["hearing Brian", () => hearYou(ctx)],
+      ["watching builders", () => watchBuilders(tend, ctx)],
+      ["starting builders", () => startBuilders(tend, ctx)],
+      ["watching the logs", () => watch(tend, ctx)],
+      ["moving fixes", () => moveFixes(tend, ctx)],
+      ["checking installs", () => installCheck(tend)],
+      ["sweeping clones", () => sweepClones(tend, ctx)],
+    ]
     const failures: unknown[] = []
-    const step = async (work: () => Promise<void>) => {
-      try { await work() } catch (error) { failures.push(error) }
+    const took: Took[] = []
+    const began = now()
+    for (const [step, work] of steps) {
+      const at = now()
+      try { await wait(step, work()) }
+      catch (error) {
+        if (error instanceof PassStopped || ctx.signal.aborted) return
+        failures.push(error)
+      }
+      took.push({ step, ms: now() - at })
     }
-    await step(() => takeOffers(tend))
-    await step(() => takeReports(tend))
-    await step(() => retire(tend))
-    await step(() => handToKeeper(tend, ctx))
-    await step(() => hearReporters(tend, ctx))
-    await step(() => hearYou(ctx))
-    await step(() => watchBuilders(tend, ctx))
-    await step(() => startBuilders(tend, ctx))
-    await step(() => watch(tend, ctx))
-    await step(() => moveFixes(tend, ctx))
-    await step(() => installCheck(tend))
-    await step(() => sweepClones(tend, ctx))
-    await draw(tend)
+    const total = now() - began
+    if (total > PASS_SLOW_MS) console.error(slowPassLine(total, took))
+    try { await wait("drawing", draw(tend)) }
+    catch (error) {
+      if (error instanceof PassStopped) return
+      throw error
+    }
     if (failures.length > 0) throw failures[0]
-  }
+  })
+
+  const stoppable = (actions: Record<string, ActionSection<UpkeepDraw, WorkerCard>>): Record<string, ActionSection<UpkeepDraw, WorkerCard>> =>
+    Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, {
+      ...action,
+      run: (tend, input, ctx: ActionProps) => within(ctx.signal, () => passSteps(ctx.signal)(`actions.upkeep.${name}`, Promise.resolve(action.run(tend, input, ctx)))),
+    }]))
 
   const changed = async <T>(tend: Tend<UpkeepDraw, WorkerCard>, change: (standing: State) => { next: State; value: T }): Promise<T> => {
     const value = await upkeepFile.update(change)
@@ -558,11 +614,18 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     offers: { stationFailure: "fix" },
     loop: { every: "60s", run: (tend, ctx) => pass(tend as UpkeepTend, ctx) },
     stationHealth: {
-      run: async (tend, heard, ctx) => {
-        health = heard
-        await moveFixes(tend as UpkeepTend, ctx)
-        await draw(tend)
-      },
+      run: (tend, heard, ctx) => within(ctx.signal, async () => {
+        const wait = passSteps(ctx.signal)
+        try {
+          await wait("reading station health", Promise.resolve())
+          health = heard
+          await wait("moving fixes", moveFixes(tend as UpkeepTend, ctx))
+          await wait("drawing", draw(tend))
+        } catch (error) {
+          if (error instanceof PassStopped) return
+          throw error
+        }
+      }),
     },
     sessionCapabilities: {
       forSession: async (session, ctx) => {
@@ -574,7 +637,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       remove: (tend, event, ctx) => delegation.remove(tend as UpkeepTend, event, ctx),
       restore: (tend, session) => delegation.restore(tend as UpkeepTend, session),
     },
-    actions: titled(UPKEEP_TITLES, {}, {
+    actions: stoppable(titled(UPKEEP_TITLES, {}, {
       report: {
         description: "Report a problem with Tend: opens Upkeep's keeper, where you tell it what went wrong; it writes it up and keeps it in the backlog until its fix lands.",
         input: {}, access: "user", delegable: true,
@@ -827,6 +890,6 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
           return { on: input.on }
         },
       },
-    }),
+    })),
   })
 }

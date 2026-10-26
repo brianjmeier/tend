@@ -1,7 +1,7 @@
 import { stationIoFixture } from "../../testing/station-io"
 
-import { afterEach, expect, test } from "bun:test"
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { afterEach, expect, spyOn, test } from "bun:test"
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, LogGroup, Report, ReportFiling, SessionAsk, SessionAskRequest, StationHealth, StationLoadInput, Tend } from "tend"
@@ -9,6 +9,7 @@ import { agentCaller, conversationTestKit, requestTestKit } from "tend/testing"
 
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { BUILDER_REVIVED } from "./brief"
+import { CLONE_SWEEP_EVERY_MS } from "./clones"
 import { FIX_HOLD_MS } from "./fixes"
 import type { ManagedCommandResult } from "./lib/managed-command"
 import { CLONE_RETENTION, type CloneRetention } from "./lib/clone-retention"
@@ -86,8 +87,16 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
     ["git merge-base", { exitCode: 0, stdout: "base0000\n", stderr: "" }],
     ["du -sk", { exitCode: 0, stdout: "1887437\t/clone\n", stderr: "" }],
   ])
-  const runner = { run: async (argv: readonly string[], options?: { cwd?: string }) => {
+  const killed: (readonly string[])[] = []
+  const waiting = new Set<string>()
+  const slow = new Map<string, number>()
+  const runner = { run: async (argv: readonly string[], options?: { cwd?: string; signal?: AbortSignal }) => {
     ran.push({ argv, cwd: options?.cwd ?? "" })
+    const line = argv.join(" ")
+    if ([...waiting].some((prefix) => line.startsWith(prefix))) {
+      return new Promise<ManagedCommandResult>((_, reject) => options?.signal?.addEventListener("abort", () => { killed.push(argv); reject(new Error(`${argv[0]} was cancelled.`)) }, { once: true }))
+    }
+    now += [...slow].find(([prefix]) => line.startsWith(prefix))?.[1] ?? 0
     const key = [...answers.keys()].filter((prefix) => argv.join(" ").startsWith(prefix)).sort((a, b) => b.length - a.length)[0]
     return key === undefined ? { exitCode: 0, stdout: "", stderr: "" } : answers.get(key)!
   } }
@@ -167,7 +176,8 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
   } as unknown as Tend<UpkeepDraw, WorkerCard>
-  const ctx = (caller: ActionProps["caller"], from?: { page: string }): ActionProps => ({ ...(from === undefined ? {} : { from }), machine: "local", id: "upkeep", title: "Upkeep", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("upkeep"), fallback: null, signal: new AbortController().signal, caller, agentChoice: { kind: "not-requested" }, checked: null })
+  let stop = new AbortController()
+  const ctx = (caller: ActionProps["caller"], from?: { page: string }): ActionProps => ({ ...(from === undefined ? {} : { from }), machine: "local", id: "upkeep", title: "Upkeep", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("upkeep"), fallback: null, signal: stop.signal, caller, agentChoice: { kind: "not-requested" }, checked: null })
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, from?: { page: string }) => {
     const action = station.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
@@ -206,6 +216,10 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
     log: (...next: LogGroup[]) => { groups = next },
     logDevbox: (...next: LogGroup[]) => { devboxGroups = next },
     health: (here: StationHealth[], there: StationHealth[]) => { local = here; devbox = there },
+    stoppable: () => { stop = new AbortController(); return stop },
+    waitOn: (prefix: string) => { waiting.add(prefix) },
+    slowOn: (prefix: string, ms: number) => { slow.set(prefix, ms) },
+    killed,
     loads, ran, cloned, answers, updateLine: (line: string | null) => { running = line }, refuseLoad: (why: string | null) => { refuseLoad = why },
     fixer: () => kit.props().find((session) => session.displayName.startsWith("F-"))!,
     row: (key: string) => draws.at(-1)!.stations.find((row) => row.key === key),
@@ -1110,8 +1124,10 @@ const building = async () => {
 }
 
 const sweep = async (f: ReturnType<typeof fixture>) => {
+  f.later(CLONE_SWEEP_EVERY_MS)
   await f.loop()
   await f.drain()
+  f.later(CLONE_SWEEP_EVERY_MS)
   await f.loop()
 }
 
@@ -1126,7 +1142,7 @@ test("a landed reload case archives its resting builder and frees its clean clon
   expect(f.onDisk.has(slot)).toBe(false)
   expect(f.onDisk.has(f.prepared[0]!)).toBe(true)
   expect(f.kit.props().map((session) => session.id)).toEqual([keeper])
-  expect(f.lastDraw().clones).toEqual({ sweep: { at: new Date(NOW).toISOString(), freed: 1, bytes: CLONE_BYTES }, kept: [] })
+  expect(f.lastDraw().clones).toEqual({ sweep: { at: new Date(NOW + 2 * CLONE_SWEEP_EVERY_MS).toISOString(), freed: 1, bytes: CLONE_BYTES }, kept: [] })
 })
 
 test("a landed install case keeps its builder and clone until the build carrying its commit is installed", async () => {
@@ -1202,7 +1218,7 @@ test("a slot no record or session holds is swept, and so is one whose session is
   expect(f.onDisk.has(slot)).toBe(false)
   expect(f.onDisk.has("orphan-dirty")).toBe(true)
   expect(f.lastDraw().clones).toEqual({
-    sweep: { at: new Date(NOW).toISOString(), freed: 2, bytes: 2 * CLONE_BYTES },
+    sweep: { at: new Date(NOW + 2 * CLONE_SWEEP_EVERY_MS).toISOString(), freed: 2, bytes: 2 * CLONE_BYTES },
     kept: [{ slot: "orphan-dirty", label: "orphan-dirty", reason: "kept: changed or untracked files" }],
   })
 })
@@ -1233,4 +1249,99 @@ test("a builder its case no longer names is still archived once that case is clo
   await sweep(f)
   expect(f.archived).toEqual([builder])
   expect(f.onDisk.has(slot)).toBe(false)
+})
+
+const within100ms = <T>(work: Promise<T>): Promise<T | "still running"> =>
+  Promise.race([work, new Promise<"still running">((resolve) => setTimeout(() => resolve("still running"), 100))])
+
+const finishedBuilder = async () => {
+  const built = await building()
+  await built.f.invoke("landed", { commit: "abc1234def", size: "reload" }, built.f.as(built.builder))
+  built.f.kit.settle(built.builder)
+  built.f.later(CLONE_SWEEP_EVERY_MS)
+  return built
+}
+
+test("a pass stopped while a command runs ends at once, kills the command, and leaves upkeep.json as the last finished step wrote it", async () => {
+  const { f } = await finishedBuilder()
+  f.waitOn("du -sk")
+  const stop = f.stoppable()
+  const draws = f.lastDraw()
+  const measured = f.ran.filter((one) => one.argv[0] === "du").length
+  const passing = f.loop()
+  while (f.ran.filter((one) => one.argv[0] === "du").length === measured) await new Promise((resolve) => setImmediate(resolve))
+  const written = readFileSync(f.settings.statePath, "utf8")
+  stop.abort(new Error("the loop stopped"))
+  expect(await within100ms(Promise.resolve(passing).then(() => "ended"))).toBe("ended")
+  await f.drain()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(f.killed.map((argv) => argv[0])).toEqual(["du"])
+  expect(f.archived).toEqual([])
+  expect(readFileSync(f.settings.statePath, "utf8")).toBe(written)
+  expect(f.lastDraw()).toBe(draws)
+})
+
+test("a pass begun after its stop runs no step and draws nothing", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  f.stoppable().abort()
+  await f.loop()
+  expect(f.kit.props()).toEqual([])
+  expect(f.lastDraw()).toBeUndefined()
+})
+
+test("a health run stopped before it starts ends cleanly and draws nothing", async () => {
+  const f = fixture()
+  f.stoppable().abort()
+  await f.heard()
+  expect(f.lastDraw()).toBeUndefined()
+})
+
+test("a landed call stopped while it starts the next builder returns at once and records no half-started builder", async () => {
+  const f = fixture({ asks: true, buildersAtOnce: 1 })
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  await f.invoke("writeSpec", { ...f.spec, report: "R-2" }, f.as(keeper))
+  const builder = f.builders()[0]!.id
+  f.holdNextSpawn()
+  const stop = f.stoppable()
+  const landing = f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder)).then(() => "answered", (error: unknown) => `refused: ${(error as Error).message}`)
+  await f.spawnHeld()
+  stop.abort(new Error("the activation retired"))
+  expect(await within100ms(landing)).toStartWith("refused: ")
+  f.releaseSpawn()
+  await f.drain()
+  await new Promise((resolve) => setImmediate(resolve))
+  const cases = (JSON.parse(readFileSync(f.settings.statePath, "utf8")) as { cases: { id: string; phase: string; builder: string | null }[] }).cases
+  expect(cases.find((held) => held.id === "R-1")!.phase).not.toBe("building")
+  expect(cases.find((held) => held.id === "R-2")).toMatchObject({ phase: "queued", builder: null })
+})
+
+test("a pass over a minute logs its slowest steps in one line", async () => {
+  const { f } = await finishedBuilder()
+  f.slowOn("du -sk", 70_000)
+  const logged = spyOn(console, "error").mockImplementation(() => {})
+  try {
+    await f.loop()
+    const lines = logged.mock.calls.map((call) => call.join(" ")).filter((line) => line.includes("slowest"))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain("sweeping clones 70.0s")
+  } finally {
+    logged.mockRestore()
+  }
+})
+
+test("the clone sweep runs at most once every ten minutes", async () => {
+  const { f, builder } = await building()
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder))
+  f.kit.settle(builder)
+  await f.loop()
+  f.later(CLONE_SWEEP_EVERY_MS - 1)
+  await f.loop()
+  expect(f.archived).toEqual([])
+  f.later(1)
+  await f.loop()
+  expect(f.archived).toEqual([builder])
 })
