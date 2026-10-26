@@ -7,7 +7,7 @@ import type { AgentOverride } from "../../../../packages/tend/src/index"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { heldCodeOf } from "./saved-code"
+import { heldCodeOf, heldListingOf } from "./saved-code"
 import type {
   SessionReviveOptions,
   BoardPatchAnswer,
@@ -474,6 +474,10 @@ export const makeTendHandle = (options: {
       held: async (input) => {
         assertLive()
         return heldCodeOf(writer.current(), options.stationId, input)
+      },
+      heldList: async (input) => {
+        assertLive()
+        return heldListingOf(writer.current(), options.stationId, input)
       },
     },
     reports: {

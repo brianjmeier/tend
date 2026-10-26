@@ -29,6 +29,12 @@ describe("the Lead Worker", () => {
 		expect(LEAD_ACTIONS).toContain("delegate");
 	});
 
+	test("never reads a Worker's saved code: that read is the person's alone", () => {
+		const lead = workersLead("workers", WATCH, NO_MONITORS);
+		expect(lead.grants("lead-1")[0]!.operations).not.toContain("actions.workers.readSavedCode");
+		expect(lead.skill).not.toContain("readSavedCode");
+	});
+
 	test("its skill names every read, press and organizing action", () => {
 		for (const action of LEAD_ACTIONS) expect(workersLead("workers", WATCH, NO_MONITORS).skill).toContain(`actions.workers.${action}`);
 		expect(workersLead("workers", WATCH, NO_MONITORS).skill).toContain("actions.backlog.collaborate");

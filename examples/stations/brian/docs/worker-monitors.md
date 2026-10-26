@@ -191,7 +191,7 @@ The draw carries `monitors[sessionId]: MonitorFact[]` and
 `saved[sessionId]: SavedCodeFact[]` (`MonitorFact` in
 stations/workers/monitors/monitor-facts.ts, `SavedCodeFact` and the folded chip
 in stations/workers/code-facts.ts, both node-free; the saved code is read each
-tick with `tend.code.held`). A check
+tick with `tend.code.heldList`, without sources). A check
 keeps its last eight results (`recent`) and when it last alerted
 (`alertedAt`); its fact adds those, its errors in a row, its next run, and its
 `when` and `then` in words. `topRowsOf` folds both into one chip on the row
@@ -202,7 +202,8 @@ every saved name with its kind and revision and every monitor `name · status`
 (or `name · ran <action>`) in the title. The session card gets the same chip
 after its repo · branch as plain words, redrawn only when it changed since the
 last tick. Pressing the row's chip opens the session's page (`code-page.tsx`): its saved code
-with sources (`readSavedCode`), and every monitor with its rule, its numbers
+with sources (`readSavedCode`, the person's read alone: no agent and no
+Lead is lent it, SC-Q7), and every monitor with its rule, its numbers
 and its last results as a strip of dots.
 
 ## Slack conversations (watchSlack)

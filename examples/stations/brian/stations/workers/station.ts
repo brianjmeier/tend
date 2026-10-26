@@ -782,7 +782,7 @@ export const createWorkersStation = (
 				await quietly(lead.tick(tend, ctx.sessions));
 				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
 				await quietly(lead.passMonitors(tend, ctx.sessions));
-				standingSaved = await savedCodeFactsOf(ctx.sessions.map((session) => session.id), (session) => tend.code.held({ session }));
+				standingSaved = await savedCodeFactsOf(ctx.sessions.map((session) => session.id), (session) => tend.code.heldList({ session }));
 				await wearChips(tend, ctx, projection, { monitors: standingMonitors, saved: standingSaved }, new Map([...(profile.providers.pantry ? await databases.chips(ctx) : []), ...handoffs]));
 				await publishWith(tend, ctx, projection, index);
 				await lead.passWatches(tend, ctx.sessions);
@@ -1059,7 +1059,6 @@ export const createWorkersStation = (
 			readSavedCode: {
 				description: "Read what a Worker's session saved, sources included: {code: [{name, kind, source, args?, sha256, revision, savedBy, savedAt}]}.",
 				access: "user",
-				delegable: true,
 				input: readSavedCodeInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof readSavedCodeInput>) => tend.code.held({ session: input.sessionId }),
 			},

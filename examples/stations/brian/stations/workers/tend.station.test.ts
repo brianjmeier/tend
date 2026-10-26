@@ -166,12 +166,27 @@ test("a monitor's returned identity names the persisted monitor", async () => {
 test("what a Worker's session saved reaches the region and its card as one chip, and the person reads the sources", async () => {
   const f = await fixture()
   const record = { name: "gather", kind: "program", source: "return 1", sha256: "a".repeat(64), revision: 2, savedBy: { session: f.isolated.id, callsign: "fox" }, savedAt: "2026-10-25T09:00:00.000Z" }
-  Object.assign(f.tend, { code: { held: async ({ session }: { session: string }) => ({ code: session === f.isolated.id ? [record] : [] }) } })
+  const { source: _source, ...entry } = record
+  const sourcesRead: string[] = []
+  Object.assign(f.tend, { code: {
+    held: async ({ session }: { session: string }) => {
+      sourcesRead.push(session)
+      return { code: session === f.isolated.id ? [record] : [] }
+    },
+    heldList: async ({ session }: { session: string }) => ({ code: session === f.isolated.id ? [entry] : [] }),
+  } })
   const { draw } = await requestPass(f, requestTestKit({ stations: ["workers"] }))
   expect(draw.saved).toEqual({ [f.isolated.id]: [{ name: "gather", kind: "program", revision: 2, savedAt: "2026-10-25T09:00:00.000Z", sha256: "a".repeat(64) }] })
   expect(f.cards.get(f.isolated.id)?.chips).toContain("1 saved")
   expect(f.cards.get(f.shared.id)?.chips ?? []).not.toContain("1 saved")
+  expect(sourcesRead).toEqual([])
   expect(await f.invoke("readSavedCode", { sessionId: f.isolated.id })).toEqual({ code: [record] })
+})
+
+test("only the person reads a Worker's saved code: no agent is lent the read", async () => {
+  const f = await fixture()
+  expect(f.station.actions?.readSavedCode?.access).toBe("user")
+  expect(f.station.actions?.readSavedCode?.delegable).toBeUndefined()
 })
 
 test("a monitor that acts runs its action as its Worker through tend.actions.invoke on the loop's first alert, not while it is added", async () => {

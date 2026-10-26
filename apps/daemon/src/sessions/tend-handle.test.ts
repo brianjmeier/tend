@@ -163,6 +163,10 @@ describe("tend.code", () => {
       code: [{ name: "card", kind: "render", source: record, sha256: "a".repeat(64), revision: 2, savedBy: { session: "sess-a", callsign: "called-a" }, savedAt: "2026-10-25T09:00:00.000Z" }],
     })
     await expect(other.code.held({ session: "sess-a" })).rejects.toThrow(/does not hold/)
+    expect(await tend.code.heldList({ session: "sess-a" })).toEqual({
+      code: [{ name: "card", kind: "render", sha256: "a".repeat(64), revision: 2, savedBy: { session: "sess-a", callsign: "called-a" }, savedAt: "2026-10-25T09:00:00.000Z" }],
+    })
+    await expect(other.code.heldList({ session: "sess-a" })).rejects.toThrow(/does not hold/)
     await writer.close()
   })
 })

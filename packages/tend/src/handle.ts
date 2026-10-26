@@ -1158,6 +1158,9 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  saved code of a session this station holds, sources included, in
      *  name order. The station shows it; it never keeps or runs it. */
     held(input: SavedCodeHeldInput): Promise<SavedCodeHeld>
+    /** Trusted station code only — no wire verb, no agent tool. Read: the
+     *  same saved code as `held`, without sources, for drawing it. */
+    heldList(input: SavedCodeHeldInput): Promise<SavedCodeListing>
   }
 
   reports: {

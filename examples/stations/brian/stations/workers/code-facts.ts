@@ -1,4 +1,4 @@
-import type { SavedCodeEntry, SavedCodeHeld } from "tend";
+import type { SavedCodeEntry, SavedCodeListing } from "tend";
 
 import { monitorsChip, type MonitorFact, type MonitorsChip } from "./monitors/monitor-facts";
 
@@ -8,7 +8,7 @@ export type SavedCodeFacts = Readonly<Record<string, readonly SavedCodeFact[]>>;
 
 const savedCodeFactOf = ({ name, kind, revision, savedAt, sha256 }: SavedCodeFact): SavedCodeFact => ({ name, kind, revision, savedAt, sha256 });
 
-export const savedCodeFactsOf = async (sessionIds: readonly string[], held: (sessionId: string) => Promise<SavedCodeHeld>): Promise<SavedCodeFacts> => {
+export const savedCodeFactsOf = async (sessionIds: readonly string[], held: (sessionId: string) => Promise<SavedCodeListing>): Promise<SavedCodeFacts> => {
 	const read = await Promise.allSettled(sessionIds.map(async (sessionId) => [sessionId, (await held(sessionId)).code.map(savedCodeFactOf)] as const));
 	return Object.fromEntries(read.flatMap((outcome) => (outcome.status === "fulfilled" && outcome.value[1].length > 0 ? [outcome.value] : [])));
 };

@@ -15,7 +15,7 @@ export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
 export const LEAD_OWN_MONITORS = ["addMonitor"] as const;
 
 export const READS = [
-	"overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors", "readSavedCode",
+	"overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors",
 ] as const;
 export const PRESSES = ["answer", "closeDone", "archive", "delete", "to-prs", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
 export const STARTS = ["delegate", "resolveRevision"] as const;
@@ -70,7 +70,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	reads: [
 		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, the questions it put to Brian on its board (\`boardQuestions\`: each ask's id as \`requestId\` for \`answer\`, its questions, the options with what each does), a done banner, branch, ticket and project — with the Workers it delegated inside it.`,
 		`One Worker: \`actions.${station}.inspect\` \`{sessionId}\` its record (goal, state, result, workspace, mail); \`actions.${station}.readWorkerTranscript\` \`{workerId}\` a page of its conversation (\`read\`/\`cursor\`, or \`contentId\`/\`offset\`, page further); \`actions.${station}.readWorkerBoards\` \`{workerId}\` its boards.`,
-		`\`actions.${station}.listMonitors\` (or \`{workerId}\` for one Worker): every monitor and its last run. \`actions.${station}.readSavedCode\` \`{sessionId}\`: the code a Worker's session saved, sources included.`,
+		`\`actions.${station}.listMonitors\` (or \`{workerId}\` for one Worker): every monitor and its last run.`,
 	],
 	presses: [
 		`Create work in Backlog when Brian asks: \`${BACKLOG_COLLABORATE}\` with \`{title, body?, notes?, priority?, startWhenSpecced?}\`. It files the ticket, starts Backlog's spec worker, and when \`startWhenSpecced\` is not false a green landed spec can delegate a Worker and reach PRs without another person press.`,

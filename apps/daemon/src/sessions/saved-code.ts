@@ -68,12 +68,18 @@ export const withoutSavedCode = (session: SessionRecord): SessionRecord =>
 
 const byName = (left: SavedCode, right: SavedCode): number => left.name.localeCompare(right.name)
 
-export const heldCodeOf = (document: StateDocument, stationId: string, input: SavedCodeHeldInput): SavedCodeHeld => {
+const heldShelfOf = (document: StateDocument, stationId: string, input: SavedCodeHeldInput): SavedCode[] => {
   const session = document.stations.find((station) => station.id === stationId)?.sessions.find((candidate) => candidate.id === input.session)
   if (session === undefined) speakably(`"${stationId}" does not hold "${input.session}"; a station reads only the saved code of a session it holds.`)
   const shelf = session.run?.kind === "conversation" ? (session.run.savedCode ?? {}) : {}
-  return { code: Object.values(shelf).sort(byName).map((record) => structuredClone(record)) }
+  return Object.values(shelf).sort(byName)
 }
+
+export const heldCodeOf = (document: StateDocument, stationId: string, input: SavedCodeHeldInput): SavedCodeHeld =>
+  ({ code: heldShelfOf(document, stationId, input).map((record) => structuredClone(record)) })
+
+export const heldListingOf = (document: StateDocument, stationId: string, input: SavedCodeHeldInput): SavedCodeListing =>
+  ({ code: heldShelfOf(document, stationId, input).map((record) => structuredClone(entryOf(record))) })
 
 const missing = (name: string): never => speakably(`Your session has no saved code "${name}". code.list names what it keeps.`)
 
