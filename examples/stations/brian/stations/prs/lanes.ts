@@ -5,6 +5,7 @@ import type { Squashed, SquashTarget } from "./squash"
 import { lines, fixBrief, followupsBrief, rereviewBrief, reviewBrief, reviseBrief, selfReviewBrief, verdictBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
 import type { Approval, Head, MergeMethod } from "./facts"
+import type { ScopeVerb } from "./workflow-scope"
 import type { Items } from "./lib/published-items"
 import type { SessionRef } from "tend"
 import type { Revision, RevisionRequest } from "./lib/revise-requests"
@@ -21,7 +22,7 @@ import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
-import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
+import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
 
@@ -93,6 +94,7 @@ export type LaneWorld = Io & {
   refsOf: (pr: PullRequest) => Ref[]
   handBack: (pr: PullRequest, handed: HandedFindings, requestId: string) => Promise<void>
   droppedAutoMerge: { restored: (number: number) => Promise<void>; refused: (number: number, refusal: string) => Promise<void> }
+  workflowScope: { refused: (number: number, verb: ScopeVerb, error: unknown) => Promise<boolean> }
 }
 
 export type Lane = LaneOf<PullRequest, Review, LaneWorld, SwitchName, LaneName, HeldFor>
@@ -330,10 +332,15 @@ export const rebaseLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
-  rules: [isCaughtUp, isMine, isNotMerged, ...idle],
+  rules: [isCaughtUp, isMine, isNotMerged, isNotScopeBlocked, ...idle],
   work: async (pr, io) => {
-    const rebased = await io.github.updateBranch(pr.gh.number)
-    return { kind: "acted", stamp: STAMP_OF_REBASE[rebased.kind](pr.gh.head) }
+    try {
+      const rebased = await io.github.updateBranch(pr.gh.number)
+      return { kind: "acted", stamp: STAMP_OF_REBASE[rebased.kind](pr.gh.head) }
+    } catch (error) {
+      if (await io.workflowScope.refused(pr.gh.number, "rebase", error)) return { kind: "acted", stamp: pr.gh.head }
+      throw error
+    }
   },
 }
 
@@ -342,11 +349,12 @@ export const requeueLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
-  rules: [isCaughtUp, isMine, isNotMerged, isNotDraft, isNotOnItsWay, isOnMain, isCiGreenToQueue],
+  rules: [isCaughtUp, isMine, isNotMerged, isNotDraft, isNotOnItsWay, isOnMain, isCiGreenToQueue, isNotScopeBlocked],
   work: async (pr, io) => {
     const dropped = pr.droppedAutoMerge
     try { await io.github.autoMerge(pr.gh.number, true, dropped?.method ?? null) }
     catch (error) {
+      if (await io.workflowScope.refused(pr.gh.number, "auto-merge", error)) return { kind: "acted", stamp: pr.gh.head }
       if (dropped === null) throw error
       await io.droppedAutoMerge.refused(pr.gh.number, messageOf(error))
       return { kind: "acted", stamp: pr.gh.head }

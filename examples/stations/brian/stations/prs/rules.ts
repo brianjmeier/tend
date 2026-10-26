@@ -85,6 +85,7 @@ export const isEjected            = rule("isEjected",            "not ejected fr
 export const isNotOnItsWay        = rule("isNotOnItsWay",        "in the merge queue or set to merge", (pr) => !pr.gh.isQueued && !pr.gh.isAutoMergeOn)
 export const isCiGreenToQueue     = wait("isCiGreenToQueue",     "CI not green",          (pr) => pr.gh.isCiGreen)
 export const isOnMain             = wait("isOnMain",             "stacked on another PR", (pr) => !isStacked(pr.gh))
+export const isNotScopeBlocked    = rule("isNotScopeBlocked",    "GitHub needs the workflow scope on the devbox gh login", (pr) => pr.workflowScope === null)
 export const isParentNotOwingFix  = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !owesFix(pr.parent, me))
 
 const NUDGE_AFTER_MS = 30 * 60_000

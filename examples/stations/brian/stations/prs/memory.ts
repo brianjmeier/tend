@@ -1,6 +1,7 @@
 
 import type { GitHubFacts, Head } from "./facts"
 import type { DroppedAutoMerge } from "./auto-merge-drops"
+import type { ScopeBlock } from "./workflow-scope"
 import type { Filing } from "./filings"
 import type { HeldFor } from "./lib/landing-judgment"
 import type { WaitsOn } from "./lib/lanes/parking"
@@ -49,7 +50,7 @@ export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ??
 /** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. `left` marks the move that landed, so the PR says where its Worker is. */
 export type Departure = { sessionId: string; by: "person" | "fixer" | "station"; reason: string | null; left?: boolean }
 
-export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; readAt?: number }
+export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; workflowScope: ScopeBlock | null; readAt?: number }
 
 export { PR_BOARD } from "./view-presentation"
 export const CHECKS_SHAPE = "pr-checks"

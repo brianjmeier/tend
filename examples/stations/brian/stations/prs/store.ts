@@ -6,6 +6,8 @@ import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, sh
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
 import { AGENT, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
+import { dayOf, isMissingWorkflowScope, NO_SCOPE_BLOCKS, readScope, scopeNotice, scopePath, scopeText, todaysBlocks, type ScopeBlock, type ScopeVerb, type WorkflowScope } from "./workflow-scope"
+import { STATION_TROUBLE_TAG } from "./lib/lead-ref"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
@@ -93,8 +95,8 @@ const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
   return matches.length === 1 ? matches[0] : undefined
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>): PullRequest[] => {
-  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null }))
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>): PullRequest[] => {
+  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null }))
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
   const settled = new Set<number>()
@@ -381,6 +383,7 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
   let departures = new Map<number, Departure>()
   let filings = new Map<number, readonly Filing[]>()
   let dropped = new Map<number, DroppedAutoMerge>()
+  let scope: WorkflowScope = NO_SCOPE_BLOCKS
   let handbacks = new Map<string, OwedHandback>()
   let approvalTail: Promise<unknown> = Promise.resolve()
   const { prs, budget: _, ...laneInitial } = initial
@@ -446,6 +449,34 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
     const gh = core.subjectOf(n)?.gh
     if (gh?.isAutoMergeOn === true && gh.autoMergeMethod !== null) await droppingAutoMerge(n, by, gh.autoMergeMethod)
   }
+  const changeScope = (edit: (standing: WorkflowScope) => WorkflowScope): Promise<void> => {
+    const task = approvalTail.then(async () => {
+      const next = edit(scope)
+      await io.file.write(scopePath(io.settings.statePath), scopeText(next))
+      scope = next
+      const today = todaysBlocks(scope, io.now())
+      for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, workflowScope: today.get(pr.gh.number) ?? null }))
+    })
+    approvalTail = task.catch(() => {})
+    return task
+  }
+  const scopeRefused = async (n: number, verb: ScopeVerb, error: unknown): Promise<boolean> => {
+    const refusal = messageOf(error)
+    if (!isMissingWorkflowScope(refusal)) return false
+    io.warn(`#${n} ${verb} is blocked until the devbox gh login has the workflow scope: ${refusal}`)
+    const at = io.now()
+    await changeScope((standing) => ({ ...standing, blocks: new Map([...standing.blocks, [n, { verb, at }]]) }))
+    const today = dayOf(at)
+    if (scope.noticedOn === today) return true
+    try { await io.lead.mail(scopeNotice(n, todaysBlocks(scope, at)), `${STATION_TROUBLE_TAG}-workflow-scope-${today}`) }
+    catch (mailError) {
+      io.warn(`could not tell the lead that #${n} needs the workflow scope: ${messageOf(mailError)}`)
+      return true
+    }
+    await changeScope((standing) => ({ ...standing, noticedOn: today }))
+    return true
+  }
+  const scopeCleared = (n: number) => scope.blocks.has(n) ? changeScope((standing) => ({ ...standing, blocks: new Map([...standing.blocks].filter(([pr]) => pr !== n)) })) : Promise.resolve()
   const autoMergeRestored = (n: number) => dropped.has(n) ? changeDropped((next) => { next.delete(n) }) : Promise.resolve()
   const autoMergeRefused = (n: number, refusal: string) => changeDropped((next) => {
     const standing = next.get(n)
@@ -556,7 +587,7 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
     await outer.revisions.open(requestId, { pr: pr.gh.number, head: pr.gh.head, branch: pr.gh.headRef, brief, movingSession: moving?.id ?? null })
     if (moving !== null) await changeDepartures((next) => { next.set(pr.gh.number, { sessionId: moving.id, by: "station", reason: null }) })
   }
-  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, handBack: handToWorkers, droppedAutoMerge: { restored: autoMergeRestored, refused: autoMergeRefused }, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), body: outer.github.body && { ...outer.github.body, set: acting(outer.github.body.set) }, close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
+  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, handBack: handToWorkers, droppedAutoMerge: { restored: autoMergeRestored, refused: autoMergeRefused }, workflowScope: { refused: scopeRefused }, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), body: outer.github.body && { ...outer.github.body, set: acting(outer.github.body.set) }, close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
   let spent: Budget | null = null
   const account = (page: { rateLimit?: Page["rateLimit"] }) => {
@@ -678,10 +709,10 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
 
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readAllPages,
-    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped),
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now())),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
-    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null }),
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null }),
     fingerprint: fingerprintOf,
     progressOf,
     label: (number) => `#${number}`,
@@ -1347,7 +1378,11 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
 
   const rebase = async (n: number, caller: CallerKind) => {
     const pr = rewritable(n, "rebased")
-    const rebased = await io.github.updateBranch(n)
+    const rebased = await io.github.updateBranch(n).catch(async (error: unknown) => {
+      await scopeRefused(n, "rebase", error)
+      throw error
+    })
+    await scopeCleared(n)
     if (rebased.kind === "conflict") {
       core.quicken()
       return fixConflict(pr, `Rebase #${n} onto origin/${pr.gh.baseRef}: GitHub could not, because it conflicts. Resolve the conflicts, then push it with --force-with-lease.`, caller)
@@ -1439,8 +1474,12 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
     post,
     setDraft,
     autoMerge: async (n: number, on: boolean) => {
-      await io.github.autoMerge(n, on, on ? dropped.get(n)?.method ?? null : null)
+      await io.github.autoMerge(n, on, on ? dropped.get(n)?.method ?? null : null).catch(async (error: unknown) => {
+        if (on) await scopeRefused(n, "auto-merge", error)
+        throw error
+      })
       if (on) await autoMergeRestored(n)
+      if (on) await scopeCleared(n)
       core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isAutoMergeOn: on } }))
       core.quicken()
     },
@@ -1491,6 +1530,7 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
     dropped = readDropped(await io.file.read(droppedPath(io.settings.statePath)))
+    scope = readScope(await io.file.read(scopePath(io.settings.statePath)))
     verdicts = readTriage(await io.file.read(triagePath(io.settings.statePath)))
     await core.load()
     lastReadText = (await io.file.read(lastReadPath(io.settings.statePath))) ?? ""

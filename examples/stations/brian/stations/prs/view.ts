@@ -5,6 +5,7 @@ import type { IconName, LifeState } from "tend/kit"
 import { commentedBy, isReadyToLand, isStacked, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
 import { fixLane, followupsLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./lanes"
 import { droppedWords } from "./auto-merge-drops"
+import { blockedWords, type ScopeVerb } from "./workflow-scope"
 import { PURPOSE, refusedFilingsOf, type Refused } from "./filings"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
@@ -138,6 +139,13 @@ export const gatesOf = (gh: GitHubFacts, me: string): Gate[] =>
     const picked = pick(table, gh, me)
     return { id, tone: picked.tone, facts: [picked.says(gh, me)] }
   })
+
+const SCOPE_GATE: Readonly<Record<ScopeVerb, GateId>> = { "auto-merge": "land", rebase: "rebase" }
+const withWorkflowScope = (gates: Gate[], pr: PullRequest): Gate[] => {
+  const block = pr.workflowScope
+  if (block === null) return gates
+  return gates.map((gate) => (gate.id === SCOPE_GATE[block.verb] ? { id: gate.id, tone: "bad", facts: [blockedWords] } : gate))
+}
 
 const withDroppedAutoMerge = (gates: Gate[], pr: PullRequest): Gate[] => {
   const dropped = pr.droppedAutoMerge
@@ -549,7 +557,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const { plate, press, state, said } = presentationOf(facts, situation.value)
   const laterGroup = plate === "later" ? pick(LATER, pr, me).group : null
   const mine = isAuthor(pr, me)
-  const gates = withDroppedAutoMerge(gatesOf(gh, me), pr)
+  const gates = withWorkflowScope(withDroppedAutoMerge(gatesOf(gh, me), pr), pr)
   const [nearest, ...later] = nextsOf(pr, me)
   const row: Undecided = {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,

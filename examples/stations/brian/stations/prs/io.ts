@@ -102,6 +102,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	const gh = (activation: Activation, args: string[]) => {
 		return runChecked(world.githubRunnerOf(activation), ["gh", ...args], { source: "prs" });
 	};
+	const refusedOn = (verb: string, number: number, error: unknown) => new Error(`${verb} on ${repository}#${number} refused: ${messageOf(error)}`, { cause: error });
 	let squashing: Promise<unknown> = Promise.resolve();
 	const sentAway = new Set<string>();
 	const traceStamps = stampFailuresTraced((line) => console.error(`[prs] ${line}`));
@@ -184,12 +185,15 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				set: async (number, body) => { await gh(current(), ["api", "-X", "PATCH", `repos/${repository}/pulls/${number}`, "-f", `body=${body}`]); },
 			},
 			setDraft: async (number, draft) => { await gh(current(), ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
-			autoMerge: async (number, on, method) => { await gh(current(), ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto", ...(on && method !== null ? [`--${method}`] : [])]); },
+			autoMerge: async (number, on, method) => {
+				try { await gh(current(), ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto", ...(on && method !== null ? [`--${method}`] : [])]); }
+				catch (error) { throw refusedOn("auto-merge", number, error); }
+			},
 			updateBranch: async (number) => {
 				try { await gh(current(), ["pr", "update-branch", String(number), "--repo", repository, "--rebase"]); }
 				catch (error) {
 					if (/conflict/i.test(messageOf(error))) return { kind: "conflict" };
-					throw error;
+					throw refusedOn("rebase", number, error);
 				}
 				return { kind: "rebased" };
 			},

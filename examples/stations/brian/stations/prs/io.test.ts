@@ -303,3 +303,26 @@ test("a restore the hook fails twice tells the sender plainly, naming the worker
 	await expect(sent).rejects.toThrow("it is safe to retry");
 	expect(heard).toEqual(["restore sess-w", "restore sess-w"]);
 });
+
+test("an auto-merge or rebase GitHub refuses names the repository and the PR in its error", async () => {
+	const githubRunnerOf = githubRunnersOf({
+		gate: createRateLimitGate({ now: () => 0, random: () => 0 }),
+		now: () => 0,
+		warn: () => {},
+		sleep: async () => {},
+		runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "GraphQL: Pull request is in clean status (enablePullRequestAutoMerge)" }) }),
+	});
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "/state/prs.json" };
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-refused-"));
+	try {
+		const { within, current } = activationScopeOf<Activation>("PRs");
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
+		await within(activation, async () => {
+			await expect(io.github.autoMerge(7, true, "rebase")).rejects.toThrow("auto-merge on acme/repo#7 refused: gh exited with status 1. GraphQL: Pull request is in clean status");
+			await expect(io.github.updateBranch(7)).rejects.toThrow("rebase on acme/repo#7 refused: gh exited with status 1. GraphQL: Pull request is in clean status");
+		});
+	} finally {
+		await rmdir(dir);
+	}
+});

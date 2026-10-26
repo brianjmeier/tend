@@ -293,6 +293,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let moveRefusal: string | null = null
   let autoMergeRefusal: string | null = null
   let autoMergeOffRefusal: string | null = null
+  let rebaseRefusal: string | null = null
   let closeRefusal: string | null = null
   let undraftRefusalAfterEffect: string | null = null
   let undraftRefusal: string | null = null
@@ -537,6 +538,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         pulls.set(number, { ...pull(number), isAutoMergeOn: on, ...(method === null ? {} : { autoMergeMethod: method }) })
       },
       updateBranch: async (number) => {
+        if (rebaseRefusal !== null) {
+          const reason = rebaseRefusal
+          rebaseRefusal = null
+          throw new Error(reason)
+        }
         if (pull(number).hasConflicts === true || pull(number).conflictsOnRebase === true) return { kind: "conflict" as const }
         happened.push({ kind: "rebased", pr: number })
         pulls.set(number, { ...pull(number), head: REBASED_HEAD, dequeuedReason: undefined })
@@ -827,6 +833,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     githubRefusesRestoreOnce: (reason: string) => { restoreRefusal = reason },
     githubRefusesAutoMergeOnce: (reason: string) => { autoMergeRefusal = reason },
     githubRefusesAutoMergeOffOnce: (reason: string) => { autoMergeOffRefusal = reason },
+    githubRefusesRebaseOnce: (reason: string) => { rebaseRefusal = reason },
     githubRefusesCloseOnce: (reason: string) => { closeRefusal = reason },
     githubRefusesUndraftAfterEffectOnce: (reason: string) => { undraftRefusalAfterEffect = reason },
     githubRefusesUndraft: (reason: string | null) => { undraftRefusal = reason },

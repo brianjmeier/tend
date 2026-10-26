@@ -169,7 +169,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
 
 export const pullsOf = (world: World): PullRequest[] => {
   const memories = new Map(world.prs.map((pull) => [pull.number, memoryOf(pull, world)]))
-  return withParents(world.prs.map((pull) => factsOf(pull, world)), memories, 0, new Map(), new Map())
+  return withParents(world.prs.map((pull) => factsOf(pull, world)), memories, 0, new Map(), new Map(), new Map())
 }
 
 export const indexOfWorld = (world: World) => projectIndexOf(world.backlog ?? NO_ITEMS)

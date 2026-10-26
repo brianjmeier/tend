@@ -188,6 +188,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-87 — checkLogs reads CI logs that hold terminal color codes, and strips them](upkeep/issues/87-check-logs-terminal-escapes.md) | bug | done |
 | [UPK-88 — Released conversations go back to their agent at boot once the stations are hosted](upkeep/issues/88-released-returns-arm-after-stations-live.md) | bug | done |
 | [UPK-89 — The PRs station's restore hook answers before the worker's clone is back, and prs.send retries a failed restore once](upkeep/issues/89-prs-restore-hook-answers-before-the-clone.md) | bug | done |
+| [UPK-90 — Auto-merge refused for missing workflow scope is silent: name the PR and tell Brian once](upkeep/issues/90-workflow-scope-refusal-names-the-pr.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
