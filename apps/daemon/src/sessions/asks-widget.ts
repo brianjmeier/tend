@@ -5,7 +5,7 @@ import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabula
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { Report } from "../runtime/report"
 import type { StateWriter } from "../state/state-writer"
-import { findLive, type BoardCaller, type SessionBoards } from "./session-boards"
+import { findLive, isBoardRevisionClash, type BoardCaller, type SessionBoards } from "./session-boards"
 
 export { ASKS_WIDGET_CHANGED }
 
@@ -18,6 +18,7 @@ const LINES = ' style="white-space:pre-wrap"'
 const WIDGET_HEIGHT = 400
 const WIDGET_GAP = 40
 const WIDGET_HAND = "tend"
+const DRAW_TRIES = 3
 const TEND_HANDS: BoardCaller = { kind: "station", stationId: TEND_STATION_ID }
 const OWN_WORDS = "Or answer in your own words"
 const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }
@@ -185,13 +186,16 @@ export const createAsksWidget = (options: {
     return boardId
   }
 
-  const keep = async (sessionId: string, placing: AsksPlacing): Promise<string | undefined> => {
+  const drawWithin = async (sessionId: string, placing: AsksPlacing, tries: number): Promise<string | undefined> => {
     try {
       return await draw(sessionId, placing)
-    } catch {
-      return draw(sessionId, placing)
+    } catch (error) {
+      if (tries <= 1 || !isBoardRevisionClash(error)) throw error
+      return drawWithin(sessionId, placing, tries - 1)
     }
   }
+
+  const keep = (sessionId: string, placing: AsksPlacing): Promise<string | undefined> => drawWithin(sessionId, placing, DRAW_TRIES)
 
   const keepAll = async (): Promise<void> => {
     const sessions = options.writer.current().stations.flatMap((station) => station.sessions.filter((session) => session.asks.length > 0))

@@ -285,3 +285,56 @@ test("a widget answer to a changed page whose redraw fails is still refused with
   expect((logged[0]!.detail as Error).message).toBe("the board is full")
   expect(asked.ask).toStartWith("ask:")
 })
+
+const racingBoards = ({ host, rewrite }: Awaited<ReturnType<typeof world>>, clashes: number) => {
+  const state = { calls: 0 }
+  const patch = async (input: unknown, caller: Parameters<typeof host.boards.patch>[1]) => {
+    state.calls += 1
+    if (state.calls <= clashes) {
+      const late: BoardShape = { id: `late-${state.calls}`, kind: "rect", x: 0, y: 0, w: 10, h: 10 }
+      await rewrite((boards) => ({ plan: { ...boards.plan!, revision: boards.plan!.revision + 1, shapes: [...boards.plan!.shapes, late] } }))
+    }
+    return host.boards.patch(input, caller)
+  }
+  return { state, patch }
+}
+
+test("a redraw that loses two races in a row is drawn on the third try", async () => {
+  const given = await world({ plan: { revision: 1, shapes: [] } })
+  const { host, writer, held, widgetOf, rewrite } = given
+  await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })
+  await rewrite((boards) => ({ plan: { ...boards.plan!, shapes: [] } }))
+  const racing = racingBoards(given, 2)
+  const widget = createAsksWidget({ writer, boards: racing, mintBoardId: () => "b-unused", report: () => {} })
+  await widget.keep("s1", { board: "plan" })
+  expect(racing.state.calls).toBe(3)
+  expect(widgetOf()).toHaveLength(1)
+  expect(held().plan!.shapes.map((shape) => shape.id).sort()).toEqual(["late-1", "late-2", ASKS_WIDGET_SHAPE].sort())
+})
+
+test("three straight revision clashes give up, and the caller logs the clash", async () => {
+  const given = await world({ plan: { revision: 1, shapes: [] } })
+  const { host, writer, html, tampered } = given
+  await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })
+  await tampered((shape) => (shape.kind === "html" ? { ...shape, html: "<p>stale</p>" } : shape))
+  const racing = racingBoards(given, 3)
+  const logged: { message: string; detail: unknown }[] = []
+  const widget = createAsksWidget({ writer, boards: racing, mintBoardId: () => "b-unused", report: (message, detail) => logged.push({ message, detail }) })
+  await widget.keepAll()
+  expect(racing.state.calls).toBe(3)
+  expect(html()).toBe("<p>stale</p>")
+  expect(logged).toHaveLength(1)
+  expect(logged[0]!.message).toBe("[tend] the questions widget could not be drawn:")
+  expect((logged[0]!.detail as Error).message).toContain("not expected revision")
+})
+
+test("a draw that fails for any other reason is not tried again", async () => {
+  const { host, writer, rewrite } = await world({ plan: { revision: 1, shapes: [] } })
+  await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })
+  await rewrite((boards) => ({ plan: { ...boards.plan!, shapes: [] } }))
+  let calls = 0
+  const failing = { patch: () => { calls += 1; return Promise.reject(new Error("the board is full")) } }
+  const widget = createAsksWidget({ writer, boards: failing, mintBoardId: () => "b-unused", report: () => {} })
+  await expect(widget.keep("s1", { board: "plan" })).rejects.toThrow("the board is full")
+  expect(calls).toBe(1)
+})

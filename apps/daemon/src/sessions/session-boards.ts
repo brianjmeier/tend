@@ -263,6 +263,11 @@ const ownBoard = (boards: BoardsRecord | undefined, id: string): BoardRecord | u
 const ownClosed = (history: ClosedBoardsRecord | undefined, id: string): ClosedBoardRecord | undefined =>
   history !== undefined && Object.hasOwn(history, id) ? history[id] : undefined
 
+const REVISION_CLASH = /^The board ".*" is at revision \d+, not expected revision \d+\.$/
+
+export const isBoardRevisionClash = (error: unknown): boolean =>
+  error instanceof Error && REVISION_CLASH.test(error.message)
+
 const assertExpectedBoardRevision = (
   boards: BoardsRecord | undefined,
   boardId: string,
