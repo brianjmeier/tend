@@ -163,7 +163,7 @@ describe("Tend agent guidance", () => {
   })
 
   it("tells every program, with code mode or without, to save repeated Tend calls with code.save and rerun them with code.run", () => {
-    const paragraph = 'When you will make the same Tend calls again (a page you redraw, a gather you repeat), save them once and rerun them by name instead of resending them: `code.save {name: "todo-page", kind: "program", source: "async (tools, args) => { … }"}`, then `code.run {name: "todo-page", args: {…}}` each time. Saved code reaches only Tend\'s tools; each call returns `{result, isError, text}` and is judged as your own call. It runs the same on every program and survives a switch.'
+    const paragraph = 'When you will make the same Tend calls again (a page you redraw, a gather you repeat), save them once and rerun them by name instead of resending them: `code.save {name: "todo-page", kind: "program", source: "async (tools, args) => { … }"}`, then `code.run {name: "todo-page", args: {…}}` each time. Saved code reaches only Tend\'s tools; each call returns `{result, isError, text}` and is judged as your own call. It runs the same on every program and survives a switch. A run is cut after 128 calls to Tend or a minute, and that minute includes the time each call waits to be judged: up to 45 s for a checker\'s verdict.'
     for (const dialect of [PI_CODE_MODE, CLAUDE_CODE_MODE, DIRECT_CALLS]) {
       const plain = tendSkillFor(dialect).replace(/\s+/g, " ")
       expect(plain).toContain(paragraph)

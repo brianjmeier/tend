@@ -1522,7 +1522,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "code.run",
     kind: "verb",
-    description: "Run a program your session saved, by name, with `args`, in Tend's isolate. Its `tools.board_read(input)`, `tools.mcp__tend__board_read(input)` or `tool(\"board.read\", input)` calls a Tend tool as your session, judged exactly as your own call: by your checker where one gates your program, and always by your Tend grants, so a program adds no reach. Each call resolves {result, isError, text}: a refusal is `isError` with its words in `text`, and the program goes on. It reaches only Tend's tools, never your program's own. Your session runs one program at a time. Answers {result, log: [{tool, isError}], ms}; a program that throws, runs past a minute or answers more than 64 KiB is refused, saying why.",
+    description: "Run a program your session saved, by name, with `args`, in Tend's isolate. Its `tools.board_read(input)`, `tools.mcp__tend__board_read(input)` or `tool(\"board.read\", input)` calls a Tend tool as your session, judged exactly as your own call: by your checker where one gates your program, and always by your Tend grants, so a program adds no reach. Each call resolves {result, isError, text}: a refusal is `isError` with its words in `text`, and the program goes on. It reaches only Tend's tools, never your program's own. Your session runs one program at a time. Answers {result, log: [{tool, isError}], ms}; a program that throws, runs past a minute or answers more than 64 KiB is refused, saying why. A run is cut after 128 calls to Tend. Its minute includes the time your calls wait to be judged, and a checker's verdict can take up to 45 s.",
     input: {
       type: "object",
       additionalProperties: false,

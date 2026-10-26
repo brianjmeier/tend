@@ -4,6 +4,8 @@ import type { AgentPermissions, GatedCall } from "../../../../packages/tend/src/
 import type { Clock } from "../runtime/timers"
 import { CHECK_PATIENCE_MS } from "../../../../packages/tend/src/permissions"
 import { CHECK_DEADLINE_MS, createCallGate, LATE_PASS_MS, STANDING_PER_SESSION } from "./call-gate"
+import { TEND_TOOL_DEFINITIONS } from "../../../../packages/tend/src/catalogue"
+import { tendSkillFor, DIRECT_CALLS } from "../../../../packages/tend/src/agent-guidance"
 
 const PERMISSIONS: AgentPermissions = { checker: "safety", gated: ["tend", "claude-code"], warnAfter: 2, stopAfter: 3 }
 
@@ -674,4 +676,11 @@ describe("the journal", () => {
     expect(gate.checks({})[0]).toMatchObject({ door: "codex", tool: "mcp__tend__board_read", verdict: "allowed", reason: "No checker gates this session's program; Tend's grants still apply.", by: "ungated" })
     expect(gate.checks({})[1]).toMatchObject({ id: "check-3", at: "2026-10-09T12:00:00.000Z", sessionId: "worker-1", caller: { stationId: "workers", displayName: "amber-otter" }, door: "claude-code", kind: "shell", tool: "Bash" })
   })
+})
+
+test("code.run's description and Tend's skill name the checker deadline a saved run's minute includes", () => {
+  const run = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "code.run")!.description
+  const seconds = `up to ${CHECK_DEADLINE_MS / 1_000} s`
+  expect(run).toContain(seconds)
+  expect(tendSkillFor(DIRECT_CALLS).replace(/\s+/g, " ")).toContain(seconds)
 })

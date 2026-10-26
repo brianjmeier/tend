@@ -45,7 +45,9 @@ repeat), save them once and rerun them by name instead of resending them:
 \`code.save {name: "todo-page", kind: "program", source: "async (tools, args) => { … }"}\`,
 then \`code.run {name: "todo-page", args: {…}}\` each time. Saved code reaches only
 Tend's tools; each call returns \`{result, isError, text}\` and is judged as your
-own call. It runs the same on every program and survives a switch.`
+own call. It runs the same on every program and survives a switch. A run is cut
+after 128 calls to Tend or a minute, and that minute includes the time each call
+waits to be judged: up to 45 s for a checker's verdict.`
 
 const codeModeRule = (tool: string): string => `When work takes several tool calls, Tend's or any other, and \`${tool}\` is
 offered, make them in one \`${tool}\` program and return only what you need.

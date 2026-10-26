@@ -30,6 +30,8 @@ import { fakeTerminalSpawn } from "../../../apps/daemon/src/test-support/test-te
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../protocol/src/wire-vocabulary"
 import { requestBodyBound } from "../../protocol/src/request-limits"
 import { readBoundedBody } from "../../protocol/src/bounded-body"
+import { ISOLATE_API_CALLS } from "./isolate"
+import { CODE_RUN_TIMEOUT_MS } from "./saved-code"
 
 test("a catalogue-admitted 16 KiB draft fits its JSON request through bounded transports", async () => {
   const input = { id: "session", draft: "\u0001".repeat(CONVERSATION_DRAFT_MAX_BYTES) }
@@ -522,6 +524,12 @@ test("the code.run description says a program's calls are judged as the session'
   expect(run).toContain("judged exactly as your own call: by your checker where one gates your program, and always by your Tend grants, so a program adds no reach")
   const checks = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "permissions.checks")!.description
   expect(checks).toContain("the checker, a repeat, the person's allow-once, or no checker, for a saved program's call on a session none gates")
+})
+
+test("the code.run description names the limits a run meets: 128 api calls, and a minute that includes the checker's up to 45 s per verdict", () => {
+  const run = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "code.run")!.description
+  expect([ISOLATE_API_CALLS, CODE_RUN_TIMEOUT_MS]).toEqual([128, 60_000])
+  expect(run).toContain("A run is cut after 128 calls to Tend. Its minute includes the time your calls wait to be judged, and a checker's verdict can take up to 45 s.")
 })
 
 test("the board.patch description names every board cap and the pattern that fits under them", () => {
