@@ -178,6 +178,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-77 — The PRs lead reports a refused press as refused, and the ADR refusal names the adr label](upkeep/issues/77-lead-reports-refused-press-as-refused.md) | bug | done |
 | [UPK-78 — When Safety keeps answering "unavailable", one alert reaches Brian and the keeper within minutes](upkeep/issues/78-safety-outage-alerts-once.md) | bug | done |
 | [UPK-79 — Builders run the repo-wide tests that read station source before they push](upkeep/issues/79-builders-run-station-source-gates.md) | bug | done |
+| [UPK-80 — Safety's "did Brian say it" question shows what each of his replies answered, so "do both" counts](upkeep/issues/80-safety-shows-what-brian-replied-to.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

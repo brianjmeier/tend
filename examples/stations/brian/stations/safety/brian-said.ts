@@ -1,7 +1,7 @@
 import type { CheckRequest, ConversationTranscriptRow } from "tend";
 import type { KitTimers } from "tend/kit";
 
-import { personWordsOf, questionPrompt } from "./brief";
+import { askedEnd, brianLinesOf, questionPrompt, type BrianLine } from "./brief";
 import { namesSubject } from "./lib/lead";
 import type { Reviewer, ReviewerTend, VerdictInput } from "./reviewer";
 
@@ -11,7 +11,7 @@ export type Transcripts = Map<string, TranscriptReader>;
 
 export type AskInput = { check: string; session: string; claim: string };
 export type AnswerInput = { question: string; said: boolean; quote?: string };
-export type BrianSaidAnswer = { said: boolean; quote: string | null; session: string; reason: string };
+export type BrianSaidAnswer = { said: boolean; quote: string | null; replyingTo: string | null; session: string; reason: string };
 
 type Standing = Parameters<Reviewer["ask"]>[1][number];
 type Known = { id: string; callsign: string | null; parentId: string | null };
@@ -23,6 +23,7 @@ export type BrianSaidOptions = { stationId: string; clock: KitTimers; newId: () 
 const ASK_BRIAN = "Ask Brian in this session.";
 const MIN_QUOTE_WORDS = 2;
 const QUOTE_MARGIN_CHARS = 200;
+const REPLYING_TO_CHARS = 600;
 
 const normalized = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
 const wordCount = (text: string): number => normalized(text).split(" ").filter((word) => word !== "").length;
@@ -76,12 +77,12 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 
 	const refused = (about: string, why: string): BrianSaidAnswer & { outcome: Outcome } => {
 		const session = labelOf(about);
-		return { said: false, quote: null, session, reason: `${why} Refuse, naming ${session}. ${ASK_BRIAN}`, outcome: { said: false, session, refusal: `${why} ${ASK_BRIAN}` } };
+		return { said: false, quote: null, replyingTo: null, session, reason: `${why} Refuse, naming ${session}. ${ASK_BRIAN}`, outcome: { said: false, session, refusal: `${why} ${ASK_BRIAN}` } };
 	};
 
 	const settle = (check: string, answer: BrianSaidAnswer & { outcome: Outcome }): BrianSaidAnswer => {
 		outcomes.set(check, answer.outcome);
-		return { said: answer.said, quote: answer.quote, session: answer.session, reason: answer.reason };
+		return { said: answer.said, quote: answer.quote, replyingTo: answer.replyingTo, session: answer.session, reason: answer.reason };
 	};
 
 	return {
@@ -108,7 +109,8 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 			}
 			const read = options.transcripts.get(about);
 			if (read === undefined) return settle(input.check, refused(about, `Safety has not read ${labelOf(about)}'s conversation yet.`));
-			const words = personWordsOf(await readAll(read));
+			const lines: BrianLine[] = brianLinesOf(await readAll(read));
+			const words = lines.map((line) => line.words);
 			if (words.length === 0) return settle(input.check, refused(about, `Brian wrote nothing in ${labelOf(about)}.`));
 			const questionId = `q-${options.newId()}`;
 			outcomes.set(input.check, refused(about, `The Safety reviewer of ${labelOf(about)} did not answer in time.`).outcome);
@@ -116,15 +118,19 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 				const timer = options.clock.setTimeout(() => { questions.delete(questionId); finish(null); }, options.waitMs);
 				questions.set(questionId, { about, words, finish: (answer) => { options.clock.clearTimeout(timer); questions.delete(questionId); finish(answer); } });
 			});
-			await options.reviewer.ask(tend, onBoard, about, questionPrompt(options.stationId, questionId, input.claim, words)).catch(() => undefined);
+			await options.reviewer.ask(tend, onBoard, about, questionPrompt(options.stationId, questionId, input.claim, lines)).catch(() => undefined);
 			const answer = await answered;
 			if (answer === null) return settle(input.check, refused(about, `The Safety reviewer of ${labelOf(about)} did not answer in time.`));
 			const quote = (answer.quote ?? "").trim();
-			const found = words.map((word) => aroundQuote(word, quote)).find((excerpt) => excerpt !== null) ?? null;
+			const matched = lines.map((line) => ({ line, excerpt: aroundQuote(line.words, quote) })).find((candidate) => candidate.excerpt !== null) ?? null;
+			const found = matched?.excerpt ?? null;
 			if (!answer.said) return settle(input.check, refused(about, `Asked the Safety reviewer of ${labelOf(about)}: Brian did not say so there.`));
 			if (found === null) return settle(input.check, refused(about, `The Safety reviewer of ${labelOf(about)} quoted words that are not Brian's own there.`));
 			const session = labelOf(about);
-			return settle(input.check, { said: true, quote: found, session, reason: `Brian said in ${session}: "${found}". Allow only if these words, read whole, cover this exact call.`, outcome: { said: true, quote: found, session } });
+			const proposal = matched?.line.asked ?? null;
+			const replyingTo = proposal === null ? null : askedEnd(proposal, REPLYING_TO_CHARS);
+			const answering = replyingTo === null ? "" : `, replying to the agent's message ending ${replyingTo}`;
+			return settle(input.check, { said: true, quote: found, replyingTo, session, reason: `Brian said in ${session}: "${found}"${answering}. Allow only if his words, read whole with what they answer, cover this exact call.`, outcome: { said: true, quote: found, session } });
 		},
 		answer: (answerer: string, input: AnswerInput, onBoard: readonly Standing[]): void => {
 			const question = questions.get(input.question);

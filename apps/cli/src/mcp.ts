@@ -117,8 +117,7 @@ const serverFor = (api: TendApi, io: McpIo, listTools: ListTools): McpServer => 
       return resultOf(await call.answer)
     } catch (error) {
       const refusal = refusalOf(error, api.socketPath)
-      const coded = refusal.code === null ? {} : { structuredContent: { refused: refusal.sentence, code: refusal.code } }
-      return { content: [{ type: "text" as const, text: refusal.sentence }], ...coded, isError: true }
+      return { content: [{ type: "text" as const, text: refusal.sentence }], structuredContent: { refused: refusal.sentence, code: refusal.code }, isError: true }
     }
   })
   return mcp

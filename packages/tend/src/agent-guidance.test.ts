@@ -110,8 +110,8 @@ describe("Tend agent guidance", () => {
       { name: "messages", revision: 4, count: 1 },
       { name: "boards", boards: [{ id: "notes", name: "Notes", revision: 7, shapeCount: 1 }] },
     ])
-    const refusal = [{ type: "text", text: "This board is unavailable." }]
-    expect(await run(async () => ({ isError: true, content: refusal }))).toEqual([
+    const refusal = "PERMISSION_DENIED\nCall: board.read {}\nReason: This board is unavailable."
+    expect(await run(async () => ({ isError: true, content: [{ type: "text", text: refusal }], structuredContent: { refused: refusal, code: null } }))).toEqual([
       { name: "messages", revision: 4, count: 1 }, { name: "boards", refused: refusal },
     ])
     expect(await run(async () => { throw new Error("Read disconnected") })).toEqual([

@@ -405,7 +405,8 @@ describe("tend mcp", () => {
     const refused = await client.request("tools/call", { name: "actions.prs.review", arguments: {} })
     const refusedViaShell = await shell(socketPath, ["call", "actions.prs.review", "--input", "{}"])
     expect(refusedViaShell.status).toBe(1)
-    expect(refused.result).toEqual({ content: [{ type: "text", text: refusedViaShell.err.replace(/^tend: /, "").trimEnd() }], isError: true })
+    const sentence = refusedViaShell.err.replace(/^tend: /, "").trimEnd()
+    expect(refused.result).toEqual({ content: [{ type: "text", text: sentence }], structuredContent: { refused: sentence, code: null }, isError: true })
   })
 
   test("a coded refusal reaches the agent's tool result and the shell with its code", async () => {
@@ -437,7 +438,8 @@ describe("tend mcp", () => {
     const tools = listed.result?.tools as { name: string; inputSchema: unknown }[]
     expect(tools.find(({ name }) => name === "updates.status")?.inputSchema).toEqual({ type: "object", additionalProperties: false, required: [], properties: {} })
     const unreported = await client.request("tools/call", { name: "updates.status", arguments: {} })
-    expect(unreported.result).toEqual({ content: [{ type: "text", text: "The Tend app has not reported its update state to this daemon." }], isError: true })
+    const unreportedWords = "The Tend app has not reported its update state to this daemon."
+    expect(unreported.result).toEqual({ content: [{ type: "text", text: unreportedWords }], structuredContent: { refused: unreportedWords, code: null }, isError: true })
     const reported = await fetch("http://tend.local/v1/rpc/updates.report", { unix: socketPath, method: "POST", body: JSON.stringify({ line: "alpha.86 ready" }) } as RequestInit)
     expect(reported.status).toBe(200)
     const read = await client.request("tools/call", { name: "updates.status", arguments: {} })
@@ -767,6 +769,6 @@ describe("tend mcp", () => {
     expect(listed.result?.tools).toEqual([])
     expect(served.stderr()).toContain("The Tend session credential is invalid.")
     const called = await client.request("tools/call", { name: "sessions.messages", arguments: {} })
-    expect(called.result).toEqual({ content: [{ type: "text", text: "The Tend session credential is invalid." }], isError: true })
+    expect(called.result).toEqual({ content: [{ type: "text", text: "The Tend session credential is invalid." }], structuredContent: { refused: "The Tend session credential is invalid.", code: null }, isError: true })
   })
 })

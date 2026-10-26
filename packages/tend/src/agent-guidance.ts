@@ -65,7 +65,7 @@ ${rule}
 
 Use codemode to gather, transform, and publish coherent work. Await every call
 and inspect content, structuredContent and isError: a resolved refusal is a
-failure. Stop dependent calls and relay it. Return images with image(block).
+failure, its words in structuredContent.refused. Stop dependent calls and relay it. Return images with image(block).
 Run independent reads with Promise.allSettled and inspect every outcome;
 keep dependent calls and writes sequential. After discovering both reads:
 
@@ -76,7 +76,7 @@ const reads = [
 ];
 const results = await Promise.allSettled(reads.map(async ([name, run]) => {
   const result = await run();
-  if (result.isError) return { name, refused: result.content };
+  if (result.isError) return { name, refused: result.structuredContent.refused };
   const data = result.structuredContent;
   if (data === undefined) return { name, content: result.content };
   return name === "messages"

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { ConversationTranscriptRow, GatedCall } from "tend";
 
-import { checkPrompt, deltaOf, prNamed, reviewerPreamble } from "./brief";
+import { checkPrompt, deltaOf, personWordsOf, prNamed, reviewerPreamble } from "./brief";
 
 const row = (role: "user" | "agent" | "tool" | "note", text: string): ConversationTranscriptRow => ({ item: { role, parts: [{ kind: "text", text }] } });
 const tool = (name: string, input: unknown): ConversationTranscriptRow => ({ item: { role: "agent", parts: [{ kind: "tool", callId: "c1", name, input, state: "done" }] } });
@@ -85,5 +85,12 @@ describe("the PR Brian named", () => {
 		expect(prNamed({ pr: 999, option: 1 }, words)).toBeNull();
 		expect(prNamed({ pr: 38460 }, words)).toBeNull();
 		expect(prNamed({ worker: 3846 }, words)).toBeNull();
+	});
+});
+
+describe("Brian's own words", () => {
+	test("are his typed messages: mail, Claude Code task notifications and agent text are left out", () => {
+		const rows = [row("user", "rebase 3430"), row("user", "<task-notification><status>completed</status></task-notification>"), row("user", "[tend mail] go"), row("agent", "Done."), row("user", "do both good find")];
+		expect(personWordsOf(rows)).toEqual(["rebase 3430", "do both good find"]);
 	});
 });
