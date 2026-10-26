@@ -30,7 +30,7 @@ const IDENTIFIERS = new Set(`
 contextWindow contextPercent contextTokens context_management contextPercentOf contextFillOf modelContextWindow
 model_context_window contextCompaction contextUsage environment_context turn_context generate_context
 useContext createContext AnnotationContext ToolPresentationContext ClockContext StatusContext
-ContentContext TipDelayContext TimersContext IdsContext RailContext ChatLinkNoticeContext
+ContentContext TipDelayContext TimersContext IdsContext RailContext ChatLinkNoticeContext ClipboardContext ChatToastContext ChatWholeTextContext
 ChatLinkMachineContext ChatSessionRefsContext WorkerDoorContext DeskContext CommentOutboxesContext MachineRecoveryContext TestContext RuntimeContext CompletionContext PiEventContext
 PiCommandContext ProcedureExecutionContext DiagnosticContext DiagnosticContextV1 MailAimsContext AimedMailContext
 DIAGNOSTIC_CONTEXT_BYTE_LIMIT acceptedDiagnosticContext decodeNativeDiagnosticContext
@@ -99,7 +99,7 @@ const SCOPED_WORDS: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^tooling\/benchmarks\/interaction-latency\/run\.ts$/, /\bbrowser\.newContext(?=\()|\bcontext(?= = await browser\.newContext\(|\.newPage\(|\.tracing\.(?:start|stop)\(|\.close\()/g, "the benchmark Playwright profile and its exact API calls"],
   [/^apps\/relay\/worker-owner-migration\.test\.ts$/, /\bcontext(?= = \(storage: Storage, sockets: Socket\[\] = \[\]\) => \(\{ storage, getWebSockets: \(\) => sockets \}\) as unknown as DurableObjectState\b|\(storage(?:, \[(?:homeSocket, foreign, machineSocket|home)\])?\))/g, "Cloudflare's DurableObjectState fixture and its exact calls"],
   [/^examples\/stations\/brian\/(stations\/upkeep\/(settings\.ts|landing\.test\.ts|tend\.station\.test\.ts|brief(\.test)?\.ts|README\.md)|README\.md|scripts\/sync-setup(\.test)?\.ts)$/, /\bcontexts(?=[\\/`">])|\bstations: "contexts"/g, "the setup's station folders still sit under their pre-rename folder on disk"],
-  [/^examples\/stations\/brian\/stations\/prs\/reads(\.test)?\.ts$/, /\bStatusContext\b|\bcontext(?= state targetUrl\b|: ")/g, "GitHub's GraphQL StatusContext type and its context field"],
+  [/^examples\/stations\/brian\/stations\/prs\/(reads(\.test)?|facts|testing\/tend)\.ts$/, /\bStatusContext\b|\bcontext(?= state targetUrl\b|: "|: string; state: RollupState\b)/g, "GitHub's GraphQL StatusContext type and its context field"],
   [/^examples\/stations\/brian\/lib\/caveman-skills\.ts$/, /\bcontexts?\b/g, "the caveman skills' prose: a reader's or a model's context"],
   [/^tooling\/build\/prepare-wry-android\.ts$/, /zero-context unified diff offset\.|patch context/g, "unified diff hunk terminology"],
   [/^tooling\/build\/wry-main-frame\.gate\.ts$/, /\bbrowser\.newContext(?=\(\))/g, "Playwright's external browser API"],

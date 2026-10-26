@@ -21,6 +21,7 @@ const controlledIO = (clock: TestClock): RendererIO => {
     timers: { ...clock.timers, now: clock.now },
     clock: makeMinuteClock({ timers: clock.timers, read: clock.now, period: MINUTE_MS }),
     mintId: () => `test-root-${rootId}-id-${++nextId}`,
+    clipboard: { write: async () => { throw new Error("This test gave the renderer no clipboard.") } },
   }
 }
 

@@ -1,11 +1,12 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "../../test-support/render"
+import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
 import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
-import { Markdown } from "./chat-markdown"
+import { ChatToastProvider, ChatWholeTextProvider, Markdown } from "./chat-markdown"
+import { ClipboardContext } from "../platform/clipboard"
 import { ChatSessionRefsProvider, chatSessionRefsOf } from "./chat-session-refs"
 import type { TendBoardSession } from "../../../protocol/src/client"
 
@@ -708,5 +709,143 @@ describe("sessions named in the words", () => {
     )
     expect(view.queryAllByRole("button")).toHaveLength(0)
     expect(view.container.textContent).toContain("a well-known idea from sess-unknown")
+  })
+})
+
+describe("copying a code block", () => {
+  const heldClipboard = () => {
+    const written: string[] = []
+    return { written, clipboard: { write: async (text: string | Promise<string>) => { written.push(await text) } } }
+  }
+  const toasts = () => {
+    const said: [string, string][] = []
+    return { said, toast: (words: string, tone: "info" | "error") => { said.push([words, tone]) } }
+  }
+
+  test("writes exactly the block's text to the person's clipboard and says it copied the language", async () => {
+    const { written, clipboard } = heldClipboard()
+    const { said, toast } = toasts()
+    const view = render(
+      <ClipboardContext.Provider value={clipboard}>
+        <ChatToastProvider value={toast}>
+          <Markdown text={"Paste this:\n\n```sql\nselect id\n  from cases\n where poc = true;\n```\n\nThen run it."} />
+        </ChatToastProvider>
+      </ClipboardContext.Provider>,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Copy" }))
+
+    await waitFor(() => expect(said).toEqual([["Copied sql", "info"]]))
+    expect(written).toEqual(["select id\n  from cases\n where poc = true;"])
+  })
+
+  test("a block with no language says only that it copied", async () => {
+    const { written, clipboard } = heldClipboard()
+    const { said, toast } = toasts()
+    const view = render(
+      <ClipboardContext.Provider value={clipboard}>
+        <ChatToastProvider value={toast}>
+          <Markdown text={"```\nbun test\n```"} />
+        </ChatToastProvider>
+      </ClipboardContext.Provider>,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Copy" }))
+
+    await waitFor(() => expect(said).toEqual([["Copied", "info"]]))
+    expect(written).toEqual(["bun test"])
+  })
+
+  test("says so when the clipboard refuses", async () => {
+    const { said, toast } = toasts()
+    const view = render(
+      <ClipboardContext.Provider value={{ write: async () => { throw new Error("NotAllowedError") } }}>
+        <ChatToastProvider value={toast}>
+          <Markdown text={"```sql\nselect 1;\n```"} />
+        </ChatToastProvider>
+      </ClipboardContext.Provider>,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Copy" }))
+
+    await waitFor(() => expect(said).toEqual([["The clipboard refused", "error"]]))
+  })
+
+  test("a block cut short in view copies the whole block once the full message is read", async () => {
+    const { written, clipboard } = heldClipboard()
+    const { said, toast } = toasts()
+    const view = render(
+      <ClipboardContext.Provider value={clipboard}>
+        <ChatToastProvider value={toast}>
+          <ChatWholeTextProvider value={async () => ["Before.\n\n```sh\necho one\n```\n\nPaste this:\n\n```sql\nselect id\n  from cases\n where poc = true;\n```"]}>
+            <Markdown text={"Paste this:\n\n```sql\nselect id\n  fr"} />
+          </ChatWholeTextProvider>
+        </ChatToastProvider>
+      </ClipboardContext.Provider>,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Copy" }))
+
+    await waitFor(() => expect(said).toEqual([["Copied sql", "info"]]))
+    expect(written).toEqual(["select id\n  from cases\n where poc = true;"])
+  })
+
+  test("a closed block in a cut message copies exactly what is shown, never a longer block that starts the same", async () => {
+    const { written, clipboard } = heldClipboard()
+    const { said, toast } = toasts()
+    let reads = 0
+    const view = render(
+      <ClipboardContext.Provider value={clipboard}>
+        <ChatToastProvider value={toast}>
+          <ChatWholeTextProvider value={async () => { reads++; return ["```sql\nselect 1\n```\n\n```sql\nselect 1;\ndrop table cases;\n```"] }}>
+            <Markdown text={"```sql\nselect 1\n```\n\n```sql\nselect 1;\ndr"} />
+          </ChatWholeTextProvider>
+        </ChatToastProvider>
+      </ClipboardContext.Provider>,
+    )
+
+    fireEvent.click(view.getAllByRole("button", { name: "Copy" })[0]!)
+
+    await waitFor(() => expect(said).toEqual([["Copied sql", "info"]]))
+    expect(written).toEqual(["select 1"])
+    expect(reads).toBe(0)
+  })
+
+  test("a cut block that more than one whole block could finish is refused, not guessed", async () => {
+    const { written, clipboard } = heldClipboard()
+    const { said, toast } = toasts()
+    const view = render(
+      <ClipboardContext.Provider value={clipboard}>
+        <ChatToastProvider value={toast}>
+          <ChatWholeTextProvider value={async () => ["```sql\nselect id from cases;\n```\n\n```sql\nselect id from users;\n```"]}>
+            <Markdown text={"```sql\nselect id"} />
+          </ChatWholeTextProvider>
+        </ChatToastProvider>
+      </ClipboardContext.Provider>,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Copy" }))
+
+    await waitFor(() => expect(said).toEqual([["The rest of this block could not be read", "error"]]))
+    expect(written).toEqual([])
+  })
+
+  test("a cut block too large to read here is not copied in part", async () => {
+    const { written, clipboard } = heldClipboard()
+    const { said, toast } = toasts()
+    const view = render(
+      <ClipboardContext.Provider value={clipboard}>
+        <ChatToastProvider value={toast}>
+          <ChatWholeTextProvider value={async () => null}>
+            <Markdown text={"```sql\nselect id\n  fr"} />
+          </ChatWholeTextProvider>
+        </ChatToastProvider>
+      </ClipboardContext.Provider>,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Copy" }))
+
+    await waitFor(() => expect(said).toEqual([["This block is too large to copy here; open the full content", "error"]]))
+    expect(written).toEqual([])
   })
 })

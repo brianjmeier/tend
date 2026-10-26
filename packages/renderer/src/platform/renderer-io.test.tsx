@@ -7,6 +7,7 @@ import { createRendererRoot } from "./renderer-io"
 import { useTimers } from "../../../kit/src/clock"
 import { useNow } from "../shell/clock"
 import { useMintId } from "./ids"
+import { useClipboard } from "./clipboard"
 import { useCommentOutbox } from "../boards/comment-outboxes"
 import { createFakeTendClient } from "../../../protocol/src/client"
 
@@ -22,6 +23,10 @@ test("ages refuse to read without their root provider", () => {
 
 test("ids refuse to mint without their root provider", () => {
   expect(() => renderHook(useMintId)).toThrow("IdsContext.Provider")
+})
+
+test("the clipboard refuses to write without its root provider", () => {
+  expect(() => renderHook(useClipboard)).toThrow("ClipboardContext.Provider")
 })
 
 test("comment outboxes refuse to hold work without their root provider", () => {
@@ -48,6 +53,7 @@ test("a renderer root retains its ids and advances its ages and timers on the su
     timers: { ...clock.timers, now: clock.now },
     clock: makeMinuteClock({ timers: clock.timers, read: clock.now, period: MINUTE_MS }),
     mintId: () => `id-${++nextId}`,
+    clipboard: { write: async () => {} },
   })
   try {
     await act(async () => root.render(<Surface label="First" />))

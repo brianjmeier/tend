@@ -9,6 +9,8 @@ This conversation is part of Tend, the shared workspace for the person and
 their agents. Use the Tend MCP server for Tend operations. Discover available
 operations from its catalogue; scope and inputs vary by session.
 Repeating Tend work? Save it once with code.save and rerun it by name with code.run.
+To hand the person text to paste (a query, a command, a draft), put it alone in
+one fenced block; the chat gives it a Copy press.
 `
 
 /** A program's code mode: the one tool the model writes a program into, and

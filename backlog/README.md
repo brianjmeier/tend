@@ -266,6 +266,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-112 — A fresh Safety reviewer is handed Brian's standing words in the conversation it gates](upkeep/issues/112-safety-reviewer-keeps-brians-standing-words.md) | bug | done |
 | [UPK-113 — Monitor checks can read GitHub again: a refused command fails at once naming what's allowed, and timeoutMs bounds Safety's judgement too](upkeep/issues/113-monitors-read-github-again.md) | bug | done |
 | [UPK-114 — A brief timeout reaching the devbox no longer drops its actions from agents' tool lists](upkeep/issues/114-remembered-remote-discovery.md) | bug | done |
+| [UPK-115 — Code blocks in chat get a Copy press, so text an agent hands over lands on the person's own clipboard](upkeep/issues/115-code-blocks-have-a-copy-press.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -17,6 +17,7 @@ import { commentBatchMessage, commentReplyMessage } from "../../../protocol/src/
 import { TransientFailure, UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
 import { mailDeliveryText, readMail } from "../../../protocol/src/conversation-pages"
 import { installExternalLinkPort } from "../platform/external-links"
+import { ClipboardContext, type Clipboard } from "../platform/clipboard"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
 import type { ConversationAskRequest, ConversationItem, ProgramDescription } from "../../../tend/src/index"
 import { SessionSurface } from "./SessionSurface"
@@ -175,7 +176,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"]; recovery?: MachineRecovery; aims?: MailAims } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; clipboard?: Clipboard; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"]; recovery?: MachineRecovery; aims?: MailAims } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: [] as string[], mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
@@ -207,7 +208,8 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   const surface = options.aliveToggle === true ? <Surface /> : surfaceFor(home)
   const recovered = options.recovery === undefined ? surface : <MachineRecoveryProvider value={options.recovery}>{surface}</MachineRecoveryProvider>
   const aimed = options.aims === undefined ? recovered : <MailAimsContext.Provider value={options.aims}>{recovered}</MailAimsContext.Provider>
-  const element = options.clock === undefined ? aimed : <ClockContext.Provider value={options.clock}>{aimed}</ClockContext.Provider>
+  const clocked = options.clock === undefined ? aimed : <ClockContext.Provider value={options.clock}>{aimed}</ClockContext.Provider>
+  const element = options.clipboard === undefined ? clocked : <ClipboardContext.Provider value={options.clipboard}>{clocked}</ClipboardContext.Provider>
   const clock = testClock({ startsAt: SURFACE_START })
   const { view, advance } = renderWithClock(element, clock)
   return { view, spoken, client, advanceSettled: advance, setAlive: (alive: boolean) => setAlive(alive), remount: () => renderWithClock(element, clock).view }
@@ -2769,6 +2771,36 @@ test("a head-first assistant turn comes back whole on its own, as the turn", asy
   expect(view.queryByRole("button", { name: /show the rest/ })).toBeNull()
   expect(view.queryByRole("button", { name: "Show the rest of this entry" })).toBeNull()
   expect(view.queryByRole("dialog")).toBeNull()
+})
+
+test("Copy on a block cut short in a head-first turn writes the whole block, read before it lands on the clipboard", async () => {
+  const snapshot = paged(20,21)
+  const whole = JSON.stringify({ role: "agent", parts: [{ kind: "text", text: "Paste this:\n\n```sql\nselect id\n  from cases\n where poc = true;\n```" }] })
+  const shown = { item: { role: "agent", parts: [{ kind: "text", text: "Paste this:\n\n```sql\nselect id\n  fr" }] }, cursor: "e20", preview: { omitted: { bytes: 4096, lines: 2 } } }
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  const written: string[] = []
+  const { view } = mount(
+    { ...snapshot, items: [shown], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength: Buffer.byteLength(whole) } }] } },
+    {
+      clipboard: { write: async (text) => { written.push(await text) } },
+      transcript: async () => { await held; return { kind: "content", contentId: "entry-ref", offset: 0, nextOffset: null, byteLength: Buffer.byteLength(whole), data: btoa(whole) } },
+    },
+  )
+  fireEvent.click(await view.findByRole("button", { name: "Copy" }))
+  release()
+  await view.findByText("Copied sql")
+  expect(written).toEqual(["select id\n  from cases\n where poc = true;"])
+})
+
+test("Copy on a block whose clipboard refuses says so in the chat", async () => {
+  const snapshot = paged(20,21)
+  const { view } = mount(
+    { ...snapshot, items: [{ item: { role: "agent", parts: [{ kind: "text", text: "```sh\nbun test\n```" }] }, cursor: "e20" }] },
+    { clipboard: { write: async () => { throw new Error("NotAllowedError") } } },
+  )
+  fireEvent.click(await view.findByRole("button", { name: "Copy" }))
+  await view.findByText("The clipboard refused")
 })
 
 test("a head-first entry that is no turn comes back whole too, never as JSON", async () => {

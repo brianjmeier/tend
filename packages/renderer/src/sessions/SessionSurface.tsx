@@ -28,7 +28,7 @@ import type { ConversationAnswer, ConversationAskRequest, ConversationPromptAnsw
 import { modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
 import { CONTINUE_SETTING, RELOAD_COMMAND, settingOf, type ChatController, type ChatEntry, type ChatModel } from "../chat/chat-session"
 import { intentScopeKey } from "../chat/intent-scope"
-import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
+import { ChatLinkMachineProvider, ChatLinkNoticeProvider, ChatToastProvider, ChatWholeTextProvider, type ChatLinkMachine, type ChatWholeText } from "../chat/chat-markdown"
 import { ChatSessionRefsProvider, chatSessionRefsOf } from "../chat/chat-session-refs"
 import { turnTimesOf, turnTimeWords } from "./turn-time"
 import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
@@ -160,9 +160,22 @@ const windowOf = (
 
 type ToastFacts = { readonly id: number; readonly text: string; readonly tone: "info" | "warning" | "error" }
 
+const isCut = (entry: ChatEntry): boolean =>
+  "omitted" in entry && entry.omitted != null && (entry.omitted.bytes > 0 || entry.omitted.lines > 0)
+
+const textsOf = (entry: ChatEntry): readonly string[] => {
+  switch (entry.kind) {
+    case "assistant": return entry.textParts
+    case "user": return [entry.text]
+    case "said": return entry.said.letters.flatMap(letter => (letter.content.kind === "words" ? [letter.content.body] : []))
+    case "compaction": return [entry.summary]
+    default: return []
+  }
+}
+
 function useToasts(notices: readonly { readonly key: string; readonly message: string; readonly tone: string }[]): {
   readonly toasts: readonly ToastFacts[]
-  readonly toast: (text: string) => void
+  readonly toast: (text: string, tone?: ToastFacts["tone"]) => void
 } {
   const timers = useTimers()
   const [toasts, setToasts] = useState<readonly ToastFacts[]>([])
@@ -591,6 +604,13 @@ function Connected({
     noteQueues.current.set(sessionId, [...held, note])
     redrawNotes(version => version + 1)
   } }), [sessionId])
+  const wholeTextOf = (entry: ChatEntry, content: ConversationContentRef | undefined): ChatWholeText | null =>
+    content === undefined || !isCut(entry) ? null : async () => {
+      const answer = await controller.completeEntry(content)
+      if (!answer.complete) return null
+      const read = controller.getModel().entries.find(held => held.key === entry.key)
+      return read === undefined ? [] : textsOf(read)
+    }
   const contentPort = useMemo<ContentPort>(() => ({
     complete: (content) => controller.completeEntry(content),
     open: (content) => setDetail(content),
@@ -921,7 +941,7 @@ function Connected({
     }
     const selected = authoritativeModel.entries.find(entry => entry.kind === "user" && entry.entryId === entryId)
     if (selected?.kind !== "user") return
-    if (selected.omitted != null && (selected.omitted.bytes > 0 || selected.omitted.lines > 0)) { toast("Load the full message before editing it."); return }
+    if (isCut(selected)) { toast("Load the full message before editing it."); return }
     const edit: MessageEdit = { entryId, epoch: authoritativeModel.epoch, text: selected.text, changed: false, accepted: false, queued: [] }
     editing.current = edit
     setFork(null)
@@ -1454,6 +1474,7 @@ function Connected({
     {
 }
     <ChatLinkNoticeProvider value={toast}>
+    <ChatToastProvider value={toast}>
     <div
       className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col", className)}
       data-session-surface={sessionId}
@@ -1574,7 +1595,9 @@ function Connected({
             ...shown.flatMap((entry) => [
               <div key={entry.key} data-entry-key={entry.key} data-turn={entry.kind === "assistant" ? "agent" : undefined}>
                 {turnTimes.has(entry.key) ? <TurnTime at={turnTimes.get(entry.key)!} words={turnTimeWords(turnTimes.get(entry.key)!, stamp, viewerClock)} side={entry.kind === "user" ? "end" : "start"} /> : null}
-                <Entry entry={entry} onRetry={retryDelivery} onDelete={deleteFailedDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !model.synced ? {} : { onFork: forkAt })} />
+                <ChatWholeTextProvider value={wholeTextOf(entry, model.contentRefs?.[entry.key])}>
+                  <Entry entry={entry} onRetry={retryDelivery} onDelete={deleteFailedDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !model.synced ? {} : { onFork: forkAt })} />
+                </ChatWholeTextProvider>
                 {
 
 }
@@ -1734,6 +1757,7 @@ function Connected({
         <Toast key={entry.id} tone={entry.tone} standsMs={TOAST_MS}>{entry.text}</Toast>
       ))}
     </div>
+    </ChatToastProvider>
     </ChatLinkNoticeProvider>
     </ChatLinkMachineProvider>
     </ChatSessionRefsProvider>

@@ -2,7 +2,9 @@
 import { createContext, useContext, type ReactNode } from "react"
 
 import { cx } from "../../../kit/src/cx"
-import { parseMarkdownBlocks, type TableAlignment } from "./chat-markdown-blocks"
+import { Press } from "../../../kit/src/primitives"
+import { useClipboard } from "../platform/clipboard"
+import { parseMarkdownBlocks, type MarkdownBlock, type TableAlignment } from "./chat-markdown-blocks"
 import { renderMarkdownInline, renderProseAutolinks } from "./chat-markdown-inline"
 import type { MachineFileLinkNotice } from "../platform/machine-file-links"
 import type { ChatLinkMachine } from "./chat-markdown-links"
@@ -15,6 +17,66 @@ export const ChatLinkMachineProvider = ChatLinkMachineContext.Provider
 
 const ChatLinkNoticeContext = createContext<MachineFileLinkNotice | undefined>(undefined)
 export const ChatLinkNoticeProvider = ChatLinkNoticeContext.Provider
+
+export type ChatToast = (words: string, tone: "info" | "error") => void
+
+const ChatToastContext = createContext<ChatToast | undefined>(undefined)
+export const ChatToastProvider = ChatToastContext.Provider
+
+export type ChatWholeText = () => Promise<readonly string[] | null>
+
+const ChatWholeTextContext = createContext<ChatWholeText | null>(null)
+export const ChatWholeTextProvider = ChatWholeTextContext.Provider
+
+class CopyRefusal extends Error {}
+
+const wholeBlockOf = (texts: readonly string[], shown: string): string => {
+  const finishing = texts
+    .flatMap(text => parseMarkdownBlocks(text))
+    .flatMap(block => (block.kind === "code" ? [block.lines.join("\n")] : []))
+    .filter(text => text.startsWith(shown))
+  if (finishing.length !== 1) throw new CopyRefusal("The rest of this block could not be read")
+  return finishing[0]!
+}
+
+const readWholeBlock = async (whole: ChatWholeText, shown: string): Promise<string> => {
+  const texts = await whole().catch(() => { throw new CopyRefusal("The rest of this block could not be read") })
+  if (texts === null) throw new CopyRefusal("This block is too large to copy here; open the full content")
+  return wholeBlockOf(texts, shown)
+}
+
+function CodeBlock({ block }: { readonly block: Extract<MarkdownBlock, { kind: "code" }> }) {
+  const clipboard = useClipboard()
+  const toast = useContext(ChatToastContext)
+  const whole = useContext(ChatWholeTextContext)
+  const text = block.lines.join("\n")
+  const copy = () => {
+    let refused: CopyRefusal | null = null
+    const full = whole === null || !block.open ? text : readWholeBlock(whole, text).catch((error: CopyRefusal) => { refused = error; throw error })
+    void clipboard.write(full).then(
+      () => toast?.(block.language === "" ? "Copied" : `Copied ${block.language}`, "info"),
+      () => toast?.(refused?.message ?? "The clipboard refused", "error"),
+    )
+  }
+  return (
+    <div className="group relative my-2">
+      <pre className="overflow-x-auto rounded-card border border-line bg-paper-deep px-3 py-[10px] font-mono text-meta leading-[1.5] text-ink">
+        <code className="whitespace-pre">{text}</code>
+        {block.open ? <span className="text-accent">▌</span> : null}
+      </pre>
+      <div className="absolute right-1 top-1 flex items-center gap-1">
+        {block.language !== "" ? <span className="font-mono text-fact text-muted">{block.language}</span> : null}
+        <Press
+          size="sm"
+          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+          onClick={copy}
+        >
+          Copy
+        </Press>
+      </div>
+    </div>
+  )
+}
 
 export const ProseLinks = ({ text }: { text: string }): ReactNode => {
   const machine = useContext(ChatLinkMachineContext)
@@ -49,19 +111,7 @@ export const Markdown = ({
         const key = `b${index}`
         switch (block.kind) {
           case "code":
-            return (
-              <pre
-                key={key}
-                className="relative my-2 overflow-x-auto rounded-card border border-line bg-paper-deep px-3 py-[10px] font-mono text-meta leading-[1.5] text-ink"
-              >
-                {block.language !== "" ? (
-                  <span className="absolute right-2 top-1 font-mono text-fact text-muted">{block.language}</span>
-                ) : null}
-                <code className="whitespace-pre">{block.lines.join("\n")}</code>
-                { }
-                {block.open ? <span className="text-accent">▌</span> : null}
-              </pre>
-            )
+            return <CodeBlock key={key} block={block} />
           case "heading":
             return (
               <h4 key={key} className="mb-1 mt-3 text-row-title font-semibold leading-[1.4] text-ink">

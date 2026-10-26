@@ -140,7 +140,7 @@ describe("Tend agent guidance", () => {
   it("keeps presence scoped to Tend's MCP and speaks no program's dialect", () => {
     expect(TEND_PRESENCE).toContain("Tend MCP")
     expect(TEND_PRESENCE).toContain("catalogue")
-    expect(TEND_PRESENCE).not.toMatch(/codemode|deferred|tools member|CLI|shell|command|skill/i)
+    expect(TEND_PRESENCE).not.toMatch(/codemode|deferred|tools member|CLI|shell|command line|tend call|skill/i)
   })
 
   it("tells a Claude Code session, with or without code mode, that Tend's tools are mcp__tend__ and may wait behind tool search", () => {
@@ -185,6 +185,18 @@ describe("Tend agent guidance", () => {
     for (const presence of presences) expect(presence.replace(/\s+/g, " ")).toContain(sentence)
   })
 
+  it("tells every program's presence to hand text to paste in one fenced block, which the chat gives a Copy press", () => {
+    const sentence = "To hand the person text to paste (a query, a command, a draft), put it alone in one fenced block; the chat gives it a Copy press."
+    const presences = [
+      TEND_PRESENCE,
+      presenceFor(PI_CODE_MODE),
+      claudeCodePresenceFor(CLAUDE_CODE_MODE),
+      claudeCodePresenceFor(DIRECT_CALLS),
+      presenceFor(DIRECT_CALLS),
+    ]
+    for (const presence of presences) expect(presence.replace(/\s+/g, " ")).toContain(sentence)
+  })
+
   it("keeps pi's codemode specifics in pi's skill", () => {
     const plain = TEND_SKILL.replace(/\s+/g, " ")
     expect(plain).toContain("server name is not a callable tool")
@@ -207,7 +219,7 @@ describe("Tend agent guidance", () => {
       expect(plain).toContain(`When work takes several tool calls, Tend's or any other, and \`${codeMode.tool}\` is offered, make them in one \`${codeMode.tool}\` program and return only what you need`)
       expect(presenceFor(codeMode).replace(/\s+/g, " ")).toContain(`make them in one \`${codeMode.tool}\` program and return only what you need`)
       expect(presenceFor(codeMode)).toStartWith(TEND_PRESENCE)
-      expect(presenceFor(codeMode)).not.toMatch(/CLI|shell|command|skill/i)
+      expect(presenceFor(codeMode)).not.toMatch(/CLI|shell|command line|tend call|skill/i)
     }
     expect(tendSkillFor(PI_CODE_MODE)).toBe(TEND_SKILL)
   })

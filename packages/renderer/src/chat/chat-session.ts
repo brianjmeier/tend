@@ -1560,7 +1560,7 @@ export const createChatController = (
       completedBytes -= held.bytes
     }
     reduceHistory()
-    publish()
+    await publishAndWait()
     return { complete: true }
   }
 
