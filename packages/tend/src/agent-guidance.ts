@@ -8,6 +8,7 @@ export const TEND_PRESENCE = `# Tend
 This conversation is part of Tend, the shared workspace for the person and
 their agents. Use the Tend MCP server for Tend operations. Discover available
 operations from its catalogue; scope and inputs vary by session.
+Repeating Tend work? Save it once with code.save and rerun it by name with code.run.
 `
 
 /** A program's code mode: the one tool the model writes a program into, and
@@ -39,14 +40,14 @@ const NOT_A_TRANSACTION = `Several calls are not a transaction: earlier writes m
 failure. Inspect current state before retrying. Read before changing shared
 state and preserve work you did not create. Report changes and uncertainties.`
 
-const SAVE_CODE = `To repeat a program, save it once with code.save: a name, kind "program" and a
-source \`async (tools, args) => { … }\` whose \`tools.board_read(input)\` calls a
-Tend tool and resolves \`{ result, isError, text }\`. Run it by name with new
-arguments with code.run: Tend runs it the same way whatever program you are, and
-each call it makes to Tend is judged as your own: by your checker where one gates
-your program, and always by your Tend grants, so a program adds no reach.`
+const SAVE_CODE = `When you will make the same Tend calls again (a page you redraw, a gather you
+repeat), save them once and rerun them by name instead of resending them:
+\`code.save {name: "todo-page", kind: "program", source: "async (tools, args) => { … }"}\`,
+then \`code.run {name: "todo-page", args: {…}}\` each time. Saved code reaches only
+Tend's tools; each call returns \`{result, isError, text}\` and is judged as your
+own call. It runs the same on every program and survives a switch.`
 
-const codeModeRule =(tool: string): string => `When work takes several tool calls, Tend's or any other, and \`${tool}\` is
+const codeModeRule = (tool: string): string => `When work takes several tool calls, Tend's or any other, and \`${tool}\` is
 offered, make them in one \`${tool}\` program and return only what you need.
 Call a tool directly for one or two calls, or when you must judge each result
 yourself.`

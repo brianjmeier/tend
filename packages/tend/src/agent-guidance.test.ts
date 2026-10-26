@@ -23,7 +23,7 @@ describe("Tend agent guidance", () => {
     for (const [name, source] of Object.entries({ "tend-board": TEND_BOARD_SKILL, "tend-cli": TEND_CLI_SKILL, "tend-pairing": TEND_PAIRING_SKILL })) {
       expect(validSkills({ [name]: source })).toEqual({ [name]: source })
       expect(source).toContain("Tend MCP server")
-      expect(source).not.toMatch(/tend call|tend tools|curl|socket|--json|command line/i)
+      expect(source).not.toMatch(/\btend call\b|tend tools|curl|socket|--json|command line/i)
     }
     expect(TEND_CLI_BOARD_SKILL).toBe(TEND_BOARD_SKILL)
     expect(TEND_CLI_PRESENCE).toBe(TEND_PRESENCE)
@@ -40,7 +40,7 @@ describe("Tend agent guidance", () => {
     expect(TEND_SKILL).toContain("catalogue")
     expect(TEND_SKILL).toContain("preserve work")
     expect(TEND_SKILL).toContain("Board comments belong to the person")
-    expect(TEND_SKILL).not.toMatch(/\bCLI\b|command line|tend call|tend tools|skill named/i)
+    expect(TEND_SKILL).not.toMatch(/\bCLI\b|command line|\btend call\b|tend tools|skill named/i)
     expect(TEND_SKILL.length).toBeLessThan(7_200)
   })
 
@@ -162,14 +162,26 @@ describe("Tend agent guidance", () => {
     }
   })
 
-  it("tells every program, with code mode or without, the same two sentences: save with code.save, run with code.run", () => {
-    const sentences = 'To repeat a program, save it once with code.save: a name, kind "program" and a source `async (tools, args) => { … }` whose `tools.board_read(input)` calls a Tend tool and resolves `{ result, isError, text }`. Run it by name with new arguments with code.run: Tend runs it the same way whatever program you are, and each call it makes to Tend is judged as your own: by your checker where one gates your program, and always by your Tend grants, so a program adds no reach.'
+  it("tells every program, with code mode or without, to save repeated Tend calls with code.save and rerun them with code.run", () => {
+    const paragraph = 'When you will make the same Tend calls again (a page you redraw, a gather you repeat), save them once and rerun them by name instead of resending them: `code.save {name: "todo-page", kind: "program", source: "async (tools, args) => { … }"}`, then `code.run {name: "todo-page", args: {…}}` each time. Saved code reaches only Tend\'s tools; each call returns `{result, isError, text}` and is judged as your own call. It runs the same on every program and survives a switch.'
     for (const dialect of [PI_CODE_MODE, CLAUDE_CODE_MODE, DIRECT_CALLS]) {
       const plain = tendSkillFor(dialect).replace(/\s+/g, " ")
-      expect(plain).toContain(sentences)
+      expect(plain).toContain(paragraph)
       expect(plain.split("code.save").length).toBe(2)
       expect(plain).not.toMatch(/\beval\b|saved\(|code_get/)
     }
+  })
+
+  it("tells every program's presence, before its skill loads, that repeated Tend work is saved with code.save and rerun with code.run", () => {
+    const sentence = "Repeating Tend work? Save it once with code.save and rerun it by name with code.run."
+    const presences = [
+      TEND_PRESENCE,
+      presenceFor(PI_CODE_MODE),
+      claudeCodePresenceFor(CLAUDE_CODE_MODE),
+      claudeCodePresenceFor(DIRECT_CALLS),
+      presenceFor(DIRECT_CALLS),
+    ]
+    for (const presence of presences) expect(presence.replace(/\s+/g, " ")).toContain(sentence)
   })
 
   it("keeps pi's codemode specifics in pi's skill", () => {
