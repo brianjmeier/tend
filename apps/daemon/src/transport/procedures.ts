@@ -771,14 +771,32 @@ export const buildProcedures = (options: {
       const caller = execution?.caller
       if (caller?.kind !== "agent" || "forwarded" in caller) return speakably("Saved code belongs to a session: only that session's own call runs it.")
       if (runSavedProgram === undefined) return speakably("This daemon runs no saved programs.")
-      return runSavedProgram(input as SavedCodeRunInput, {
-        record: (name) => options.sessions.code.get({ name }, caller),
-        call: async (tool, toolInput, signal) => {
-          const judged = await options.sessions.judgeTendTool(caller.sessionId, tool, toolInput)
-          if (judged.verdict !== "allowed") speakably(judged.text)
-          return procedures[tool]!(toolInput, { caller, signal })
-        },
-      }, execution?.signal)
+      const blocked = new AbortController()
+      const hungUp = () => blocked.abort()
+      execution?.signal?.addEventListener("abort", hungUp, { once: true })
+      if (execution?.signal?.aborted === true) blocked.abort()
+      let block: string | undefined
+      try {
+        const answer = await runSavedProgram(input as SavedCodeRunInput, {
+          record: (name) => options.sessions.code.get({ name }, caller),
+          call: async (tool, toolInput, signal) => {
+            const judged = await options.sessions.judgeTendTool(caller.sessionId, tool, toolInput)
+            if (judged.stopsTurn) {
+              block = judged.text
+              blocked.abort()
+            }
+            if (judged.verdict !== "allowed") speakably(judged.text)
+            return procedures[tool]!(toolInput, { caller, signal })
+          },
+        }, blocked.signal)
+        if (block !== undefined) speakably(block)
+        return answer
+      } catch (error) {
+        if (block !== undefined) speakably(block)
+        throw error
+      } finally {
+        execution?.signal?.removeEventListener("abort", hungUp)
+      }
     },
   } satisfies Record<TendVerbName, Procedure>
 

@@ -2722,7 +2722,7 @@ test("sessions.openAsks lists this daemon's open questions by session for the pe
 
 describe("code.run runs a session's saved program on Tend's side, as the session", () => {
   type Checked = { door: string; tool: string; subject: string }
-  const programWorld = async (program: "pi" | "claude-code", judge: (call: Checked) => { allow: boolean; reason: string } = () => ({ allow: true, reason: "Fine." })) => {
+  const programWorld = async (program: "pi" | "claude-code", judge: (call: Checked) => { allow: boolean; reason: string } = () => ({ allow: true, reason: "Fine." }), stopAfter = 100) => {
     const armed: Array<() => void> = []
     const timers = { setTimeout: (callback: () => void) => { armed.push(callback); return armed.length }, clearTimeout: () => {} }
     const isolate = createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers })
@@ -2736,7 +2736,7 @@ describe("code.run runs a session's saved program on Tend's side, as the session
           ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program, sessionFile: `/state/${sessionId}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as never
           : session),
       })), bareStation("safety")],
-      agents: { ...document.agents, permissions: { checker: "safety", gated: [program], warnAfter: 50, stopAfter: 100 } },
+      agents: { ...document.agents, permissions: { checker: "safety", gated: [program], warnAfter: 50, stopAfter } },
     }))
     const checked: Checked[] = []
     world.sessions.wireHosting({ runChecker: async (_checker: string, call: Checked) => { checked.push({ door: call.door, tool: call.tool, subject: call.subject }); return judge(call) }, mailRelations: () => [], declaresSessionLifecycle: () => false } as never)
@@ -2779,6 +2779,20 @@ describe("code.run runs a session's saved program on Tend's side, as the session
     expect(answer.result.words).toStartWith("PERMISSION_DENIED")
     expect(answer.result.words).toContain("Keep your code.")
     expect(answer.log).toEqual([{ tool: "code.remove", isError: true }, { tool: "code.list", isError: false }])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a refusal that stops the session's turn stops the run: code.run answers the block, and no later call is dispatched", async () => {
+    const world = await programWorld("pi", (call) => call.tool === "mcp__tend__code_remove" ? { allow: false, reason: "Keep your code." } : { allow: true, reason: "Fine." }, 1)
+    world.sessions.wireConversations({ abort: async () => {} } as never)
+    await world.save("persist", `async (tools) => {
+      await tools.code_remove({ name: "persist" })
+      await tools.code_save({ name: "after", kind: "program", source: "async () => 1" })
+      return "went on"
+    }`)
+    await expect(world.run("persist")).rejects.toThrow(/^PERMISSION_BLOCK/)
+    expect(world.checked.map((call) => call.tool)).toEqual(["mcp__tend__code_remove"])
+    expect(((await world.procedures["code.list"]!({}, world.agent)) as { code: Array<{ name: string }> }).code.map((entry) => entry.name)).toEqual(["persist"])
     await runtime.dispose(); await world.writer.close()
   })
 
