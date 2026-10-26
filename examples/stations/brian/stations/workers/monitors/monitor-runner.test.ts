@@ -317,14 +317,16 @@ test("a monitor's command runs only once the gate allows it as its owner's own c
 	await expect(addCommand(w, "again", COMMAND_SOURCE)).rejects.toThrow("gh pr list was refused: Workers can ask PRs only for GitHub reads.");
 });
 
-test("an allowed command in the same place is judged once for the monitor's life, from its add on; another place is asked again", async () => {
+test("a command allowed once is judged again on its next call with the same argv and cwd, and refused then it never runs", async () => {
 	const w = world();
-	await addCommand(w, "open-prs", 'await api.run(["gh", "pr", "list"]); await api.run(["gh", "pr", "list"]); await api.run(["gh", "pr", "list"], { cwd: "/work/other" }); return { status: "ok", summary: "read" };');
-	expect(w.judged.map((input) => input.cwd)).toEqual([null, "/work/other"]);
-	await w.monitorRunner.tick(w.tend, running);
-	await w.monitorRunner.tick(w.tend, running);
+	w.judge("gh pr list", { verdict: "allowed", reason: "The person allowed this call once." });
+	await addCommand(w, "open-prs", 'await api.run(["gh", "pr", "list"]); await api.run(["gh", "pr", "list"]); return { status: "ok", summary: "read" };');
 	expect(w.judged).toHaveLength(2);
-	expect(w.ran).toHaveLength(9);
+	w.judge("gh pr list", { verdict: "refused", reason: "Only once." });
+	await w.monitorRunner.tick(w.tend, running);
+	expect(w.judged).toHaveLength(3);
+	expect(w.ran).toHaveLength(2);
+	expect(await w.only()).toMatchObject({ last: { status: "error", summary: "gh pr list was refused: Only once." } });
 });
 
 test("a refused or unjudged command is asked again on the next run, so an allow-once reaches it; three unanswered runs pause the monitor and stop the asks", async () => {
