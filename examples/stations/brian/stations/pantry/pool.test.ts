@@ -37,10 +37,15 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const recordedAtPrepare: PoolState["instances"][] = [];
 	const recordedAtGolden: PoolState["goldens"][] = [];
 	let unlistable: string | null = null;
+	let bound = new Set<number>();
+	const goldenFailuresQueued: Error[] = [];
+	const upFailuresQueued: string[] = [];
 	const driver: SupabaseDriver = {
 		cliVersion: async () => cli,
 		buildGolden: async (_workdir, project) => {
 			goldenCalls.push(`build ${project}`);
+			const queued = goldenFailuresQueued.shift();
+			if (queued !== undefined) throw queued;
 			if (goldenFailure !== null) throw goldenFailure;
 			volumes.set(`supabase_db_${project}`, 105 * MB);
 			free -= 105 * MB;
@@ -54,6 +59,8 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		},
 		bringUp: async (workdir, project, { needs }) => {
 			calls.push(`up ${project}${needs === "full" ? "" : ` ${needs}`}`);
+			const queued = upFailuresQueued.shift();
+			if (queued !== undefined) throw new Error(queued);
 			if (failing !== null) throw new Error(failing);
 			const port = 55_021 + Number(project.replace(/\D/g, "")) * 100;
 			const dbUrl = `postgresql://postgres:postgres@127.0.0.1:${port + 1}/postgres`;
@@ -80,6 +87,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		},
 		strays: async (held) => strays.filter((stray) => !held.has(stray.project)),
 		stopProject: async (project) => { calls.push(`stop-project ${project}`); return 2; },
+		boundPorts: async () => new Set(bound),
 	};
 	let state: PoolState = EMPTY_POOL;
 	let minted = 0;
@@ -126,6 +134,9 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 			recordedAtPrepare.push(structuredClone(state.instances));
 			disk.set(workdir.replace("/pantry/", ""), at);
 			if (prepareFailure !== null) throw new Error(prepareFailure);
+		},
+		reblock: async (workdir, project, block) => {
+			(workdir.startsWith("/pantry/golden/") ? goldenCalls : calls).push(`reblock ${project} block ${block}`);
 		},
 		removeWorkdir: async (workdir) => {
 			if (workdir.startsWith("/pantry/golden/")) {
@@ -194,7 +205,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		state = { ...state, goldens: [...state.goldens, ...ready] };
 	};
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, renew, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
+	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, renew, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; }, bindPorts: (ports: number[]) => { bound = new Set(ports); }, failGoldenOnce: (...errors: Error[]) => { goldenFailuresQueued.push(...errors); }, failUpOnce: (...messages: string[]) => { upFailuresQueued.push(...messages); } };
 };
 
 describe("a holder's named leases", () => {
@@ -1104,13 +1115,70 @@ describe("holders that exited", () => {
 	});
 });
 
+describe("a port block something else holds", () => {
+	const KEY = shortKeyOf(goldenKeyOf("digest-of-schema-1", "2.105.0"));
+	const BIND_FAILED = "failed to start docker container \"supabase_db_pantry-g-30b7cbd36447\": failed to bind host port 0.0.0.0:56322/tcp: address already in use";
+	const portFailure = () => new ToldFailure("pantry", BIND_FAILED);
+
+	test("a schema is never given a block whose ports Docker already has bound, though Pantry records nothing on it", async () => {
+		const w = world();
+		w.bindPorts([...Array.from({ length: 13 }, (_, block) => 55_022 + 100 * block), 56_322]);
+		await w.ask("a", "schema-1");
+		await w.pass();
+		expect(w.recordedAtGolden[0]).toMatchObject([{ state: "building", block: 14 }]);
+	});
+
+	test("a schema whose start loses its ports moves to the next free block, starts again, and the ask is answered", async () => {
+		const w = world();
+		w.failGoldenOnce(portFailure());
+		await w.ask("a", "schema-1");
+		await w.pass();
+		expect(w.outcomeOf("a")).toMatchObject({ state: "pending" });
+		expect(await w.granted("a")).toMatchObject({ state: "settled" });
+		expect(w.goldenCalls.filter((call) => /^(build|reblock)/.test(call))).toEqual([`build pantry-g-${KEY}`, `reblock pantry-g-${KEY} block 1`, `build pantry-g-${KEY}`]);
+		expect(w.state().events.map((event) => event.text)).toContain("Port block 0 was in use by something outside Pantry; moved to block 1.");
+	});
+
+	test("a database whose start loses its ports moves to the next free block, starts again, and the ask is answered", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		w.failUpOnce(BIND_FAILED);
+		await w.ask("a", "schema-1");
+		expect(await w.granted("a")).toMatchObject({ state: "settled" });
+		expect(w.calls.filter((call) => /^(up|reblock)/.test(call))).toEqual(["up pantry-1", "reblock pantry-1 block 1", "up pantry-1"]);
+		expect(w.state().instances).toMatchObject([{ id: "1", block: 1, state: "ready" }]);
+		expect(w.state().events.map((event) => event.text)).toContain("Port block 0 was in use by something outside Pantry; moved to block 1.");
+	});
+
+	test("three port failures in a row refuse the ask as before", async () => {
+		const w = world();
+		w.failGoldenOnce(portFailure(), portFailure(), portFailure());
+		await w.ask("a", "schema-1");
+		await w.pass();
+		await w.pass();
+		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: expect.stringMatching(/^The schema failed to prepare: .*address already in use.*This is Pantry's trouble/) });
+		expect(w.goldenCalls.filter((call) => call.startsWith("build"))).toHaveLength(3);
+	});
+
+	test("a failure that is not about ports is not retried", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		w.failUpOnce("ERROR: the migration broke");
+		await w.ask("a", "schema-1");
+		await w.pass();
+		await w.pass();
+		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: "The database failed to start: ERROR: the migration broke" });
+		expect(w.calls.filter((call) => /^(up|reblock)/.test(call))).toEqual(["up pantry-1"]);
+	});
+});
+
 describe("strays", () => {
 	test("stacks Pantry did not start are reported, never stopped, until the person presses Stop", async () => {
-		const w = world({}, [{ project: "monorepo", containers: 12, running: 12 }, { project: "pantry-1", containers: 6, running: 6 }]);
+		const w = world({}, [{ project: "monorepo", containers: 12, running: 12 }, { project: "pantry-1", containers: 6, running: 6 }, { project: "pantry-g-30b7cbd36447", containers: 1, running: 1 }]);
 		w.schemas("schema-1");
 		await w.ask("a", "schema-1");
 		const draw = await w.pass();
-		expect(draw.strays).toEqual([{ project: "monorepo", containers: 12, running: 12 }]);
+		expect(draw.strays).toEqual([{ project: "monorepo", containers: 12, running: 12 }, { project: "pantry-g-30b7cbd36447", containers: 1, running: 1 }]);
 		expect(w.calls.some((call) => call.startsWith("stop-project"))).toBe(false);
 		expect(await w.pantry.stopStray("monorepo")).toEqual({ stopped: 2 });
 		await expect(w.pantry.stopStray("pantry-1")).rejects.toThrow("is Pantry's own");

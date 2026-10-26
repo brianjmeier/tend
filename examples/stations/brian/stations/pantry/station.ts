@@ -4,7 +4,7 @@ import { zellij } from "tend/terminals";
 
 
 import { stateRoot } from "./lib/private-state";
-import { createSupabaseDriver, foldersIn, preflightOf, prepareWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
+import { createSupabaseDriver, foldersIn, preflightOf, prepareWorkdir, reblockWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
 import { createPantry, DEFAULT_POOL_SETTINGS, type Pantry } from "./pool";
 import { pantryCarriesOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
 import { createPoolStore } from "./store";
@@ -35,6 +35,7 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 			preflight: preflightOf,
 			digest: supabaseDigest,
 			prepare: prepareWorkdir,
+			reblock: reblockWorkdir,
 			removeWorkdir,
 			workdirOf: (instance) => stateRoot(io.environment, "pantry", "instances", instance),
 			foldersOnDisk: () => foldersIn(stateRoot(io.environment, "pantry", "instances")),

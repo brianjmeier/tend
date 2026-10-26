@@ -45,6 +45,22 @@ export const rewriteConfig = (text: string, project: string, block: number): str
 		return `${port[1]}${portBase(block) + (Number(port[2]) % 100)}${port[3]}`;
 	}).join("\n");
 
+export const blockOfPort = (port: number): number => Math.floor((port - portBase(0)) / 100);
+
+const BOUND_PORT = /:(\d+)(?:-(\d+))?->/g;
+
+export const boundPortsOf = (listed: string): Set<number> => {
+	const ports = new Set<number>();
+	for (const [, first, last = first] of listed.matchAll(BOUND_PORT)) {
+		for (let port = Number(first); port <= Number(last); port += 1) ports.add(port);
+	}
+	return ports;
+};
+
+const PORT_TAKEN = ["address already in use", "port is already allocated"];
+
+export const isPortTaken = (error: unknown): boolean => PORT_TAKEN.some((words) => messageOf(error).includes(words));
+
 export const seedPathsOf = (config: string): string[] => {
 	const section = /^\[db\.seed\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(config)?.[1] ?? "";
 	const listed = /sql_paths\s*=\s*\[([\s\S]*?)\]/.exec(section);
@@ -132,6 +148,11 @@ export const prepareWorkdir = async (source: string, workdir: string, project: s
 	await writeFile(config, rewriteConfig(text, project, block));
 };
 
+export const reblockWorkdir = async (workdir: string, project: string, block: number): Promise<void> => {
+	const config = join(workdir, "supabase", "config.toml");
+	await writeFile(config, rewriteConfig(await readFile(config, "utf8"), project, block));
+};
+
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
 export const connectOf = (status: unknown, needs: Need): DatabaseConnect => {
@@ -165,6 +186,7 @@ export type SupabaseDriver = {
 	takeDown(project: string): Promise<void>;
 	strays(held: ReadonlySet<string>): Promise<Stray[]>;
 	stopProject(project: string): Promise<number>;
+	boundPorts(): Promise<ReadonlySet<number>>;
 };
 
 const MAILPIT_SINCE = [2, 17, 0] as const;
@@ -390,6 +412,7 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 			if (ids.length > 0) await docker(["stop", ...ids]);
 			return ids.length;
 		},
+		boundPorts: async () => boundPortsOf(await docker(["ps", "--format", "{{.Ports}}"])),
 	};
 };
 

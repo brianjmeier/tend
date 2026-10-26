@@ -52,6 +52,7 @@ const world = async () => {
 		takeDown: async () => {},
 		strays: async () => [],
 		stopProject: async () => 0,
+		boundPorts: async () => new Set(),
 	};
 	let pool: PoolState = EMPTY_POOL;
 	let minted = 0;
@@ -61,6 +62,7 @@ const world = async () => {
 		preflight: async () => null,
 		digest: async () => "digest",
 		prepare: async () => {},
+		reblock: async () => {},
 		removeWorkdir: async () => {},
 		workdirOf: (id) => `/pantry/${id}`,
 		goldenWorkdirOf: (key) => `/pantry/golden/${key}`,

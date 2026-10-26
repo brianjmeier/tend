@@ -26,7 +26,7 @@ import {
 } from "./lib/pantry-protocol";
 import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
 import { countWord, listOf } from "./lib/text";
-import { NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./kinds/supabase";
+import { blockOfPort, isPortTaken, NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./kinds/supabase";
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
 import { configurationOf, diskOf, freeableOf, isRunning, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
@@ -106,6 +106,7 @@ export type PoolDeps = {
 	preflight(source: string): Promise<string | null>;
 	digest(source: string): Promise<string>;
 	prepare(source: string, workdir: string, project: string, block: number): Promise<void>;
+	reblock(workdir: string, project: string, block: number): Promise<void>;
 	removeWorkdir(workdir: string): Promise<void>;
 	workdirOf(instance: string): string;
 	goldenWorkdirOf(shortKey: string): string;
@@ -118,6 +119,8 @@ export type PoolDeps = {
 	memory: Pick<Tend["memory"], "ask" | "withdraw">;
 };
 
+type BuildingGolden = Extract<Golden, { state: "building" }>;
+
 const memoryKeyOf = (instance: string): string => `database ${instance}`;
 const goldenJobOf = (key: string): string => `golden ${shortKeyOf(key)}`;
 
@@ -126,6 +129,7 @@ const LEFTOVERS_PER_PASS = 10;
 
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const LAST_BLOCK = 99;
+const PORT_ATTEMPTS = 3;
 
 const once = <T>(read: () => Promise<T>): (() => Promise<T>) => {
 	let reading: Promise<T> | null = null;
@@ -225,7 +229,8 @@ export const createPantry = (deps: PoolDeps) => {
 					await deps.driver.stop(instance.workdir, projectOf(instance.id), { keepData: false });
 					await deps.driver.cloneVolume({ project: goldenProjectOf(golden.key), image: golden.image }, projectOf(instance.id));
 				}
-				const connect = await deps.driver.bringUp(instance.workdir, projectOf(instance.id), { needs: instance.needs });
+				const connect = await onFreePorts(instance.block, () => deps.driver.bringUp(instance.workdir, projectOf(instance.id), { needs: instance.needs }), (from, tried) =>
+					blockMoved(from, tried, instance.workdir, projectOf(instance.id), (state, to) => withInstance(state, instance.id, (held) => ({ ...held, block: to }))));
 				change = (held) => ({ ...held, state: "ready", connect, dirty: false, error: undefined });
 				text = (whose) => `${sentence(whose)} is up${instance.dirty ? " with its data reset" : ""}.`;
 			} catch (error) {
@@ -241,13 +246,14 @@ export const createPantry = (deps: PoolDeps) => {
 		jobs.set(instance.id, job);
 	};
 
-	const goldenJob = (golden: Golden): void => {
+	const goldenJob = (golden: BuildingGolden): void => {
 		const name = goldenJobOf(golden.key);
 		const job = (async () => {
 			let change: (held: Golden) => Golden;
 			let text: string;
 			try {
-				const { image } = await deps.driver.buildGolden(golden.workdir, goldenProjectOf(golden.key));
+				const { image } = await onFreePorts(golden.block, () => deps.driver.buildGolden(golden.workdir, goldenProjectOf(golden.key)), (from, tried) =>
+					blockMoved(from, tried, golden.workdir, goldenProjectOf(golden.key), (state, to) => withGolden(state, golden.key, (held) => (held.state === "building" ? { ...held, block: to } : held))));
 				change = (held) => ({ ...recordOf(held), state: "ready", image, builtAt: iso(now()) });
 				text = `Prepared ${schemaNamed(golden)}.`;
 			} catch (error) {
@@ -262,7 +268,7 @@ export const createPantry = (deps: PoolDeps) => {
 	type Start = { key: string; bytes: number; run(): void };
 	const startsDue = (state: PoolState): Start[] => [
 		...state.goldens
-			.filter((golden) => golden.state === "building" && !jobs.has(goldenJobOf(golden.key)))
+			.filter((golden): golden is BuildingGolden => golden.state === "building" && !jobs.has(goldenJobOf(golden.key)))
 			.map((golden) => ({ key: goldenJobOf(golden.key), bytes: NEED_OF.db.bytes, run: () => goldenJob(golden) })),
 		...state.instances
 			.filter((instance) => instance.state === "starting" && !jobs.has(instance.id))
@@ -298,10 +304,38 @@ export const createPantry = (deps: PoolDeps) => {
 		return noted(withInstance(state, idle.id, (held) => ({ ...held, state: "stopped", stoppedAt: iso(now()), error: undefined })), `Stopped ${described(state, idle)}, the longest idle, to make room in memory; its data stays a day.`);
 	};
 
-	const freeBlock = (state: PoolState): number => {
-		const taken = new Set([...state.instances.map((instance) => instance.block), ...state.goldens.flatMap((golden) => (golden.state === "building" ? [golden.block] : []))]);
+	const freeBlock = async (state: PoolState, busy: ReadonlySet<number>): Promise<number> => {
+		const bound = await deps.driver.boundPorts().catch(() => new Set<number>());
+		const taken = new Set([
+			...busy,
+			...[...bound].map(blockOfPort),
+			...state.instances.map((instance) => instance.block),
+			...state.goldens.flatMap((golden) => (golden.state === "building" ? [golden.block] : [])),
+		]);
 		for (let block = 0; block <= LAST_BLOCK; block += 1) if (!taken.has(block)) return block;
 		throw new Error("Pantry has no free port block left.");
+	};
+
+	const blockMoved = (from: number, tried: ReadonlySet<number>, workdir: string, project: string, moved: (state: PoolState, to: number) => PoolState): Promise<number> => exclusive(async () => {
+		const state = await deps.store.read();
+		const to = await freeBlock(state, tried);
+		await deps.reblock(workdir, project, to);
+		await deps.store.write(noted(moved(state, to), `Port block ${from} was in use by something outside Pantry; moved to block ${to}.`));
+		return to;
+	});
+
+	const onFreePorts = async <T>(block: number, start: () => Promise<T>, move: (from: number, tried: ReadonlySet<number>) => Promise<number>): Promise<T> => {
+		const tried = new Set<number>();
+		let current = block;
+		for (;;) {
+			try {
+				return await start();
+			} catch (error) {
+				tried.add(current);
+				if (!isPortTaken(error) || tried.size >= PORT_ATTEMPTS) throw error;
+				current = await move(current, tried);
+			}
+		}
 	};
 
 	const refuse = async (pass: RequestPass, request: StationRequest, refusal: string): Promise<void> => {
@@ -368,7 +402,7 @@ export const createPantry = (deps: PoolDeps) => {
 			return { kind: "placed", state: withInstance(state, shared.id, () => next), instance: next };
 		}
 		const id = deps.newId();
-		const block = freeBlock(state);
+		const block = await freeBlock(state, new Set());
 		const workdir = deps.workdirOf(id);
 		const preparing: Instance = { id, digest: golden.digest, golden: golden.key, mode: ask.mode, needs: ask.needs, block, workdir, state: "preparing", dirty: false, createdAt: iso(now()) };
 		const recorded = { ...state, instances: [...state.instances, preparing] };
@@ -406,7 +440,7 @@ export const createPantry = (deps: PoolDeps) => {
 
 	const goldenRecorded = async (state: PoolState, ask: LeaseAsk, digest: string, key: string, cli: string): Promise<{ state: PoolState; error: unknown }> => {
 		const at = iso(now());
-		const block = freeBlock(state);
+		const block = await freeBlock(state, new Set());
 		const workdir = deps.goldenWorkdirOf(shortKeyOf(key));
 		const building: Golden = { key, digest, cli, workdir, createdAt: at, lastUsedAt: at, state: "building", block };
 		const recorded = { ...state, goldens: [...state.goldens, building] };

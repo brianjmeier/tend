@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "../lib/managed-command";
 import { answerFor } from "../lib/request-pass";
-import { bytesOf, connectOf, pantryVolumesOf, contentPathsOf, createSupabaseDriver, excludedFor, foldersIn, migrationProblemOf, preflightOf, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
+import { boundPortsOf, bytesOf, connectOf, isPortTaken, pantryVolumesOf, contentPathsOf, createSupabaseDriver, excludedFor, foldersIn, migrationProblemOf, preflightOf, prepareWorkdir, reblockWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
 
 const CONFIG = `project_id = "monorepo"
 
@@ -80,6 +80,30 @@ describe("an instance's config", () => {
 		expect(rewritten).toContain("inspector_port = 55383");
 		expect(rewritten).toContain('sql_paths = ["./seed.sql", "./seeds/*.sql"]');
 		expect(rewritten).not.toContain("5432");
+	});
+
+	test("moved to another block, every port line takes the new block and keeps its own offset", () => {
+		const moved = rewriteConfig(rewriteConfig(CONFIG, "pantry-g-30b7cbd36447", 13), "pantry-g-30b7cbd36447", 25);
+		const ports = moved.split("\n").filter((line) => /port\s*=/.test(line));
+		expect(ports).toEqual(["port = 57521", "port = 57522", "shadow_port = 57520", "port = 57523", "inspector_port = 57583"]);
+		expect(moved).toBe(rewriteConfig(CONFIG, "pantry-g-30b7cbd36447", 25));
+	});
+
+	test("a workdir moved to another block has its config rewritten in place", async () => {
+		const source = await supabaseDir({}, rewriteConfig(CONFIG, "pantry-1", 13));
+		await reblockWorkdir(join(source, ".."), "pantry-1", 25);
+		expect(await readFile(join(source, "config.toml"), "utf8")).toBe(rewriteConfig(CONFIG, "pantry-1", 25));
+	});
+
+	test("the host ports Docker has bound are read from each container's published ports, ranges included", () => {
+		const listed = "0.0.0.0:56322->5432/tcp, [::]:56322->5432/tcp\n\n5432/tcp\n0.0.0.0:54321-54323->8000-8002/tcp\n";
+		expect([...boundPortsOf(listed)].sort()).toEqual([54321, 54322, 54323, 56322]);
+	});
+
+	test("a start that lost its ports to something else is told apart from any other failure", () => {
+		expect(isPortTaken(new Error("failed to bind host port 0.0.0.0:56322/tcp: address already in use"))).toBe(true);
+		expect(isPortTaken(new Error("Bind for 0.0.0.0:56322 failed: port is already allocated"))).toBe(true);
+		expect(isPortTaken(new Error("ERROR: the migration broke"))).toBe(false);
 	});
 
 	test("names the seed files [db.seed] lists, and ./seed.sql when it lists none", () => {
@@ -164,6 +188,7 @@ describe("the driver", () => {
 					const code = statusAnswers.shift() ?? 0;
 					return { exitCode: code, stdout: code === 0 ? STATUS : "", stderr: code === 0 ? "" : "not running" };
 				}
+				if (argv[0] === "docker" && argv[1] === "ps" && argv.includes("{{.Ports}}")) return { exitCode: 0, stdout: "0.0.0.0:56322->5432/tcp\n", stderr: "" };
 				if (argv[0] === "docker" && argv[1] === "ps" && argv.includes("--format")) {
 					return { exitCode: 0, stdout: "monorepo\trunning\nmonorepo\texited\npantry-1\trunning\nthe5322phv\trunning\n", stderr: "" };
 				}
@@ -175,6 +200,12 @@ describe("the driver", () => {
 		};
 		return { calls, driver: createSupabaseDriver(runner, { cli: "supabase", wait: async () => {} }) };
 	};
+
+	test("the bound ports are read once from every running container", async () => {
+		const { calls, driver } = fake(QUIET);
+		expect([...await driver.boundPorts()]).toEqual([56322]);
+		expect(calls).toEqual(["docker ps --format {{.Ports}}"]);
+	});
 
 	test("a stopped instance is started without the heavy containers, pinned to restart=no, and read through status", async () => {
 		const { calls, driver } = fake({ ...QUIET, status: [1, 0] });
