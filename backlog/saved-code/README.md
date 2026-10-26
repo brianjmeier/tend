@@ -18,6 +18,10 @@ one thing Tend runs for a session while it rests.
 
 SC-Q1 core · SC-Q2 archive only · SC-Q3 chip and page, monitors on the same page · SC-Q4 sprout or Tendy proposes, Brian locks · SC-Q5 every monitor command is judged · SC-Q6 kinds fixed at save · SC-Q7 no sharing before lock · SC-Q8 "reload station tool" meant stations.load as a workaround; saved code is for temporary, one-session code.
 
+## Amendment (Brian, 26 Oct)
+
+Running is Tend's job too: `code.run` executes a saved program in a Tend-owned isolate whose only binding, `tools`, goes through the Tend door as the session and is judged by its gate. No program needs a code mode or the Claude Code mod; one source runs the same on every program. SC-10 (the isolate) comes first, then SC-03 as amended, then the guidance says one thing to every program.
+
 ## Tickets
 
 | ID | Ticket | Depends on |

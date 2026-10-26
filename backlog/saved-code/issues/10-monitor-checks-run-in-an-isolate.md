@@ -14,7 +14,7 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 
 **Ref**: `examples/stations/brian/lib/monitor-runtime.ts`, `examples/stations/brian/stations/workers/monitors/monitor-runner.ts`, `examples/stations/brian/docs/worker-monitors.md`, `docs/adr/2026-10-09-permission-gate.md` section 7; reviewer probes in the 26 Oct follow-up workflow journal
 
-**Now**: Needed before any monitor source is locked into a scarf (SC-07).
+**Now**: First step of the 26 Oct amendment: the same isolate runs saved programs for `code.run` (SC-03) and monitor checks. Build the isolate in core, offered to stations through the SDK, and move monitor checks onto it; the gate owns any verdict cache so it can invalidate it (26 Oct push review).
 
 **Toward Tendy**: A scarf monitor that every sprout runs must be a boundary, or a lock press hands a scarf the daemon's reach.
 

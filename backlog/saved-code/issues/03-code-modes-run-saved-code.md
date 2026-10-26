@@ -18,6 +18,12 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 
 **Toward Tendy**: Sprouts reuse a scarf's locked programs the same way, whichever program they run on.
 
+## Amendment (Brian, 26 Oct): Tend runs it
+
+Brian: "This should not need the cc mod to work. This was supposed to be 100% on Tend side and managed by Tend, so you could save a code snippet on one program and get it on the other."
+
+So SC-03 becomes: **Tend runs a saved program itself.** A new verb `code.run {name, args}` executes the record's source in a Tend-owned isolate with one binding, `tools`, where every call goes through the Tend door as the session and is judged by that session's gate exactly as its own calls are; the answer shape is Tend's own, so one source runs the same whatever program the session is on. A saved program reaches Tend tools only, never the program's Read or Bash. `code.run` answers `{result, log}` bounded like a tool result. The Pi `eval` recipe and the mod's `saved()` are no longer required; the guidance says the same thing to every program (Pi, Claude Code, Codex, OpenCode, bare): save with `code.save`, run with `code.run`. The mod's `saved()` may stay as a thin call to `code.run` or be removed. SC-10 (the isolate) is the first build step, since Tend would otherwise execute agent code with the daemon's reach.
+
 ## Comments
 
 - 2026-10-26: Release order. The Claude Code guidance tells every session to call `saved(name, args)`, which only exists in the claude-codemode commits on branch `saved-code` (352a87d and the fix on top). Land and roll out that mod before any Tend release carrying de97c5faa, or Claude Code sessions following the guidance hit a ReferenceError.
