@@ -4,6 +4,8 @@ import { leaseIoOf } from "../lease-io"
 import { decodePushLog, withPush, type Actor, type LeaseVerb, type Told } from "../lib/pr-leases"
 const BRIAN: Actor = { kind: "brian" }
 import { pushLogPath } from "../lib/lease-paths"
+import { stateRoot } from "../lib/private-state"
+import type { GateInput } from "../leases"
 import type { RosterEntry } from "../lib/roster-entry"
 import type { HistoryReview, PullNode } from "../facts"
 import type { Io } from "../lanes"
@@ -452,6 +454,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       read: async (path) => files.get(path) ?? null,
       write: async (path, text) => { files.set(path, text) },
       append: async (path, text) => { files.set(path, `${files.get(path) ?? ""}${text}`) },
+      list: async (directory) => [...files.keys()].filter((path) => path.startsWith(`${directory}/`) && !path.slice(directory.length + 1).includes("/")).map((path) => path.slice(directory.length + 1)),
     },
     workers: async () => [...workerEntries.values()],
     own: () => [...roster.values()].map((session) => ({ id: session.id, callsign: session.id })),
@@ -823,6 +826,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         const path = pushLogPath(leaseEnvironment)
         files.set(path, JSON.stringify(withPush(decodePushLog(files.get(path) ?? null), { at: iso(nowMs), sessionId, branches })))
       },
+      file: (path: string) => { files.set(`${stateRoot(leaseEnvironment, "workers")}/${path}`, "filed") },
     },
     backlogAnswers: (id: string, outcome: TicketRequestOutcome) => { ticketRequests.set(id, outcome) },
     ticketRequests: () => [...ticketRequests.keys()],
@@ -975,6 +979,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
       delegateLease: (pr: number, session: string, verbs: readonly LeaseVerb[]) => store.leases.delegate(pr, session, verbs),
       releaseLease: (pr: number, session: string) => store.leases.release(pr, session),
+      setGate: (pr: number, by: Actor, gate: GateInput) => store.leases.setGate(pr, by, gate),
+      liftGate: (pr: number, name: string) => store.leases.liftGate(pr, name),
       askLease: (pr: number, session: string, why: string) => store.leases.ask(pr, { kind: "session", id: session, name: session }, why),
     },
     reports: {

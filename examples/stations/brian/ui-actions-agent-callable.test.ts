@@ -33,7 +33,9 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 	backlog: {
 		projectLead: "a project's lead hears Brian's words as his own turn; no agent speaks to it in his place (ruling 2026-10-16)",
 	},
-	prs: {},
+	prs: {
+		liftGate: "a gate holds a merge until its condition is met; only Brian may lift it early, never an agent waiting on it (R-159)",
+	},
 	workers: {
 		readSavedCode: "no session reads another session's saved code, and nothing is shared before a lock; the sources are Brian's to read (SC-Q7, SC-02)",
 	},
@@ -181,6 +183,7 @@ const LEADS = {
 		...Object.fromEntries(WRITE_ACTIONS.map((name) => [name, "a pull request write every session holds, not a press"])),
 		leases: "a lease read every session holds, not a press", askLease: "a session's own ask for a lease, not a press",
 		releaseLease: "a lease holder's own act, not a press", delegateLease: "a lease holder's own act, not a press",
+		setGate: "a lease holder's own act, not a press",
 	} as Reasons },
 	workers: { ref: "workers-lead", exempt: {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",

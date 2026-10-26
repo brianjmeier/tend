@@ -1,6 +1,7 @@
 import { messageOf } from "./lib/errors";
 import { groupBy } from "./lib/group-by";
-import { BECAUSE, holderName, leaseOf, reconcileLeases, withDelegated, withHolder, withPending, writeOf, type Actor, type FeedEntry, type Holder, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "./lib/pr-leases";
+import { gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefusal, gateWords, liftedOf, openGateOf, untilWords, withGate, withoutGate } from "./lib/pr-gates";
+import { BECAUSE, holderName, leaseOf, reconcileLeases, withDelegated, withHolder, withPending, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Holder, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "./lib/pr-leases";
 import type { Io } from "./lanes";
 
 export type LeaseSessions = { alive: SessionHolder[]; onBranches: { session: SessionHolder; branch: string }[] };
@@ -15,11 +16,18 @@ export type LeaseIo = {
 	tell: (told: Told) => Promise<void>;
 	actingAs: <T>(actor: Actor, run: () => Promise<T>) => Promise<T>;
 	actor: () => Actor | null;
+	filed: (pattern: string) => Promise<boolean>;
 };
 
-export class LeaseHeld extends Error {
+export class LeaseRefusal extends Error {}
+export class LeaseHeld extends LeaseRefusal {
 	constructor(readonly pr: number, readonly holder: Holder) {
 		super(`#${pr}'s lease is with ${holderName(holder)}, so Pull Requests asked it rather than writing.`);
+	}
+}
+export class GateClosed extends LeaseRefusal {
+	constructor(readonly pr: number, readonly gate: Gate) {
+		super(gateRefusal(pr, gate));
 	}
 }
 
@@ -76,7 +84,9 @@ export const leaseGuarded = (io: Io): Io => {
 		if (result.kind === "conflict") await cleared();
 		return result;
 	};
-	const keepingHead = async (pr: number, verb: "draft" | "ready" | "auto-merge", what: string, write: () => Promise<void>): Promise<void> => {
+	const keepingHead = async (pr: number, verb: "draft" | "ready" | "auto-merge", what: string, opens: boolean, write: () => Promise<void>): Promise<void> => {
+		const gate = opens ? openGateOf(await leases.book(), pr) : null;
+		if (gate !== null) throw new GateClosed(pr, gate);
 		const { at, lease, by, tell } = await admitted(pr, verb);
 		await write();
 		if (lease === null) return;
@@ -89,16 +99,21 @@ export const leaseGuarded = (io: Io): Io => {
 		github: {
 			...io.github,
 			updateBranch: (pr) => movingHead(pr, "rebase", () => io.github.updateBranch(pr)),
-			autoMerge: (pr, on, method) => keepingHead(pr, "auto-merge", on ? "auto-merge on" : "auto-merge off", () => io.github.autoMerge(pr, on, method)),
-			...(setDraft === undefined ? {} : { setDraft: (pr: number, draft: boolean) => keepingHead(pr, draft ? "draft" : "ready", draft ? "draft" : "ready", () => setDraft(pr, draft)) }),
+			autoMerge: (pr, on, method) => keepingHead(pr, "auto-merge", on ? "auto-merge on" : "auto-merge off", on, () => io.github.autoMerge(pr, on, method)),
+			...(setDraft === undefined ? {} : { setDraft: (pr: number, draft: boolean) => keepingHead(pr, draft ? "draft" : "ready", draft ? "draft" : "ready", !draft, () => setDraft(pr, draft)) }),
 		},
 		git: { ...io.git, squash: (pr, target) => movingHead(pr, "squash", () => io.git.squash(pr, target)) },
 	};
 };
 
-export type LeasedPr = LeasePr & { handedTo: string | null };
+export type LeasedPr = LeasePr & { handedTo: string | null; isAutoMergeOn: boolean; passedChecks: readonly string[] };
+type Unguarded = Pick<Io["github"], "setDraft" | "autoMerge">;
 
-export const reconcileOn = async (io: Io, prs: readonly LeasedPr[]): Promise<LeaseBook> => {
+const isMetOf = (leases: LeaseIo, pr: LeasedPr | undefined) => (until: GateUntil): Promise<boolean> =>
+	until.kind === "file" ? leases.filed(until.pattern) : Promise.resolve(pr?.passedChecks.includes(until.name) ?? false);
+const liftedWords = (pr: number, gate: Gate) => `The ${gate.name} gate on #${pr} lifted: ${untilWords(gate.until)}. Pull Requests no longer keeps #${pr} a draft for it.`;
+
+export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly LeasedPr[]): Promise<LeaseBook> => {
 	const { leases } = io;
 	const [sessions, pushes] = await Promise.all([leases.sessions(), leases.pushes()]);
 	const now = iso(io.now());
@@ -113,10 +128,59 @@ export const reconcileOn = async (io: Io, prs: readonly LeasedPr[]): Promise<Lea
 	const projectOf = new Map(prs.map((pr) => [pr.number, pr.project]));
 	for (const [project, entries] of groupBy(fed, (entry) => projectOf.get(entry.pr)!)) await leases.feed(project, entries);
 	for (const each of told) await leases.tell(each).catch((error: unknown) => console.warn(`[prs] could not tell ${each.to}: ${messageOf(error)}`));
-	return book;
+	const gated = await liftMet(io, book, prs, now);
+	await keepGated(io, unguarded, gated, prs, now);
+	return gated;
+};
+
+const tellHolder = (leases: LeaseIo, holder: Holder | null, requestId: string, body: string) =>
+	holder?.kind === "session" ? leases.tell({ to: holder.id, requestId, body }).catch((error: unknown) => console.warn(`[prs] could not tell ${holder.id}: ${messageOf(error)}`)) : Promise.resolve();
+
+const liftMet = async (io: Io, book: LeaseBook, prs: readonly LeasedPr[], now: string): Promise<LeaseBook> => {
+	const { leases } = io;
+	const met = new Set<string>();
+	for (const lease of book.leases) {
+		const isMet = isMetOf(leases, prs.find((pr) => pr.number === lease.pr));
+		for (const gate of lease.gates) if (await isMet(gate.until)) met.add(gateKey(lease.pr, gate.name));
+	}
+	if (met.size === 0) return book;
+	const lifted = await leases.mutate((current) => {
+		const { book: after, fed } = liftedOf(current, met, now, leases.station);
+		return { book: after, result: { after, fed, gates: current.leases.flatMap((lease) => lease.gates.filter((gate) => met.has(gateKey(lease.pr, gate.name))).map((gate) => ({ lease, gate }))) } };
+	});
+	for (const [project, entries] of groupBy(lifted.fed, (entry) => leaseOf(book, entry.pr)!.project)) await leases.feed(project, entries);
+	for (const { lease, gate } of lifted.gates) await tellHolder(leases, lease.holder, `gate-lifted-${lease.pr}-${gate.name}-${gate.at}`, liftedWords(lease.pr, gate));
+	return lifted.after;
+};
+
+const keepGated = async (io: Io, unguarded: Unguarded, book: LeaseBook, prs: readonly LeasedPr[], now: string): Promise<void> => {
+	const { leases } = io;
+	for (const fix of gateFixesOf(book, prs)) {
+		const lease = leaseOf(book, fix.pr)!;
+		try {
+			if (fix.write === "draft") {
+				if (unguarded.setDraft === undefined) throw new Error("changing draft status is unavailable");
+				await unguarded.setDraft(fix.pr, true);
+			} else await unguarded.autoMerge(fix.pr, false, null);
+		} catch (error) {
+			console.warn(`[prs] could not keep #${fix.pr} gated by ${fix.gate.name}: ${messageOf(error)}`);
+			continue;
+		}
+		await leases.feed(lease.project, [{ pr: fix.pr, at: now, by: leases.station, what: `${fix.write} (gate ${fix.gate.name})`, fromHead: lease.head, toHead: lease.head, newWork: false }]);
+	}
 };
 
 const isHeldBy = (holder: Holder | null, sessionId: string) => holder?.kind === "session" && holder.id === sessionId;
+
+export type GateInput = { name: string; file?: string; check?: string };
+const untilOf = (input: GateInput): GateUntil => {
+	if (input.name.trim() === "") throw new Error("A gate needs a name, like attack.");
+	if ((input.file === undefined) === (input.check === undefined)) throw new Error("A gate waits for one thing: a file (a path under the Workers state directory, like handoffs/the-6234/attack-*.md) or a check's name.");
+	if (input.check !== undefined) return { kind: "check", name: input.check };
+	const refusal = gatePatternRefusal(input.file!);
+	if (refusal !== null) throw new Error(refusal);
+	return { kind: "file", pattern: input.file! };
+};
 
 export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 	const { leases } = io;
@@ -148,6 +212,29 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			});
 			if (answer.holder?.kind === "session") await leases.tell({ to: answer.holder.id, requestId: `lease-asked-${pr}-${asker.id}`, body: `${asker.name} asks for #${pr}'s lease: ${why} If you are done with #${pr}, let it go with actions.prs.releaseLease({ pr: ${pr} }).` });
 			return { pr, state: answer.state, ...(answer.holder === null ? {} : { holder: holderName(answer.holder) }) };
+		},
+		setGate: async (pr: number, actor: Actor, input: GateInput) => {
+			const until = untilOf(input);
+			return leases.mutate((book) => {
+				if (leaseOf(book, pr) === null) throw new Error(`#${pr} has no lease: Pull Requests gates only your open pull requests.`);
+				if (actor.kind === "session") holderOnly(book, pr, actor.id);
+				const gate: Gate = { name: input.name.trim(), until, setBy: actor.kind === "session" ? actor.id : "brian", at: at() };
+				const refusal = gateReplaceRefusal(pr, leaseOf(book, pr)?.gates.find((held) => held.name === gate.name), gate.setBy);
+				if (refusal !== null) throw new Error(refusal);
+				return { book: withGate(book, pr, gate), result: { pr, gate: gateWords(gate) } };
+			});
+		},
+		liftGate: async (pr: number, name: string) => {
+			const now = at();
+			const lifted = await leases.mutate((book) => {
+				const lease = leaseOf(book, pr);
+				const gate = lease?.gates.find((held) => held.name === name);
+				if (lease === null || gate === undefined) throw new Error(`#${pr} has no gate named ${name}.`);
+				return { book: withoutGate(book, pr, name), result: { lease, gate } };
+			});
+			await leases.feed(lifted.lease.project, [{ pr, at: now, by: "brian", what: `gate ${name} lifted`, fromHead: lifted.lease.head, toHead: lifted.lease.head, newWork: false }]);
+			await tellHolder(leases, lifted.lease.holder, `gate-lifted-${pr}-${name}-${lifted.gate.at}`, `Brian lifted the ${name} gate on #${pr}. Pull Requests no longer keeps #${pr} a draft for it.`);
+			return { pr, lifted: name };
 		},
 		read: async (pr: number | null) => {
 			const book = await leases.book();

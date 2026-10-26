@@ -16,7 +16,7 @@ const named = (argv: readonly string[], name: string) => argv[2] === "graphql" &
 const restPath = (argv: readonly string[]) => (argv[1] === "api" && argv[2] !== "graphql" ? argv.find((arg) => arg.startsWith("repos/")) ?? "" : "");
 const methodOf = (argv: readonly string[]) => (argv.includes("-X") ? argv[argv.indexOf("-X") + 1]! : "GET");
 
-const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string } = {}) => {
+const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string } = {}) => {
 	const calls: (readonly string[])[] = [];
 	const dropped: { repo: string; pr: number; by: string; method: string; callsBefore: number }[] = [];
 	const at = 1_000_000;
@@ -42,7 +42,7 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	const runner = budgetedRunner(cautiousGitHubRunner(fake, service), { gate: createRateLimitGate({ now: () => at, random: () => 0 }), now: () => at, warn: () => {}, sleep: async () => {} });
 	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
 	const droppingAutoMerge = async (repo: string, pr: number, by: string, method: string) => { dropped.push({ repo, pr, by, method, callsBefore: writesTo(calls).length }); };
-	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge }), reads: prReads(shape) };
+	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null }), reads: prReads(shape) };
 };
 
 const refusal = async (promise: Promise<unknown>): Promise<string> => {
@@ -174,6 +174,15 @@ test("merge with auto true switches auto-merge on with the default squash", asyn
 	const answer = await writes.merge({ pr: 7, auto: true });
 	expect(answer.done).toContain("auto-merge is on");
 	expect(writesTo(calls)[0]).toEqual(["gh", "pr", "merge", "7", "--repo", "acme/widgets", "--squash", "--auto"]);
+});
+
+test("merge and auto-merge on refuse a gated pull request by its gate, writing nothing; auto-merge off still goes through", async () => {
+	const { writes, calls } = world(() => undefined, { gated: "#7 is gated by attack (until handoffs/the-6234/attack-*.md is filed)" });
+	await expect(writes.merge({ pr: 7 })).rejects.toThrow("gated by attack");
+	await expect(writes.merge({ pr: 7, auto: true })).rejects.toThrow("gated by attack");
+	expect(writesTo(calls)).toEqual([]);
+	await writes.merge({ pr: 7, auto: false });
+	expect(writesTo(calls)).toEqual([["gh", "pr", "merge", "7", "--repo", "acme/widgets", "--disable-auto"]]);
 });
 
 test("merge refuses another author's pull request", async () => {

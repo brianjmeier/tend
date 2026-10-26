@@ -80,7 +80,8 @@ const whole = (value: number | undefined, name: string): void => {
 /** Called before an edit GitHub answers by turning auto merge off, while it is still on. */
 export type DroppingAutoMerge = (repo: string, pr: number, by: DroppedBy, method: MergeMethod) => Promise<void>;
 
-export const prWrites = ({ runner, repository, managed, droppingAutoMerge }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge }) => {
+export type GateOf = (repo: string, pr: number) => Promise<string | null>;
+export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf }) => {
 	const reading = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
 	const writing = githubCalls({ runner, repository, managed, source: SOURCE, kind: "write" });
 	const { repositoryOf } = writing;
@@ -264,6 +265,8 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge }: { r
 		const method: MergeMethod = oneOf(MERGE_METHODS, input.method ?? "squash", "method");
 		const facts = await factsOf(repo, input.pr);
 		ownOnly(facts, input.pr, "merge");
+		const gated = input.auto === false ? null : await gateOf(repo.full, input.pr);
+		if (gated !== null) throw new Refused(gated);
 		const mode = input.auto === undefined ? [] : [input.auto ? "--auto" : "--disable-auto"];
 		const argv = input.auto === false ? ["gh", "pr", "merge", String(input.pr), "--repo", repo.full, "--disable-auto"] : ["gh", "pr", "merge", String(input.pr), "--repo", repo.full, `--${method}`, ...mode];
 		await writing.call(argv, about(repo, input.pr));

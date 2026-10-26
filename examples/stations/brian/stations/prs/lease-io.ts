@@ -1,14 +1,15 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { appendFile, mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { appendFile, mkdir, readdir, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
 import { decodeLeaseBook, decodePushLog, leaseBookText, type Actor, type FeedEntry, type LeaseBook, type SessionHolder } from "./lib/pr-leases";
 import { feedPath, leaseBookPath, pushLogPath } from "./lib/lease-paths";
 import { branchOf, type RosterEntry } from "./lib/roster-entry";
 import { checkoutBranchOf } from "./lib/checkout-branch";
+import { stateRoot } from "./lib/private-state";
 import type { LeaseIo, LeaseSessions } from "./leases";
 
-export type LeaseFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void>; append(path: string, text: string): Promise<void> };
+export type LeaseFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void>; append(path: string, text: string): Promise<void>; list(directory: string): Promise<string[]> };
 
 export const realLeaseFiles = (write: (path: string, text: string) => Promise<void>): LeaseFiles => ({
 	read: async (path) => {
@@ -19,7 +20,17 @@ export const realLeaseFiles = (write: (path: string, text: string) => Promise<vo
 		await mkdir(dirname(path), { recursive: true, mode: 0o700 });
 		await appendFile(path, text, { mode: 0o600 });
 	},
+	list: async (directory) => {
+		try { return await readdir(directory); } catch { return []; }
+	},
 });
+
+const globOf = (name: string) => new RegExp(`^${name.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+export const filedIn = async (files: Pick<LeaseFiles, "list">, root: string, pattern: string): Promise<boolean> => {
+	const segments = pattern.split("/");
+	const name = globOf(segments[segments.length - 1]!);
+	return (await files.list(join(root, ...segments.slice(0, -1)))).some((entry) => name.test(entry));
+};
 
 const cwdOf = (entry: RosterEntry): string | null => (entry.workspace !== undefined && "cwd" in entry.workspace ? entry.workspace.cwd : null);
 
@@ -68,5 +79,6 @@ export const leaseIoOf = (seams: {
 		tell: ({ to, body, requestId }) => seams.send(to, body, requestId),
 		actingAs: (actor, run) => acting.run(actor, run),
 		actor: () => acting.getStore() ?? null,
+		filed: (pattern) => filedIn(seams.files, stateRoot(seams.environment, "workers"), pattern),
 	};
 };

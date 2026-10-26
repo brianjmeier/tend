@@ -63,6 +63,7 @@ export type GitHubFacts = {
   reviewBotNudge: ReviewBotNudge
   isReviewBotRunning: boolean
   isCiDoneAndGreen: boolean
+  passedChecks: string[]
   reviewClaim: Claim | null
   isRereviewAsked: boolean
   isRereviewAskedSinceHeld: boolean
@@ -222,14 +223,15 @@ type Rollup = { state: RollupState; checks: { pageInfo: { hasNextPage: boolean }
 const isRead = (check: CheckRead | undefined): check is CheckRead => check !== undefined
 const isGreen = (check: CheckRead) => check.state === "passing" || check.state === "skipped"
 const isReviewBotCheck = (check: CheckRead) => check.name === REVIEW_BOT_CHECK
-const NO_ROLLUP = { isCiFailing: false, isCiGreen: false, isCiDoneAndGreen: true, isReviewBotRunning: false }
+const NO_ROLLUP = { isCiFailing: false, isCiGreen: false, isCiDoneAndGreen: true, isReviewBotRunning: false, passedChecks: [] }
 // shortcut: past one page of checks, or on a check this station cannot read, CI falls back to GitHub's rollup, which a superseded failed run still holds at FAILURE; page the checks if a PR outgrows 100.
 const ciFactsOf = (rollup: Rollup | null) => {
   if (rollup === null) return NO_ROLLUP
   const read = rollup.checks.nodes.map(checkStateOf)
   const isReviewBotRunning = latestByName(read.filter(isRead).filter(isReviewBotCheck)).some((check) => check.state === "pending")
+  const passedChecks = latestByName(read.filter(isRead)).filter((check) => check.state === "passing").map((check) => check.name)
   if (rollup.checks.pageInfo.hasNextPage || !read.every(isRead)) {
-    return { isCiFailing: rollup.state === "FAILURE" || rollup.state === "ERROR", isCiGreen: rollup.state === "SUCCESS", isCiDoneAndGreen: rollup.state === "SUCCESS", isReviewBotRunning }
+    return { isCiFailing: rollup.state === "FAILURE" || rollup.state === "ERROR", isCiGreen: rollup.state === "SUCCESS", isCiDoneAndGreen: rollup.state === "SUCCESS", isReviewBotRunning, passedChecks }
   }
   const latest = latestByName(read)
   return {
@@ -237,6 +239,7 @@ const ciFactsOf = (rollup: Rollup | null) => {
     isCiGreen: latest.every(isGreen),
     isCiDoneAndGreen: latest.filter((check) => !isReviewBotCheck(check)).every(isGreen),
     isReviewBotRunning,
+    passedChecks,
   }
 }
 type QueueEvent = { __typename: "AddedToMergeQueueEvent" } | { __typename: "RemovedFromMergeQueueEvent"; id: string; createdAt: string; reason: string | null }
@@ -457,7 +460,7 @@ export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number)
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
 export const NO_REVIEW_BOT_NUDGE: ReviewBotNudge = { failures: 0, sinceLastFailureMs: null, isRateLimited: false, isResolved: false }
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], offHoursDismissals: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewBotNudge: NO_REVIEW_BOT_NUDGE, isReviewBotRunning: false, isCiDoneAndGreen: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], offHoursDismissals: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewBotNudge: NO_REVIEW_BOT_NUDGE, isReviewBotRunning: false, isCiDoneAndGreen: false, passedChecks: [], reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

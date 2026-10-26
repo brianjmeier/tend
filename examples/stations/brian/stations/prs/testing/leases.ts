@@ -10,6 +10,7 @@ export const memoryLeases = (): LeaseIo => {
       read: async (path) => files.get(path) ?? null,
       write: async (path, text) => { files.set(path, text) },
       append: async (path, text) => { files.set(path, `${files.get(path) ?? ""}${text}`) },
+      list: async () => [],
     },
     workers: async () => [],
     own: () => [],

@@ -44,7 +44,8 @@ import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
 import { githubNameOf } from "./lib/managed-repositories";
 import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./reads";
-import { prWrites, WRITE_ACTIONS } from "./writes";
+import { prWrites, WRITE_ACTIONS, type GateOf } from "./writes";
+import { gateRefusal, openGateOf } from "./lib/pr-gates";
 import { writeActionsOf } from "./write-actions";
 
 const GITHUB_ORIGIN = /^git@github\.com:[^/]+\/[^/]+\.git$/;
@@ -87,6 +88,8 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	askLease: "Ask for a pull request's lease",
 	releaseLease: "Let go of a pull request's lease",
 	delegateLease: "Let Pull Requests write on your pull request",
+	setGate: "Hold a pull request as a draft until something is done",
+	liftGate: "Lift a gate on a pull request",
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
 	models: "List the model choices",
@@ -207,6 +210,13 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const draftInput = { ...prInput, draft: { type: "boolean", description: "True to convert to draft; false to mark ready for review." } } as const;
 	const autoMergeInput = { ...prInput, ...switchInput } as const;
 	const askLeaseInput = { ...prInput, why: { type: "string", description: "What you would do with the PR, in a sentence its holder reads." } } as const;
+	const setGateInput = {
+		...prInput,
+		name: { type: "string", description: "The gate's name, like attack: what the PR waits for, in a word." },
+		file: { type: "string", optional: true, description: "Lift the gate once a file matching this path exists under the Workers state directory, like handoffs/the-6234/attack-*.md (a * only in the file name)." },
+		check: { type: "string", optional: true, description: "Lift the gate once the check with this name passes at the PR's head. Give file or check, not both." },
+	} as const;
+	const liftGateInput = { ...prInput, name: { type: "string", description: "The name of the gate to lift." } } as const;
 	const delegateLeaseInput = { ...prInput, verbs: { type: "array", items: "string", description: `Which writes Pull Requests may make on your PR without asking: any of ${LEASE_VERBS.join(", ")}. An empty list takes them all back.` } } as const;
 	const leasesInput = { pr: { type: "number", optional: true, description: "One pull request; leave out for all of them." } } as const;
 	const closeInput = { ...prInput, confirmed: { type: "boolean", optional: true, description: "True once the person said to close it: the page asks before it closes, so an agent's call says the same." } } as const;
@@ -221,7 +231,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		managed: Object.entries(profile.repositories.catalog).filter(([, entry]) => GITHUB_ORIGIN.test(entry.origin)).map(([name]) => githubNameOf(name, profile.repositories.catalog)),
 	};
 	const reads = prReads(github);
-	const writes = prWrites({ ...github, droppingAutoMerge: async (repo, pr, by, method) => {
+	const gateOf: GateOf = async (repo, pr) => {
+		const gate = repo === repository ? openGateOf(await leases.book(), pr) : null;
+		return gate === null ? null : gateRefusal(pr, gate);
+	};
+	const writes = prWrites({ ...github, gateOf, droppingAutoMerge: async (repo, pr, by, method) => {
 		if (repo === repository) await (await storeOf()).droppingAutoMerge(pr, by, method);
 	} });
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;
@@ -482,6 +496,19 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: (tend, input: InferActionInput<typeof delegateLeaseInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					return (await storeOf()).leases.delegate(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease delegates its writes."), leaseVerbsOf(input.verbs));
 				}),
+			},
+			setGate: {
+				description: "Gate a pull request: until a file is filed or a check passes, Pull Requests keeps it a draft with auto-merge off, refuses to merge it or switch auto-merge on, and puts both back if anyone changes them. The lease holder or Brian sets it; it lifts itself when its condition is met.",
+				input: setGateInput, access: "all",
+				run: (tend, input: InferActionInput<typeof setGateInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+					const actor: Actor = ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" };
+					return (await storeOf()).leases.setGate(input.pr, actor, { name: input.name, ...(input.file === undefined ? {} : { file: input.file }), ...(input.check === undefined ? {} : { check: input.check }) });
+				}),
+			},
+			liftGate: {
+				description: "Lift a gate on this pull request of mine before its condition is met.",
+				input: liftGateInput, access: "user",
+				run: (tend, input: InferActionInput<typeof liftGateInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.liftGate(input.pr, input.name)),
 			},
 			"set-draft": {
 				description: "Convert your PR to draft or mark it ready for review.", input: draftInput, access: "user", delegable: true,

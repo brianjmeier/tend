@@ -59,6 +59,7 @@ export const isFixSwitchedOn     = rule("isAllowed",           "switch off",    
 export const isFixAllowed        = skipOnPress(isFixSwitchedOn)
 export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
 export const isLeasedHere        = wait("isLeasedHere",        "its lease is with another", (pr) => pr.heldElsewhere === null)
+export const isUngated           = wait("isUngated",           "a gate holds it",           (pr) => pr.gates.length === 0)
 export const isNotDraft          = rule("isNotDraft",          "a draft",               (pr) => !pr.gh.isDraft)
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
 export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for Push",     (pr) => !(pr.memory.landing?.by === "fix" && pr.memory.landing.land === false && pr.memory.landing.stamp === pr.gh.head))

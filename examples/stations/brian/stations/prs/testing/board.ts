@@ -111,6 +111,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     reviewBotNudge: NO_REVIEW_BOT_NUDGE,
     isReviewBotRunning: pull.reviewBotCheck === "pending",
     isCiDoneAndGreen: pull.ci === undefined || pull.ci === "green" || pull.ci === "unknown",
+    passedChecks: { green: ["build", "test"], failing: ["build"], running: ["build"], unknown: [] }[pull.ci ?? "green"],
     reviewClaim: claimOf(pull, dev, now),
     isRereviewAsked: reviewAsks.some((ask) => ask.kind === "comment" && ask.createdAt > (pull.myReviewAt === undefined ? 0 : myReviewedAt)),
     isRereviewAskedSinceHeld: heldNoticeAt !== undefined && reviewAsks.some((ask) => ask.kind === "comment" && ask.createdAt > heldNoticeAt),
@@ -173,7 +174,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
 
 export const pullsOf = (world: World): PullRequest[] => {
   const memories = new Map(world.prs.map((pull) => [pull.number, memoryOf(pull, world)]))
-  return withParents(world.prs.map((pull) => factsOf(pull, world)), memories, 0, new Map(), new Map(), new Map(), new Map())
+  return withParents(world.prs.map((pull) => factsOf(pull, world)), memories, 0, new Map(), new Map(), new Map(), new Map(), () => [])
 }
 
 export const indexOfWorld = (world: World) => projectIndexOf(world.backlog ?? NO_ITEMS)
