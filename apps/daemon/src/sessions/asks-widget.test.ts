@@ -18,7 +18,7 @@ const textOf = (html: string): string => html.replace(/<[^>]*>/g, " ").replace(/
 
 test("an open ask that waits reads as waiting on the person, with its options, the recommended first, and a field for their own words", () => {
   const html = asksWidgetHtmlOf([ask("ask:1")])
-  expect(textOf(html)).toBe("Questions 1 open Choosing storage · asked 14:02 UTC · waiting on you 1. Which database? Postgres — Keeps joins recommended SQLite — Single file Answer")
+  expect(textOf(html)).toBe("Questions 1 open Choosing storage · asked 14:02 UTC · waiting on you 1. Which database? Postgres recommended Keeps joins SQLite Single file Answer")
   expect(html).toContain('<form id="ask:1"')
   expect(html).toContain('<span class="tend-chip is-warn">1 open</span>')
   expect(html).toContain('<input type="radio" name="q0" value="Postgres">')
@@ -33,6 +33,29 @@ test("an ask that went on assuming says what it assumed, and the open count stay
   expect(textOf(html)).toBe("Questions 1 open Choosing storage · asked 14:02 UTC · going on assuming: Postgres 1. Name? Answer")
   expect(html).toContain('<span class="tend-chip">1 open</span>')
   expect(html).not.toContain('type="radio"')
+})
+
+test("an open ask names the work that relies on its assumption", () => {
+  const html = asksWidgetHtmlOf([ask("ask:1", { wait: { waits: false, assumption: "Postgres" }, reliesOn: ["slice 2", "PR #12"] })])
+  expect(textOf(html)).toContain("Relies on: slice 2 · PR #12")
+  expect(textOf(asksWidgetHtmlOf([ask("ask:2")]))).not.toContain("Relies on")
+})
+
+test("line breaks in what the agent wrote and in the answers stay, escaped, each consequence on its own line, and the person writes in a growing field", () => {
+  const html = asksWidgetHtmlOf([
+    ask("ask:1", { context: "Doing\nthis", wait: { waits: false, assumption: "one\ntwo" }, questions: [{ question: "Which\nlease?", options: [{ label: "Per worker", consequence: "Keeps it\n<script>alert(1)</script>" }], answer: { kind: "words" } }] }),
+    ask("ask:2", { answer: { at: "2026-10-21T14:05:00.000Z", by: { kind: "person" }, values: ["line one\nline two"], delivery: { kind: "delivered", at: "2026-10-21T14:05:00.000Z" } } }),
+  ])
+  expect(html).toContain("white-space:pre-wrap")
+  expect(html).toContain("Keeps it\n&lt;script&gt;alert(1)&lt;/script&gt;")
+  expect(html).not.toContain("<script")
+  expect(html).toContain("Doing\nthis")
+  expect(html).toContain("one\ntwo")
+  expect(html).toContain("Which\nlease?")
+  expect(html).toContain("line one\nline two")
+  expect(html).toMatch(/Per worker <span class="tend-chip">recommended<\/span><\/label><div[^>]*>Keeps it/)
+  expect(html).toContain('<textarea name="q0-own" rows="3" maxlength="4000"')
+  expect(html).not.toContain('type="text"')
 })
 
 test("open asks run oldest first and answered ones sit closed beneath, newest first, at most five, each with its answer and how it was delivered", () => {
@@ -66,23 +89,27 @@ test("everything an asker wrote is escaped", () => {
     ask("ask:<x>", {
       context: "<script>alert(1)</script>",
       wait: { waits: false, assumption: "<img src=x onerror=1>" },
+      reliesOn: ["<i>slice 2</i>"],
       questions: [{ question: "<script>q</script>", options: [{ label: '"><script>l</script>', consequence: "<b>c</b>" }], answer: { kind: "words" } }],
     }),
   ])
   expect(html).not.toContain("<script")
   expect(html).not.toContain("<img")
   expect(html).not.toContain("<b>")
+  expect(html).not.toContain("<i>")
+  expect(html).toContain("&lt;i&gt;slice 2&lt;/i&gt;")
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;")
   expect(html).toContain("&quot;&gt;&lt;script&gt;l&lt;/script&gt;")
 })
 
-const heavy = (id: string, over: Partial<SessionAsk> = {}): SessionAsk => ask(id, {
-  context: "&".repeat(600),
-  wait: { waits: false, assumption: "&".repeat(300) },
+const heavy = (id: string, over: Partial<SessionAsk> = {}, letter = "&"): SessionAsk => ask(id, {
+  context: letter.repeat(2000),
+  wait: { waits: false, assumption: letter.repeat(800) },
+  reliesOn: Array.from({ length: 10 }, () => letter.repeat(200)),
   questions: Array.from({ length: 5 }, () => ({
-    question: "&".repeat(600),
+    question: letter.repeat(1500),
     answer: { kind: "words" as const },
-    options: Array.from({ length: 6 }, () => ({ label: "&".repeat(80), consequence: "&".repeat(200) })),
+    options: Array.from({ length: 6 }, () => ({ label: letter.repeat(120), consequence: letter.repeat(800) })),
   })),
   ...over,
 })
@@ -100,13 +127,22 @@ test("asks at every limit, many of them and heavy with characters that escape, s
   expect(html).toContain("30 open")
 })
 
-test("a single ask at every limit is shown whole in its place, nothing of it shortened", () => {
-  const html = asksWidgetHtmlOf([heavy("ask:1")])
+test("a single ask at every limit, in words, is shown whole in its place, nothing of it shortened", () => {
+  const html = asksWidgetHtmlOf([heavy("ask:1", {}, "w")])
   expect(html.length).toBeLessThanOrEqual(131_072)
   expect(html).not.toContain("more open")
-  expect(html).toContain("&amp;".repeat(600))
-  expect(html).toContain("&amp;".repeat(300))
-  expect(html).toContain("&amp;".repeat(200))
+  expect(html).not.toContain("…")
+  expect(html).toContain("w".repeat(2000))
+  expect(html).toContain("w".repeat(1500))
+  expect(html).toContain("w".repeat(800))
+})
+
+test("a single ask too heavy with escaping characters for the board is drawn shortened under the cap, still answerable", () => {
+  const html = asksWidgetHtmlOf([heavy("ask:1")])
+  expect(html.length).toBeLessThanOrEqual(131_072)
+  expect(html).toContain("…")
+  expect(html).toContain('<textarea name="q4-own"')
+  expect(html).toContain('<button type="submit">Answer</button>')
 })
 
 const signIn = (id: string, over: Partial<SessionAsk> = {}): SessionAsk => ask(id, {

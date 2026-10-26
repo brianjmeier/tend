@@ -112,6 +112,33 @@ test("an ask that went on assuming says so in its answer", async () => {
   ])
 })
 
+test("an ask keeps 1500 characters of what the agent was doing and names the work that relies on its assumption; the answer says what to recheck", async () => {
+  const { host, stored, mailed } = await world()
+  const doing = "c".repeat(1500)
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: doing, questions: [question], waits: false, assumption: "Postgres", reliesOn: ["slice 2", "PR #12"] })
+  expect(stored().asks[0]).toMatchObject({ context: doing, reliesOn: ["slice 2", "PR #12"] })
+  await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["SQLite"], source: { kind: "verb" } })
+  expect(mailed()).toEqual([
+    `[tend answer] ${asked.ask} — asked 14:02 UTC, while: ${doing}\n1. Which database? → SQLite\nYou went on assuming: Postgres.\nRecheck:\n- slice 2\n- PR #12\nRedo what the answer changes, and say what changed.`,
+  ])
+})
+
+test("an option's reasoning of 346 characters over several lines is asked whole, and an answer in two lines reaches the agent intact", async () => {
+  const { host, stored, mailed } = await world()
+  const reasoning = `Keeps the lease per worker.\n${"r".repeat(318)}`
+  expect(reasoning.length).toBe(346)
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "Picking the lease model for THE-6172", questions: [{ question: "Which lease?", options: [{ label: "Per worker", consequence: reasoning }] }], waits: true })
+  expect(stored().asks[0]!.questions[0]!.options[0]!.consequence).toBe(reasoning)
+  await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["line one\nline two"], source: { kind: "verb" } })
+  expect(mailed()[0]).toContain("1. Which lease? → line one\nline two")
+})
+
+test("an ask without reliesOn stores none", async () => {
+  const { host, stored } = await world()
+  await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: false, assumption: "a", reliesOn: [] })
+  expect("reliesOn" in stored().asks[0]!).toBe(false)
+})
+
 test("asks that break the limits refuse in words and store nothing", async () => {
   const { host, stored } = await world()
   const agent = host.agentVerbs("s1", TOKEN)
@@ -119,11 +146,14 @@ test("asks that break the limits refuse in words and store nothing", async () =>
   await expect(agent.ask({ context: "c", questions: [question], waits: true, assumption: "x" })).rejects.toThrow("An ask that waits names no assumption")
   await expect(agent.ask({ context: "c", questions: [], waits: true })).rejects.toThrow("An ask holds 1 to 5 questions.")
   await expect(agent.ask({ context: "c", questions: Array.from({ length: 6 }, () => question), waits: true })).rejects.toThrow("An ask holds 1 to 5 questions.")
-  await expect(agent.ask({ context: "c".repeat(601), questions: [question], waits: true })).rejects.toThrow("context is 601 characters; it keeps at most 600.")
-  await expect(agent.ask({ context: "c", questions: [{ ...question, question: "q".repeat(601) }], waits: true })).rejects.toThrow("Question 1 is 601 characters; it keeps at most 600.")
-  await expect(agent.ask({ context: "c", questions: [{ ...question, options: [{ label: "l", consequence: "c".repeat(201) }] }], waits: true })).rejects.toThrow("Question 1 option 1 consequence is 201 characters; it keeps at most 200.")
-  await expect(agent.ask({ context: "c", questions: [{ ...question, options: [{ label: "l".repeat(81), consequence: "c" }] }], waits: true })).rejects.toThrow("Question 1 option 1 label is 81 characters; it keeps at most 80.")
-  await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a".repeat(301) })).rejects.toThrow("assumption is 301 characters; it keeps at most 300.")
+  await expect(agent.ask({ context: "c".repeat(2001), questions: [question], waits: true })).rejects.toThrow("context is 2001 characters; it keeps at most 2000. Nothing was asked; shorten this field.")
+  await expect(agent.ask({ context: "c", questions: [{ ...question, options: [{ label: "l", consequence: "c".repeat(801) }] }], waits: true })).rejects.toThrow("Question 1 option 1 consequence is 801 characters; it keeps at most 800. Nothing was asked; shorten this field.")
+  await expect(agent.ask({ context: "c", questions: [{ ...question, options: [{ label: "l".repeat(121), consequence: "c" }] }], waits: true })).rejects.toThrow("Question 1 option 1 label is 121 characters; it keeps at most 120.")
+  await expect(agent.ask({ context: "c", questions: [{ ...question, question: "q".repeat(1501) }], waits: true })).rejects.toThrow("Question 1 is 1501 characters; it keeps at most 1500.")
+  await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a".repeat(801) })).rejects.toThrow("assumption is 801 characters; it keeps at most 800.")
+  await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a", reliesOn: Array.from({ length: 11 }, () => "slice") })).rejects.toThrow("reliesOn names at most 10 pieces of work.")
+  await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a", reliesOn: ["s".repeat(201)] })).rejects.toThrow("reliesOn 1 is 201 characters; it keeps at most 200.")
+  await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a", reliesOn: "slice 2" })).rejects.toThrow("reliesOn lists the work that relies on the assumption")
   expect(stored().asks).toEqual([])
 })
 

@@ -112,6 +112,20 @@ test("stations.history takes a station id and a positive integer limit", () => {
   expect(() => decodeTendToolInput("stations.history", { stationId: "not an id!" })).toThrow(/stationId/)
 })
 
+test("sessions.ask shows every cap before the agent asks, and an over-long field is refused by name, cap and length", () => {
+  const ask = TEND_TOOL_DEFINITIONS.find(entry => entry.name === "sessions.ask")!.input as any
+  expect(ask.properties.context.maxLength).toBe(2000)
+  expect(ask.properties.assumption.maxLength).toBe(800)
+  expect(ask.properties.reliesOn.items.maxLength).toBe(200)
+  const question = ask.properties.questions.items
+  expect(question.properties.question.maxLength).toBe(1500)
+  expect(question.properties.options.items.properties.label.maxLength).toBe(120)
+  expect(question.properties.options.items.properties.consequence.maxLength).toBe(800)
+  const input = (consequence: string) => ({ id: "s1", context: "c", waits: true, questions: [{ question: "q", options: [{ label: "l", consequence }] }] })
+  expect(() => decodeTendToolInput("sessions.ask", input("x".repeat(346)))).not.toThrow()
+  expect(() => decodeTendToolInput("sessions.ask", input("x".repeat(801)))).toThrow("consequence is 801 characters; it keeps at most 800. Nothing was asked; shorten this field.")
+})
+
 test("stations.models is a catalogued read of one station and program", () => {
   expect(decodeTendToolInput("stations.models", { stationId: "workers", program: "claude-code" })).toEqual({ stationId: "workers", program: "claude-code" })
   expect(() => decodeTendToolInput("stations.models", { stationId: "workers" })).toThrow()

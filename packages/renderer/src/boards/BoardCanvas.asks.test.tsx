@@ -12,7 +12,7 @@ import { bridgedPages, type BridgedPage } from "../../test-support/page-frames"
 
 afterEach(cleanup)
 
-const FORM = '<form id="ask:1"><input type="radio" name="q0" value="Postgres"><input type="radio" name="q0" value="SQLite"><input type="text" name="q0-own"><button type="submit">Answer</button></form>'
+const FORM = '<form id="ask:1"><input type="radio" name="q0" value="Postgres"><input type="radio" name="q0" value="SQLite"><textarea name="q0-own" rows="3"></textarea><button type="submit">Answer</button></form>'
 
 const board: BoardRecord = {
   name: "plan",
@@ -80,9 +80,17 @@ describe("the questions page on a board", () => {
     const { view, calls, pages } = open(undefined)
     const page = await pageOf(view, pages, "tend-asks")
     ;(page.doc.querySelector("input[value=SQLite]") as HTMLInputElement).checked = true
-    ;(page.doc.querySelector("input[type=text]") as HTMLInputElement).value = "my own words"
+    ;(page.doc.querySelector("textarea") as HTMLTextAreaElement).value = "my own words"
     act(() => { page.click("button[type=submit]") })
     await waitFor(() => expect(calls).toEqual([{ id: "sess-plan", input: { ask: "ask:1", values: ["my own words"], source: { kind: "widget", board: "plan", revision: 5 } } }]))
+  })
+
+  test("words written over several lines reach the answer whole", async () => {
+    const { view, calls, pages } = open(undefined)
+    const page = await pageOf(view, pages, "tend-asks")
+    ;(page.doc.querySelector("textarea") as HTMLTextAreaElement).value = "line one\nline two"
+    act(() => { page.click("button[type=submit]") })
+    await waitFor(() => expect(calls.map((call) => call.input.values)).toEqual([["line one\nline two"]]))
   })
 
   test("a chosen option answers when no words are written", async () => {

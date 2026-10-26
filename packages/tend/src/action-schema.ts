@@ -444,6 +444,10 @@ const decodeToolNode = (
     const violatesPattern =
       schema.pattern !== undefined &&
       !new RegExp(schema.pattern, "u").test(value as string)
+    const length = [...(value as string)].length
+    if (schema.maxLength !== undefined && length > schema.maxLength && !path.endsWith(".displayName")) {
+      speakably(`${path} is ${length} characters; it keeps at most ${schema.maxLength}. ${path.startsWith("sessions.ask.") ? "Nothing was asked" : "Nothing was done"}; shorten this field.`)
+    }
     if (violatesLength || violatesPattern) {
       if (schema.description !== undefined) {
         speakably(`${path}: ${schema.description}`)

@@ -118,6 +118,7 @@ import { decodeTendToolInput, type StationSourceInput } from "../../../../packag
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 import { restoreStateDocument } from "../state/state-document-version"
 import { isDaemonPrepareInvocation, nodePrepareFilesystem, runDaemonPrepare } from "./daemon-prepare"
+import { openAskSessionsOf } from "../sessions/open-asks"
 
 if (isDaemonPrepareInvocation(Bun.argv)) {
   process.exit(await runDaemonPrepare(Bun.argv.slice(2), {
@@ -813,6 +814,7 @@ const boot = bootDaemonWithRollback({
       reports,
       logGroups: { machine: machineId, groups: logGroups },
       stationHealth: { machine: machineId, read: () => hosting.health() },
+      openAsks: { machine: machineId, read: () => openAskSessionsOf(writer.current()) },
       memory: machineMemory,
     })
     const localActionResolver = makeActionProcedureResolver(

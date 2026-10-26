@@ -2700,6 +2700,7 @@ const unstagedVerbs = {
   messages: (_id: string, afterRevision: number) =>
     Promise.resolve({ messages: [], nextRevision: afterRevision }),
   archived: () => Promise.resolve([]),
+  openAsks: () => Promise.resolve({ hosts: [], unreachable: [] }),
 } satisfies TendSessionVerbsPort
 
 const archivedSessionVerbs: TendSessionVerbsPort = {

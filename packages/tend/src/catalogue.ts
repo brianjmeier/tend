@@ -1,6 +1,7 @@
 
 import type { ConversationRead } from "../../protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../protocol/src/wire-vocabulary"
+import { ASK_ASSUMPTION_MAX, ASK_CONSEQUENCE_MAX, ASK_CONTEXT_MAX, ASK_LABEL_MAX, ASK_OPTIONS_MAX, ASK_QUESTION_MAX, ASK_QUESTIONS_MAX, ASK_RELIES_ON_ENTRY_MAX, ASK_RELIES_ON_MAX } from "../../protocol/src/session-ask"
 import {
   BOARD_COMMENT_MAX_CHARS,
   BOARD_COMMENT_MAX_ID_CHARS,
@@ -457,36 +458,36 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.ask",
     kind: "verb",
     description:
-      "Ask the person one or more questions without stopping your work. Set waits to true only when you cannot go on without the answer: then finish what does not depend on it and end your turn. Otherwise set waits to false and give the assumption you go ahead with. Put the recommended option first; the person can always answer in their own words. context says what you were doing and why you ask. The answer arrives later as a message from the person; elapsed time is never an answer.",
+      "Ask the person one or more questions without stopping your work. Set waits to true only when you cannot go on without the answer: then finish what does not depend on it and end your turn. Otherwise set waits to false and give the assumption you go ahead with. Put the recommended option first; the person can always answer in their own words. context says what you were doing, what you have already done and why you ask, so you can pick the work up again from the ask alone. reliesOn names the work you build on the assumption; keep asking with it current. The answer arrives later as a message from the person listing what to recheck; elapsed time is never an answer.",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["id", "context", "questions", "waits"],
       properties: {
         id: nonEmptyStringToolSchema,
-        context: { type: "string", description: "What you were doing and why you ask." },
+        context: { type: "string", maxLength: ASK_CONTEXT_MAX, description: "What you were doing, what you have already done, and why you ask: enough to resume from the ask alone." },
         questions: {
           type: "array",
           minItems: 1,
-          maxItems: 5,
+          maxItems: ASK_QUESTIONS_MAX,
           description: "One to five questions.",
           items: {
             type: "object",
             additionalProperties: false,
             required: ["question", "options"],
             properties: {
-              question: { type: "string" },
+              question: { type: "string", maxLength: ASK_QUESTION_MAX },
               options: {
                 type: "array",
-                maxItems: 6,
+                maxItems: ASK_OPTIONS_MAX,
                 description: "The answers you suggest, the recommended one first; [] when only words answer it.",
                 items: {
                   type: "object",
                   additionalProperties: false,
                   required: ["label", "consequence"],
                   properties: {
-                    label: { type: "string" },
-                    consequence: { type: "string", description: "What choosing it would change." },
+                    label: { type: "string", maxLength: ASK_LABEL_MAX },
+                    consequence: { type: "string", maxLength: ASK_CONSEQUENCE_MAX, description: "What choosing it would change and why, in full; line breaks are fine." },
                   },
                 },
               },
@@ -494,7 +495,13 @@ export const TEND_TOOL_DEFINITIONS = [
           },
         },
         waits: { type: "boolean", description: "True only when you cannot go on without the answer." },
-        assumption: { type: "string", description: "What you go ahead with; required when waits is false, refused when it is true." },
+        assumption: { type: "string", maxLength: ASK_ASSUMPTION_MAX, description: "What you go ahead with; required when waits is false, refused when it is true." },
+        reliesOn: {
+          type: "array",
+          maxItems: ASK_RELIES_ON_MAX,
+          description: "The work that relies on the assumption, one short entry each: files, PRs, slices, spec ids. The answer lists them to recheck.",
+          items: { type: "string", maxLength: ASK_RELIES_ON_ENTRY_MAX },
+        },
       },
     },
     agent: { omit: ["id"] },

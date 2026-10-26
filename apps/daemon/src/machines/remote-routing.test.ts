@@ -80,6 +80,22 @@ const localPolicyHost = {
   accounts: [{ program: "claude-code", name: "own", state: "own" }],
 }
 
+const openAskSession = (id: string, displayName: string, question: string) => ({
+  id,
+  displayName,
+  stationId: "workers",
+  stationTitle: "Workers",
+  asks: [{
+    id: `ask:${id}`,
+    askedAt: "2026-10-26T09:00:00.000Z",
+    raisedBy: { kind: "agent" },
+    context: "Fixing the build",
+    questions: [{ question, options: [{ label: "Yes", consequence: "Goes ahead" }], answer: { kind: "words" } }],
+    wait: { waits: true },
+    answer: null,
+  }],
+})
+
 const world = (options?: {
   readonly localArchived?: unknown[]
   readonly localTools?: unknown[]
@@ -232,6 +248,7 @@ const world = (options?: {
       "accounts.add",
       "accounts.signIn.begin",
       "stations.health",
+      "sessions.openAsks",
     ].map((name) => [
       name,
       async (input: unknown) => {
@@ -257,6 +274,7 @@ const world = (options?: {
         if (name === "agents.configure") return { hosts: [{ machine: "local", local: true }], unreachable: [] }
         if (name === "accounts.list") return { hosts: [{ machine: "local", local: true, accounts: localPolicyHost.accounts }], unreachable: [] }
         if (name === "stations.health") return { hosts: [{ machine: "local", local: true, stations: [{ stationId: "upkeep", title: "Upkeep", destinationName: "upkeep", activation: { fingerprint: "f-upkeep" }, conditions: [], stack: [] }] }], unreachable: [] }
+        if (name === "sessions.openAsks") return { hosts: [{ machine: "local", local: true, sessions: [openAskSession("sess-fixer", "Fixer", "Which branch?")] }], unreachable: [] }
         return { local: name }
       },
     ]),
@@ -3018,6 +3036,25 @@ test("stations.health reads every machine's stations, so station code on the Mac
     unreachable: [{ machineId: "brian@laptop.internal", detail: 'The machine "brian@laptop.internal" is unreachable.' }],
   })
   expect(remoteCalls.map(({ name }) => name)).toEqual(["stations.health"])
+})
+
+test("sessions.openAsks lists every machine's open questions in one answer, so the person answers them all in one place", async () => {
+  const { routed, remoteCalls } = world({
+    additionalMachineIds: ["brian@laptop.internal"],
+    remoteRpc: async (name) => {
+      if (name !== "sessions.openAsks") return { remote: name }
+      return { hosts: [{ machine: "brian@dev.internal", local: true, sessions: [openAskSession("sess-reviewer", "Reviewer", "Merge now?")] }], unreachable: [] }
+    },
+  })
+
+  expect(await routed.procedures["sessions.openAsks"]!({})).toEqual({
+    hosts: [
+      { machine: "local", local: true, sessions: [openAskSession("sess-fixer", "Fixer", "Which branch?")] },
+      { machine: "brian@dev.internal", local: false, sessions: [openAskSession("sess-reviewer", "Reviewer", "Merge now?")] },
+    ],
+    unreachable: [{ machineId: "brian@laptop.internal", detail: 'The machine "brian@laptop.internal" is unreachable.' }],
+  })
+  expect(remoteCalls.map(({ name }) => name)).toEqual(["sessions.openAsks"])
 })
 
 test("credentials.enter never crosses the machine link: the value stays on the host that is asked", async () => {

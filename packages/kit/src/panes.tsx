@@ -15,6 +15,7 @@ export type TabKind =
   | "term"
   | "home"
   | "archive"
+  | "questions"
   | "settings"
   | "empty"
 
@@ -26,6 +27,7 @@ const TAB_ICON: Readonly<Record<TabKind, IconName>> = {
   term: "terminal",
   home: "leaf",
   archive: "archive",
+  questions: "inbox",
   settings: "settings",
   empty: "search",
 }

@@ -48,7 +48,7 @@ const defineInput = {
 				title: { type: "string" as const, description: "What the stage box says: one line, at most 60 characters, no status." },
 				prompt: { type: "string" as const, description: "What any sub-Worker does in this node." },
 				program: { type: "string" as const, description: "The offered program a sub-Worker delegated here starts on, by catalog id, or \"default\" for Workers' default program." },
-				model: { type: "string" as const, description: "An exact model id from `models` for that program, or \"default\" for the program's default. If the model you were asked for is not offered, ask the person which to use instead; never pick a different one yourself." },
+				model: { type: "string" as const, description: "An exact model id from `models` for that program, or \"default\" for the program's default. If the model you were asked for is not offered, ask the person which to use instead with sessions_ask; never pick a different one yourself." },
 				thinkingLevel: { type: "string" as const, description: "The node's effort, or \"default\" for the program's default." },
 				produces: { type: "array" as const, description: "The artefacts a sub-Worker here hands on; [] when it hands on none.", items: artefactInput },
 			},

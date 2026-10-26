@@ -5,7 +5,7 @@ Uplifters: workers that make Tend better, inside Tend. Upkeep runs on this Mac, 
 ## What comes in
 
 - **Reports** from Tend core (`tend.reports.list`): an agent's `reports.file`, Brian's Report a problem (⌘K or any page), or station code. Tend attaches the facts and folds reports of the same refusal; Upkeep reads both machines' reports every minute.
-- **Brian's own words**: Report a problem hands his report to the keeper, which asks him in its conversation what went wrong.
+- **Brian's own words**: Report a problem opens the keeper, where he tells it what went wrong.
 - **The log watcher**: every five minutes while it is on, Upkeep reads both daemons' log groups (`tend.logs.groups`) and hands only groups it has not seen to the watcher, which files Tend bugs through `reports.file`. Off reads no logs and rests it.
 
 ## A report's way
@@ -14,7 +14,7 @@ One standing **keeper** owns the backlog; Brian talks to one conversation, never
 
 1. **Keeper reading** — Upkeep mails new reports to the keeper, at most eight at a time and the next ones once its turn is done. The keeper joins duplicates (`merge`), closes what is not Tend (`notTend`), and reads the code in its clone of tend.
 2. **Asking the reporter** — `askReporter` mails the agents that filed it; Upkeep reads each one's reply once it rests and mails it to the keeper, or says none came in two hours.
-3. **Needs your answer** — only a product decision goes to Brian: `ask` marks it, and the keeper asks him in its conversation.
+3. **Needs your answer** — only a product decision goes to Brian: `ask` marks it and puts the question on the keeper's board, where Brian answers; Upkeep sees the answer, the keeper gets it as mail, and the report goes back to Keeper reading.
 4. **Queued, then Building** — `writeSpec` settles the spec and Upkeep starts a builder on it at once, three at most at a time, on the uplifters' models (a model this Mac does not offer is skipped; a builder that cannot start is tried again after half an hour). No one presses Go ahead. The builder builds test-first, pushes to tend main, mirrors station code into the setup's station folders, commits the done ticket under `backlog/upkeep/`, and calls `landed` — or `hold` with the reason, which goes back to the keeper; the spec written again goes to the same builder. A builder whose conversation stops mid-build is woken once and reads **builder stopped** until it is back; one resting two hours without landing or holding goes back to the keeper.
 5. **Done**, or **In the next install** until the Tend build running here carries its commit; Upkeep sees that on its own. Every reporting session, of the report and of the ones joined to it, hears once. Done and closed reports leave the page after the last five.
 

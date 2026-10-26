@@ -1,4 +1,5 @@
 
+import { decodeOpenAsksListing, OPEN_ASKS_PROCEDURE } from "../../../protocol/src/open-asks-wire"
 import { decodeDeleteArchivedReceipt } from "../../../protocol/src/archive-delete-wire"
 import { decodeAskOpened } from "../../../protocol/src/session-ask"
 import { decodePageCaptureAsk, type TendBoardCapturesPort } from "../../../protocol/src/page-capture-wire"
@@ -570,6 +571,7 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
         await call("sessions.reveal", { id, ...what })
       },
       askOpen: async (id, ask) => decodeAskOpened(await call("sessions.askOpen", { id, ask })),
+      openAsks: async () => decodeOpenAsksListing(await call(OPEN_ASKS_PROCEDURE, {})),
       files: {
         list: async (id, path) =>
           decodeSessionFolderListing(await call("sessions.files.list", { id, path }), "sessions.files.list", refuseFilesAnswer),

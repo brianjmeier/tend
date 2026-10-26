@@ -229,7 +229,7 @@ export const reviseBrief = (pr: PullRequest, review: Review) => lines([
   `Self-review of PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(review.head)} asked for changes. This is the PR you built; work in its checkout and start with \`git status\`.`,
   reviewForAuthor(pr, review),
   "Treat every finding as a hypothesis; address the ones that hold, test and typecheck the touched scope, commit only this PR's branch and push without force. If you disagree with a finding, finish with your reasons instead of a change.",
-  reviseOrAsk("ask the person one concrete question with the choices, and wait for the answer"),
+  reviseOrAsk("ask the person one concrete question with the choices with `sessions_ask`, waits true, and end your turn; the answer reaches you as mail"),
 ])
 
 export const reviewForAuthor = (pr: PullRequest, report: Review): string => lines([

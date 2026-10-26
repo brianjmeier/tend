@@ -153,6 +153,15 @@ describe("Tend agent guidance", () => {
     }
   })
 
+  it("teaches every program to ask on the board, go on with an assumption, track what relies on it, and backtrack from the answer", () => {
+    for (const dialect of [PI_CODE_MODE, CLAUDE_CODE_MODE, DIRECT_CALLS]) {
+      const plain = tendSkillFor(dialect).replace(/\s+/g, " ")
+      for (const phrase of ["## Asking the person", "sessions.ask", "waits: false", "assumption", "reliesOn", "never in chat", "[tend answer]", "recheck each item", "say what changed", "recommended option first", "one ask", "Write the full reasoning", "line breaks are fine"]) {
+        expect(plain).toContain(phrase)
+      }
+    }
+  })
+
   it("keeps pi's codemode specifics in pi's skill", () => {
     const plain = TEND_SKILL.replace(/\s+/g, " ")
     expect(plain).toContain("server name is not a callable tool")

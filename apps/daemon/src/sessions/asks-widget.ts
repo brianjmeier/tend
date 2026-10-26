@@ -1,6 +1,6 @@
 import type { BoardRecord, BoardsRecord, BoardShape } from "../../../../packages/boards/src/board-geometry"
 import { boardDrawingBounds } from "../../../../packages/boards/src/board-fit"
-import { ASKS_WIDGET_ANSWERED_SHOWN, askOpenElementOf, ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import { ASK_VALUE_MAX, ASKS_WIDGET_ANSWERED_SHOWN, askOpenElementOf, ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { Report } from "../runtime/report"
@@ -10,8 +10,10 @@ import { findLive, type BoardCaller, type SessionBoards } from "./session-boards
 export { ASKS_WIDGET_CHANGED }
 
 export const ASKS_WIDGET_OPEN_SHOWN = 8
-export const ASKS_WIDGET_BUDGET_CHARS = 110_000
+export const ASKS_WIDGET_BUDGET_CHARS = 120_000
 const VALUE_CHARS = 300
+const SQUEEZED_CHARS = 100
+const LINES = ' style="white-space:pre-wrap"'
 
 const WIDGET_HEIGHT = 400
 const WIDGET_GAP = 40
@@ -32,17 +34,27 @@ const deliveryWords = (answer: NonNullable<SessionAsk["answer"]>): string => {
   return `not delivered: ${answer.delivery.detail}`
 }
 
-const standingWords = (ask: SessionAsk): string =>
-  ask.wait.waits ? "waiting on you" : `going on assuming: ${escaped(ask.wait.assumption)}`
+type Fit = (text: string) => string
 
-const optionHtml = (index: number, option: SessionAsk["questions"][number]["options"][number], recommended: boolean): string => {
-  const label = escaped(option.label)
-  return `<label><input type="radio" name="q${index}" value="${label}"> ${label} — ${escaped(option.consequence)}${recommended ? ' <span class="tend-chip">recommended</span>' : ""}</label>`
+const whole: Fit = escaped
+
+const squeezed: Fit = (text) => escaped(clipped(text, SQUEEZED_CHARS))
+
+const standingWords = (ask: SessionAsk, fit: Fit): string =>
+  ask.wait.waits ? "waiting on you" : `going on assuming: ${fit(ask.wait.assumption)}`
+
+const reliesOnHtml = (reliesOn: readonly string[], fit: Fit): string =>
+  reliesOn.length === 0 ? "" : `<p class="tend-meta">Relies on: ${reliesOn.map(fit).join(" · ")}</p>`
+
+const optionHtml = (index: number, option: SessionAsk["questions"][number]["options"][number], recommended: boolean, fit: Fit): string => {
+  const label = fit(option.label)
+  return `<label><input type="radio" name="q${index}" value="${label}"> ${label}${recommended ? ' <span class="tend-chip">recommended</span>' : ""}</label>` +
+    `<div class="tend-meta"${LINES}>${fit(option.consequence)}</div>`
 }
 
-const wordsFieldsHtml = (question: SessionAsk["questions"][number], index: number): string[] => [
-  ...question.options.map((option, at) => `<div>${optionHtml(index, option, at === 0)}</div>`),
-  `<p><input type="text" name="q${index}-own" maxlength="4000" placeholder="${OWN_WORDS}"></p>`,
+const wordsFieldsHtml = (question: SessionAsk["questions"][number], index: number, fit: Fit): string[] => [
+  ...question.options.map((option, at) => `<div>${optionHtml(index, option, at === 0, fit)}</div>`),
+  `<p><textarea name="q${index}-own" rows="3" maxlength="${ASK_VALUE_MAX}" placeholder="${OWN_WORDS}" style="field-sizing:content;width:100%"></textarea></p>`,
 ]
 
 const secretFieldsHtml = (askId: string, index: number): string[] => [
@@ -50,23 +62,29 @@ const secretFieldsHtml = (askId: string, index: number): string[] => [
   `<p><button type="button" id="${escaped(askOpenElementOf(askId))}" class="tend-chip">Open the sign-in page</button></p>`,
 ]
 
-const questionHtml = (askId: string) => (question: SessionAsk["questions"][number], index: number): string => [
-  `<p><strong>${index + 1}. ${escaped(question.question)}</strong></p>`,
-  ...(question.answer.kind === "secret" ? secretFieldsHtml(askId, index) : wordsFieldsHtml(question, index)),
+const questionHtml = (askId: string, fit: Fit) => (question: SessionAsk["questions"][number], index: number): string => [
+  `<p${LINES}><strong>${index + 1}. ${fit(question.question)}</strong></p>`,
+  ...(question.answer.kind === "secret" ? secretFieldsHtml(askId, index) : wordsFieldsHtml(question, index, fit)),
 ].join("")
 
-const openHtml = (ask: SessionAsk): string =>
+const openHtmlFitting = (ask: SessionAsk, fit: Fit): string =>
   `<form id="${escaped(ask.id)}" class="tend-callout tend-form${ask.wait.waits ? " is-warn" : ""}">` +
-  `<p class="tend-meta">${escaped(ask.context)} · asked ${clockOf(ask.askedAt)} · ${standingWords(ask)}</p>` +
-  ask.questions.map(questionHtml(ask.id)).join("") +
+  `<p class="tend-meta"${LINES}>${fit(ask.context)} · asked ${clockOf(ask.askedAt)} · ${standingWords(ask, fit)}</p>` +
+  reliesOnHtml(ask.reliesOn ?? [], fit) +
+  ask.questions.map(questionHtml(ask.id, fit)).join("") +
   `<p><button type="submit">Answer</button></p></form>`
+
+const openHtml = (ask: SessionAsk): string => {
+  const shown = openHtmlFitting(ask, whole)
+  return shown.length <= ASKS_WIDGET_BUDGET_CHARS ? shown : openHtmlFitting(ask, squeezed)
+}
 
 const answeredWords = (answer: NonNullable<SessionAsk["answer"]>): string =>
   answer.by.kind === "session" ? `answered by ${answer.by.name}` : "answered"
 
 const answeredHtml = (ask: SessionAsk, answer: NonNullable<SessionAsk["answer"]>): string =>
   `<details><summary>${escaped(ask.questions[0]!.question)} · ${escaped(answeredWords(answer))} ${clockOf(answer.at)}</summary>` +
-  ask.questions.map((question, index) => `<p>${escaped(question.question)} → ${escaped(clipped(answer.values[index] ?? "", VALUE_CHARS))}</p>`).join("") +
+  ask.questions.map((question, index) => `<p${LINES}>${escaped(question.question)} → ${escaped(clipped(answer.values[index] ?? "", VALUE_CHARS))}</p>`).join("") +
   `<p class="tend-meta">${escaped(deliveryWords(answer))}</p></details>`
 
 export const asksWidgetHtmlOf = (asks: readonly SessionAsk[]): string => {

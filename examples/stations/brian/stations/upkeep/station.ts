@@ -23,9 +23,9 @@ import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./lib/worker-diagnostics"
 import {
-  askedReporters, askedYou, askMarkOf, BUILDER_IDLE_MS, builderBack, builderExited, builderStopped, keeperCase, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
+  askedOnBoard, askedReporters, askedYou, askMarkOf, BUILDER_IDLE_MS, builderBack, builderExited, builderStopped, keeperCase, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
   landed, merged, offeredLadder, pickId, REPORTER_ANSWERS_MS, reporterAnswered, reportOfCase, retiredAll, specWritten, startedByYou, STATE_FILE, swept, toBuild, toHand, toldAll,
-  uplifterLadderSet, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports,
+  uplifterLadderSet, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports, youAnswered,
   type AgentPick, type Case, type GroupSeen, type State,
 } from "./memory"
 import { setupStationsOf, type Settings } from "./settings"
@@ -89,6 +89,8 @@ const specInput = {
 const reasonInput = { ...caseInput, reason: { type: "string", description: "Why this is not a Tend problem, in one or two sentences." } } as const
 const mergeInput = { ...caseInput, into: { type: "string", description: "The open report of the same trouble it joins, like R-9." } } as const
 const askInput = { ...caseInput, question: { type: "string", description: "The question, plain and short, with the facts it needs." } } as const
+const optionInput = { type: "object", properties: { label: { type: "string", description: "The answer, a few words." }, consequence: { type: "string", description: "What choosing it would change." } } } as const
+const askYouInput = { ...askInput, options: { type: "array", items: optionInput, description: "Two to four answers, your recommendation first; [] when only his words answer it." } } as const
 const holdInput = { reason: { type: "string", description: "What stops the build, in one or two sentences the keeper can act on." } } as const
 const landedInput = {
   commit: { type: "string", description: "The tend commit on main that carries the fix." },
@@ -283,6 +285,15 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         await answered(tend, ctx, waiting, reporterAnswerWords(waiting, session, answer))
         break
       }
+    }
+  }
+
+  const hearYou = async (ctx: StationProps): Promise<void> => {
+    const standing = await upkeepFile.read()
+    const asks = ctx.sessions.find((session) => session.id === standing.keeper)?.asks ?? []
+    for (const asking of standing.cases.filter((held) => held.phase === "asking" && held.boardAsk !== null)) {
+      if (asks.find((ask) => ask.id === asking.boardAsk)?.answer == null) continue
+      await upkeepFile.update((current) => ({ next: youAnswered(current, asking.id, asking.boardAsk!).state, value: null }))
     }
   }
 
@@ -521,6 +532,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     await step(() => retire(tend))
     await step(() => handToKeeper(tend, ctx))
     await step(() => hearReporters(tend, ctx))
+    await step(() => hearYou(ctx))
     await step(() => watchBuilders(tend, ctx))
     await step(() => startBuilders(tend, ctx))
     await step(() => watch(tend, ctx))
@@ -563,7 +575,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     },
     actions: titled(UPKEEP_TITLES, {}, {
       report: {
-        description: "Report a problem with Tend: Upkeep's keeper asks you what went wrong in its conversation, writes it up and keeps it in the backlog until its fix lands.",
+        description: "Report a problem with Tend: opens Upkeep's keeper, where you tell it what went wrong; it writes it up and keeps it in the backlog until its fix lands.",
         input: {}, access: "user", delegable: true,
         run: async (tend, _input, ctx: ActionProps) => {
           const made = await upkeepFile.update((standing) => {
@@ -600,16 +612,26 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         },
       },
       ask: {
-        description: "Mark a report as waiting on Brian's product decision, with the question; then ask him in your conversation, and write the spec once he answers.",
-        input: askInput,
-        run: async (tend, input: InferActionInput<typeof askInput>, ctx: ActionProps) => {
+        description: "Ask Brian a product decision on a report: Upkeep puts the question on your board, marks the report waiting on him, and mails you his answer; then write the spec. Keep working the other reports meanwhile.",
+        input: askYouInput,
+        run: async (tend, input: InferActionInput<typeof askYouInput>, ctx: ActionProps) => {
           const session = agentSessionOf(ctx.caller, "Only Upkeep's keeper asks Brian.")
           const asked = await changed(tend, (standing) => {
             keeperOnly(standing, session)
             const made = askedYou(standing, input.report, input.question)
             return { next: made.state, value: made.held }
           })
-          return { report: asked.id, waiting: "Brian's answer in this conversation" }
+          if (typeof tend.sessions.ask !== "function") {
+            return { report: asked.id, waiting: "Brian's answer on your board: raise this question there with sessions.ask now, waits false, naming the report; his answer reaches you as mail." }
+          }
+          const raised = await tend.sessions.ask(session, {
+            context: `Upkeep report ${asked.id} — ${asked.title}. Your answer settles its spec.`,
+            questions: [{ question: input.question, options: (input.options ?? []).map((option) => ({ label: option.label ?? "", consequence: option.consequence ?? "" })) }],
+            waits: false,
+            assumption: `${asked.id} waits for your answer; the keeper works the other reports meanwhile.`,
+          })
+          await changed(tend, (standing) => ({ next: askedOnBoard(standing, asked.id, raised.id), value: null }))
+          return { report: asked.id, ask: raised.id, waiting: "Brian's answer on your board; it reaches you as mail. Work the other reports meanwhile." }
         },
       },
       askReporter: {

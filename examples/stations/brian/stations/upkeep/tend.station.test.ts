@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ActionProps, LogGroup, Report, ReportFiling, StationHealth, StationLoadInput, Tend } from "tend"
+import type { ActionProps, LogGroup, Report, ReportFiling, SessionAsk, SessionAskRequest, StationHealth, StationLoadInput, Tend } from "tend"
 import { agentCaller, conversationTestKit, requestTestKit } from "tend/testing"
 
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
@@ -55,7 +55,7 @@ const OFFERED: Readonly<Record<string, readonly string[]>> = {
   pi: ["openai-codex/gpt-6.1-sol", "openai-codex/gpt-6-luna", "litellm/anthropic/us/claude-opus-5-5"],
 }
 
-const fixture = () => {
+const fixture = (seams: { asks: boolean } = { asks: true }) => {
   const state = realpathSync(mkdtempSync(join(tmpdir(), "tend-upkeep-state-")))
   garbage.push(state)
   const settings: Settings = { statePath: join(state, "upkeep.json"), fixesPath: join(state, "fixes.json"), workspaceRepo: "tend",
@@ -158,6 +158,12 @@ const fixture = () => {
         return held
       },
       restore: async (id: string) => { kit.get(id) },
+      ...(seams.asks ? { ask: async (id: string, input: SessionAskRequest): Promise<SessionAsk> => {
+        const raised: SessionAsk = { id: `ask:${kit.get(id).asks.length + 1}`, askedAt: new Date(now).toISOString(), raisedBy: { kind: "station", stationId: "upkeep" }, context: input.context,
+          questions: input.questions.map((asked) => ({ ...asked, answer: { kind: "words" as const } })), wait: input.waits ? { waits: true } : { waits: false, assumption: input.assumption! }, answer: null }
+        kit.get(id).asks.push(raised)
+        return raised
+      } } : { ask: undefined }),
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
   } as unknown as Tend<UpkeepDraw, WorkerCard>
@@ -495,12 +501,43 @@ test("nothing moves while the daemon will not say what runs, while an update onl
   expect(f.mail.filter((sent) => sent.id.startsWith("fixer"))).toEqual([])
 })
 
-test("a product question needs Brian's answer on the page and in the keeper's conversation; the spec he settles is built", async () => {
+const ADR_OPTIONS = [{ label: "Yes", consequence: "Leads land ADRs" }, { label: "No", consequence: "Only Brian presses Push on an ADR" }]
+
+test("a product question goes on the keeper's board, the report waits on Brian until he answers there, then the keeper reads it again", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   await f.loop()
   const keeper = f.keeper().id
-  await f.invoke("ask", { report: "R-1", question: "Should a lead press Push on an ADR?" }, f.as(keeper))
+  const result = await f.invoke("ask", { report: "R-1", question: "Should a lead press Push on an ADR?", options: ADR_OPTIONS }, f.as(keeper))
+  const [ask] = f.kit.get(keeper).asks
+  expect(ask).toMatchObject({ id: (result as { ask: string }).ask, raisedBy: { kind: "station", stationId: "upkeep" }, answer: null, questions: [{ question: "Should a lead press Push on an ADR?", options: ADR_OPTIONS }] })
+  expect(ask!.context).toContain("R-1")
+  expect(ask!.wait.waits).toBe(false)
+  expect(f.tierOf("R-1")).toBe("Needs your answer")
+  await f.loop()
+  expect(f.tierOf("R-1")).toBe("Needs your answer")
+  f.kit.get(keeper).asks[0] = { ...ask!, answer: { at: "2026-10-09T12:05:00.000Z", by: { kind: "person" }, values: ["No"], delivery: { kind: "delivered", at: "2026-10-09T12:05:00.000Z" } } }
+  await f.loop()
+  expect(f.tierOf("R-1")).toBe("Keeper reading")
+  expect(f.lastDraw().needs).toBe(0)
+})
+
+test("on a Tend without board asks, the keeper is told to raise the question with sessions.ask itself", async () => {
+  const f = fixture({ asks: false })
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  const result = await f.invoke("ask", { report: "R-1", question: "Should a lead press Push on an ADR?", options: ADR_OPTIONS }, f.as(keeper))
+  expect(JSON.stringify(result)).toContain("sessions.ask")
+  expect(f.tierOf("R-1")).toBe("Needs your answer")
+})
+
+test("a product question needs Brian's answer on the page and on the keeper's board; the spec he settles is built", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("ask", { report: "R-1", question: "Should a lead press Push on an ADR?", options: ADR_OPTIONS }, f.as(keeper))
   expect(f.tierOf("R-1")).toBe("Needs your answer")
   expect(f.lastDraw().needs).toBe(1)
   expect(f.lastDraw().tiers[0]!.cases[0]).toMatchObject({ question: "Should a lead press Push on an ADR?", session: keeper })

@@ -3,6 +3,7 @@ import { decodeDeleteArchivedReceipt, unreachableReceipt, type DeleteArchivedRec
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
 import { decodeStationHealthListing } from "../../../../packages/protocol/src/station-health-wire"
 import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
+import { decodeOpenAsksListing, OPEN_ASKS_PROCEDURE } from "../../../../packages/protocol/src/open-asks-wire"
 
 
 import { forwardedPresence } from "../sessions/board-presence"
@@ -917,6 +918,7 @@ export const createRemoteProcedureRouter = (options: {
   acrossMachines("logs.groups", decodeLogGroupListing)
   acrossMachines("stations.health", decodeStationHealthListing)
   acrossMachines("memory.machines", decodeMemoryListing)
+  acrossMachines(OPEN_ASKS_PROCEDURE, decodeOpenAsksListing)
 
   const localReload = options.local["host.reload"]
   if (localReload !== undefined) {

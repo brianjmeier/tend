@@ -39,7 +39,7 @@ export const conversationBrief = (ticket: ConversationTicket | null, reading: Re
   ...readingLines(reading),
   "How the interview goes:",
   "1. Understand the problem before any solution: `actions.backlog.read` the ticket and its comments, read the code it touches, and `actions.backlog.search` for duplicates — a duplicate is usually Done; say so.",
-  "2. Ask the person — a few questions at a time, only the ones whose answers change the spec — until the problem, the scope, what is out of scope, and how we know it is done are pinned. Ask, don't assume; end your turn after asking.",
+  "2. Ask the person with `sessions_ask` — a few questions at a time, only the ones whose answers change the spec — until the problem, the scope, what is out of scope, and how we know it is done are pinned. Ask, don't assume; end your turn after asking.",
   "3. Draft the title and the spec here in the conversation for them to read: what it is, where in the code it lives, the approach, the risks, what it depends on or duplicates, and done-when.",
   "4. When they agree — and not before — write it:",
   writeLine(ticket),

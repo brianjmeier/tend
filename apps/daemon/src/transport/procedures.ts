@@ -79,6 +79,7 @@ import { isRearmRequest, REARM_REQUESTS, type RearmRequest } from "../../../../p
 import type { UpdateLine } from "./update-status"
 import type { Reports } from "../reports/reports"
 import type { LogGroups } from "../diagnostics/log-groups"
+import { OPEN_ASKS_PROCEDURE, type OpenAskSession } from "../../../../packages/protocol/src/open-asks-wire"
 import type { MachineMemoryOwner } from "../machines/machine-memory"
 import type { ReportInput, StationHealth, UpdateRequestInput } from "../../../../packages/tend/src/index"
 
@@ -468,6 +469,7 @@ export const buildProcedures = (options: {
   reports?: Reports
   logGroups?: { machine: string; groups: LogGroups }
   stationHealth?: { machine: string; read(): readonly StationHealth[] }
+  openAsks?: { machine: string; read(): readonly OpenAskSession[] }
   memory?: MachineMemoryOwner
   gateway?: PhoneGateway
   machineGrants?: MachineGrantRevocation
@@ -1147,6 +1149,11 @@ export const buildProcedures = (options: {
     }
   }
   Object.assign(procedures, {
+    [OPEN_ASKS_PROCEDURE]: async (_input: unknown, execution?: ProcedureExecutionContext) => {
+      requireUser(execution)
+      if (options.openAsks === undefined) speakably("Open questions are not read on this daemon.")
+      return { hosts: [{ machine: options.openAsks.machine, local: true, sessions: options.openAsks.read() }], unreachable: [] }
+    },
     "sessions.archived": async (input) => {
       const body = expectRecord(input, "sessions.archived")
       if (Object.keys(body).length > 0) {

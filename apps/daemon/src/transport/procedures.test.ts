@@ -1,3 +1,4 @@
+import { openAskSessionsOf } from "../sessions/open-asks"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
@@ -2662,4 +2663,30 @@ test("sessions.ask is the agent's own: its id input is ignored, and the person a
   await procedures["sessions.answerAsk"]!({ id: first, ask: asked.ask, values: ["A"], source: { kind: "verb" } })
   expect(sessionOf(first).asks[0]!.answer!.delivery.kind).toBe("delivered")
   expect(sessionOf(first).mail!.messages).toHaveLength(1)
+})
+
+test("sessions.openAsks lists this daemon's open questions by session for the person alone; an answered one leaves the list", async () => {
+  let read: () => ReturnType<typeof openAskSessionsOf> = () => []
+  const { writer, procedures, sessions } = await openWorld({ openAsks: { machine: "local", read: () => read() } })
+  read = () => openAskSessionsOf(writer.current())
+  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+  const first = await spawn("First")
+  await spawn("Quiet")
+  const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
+  const ask = (question: string) => procedures["sessions.ask"]!({ context: "c", questions: [{ question, options: [] }], waits: true }, as(first)) as Promise<{ ask: string }>
+  const settled = await ask("Settled?")
+  const open = await ask("Still open?")
+  sessions.wireConversations({ canSteer: () => false } as never)
+  await procedures["sessions.answerAsk"]!({ id: first, ask: settled.ask, values: ["Yes"], source: { kind: "verb" } })
+
+  const listed = (await procedures["sessions.openAsks"]!({})) as { hosts: Array<{ machine: string; local: boolean; sessions: Array<{ id: string; displayName: string; stationId: string; stationTitle: string; asks: Array<{ id: string }> }> }>; unreachable: unknown[] }
+  expect(listed.unreachable).toEqual([])
+  expect(listed.hosts.map(({ machine, local, sessions: held }) => ({ machine, local, sessions: held.map(({ id, displayName, stationId, stationTitle, asks }) => ({ id, displayName, stationId, stationTitle, asks: asks.map((entry) => entry.id) })) }))).toEqual([
+    { machine: "local", local: true, sessions: [{ id: first, displayName: "First", stationId: "workers", stationTitle: writer.current().stations[0]!.title, asks: [open.ask] }] },
+  ])
+  await expect(procedures["sessions.openAsks"]!({}, as(first))).rejects.toThrow()
+  const bare = await openWorld()
+  await expect(bare.procedures["sessions.openAsks"]!({})).rejects.toThrow("Open questions are not read on this daemon.")
+  await writer.close(); await bare.writer.close()
 })

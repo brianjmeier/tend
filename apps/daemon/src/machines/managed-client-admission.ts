@@ -15,7 +15,7 @@ export type ManagedClientFence = Readonly<{ readonly generation: number; readonl
 
 const ABORTABLE_READS: ReadonlySet<string> = new Set([
   "board.read", "board.comments.list", "boards.archived", "boards.capture.listen",
-  "sessions.messages", "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived",
+  "sessions.messages", "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived", "sessions.openAsks",
   "requests.list", "stations.programs", "stations.models", "stations.source", "stations.history",
   "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",
 ])

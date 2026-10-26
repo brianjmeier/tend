@@ -424,6 +424,7 @@ export type SessionAskRequest = {
   questions: { question: string; options: { label: string; consequence: string }[] }[]
   waits: boolean
   assumption?: string
+  reliesOn?: string[]
 }
 
 export type SessionAskAnswer = { ask: string; message: string }

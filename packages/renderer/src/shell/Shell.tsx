@@ -109,6 +109,7 @@ import {
   type WorkspaceTree,
 } from "../boards/workspace-layout"
 import { ArchivePage } from "./ArchivePage"
+import { QuestionsPage } from "./QuestionsPage"
 import { HomePage } from "./HomePage"
 import { CommandPalette } from "./CommandPalette"
 import { StationCommandCenter } from "./StationCommandCenter"
@@ -172,6 +173,7 @@ import {
 } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
+  QUESTIONS_TAB,
   decodeTab,
   deskTab,
   emptyTab,
@@ -188,6 +190,7 @@ import {
 } from "./tab-id"
 import { sessionOfKey } from "../../../kit/src/session-key"
 import { useArchive } from "./use-archive"
+import { openAskCountsOf, useOpenAsks } from "./use-open-asks"
 import { useDismiss } from "./use-dismiss"
 import { usePaneDrag } from "./use-pane-drag"
 import { renameAsPerson } from "../client/person-rename"
@@ -327,6 +330,29 @@ function ArchiveTab({
       onRemove={archive.remove}
       onClear={archive.clear}
       onRetry={() => void archive.read()}
+      {...bar}
+    />
+  )
+}
+
+function QuestionsTab({
+  client,
+  state,
+  bar,
+}: {
+  readonly client: TendClientPort
+  readonly state: TendClientState
+  readonly bar: { readonly phone?: boolean; readonly nav?: PaneNav; readonly inset?: boolean }
+}) {
+  const questions = useOpenAsks(client, state.snapshot)
+  return (
+    <QuestionsPage
+      surface={questions.surface}
+      refusals={questions.refusals}
+      onAnswer={questions.answer}
+      onRefuse={questions.refuse}
+      onOpenPage={(row) => questions.openPage(row, openOutside)}
+      onRetry={() => void questions.read()}
       {...bar}
     />
   )
@@ -1391,6 +1417,8 @@ export function Shell({
         return { label: "Home", kind: "home" }
       case "archive":
         return { label: "Archive", kind: "archive" }
+      case "questions":
+        return { label: "Questions", kind: "questions" }
       case "settings":
         return { label: tabRef.section === undefined ? "Settings" : settingsSectionLabel(tabRef.section), kind: "settings" }
       case "empty":
@@ -1549,6 +1577,8 @@ export function Shell({
         )
       case "archive":
         return <ArchiveTab client={client} state={state} stations={stations} bar={barOf(nav)} />
+      case "questions":
+        return <QuestionsTab client={client} state={state} bar={barOf(nav)} />
       case "settings": {
         const openingSection = settingsSection ?? (isSettingsSection(tabRef.section) ? tabRef.section : undefined)
         return (
@@ -1710,6 +1740,7 @@ export function Shell({
     onJump: () => (phone ? openTab(HOME_TAB) : setPalette({ query: "" })),
     onHome: () => openTab(HOME_TAB),
     onArchive: () => openTab(ARCHIVE_TAB),
+    onQuestions: () => openTab(QUESTIONS_TAB),
     onSettings: () => {
       setSettingsSection(null)
       openTab(SETTINGS_TAB)
@@ -2002,6 +2033,7 @@ export function Shell({
           peeking={peeking}
           opening={phoneOpening}
           machines={machines}
+          questions={openAskCountsOf(snapshot)}
           openMenu={sectionMenu?.stationId ?? null}
           {...(preferences.sidebarWidth === undefined ? {} : { width: preferences.sidebarWidth })}
           {...(phone || slideOver ? {} : { touch: screen.kind === "tablet", onWidth: setSidebarWidth })}

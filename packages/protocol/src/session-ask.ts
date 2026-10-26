@@ -36,6 +36,7 @@ export type SessionAsk = {
   readonly context: string
   readonly questions: readonly AskQuestion[]
   readonly wait: AskWait
+  readonly reliesOn?: readonly string[]
   readonly answer: AskAnswer | null
 }
 
@@ -59,12 +60,14 @@ export const ASKS_WIDGET_ANSWERED_SHOWN = 5
 export type AskCounts = { readonly waiting: number; readonly open: number }
 
 export const ASK_QUESTIONS_MAX = 5
-export const ASK_QUESTION_MAX = 600
+export const ASK_QUESTION_MAX = 1500
 export const ASK_OPTIONS_MAX = 6
-export const ASK_LABEL_MAX = 80
-export const ASK_CONSEQUENCE_MAX = 200
-export const ASK_CONTEXT_MAX = 600
-export const ASK_ASSUMPTION_MAX = 300
+export const ASK_LABEL_MAX = 120
+export const ASK_CONSEQUENCE_MAX = 800
+export const ASK_CONTEXT_MAX = 2000
+export const ASK_ASSUMPTION_MAX = 800
+export const ASK_RELIES_ON_MAX = 10
+export const ASK_RELIES_ON_ENTRY_MAX = 200
 export const ASK_VALUE_MAX = 4000
 export const ASKS_ANSWERED_KEPT = 20
 
@@ -203,14 +206,23 @@ const decodeQuestion = (value: unknown, where: string, refuse: Refuse): AskQuest
   }
 }
 
+const decodeReliesOn = (value: unknown, where: string, refuse: Refuse): readonly string[] => {
+  const d = decoderWith(refuse)
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  return value.map((entry, index) => d.expectNonEmptyString(entry, `${where}[${index}]`))
+}
+
 export const decodeSessionAsks = (value: unknown, where: string, refuse: Refuse): readonly SessionAsk[] => {
   const d = decoderWith(refuse)
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
   return value.map((entry, index) => {
     const at = `${where}[${index}]`
-    const record = d.expectExactRecord(entry, ["id", "askedAt", "raisedBy", "context", "questions", "wait", "answer"], at)
+    const record = d.expectRecord(entry, at)
+    const keys = ["id", "askedAt", "raisedBy", "context", "questions", "wait", "answer"]
+    d.expectExactKeys(record, "reliesOn" in record ? [...keys, "reliesOn"] : keys, at)
     if (!Array.isArray(record.questions)) refuse(`${at}.questions must be an array`)
     return {
+      ...("reliesOn" in record ? { reliesOn: decodeReliesOn(record.reliesOn, `${at}.reliesOn`, refuse) } : {}),
       id: d.expectNonEmptyString(record.id, `${at}.id`),
       askedAt: d.expectNonEmptyString(record.askedAt, `${at}.askedAt`),
       raisedBy: decodeRaiser(record.raisedBy, `${at}.raisedBy`, refuse),
@@ -226,16 +238,19 @@ export type SessionAskInput = {
   readonly context: string
   readonly questions: readonly AskQuestion[]
   readonly wait: AskWait
+  readonly reliesOn: readonly string[]
 }
 
-const boundedText = (value: unknown, name: string, max: number, refuse: Refuse): string => {
+const ASKED_TOO_LONG = " Nothing was asked; shorten this field."
+
+const boundedText = (value: unknown, name: string, max: number, refuse: Refuse, tooLong: string): string => {
   if (typeof value !== "string" || value.trim() === "") refuse(`${name} must be words.`)
-  if (value.length > max) refuse(`${name} is ${value.length} characters; it keeps at most ${max}.`)
+  if (value.length > max) refuse(`${name} is ${value.length} characters; it keeps at most ${max}.${tooLong}`)
   return value
 }
 
 export const askInputOf = (input: Record<string, unknown>, refuse: Refuse): SessionAskInput => {
-  const context = boundedText(input.context, "context", ASK_CONTEXT_MAX, refuse)
+  const context = boundedText(input.context, "context", ASK_CONTEXT_MAX, refuse, ASKED_TOO_LONG)
   if (!Array.isArray(input.questions) || input.questions.length < 1 || input.questions.length > ASK_QUESTIONS_MAX) {
     refuse(`An ask holds 1 to ${ASK_QUESTIONS_MAX} questions.`)
   }
@@ -248,31 +263,39 @@ export const askInputOf = (input: Record<string, unknown>, refuse: Refuse): Sess
     if (!Array.isArray(options) || options.length > ASK_OPTIONS_MAX) refuse(`${name} lists its options (none is []), at most ${ASK_OPTIONS_MAX}.`)
     return {
       answer: { kind: "words" },
-      question: boundedText(record.question, `${name}`, ASK_QUESTION_MAX, refuse),
+      question: boundedText(record.question, `${name}`, ASK_QUESTION_MAX, refuse, ASKED_TOO_LONG),
       options: options.map((option: unknown, number: number): AskOption => {
         const at = `${name} option ${number + 1}`
         if (typeof option !== "object" || option === null) refuse(`${at} must be an object with a label and a consequence.`)
         const fields = option as Record<string, unknown>
         return {
-          label: boundedText(fields.label, `${at} label`, ASK_LABEL_MAX, refuse),
-          consequence: boundedText(fields.consequence, `${at} consequence`, ASK_CONSEQUENCE_MAX, refuse),
+          label: boundedText(fields.label, `${at} label`, ASK_LABEL_MAX, refuse, ASKED_TOO_LONG),
+          consequence: boundedText(fields.consequence, `${at} consequence`, ASK_CONSEQUENCE_MAX, refuse, ASKED_TOO_LONG),
         }
       }),
     }
   })
   if (typeof input.waits !== "boolean") refuse("waits must say whether you cannot go on without the answer.")
+  const reliesOn = reliesOnOf(input.reliesOn, refuse)
   if (input.waits) {
     if (input.assumption !== undefined) refuse("An ask that waits names no assumption; give one only when waits is false.")
-    return { context, questions, wait: { waits: true } }
+    return { context, questions, wait: { waits: true }, reliesOn }
   }
-  return { context, questions, wait: { waits: false, assumption: boundedText(input.assumption, "assumption", ASK_ASSUMPTION_MAX, refuse) } }
+  return { context, questions, wait: { waits: false, assumption: boundedText(input.assumption, "assumption", ASK_ASSUMPTION_MAX, refuse, ASKED_TOO_LONG) }, reliesOn }
+}
+
+const reliesOnOf = (input: unknown, refuse: Refuse): readonly string[] => {
+  if (input === undefined) return []
+  if (!Array.isArray(input)) refuse("reliesOn lists the work that relies on the assumption, one short entry each.")
+  if (input.length > ASK_RELIES_ON_MAX) refuse(`reliesOn names at most ${ASK_RELIES_ON_MAX} pieces of work.`)
+  return input.map((entry: unknown, index: number) => boundedText(entry, `reliesOn ${index + 1}`, ASK_RELIES_ON_ENTRY_MAX, refuse, ASKED_TOO_LONG))
 }
 
 export const askAnswerValuesOf = (ask: SessionAsk, input: unknown, refuse: Refuse): readonly string[] => {
   if (!Array.isArray(input) || input.length !== ask.questions.length) {
     refuse(`That ask has ${ask.questions.length} ${ask.questions.length === 1 ? "question" : "questions"}; answer each with one value.`)
   }
-  return input.map((value: unknown, index: number) => boundedText(value, `Answer ${index + 1}`, ASK_VALUE_MAX, refuse))
+  return input.map((value: unknown, index: number) => boundedText(value, `Answer ${index + 1}`, ASK_VALUE_MAX, refuse, ""))
 }
 
 export const askAnswerSourceOf = (input: unknown, refuse: Refuse): AskAnswerSource => {

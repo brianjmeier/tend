@@ -9,11 +9,13 @@ export type TabRef =
   | { readonly kind: "desk"; readonly stationId: string; readonly key: string }
   | { readonly kind: "home" }
   | { readonly kind: "archive" }
+  | { readonly kind: "questions" }
   | { readonly kind: "settings"; readonly section?: string }
   | { readonly kind: "empty"; readonly nonce: string }
 
 export const HOME_TAB = "p:home"
 export const ARCHIVE_TAB = "p:archive"
+export const QUESTIONS_TAB = "p:questions"
 export const SETTINGS_TAB = "p:settings"
 
 export const sessionTab = (sessionId: string): string => `s:${sessionId}`
@@ -45,6 +47,8 @@ export const encodeTab = (ref: TabRef): string => {
       return HOME_TAB
     case "archive":
       return ARCHIVE_TAB
+    case "questions":
+      return QUESTIONS_TAB
     case "settings":
       return ref.section === undefined ? SETTINGS_TAB : settingsTab(ref.section)
     case "empty":
@@ -72,6 +76,7 @@ export const decodeTab = (id: string): TabRef => {
     case "p":
       if (rest === "home") return { kind: "home" }
       if (rest === "archive") return { kind: "archive" }
+      if (rest === "questions") return { kind: "questions" }
       if (rest === "settings") return { kind: "settings" }
       if (rest.startsWith("settings/") && rest.length > "settings/".length) return { kind: "settings", section: rest.slice("settings/".length) }
       return { kind: "page", stationId: id }

@@ -1,4 +1,5 @@
 
+import type { OpenAsksListing } from "./open-asks-wire"
 import type { BoardRecord } from "../../boards/src/board-geometry"
 import type { TendBoardCapturesPort } from "./page-capture-wire"
 import type { ConversationRead } from "./conversation-pages"
@@ -481,6 +482,8 @@ export interface TendSessionVerbsPort {
   /** Put a board shape of the session in front of the person: the session's Desk shows it. */
   readonly reveal: (id: string, what: { readonly board: string; readonly shape: string }) => Promise<void>
   readonly askOpen: (id: string, ask: string) => Promise<{ readonly url: string }>
+  /** Every question still open on every session of every machine Tend reaches. */
+  readonly openAsks: () => Promise<OpenAsksListing>
   /** The session's working folder on its machine, read for the person. */
   readonly files: TendSessionFilesPort
   readonly send: (id: string, body: string, delivery: TendMessageDelivery) => Promise<void>
@@ -762,6 +765,7 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
   answerAsk: noDaemon,
   reveal: noDaemon,
   askOpen: noDaemon,
+  openAsks: () => Promise.resolve({ hosts: [], unreachable: [] }),
   files: { list: noDaemon, read: noDaemon },
   send: noDaemon,
   messages: (_id, afterRevision) =>

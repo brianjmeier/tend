@@ -28,6 +28,7 @@ export type SidebarHandlers = {
   readonly onJump: () => void
   readonly onHome: () => void
   readonly onArchive: () => void
+  readonly onQuestions: () => void
   readonly onSettings: () => void
   readonly onMachines: () => void
   readonly onAddStation: () => void
@@ -43,6 +44,30 @@ export type SidebarHandlers = {
   readonly onSectionMore: (stationId: string, anchor: HTMLElement) => void
   readonly onSectionMenu: (stationId: string, event: MouseEvent<HTMLElement>) => void
   readonly onRetryFrame: (stationId: string) => void
+}
+
+export type QuestionCounts = { readonly open: number; readonly waiting: number }
+
+function QuestionsButton({ questions, phone, onPress }: { readonly questions: QuestionCounts; readonly phone: boolean; readonly onPress: () => void }) {
+  const label = questions.open === 0 ? "Questions" : `${questions.open} open ${questions.open === 1 ? "question" : "questions"}`
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      data-open-questions={questions.open}
+      className={cx(
+        "inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent hover:bg-hover",
+        phone ? "h-11 min-w-11 justify-center rounded-card px-2" : "h-7 min-w-7 justify-center rounded-press px-[6px]",
+        questions.waiting > 0 ? "text-amber" : "text-muted",
+        FOCUS_RING,
+      )}
+      onClick={onPress}
+    >
+      <Icon name="inbox" size={phone ? 20 : 15} />
+      {questions.open > 0 ? <span className="font-mono text-[10.5px]">{questions.open}</span> : null}
+    </button>
+  )
 }
 
 function GroupHeader({ label, count, phone }: { readonly label: string; readonly count: number; readonly phone: boolean }) {
@@ -235,6 +260,7 @@ export function Sidebar({
   sections,
   activeTab,
   machines,
+  questions,
   openMenu,
   inset = 0,
   railWidth = RAIL_WIDTH,
@@ -252,6 +278,7 @@ export function Sidebar({
   readonly sections: readonly SidebarSectionModel[]
   readonly activeTab: string | null
   readonly machines: number
+  readonly questions: QuestionCounts
   readonly inset?: number
   readonly railWidth?: number
   readonly openMenu: string | null
@@ -422,6 +449,7 @@ export function Sidebar({
       </div>
       {rows}
       <div className="mt-auto flex flex-none items-center gap-1 border-t border-line px-1 pt-[6px]">
+        <QuestionsButton questions={questions} phone={false} onPress={h.onQuestions} />
         <IconButton name="archive" label="Archive" size={15} onClick={h.onArchive} />
         <IconButton name="settings" label="Settings" size={15} onClick={h.onSettings} />
         <span className="flex-1" />
@@ -478,6 +506,7 @@ export function Sidebar({
           <span className="flex-1" />
           { }
           <IconButton name="search" label="Jump to…" size={20} box={44} className="rounded-card" onClick={h.onJump} />
+          <QuestionsButton questions={questions} phone onPress={h.onQuestions} />
           <IconButton name="archive" label="Archive" size={20} box={44} className="rounded-card" onClick={h.onArchive} />
           <IconButton name="settings" label="Settings" size={20} box={44} className="rounded-card" onClick={h.onSettings} />
         </div>

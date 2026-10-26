@@ -75,6 +75,7 @@ export const createSignInAsks = (options: {
         answer: { kind: "secret" },
       }],
       wait: notice.wait,
+      reliesOn: [],
     })
   }
 

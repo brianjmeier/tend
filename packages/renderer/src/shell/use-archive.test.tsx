@@ -38,6 +38,7 @@ const sessions = (
   answerAsk: async () => {},
   reveal: async () => {},
   askOpen: async () => ({ url: "https://example.test/sign-in" }),
+  openAsks: async () => ({ hosts: [], unreachable: [] }),
   files: { list: async () => { throw new Error("no files here") }, read: async () => { throw new Error("no files here") } },
   rename: async () => {},
   send: async () => {},

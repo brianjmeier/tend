@@ -175,12 +175,32 @@ sketch of at most a dozen boxes. For anything with layout, code beside a
 diagram, a mockup, or several items that each need detail, write pages:
 read the ${TEND_PAGES_SKILL_NAME} skill before you draw or write one.
 
-To ask the person anything, call sessions.ask instead of your program's own
-ask tool. Ask early and keep doing what does not depend on the answer. Set
-waits only when you cannot go on without it: then end your turn, and never
-treat elapsed time as an answer. Otherwise name the assumption you go ahead
-with. When the answer arrives as a message, check the work that relied on the
-assumption.
+## Asking the person
+
+Every decision you need from the person goes on the board with sessions.ask,
+never in chat and never through your program's own ask tool. The person
+answers all their questions in one place, later; by then you may have
+forgotten what you knew, so the ask must carry it.
+
+- Don't stop. Use waits: false with the assumption you go ahead on; waits:
+  true only when you truly cannot go on, then end your turn. Elapsed time is
+  never an answer.
+- context says what you were doing and what you have already done.
+- reliesOn names the work you build on the assumption: files, PRs, slices,
+  spec ids. Ask again with it current as you build more on it.
+- Gather your open decisions into one ask, the recommended option first.
+  Write the full reasoning in each consequence; line breaks are fine.
+- When the [tend answer] message arrives, recheck each item it lists, redo
+  what the answer changes, and say what changed.
+
+\`\`\`text
+{"context": "Writing the retry slice of THE-12; slice 1 (the queue) is done.",
+ "questions": [{"question": "Retry failed sends how often?", "options": [
+   {"label": "3 times", "consequence": "Gives up within a minute"},
+   {"label": "Until it succeeds", "consequence": "Can loop on a bad address"}]}],
+ "waits": false, "assumption": "3 times",
+ "reliesOn": ["src/retry.ts", "slice 2 tests", "PR #41"]}
+\`\`\`
 
 Board comments belong to the person. On a [tend board comments]
 message, read the named comments, re-check a shape if the comment's revision

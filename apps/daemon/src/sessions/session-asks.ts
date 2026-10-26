@@ -35,12 +35,16 @@ export const askAnswerBody = (ask: SessionAsk, values: readonly string[], answer
   const lines = ask.questions.map((entry, index) => `${index + 1}. ${entry.question} → ${values[index]}`)
   const assumed = ask.wait.waits ? [] : [`You went on assuming: ${ask.wait.assumption}.`]
   const by = answeredBy === null ? [] : [`Answered by ${answeredBy} for the person.`]
+  const reliesOn = ask.reliesOn ?? []
+  const recheck = reliesOn.length === 0
+    ? ["Check the work since then that relied on this, redo what the answer changes, and say what changed."]
+    : ["Recheck:", ...reliesOn.map((entry) => `- ${entry}`), "Redo what the answer changes, and say what changed."]
   return [
     `[tend answer] ${ask.id} — asked ${ask.askedAt.slice(11, 16)} UTC, while: ${ask.context}`,
     ...lines,
     ...assumed,
     ...by,
-    "Check the work since then that relied on this, redo what the answer changes, and say what changed.",
+    ...recheck,
   ].join("\n")
 }
 
@@ -110,6 +114,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
       context: input.context,
       questions: input.questions,
       wait: input.wait,
+      ...(input.reliesOn.length === 0 ? {} : { reliesOn: input.reliesOn }),
       answer: null,
     }
     await options.patch(sessionId, (session) => ({ ...session, asks: keptAsks([...session.asks, ask]) }))

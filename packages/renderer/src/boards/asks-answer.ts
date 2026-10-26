@@ -10,7 +10,7 @@ export const askSubmissionOf = (page: { readonly id: string; readonly html: stri
   if (page.id !== ASKS_WIDGET_SHAPE) return null
   const held = [...new window.DOMParser().parseFromString(page.html, "text/html").forms].find((candidate) => candidate.id === form)
   if (held === undefined) return { refusal: QUESTION_NOT_OPEN }
-  const questions = held.querySelectorAll("input[type=text], input[type=password]").length
+  const questions = held.querySelectorAll("textarea, input[type=text], input[type=password]").length
   const values: string[] = []
   for (let index = 0; index < questions; index += 1) {
     const value = fields.find((field) => field.name === `q${index}-own`) ?? fields.find((field) => field.name === `q${index}`)

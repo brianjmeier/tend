@@ -46,6 +46,7 @@ export type Case = {
   told: readonly string[]
   handed: boolean
   question: string | null
+  boardAsk: string | null
   asked: Asked | null
   queuedAt: number | null
   startFailure: StartFailure | null
@@ -104,7 +105,7 @@ const replaced = (state: State, next: Case): State => ({ ...state, cases: state.
 
 const opened = (id: string, origin: Origin, title: string, filings: number): Case => ({
   id, origin, title, phase: "reading", builder: null, spec: null, outcome: { kind: "open" }, filings, told: [],
-  handed: false, question: null, asked: null, queuedAt: null, startFailure: null, stopped: false,
+  handed: false, question: null, boardAsk: null, asked: null, queuedAt: null, startFailure: null, stopped: false,
 })
 
 export const caseNamed = (state: State, id: string): Case => {
@@ -213,14 +214,25 @@ export const merged = (state: State, id: string, into: string): { state: State; 
   if (id === into) throw new Error(`${id} cannot join itself.`)
   const target = caseNamed(state, into)
   if (isClosed(target.phase)) throw new Error(`${into} is ${target.phase}; join ${id} to an open report.`)
-  const next: Case = { ...keeperCase(state, id), phase: "joined", outcome: { kind: "joined", into }, question: null, asked: null }
+  const next: Case = { ...keeperCase(state, id), phase: "joined", outcome: { kind: "joined", into }, question: null, boardAsk: null, asked: null }
   const moved = joinedTo(state, id).map((held): Case => ({ ...held, outcome: { kind: "joined", into } }))
   return { state: [next, ...moved].reduce(replaced, state), held: next }
 }
 
 export const askedYou = (state: State, id: string, question: string): { state: State; held: Case } => {
-  const next: Case = { ...keeperCase(state, id), phase: "asking", question, asked: null }
+  const next: Case = { ...keeperCase(state, id), phase: "asking", question, boardAsk: null, asked: null }
   return { state: replaced(state, next), held: next }
+}
+
+export const askedOnBoard = (state: State, id: string, ask: string): State => {
+  const asking = caseNamed(state, id)
+  return asking.phase === "asking" ? replaced(state, { ...asking, boardAsk: ask }) : state
+}
+
+export const youAnswered = (state: State, id: string, ask: string): { state: State; moved: boolean } => {
+  const asking = caseNamed(state, id)
+  if (asking.phase !== "asking" || asking.boardAsk !== ask) return { state, moved: false }
+  return { state: replaced(state, { ...asking, phase: "reading", question: null, boardAsk: null }), moved: true }
 }
 
 export const askedReporters = (state: State, id: string, question: string, sessions: readonly string[], at: number): { state: State; held: Case } => {
@@ -232,7 +244,7 @@ export const askedReporters = (state: State, id: string, question: string, sessi
 export const reporterAnswered = (state: State, id: string, at: number): { state: State; moved: boolean } => {
   const waiting = caseNamed(state, id)
   if (waiting.phase !== "waiting" || waiting.asked?.at !== at) return { state, moved: false }
-  return { state: replaced(state, { ...waiting, phase: "reading", question: null, asked: null }), moved: true }
+  return { state: replaced(state, { ...waiting, phase: "reading", question: null, boardAsk: null, asked: null }), moved: true }
 }
 
 export const askMarkOf = (held: Case, at: number): string => `(Upkeep asks ${held.id}·${at})`
@@ -260,7 +272,7 @@ export const builderBack = (state: State, id: string, session: string): State =>
 export const STOPPED = "Its builder has rested two hours without landing or holding."
 
 export const specWritten = (state: State, id: string, title: string, spec: Spec, at: number): { state: State; held: Case } => {
-  const next: Case = { ...keeperCase(state, id), title, spec, phase: "queued", question: null, asked: null, queuedAt: at, startFailure: null }
+  const next: Case = { ...keeperCase(state, id), title, spec, phase: "queued", question: null, boardAsk: null, asked: null, queuedAt: at, startFailure: null }
   return { state: replaced(state, next), held: next }
 }
 
@@ -293,7 +305,7 @@ export const held = (state: State, session: string, reason: string): { state: St
 export const dismissed = (state: State, target: Case, by: "keeper" | "you", reason: string): { state: State; held: Case } => {
   if (isClosed(target.phase)) throw new Error(`${target.id} is already ${target.phase}.`)
   if (BUILDING.includes(target.phase)) throw new Error(`${target.id} is being built; its builder lands it or holds it.`)
-  const next: Case = { ...target, phase: "dismissed", outcome: { kind: "dismissed", by, reason }, question: null, asked: null }
+  const next: Case = { ...target, phase: "dismissed", outcome: { kind: "dismissed", by, reason }, question: null, boardAsk: null, asked: null }
   return { state: replaced(state, next), held: next }
 }
 
@@ -394,7 +406,7 @@ const decodeCase = (value: unknown): Case => {
   const held = record(value)
   return { id: text(held.id), origin: decodeOrigin(held.origin), title: text(held.title), phase: oneOf(held.phase, PHASES), builder: textOrNull(held.builder),
     spec: decodeSpec(held.spec), outcome: decodeOutcome(held.outcome), filings: instant(held.filings), told: texts(held.told), handed: flag(held.handed),
-    question: textOrNull(held.question), asked: decodeAsked(held.asked), queuedAt: instantOrNull(held.queuedAt), startFailure: decodeStartFailure(held.startFailure),
+    question: textOrNull(held.question), boardAsk: held.boardAsk === undefined ? null : textOrNull(held.boardAsk), asked: decodeAsked(held.asked), queuedAt: instantOrNull(held.queuedAt), startFailure: decodeStartFailure(held.startFailure),
     stopped: held.stopped === undefined ? false : flag(held.stopped) }
 }
 

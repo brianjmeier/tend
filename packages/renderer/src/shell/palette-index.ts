@@ -10,6 +10,7 @@ import { sessionVerbs, tabCloseVerbs, type SessionMenuFacts, type SessionVerbId,
 import { addVerbOf, stationIcon, primaryActionOf, sessionState } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
+  QUESTIONS_TAB,
   pageTab,
   rowTargetTab,
   sessionDeskTab,
@@ -209,6 +210,7 @@ export const paletteSections = (
       : { id: "reload", icon: "refresh" as const, label: "Reload stations", sub: "Every station runs its latest build", kbd: "⌘⇧R", disabled: true, run: { kind: "reload" as const } },
     { id: "archive", icon: "archive", label: "Restore from archive", run: { kind: "open", tab: ARCHIVE_TAB } },
     { id: "settings", icon: "settings", label: "Settings", kbd: "⌘,", run: { kind: "open", tab: SETTINGS_TAB } },
+    { id: "questions", icon: "inbox", label: "Answer open questions", sub: "from every session", keywords: ["asks", "questions"], run: { kind: "open", tab: QUESTIONS_TAB } },
     { id: "docs", icon: "external", label: "Documentation", sub: "in the browser", keywords: ["help", "docs"], run: { kind: "docs" } },
   ]
   const sessions: PaletteEntry[] = worlds.flatMap(({ station, navigation }) =>

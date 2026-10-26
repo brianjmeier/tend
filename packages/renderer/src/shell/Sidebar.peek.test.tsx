@@ -10,7 +10,7 @@ afterEach(cleanup)
 
 const noop = () => {}
 const handlersWith = (over: Partial<SidebarHandlers> = {}): SidebarHandlers => ({
-  onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
+  onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop, onQuestions: noop,
   onSettings: noop, onMachines: noop, onAddStation: noop, onRow: noop, onKeepRow: noop,
   onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
   onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
@@ -38,7 +38,7 @@ const mount = (over: { readonly folded?: boolean; readonly peeking?: boolean; re
     <Sidebar
       sections={[section()]}
       activeTab={null}
-      machines={1}
+      machines={1} questions={{ open: 0, waiting: 0 }}
       openMenu={null}
       {...(over.folded === undefined ? {} : { folded: over.folded })}
       {...(over.peeking === undefined ? {} : { peeking: over.peeking })}

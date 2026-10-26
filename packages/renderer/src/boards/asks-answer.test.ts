@@ -20,6 +20,12 @@ test("only a button of type button inside an ask's form, named for that ask, on 
 const html = '<form id="ask:1"><input type="radio" name="q0" value="Postgres"><input type="text" name="q0-own"><input type="radio" name="q1" value="Yes"><input type="text" name="q1-own"></form>'
 const widget = { id: "tend-asks", html }
 
+test("a growing field answers in several lines", () => {
+  const page = { id: "tend-asks", html: '<form id="ask:1"><input type="radio" name="q0" value="Yes"><textarea name="q0-own"></textarea></form>' }
+  expect(askSubmissionOf(page, "ask:1", [{ name: "q0-own", value: "line one\nline two" }])).toEqual({ ask: "ask:1", values: ["line one\nline two"] })
+  expect(askSubmissionOf(page, "ask:1", [])).toEqual({ refusal: "Answer every question." })
+})
+
 test("the person's own words answer a question before a chosen option does, one value per question", () => {
   expect(askSubmissionOf(widget, "ask:1", [{ name: "q0", value: "Postgres" }, { name: "q0-own", value: "SQLite, please" }, { name: "q1", value: "Yes" }])).toEqual({ ask: "ask:1", values: ["SQLite, please", "Yes"] })
 })

@@ -119,6 +119,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var inputTypeOf = getter(w.HTMLInputElement.prototype, "type");
   var inputNameOf = getter(w.HTMLInputElement.prototype, "name");
   var inputValueOf = getter(w.HTMLInputElement.prototype, "value");
+  var textareaNameOf = getter(w.HTMLTextAreaElement.prototype, "name");
   var inputCheckedOf = getter(w.HTMLInputElement.prototype, "checked");
   var detailOf = getter(w.UIEvent.prototype, "detail");
   var M = w.MouseEvent.prototype;
@@ -889,6 +890,14 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
         if (name === "" || name.length > SUBMIT_FORM_MAX || value.length > SUBMIT_TEXT_MAX) sendable = false;
         put(fields, { name: name, value: value });
       }
+    }
+    var texts = all(form, "textarea");
+    for (var t = 0; t < texts.length; t += 1) {
+      var written = valueOf(texts[t]);
+      if (written === "") continue;
+      var named = textareaNameOf(texts[t]);
+      if (named === "" || named.length > SUBMIT_FORM_MAX || written.length > SUBMIT_TEXT_MAX) sendable = false;
+      put(fields, { name: named, value: written });
     }
     if (sendable && fields.length <= SUBMIT_FIELDS_MAX) send({ kind: "submit", form: formId, fields: fields });
   };
