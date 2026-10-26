@@ -1,0 +1,408 @@
+<title>Between Now and Tendy</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (68ch) like the Tendy page; capability sections as banded blocks keyed by scarf color; debates as two-column cards; the step table and problem grid are the only wide parts. */
+:root {
+  --bg: #fbfaf6;
+  --fg: #1f2320;
+  --muted: #5f655f;
+  --rule: #ddddd2;
+  --panel: #f2f1e9;
+  --accent: #5b4a8a;
+  --herald: #c09040;
+  --lead: #7f9c7a;
+  --nudger: #c4788a;
+  --ok: #4f8a5a; --meh: #b08a2e; --bad: #b5503f;
+  --display: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", sans-serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #171917; --fg: #e8e7df; --muted: #a2a69e; --rule: #33362f; --panel: #1f221e;
+  --accent: #b1a2e6; --herald: #d9b064; --lead: #9fbc99; --nudger: #dc9aaa;
+  --ok: #7fbf8a; --meh: #d3b05a; --bad: #e08070; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #171917; --fg: #e8e7df; --muted: #a2a69e; --rule: #33362f; --panel: #1f221e;
+  --accent: #b1a2e6; --herald: #d9b064; --lead: #9fbc99; --nudger: #dc9aaa;
+  --ok: #7fbf8a; --meh: #d3b05a; --bad: #e08070; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 4rem; }
+main, .col68 { max-width: 68ch; margin: 0 auto; }
+.wide { max-width: 104ch; margin: 0 auto; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.6rem; font-weight: 700; margin-top: 3.2rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.15rem; font-weight: 700; margin-top: 1.6rem; }
+p { margin: 0.8rem 0; }
+.lede { font-size: 1.2rem; color: var(--muted); margin-top: 0.8rem; }
+.eyebrow { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+header { padding-block: 3rem 1rem; }
+code, .mono { font-family: var(--mono); font-size: 0.86em; overflow-wrap: anywhere; }
+code { background: var(--panel); padding: 0.05em 0.3em; border-radius: 3px; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+ul, ol { padding-left: 1.3rem; } li { margin: 0.35rem 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
+.chip { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.7rem; border-radius: 999px; border: 1px solid var(--rule); font-family: var(--mono); font-size: 0.8rem; }
+.chip i { width: 0.7rem; height: 0.7rem; border-radius: 50%; display: inline-block; }
+.quote { border-left: 2px solid var(--accent); padding-left: 1rem; color: var(--muted); font-style: italic; }
+.cap { border-top: 3px solid var(--c); padding-top: 0.4rem; margin-top: 3.2rem; }
+.cap h2 { border-top: 0; margin-top: 0.4rem; padding-top: 0; }
+.cap .eyebrow { color: var(--c); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+@media (max-width: 680px) { .pair { grid-template-columns: 1fr; } }
+.pair > div { min-width: 0; }
+.has, .lacks { border-top: 2px solid var(--rule); padding-top: 0.5rem; }
+.lacks { border-top-color: var(--bad); }
+.has { border-top-color: var(--ok); }
+.debate { border: 1px solid var(--rule); border-radius: 8px; padding: 1.1rem 1.3rem; margin: 1.4rem 0; }
+.debate h3 { margin-top: 0; }
+.debate .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin-top: 0.6rem; }
+@media (max-width: 680px) { .debate .sides { grid-template-columns: 1fr; } }
+.debate .sides > div { min-width: 0; }
+.debate .verdict { margin-top: 0.9rem; padding-top: 0.7rem; border-top: 1px dashed var(--rule); }
+.side-name { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+pre.mermaid { margin: 0.6rem 0 0; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+.scroll { overflow-x: auto; }
+th, td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+td.v { font-family: var(--mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ok { color: var(--ok); } .meh { color: var(--meh); } .bad { color: var(--bad); }
+.q { border: 1px solid var(--rule); border-radius: 8px; padding: 1rem 1.2rem; margin: 1rem 0; }
+.q .id { font-family: var(--mono); color: var(--accent); font-size: 0.8rem; }
+.q p { margin: 0.4rem 0; }
+.lean { font-size: 0.92rem; color: var(--muted); }
+.mine { background: var(--panel); border-radius: 8px; padding: 1rem 1.2rem; margin: 1.2rem 0; }
+.mine .eyebrow { color: var(--accent); }
+.dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; margin-right: 0.35rem; vertical-align: 0.05em; }
+footer { margin-top: 3rem; color: var(--muted); font-size: 0.85rem; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<main>
+<header>
+  <div class="eyebrow">Tend · the in-between phase · 2026-10-25</div>
+  <h1>Between now and Tendy</h1>
+  <p class="lede">Three things Brian wants before any Tendy exists: a herald that asks reviewers on Slack, a Lead that keeps his attention list, and a Slack nudger. Each one lands in today's Tend as a station flow, a kit view, a core field or a guidance change, and each step is also a step toward Tendy.</p>
+  <div class="chips">
+    <span class="chip"><i style="background:var(--herald)"></i>herald</span>
+    <span class="chip"><i style="background:var(--lead)"></i>attention</span>
+    <span class="chip"><i style="background:var(--nudger)"></i>nudger</span>
+  </div>
+</header>
+
+<p class="quote">There will never be a Tendy migration, we will make small steps towards it and Tendy will just be an aesthetic change we make at last.</p>
+<p>So nothing here builds a Tendy session, a scarf swap or a new board. The test for every step: it is useful on the day it lands, it keeps working when Tendy arrives, and Tendy later only re-skins it.</p>
+<p>One finding shapes all three. <strong>Most of what the 22 October sessions did by hand already exists as station code.</strong> The PRs station reads every fact the herald's monitor re-read from GitHub, runs code-only lanes that comment and request reviews, and keeps receipts so nothing is done twice. Asks already have a Slack recipient. The shell already has a "needs you" state on every station's rows. What is missing is small and specific, and the page names it with file and line.</p>
+
+<div class="cap" style="--c: var(--herald)">
+  <div class="eyebrow">Capability 1</div>
+  <h2>The herald</h2>
+</div>
+<p>A PRs station flow: when a PR in a watched project becomes ready, Tend posts one message to <code>#pr-market</code> in Brian's format, names the reviewers, thanks people for what merged, and never posts the same PR at the same head twice. Code decides who is ready and who is named. A short session on a cheap model writes the words, and the station posts them.</p>
+
+<h3>How it works, end to end</h3>
+<ol>
+  <li>The PRs station's tick already reads each PR's facts. A new <strong>announce</strong> rule holds when the PR is open, not a draft, based on <code>main</code>, CI green, without conflicts, in a watched project, and either never announced or re-review owed (a human review older than the head).</li>
+  <li>Every PR that holds this tick goes into one batch. Each owes <code>announce:&lt;head&gt;</code>; a receipt with that id means it was posted.</li>
+  <li>Code builds the facts for the batch: project heading, PR link, files changed, requested reviewers minus the never-mention list, what merged since the last post and who approved it.</li>
+  <li>A words session (cheap model, wearing the herald scarf later) gets the facts, the words rules file Brian edits, and the replies under the last post. It files one report: the message, or nothing.</li>
+  <li>The station checks the message in code (every mention is on the allowed list, every PR in it is in the batch, it is not a quiet day), posts it through the Slack seam, writes the receipts and one ledger row: when, which PRs at which heads, the thread link, said by Tend for Brian.</li>
+  <li>The station reads that thread on its own tick. A reviewer's question becomes a recorded ask to Brian on the PR's row; he answers in the thread himself.</li>
+</ol>
+<pre class="mermaid">
+flowchart LR
+  F[PR facts · PRs tick] --> R{announce rule}
+  R -- holds --> B[batch · owed announce:head]
+  B --> W[words session · rules file]
+  W -- report: text or nothing --> G{code guards}
+  G -- pass --> S[Slack post]
+  S --> L[(ledger + receipts)]
+  S --> T[thread read · PRs tick]
+  T -- question --> A[ask to Brian on the PR row]
+</pre>
+
+<div class="pair">
+  <div class="has">
+    <div class="eyebrow">Exists today</div>
+    <ul>
+      <li>The ready facts: <code>isDraft</code>, <code>hasConflicts</code>, <code>isCiGreen</code>, <code>isApproved</code>, <code>isAutoMergeOn</code>, <code>requestedReviewers</code>, <code>rereviewOwedBy</code> (<code>prs/store.ts:151-153</code>, <code>prs/facts.ts:263</code>).</li>
+      <li>Code-only lanes that act on GitHub with no session: <code>nudge</code> comments to the review bot, <code>rerequest</code> re-requests a change requester (<code>prs/lanes.ts:396-436</code>, <code>needsWorker: false</code>).</li>
+      <li>Owed work keyed by head with receipts, so a repeat is a no-op (<code>prs/policy.ts:64-68</code>).</li>
+      <li>Auto-merge goes back on when Tend dropped it (<code>prs/policy.ts:109</code>).</li>
+      <li>A worker reports an outcome and the station acts on its next tick (<code>prs/report-action.ts:27-29</code>).</li>
+      <li>Each PR row knows its Linear project (<code>prs/page.ts:49</code>).</li>
+      <li>Reading Slack with the person's own login, kept by Pi (<code>workers/monitors/slack-watch.ts:24,73</code>).</li>
+      <li>Requesting reviewers as a station write (<code>prs/write-actions.ts:101-103</code>).</li>
+    </ul>
+  </div>
+  <div class="lacks">
+    <div class="eyebrow">Missing</div>
+    <ul>
+      <li><strong>No station posts to Slack.</strong> The herald posts with its own Slack tool; nothing in <code>examples/</code>, <code>apps/daemon</code> or <code>packages</code> calls <code>chat.postMessage</code>.</li>
+      <li>No watched-projects or never-mention setting; the herald hard-codes three projects and filters <code>alanpog</code> in its check.</li>
+      <li>Lanes act per PR. Announcing is one message for many PRs, so it needs a batch step per tick.</li>
+      <li>No report kind that carries words for the station to post. Today's kinds are pushed, ready, reviewed, question, nothing, failed (<code>prs/report-action.ts:28</code>).</li>
+      <li>No station-owned Slack read; <code>watchSlack</code> is a Worker's monitor and dies with it (<code>workers/station.ts:1034-1037</code>).</li>
+      <li>Upkeep the herald took on since 23 Oct (always request Tarun, <code>@coderabbitai resolve</code> when stuck, arm auto-merge on every ready PR) has no lane.</li>
+    </ul>
+  </div>
+</div>
+
+<h3>What the herald became since 22 October</h3>
+<p>Read on dev-brian today. The brief has six amendments; the check is now <code>/tmp/herald/check5.ts</code>. Three things in it argue for moving it into the station:</p>
+<ul>
+  <li>It keeps its state in a file outside Tend (<code>herald-monitor-state.json</code>, written with <code>printf … &gt; file</code>) because monitor data is capped at 4 KiB (<code>lib/monitor-runtime.ts:33</code>). The station's store has no such cap.</li>
+  <li>It re-reads GitHub every 14 minutes with up to one <code>gh pr view</code> per candidate PR, the same facts the PRs station already holds.</li>
+  <li>Its "behind or conflicts" upkeep mails the PRs Lead by name (<code>sess-b05600b5-e434</code>). That is the agent-to-agent mail the 21 October budget lesson forbids.</li>
+</ul>
+
+<div class="cap" style="--c: var(--lead)">
+  <div class="eyebrow">Capability 2</div>
+  <h2>The Lead as an attention manager</h2>
+</div>
+<p>One list of what Brian should attend, in order, where each row opens the real conversation. Code builds and ranks it. The Lead session, if it stays, may put one item first with a one-line "why now" and nothing else: no overview that hides details, no messages to agents, no relaying Brian's words.</p>
+
+<h3>How it works, end to end</h3>
+<ol>
+  <li>Anything that needs Brian is recorded: a Worker's question is an ask (TP-01), a station's state is a row in "needs", a standing fact is a notice. A question asked in prose is flagged on its row.</li>
+  <li>Every station already publishes its rows with a life state. Each "needs" row also says since when.</li>
+  <li>The shell gathers every station's needs rows, open asks and needs notices into one list. Code ranks it: questions that block a session, oldest first; then needs rows, oldest first; then notices.</li>
+  <li>Brian presses a row. It opens that session's conversation (or the PR, or the board shape), and he answers there. Nothing relays.</li>
+  <li>A project is a filter on the list, plus the record on the project desk. No Project Lead session.</li>
+</ol>
+<pre class="mermaid">
+flowchart LR
+  A[recorded asks · TP-01] --> Q[one list · code ranks]
+  N[needs rows, with since] --> Q
+  X[needs notices] --> Q
+  Q --> V[Attend view]
+  L[Lead, optional] -. puts one first, why now .-> Q
+  V -- press --> C[the real conversation]
+</pre>
+
+<div class="pair">
+  <div class="has">
+    <div class="eyebrow">Exists today</div>
+    <ul>
+      <li>An inbox per station: needs, then running, then idle, filed by project (<code>lib/inbox.ts:12,41</code>), used by PRs, Backlog and Workers (<code>prs/page.ts:49</code>, <code>backlog/page.ts:34</code>, <code>workers/view-model-rows.ts:333</code>).</li>
+      <li>Workers already rank needs rows by how long they have waited (<code>workers/view-model-rows.ts:392-401</code>) and a recorded ask turns a row to needs (<code>:125-128</code>).</li>
+      <li>Core asks on every session, with <code>waits</code> or an assumption (<code>packages/protocol/src/session-ask.ts:10,32-40</code>; <code>packages/tend/src/handle.ts:1749</code>).</li>
+      <li>Station notices that stand until cleared and open a session (<code>packages/protocol/src/presentation.ts:153-163</code>).</li>
+      <li>The sidebar counts needs per station (<code>packages/renderer/src/shell/sidebar-model.ts:398,477</code>).</li>
+      <li>Opening a file or board shape in a session (<code>packages/tend/src/handle.ts:418,1269</code>).</li>
+    </ul>
+  </div>
+  <div class="lacks">
+    <div class="eyebrow">Missing</div>
+    <ul>
+      <li>No list across stations. Each station's needs stay in its own block, as a count.</li>
+      <li>A navigation row has a state but no "since" (<code>presentation.ts:30-44</code>), so nothing outside the station can order needs by age.</li>
+      <li>Questions asked by a send to the user or in prose are not recorded (TP-01).</li>
+      <li>Every Lead wears the shared <code>leads</code> ref (<code>lib/lead.ts:203</code>, <code>lib/among-leads.ts:6</code>), and peers reach each other by shared ref (<code>apps/daemon/src/sessions/session-peers.ts:16-20</code>). Lead-to-Lead mail is open, against Brian's ruling.</li>
+      <li>The Lead's skill is overview and press (<code>workers/lead.ts:69-95</code>); ADR 2026-10-15 decision 3 lets it mail Workers as itself.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="cap" style="--c: var(--nudger)">
+  <div class="eyebrow">Capability 3</div>
+  <h2>The Slack nudger</h2>
+</div>
+<p>Brian named it without defining it. <strong>Proposed definition (IB-Q1):</strong> when a recorded question to a named person in an existing Slack thread has had no reply from that person for N of their working hours, Tend posts one short reminder in that same thread. At most K reminders; never on a quiet day; never if the person or Brian has written in the thread since the last post; and after the last one the question goes to Brian's attention list. Every reminder is a ledger row with who it was said for.</p>
+<p>Under that definition the nudger is a policy over asks, not a new thing. Every review ask the herald posts is a recorded Slack ask per reviewer, so the nudger reminds reviewers too.</p>
+
+<h3>How it works, end to end</h3>
+<ol>
+  <li>A question to a person in Slack is recorded as an ask with the thread and the person's Slack id. The herald records one per named reviewer; a Worker records one after posting (as today).</li>
+  <li>The station reads the thread on its tick. A message from that person after the ask answers it; for a review ask, a review from them on GitHub after the ask answers it too. Code decides both.</li>
+  <li>On each tick, an open ask whose quiet time has passed, in the person's time zone and working hours, owes <code>remind:&lt;ask&gt;:&lt;n&gt;</code>.</li>
+  <li>The station checks restraint in code: nothing new from the person or Brian in the thread since the last post, not a quiet day, fewer than K reminders. Then it posts the reminder from the rules file's template and writes the receipt and the ledger row.</li>
+  <li>After the last reminder, the ask goes to Brian's attention list: "Charvi has not answered #3580 since Tue 14:10".</li>
+</ol>
+<pre class="mermaid">
+flowchart LR
+  P[post in Slack] --> K[ask · to person, thread]
+  K --> T[thread read · tick]
+  T -- person replied --> D[answered]
+  T -- quiet N working hours --> C{restraint · code}
+  C -- ok, under K --> R[reminder in thread + ledger]
+  C -- K reached --> A[Brian's attention list]
+</pre>
+
+<div class="pair">
+  <div class="has">
+    <div class="eyebrow">Exists today</div>
+    <ul>
+      <li>An ask to a Slack thread: <code>{kind: "slack", channel, thread}</code> (<code>lib/asks.ts:13</code>), recorded after the asker posts (<code>lib/asks-actions.ts:161,175-185</code>).</li>
+      <li>Reading a thread and the channel after it, with who wrote what (<code>workers/monitors/slack-watch.ts:73-87</code>).</li>
+      <li>Timers that fire once per missed beat, not once per beat (<code>lib/monitor-kinds.ts:20-35</code>).</li>
+    </ul>
+  </div>
+  <div class="lacks">
+    <div class="eyebrow">Missing</div>
+    <ul>
+      <li>A Slack ask names no person, only a channel and thread (<code>lib/asks.ts:13</code>).</li>
+      <li>Nothing answers a Slack ask from the thread. Only the person can answer, by pasting the reply on the row (<code>lib/asks-actions.ts:161,318</code>).</li>
+      <li>No posting seam (as for the herald).</li>
+      <li>No working hours or time zone per person; the herald keeps them as prose in its notes.</li>
+    </ul>
+  </div>
+</div>
+<p class="lean">Name clash: the PRs station already has a lane called <code>nudge</code>, which asks the review bot to look again (<code>prs/lanes.ts:396</code>). The Slack nudger's code name should be <code>remind</code> so the two never mix.</p>
+</main>
+
+<div class="wide">
+<h2>Small steps, in order</h2>
+<p>Three tracks that can run side by side. Each row is useful alone the day it lands. TP tickets are reused as filed; IB tickets are new and live in <code>backlog/in-between/issues/</code>.</p>
+<div class="scroll"><table>
+  <thead><tr><th>#</th><th>Ticket</th><th>Useful alone because</th><th>Toward Tendy</th><th>Needs</th></tr></thead>
+  <tbody>
+    <tr><td class="v">1</td><td><span class="dot" style="background:var(--lead)"></span><strong>TP-01</strong> A question exists only if recorded</td><td>Brian sees the five questions he could not find on 22 Oct.</td><td>The rows Attend ranks.</td><td class="v">—</td></tr>
+    <tr><td class="v">2</td><td><span class="dot" style="background:var(--herald)"></span><strong>IB-01</strong> One Slack seam that reads and posts, and records who it spoke for</td><td>The running herald posts through it and every post gets a ledger row; <code>watchSlack</code> reads through the same code.</td><td>Scarves speak in Slack through one owner; "said by" on every post.</td><td class="v">—</td></tr>
+    <tr><td class="v">3</td><td><span class="dot" style="background:var(--herald)"></span><strong>IB-02</strong> PRs knows which PRs are ready to announce</td><td>A "ready to announce" plate on the PRs page, with no post. Brian can compare it with the herald's.</td><td>The herald's predicate lives in the PR scarf's code.</td><td class="v">—</td></tr>
+    <tr><td class="v">4</td><td><span class="dot" style="background:var(--herald)"></span><strong>IB-03</strong> Review upkeep is PRs lanes</td><td>Tarun requested, CodeRabbit unstuck, auto-merge armed, with no session and no mail to the PRs Lead.</td><td>Upkeep is code the scarf ships.</td><td class="v">—</td></tr>
+    <tr><td class="v">5</td><td><span class="dot" style="background:var(--herald)"></span><strong>IB-04</strong> A words session writes the batch; the station posts it</td><td>The herald session can be archived; the flow runs itself.</td><td>First scarf that is code plus words (TP-10 done).</td><td class="v">IB-01, IB-02</td></tr>
+    <tr><td class="v">6</td><td><span class="dot" style="background:var(--herald)"></span><strong>IB-05</strong> Quiet days hold every Slack post</td><td>"No Slack today" is a switch, not a brief amendment.</td><td>A person-level setting every scarf reads.</td><td class="v">IB-01</td></tr>
+    <tr><td class="v">7</td><td><span class="dot" style="background:var(--herald)"></span><strong>IB-06</strong> The station reads its posts' threads; a reviewer's question is an ask to Brian</td><td>No watcher monitors to juggle under the five-monitor cap.</td><td>Reviewer questions land in Attend.</td><td class="v">IB-04, TP-01</td></tr>
+    <tr><td class="v">8</td><td><span class="dot" style="background:var(--lead)"></span><strong>TP-02</strong> Roster activity signals</td><td>Rows stop lying about who is asleep.</td><td>Sprout rows read them.</td><td class="v">—</td></tr>
+    <tr><td class="v">9</td><td><span class="dot" style="background:var(--lead)"></span><strong>IB-07</strong> One Attend list across stations</td><td>One place to look; every row opens the real conversation.</td><td>This is Tendy's Attend region, unskinned.</td><td class="v">TP-01</td></tr>
+    <tr><td class="v">10</td><td><span class="dot" style="background:var(--lead)"></span><strong>IB-08</strong> Leads stop coordinating</td><td>No Lead-to-Lead mail, no relays; the Lead points, Brian answers in place.</td><td>Tendy's guard (no mail tool) applied to today's Leads.</td><td class="v">IB-07</td></tr>
+    <tr><td class="v">11</td><td><span class="dot" style="background:var(--lead)"></span><strong>IB-09</strong> A project is a filter on Attend</td><td>Project Lead sessions can be archived.</td><td>Project = filter plus record (Tendy Q3).</td><td class="v">IB-07</td></tr>
+    <tr><td class="v">12</td><td><span class="dot" style="background:var(--nudger)"></span><strong>IB-10</strong> A Slack ask names its person and is answered from the thread</td><td>Brian stops pasting replies on rows.</td><td>Every scarf's Slack asks close themselves.</td><td class="v">IB-01, TP-01</td></tr>
+    <tr><td class="v">13</td><td><span class="dot" style="background:var(--nudger)"></span><strong>IB-11</strong> The nudger reminds on quiet Slack asks</td><td>Reviewers are reminded without Brian or a session.</td><td>A policy any scarf's asks get for free.</td><td class="v">IB-10, IB-05</td></tr>
+  </tbody>
+</table></div>
+<p class="lean">Not needed for these three: TP-06 (monitor replace) and TP-07 (board writes) are still worth building, but the herald stops needing a monitor once it is a station flow, so TP-06 drops out of its path. TP-05 (read grants) and TP-11 (status board view) sit beside IB-07: the status board is the Attend list's neighbor on the same Workers page, not a dependency.</p>
+</div>
+
+<main>
+<h2>The real choices</h2>
+
+<section class="debate">
+  <h3>Where the herald lives: the PRs station, or a Workers kit?</h3>
+  <div class="sides">
+    <div>
+      <div class="side-name">PRs station flow</div>
+      <p>Every fact it needs is already in the PRs store, read once per tick for every PR (<code>store.ts:151-153</code>). Receipts make "never twice at one head" structural, not a JSON field. Nothing caps its state at 4 KiB or its watches at five. It survives any session being archived. The upkeep half is two or three more code lanes beside <code>nudge</code> and <code>rerequest</code>.</p>
+    </div>
+    <div>
+      <div class="side-name">Workers kit (a scarf with a locked check)</div>
+      <p>It is how a person builds a workflow inside Tend without touching station code: a sprout writes the check as saved code, Brian locks it (SC-05), it becomes a scarf monitor (SC-07). That is the general path, and the herald proves it. But it waits on SC-05, SC-07, TP-03 and TP-06, re-reads GitHub on its own budget, and still has no way to post except the session's own tool.</p>
+    </div>
+  </div>
+  <div class="verdict"><strong>Verdict:</strong> the PRs station. The kit path is right for the next workflow nobody has written yet; this one has a home whose code already holds 90% of it. The words file and the words session are the scarf-shaped part, and they move under the PR scarf unchanged.</div>
+</section>
+
+<section class="debate">
+  <h3>The attention list: a Lead session, or a view fed by asks and rows?</h3>
+  <div class="sides">
+    <div>
+      <div class="side-name">A Lead session keeps it</div>
+      <p>A model can judge consequence: "this merge blocks three lanes" outranks an older trivia question. It remembers what Brian said he would do later. It is one place to talk.</p>
+    </div>
+    <div>
+      <div class="side-name">A view built by code</div>
+      <p>No model between Brian and his next conversation: instant, free, the same every time. The facts are already typed (asks, life states, notices). A Lead session that ranks is a session woken by every change, the 21 October pattern again.</p>
+    </div>
+  </div>
+  <div class="verdict"><strong>Verdict:</strong> the view, ranked by code. The Lead keeps one verb on top of it: put one row first with a why-now line, on Brian's words. That is the one judgment code cannot make, and it is a press, not a wake-up per change.</div>
+</section>
+
+<section class="debate">
+  <h3>The nudger: a monitor, or a station timer over asks?</h3>
+  <div class="sides">
+    <div>
+      <div class="side-name">A monitor per thread</div>
+      <p>Exists today (<code>watchSlack</code>, <code>wakeAt</code>). A session can set one up in minutes. A monitor can even act instead of mailing (<code>lib/worker-monitors.ts:9-11</code>).</p>
+    </div>
+    <div>
+      <div class="side-name">A station timer over the asks record</div>
+      <p>An ask outlives its asker (TP-01 sends an archived asker's asks to Brian); a monitor is deleted with its Worker. Five monitors per owner (<code>lib/worker-monitors.ts:84</code>) is the herald's three-watcher dance. One record of asks, one ledger, one tick.</p>
+    </div>
+  </div>
+  <div class="verdict"><strong>Verdict:</strong> the station timer. Monitors stay what they are for: a resting session waiting on the world.</div>
+</section>
+
+<section class="debate">
+  <h3>The herald's words: a template, or a model?</h3>
+  <div class="sides">
+    <div>
+      <div class="side-name">Template from facts</div>
+      <p>Every structural rule is code: <code>:pr-alert:</code>, greeting by SF time, one heading per project, one bullet per PR with reviewer, link and file count, thanks line from merges. The PR title could stand in for "what it does".</p>
+    </div>
+    <div>
+      <div class="side-name">A cheap model per batch</div>
+      <p>Brian's later rules were about voice: plain words for what a PR does, "here's another one", no correction follow-ups, drop what a reviewer already answered in the thread. Titles are ticket-speak; reading a thread is reading words.</p>
+    </div>
+  </div>
+  <div class="verdict"><strong>Verdict:</strong> the model writes, code guards. The structure is in the rules file and the facts; the model fills the plain words and reads the thread; code refuses any mention or PR outside the batch. The nudger, whose reminder is one line, uses a template.</div>
+</section>
+
+<h2>Problem grid</h2>
+</main>
+<div class="wide">
+<div class="scroll"><table>
+  <thead><tr><th>Problem seen</th><th>Today</th><th>After the in-between</th><th>Step</th></tr></thead>
+  <tbody>
+    <tr><td>Herald re-announces everything when its check changes</td><td class="bad">remove plus add wipes announced heads</td><td class="ok">receipts by head in the store</td><td class="v">IB-02</td></tr>
+    <tr><td>State outside Tend because of the 4 KiB cap</td><td class="bad">a JSON file in the handoff folder</td><td class="ok">station store</td><td class="v">IB-02</td></tr>
+    <tr><td>The same GitHub facts read twice</td><td class="bad">herald every 14 min plus PRs tick</td><td class="ok">one read</td><td class="v">IB-02</td></tr>
+    <tr><td>Herald mails the PRs Lead about stale PRs</td><td class="bad">agent-to-agent mail</td><td class="ok">a lane or a plate on the PR row</td><td class="v">IB-03</td></tr>
+    <tr><td>Posts read as Brian; only the ledger says who</td><td class="meh">a markdown table by hand</td><td class="ok">every post a ledger row, said by Tend for Brian; voice per IB-Q2</td><td class="v">IB-01</td></tr>
+    <tr><td>Five-monitor cap forces dropping old thread watchers</td><td class="bad">threads checked by hand before each post</td><td class="ok">station reads every open thread</td><td class="v">IB-06</td></tr>
+    <tr><td>"No Slack today" is a brief amendment</td><td class="meh">the session must remember</td><td class="ok">a switch that holds posts and shows them held</td><td class="v">IB-05</td></tr>
+    <tr><td>Never tag Alan or Tiago</td><td class="meh">prose in notes, a regex in the check</td><td class="ok">a never-mention list code enforces on the words</td><td class="v">IB-04</td></tr>
+    <tr><td>Questions arrive three ways, one recorded</td><td class="bad">five lost on 22 Oct</td><td class="ok">recorded or flagged</td><td class="v">TP-01</td></tr>
+    <tr><td>Needs-you scattered across station counts</td><td class="meh">a count per station</td><td class="ok">one ordered list</td><td class="v">IB-07</td></tr>
+    <tr><td>Brian's words relayed "via sandy-bear"</td><td class="bad">relay mail</td><td class="ok">the row opens the conversation; he types there</td><td class="v">IB-07, IB-08</td></tr>
+    <tr><td>Leads can mail each other</td><td class="bad">shared <code>leads</code> ref</td><td class="ok">no shared ref</td><td class="v">IB-08</td></tr>
+    <tr><td>Project Lead is unclear</td><td class="meh">a session kind</td><td class="ok">a filter and a record</td><td class="v">IB-09</td></tr>
+    <tr><td>Slack replies must be pasted on the row</td><td class="bad">person-only answer</td><td class="ok">the thread answers the ask</td><td class="v">IB-10</td></tr>
+    <tr><td>Reviewers forgotten after the first ask</td><td class="bad">Brian notices, or nobody</td><td class="ok">one reminder, then Brian's list</td><td class="v">IB-11</td></tr>
+  </tbody>
+</table></div>
+</div>
+
+<main>
+<div class="mine">
+  <div class="eyebrow">My recommendation</div>
+  <p>Build the herald track first, because it retires a running session and its state file, and proves "code plus words" on real traffic. Start with IB-01 and IB-02 together: the seam and a dry-run plate let Brian compare the station's "ready to announce" with sleek-kite's posts for a day before anything posts twice. IB-03 can go any time; it is three small lanes.</p>
+  <p>Run TP-01 in parallel, then IB-07. The Attend list is the part of Tendy Brian will feel every hour, and it needs no model. IB-08 follows once Attend exists, so the Lead loses its relay only when there is somewhere better to look.</p>
+  <p>The nudger comes last. It depends on the Slack seam and on asks that name a person, and it is the one capability whose definition Brian has not ruled on.</p>
+</div>
+
+<h2>Questions for Brian</h2>
+<div class="q"><span class="id">IB-Q1</span><p>Is the nudger this: one reminder in the existing thread after N of the person's working hours with no reply, at most K, never on a quiet day, never if someone wrote since, then the question comes to you? What are N and K?</p><p class="lean">My lean: N = 4 working hours, K = 1. Your herald rule "don't be annoying or repetitive" says one.</p></div>
+<div class="q"><span class="id">IB-Q2</span><p>Whose voice posts? Your Slack login (reads as you; the ledger says Tend), your login with a visible mark, or a Tend Slack app (reads as Tend; needs an admin to install it)?</p><p class="lean">My lean: your login, no mark, ledger row per post. It is what reviewers already see from the herald, and an app is a workspace change outside Tend.</p></div>
+<div class="q"><span class="id">IB-Q3</span><p>Which PRs does the herald watch: Linear projects named in a settings file (22 Oct), or every undrafted PR of yours on <code>main</code> (the 23 Oct upkeep scope)?</p><p class="lean">My lean: both, as two lists in the same file: announce for named projects, upkeep for all of yours.</p></div>
+<div class="q"><span class="id">IB-Q4</span><p>Are "always request Tarun" and "arm auto-merge on every ready PR" standing rules or rules of the day?</p><p class="lean">My lean: standing settings in the PRs file, each switchable, since you wrote both into the brief rather than a one-off.</p></div>
+<div class="q"><span class="id">IB-Q5</span><p>Once Attend exists, does a Lead session stay at all?</p><p class="lean">My lean: yes, as the place you talk when you want a hand: fenced presses and "put this first". No overview, no mail, no relays.</p></div>
+<div class="q"><span class="id">IB-Q6</span><p>Where does Attend show: the top of the sidebar across stations, a page of its own, or the Workers page?</p><p class="lean">My lean: the top of the sidebar. It is the one list; a page is one click too far.</p></div>
+<div class="q"><span class="id">IB-Q7</span><p>A reviewer's question in a herald thread: an ask to you on the PR row, or work for the PR's fixer?</p><p class="lean">My lean: an ask to you. The herald brief says "don't answer design questions yourself", and a fixer answering in Slack is a new voice.</p></div>
+<div class="q"><span class="id">IB-Q8</span><p>Quiet days: one switch for all Slack posts (herald and nudger), or per flow?</p><p class="lean">My lean: one switch. Your 25 Oct rule covered posts, DMs and thread nudges at once.</p></div>
+
+<h2>Tickets</h2>
+<p>Why / What / How / Ref, in <code>backlog/in-between/issues/</code>, with a README that holds the order.</p>
+<ul>
+  <li><code>IB-01</code> One Slack seam that reads and posts, and records who it spoke for</li>
+  <li><code>IB-02</code> The PRs station knows which PRs are ready to announce</li>
+  <li><code>IB-03</code> Review upkeep is PRs lanes, not a session</li>
+  <li><code>IB-04</code> A words session writes the announcement; the station checks it and posts it</li>
+  <li><code>IB-05</code> A quiet day holds every Slack post and shows it held</li>
+  <li><code>IB-06</code> The station reads its posts' threads; a reviewer's question is an ask to Brian</li>
+  <li><code>IB-07</code> One Attend list across stations, each row opening the conversation</li>
+  <li><code>IB-08</code> Leads stop coordinating: no Lead-to-Lead mail, no relays, one pointing press</li>
+  <li><code>IB-09</code> A project is a filter on Attend; Project Lead sessions retire</li>
+  <li><code>IB-10</code> A Slack ask names its person and is answered from the thread</li>
+  <li><code>IB-11</code> The nudger reminds a quiet Slack ask, then brings it to Brian</li>
+</ul>
+
+<h2>Checked in code, and argued</h2>
+<p><strong>Checked</strong> in this worktree (base <code>f8bb4df88</code>) and on dev-brian read-only: every file and line named above; the herald's brief, notes, thread ledger, <code>check3.ts</code> and <code>check5.ts</code>; that no station code posts to Slack; that every Lead joins the <code>leads</code> ref each tick; that peers reach each other by shared ref; that a Slack ask is answerable only by the person.</p>
+<p><strong>Argued, not checked:</strong> that a station's tick can read Slack threads within its budget (the watch reads up to 300 messages per thread per read); that the shell can rank rows across stations without workflow meaning (it reads only life state, since and asks, which are Tend's own concepts); that a words session on a cheap model costs about what sleek-kite did per evening or less.</p>
+<footer>Written 2026-10-25 from <code>backlog/tendy-path/in-between-brief.md</code>. Builds on <a href="https://claude.ai/artifact/7hEnngQsEPRGB1uY6MMXGc">Tendy wears scarves</a>, TP-01 to TP-11 and saved code SC-01 to SC-09. Leave comments on this page; each question has an id.</footer>
+</main>
