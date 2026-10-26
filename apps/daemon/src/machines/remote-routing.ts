@@ -39,7 +39,7 @@ import { decodeStationActions, remoteAgentActionTools, STATION_ACTIONS_PROCEDURE
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import type { Timers } from "../../../../packages/protocol/src/timers"
+import type { Clock } from "../../../../packages/protocol/src/clock"
 import { decodeCredentialListing } from "../../../../packages/protocol/src/credentials-wire"
 import {
   decodeAgentAccountListing,
@@ -255,6 +255,7 @@ type ArchiveListing = {
 }
 
 export const REMOTE_DISCOVERY_DEADLINE_MS = 3_000
+export const REMOTE_DISCOVERY_STALE_MS = 10 * 60_000
 
 const settleInOrder = async <Value>(
   operations: readonly Promise<Value>[],
@@ -279,7 +280,7 @@ export const createRemoteProcedureRouter = (options: {
   readonly admitAgentAction: AdmitRemoteAgentAction
   readonly agentDiscovery?: {
     readonly project: (tools: readonly ActionTool[], execution: ProcedureExecutionContext) => Promise<readonly ActionTool[]>
-    readonly timers: Timers
+    readonly clock: Clock
   }
   readonly report?: Report
 }): {
@@ -297,6 +298,7 @@ export const createRemoteProcedureRouter = (options: {
     discoveryStates.set(machineId, state)
     return state
   }
+  const lastDiscovery = new Map<string, { readonly catalogue: unknown; readonly metadata: unknown; readonly readAt: number }>()
   let collectArchived:
     | ((
         input: unknown,
@@ -815,32 +817,45 @@ export const createRemoteProcedureRouter = (options: {
         execution.signal?.throwIfAborted()
         const discovery = options.agentDiscovery
         if (discovery === undefined) return { tools }
-        const candidates = await Promise.all(options.remote.machineIds().map(async machineId => {
+        const machineIds = options.remote.machineIds()
+        for (const machineId of lastDiscovery.keys()) {
+          if (!machineIds.includes(machineId)) lastDiscovery.delete(machineId)
+        }
+        const candidatesOf = (machineId: string, catalogue: unknown, metadata: unknown) => {
+          const listings = decodeStationActions(metadata).filter(listing => {
+            const owner = options.view.stationOwner(listing.station)
+            return owner.kind === "machine" && owner.machineId === machineId
+          })
+          const stationFor = new Map(listings.map(listing => [listing.operation, listing.station]))
+          return remoteAgentActionTools(catalogue, listings).map(tool => ({ tool, machineId, stationId: stationFor.get(tool.name)! }))
+        }
+        const candidates = await Promise.all(machineIds.map(async machineId => {
           const client = options.remote.clientForMachine(machineId)
           if (client === undefined) {
+            lastDiscovery.delete(machineId)
             discoveryState(machineId).note("[tend] remote action discovery omitted an unavailable machine.", { machineId })
             return []
           }
           const deadline = new AbortController()
-          const timer = discovery.timers.setTimeout(() => deadline.abort(), REMOTE_DISCOVERY_DEADLINE_MS)
+          const timer = discovery.clock.setTimeout(() => deadline.abort(), REMOTE_DISCOVERY_DEADLINE_MS)
           try {
             const signal = execution.signal === undefined ? deadline.signal : AbortSignal.any([execution.signal, deadline.signal])
             const [catalogue, metadata] = await settleInOrder([
               client.rpc("tools", {}, { signal }),
               client.rpc(STATION_ACTIONS_PROCEDURE, {}, { signal }),
             ])
-            const listings = decodeStationActions(metadata).filter(listing => {
-              const owner = options.view.stationOwner(listing.station)
-              return owner.kind === "machine" && owner.machineId === machineId
-            })
-            const stationFor = new Map(listings.map(listing => [listing.operation, listing.station]))
+            const fresh = candidatesOf(machineId, catalogue, metadata)
+            lastDiscovery.set(machineId, { catalogue, metadata, readAt: discovery.clock.now() })
             discoveryState(machineId).settled()
-            return remoteAgentActionTools(catalogue, listings).map(tool => ({ tool, machineId, stationId: stationFor.get(tool.name)! }))
+            return fresh
           } catch {
-            if (!execution.signal?.aborted) discoveryState(machineId).note("[tend] remote action discovery could not read a machine's catalogue.", { machineId })
-            return []
+            if (execution.signal?.aborted) return []
+            discoveryState(machineId).note("[tend] remote action discovery could not read a machine's catalogue.", { machineId })
+            const remembered = lastDiscovery.get(machineId)
+            if (remembered === undefined || discovery.clock.now() - remembered.readAt >= REMOTE_DISCOVERY_STALE_MS) return []
+            return candidatesOf(machineId, remembered.catalogue, remembered.metadata)
           } finally {
-            discovery.timers.clearTimeout(timer)
+            discovery.clock.clearTimeout(timer)
           }
         }))
         execution.signal?.throwIfAborted()

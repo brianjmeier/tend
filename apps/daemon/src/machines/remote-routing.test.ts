@@ -25,7 +25,7 @@ import {
   type RemoteMachineGateway,
 } from "./remote-stations"
 import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
-import { createRemoteProcedureRouter, REMOTE_DISCOVERY_DEADLINE_MS } from "./remote-routing"
+import { createRemoteProcedureRouter, REMOTE_DISCOVERY_DEADLINE_MS, REMOTE_DISCOVERY_STALE_MS } from "./remote-routing"
 import type { MachineUpdate } from "./remote-station-types"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
@@ -34,7 +34,7 @@ import { openStateWriter } from "../state/state-writer"
 import { MachineUnavailable } from "./machine-failures"
 import { StationBuilding } from "../stations/station-building"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import { realTimers, type Timers } from "../../../../packages/protocol/src/timers"
+import { realClock, type Clock } from "../../../../packages/protocol/src/timers"
 import { NO_ATTACHMENTS } from "../test-support/launch-environment"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
@@ -108,7 +108,7 @@ const world = (options?: {
   ) => Promise<unknown>
   readonly admitAgentAction?: AdmitRemoteAgentAction
   readonly projectAgentActions?: NonNullable<Parameters<typeof createRemoteProcedureRouter>[0]["agentDiscovery"]>["project"]
-  readonly timers?: Timers
+  readonly clock?: Clock
   readonly report?: Parameters<typeof createRemoteProcedureRouter>[0]["report"]
   readonly stream?: boolean
 }) => {
@@ -306,7 +306,7 @@ const world = (options?: {
     view: merger,
     remote,
     admitAgentAction: options?.admitAgentAction ?? ((_call, forward) => forward()),
-    agentDiscovery: options?.projectAgentActions === undefined ? undefined : { project: options.projectAgentActions, timers: options.timers ?? realTimers },
+    agentDiscovery: options?.projectAgentActions === undefined ? undefined : { project: options.projectAgentActions, clock: options.clock ?? realClock },
     report: options?.report,
     localFacts: (stationId) =>
       stationId === "local" ? { machine: "local", terminal: "fake" } : undefined,
@@ -381,7 +381,7 @@ test("a remote catalogue read that hangs is omitted at the discovery deadline, s
   const localTools = [{ name: "sessions.archive", description: "Archive this session.", input: { type: "object", properties: {}, required: [] } }]
   const { routed, merger } = world({
     localTools,
-    timers: clock.timers,
+    clock,
     remoteRpc: async (_name, _input, callOptions) => {
       const signal = callOptions!.signal!
       remoteSignals.push(signal)
@@ -416,6 +416,96 @@ test("a disconnected remote without a client cannot remove local tools", async (
   expect(reports).toHaveLength(1)
   expect(JSON.stringify(reports)).toContain("offline-machine")
   merger.stop()
+})
+
+const rememberedWorld = (options?: { readonly additionalMachineIds?: string[] }) => {
+  const clock = testClock({ startsAt: 0 })
+  const reports: unknown[] = []
+  let failure: Error | undefined
+  const action = { station: "workers", stationTitle: "Workers", action: "run", operation: "actions.workers.run", description: "Run.", access: "all", delegable: false, runsOn: "here" }
+  const tool = { name: action.operation, description: action.description, input: { type: "object" as const, properties: {}, required: [] } }
+  const fixture = world({
+    clock,
+    ...(options?.additionalMachineIds === undefined ? {} : { additionalMachineIds: options.additionalMachineIds }),
+    remoteRpc: async name => {
+      if (failure !== undefined) throw failure
+      if (name === "tools") return { tools: [tool] }
+      if (name === "stations.actions") return { actions: [action] }
+      return { remote: name }
+    },
+    projectAgentActions: async tools => [...tools],
+    report: (message, detail) => reports.push([message, detail]),
+  })
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", callsign: "called-session-local", stationId: "local", token: "local-secret" } }
+  return {
+    ...fixture, clock, reports, tool,
+    listed: () => fixture.routed.procedures.tools!({}, caller),
+    call: () => fixture.routed.resolveProcedure("actions.workers.run")!({}, caller),
+    fail: (error: Error) => { failure = error },
+  }
+}
+
+test("a failed catalogue read keeps listing the remote actions from the machine's last good read", async () => {
+  const remembered = rememberedWorld()
+  const good = await remembered.listed()
+  expect(good).toEqual({ tools: [{ ...remembered.tool, grantFor: "session" }] })
+  remembered.fail(new Error("The connection was closed"))
+  await remembered.clock.advance(REMOTE_DISCOVERY_STALE_MS - 1)
+  await expect(remembered.listed()).resolves.toEqual(good)
+  expect(JSON.stringify(remembered.reports)).toContain("could not read a machine's catalogue")
+  remembered.merger.stop()
+})
+
+test("a remembered catalogue past the stale limit lists no remote actions", async () => {
+  const remembered = rememberedWorld()
+  await remembered.listed()
+  remembered.fail(new Error("The operation was aborted"))
+  await remembered.clock.advance(REMOTE_DISCOVERY_STALE_MS)
+  await expect(remembered.listed()).resolves.toEqual({ tools: [] })
+  remembered.merger.stop()
+})
+
+test("a removed machine or a machine whose client is gone forgets its remembered catalogue", async () => {
+  const remembered = rememberedWorld()
+  const { remote } = remembered
+  const machineIds = remote.machineIds
+  const clientForMachine = remote.clientForMachine
+  await remembered.listed()
+  remembered.fail(new Error("The connection was closed"))
+  remote.machineIds = () => []
+  await expect(remembered.listed()).resolves.toEqual({ tools: [] })
+  remote.machineIds = machineIds
+  await expect(remembered.listed()).resolves.toEqual({ tools: [] })
+
+  const reconnected = rememberedWorld()
+  await reconnected.listed()
+  reconnected.fail(new Error("The connection was closed"))
+  reconnected.remote.clientForMachine = () => undefined
+  await expect(reconnected.listed()).resolves.toEqual({ tools: [] })
+  reconnected.remote.clientForMachine = clientForMachine
+  await expect(reconnected.listed()).resolves.toEqual({ tools: [] })
+  remembered.merger.stop()
+  reconnected.merger.stop()
+})
+
+test("a station that moved to another machine is not served from the old machine's remembered catalogue", async () => {
+  const remembered = rememberedWorld({ additionalMachineIds: ["other-machine"] })
+  await remembered.listed()
+  remembered.fail(new Error("The connection was closed"))
+  remembered.merger.machine("brian@dev.internal", "dev-brian").suspendStation("workers")
+  remembered.merger.machine("other-machine", "other-host").registerStation("workers", "Workers")
+  expect(remembered.merger.stationOwner("workers")).toEqual({ kind: "machine", machineId: "other-machine" })
+  await expect(remembered.listed()).resolves.toEqual({ tools: [] })
+  remembered.merger.stop()
+})
+
+test("calling a remembered action on an unreachable machine refuses naming the machine", async () => {
+  const remembered = rememberedWorld()
+  const good = await remembered.listed()
+  remembered.fail(new MachineUnavailable({ machineId: "brian@dev.internal", reason: "deadline" }))
+  await expect(remembered.listed()).resolves.toEqual(good)
+  await expect(remembered.call()).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+  remembered.merger.stop()
 })
 
 test("a recovered remote's merged snapshot change makes its granted actions discoverable again", async () => {
