@@ -96,7 +96,7 @@ describe("Tend agent guidance", () => {
 
   it("the overview script reduces successful reads and preserves refusals and rejected calls", async () => {
     const scripts = [...TEND_SKILL.matchAll(/```js\n([\s\S]*?)\n```/g)].map(match => match[1])
-    expect(scripts).toHaveLength(2)
+    expect(scripts).toHaveLength(3)
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
     const script = new AsyncFunction("tools", "text", scripts[1])
     const messages = { structuredContent: { messages: [{ body: "a long message" }], nextRevision: 4 } }
@@ -162,12 +162,41 @@ describe("Tend agent guidance", () => {
     }
   })
 
-  it("tells a Pi session that store/load keeps code it can eval again, and that the code is lost when the session moves to another program", () => {
+  it("tells a Pi session to save code in Tend and run it by name inside codemode, where each of its calls meets the permission gate", () => {
     const plain = TEND_SKILL.replace(/\s+/g, " ")
-    for (const phrase of ["store/load keeps scratch IDs, cursors and code", "store a function's source once and run it with eval on later calls", "only in this session's transcript", "gone when this session moves to another program (Pi to Claude Code) or a new session starts"]) {
+    for (const phrase of ["store/load keeps scratch IDs and cursors", "code.save", "async (tools, args) =>", "stays with this session, in whichever program it runs, until the session is archived", "tools.mcp__tend__code_get({ name: \"count-todos\" })", "(0, eval)(\"(\" + saved.structuredContent.source + \")\")(tools,", "every call it makes meets the permission gate"]) {
       expect(plain).toContain(phrase)
     }
-    expect(tendSkillFor(CLAUDE_CODE_MODE)).not.toMatch(/\beval\b|source once/)
+    expect(plain).not.toMatch(/only in this session's transcript|source once/)
+  })
+
+  it("the Pi saved-code recipe runs the fetched source with codemode's own tools and the new arguments, and relays a refusal", async () => {
+    const scripts = [...TEND_SKILL.matchAll(/```js\n([\s\S]*?)\n```/g)].map(match => match[1])
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
+    const recipe = new AsyncFunction("tools", "text", scripts[2])
+    const source = "async (tools, args) => { const read = await tools.mcp__tend__board_read({}); return args.file + \": \" + read.structuredContent.revision }"
+    const run = async (codeGet: (input: unknown) => Promise<unknown>) => {
+      const output: unknown[] = []
+      const named: unknown[] = []
+      await recipe({
+        mcp__tend__code_get: async (input: unknown) => { named.push(input); return codeGet(input) },
+        mcp__tend__board_read: async () => ({ structuredContent: { revision: 7 } }),
+      }, (value: unknown) => output.push(value))
+      return { output, named }
+    }
+    expect(await run(async () => ({ structuredContent: { name: "count-todos", kind: "program", source } }))).toEqual({
+      output: ["a.md: 7"], named: [{ name: "count-todos" }],
+    })
+    const refused = "Your session has no saved code \"count-todos\". code.list names what it keeps."
+    expect((await run(async () => ({ isError: true, structuredContent: { refused } }))).output).toEqual([refused])
+  })
+
+  it("tells a Claude Code session to run saved code with the mod's saved(name, args), never eval", () => {
+    const plain = tendSkillFor(CLAUDE_CODE_MODE).replace(/\s+/g, " ")
+    for (const phrase of ["code.save", "async (tools, args) =>", "stays with this session, in whichever program it runs, until the session is archived", "await saved(name, args)", "mcp__tend__code_get", "every call it makes meets the permission gate"]) {
+      expect(plain).toContain(phrase)
+    }
+    expect(plain).not.toMatch(/\beval\b/)
   })
 
   it("keeps pi's codemode specifics in pi's skill", () => {

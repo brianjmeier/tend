@@ -39,7 +39,11 @@ const NOT_A_TRANSACTION = `Several calls are not a transaction: earlier writes m
 failure. Inspect current state before retrying. Read before changing shared
 state and preserve work you did not create. Report changes and uncertainties.`
 
-const codeModeRule = (tool: string): string => `When work takes several tool calls, Tend's or any other, and \`${tool}\` is
+const SAVE_CODE = `To repeat a program, save it once with code.save: a name, kind
+"program", and a source \`async (tools, args) => { … }\`. It stays with this
+session, in whichever program it runs, until the session is archived.`
+
+const codeModeRule =(tool: string): string => `When work takes several tool calls, Tend's or any other, and \`${tool}\` is
 offered, make them in one \`${tool}\` program and return only what you need.
 Call a tool directly for one or two calls, or when you must judge each result
 yourself.`
@@ -90,11 +94,17 @@ results.forEach((result, i) => text(result.status === "fulfilled"
 \`\`\`
 
 ${BOUNDED}
-In Pi, store/load keeps scratch IDs, cursors and code; re-read before acting.
-To repeat a program, store a function's source once and run it with eval on
-later calls, passing new arguments. What you store lives only in this session's
-transcript: it is gone when this session moves to another program (Pi to
-Claude Code) or a new session starts.
+In Pi, store/load keeps scratch IDs and cursors; re-read before acting.
+${SAVE_CODE} Run it again by name with new arguments:
+
+\`\`\`js
+const saved = await tools.mcp__tend__code_get({ name: "count-todos" });
+if (saved.isError) return text(saved.structuredContent.refused);
+text(await (0, eval)("(" + saved.structuredContent.source + ")")(tools, { file: "a.md" }));
+\`\`\`
+
+It runs inside codemode, so every call it makes meets the permission gate as
+your own.
 If a member is missing, discover again. "No tool calls" means no Tend change.
 ${NOT_A_TRANSACTION}`)
 
@@ -132,6 +142,10 @@ return results.map((result, i) => result.status === "fulfilled"
   ? result.value : { name: reads[i][0], error: String(result.reason) });
 \`\`\`
 
+${SAVE_CODE} Run it again with
+\`await saved(name, args)\`: it reads the source through
+\`mcp__tend__code_get\` and calls it with this program's \`tools\`, so every
+call it makes meets the permission gate as your own.
 ${BOUNDED}
 ${NOT_A_TRANSACTION}`)
 
