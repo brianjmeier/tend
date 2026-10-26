@@ -127,6 +127,19 @@ describe("tend.permissions", () => {
   })
 })
 
+describe("tend.code", () => {
+  test("station code neither keeps nor reads saved code", async () => {
+    const writer = await openSeededWriter()
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
+    const refusal = "Saved code belongs to the session that saved it; station code neither keeps nor reads it."
+    await expect(tend.code.save({ name: "gather", kind: "program", source: "return 1" })).rejects.toThrow(refusal)
+    await expect(tend.code.list()).rejects.toThrow(refusal)
+    await expect(tend.code.get({ name: "gather" })).rejects.toThrow(refusal)
+    await expect(tend.code.remove({ name: "gather" })).rejects.toThrow(refusal)
+    await writer.close()
+  })
+})
+
 describe("tend.updates", () => {
   test("station code reads the update line the daemon holds, and a daemon without one says so", async () => {
     const writer = await openSeededWriter()

@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, test } from "bun:test"
+import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
@@ -22,6 +23,7 @@ import { restoreStateDocument } from "./state-document-version"
 import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeProgramFace } from "../../../../packages/protocol/src/decode"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/tend/src/index"
+import { SAVED_CODE_ARGS_MAX_BYTES, SAVED_CODE_SOURCE_MAX_BYTES } from "../../../../packages/tend/src/saved-code"
 
 const rawSession = (session: SessionRecord): RawLaunchSessionRecord => {
   if (isConfiguredAgentSession(session)) {
@@ -615,6 +617,45 @@ describe("decodeStateDocument", () => {
     expect(decodeStateDocument(JSON.parse(JSON.stringify(worn)))).toEqual(worn)
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify(conversation({ settings: { permissionMode: 3 } }))))).toThrow(/settings\.permissionMode/)
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify(conversation({ settings: ["careful"] }))))).toThrow(/settings must be an object/)
+  })
+
+  test("a conversation's saved code reads back whole, and a malformed or oversized record is refused", () => {
+    const document = populatedDocument()
+    const source = "return 1"
+    const record = {
+      name: "gather",
+      kind: "program",
+      source,
+      args: { pr: "number" },
+      sha256: createHash("sha256").update(source).digest("hex"),
+      revision: 1,
+      savedBy: { session: "sess-c9", callsign: "called-c9" },
+      savedAt: "2026-10-25T09:00:00.000Z",
+    }
+    const holding = (savedCode: unknown): StateDocument => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: [{
+          ...rawSession(station.sessions[0]!),
+          run: {
+            kind: "conversation" as const,
+            keepAlive: false, rest: { kind: "none" as const },
+            program: "fake-agent",
+            stateDir: "/state/conversations/sess-c9",
+            summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 },
+            savedCode: savedCode as never,
+          },
+        }],
+      })),
+    })
+    const decoded = (savedCode: unknown) => decodeStateDocument(JSON.parse(JSON.stringify(holding(savedCode))))
+    expect(decoded({ gather: record })).toEqual(holding({ gather: record }))
+    expect(() => decoded({ other: record })).toThrow(/savedCode\.other\.name must match its key/)
+    expect(() => decoded({ "Bad Name": { ...record, name: "Bad Name" } })).toThrow(/name/)
+    expect(() => decoded({ gather: { ...record, sha256: "not-a-digest" } })).toThrow(/sha256/)
+    expect(() => decoded({ gather: { ...record, source: "x".repeat(SAVED_CODE_SOURCE_MAX_BYTES + 1) } })).toThrow(/source/)
+    expect(() => decoded({ gather: { ...record, args: { note: "x".repeat(SAVED_CODE_ARGS_MAX_BYTES) } } })).toThrow(/args/)
   })
 
   test("a run records why it rests, a run that names none is refused, and the reason never reaches the wire", () => {

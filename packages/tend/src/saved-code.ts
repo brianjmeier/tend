@@ -2,9 +2,9 @@ export type SavedCodeKind = "program" | "render" | "check"
 
 export const SAVED_CODE_KINDS: readonly SavedCodeKind[] = ["program", "render", "check"]
 
-export const SAVED_CODE_NAME_MAX = 64
+export const SAVED_CODE_NAME_MAX = 40
 export const SAVED_CODE_NAME_PATTERN = "^[a-z0-9][a-z0-9-]*$"
-export const SAVED_CODE_SOURCE_MAX_BYTES = 256 * 1024
+export const SAVED_CODE_SOURCE_MAX_BYTES = 64 * 1024
 export const SAVED_CODE_ARGS_MAX_BYTES = 16 * 1024
 export const SAVED_CODE_MAX_BYTES_PER_SESSION = 1024 * 1024
 export const SAVED_CODE_MAX_PER_SESSION = 64
@@ -47,6 +47,20 @@ export const utf8Bytes = (text: string): number => encoder.encode(text).byteLeng
 export const savedCodeBytes = (record: Pick<SavedCode, "source" | "args">): number =>
   utf8Bytes(record.source) + (record.args === undefined ? 0 : utf8Bytes(JSON.stringify(record.args)))
 
+export const checkSavedCodeLimits = (
+  record: Pick<SavedCode, "name" | "source" | "args">,
+  refuse: (detail: string) => never,
+): void => {
+  const { name, source, args } = record
+  if (name.length > SAVED_CODE_NAME_MAX || !new RegExp(SAVED_CODE_NAME_PATTERN).test(name)) {
+    refuse(`A saved code's name is lowercase letters, digits and dashes, at most ${SAVED_CODE_NAME_MAX} characters; "${name}" is not.`)
+  }
+  const sourceBytes = utf8Bytes(source)
+  if (sourceBytes > SAVED_CODE_SOURCE_MAX_BYTES) refuse(`A saved source is at most ${SAVED_CODE_SOURCE_MAX_BYTES} bytes; "${name}" is ${sourceBytes}.`)
+  const argsBytes = args === undefined ? 0 : utf8Bytes(JSON.stringify(args))
+  if (argsBytes > SAVED_CODE_ARGS_MAX_BYTES) refuse(`A saved code's args are at most ${SAVED_CODE_ARGS_MAX_BYTES} bytes of JSON; "${name}" has ${argsBytes}.`)
+}
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -64,10 +78,11 @@ export const decodeSavedCodeShelf = (value: unknown, where: string, refuse: (det
     if (!isObject(entry)) refuse(`${at} must be an object`)
     for (const key of Object.keys(entry)) if (!ENTRY_KEYS.includes(key)) refuse(`${at} does not take "${key}"`)
     const { kind, source, args, sha256, revision, savedBy, savedAt } = entry
-    if (entry.name !== name || name.length > SAVED_CODE_NAME_MAX || !new RegExp(SAVED_CODE_NAME_PATTERN).test(name)) refuse(`${at}.name must match its key`)
+    if (entry.name !== name) refuse(`${at}.name must match its key`)
     if (!SAVED_CODE_KINDS.includes(kind as SavedCodeKind)) refuse(`${at}.kind is invalid`)
-    if (typeof source !== "string" || source.length === 0 || utf8Bytes(source) > SAVED_CODE_SOURCE_MAX_BYTES) refuse(`${at}.source is invalid`)
+    if (typeof source !== "string" || source.length === 0) refuse(`${at}.source is invalid`)
     if (args !== undefined && !isObject(args)) refuse(`${at}.args must be an object`)
+    checkSavedCodeLimits({ name, source, ...(args === undefined ? {} : { args }) }, (detail) => refuse(`${at}: ${detail}`))
     if (typeof sha256 !== "string" || !/^[a-f0-9]{64}$/.test(sha256)) refuse(`${at}.sha256 is invalid`)
     if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) refuse(`${at}.revision is invalid`)
     if (!isObject(savedBy) || typeof savedBy.session !== "string" || typeof savedBy.callsign !== "string") refuse(`${at}.savedBy is invalid`)

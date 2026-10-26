@@ -4,12 +4,10 @@ import type { Clock } from "../../../../packages/protocol/src/clock"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { decodeTendToolInput } from "../../../../packages/tend/src/catalogue"
 import {
-  SAVED_CODE_ARGS_MAX_BYTES,
   SAVED_CODE_MAX_BYTES_PER_SESSION,
   SAVED_CODE_MAX_PER_SESSION,
-  SAVED_CODE_SOURCE_MAX_BYTES,
+  checkSavedCodeLimits,
   savedCodeBytes,
-  utf8Bytes,
   type SavedCode,
   type SavedCodeEntry,
   type SavedCodeListing,
@@ -19,6 +17,7 @@ import {
 } from "../../../../packages/tend/src/saved-code"
 import {
   withConversationRun,
+  withSessionRun,
   type ConversationRunRecord,
   type SessionRecord,
   type StateDocument,
@@ -55,14 +54,6 @@ const entryOf = ({ source: _source, args: _args, ...entry }: SavedCode): SavedCo
 const shelfBytes = (shelf: SavedCodeShelf): number =>
   Object.values(shelf).reduce((total, record) => total + savedCodeBytes(record), 0)
 
-const withRun = (document: StateDocument, sessionId: string, run: ConversationRunRecord): StateDocument => ({
-  ...document,
-  stations: document.stations.map((station) => ({
-    ...station,
-    sessions: station.sessions.map((session) => (session.id === sessionId ? withConversationRun(session, run) : session)),
-  })),
-})
-
 const withShelf = (run: ConversationRunRecord, shelf: SavedCodeShelf): ConversationRunRecord => {
   const { savedCode: _old, ...rest } = run
   return Object.keys(shelf).length === 0 ? rest : { ...rest, savedCode: shelf }
@@ -82,13 +73,7 @@ export const createSessionCode = (options: { writer: StateWriter; clock: Clock }
     const sessionId = ownSession(caller)
     const decoded = decodeTendToolInput("code.save", input) as SavedCodeSaveInput
     const { name, kind, source, args } = decoded
-    const sourceBytes = utf8Bytes(source)
-    if (sourceBytes > SAVED_CODE_SOURCE_MAX_BYTES) {
-      speakably(`A saved source is at most ${SAVED_CODE_SOURCE_MAX_BYTES} bytes; "${name}" is ${sourceBytes}.`)
-    }
-    if (args !== undefined && utf8Bytes(JSON.stringify(args)) > SAVED_CODE_ARGS_MAX_BYTES) {
-      speakably(`A saved code's args are at most ${SAVED_CODE_ARGS_MAX_BYTES} bytes of JSON.`)
-    }
+    checkSavedCodeLimits(decoded, speakably)
     let saved: SavedCodeEntry | undefined
     await writer.write((document: StateDocument) => {
       const { session, run } = heldBy(document, sessionId)
@@ -115,7 +100,7 @@ export const createSessionCode = (options: { writer: StateWriter; clock: Clock }
         speakably(`A session keeps at most ${SAVED_CODE_MAX_BYTES_PER_SESSION} bytes of saved code; remove some first.`)
       }
       saved = entryOf(record)
-      return withRun(document, sessionId, withShelf(run, next))
+      return withSessionRun(document, sessionId, withShelf(run, next))
     })
     return saved!
   }
@@ -140,7 +125,7 @@ export const createSessionCode = (options: { writer: StateWriter; clock: Clock }
       const { run } = heldBy(document, sessionId)
       if (ownRecord(run.savedCode, name) === undefined) missing(name)
       const { [name]: _gone, ...kept } = run.savedCode ?? {}
-      return withRun(document, sessionId, withShelf(run, kept))
+      return withSessionRun(document, sessionId, withShelf(run, kept))
     })
   }
 

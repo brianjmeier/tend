@@ -4207,7 +4207,9 @@ export const createConversationHost = (options: {
               speakably(`The session "${id}" changed mid-switch.`)
             }
             const revived = judgedAlive ? {} : { inputRevision: advancedInputRevisionOf(session) }
-            return { ...session, ...revived, alive: true, token, launch: configuredLaunch, run: { ...plan.nextRun, stateDir: targetDir } }
+            const { savedCode: _plannedCode, ...plannedRun } = plan.nextRun
+            const savedCode = session.run.savedCode
+            return { ...session, ...revived, alive: true, token, launch: configuredLaunch, run: { ...plannedRun, ...(savedCode === undefined ? {} : { savedCode }), stateDir: targetDir } }
           })
           if (!changed) speakably(`The session "${id}" left the board mid-switch.`)
           return next

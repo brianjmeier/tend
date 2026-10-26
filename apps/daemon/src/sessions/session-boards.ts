@@ -45,7 +45,7 @@ import type {
 } from "../state/state-document"
 import {
   mapConversationRun,
-  withConversationRun,
+  withSessionRun,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { keptBoard, type SessionFileKeep } from "../state/session-files"
@@ -329,16 +329,6 @@ const withClosed = (
   boardId: string,
   closed: ClosedBoardRecord,
 ): ClosedBoardsRecord => ({ ...withoutClosed(history, boardId), [boardId]: closed })
-
-const withSessionRun = (document: StateDocument, sessionId: string, run: ConversationRunRecord): StateDocument => ({
-  ...document,
-  stations: document.stations.map((station) => ({
-    ...station,
-    sessions: station.sessions.map((candidate) =>
-      candidate.id === sessionId ? withConversationRun(candidate, run) : candidate,
-    ),
-  })),
-})
 
 const withoutClosedBoard = (run: ConversationRunRecord, boardId: string): ConversationRunRecord => {
   const kept = withoutClosed(run.archivedBoards, boardId)

@@ -269,6 +269,16 @@ export const withConversationRun = (
   return { ...session, run }
 }
 
+export const withSessionRun = (document: StateDocument, sessionId: string, run: ConversationRunRecord): StateDocument => ({
+  ...document,
+  stations: document.stations.map((station) => ({
+    ...station,
+    sessions: station.sessions.map((candidate) =>
+      candidate.id === sessionId ? withConversationRun(candidate, run) : candidate,
+    ),
+  })),
+})
+
 export const mapConversationRun = (
   session: SessionRecord,
   change: (run: Readonly<ConversationRunRecord>) => ConversationRunRecord,

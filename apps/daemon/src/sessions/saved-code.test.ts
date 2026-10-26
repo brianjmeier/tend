@@ -6,7 +6,9 @@ import { join } from "node:path"
 
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import {
+  SAVED_CODE_ARGS_MAX_BYTES,
   SAVED_CODE_MAX_BYTES_PER_SESSION,
+  SAVED_CODE_NAME_MAX,
   SAVED_CODE_MAX_PER_SESSION,
   SAVED_CODE_SOURCE_MAX_BYTES,
 } from "../../../../packages/tend/src/saved-code"
@@ -131,7 +133,7 @@ describe("saved code", () => {
   test("names, sources, counts and a session's bytes are bounded", async () => {
     const { code, writer } = await world()
     await expect(code.save({ name: "Bad Name", kind: "program", source: "1" }, a)).rejects.toThrow()
-    await expect(code.save({ name: "x".repeat(65), kind: "program", source: "1" }, a)).rejects.toThrow()
+    await expect(code.save({ name: "x".repeat(SAVED_CODE_NAME_MAX + 1), kind: "program", source: "1" }, a)).rejects.toThrow()
     await expect(code.save({ name: "big", kind: "program", source: "x".repeat(SAVED_CODE_SOURCE_MAX_BYTES + 1) }, a)).rejects.toThrow(/source/)
     const quarter = "x".repeat(SAVED_CODE_SOURCE_MAX_BYTES)
     const fills = SAVED_CODE_MAX_BYTES_PER_SESSION / SAVED_CODE_SOURCE_MAX_BYTES
@@ -139,11 +141,22 @@ describe("saved code", () => {
     await expect(code.save({ name: "one-more", kind: "program", source: "x" }, a)).rejects.toThrow(/session/)
     await code.save({ name: "part-0", kind: "program", source: "smaller" }, a)
     await code.save({ name: "one-more", kind: "program", source: "x" }, a)
+    await code.save({ name: "x".repeat(SAVED_CODE_NAME_MAX), kind: "program", source: "1" }, a)
     expect(await code.list(b)).toEqual({ code: [] })
     for (let index = 0; index < SAVED_CODE_MAX_PER_SESSION; index += 1) {
       await code.save({ name: `n-${index}`, kind: "check", source: "true" }, b)
     }
     await expect(code.save({ name: "n-last", kind: "check", source: "true" }, b)).rejects.toThrow(/64/)
+    await writer.close()
+  })
+
+  test("a saved code's args are bounded as JSON bytes", async () => {
+    const { code, writer } = await world()
+    const argsOf = (bytes: number) => ({ note: "x".repeat(bytes - JSON.stringify({ note: "" }).length) })
+    expect(JSON.stringify(argsOf(SAVED_CODE_ARGS_MAX_BYTES)).length).toBe(SAVED_CODE_ARGS_MAX_BYTES)
+    await expect(code.save({ name: "wide", kind: "program", source: "1", args: argsOf(SAVED_CODE_ARGS_MAX_BYTES + 1) }, a)).rejects.toThrow(/args/)
+    await code.save({ name: "wide", kind: "program", source: "1", args: argsOf(SAVED_CODE_ARGS_MAX_BYTES) }, a)
+    expect(await code.get({ name: "wide" }, a)).toMatchObject({ args: argsOf(SAVED_CODE_ARGS_MAX_BYTES) })
     await writer.close()
   })
 

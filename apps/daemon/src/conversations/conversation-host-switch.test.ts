@@ -1,6 +1,7 @@
 import { uploadTestFile } from "../test-support/machine-file-uploads"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { createSessionBoards } from "../sessions/session-boards"
+import { createSessionCode } from "../sessions/saved-code"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { buildProcedures } from "../transport/procedures"
@@ -405,6 +406,42 @@ test("an idle switch retains the whole history and hands it to the next explicit
     const firstRow = JSON.stringify({ role: "user", parts: [{ kind: "text", text: "first attempt" }] })
     expect(host.transcript(id)!.items.filter(row => JSON.stringify(row.item) === firstRow)).toHaveLength(1)
     await host.rest(id, "person")
+  test("saved code belongs to the session: a program switch keeps it whole", async () => {
+    const { host, writer } = await world()
+    const code = createSessionCode({ writer, clock: testClock({ startsAt: 1_700_000_000_000 }) })
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Keeper", program: fakeProgram }, "first attempt")
+    const agent = { kind: "agent", sessionId: id } as const
+    await code.save({ name: "gather", kind: "program", source: "return 1", args: { pr: "number" } }, agent)
+    const saved = await code.save({ name: "gather", kind: "program", source: "return 2", args: { pr: "number" } }, agent)
+    await host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b" })
+    expect(runOf(writer, id).program).toBe("fake-b")
+    expect(await code.get({ name: "gather" }, agent)).toMatchObject({ source: "return 2", revision: 2, sha256: saved.sha256, args: { pr: "number" } })
+    await host.rest(id, "person")
+  })
+
+  test("saved code changed while a program switch stands is the code the switch keeps", async () => {
+    const { host, writer, faults } = await world()
+    const code = createSessionCode({ writer, clock: testClock({ startsAt: 1_700_000_000_000 }) })
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Midway", program: fakeProgram }, "first attempt")
+    const agent = { kind: "agent", sessionId: id } as const
+    await code.save({ name: "old", kind: "check", source: "true" }, agent)
+    const original = writer.write.bind(writer)
+    let changed = false
+    faults.write = async (build) => {
+      if (!changed) {
+        changed = true
+        await code.save({ name: "fresh", kind: "program", source: "return 1" }, agent)
+        await code.remove({ name: "old" }, agent)
+      }
+      return original(build)
+    }
+    await host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b" })
+    delete faults.write
+    expect(runOf(writer, id).program).toBe("fake-b")
+    expect((await code.list(agent)).code.map(entry => entry.name)).toEqual(["fresh"])
+    await host.rest(id, "person")
+  })
+
 })
 
 describe("starting over", () => {
